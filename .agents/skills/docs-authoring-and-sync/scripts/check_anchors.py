@@ -127,7 +127,7 @@ def comment_citations(cite) -> list[str]:
 
 
 def main():
-    DOCS = sorted(glob.glob('docs/*.md')) + [f for f in ('.agents/HARNESS.md', project.DESIGN_FILE) if os.path.isfile(f)] \
+    DOCS = sorted(glob.glob('docs/*.md')) + [f for f in ('.agents/HARNESS.md', '.agents/AGENT_HARNESS.md', project.DESIGN_FILE) if os.path.isfile(f)] \
         + sorted(glob.glob('.agents/skills/*/references/*.md'))
 
     hits = []

@@ -71,8 +71,11 @@ def git(*args: str) -> str:
 # --- What changed -------------------------------------------------------------------------------------------------------
 
 def changed_files() -> list:
+    """Every C/C++ source the change wrote — Seeed's vendored components left out, as all_sources() leaves them:
+    they are kept as Seeed ships them (AGENTS.md), so their length and nesting are not the project's to change."""
     names = set(git("diff", "--name-only", "HEAD").split()) | set(git("ls-files", "--others", "--exclude-standard").split())
-    return sorted(n for n in names if Path(n).suffix in C_EXT and not n.startswith(SKIP) and (ROOT / n).is_file())
+    return sorted(n for n in names
+                  if Path(n).suffix in C_EXT and not n.startswith(SKIP + VENDORED) and (ROOT / n).is_file())
 
 
 def all_sources() -> list:
@@ -314,20 +317,38 @@ def app_partition() -> int | None:
 # --- Host tests ---------------------------------------------------------------------------------------------------------
 
 def host_tested() -> set:
-    """Every repo path a host test compiles or #includes."""
+    """Every repo path a host test compiles or #includes, and every repo header those include in turn — a test that
+    includes an umbrella header such as widgets/widgets.h touches each header it pulls in."""
     touched: set = set()
+
+    def includes(text: str, here: str) -> set:
+        found: set = set()
+        for m in re.finditer(r'^\s*#include\s+"([^"]+)"', text, re.M):
+            inc = m.group(1)
+            if inc.startswith("../"):
+                found.add(os.path.normpath(os.path.join(here, inc)))
+            else:
+                pattern = str(ROOT / "components/*/include/**" / inc)
+                found.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(pattern, recursive=True))
+                found.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / "components/*/src" / inc)))
+        return found
+
     for test in glob.glob(str(ROOT / "tests/host/*_test.cpp")):
         text = Path(test).read_text(errors="replace")
         for m in re.finditer(r"^// host-sources:(.*)$", text, re.M):
             for pattern in m.group(1).split():
                 touched.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / pattern)))
-        for m in re.finditer(r'^\s*#include\s+"([^"]+)"', text, re.M):
-            inc = m.group(1)
-            if inc.startswith("../"):
-                touched.add(os.path.normpath(os.path.join("tests/host", inc)))
-            else:
-                touched.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / "components/*/include/**" / inc), recursive=True))
-                touched.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / "components/*/src" / inc)))
+        touched |= includes(text, "tests/host")
+    todo = [f for f in touched if f.endswith((".h", ".hpp"))]
+    while todo:  # the headers' own includes, each header read once
+        header = todo.pop()
+        path = ROOT / header
+        if not path.is_file():
+            continue
+        for inc in includes(path.read_text(errors="replace"), str(Path(header).parent)) - touched:
+            touched.add(inc)
+            if inc.endswith((".h", ".hpp")):
+                todo.append(inc)
     return touched
 
 
@@ -521,6 +542,10 @@ Thing::Thing(int v) : value_(v), other_{v}
 bool Thing::Ok() const noexcept { return true; }
 }  // namespace a
 '''
+    # A header a host test reaches only through an umbrella header (widgets/widgets.h) is still touched by it.
+    if (ROOT / "components/widgets/include/widgets/widgets.h").is_file():
+        check("components/widgets/include/widgets/button.h" in host_tested(),
+              "a header included by an included header counts as host-tested")
     fns = {name: (first, last, nest) for name, first, last, nest in functions(src)}
     check(set(fns) == {"Flat", "Deep", "Thing::Thing", "Thing::Ok"}, f"every function body, no struct or namespace: {sorted(fns)}")
     check(fns.get("Flat") == (6, 6, 0), f"a one-line function: 1 line, nesting 0 — {fns.get('Flat')}")

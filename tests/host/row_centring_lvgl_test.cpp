@@ -8,9 +8,10 @@
 // that holds is a content column that takes the row's height and centres its lines. This test is what keeps a later change from
 // drifting a row without anyone seeing. The content block is the box round the row's visible leaf objects — its words (line
 // boxes included), its images and its controls; each case prints the offset it measured, in px, positive below the row's centre.
+// A dropdown with its name above (DropdownName::kAbove) is also checked for where that name and the reason under it stand.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <algorithm>
@@ -31,7 +32,6 @@ namespace dt = design_tokens;
 // What the widgets take from lvgl_display, which is not linked: the focus group, and the few calls the keyboard and the sheet make.
 namespace {
 lv_group_t *s_group = nullptr;
-void (*s_back)() = nullptr;
 }  // namespace
 namespace lvgl_display {
 lv_group_t *Group() { return s_group; }
@@ -52,7 +52,6 @@ void SetGroup(lv_group_t *group)
     }
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -207,6 +206,46 @@ void TestValueRows()
     Measure("dropdown field", dropdown->field, 64);
     widgets::SetDropdownEnabled(dropdown, false, "Turn on repeats first");
     Measure("dropdown field, disabled", dropdown->field, 64);
+}
+
+// The dropdown's other form, the name above it (DropdownName::kAbove): the frame's first child is the name in `caption`, the
+// field's own name is hidden and its value holds the row, the name stands `spacing.pair-sm` over the field, and the reason under a
+// disabled field keeps the page gap `spacing.md` — the frame's row gap plus the reason's margin of `spacing.md - spacing.pair-sm`.
+void TestDropdownNameAbove()
+{
+    std::printf("a dropdown with its name above\n");
+    NewPage();
+    static const char *const kZones[] = {"Europe/London", "America/Argentina/ComodRivadavia"};
+    widgets::Dropdown *dropdown =
+        widgets::MakeDropdown(s_column, "Time zone", kZones, 2, 1, widgets::DropdownName::kAbove);
+    lv_obj_update_layout(s_screen);
+    lv_obj_t *name = lv_obj_get_child(dropdown->frame, 0);
+    Check(name != nullptr && name != dropdown->field && lv_obj_check_type(name, &lv_label_class),
+          "the frame's first child is a label, above the field");
+    Check(name != nullptr && std::string(lv_label_get_text(name)) == "Time zone", "the label above says the name");
+    Check(name != nullptr && lv_obj_get_style_text_font(name, LV_PART_MAIN) == ui::Font(ui::Type::kCaption),
+          "the name above is in caption");
+    lv_obj_t *own = lv_obj_get_child(dropdown->field, 0);  // the value row's own name, its first child
+    Check(own != nullptr && own != dropdown->value && lv_obj_has_flag(own, LV_OBJ_FLAG_HIDDEN), "the row's own name is hidden");
+    Check(lv_obj_get_style_text_align(dropdown->value, LV_PART_MAIN) == LV_TEXT_ALIGN_LEFT, "the value stands left");
+    Check(lv_obj_get_style_pad_row(dropdown->frame, LV_PART_MAIN) == dt::kSpacingPairSm, "the frame's row gap is spacing.pair-sm");
+    lv_area_t above = {}, field = {};
+    if (name != nullptr) {
+        lv_obj_get_coords(name, &above);
+    }
+    lv_obj_get_coords(dropdown->field, &field);
+    std::printf("  the name y %d..%d, the field y %d..%d\n", int(above.y1), int(above.y2), int(field.y1), int(field.y2));
+    Check(above.y2 < field.y1, "the name stands above the field");
+    Check(field.y1 - above.y2 - 1 == dt::kSpacingPairSm, "the name stands spacing.pair-sm over the field");
+    Check(lv_obj_get_style_margin_top(dropdown->reason, LV_PART_MAIN) == dt::kSpacingMd - dt::kSpacingPairSm,
+          "the reason's margin is spacing.md - spacing.pair-sm");
+    widgets::SetDropdownEnabled(dropdown, false, "Set the time first");
+    lv_obj_update_layout(s_screen);
+    lv_area_t reason = {};
+    lv_obj_get_coords(dropdown->reason, &reason);
+    std::printf("  disabled: the reason y %d..%d\n", int(reason.y1), int(reason.y2));
+    Check(reason.y1 - field.y2 - 1 == dt::kSpacingMd, "the reason stands spacing.md under the field");
+    Measure("dropdown field, name above", dropdown->field, 64);
 }
 
 void TestHomeRows()
@@ -413,8 +452,8 @@ void TestSelectSheet()
         Measure(std::string("sheet option, ") + names[i], row);
     }
     Check(heights[0] == 64 && heights[1] == 64 && heights[4] == 64, "a one-line option's row is the 64 px floor");
-    Check(heights[2] == 2 * ui::LineBox(ui::Type::kBody) + 2 * dt::kSpacingSm, "a two-line option's row is 2 x 40 and 8 above and below");
-    Check(heights[3] == 3 * ui::LineBox(ui::Type::kBody) + 2 * dt::kSpacingSm, "a three-line option grows its row to 3 x 40 and 8 above and below");
+    Check(heights[2] == 2 * ui::LineBox(ui::Type::kLabel) + 2 * dt::kSpacingSm, "a two-line option's row is 2 x 36 (every option in label) and 8 above and below");
+    Check(heights[3] == 3 * ui::LineBox(ui::Type::kLabel) + 2 * dt::kSpacingSm, "a three-line option grows its row to 3 x 36 and 8 above and below");
     widgets::CloseSelectSheet();
     Check(!widgets::SelectSheetOpen(), "the select sheet closes");
 }
@@ -480,6 +519,7 @@ int main()
     }
     TestSettingRows();
     TestValueRows();
+    TestDropdownNameAbove();
     TestHomeRows();
     TestWrappingRows();
     TestListViewPageCut();

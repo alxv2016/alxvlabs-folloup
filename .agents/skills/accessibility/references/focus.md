@@ -71,7 +71,7 @@ on from it; the ring appears for the inputs that cannot see what they steer (§3
   keyboard navigation on iPad); touch shows none.
 - **Embedded (ESP-IDF, LVGL):** the position is the group's focused object (`lv_group_get_focused`); the ring is the
   style on its `LV_STATE_FOCUSED` and `LV_STATE_FOCUS_KEY`. Sending `LV_EVENT_DEFOCUSED` to it removes `FOCUSED`,
-  `FOCUS_KEY` and `EDITED` and leaves the group's position where it was. `lv_group_focus_obj` on the object the group
+  `FOCUS_KEY` and `EDITED` and leaves the group's position unchanged. `lv_group_focus_obj` on the object the group
   already focuses returns without sending anything, so give a hidden ring back by sending `LV_EVENT_FOCUSED`;
   `lv_group_focus_obj(NULL)` is refused.
 
@@ -113,11 +113,10 @@ on from it; the ring appears for the inputs that cannot see what they steer (§3
 
 ## 3. When the ring shows
 
-**The ring shows when focus was moved by an input that cannot see what it steers — a keyboard, an encoder, keys — or
-by code acting for one; a tap or a click moves focus with no ring.** WCAG 2.4.7 asks for a mode in which the focus
+**The ring shows when an input that cannot see what it steers moves focus — a keyboard, an encoder, keys — or code acting for one; a tap or a click moves focus with no ring.** WCAG 2.4.7 asks for a mode in which the focus
 indicator is visible; a ring under every tap is noise under the finger, which can see what it touched.
 
-- **A text field awaiting typing shows that it has focus however it was reached** — the caret and the field's focused
+- **A text field awaiting typing shows that it has focus however it is reached** — the caret and the field's focused
   look — because the person has to know where the typing goes.
 - **Code that moves focus follows the input that caused it**: after a key or a detent, the ring shows; after a tap,
   it does not.
@@ -139,8 +138,7 @@ indicator is visible; a ring under every tap is noise under the finger, which ca
 
 ## 4. Where the next step starts
 
-**With no ring showing, the next step starts from where the person last was — the control or the point they tapped —
-else from what is in view; never from a place the view has scrolled away from.** This is the HTML Standard's
+**With no ring showing, the next step starts from the person's last place — the control or the point they tapped — else from what is in view; never from a place the view has scrolled away from.** This is the HTML Standard's
 sequential focus navigation starting point: a click on the page's content sets where the next Tab starts.
 
 | Starting point | Next step forward | Next step back |
@@ -190,7 +188,7 @@ moves focus into itself; closing an overlay hands focus back to what opened it.*
 - **Escape, back or the menu key closes only the topmost overlay, one level per press.** A half-filled dialog is never
   thrown away with the sheet under it. Every overlay closes this way; none is a trap (WCAG 2.1.2).
 - **Closing hands focus back to the opener, with the ring only if the opener had it.** Nested overlays return to the
-  one beneath, not to the screen. Closing leaves the screen as it was: its position and its scroll.
+  one beneath, not to the screen. Closing leaves the screen unchanged: its position and its scroll.
 
 | The opener, as the overlay closes | Focus goes to |
 | --- | --- |
@@ -342,10 +340,10 @@ place to forget a rule.
 - **The ring can flash for a frame under a tap** — when it is styled on `LV_STATE_FOCUSED` and taken off later than
   the touch read that focused the control, after a redraw → take it off in that same read (§3). Unverified per panel:
   film taps on the device.
-- **The first detent after scrolling can drag the screen back to where the ring was left** — when the step starts
+- **The first detent after scrolling can drag the screen back to the ring's last place** — when the step starts
   from the group's stored position, as LVGL's own step does → start from what is in view (§4).
 - **The ring can vanish as the encoder reaches a row below the fold** — when a handler clears the ring on
-  `LV_EVENT_SCROLL_BEGIN` without asking which input is active: a scroll made by code, the encoder's scroll into view
+  `LV_EVENT_SCROLL_BEGIN` without asking which input is active. A scroll made by code, the encoder's scroll into view
   among them, sends that event too → clear the ring on scroll only when a pointer is the active input (§4, §6).
 - **A tapped row at the panel's edge can jump under the finger** — when the control keeps scroll-on-focus, since LVGL
   focuses it on the press → scroll only for the blind inputs (§6).

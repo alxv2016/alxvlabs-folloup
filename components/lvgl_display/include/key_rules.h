@@ -1,6 +1,8 @@
-// The buttons' rules that need no hardware: when a held UP or DOWN steps again, and when a held OK goes back instead of
-// pressing. Pure and constexpr, as glass_rules.h is, so tests/host checks them on the computer with no board (DESIGN → Focus
-// and input; DESIGN → Motion → Press; STICKY_DESIGN_TOKENS §5). input.cpp's keypad read is their one caller.
+// The buttons' rules that need no hardware: when a held UP or DOWN steps again, when a held OK is a hold, which presses
+// nothing — it is reserved for recording, and for now does nothing at all — and when an OK is a second one, pressed before
+// the last OK's frame was drawn, and dropped. Pure and constexpr, as glass_rules.h
+// is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
+// STICKY_DESIGN_TOKENS §5). input.cpp's keypad read is their one caller.
 
 #pragma once
 
@@ -13,7 +15,7 @@ namespace lvgl_display {
 // The three buttons, as the rules name them.
 enum class Key : uint8_t { kUp, kDown, kOk };
 
-// Whether a held key steps again: UP and DOWN do, OK never — a held OK is the escape (OkHold).
+// Whether a held key steps again: UP and DOWN do, OK never — a held OK is a hold (OkHold).
 constexpr bool KeyRepeats(Key key)
 {
     return key != Key::kOk;
@@ -22,8 +24,8 @@ constexpr bool KeyRepeats(Key key)
 // A held UP or DOWN steps again once held this long, then this often (`motion.key-repeat-delay`, `motion.key-repeat-period`).
 inline constexpr int64_t kKeyRepeatDelayUs = int64_t{design_tokens::kMotionKeyRepeatDelayMs} * 1000;
 inline constexpr int64_t kKeyRepeatPeriodUs = int64_t{design_tokens::kMotionKeyRepeatPeriodMs} * 1000;
-// Holding OK this long goes back instead of pressing (DESIGN → Focus and input).
-inline constexpr int64_t kBackHoldUs = 1000 * 1000;
+// Holding OK this long is a hold, not a press (DESIGN → Focus and input). The length is open (DESIGN → Open items → The AI button).
+inline constexpr int64_t kOkHoldUs = 1000 * 1000;
 
 // A held UP or DOWN, as the keypad read replays it. `Press` when the press reaches LVGL — `since_us` when the watcher saw the
 // key go down, `at_us` when LVGL acted on it — and `Release` when its release does: a release stops the stepping at once,
@@ -63,33 +65,76 @@ struct KeyRepeat {
     }
 };
 
-// A held OK: it goes back once, when the hold has lasted kBackHoldUs, whether LVGL saw it begin or only its release.
-// A press is named by when it began (`since_us`), so one hold is used once however many reads see it.
+// A held OK: taken once, when the hold has lasted kOkHoldUs, whether LVGL saw it begin or only its release, so the release
+// that ends it presses nothing. A press is named by when it began (`since_us`), so one hold is taken once however many reads see it.
 struct OkHold {
-    int64_t used_since_us = -1;  // the press a hold has already used to go back
+    int64_t used_since_us = -1;  // the press a hold has already taken
 
     constexpr bool Used(int64_t since_us) const { return since_us == used_since_us; }
 
-    // While OK is still down: true once, the read the hold reaches kBackHoldUs.
+    // While OK is still down: true once, the read the hold reaches kOkHoldUs.
     constexpr bool WhileDown(bool held, int64_t since_us, int64_t now_us)
     {
-        if (!held || Used(since_us) || now_us - since_us < kBackHoldUs) {
+        if (!held || Used(since_us) || now_us - since_us < kOkHoldUs) {
             return false;
         }
         used_since_us = since_us;
         return true;
     }
 
-    // At OK's release (`at_us`): true when the press lasted kBackHoldUs and has not gone back already — a hold that ended
+    // At OK's release (`at_us`): true when the press lasted kOkHoldUs and has not been taken already — a hold that ended
     // before LVGL could see it. False is a press, which acts.
     constexpr bool AtRelease(int64_t since_us, int64_t at_us)
     {
-        if (Used(since_us) || at_us - since_us < kBackHoldUs) {
+        if (Used(since_us) || at_us - since_us < kOkHoldUs) {
             return false;
         }
         used_since_us = since_us;
         return true;
     }
+
+    // At OK's release (`at_us`): whether it presses — false for a hold, taken while OK was down (WhileDown) or here, at its
+    // release (AtRelease). input.cpp's keypad read sends OK to LVGL only when this is true.
+    constexpr bool ReleasePresses(int64_t since_us, int64_t at_us)
+    {
+        return !Used(since_us) && !AtRelease(since_us, at_us);
+    }
+};
+
+// An OK that causes no frame has none to wait for: the way opens again this long after it reached LVGL, longer than LVGL's
+// render period.
+inline constexpr int64_t kOkNoFrameUs = 100 * 1000;
+
+// The way for the next OK (DESIGN → Motion → Press): an OK pressed before the frame the last OK caused has been drawn — a
+// second OK during a refresh — is dropped. `Sent` when an OK reaches LVGL; `Update` on every read, which opens the way once a
+// refresh has ended after that OK (`last_frame_end_us`), from that refresh's end, or kOkNoFrameUs after it with none.
+struct OkGate {
+    int64_t sent_at_us = 0;  // when the last OK reached LVGL
+    int64_t open_us = 0;     // an OK pressed before this is a second one, and dropped
+    bool awaiting = false;   // the last OK's frame has not been drawn yet
+
+    constexpr void Sent(int64_t at_us)
+    {
+        sent_at_us = at_us;
+        awaiting = true;
+    }
+
+    constexpr void Update(int64_t last_frame_end_us, int64_t now_us)
+    {
+        if (!awaiting) {
+            return;
+        }
+        if (last_frame_end_us > sent_at_us) {
+            open_us = last_frame_end_us;  // the frame landed: an OK pressed from now on acts on it
+            awaiting = false;
+        } else if (now_us - sent_at_us > kOkNoFrameUs) {
+            open_us = sent_at_us;
+            awaiting = false;
+        }
+    }
+
+    // Whether an OK whose press began at `since_us` may act.
+    constexpr bool Admits(int64_t since_us) const { return !awaiting && since_us >= open_us; }
 };
 
 }  // namespace lvgl_display

@@ -1,12 +1,12 @@
 # Motion
 
-How motion in a product is decided, drafted, built, debugged and reviewed: whether something should move at all,
-which curve and how long, where it comes from and goes, how several moves fit together, how it survives being
-interrupted, what it costs to render, what it becomes under reduced motion, and the words to name it. People read it
+How motion in a product is decided, drafted, built, debugged and reviewed. It covers whether something should move at
+all, which curve and how long, where it comes from and goes, and how several moves fit together. It also covers how it
+survives being interrupted, what it costs to render, what it becomes under reduced motion, and the words to name it. People read it
 to decide motion with reasons; coding agents read it, through the `motion` skill, before they draft a motion study,
 build an animation or review one.
 
-**Where it lives.** In the `motion` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
+**Where it lives.** It is in the `motion` skill, next to the steps and checks that apply it — [its SKILL.md](../SKILL.md).
 The skill folder is self-contained: copy it into any repo's `.agents/skills/` and this reference and the motion check
 come with it. The product's own values — its durations, curves and the ceiling on how long a move may run — live in
 its design brief (`DESIGN.md` in the agent-harness kit) and win over this reference. The accessibility floors on
@@ -48,10 +48,10 @@ an Espressif chip, whose own rendering budget is §7.1.
 - **Motion is a budget.** Each extra animation dilutes the rest; dense, data-heavy and task-critical screens stay still,
   and nothing decorative sits between the person and their goal.
 - **Nothing at rest plays an entrance on first paint**, and a one-time introduction does not replay on return —
-  animating what was already there implies a change that did not happen.
+  animating what already stands there implies a change that did not happen.
 - **Keyboard-driven changes land at once** — arrow navigation, a shortcut, focus moving, a hardware button or a rotary
-  encoder stepping through a list: the focus or selection
-  indicator reaches its new place on the frame of the keypress, never trails behind it, so the person never sees
+  encoder stepping through a list. The focus or selection
+  indicator reaches its new place on the frame of the keypress and never trails behind it, so the person never sees
   focus in the wrong place.
 - **"Don't animate" is a complete answer**, written down as a decision so it is not reopened by the next review.
 
@@ -104,7 +104,7 @@ an Espressif chip, whose own rendering budget is §7.1.
 - **A duration is a named constant from the brief**, never a number written at the call.
 - **Embedded (ESP-IDF, LVGL):** a duration is milliseconds given to `lv_anim_set_duration` (older code's
   `lv_anim_set_time`, mapped by LVGL's `api_map` headers), `lv_style_transition_dsc_init`, `lv_obj_fade_in` or
-  `lv_screen_load_anim`, each from a constant generated from or copied out of the brief. `lv_anim_speed_clamped` turns
+  `lv_screen_load_anim`. Each takes a constant generated from or copied out of the brief. `lv_anim_speed_clamped` turns
   a speed and the brief's shortest and longest durations into a duration that grows with the distance.
 - **Embedded (ESP-IDF, LVGL): count frames, not only milliseconds** — LVGL steps animations once per refresh period
   (§7.1), and a move gets about its duration divided by the frame time the device reaches: 150 ms at 30 fps is four
@@ -172,9 +172,10 @@ an Espressif chip, whose own rendering budget is §7.1.
   go, never less than the brief's shortest duration.
 - **Web:** a CSS transition retargets from the current value by itself; a keyframe animation restarts.
 - **Embedded (ESP-IDF, LVGL): retarget by starting a new animation from the current value.** `lv_anim_start`
-  replaces a running animation on the same variable and exec callback, so a new `lv_anim_t` whose start value is
-  where the object is now (`lv_obj_get_y`, `lv_obj_get_style_translate_y`, or the running animation's
-  `current_value` from `lv_anim_get`) continues without a jump; one whose start value is the original start is the
+  replaces a running animation on the same variable and exec callback. So a new `lv_anim_t` whose start value is
+  where the object is now continues without a jump (`lv_obj_get_y`, `lv_obj_get_style_translate_y`, or the running
+  animation's `current_value` from `lv_anim_get`).
+  One whose start value is the original start is the
   restart. A style transition (`lv_style_transition_dsc_t`) starts from the property's current value, as a CSS
   transition does (LVGL source, `lv_anim.c`, `lv_obj_style.c`).
 
@@ -224,7 +225,7 @@ lv_anim_start(&a); /* replaces the running animation on sheet + lv_obj_set_y */
 - **Values that change every frame bypass the UI framework's re-render** — an animated value, not a state update per
   frame.
 - **Blur costs by radius times area** — keep animated blur small. **Web:** promote an element to its own compositing
-  layer (`will-change: transform`) only to fix a dropped frame that was seen, on that element.
+  layer (`will-change: transform`) only to fix a dropped frame you have seen, on that element.
 - **Work nobody can see stops** — loops, video and canvases pause off-screen and in the background.
 - **Content is visible if the animation never runs** — the hidden state belongs to the animation's start, not to the
   element's resting style; reduced motion or a failed script must never hide content.
@@ -238,7 +239,7 @@ lv_anim_start(&a); /* replaces the running animation on sheet + lv_obj_set_y */
 **On a device, the cost of a frame is the area that changed: the CPU draws every changed pixel and sends it to the
 panel, with no compositor to move a finished layer.**
 
-- **Each frame, LVGL redraws only the areas marked invalid** — a moving object marks where it was and where it is,
+- **Each frame, LVGL redraws only the areas marked invalid** — a moving object marks its old place and its new one,
   so a small thing moving is cheap, and anything that changes the whole screen — a fade, a slide, a full-screen
   gradient shifting — redraws and sends every pixel, every frame.
 - **The refresh period caps the frame rate.** `LV_DEF_REFR_PERIOD` (33 ms by default, so at most 30 fps) is the
@@ -247,7 +248,8 @@ panel, with no compositor to move a finished layer.**
   `CONFIG_FREERTOS_HZ=1000` (Espressif, "LCD & LVGL Performance", esp_lvgl_port; ESP-FAQ, LCD).
 - **The bus caps a full-screen change.** Sending a frame takes width × height × bytes per pixel × 8 ÷ (bus clock ×
   data lines): a 320 × 240 RGB565 frame on a 40 MHz single-line SPI bus takes about 31 ms, so a full-screen move there
-  cannot pass 30 fps however fast the drawing is; QSPI's four lines take a quarter of that (derived). A small area
+  cannot pass 30 fps however fast the drawing is.
+  QSPI's four lines take a quarter of that (derived). A small area
   sends in a fraction of it.
 - **Layers cost memory and time.** `opa_layered`, `blend_mode` and `bitmap_mask_src` draw the widget into a simple
   layer in chunks of `LV_DRAW_LAYER_SIMPLE_BUF_SIZE`; `transform_scale_x`/`_y`, `transform_rotation` and skew draw
@@ -370,6 +372,8 @@ panel, with no compositor to move a finished layer.**
   §1.
 
 ## 12. Glossary
+
+Each term in this table has one meaning wherever this reference uses it.
 
 | Term | Means |
 | --- | --- |

@@ -1,14 +1,15 @@
 # Typography
 
-How a product's type is applied: which text role goes where, how roles build a hierarchy, which families and how many,
-line height, letter and paragraph spacing, line length and alignment, emphasis, numbers, editorial treatments, and
-text that scales with the person's setting, on every screen from a desktop to a watch. People read it to set type with
+How a product's type is applied. It covers which text role goes where, how roles build a hierarchy, which families and
+how many, line height, and letter and paragraph spacing. It also covers line length and alignment, emphasis, numbers,
+editorial treatments, and text that scales with the person's setting, on every screen from a desktop to a watch. People read it to set type with
 reasons; coding agents read it, through the `typography` skill, before they draft a screen, build one or review one.
 
-**Where it lives.** In the `typography` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
+**Where it lives.** It is in the `typography` skill, together with the steps and checks that apply it — [its SKILL.md](../SKILL.md).
 The skill folder is self-contained: copy it into any repo's `.agents/skills/` and this reference and the typography
 check come with it. The product's type scale — every role's family, size, line height, weight and letter spacing —
-lives in its design brief (`DESIGN.md` in the agent-harness kit) and wins over this reference; how those tokens are
+lives in its design brief (`DESIGN.md` in the agent-harness kit) and wins over this reference.
+How those tokens are
 written and carried into code is the `design-system` skill's, the floors on resizing, text spacing and contrast are
 the `accessibility` skill's, and the words themselves, their case and their length are the `ux-content` skill's.
 
@@ -141,7 +142,8 @@ platforms' names for their own roles. The brief maps its role tokens (for exampl
 - **The licence allows the use** — embedding in an app, self-hosting and subsetting on the web each need the licence's
   permission (web.dev, "Best practices for fonts").
 - **Web, iOS, Android: icons as SVG or the platform's symbols before an icon font** — an icon font that fails to load
-  draws boxes or letters, and its glyphs can reach a screen reader as text; where one is used, each icon is hidden
+  draws boxes or letters, and its glyphs can reach a screen reader as text.
+  Where one is used, each icon is hidden
   from assistive technology and its control carries the name.
 - **Embedded (ESP-IDF, LVGL): icons compiled into a font are the norm** — LVGL's built-in symbols or glyphs added with
   the font converter, taking the label's text colour (the `design-system` skill).
@@ -192,7 +194,8 @@ Guidelines, Typography; Android Developers, "Material Design 3 in Compose"; Butt
 - **Justify only with hyphenation, and never in a narrow column** — "Always use hyphenation with justified text"
   (Butterick, *Practical Typography*); without it, justification opens rivers of space.
 - **Wrap before truncating; truncate only where the full text is one step away** — a list row may end in an ellipsis
-  when its detail shows the rest; a button, an error or a heading never truncates, and truncation stays rare as the
+  when its detail shows the rest.
+  A button, an error or a heading never truncates, and truncation stays rare as the
   text grows ("Keep text truncation to a minimum as font size increases", Apple Human Interface Guidelines,
   Typography).
 
@@ -294,7 +297,8 @@ compiled into the firmware.**
 - **watchOS: 16 pt default, 12 pt minimum** (§11).
 - **Embedded (ESP-IDF, LVGL): the role's font is a compiled font** — size, weight and bits per pixel fixed when the
   firmware is built (4 bpp for smooth edges on a colour panel), held in the brief's C header and applied through shared
-  styles; a screen never names a font of its own (the `design-system` skill).
+  styles.
+  A screen never names a font of its own (the `design-system` skill).
 - **Embedded (ESP-IDF, LVGL): no italic or bold without a compiled font for it** — emphasis is a heavier compiled font
   or colour plus a second signal; LVGL synthesises neither.
 - **Embedded (ESP-IDF, LVGL): set type for the viewing distance** — a panel read at arm's length or across a room needs
@@ -432,6 +436,8 @@ smaller, or the line height over the size.
 
 ### 17.2 The pairing table
 
+Each row of this table gives one role pair's size ratio, weight contrast, ink contrast, gap and line height.
+
 | Pair | Size ratio `[D]` | Weight contrast | Ink contrast | Gap (the rungs: LAYOUT §7.1) | Line height |
 | --- | --- | --- | --- | --- | --- |
 | Label + description (row) | 1.08–1.14 (M3 16/14, Apple 17/15, Geist 14/13) | M3 none (400/400); Apple 600/400 | on-surface over on-surface-variant (M3-list) | lines touch inside a two-line row (72 dp in M3) (M3-list) | 1.5 over 1.43 (M3) |
@@ -455,7 +461,8 @@ draw, and add a second only where the first is not enough.**
 3. **Inversion and fill** — TRMNL picks its label style by bit depth: filled on 1-bit, outline on 2-bit, underline on
    4-bit. It is the strongest cue, so keep it for one thing at a time.
 4. **Size, in coarse steps** — a pixel font renders only at its design size or a whole multiple of it, so the fine
-   1.08–1.14 step is out of reach; Playdate's system UI sets 20 Medium with headings at 24 Medium (1.2); Pebble uses 28
+   1.08–1.14 step is out of reach.
+   Playdate's system UI sets 20 Medium with headings at 24 Medium (1.2); Pebble uses 28
    for glance data and 18 as the minimum (1.56). Where the step is coarse, hold the weight equal and keep the big jumps
    for heroes.
 5. **Case and tracking** — capitals for short labels only, letterspaced; on a pixel font the tracking is a whole number
@@ -477,8 +484,7 @@ and (Pixel-int), in §17.5.
 - **How big a step** — Butterick wants about 1.04–1.08 (PT-head); NN/g's body-to-subheader step is about 1.3 (NNG-vh).
   The default is 1.0–1.17 inside a pair and the scale's step between levels.
 - **Modular or hand-picked scale** — Refactoring UI prefers a hand-picked scale (12, 14, 16, 18, 20, 24, 30, 36, 48, 60,
-  72) (RUI-notes); Figma's generator gives ratios (Figma-scale). The default is the brief's scale, whichever way it was
-  made, with pair steps held to 1.0–1.17.
+  72) (RUI-notes); Figma's generator gives ratios (Figma-scale). The default is the brief's scale, however it is made, with pair steps held to 1.0–1.17.
 - **Light weight for de-emphasis** — Refactoring UI says colour or size, never under 400 (RUI-tips); a UX Movement
   piece argues light weight beats light grey (UXM). The default follows §8: no light weight for reading.
 - **Body line height** — 1.20–1.45 (PT-keys), 1.5 (M3), (Atl), 1.29 (HIG). The default is the role's range in §6.
@@ -490,34 +496,36 @@ and (Pixel-int), in §17.5.
 
 ### 17.5 Sources for §17
 
-(M3) https://android.googlesource.com/platform/frameworks/support/+/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/TypeScaleTokens.kt ·
-(M3-list) the same folder's ListTokens.kt ·
-(M3-roles) https://developer.android.com/reference/kotlin/androidx/compose/material3/Typography ·
-(HIG) https://developer.apple.com/design/human-interface-guidelines/typography ·
-(Geist) https://vercel.com/geist/typography ·
-(Carbon) https://carbondesignsystem.com/elements/typography/type-sets/ ·
-(Carbon-ov) https://carbondesignsystem.com/elements/typography/overview/ ·
-(Carbon-empty) https://carbondesignsystem.com/patterns/empty-states-pattern/ ·
-(Atl) https://atlassian.design/foundations/typography ·
-(Polaris) https://polaris.shopify.com/components/text ·
-(RUI-labels) https://www.refactoringui.com/previews/labels-are-a-last-resort ·
-(RUI-tips) https://medium.com/refactoring-ui/7-practical-tips-for-cheating-at-design-40c736799886 ·
-(RUI-notes) https://rjseymour66.github.io/webdev/refactoring-ui/ (a summary of the book) ·
-(PT-keys) https://practicaltypography.com/summary-of-key-rules.html ·
-(PT-head) https://practicaltypography.com/headings.html ·
-(PT-para) https://practicaltypography.com/space-between-paragraphs.html ·
-(PT-fig) https://practicaltypography.com/alternate-figures.html ·
-(NNG-vh) https://www.nngroup.com/articles/visual-hierarchy-ux-definition/ ·
-(NNG-prox) https://www.nngroup.com/articles/gestalt-proximity/ ·
-(NNG-empty) https://www.nngroup.com/articles/empty-state-interface-design/ ·
-(Figma-scale) https://www.figma.com/type-scale-generator/ ·
-(Playdate) https://help.play.date/developer/designing-for-playdate ·
-(Pebble) https://developer.rebble.io/guides/design-and-interaction/recommended ·
-(Pebble-fonts) https://developer.rebble.io/guides/app-resources/system-fonts/ ·
-(TRMNL-label) https://trmnl.com/framework/docs/3.4/label.md ·
-(TRMNL-value) https://trmnl.com/framework/docs/3.4/value.md ·
-(Chicago) https://en.wikipedia.org/wiki/Chicago_(typeface) ·
-(Papyrus) https://papyrusreader.github.io/docs/user-interface ·
-(EI2030) https://hackmd.io/@EI2030/HkvJEvsKu ·
-(Pixel-int) https://forum.godotengine.org/t/why-pixel-font-blurry-godot-4/735 ·
-(UXM) https://uxmovement.substack.com/p/the-font-weight-system-for-better
+Each source is keyed by its name in round brackets.
+
+- (M3) https://android.googlesource.com/platform/frameworks/support/+/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/TypeScaleTokens.kt
+- (M3-list) the same folder's ListTokens.kt
+- (M3-roles) https://developer.android.com/reference/kotlin/androidx/compose/material3/Typography
+- (HIG) https://developer.apple.com/design/human-interface-guidelines/typography
+- (Geist) https://vercel.com/geist/typography
+- (Carbon) https://carbondesignsystem.com/elements/typography/type-sets/
+- (Carbon-ov) https://carbondesignsystem.com/elements/typography/overview/
+- (Carbon-empty) https://carbondesignsystem.com/patterns/empty-states-pattern/
+- (Atl) https://atlassian.design/foundations/typography
+- (Polaris) https://polaris.shopify.com/components/text
+- (RUI-labels) https://www.refactoringui.com/previews/labels-are-a-last-resort
+- (RUI-tips) https://medium.com/refactoring-ui/7-practical-tips-for-cheating-at-design-40c736799886
+- (RUI-notes) https://rjseymour66.github.io/webdev/refactoring-ui/ (a summary of the book)
+- (PT-keys) https://practicaltypography.com/summary-of-key-rules.html
+- (PT-head) https://practicaltypography.com/headings.html
+- (PT-para) https://practicaltypography.com/space-between-paragraphs.html
+- (PT-fig) https://practicaltypography.com/alternate-figures.html
+- (NNG-vh) https://www.nngroup.com/articles/visual-hierarchy-ux-definition/
+- (NNG-prox) https://www.nngroup.com/articles/gestalt-proximity/
+- (NNG-empty) https://www.nngroup.com/articles/empty-state-interface-design/
+- (Figma-scale) https://www.figma.com/type-scale-generator/
+- (Playdate) https://help.play.date/developer/designing-for-playdate
+- (Pebble) https://developer.rebble.io/guides/design-and-interaction/recommended
+- (Pebble-fonts) https://developer.rebble.io/guides/app-resources/system-fonts/
+- (TRMNL-label) https://trmnl.com/framework/docs/3.4/label.md
+- (TRMNL-value) https://trmnl.com/framework/docs/3.4/value.md
+- (Chicago) https://en.wikipedia.org/wiki/Chicago_(typeface)
+- (Papyrus) https://papyrusreader.github.io/docs/user-interface
+- (EI2030) https://hackmd.io/@EI2030/HkvJEvsKu
+- (Pixel-int) https://forum.godotengine.org/t/why-pixel-font-blurry-godot-4/735
+- (UXM) https://uxmovement.substack.com/p/the-font-weight-system-for-better

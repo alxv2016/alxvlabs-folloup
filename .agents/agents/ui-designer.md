@@ -87,6 +87,12 @@ in a scratch folder, never the repo. Return:
 
 Show that a change asked for one layer leaves every other control pixel-identical: a per-control pixel diff against today.
 
+On an embedded screen, draw no key legend or instruction: no "UP or DOWN steps", "OK keeps", "Hold OK cancels", "Tap
+each corner mark", in a footer, a sheet, a caption or anywhere, even where today's code draws one. The rule covers every
+screen — the hardware-test and bench screens and the sleep and power-off screens included — and a hint once allowed is
+no precedent. That code is a defect to flag, not a precedent (`ui-designer` → Never; DESIGN → Accessibility). The one
+exception is onboarding (Welcome), which teaches the keys like an instruction manual; no other screen does.
+
 Then stop. Only the person's yes, naming the draft, opens build mode; a change is a new draft.
 
 ## Mode: build (gates 2 and 3)

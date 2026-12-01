@@ -21,7 +21,7 @@ GUIDE = ".agents/skills/docs-authoring-and-sync/references/guidelines.md"
 
 PROJECT_NAME = "<Project>"
 DOC_PREFIX = ""
-PROJECT_WIDE_DOCS = ("docs/AGENT_HARNESS.md", GUIDE)
+PROJECT_WIDE_DOCS = (".agents/AGENT_HARNESS.md", GUIDE)
 DESIGN_FILE = "DESIGN.md"
 CODE_PATHS: tuple = ()
 GENERATED = ("build/", "dist/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/")

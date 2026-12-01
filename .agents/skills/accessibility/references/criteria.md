@@ -3,7 +3,8 @@
 The accessibility floors any product with an interface meets, and how to meet and test each one on the web, iOS,
 Android and embedded devices (ESP-IDF firmware drawing with LVGL). The floor is WCAG 2.2 at level AA, cited
 `WCAG <n.n.n>`; where a platform's own guidelines ask for more (Apple's Human Interface Guidelines, Material Design),
-the more is named beside it; where a product has no accessibility API for assistive technology to use, EN 301 549,
+the more is named beside it.
+Where a product has no accessibility API for assistive technology to use, EN 301 549,
 cited `EN 301 549 <clause>`, says what stands in for the criteria that need one (§14). People read it to know what a
 screen owes the people using it; coding agents read it, through the `accessibility` skill, before they draw, build or
 review a screen.
@@ -62,7 +63,7 @@ platforms' own guidelines assume.
   its reason; this doc stays the AA floor every project shares.
 - **Two AAA criteria are worth adopting by default**: animation from interactions can be turned off (WCAG 2.3.3, §8),
   because people rely on the reduced-motion setting the web, iOS and Android ship — a device without one offers its
-  own; and targets of 44 px (WCAG 2.5.5, §6), because the platforms ask for it anyway. A project adopts them in its
+  own. The second is targets of 44 px (WCAG 2.5.5, §6), because the platforms ask for it anyway. A project adopts them in its
   design brief.
 - **§2–§10 hold the criteria a design decides; §13 lists the rest of AA** — media, consistency and links — so the
   set is complete; §14 adds what a product with closed functionality or physical controls owes.
@@ -176,9 +177,9 @@ where the next step starts, modals and overlays, the ring itself, what takes foc
 
 - **Hidden means out of the focus order and the accessibility tree**, not just invisible. A closed drawer, an
   off-screen menu and everything behind an open modal are inert. Web: `inert`, `hidden` or `display: none`, never
-  opacity 0 or an off-screen offset alone; iOS: `accessibilityViewIsModal`, hidden elements; Android:
+  opacity 0 or an off-screen offset alone. On iOS: `accessibilityViewIsModal`, hidden elements. On Android:
   `importantForAccessibility="noHideDescendants"`, Compose `Modifier.semantics { hideFromAccessibility() }`
-  (`clearAndSetSemantics {}` on versions without it); Embedded: an LVGL group skips objects with
+  (`clearAndSetSemantics {}` on versions without it). Embedded: an LVGL group skips objects with
   `LV_OBJ_FLAG_HIDDEN` (on themselves or a parent) and `LV_STATE_DISABLED`, and nothing else — an object at opacity 0,
   moved off the panel, or on a screen not loaded is still walked, so it leaves the group (`lv_group_remove_obj`) or
   each screen has its own group.
@@ -204,8 +205,7 @@ finger lifts.**
 | WCAG 1.3.4 Orientation | Every screen works in portrait and landscape, unless one orientation is essential | No orientation lock; a sticky header short enough for a landscape phone. Embedded: a panel fixed in its housing has one orientation, which is essential |
 
 - **Convert a size in CSS px, pt or dp to panel pixels from the panel's density.** On a handheld screen browsers map
-  one CSS px to one dp (Android: `devicePixelRatio` = density ÷ 160) or one pt (iOS), so a size in any of them is
-  n × ppi ÷ 160 panel pixels, ppi from the diagonal (§3): on a 200 ppi panel, 24 px is 30 px and 48 dp is 60 px.
+  one CSS px to one dp (Android: `devicePixelRatio` = density ÷ 160) or one pt (iOS). So a size in any of them is n × ppi ÷ 160 panel pixels, ppi from the diagonal (§3). On a 200 ppi panel, 24 px is 30 px and 48 dp is 60 px.
   **Embedded (ESP-IDF, LVGL):** `LV_DPX(n)` and `lv_dpx(n)` compute exactly this from the display's DPI, which is
   `LV_DPI_DEF` (130 by default) until `lv_display_set_dpi` sets the panel's real figure. A target stays a
   fingertip at any distance; text on a panel read from arm's length (a wall or desk unit) scales by ppi ÷ 96, the CSS
@@ -272,15 +272,14 @@ follows the person's reduced-motion setting — the platform's, or the product's
   Auto-Play Animated Images. Android: Remove animations, which sets the animator duration scale to 0
   (`Settings.Global.ANIMATOR_DURATION_SCALE`) so every system-timed animation jumps to its end — a fade the design
   keeps under reduced motion is handled on purpose.
-- **A platform with no system reduced-motion setting gets the product's own** — the product's settings offer it, it
-  is kept across restarts, it is reached without watching motion (EN 301 549 5.2), and every animation the product
-  starts reads it at the moment it starts, so a change takes effect on the next move without a restart. The reduced
+- **A platform with no system reduced-motion setting gets the product's own** — the product's settings offer it, it is kept across restarts and it is reached without watching motion (EN 301 549 5.2). Every animation the product starts reads it at the moment it starts, so a change takes effect on the next move without a restart. The reduced
   variant follows the rules in this section: travel removed, the change of state kept, driven motion and wait
   indicators still moving.
 - **Embedded (ESP-IDF, LVGL):** the device has no system setting, so the firmware keeps Reduce motion in its own
   settings, stored in non-volatile storage (NVS) so it survives a restart, and every `lv_anim` and every style
   transition (`lv_style_transition_dsc_init`) takes its duration — or its reduced variant — from it where it is
-  started; an animation that bypasses it is a finding. Time limits and auto-moving content (WCAG 2.2.1, 2.2.2) are
+  started.
+  An animation that bypasses it is a finding. Time limits and auto-moving content (WCAG 2.2.1, 2.2.2) are
   adjusted and paused in the device's settings the same way.
 - **Under reduced motion, remove travel and keep the change of state.** Movement across the screen, scaling, zooming,
   spinning, parallax and sliding page transitions go; a short fade, a colour change, or an instant change stays.
@@ -429,10 +428,10 @@ cites WCAG 2.1): clause 5.1 for closed functionality, 5.5–5.9 for operable par
   speech (EN 301 549 5.1.3.1). Whether the product must ship one is a decision for its design brief, from the rules
   that cover it (procurement under EN 301 549, the product categories of the European Accessibility Act); the brief
   records the decision and its reason.
-- **Speech output, where there is one, is the person's to control** — interrupted and repeated on request (5.1.3.4),
-  cut off by the person's next action (5.1.3.5), never speaking masked entry aloud unless it reaches private
-  listening only (5.1.3.8), loud enough — at least 65 dBA from a speaker (5.1.3.12) — and turned on without needing
-  sight (5.2).
+- **Speech output, where there is one, is the person's to control** — it is interrupted and repeated on request (5.1.3.4)
+  and cut off by the person's next action (5.1.3.5). It never speaks masked entry aloud unless it reaches private
+  listening only (5.1.3.8). It is loud enough — at least 65 dBA from a speaker (5.1.3.12) — and turned on without
+  needing sight (5.2).
 - **Without speech, state and outcome are shown by more than words.** Draw state by more than colour (§2). Give each
   action and each error a distinct sound or haptic where the device has them, always with a visual cue.
 - **Accessibility settings are reached without the ability they make up for** (EN 301 549 5.2) — large text, reduced

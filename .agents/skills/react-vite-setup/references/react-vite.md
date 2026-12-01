@@ -1,15 +1,14 @@
 # React Vite Setup
 
-How a React, Vite and TypeScript web app is set up with Playwright and Storybook, and why it is shaped as it is: the
-Node it runs on and the versions it pins, the web app spec its configuration comes from, the files a project holds,
-the app's structure and the rules that keep it, the design tokens as CSS, the three layers of tests, Storybook as the
-components' documentation, lint and format, the editor and CI. People read it to know what the setup makes and why;
+How a React, Vite and TypeScript web app is set up with Playwright and Storybook, and why it is shaped as it is. It covers the
+Node it runs on and the versions it pins, the web app spec its configuration comes from, the files a project holds, and
+the app's structure and the rules that keep it. It also covers the design tokens as CSS, the three layers of tests,
+Storybook as the components' documentation, lint and format, the editor and CI. People read it to know what the setup makes and why;
 coding agents read it, through the `react-vite-setup` skill, before they set up an app or add a feature or a
 component to one.
 
-**Where it lives.** In the `react-vite-setup` skill, beside the steps, the templates and the script that apply it —
-[its SKILL.md](../SKILL.md). The skill folder is self-contained: copy it into any repo's `.agents/skills/` and it
-works there. The app's own facts — its name, its ports, its browsers and sizes — live in the project's web app spec
+**Where it lives.** It is in the `react-vite-setup` skill, with the steps, the templates and the script that apply it —
+[its SKILL.md](../SKILL.md). The skill folder stands alone — copy it into any repo's `.agents/skills/` and it works there. The app's own facts — its name, its ports, its browsers and sizes — live in the project's web app spec
 in `docs/`; its design values live in the project's `DESIGN.md`; this doc holds what is true of any such app. Source
 of truth: the Vite, Vitest, Storybook and Playwright documentation win for how each tool behaves; `scripts/react_vite.py`
 and the templates win for what the setup writes.
@@ -44,7 +43,7 @@ installs Node or a browser without the person.**
 - **npm** — the package manager Node ships with; `package-lock.json` is committed, and `npm ci` installs from it.
 - **The packages' versions.** `generate --versions latest` (the default) asks the npm registry for each package's
   newest release and writes it as a range — `^` for most, `~` for TypeScript, which changes behaviour in minor
-  releases. A package whose newest major is past the set the skill was last proven with together (`TESTED` in the
+  releases. A package whose newest major is past the set the skill last proved together (`TESTED` in the
   script) is named, so its migration notes are read; `--versions tested` takes that set instead. `@types/node`
   follows the spec's Node major. Offline, the tested set is used and said so.
 - **Playwright's browsers** are downloads of their own — Chromium, its headless shell, WebKit, Firefox — into a cache
@@ -56,7 +55,7 @@ installs Node or a browser without the person.**
 ## 2. The web app spec
 
 **The app's configuration comes from a web app spec in `docs/`; `spec --init` writes it with the defaults, each
-tagged `[DEFAULT]`, so the person sees what was chosen for them and names anything else.**
+tagged `[DEFAULT]`, so the person sees what the setup chose for them and names anything else.**
 
 - **Which doc it is.** A doc in `docs/` named like a web app spec (`*WEB*APP*SPEC*`, `*WEB*SPEC*`, `*APP*SPEC*`) that
   names a browser engine outside a template's `<…>` placeholders. Its Facts table — `| Fact | Value | Source |` — is
@@ -178,7 +177,8 @@ browser, a person's path through the app in every browser and size the spec name
   function, and — with the a11y addon's `test: 'error'` — fails on any axe violation. Storybook 10 applies the
   preview's annotations itself; no setup file is needed.
 - **The smoke test.** `e2e/smoke.spec.ts` is the shape every page's test starts from: no page error, console error or
-  failed request; the main heading by its role and name; axe on WCAG 2.0–2.2 A and AA; the page at 320 px wide with
+  failed request; the main heading by its role and name.
+  Axe on WCAG 2.0–2.2 A and AA; the page at 320 px wide with
   nothing wider than the viewport (WCAG 1.4.10); and a screenshot attached to the report as evidence.
 - **Locally against the dev server, in CI against the build.** Locally Playwright reuses a dev server already on the
   port; in CI it builds the app and tests `vite preview`, so a failure only the build shows is caught.
@@ -226,7 +226,8 @@ request with nothing secret.**
 
 ## 10. In the agent-harness kit
 
-**In a repo with the kit, the setup also fills in the project's settings, its build skill and its docs; the kit's
+**In a repo with the kit, the setup also fills in the project's settings, its build skill and its docs.
+The kit's
 own gates for a web app — the hold on a new app with no spec, the browser install, visual baselines, deploys — are
 its guard's, set out in its `HARNESS` doc.**
 
@@ -252,7 +253,7 @@ its guard's, set out in its `HARNESS` doc.**
   process you did not start; or change the port in the spec, then in the config.
 - **A story passes that should fail** → its play function never ran, or the a11y addon is not in `.storybook/main.ts`
   → break a story on purpose once and see it fail.
-- **`npm run format:check` fails on `tokens.css`** → it was written by hand or by an older script → write it again
+- **`npm run format:check` fails on `tokens.css`** → someone wrote it by hand, or an older script did → write it again
   with `react_vite.py tokens --out src/styles/tokens.css`.
 - **The editor shows errors in the skill's templates** → they are templates, with no packages installed beside them;
   configs whose placeholders would read as broken carry `.tpl` → judge the generated app, not the templates.

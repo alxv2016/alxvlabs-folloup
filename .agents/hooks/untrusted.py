@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The harness's injection flag: one PostToolUse hook for Claude Code and Codex that reads what a tool returned and,
 when it holds text shaped like instructions, tells the model it is data (.agents/HARNESS.md §6;
-docs/AGENT_HARNESS.md §12).
+.agents/AGENT_HARNESS.md §12).
 
     .claude/settings.json → python3 "$CLAUDE_PROJECT_DIR/.agents/hooks/untrusted.py"
     .codex/hooks.json     → python3 "$(git rev-parse --show-toplevel)/.agents/hooks/untrusted.py"

@@ -48,5 +48,9 @@ ListView MakeListView(lv_obj_t *parent, int32_t rows_per_page, int32_t row_heigh
 void UpdateListView(const ListView &view);
 int ListViewPage(const ListView &view);   // 0-based
 int ListViewPages(const ListView &view);
+// The room UpdateListView adds under a band's last row so its last page is as tall as the others — filler in the
+// band's bottom padding, beside its designed `spacing.sm` — or 0 when `band` is not a list view's `root`. For the
+// screen audit.
+int32_t ListViewSpare(lv_obj_t *band);
 
 }  // namespace widgets

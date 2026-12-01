@@ -68,8 +68,10 @@ void TestTaps()
     Check(TapOn(true, 0) == Tap::kStepUp, "open: the row above steps up");
     Check(TapOn(true, 2) == Tap::kStepDown, "open: the row below steps down");
     Check(TapOn(true, 1) == Tap::kKeep, "open: the middle row keeps");
-    Check(RowAt(0, 64) == 0 && RowAt(63, 64) == 0 && RowAt(64, 64) == 1 && RowAt(128, 64) == 2 && RowAt(191, 64) == 2, "the rows are 64 px each");
-    Check(RowAt(-3, 64) == 0 && RowAt(500, 64) == 2, "a touch past an end lands in the end row");
+    Check(RowAt(0, 32, 48) == 0 && RowAt(31, 32, 48) == 0 && RowAt(32, 32, 48) == 1 && RowAt(79, 32, 48) == 1 && RowAt(80, 32, 48) == 2 &&
+              RowAt(111, 32, 48) == 2,
+          "the rows are 32, 48 and 32 px");
+    Check(RowAt(-4, 32, 48) == 0 && RowAt(115, 32, 48) == 2 && RowAt(500, 32, 48) == 2, "a touch past an end lands in the end row");
 }
 
 void TestEdit()
@@ -81,9 +83,6 @@ void TestEdit()
     Open(edit, 8);
     Check(Keep(edit, 9) && !edit.open, "keeping another value reports one change and closes");
     Check(!Keep(edit, 12), "closed, keeping again reports nothing: one change, once");
-    Open(edit, 8);
-    Check(Cancel(edit) == 8 && !edit.open, "cancelling puts back the value it opened on and closes");
-    Check(!Keep(edit, 8), "and closing after a cancel reports nothing");
     Open(edit, 0);
     Check(Keep(edit, 23) && !Keep(edit, 23), "a wrapped value is a change, reported once");
 }

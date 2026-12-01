@@ -1,9 +1,9 @@
 # HCI Principles
 
-The principles, models and laws of human–computer interaction that interaction and experience decisions rest on: what
-usability means, the heuristics and rules that judge an interface, how people act on a system and read it back, how
-they perceive, remember, decide, move and stay motivated, how errors happen and are prevented, and every law on Laws of
-UX with the decision it informs. People read it to make a UX decision with reasons; coding agents read it, through the
+The principles, models and laws of human–computer interaction that interaction and experience decisions rest on. It covers what
+usability means, the heuristics and rules that judge an interface, and how people act on a system and read it back. It
+also covers how they perceive, remember, decide, move and stay motivated, how errors happen and are prevented, and
+every law on Laws of UX with the decision it informs. People read it to make a UX decision with reasons; coding agents read it, through the
 `ux-designer` skill, before they frame a flow, write a UX brief or review an experience.
 
 **Where it lives.** In the `ux-designer` skill, beside the steps that apply it — [its SKILL.md](../SKILL.md) — with the
@@ -53,7 +53,7 @@ embedded device with a screen, encoder and buttons. Where a principle lands diff
   apart, the product's own ranked principles decide, and the trade-off is written down.
 - **The designer, not the person, owns an error-prone design** (Nielsen Norman Group, "Preventing User Errors:
   Avoiding Conscious Mistakes").
-- **Laws that describe human bias are used to help people finish what they came to do, never against their
+- **Use laws that describe human bias to help people finish what they came to do, never against their
   interest** — artificial progress, defaults, scarcity and delay are honest or they are not used.
 - **Evidence over opinion** — a claim about what people do comes from research with people; a heuristic or a law
   predicts, and research confirms (UX_METHODS §1).
@@ -136,6 +136,8 @@ back to knowing whether they succeeded.**
 
 ### 5.1 The seven stages and the two gulfs
 
+Each phase of an action has the stages, the gulf and the narrowing shown in this table.
+
 | Phase | Stages (Norman) | The gulf | Narrowed by |
 | --- | --- | --- | --- |
 | Execution | 1 form the goal, 2 form the intention, 3 specify an action, 4 execute it | Of execution — between the goal and the means to act on it | Signifiers, mapping, constraints, conventions, recognition over recall |
@@ -160,7 +162,8 @@ back to knowing whether they succeeded.**
 
 - **GOMS describes skilled work as Goals, Operators, Methods and Selection rules** (Card, Moran and Newell, 1983, as
   described on Wikipedia, "GOMS").
-- **The keystroke-level model sums operators to predict an expert's time** — compare two designs by the sum; M, at
+- **The keystroke-level model sums operators to predict an expert's time** — compare two designs by the sum.
+  M, at
   1.35 s, is the longest fixed operator a design can remove (Card, Moran and Newell, "The keystroke-level model for user performance time with
   interactive systems", Communications of the ACM 23(7), 1980; the times as given on Wikipedia, "Keystroke-level
   model"):
@@ -175,9 +178,11 @@ back to knowing whether they succeeded.**
 | R | The system's response | Measured on the system; counted only where the person waits |
 
 - **Place M by the model's rules** — one before every keystroke that is not part of an argument string and before
-  every point that chooses a command; then delete it where the next operator is fully anticipated (a point then its
+  every point that chooses a command.
+  Then delete it where the next operator is fully anticipated (a point then its
   click), inside one cognitive unit such as a command name (keep the first), before a redundant terminator, and
-  before the keystroke that ends a constant string; keep it before the end of an argument string (Wikipedia,
+  before the keystroke that ends a constant string.
+  Keep it before the end of an argument string (Wikipedia,
   "Keystroke-level model", rules 0–4).
 - **The times are for a mouse and a keyboard.** For touch, the Touch-Level Model (Rice and Lartigue, 2014) keeps K,
   H, M and R and adds tap, swipe, drag, pinch, zoom, rotate, tilt, distraction and an initial act (same source); its
@@ -231,7 +236,7 @@ Source: Laws of UX (Jon Yablonski), each law's page.
   UX, Miller's Law).
 - **Chunk content into meaningful groups** — a phone number in groups, a long form in sections, a page in modules with
   clear hierarchy (Laws of UX, Chunking).
-- **Recognition rather than recall** — show the options, recent items, what was viewed (visited links, breadcrumbs);
+- **Recognition rather than recall** — show the options, recent items, what the person viewed (visited links, breadcrumbs);
   a menu is recognition, a command line is recall (Nielsen Norman Group, "Memory Recognition and Recall in User
   Interfaces").
 - **Carry information across screens** — a comparison table, a summary before submit, the details of what is being
@@ -280,7 +285,7 @@ Source: Laws of UX (Jon Yablonski), each law's page.
 - **Parkinson's law: a task expands into the time it is given** — make tasks shorter than people expect: autofill,
   remembered details, fewer fields (Laws of UX, Parkinson's Law).
 - **Postel's law: be liberal in what you accept, conservative in what you send** — accept the many ways people enter a
-  phone number, a date or a card, normalise it, set clear limits, and say plainly what was understood (Laws of UX,
+  phone number, a date or a card, normalise it, set clear limits, and say plainly what the system understood (Laws of UX,
   Postel's Law).
 
 ## 11. Motivation and the memory of an experience
@@ -318,7 +323,7 @@ Mistakes".
 - **Confirm sparingly** — a confirmation on every action is clicked through by habit ("the computer that cried
   confirm"); keep it for what cannot be undone, and say what will be lost.
 - **Undo beats confirmation** where the action can be reversed (Shneiderman S6).
-- **Recovery** — say what happened and how to fix it, keep what the person entered, and put them back where they were
+- **Recovery** — say what happened and how to fix it, keep what the person entered, and put them back at the point they had reached
   (H9; the words are the `ux-content` skill's).
 - **Remove memory burdens** — show the context a person needs to resume after an interruption.
 

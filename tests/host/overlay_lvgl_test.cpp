@@ -3,11 +3,12 @@
 // made LVGL's default before its controls are built, and takes the ring off the control under it; closing hands the buttons
 // back, the ring back only if it showed; a dialog opened over a sheet gives the buttons back to the sheet; the screen hears
 // OnCovered at the first overlay's opening and the last one's closing only; only the keyboard, a full-glass overlay, closes on a
-// full refresh and brings back the screen it opened over, closed from under another overlay too; holding OK closes the top overlay before it pops a screen; and a
-// screen change closes what stands on the screen (APP_ARCHITECTURE §7).
+// full refresh and brings back the screen it opened over, closed from under another overlay too; every way out is on the glass —
+// a dialog's or a sheet's Cancel closes it, one at a time, and Back pops the screen; and a screen change closes what stands on
+// the screen (APP_ARCHITECTURE §7).
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -26,7 +27,6 @@
 namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
-void (*s_back)() = nullptr;
 int s_fulls = 0;
 uint32_t s_ms = 0;
 }  // namespace
@@ -44,7 +44,6 @@ void ClearGroup()
     lv_group_set_editing(s_bound, false);
     lv_group_remove_all_objs(s_bound);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -183,6 +182,14 @@ void TestDialogOverSheet()
     lv_obj_t *focused = lv_group_get_focused(s_bound);
     Check(focused != nullptr && std::string(lv_label_get_text(lv_obj_get_child(focused, 0))) == "Cancel",
           "a destructive dialog opens on Cancel");
+    lv_obj_update_layout(lv_obj_get_parent(focused));
+    lv_obj_t *action = lv_obj_get_child(lv_obj_get_parent(focused), 1);
+    Check(lv_obj_get_index(focused) == 0 && lv_obj_get_x(focused) < lv_obj_get_x(action),
+          "Cancel is the first stop and stands at the left: the action is made after it, last, at the right");
+    lv_group_focus_next(s_bound);
+    Check(std::string(lv_label_get_text(lv_obj_get_child(lv_group_get_focused(s_bound), 0))) == "Delete",
+          "the walk from Cancel reaches the action, the primary, in one step");
+    lv_group_focus_obj(focused);
     Check(!Ringed(row), "the sheet's row under it loses its ring");
     Check(s_log.empty(), "the screen hears nothing more: it was covered already");
     widgets::CloseDialog();
@@ -218,8 +225,9 @@ void TestKeyboardFull()
     Check(s_bound != s_page.group && lv_group_get_obj_count(s_bound) > 30, "the buttons walk its keys, in its own group");
     Check(s_fulls == 0, "it opens on a partial");
     Check(!widgets::OpenKeyboard(config).screen, "one keyboard at a time");
-    router::Escape();
-    Check(answers == 1 && !router::OverlayOpen(), "holding OK cancels it, answered");
+    lv_obj_t *kb_cancel = lv_group_get_obj_by_index(s_bound, lv_group_get_obj_count(s_bound) - 2);  // Cancel, then the action
+    lv_obj_send_event(kb_cancel, LV_EVENT_CLICKED, nullptr);
+    Check(answers == 1 && !router::OverlayOpen(), "Cancel closes it, answered");
     Check(lv_screen_active() == s_page.root && s_bound == s_page.group, "the page it opened over is back, its group bound");
     Check(s_fulls == 1, "closing a full-glass overlay draws a full refresh, once");
     Check(lv_group_get_focused(s_page.group) == s_page.button && Ringed(s_page.button), "focus on what opened it, ringed");
@@ -228,7 +236,8 @@ void TestKeyboardFull()
     s_log.clear();
 }
 
-void TestEscapeChain()
+// Every way out is on the glass: a dialog's and a sheet's Cancel close them one at a time, Back pops the screen. Nothing else closes them.
+void TestWayOutIsOnTheGlass()
 {
     router::Push(std::make_unique<Probe>("top"));
     Check(router::Depth() == 2, "a screen over home");
@@ -236,12 +245,14 @@ void TestEscapeChain()
     OpenTestDialog(false);
     s_dialog_answers = 0;
     s_log.clear();
-    Check(router::Escape() && widgets::DialogOpen() == false && s_dialog_answers == 1 && !s_dialog_accepted,
-          "holding OK first closes the dialog, as its Cancel");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_bound, 0), LV_EVENT_CLICKED, nullptr);  // the dialog's Cancel, its first stop
+    Check(widgets::DialogOpen() == false && s_dialog_answers == 1 && !s_dialog_accepted, "the dialog's Cancel closes it, answered Cancel");
     Check(router::Depth() == 2 && widgets::SelectSheetOpen(), "the sheet under it stays, and no screen is popped");
-    Check(router::Escape() && !widgets::SelectSheetOpen() && router::Depth() == 2, "the next hold closes the sheet");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_bound, lv_group_get_obj_count(s_bound) - 1), LV_EVENT_CLICKED, nullptr);  // the sheet's Cancel, its last
+    Check(!widgets::SelectSheetOpen() && router::Depth() == 2, "the sheet's Cancel closes the sheet");
     Check(s_log == std::vector<std::string>{"top uncovered"}, "the screen is uncovered then, and only then");
-    Check(router::Escape() && router::Depth() == 1, "the next pops the screen");
+    router::Pop();
+    Check(router::Depth() == 1, "Back pops the screen");
     s_page = s_home;
     Wait(10);
 
@@ -272,8 +283,9 @@ void TestOverlayRules()
     Check(!router::OverlayOpen(), "closing one that is not open does nothing");
 }
 
-// A full-glass overlay closed from under another drawn on its screen — a dialog over the keyboard — still gives the glass back
-// to the screen it opened over, drawn full, before its screen is deleted; the overlay over it keeps the buttons.
+// A full-glass overlay closed from under another drawn on its screen — a dialog over the keyboard — still gives the
+// glass back to the screen it opened over, drawn full, before its screen is deleted; the overlay over it keeps the
+// buttons.
 void TestFullGlassClosedUnderAnother()
 {
     lv_group_focus_obj(s_page.dropdown->field);
@@ -296,8 +308,9 @@ void TestFullGlassClosedUnderAnother()
     s_fulls = 0;
 }
 
-// A button press and release read through the router's focus rules, as LVGL's keypad read hands them over: from here the
-// buttons are the last input given, so a focus the code makes with no input being read rings, as after a press on the board.
+// A button press and release read through the router's focus rules, as LVGL's keypad read hands them over: from here
+// the buttons are the last input given, so a focus the code makes with no input being read rings, as after a press on
+// the board.
 void PressThroughFocusRules()
 {
     lv_indev_data_t data{};
@@ -336,7 +349,7 @@ int main()
     TestGroupHandedOverAndBack();
     TestDialogOverSheet();
     TestKeyboardFull();
-    TestEscapeChain();
+    TestWayOutIsOnTheGlass();
     TestOverlayRules();
     TestFullGlassClosedUnderAnother();
     std::printf("overlays on LVGL: %d checks, %d failed\n", s_checks, s_failures);

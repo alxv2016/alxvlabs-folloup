@@ -1,10 +1,14 @@
-// A dropdown: a setting's name left, the chosen option right in `text-secondary`, and a select chevron beside the value —
-// BYTE-90's dropdown ported as a value row (DESIGN → Components → The kit). The field is the closed control and owns its
-// options; the list a press opens is the select sheet (select_sheet.h), a bottom sheet over the lower part of the page, which
-// the field opens through its opener and which reports a choice with ChooseDropdown.
+// A dropdown: a setting's name left, the chosen option right in `text-secondary`, and a select chevron beside the
+// value — BYTE-90's dropdown ported as a value row (DESIGN → Components → The kit) in the text input's frame: a
+// `spacing.stroke.default` outline at `rounded.xl`, at rest as well as focused, the ring outside it. Its other form is
+// the name above it (`DropdownName::kAbove`): the name in `caption` `spacing.pair-sm` over the field, which then holds
+// the value alone, left, in `text-primary`, for a value as long as a time zone's, as Time draws it. The field is the
+// closed control and owns its options; the list a press opens is the select sheet (select_sheet.h), a bottom sheet over
+// the lower part of the page, which the field opens through its opener and which reports a choice with ChooseDropdown.
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "lvgl.h"
@@ -13,11 +17,15 @@ namespace widgets {
 
 struct Dropdown;
 
+// Where the dropdown's name stands: kBeside is the value row's own name at the field's left; kAbove is a `caption` over the field, and the
+// field's row then holds only the value and the chevron.
+enum class DropdownName : uint8_t { kBeside, kAbove };
+
 // What the field does on OK or a tap: the sheet opens here. It runs under the lock, from the input handler.
 using DropdownOpener = void (*)(Dropdown *dropdown, void *user);
 
 struct Dropdown {
-    lv_obj_t *frame;   // the object the page places: the field, and the reason under it while it is disabled
+    lv_obj_t *frame;   // the object the page places: the name above it when kAbove, the field, and the reason under it while it is disabled
     lv_obj_t *field;   // a value row `spacing.target` high, the focus stop; sends LV_EVENT_VALUE_CHANGED once per committed change
     lv_obj_t *value;   // the chosen option's words
     lv_obj_t *reason;  // a `caption` under the field while it is disabled, hidden otherwise
@@ -30,10 +38,12 @@ struct Dropdown {
 };
 
 // The field takes the caller's `options` — `count` strings that outlive it, as long as a sheet row's two lines hold (about 60
-// characters; a longer one grows the row) — and starts on `selected` (the first when that is outside the options). OK or a tap opens the select sheet; SetDropdownOpener
-// swaps in something else. Hand the struct back to the functions below by pointer: it lives as long as the field.
+// characters; a longer one grows the row) — and starts on `selected` (the first when that is outside the options). OK
+// or a tap opens the select sheet; SetDropdownOpener swaps in something else. Hand the struct back to the functions below
+// by pointer: it lives as long as the field.
 // The chevron is 14 x 28 at one bit, `spacing.md` after the value, in the value's ink (`text-disabled` when disabled).
-Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *options, int count, int selected = 0);
+Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *options, int count, int selected = 0,
+                       DropdownName where = DropdownName::kBeside);
 int DropdownSelected(const Dropdown *dropdown);
 // Shows option `index` with no event: the value changed under the field, not by the person.
 void SetDropdownSelected(Dropdown *dropdown, int index);

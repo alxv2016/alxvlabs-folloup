@@ -1,8 +1,8 @@
 # Feedback
 
-What a product makes felt, heard or lit, beyond the screen, when the person acts and when something happens: one small
-vocabulary of events, when each fires, what never to do, how a press, a wait and an outcome are answered, status
-lights on a device, and how the channels pair. People read it to choose the feedback for an event; coding agents read
+What a product makes felt, heard or lit, beyond the screen, when the person acts and when something happens. It covers
+one small vocabulary of events, when each fires, what never to do, how a press, a wait and an outcome are answered,
+status lights on a device, and how the channels pair. People read it to choose the feedback for an event; coding agents read
 it, through the `touch-and-gesture` skill, before they add a haptic, a sound or a light, or answer a press that starts
 work.
 
@@ -22,7 +22,7 @@ which feedback and why.
 wait indicator's timings and a data view's states are the design brief's (`DESIGN_BRIEF §12`, `DESIGN_BRIEF §13`).
 This doc does not restate them. The pressed look on a control is `TOUCH §5`'s.
 
-**Platforms.** Each principle is stated once, for every platform. How a platform builds it is labelled **Web**,
+**Platforms.** Each principle is stated once, for every platform. The guidance for one platform is labelled **Web**,
 **iOS**, **Android** or **Embedded (ESP-IDF, LVGL)**, in a bold lead or a table column. Status lights are an embedded
 concern: most web and phone products have none.
 

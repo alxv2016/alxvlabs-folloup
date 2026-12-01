@@ -14,7 +14,7 @@ namespace widgets {
 enum class StatusMark : uint8_t { kNone, kCheck, kClock, kLinkOff };
 
 // The mark's ink flush with the block's left edge, `spacing.lg` before the words, the pair centred on each other; full
-// width. Not a control. The heading's words say what the mark means.
+// width. Not a control. The heading's words say what the mark means; a null `description` leaves the heading alone.
 lv_obj_t *MakeStatusBlock(lv_obj_t *parent, const char *heading, const char *description,
                           StatusMark mark = StatusMark::kNone);
 

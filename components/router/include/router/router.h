@@ -9,7 +9,7 @@
 // between lvgl_display::Lock() and Unlock(). Never from an ISR.
 //
 // WHO CALLS IT: app_shell (Init, SetRoot for home), features (their routes and screens). Never lvgl_display, ui, board,
-// devices or app_hooks: lvgl_display reaches the router only through the back handler and the read hooks it is given.
+// devices or app_hooks: lvgl_display reaches the router only through the read hooks it is given.
 
 #pragma once
 
@@ -29,8 +29,9 @@ namespace router {
 // and a Push in one call, holds the old screens and the new one together for that moment.
 inline constexpr size_t kMaxDepth = 4;
 
-// Once, after lvgl_display::Start has the display and the buttons up, under the LVGL lock: the router takes holding OK —
-// it becomes lvgl_display's back handler, running Escape.
+// Once, after lvgl_display::Start has the display and the buttons up, under the LVGL lock: the router's read hooks see every key
+// and touch read. Holding OK is not the router's: it never goes back (DESIGN → Focus and input), and going back is a button on the
+// glass — Back, Cancel, Skip — that calls Pop or closes its overlay.
 esp_err_t Init();
 
 // The root, once, after Init: built, loaded and entered. ESP_ERR_INVALID_STATE before Init or when a root is set.
@@ -57,23 +58,12 @@ void PopToRoot();
 // The screens on the stack, the root included; 0 before SetRoot.
 size_t Depth();
 
-// Holding OK, the escape chain (DESIGN → Focus and input): a control open for editing hears LV_EVENT_CANCEL and closes, putting
-// back what it had when OK opened it; else the top overlay's escape when an overlay is open; else the top screen's own escape, when
-// it attached one (AttachEscape); else back one screen when there is one to go back to — true each time — and at home with nothing
-// open and no escape attached, nothing — false.
-bool Escape();
-
-// From a screen's OnCreate only (widgets::MakeCarousel): what holding OK does on this screen when nothing is open for editing and no
-// overlay is up, in place of going back — a screen whose leaving is its own, which must work at any depth, the root included.
-// `escape(user)` runs under the lock, from the hold; `user` must live as long as the screen's objects. Ignored outside OnCreate.
-void AttachEscape(void (*escape)(void *user), void *user);
-
 // --- Overlays --------------------------------------------------------------------------------------------------------
 //
 // An overlay stands over the top screen and takes the buttons while it is up: the select sheet, a dialog, the keyboard. It is
 // not a screen: the screen under it keeps its objects and its timers and gets OnCovered, not OnExit. The router builds and
 // draws nothing of an overlay; it keeps the ones that are open, in the order they opened, gives each its own focus group,
-// and answers from that one list who has the buttons, whether the screen is covered, and what holding OK closes.
+// and answers from that one list who has the buttons and whether the screen is covered. Its way out is its Cancel, on the glass.
 //
 // THE RING GOES WITH FOCUS BOTH WAYS. Opening takes the ring off the control focused under the overlay — the group still
 // names it — and closing puts it back only if it was showing when the overlay opened (DESIGN → Focus and input). An overlay
@@ -92,9 +82,6 @@ struct Overlay {
     // True when the overlay counts as covering the screen for Screen::OnCovered — the select sheet, a dialog and the keyboard
     // all do, though a sheet or a dialog leaves part of the page in view — so the screen may pause what it does on its own.
     bool covers_screen = true;
-    // Holding OK: closes the overlay as its Cancel does, answering as Cancel answers. Must end in CloseOverlay. nullptr:
-    // `dismiss` is used.
-    void (*escape)(void *user) = nullptr;
     // Closes it at once, answering nothing — for what replaces the glass (DismissOverlays). Must end in CloseOverlay.
     // nullptr: the router closes it from the stack itself.
     void (*dismiss)(void *user) = nullptr;

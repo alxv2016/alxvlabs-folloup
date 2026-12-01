@@ -128,6 +128,9 @@ watches the glass before each full refresh.
 
 ## Traps
 
+- **A host test fails to link, `Undefined symbols` for `ui::` and `widgets::`** → its `// host-sources:` line was
+  wrapped onto the next comment lines: `run.sh` reads only that one line → keep `// host-sources:` on one line however
+  long, and leave it out of any comment rewrap.
 - **A run is recorded against the wrong board** → `flash.py` and `boot_check.py` take whichever Sticky is attached, and
   the two boards swap on one cable → take the board and port for `verify.py target` from that run's own output — the
   port `flash.py` printed and `boot_check.py`'s panel line (SSD1677 V1.0, SSD2677 V2.0) — never from the run before.
@@ -163,7 +166,7 @@ watches the glass before each full refresh.
 | Topic | Where |
 | --- | --- |
 | The loop these steps sit in | [`verify-change`](../verify-change/SKILL.md) |
-| Quiet output, token use | [AGENT_HARNESS §7.2, §18](../../../docs/AGENT_HARNESS.md#72-inside-a-skill) |
+| Quiet output, token use | [AGENT_HARNESS §7.2, §18](../../AGENT_HARNESS.md#72-inside-a-skill) |
 | What asks the person | [HARNESS §2](../../HARNESS.md#2-the-guard) |
 | ESP-IDF's install and versions | [`esp-idf-setup`](../esp-idf-setup/SKILL.md) |
 | The board's bring-up and traps | [`sticky-hardware`](../sticky-hardware/SKILL.md) |

@@ -1,9 +1,9 @@
 # UX Content
 
 How the words in an interface are written — every label, button, title, message, hint and name a person reads or
-hears: how they sound, how they read, how they are set, what each element says, and how they work for people using a
-screen reader or voice control, people with cognitive disabilities, people reading in a second language, and the
-translators who carry the product further. People read it to write or judge a screen's words; coding agents read it,
+hears. It covers how they sound, how they read, how they are set and what each element says. It also covers how they
+work for people using a screen reader or voice control, people with cognitive disabilities, people reading in a second
+language, and the translators who carry the product further. People read it to write or judge a screen's words; coding agents read it,
 through the `ux-content` skill, before they write, change or review a UI string.
 
 **Where it lives.** In the `ux-content` skill, beside the steps and the string check that apply it —
@@ -12,13 +12,15 @@ reference and the check come with it.
 
 **Source of truth.** The product's own content decisions — its voice traits, its case convention, its word list, the
 verbs its inputs take, the characters its fonts hold, and any length limit its screens set — live in its design brief
-(`DESIGN.md` in the agent-harness kit), or in a file the brief names; they win over this reference. This reference
+(`DESIGN.md` in the agent-harness kit), or in a file the brief names.
+They win over this reference. This reference
 wins for the rules, and its sources (§7) for what the guides themselves say.
 
 **What it builds on.** The floors are the `accessibility` skill's: names and labels (`ACCESSIBILITY §4`), forms and
 errors — when typed text is checked and where the problem is said (`ACCESSIBILITY §9`), status messages
 (`ACCESSIBILITY §10`), sensory instructions, link purpose and consistent names (`ACCESSIBILITY §13`), and a device
-with no screen reader (`ACCESSIBILITY §14`); where a message puts focus is `FOCUS §9`'s. When a pending, done or failed
+with no screen reader (`ACCESSIBILITY §14`).
+Where a message puts focus is `FOCUS §9`'s. When a pending, done or failed
 state shows, and that success is said only once it happened, is the `touch-and-gesture` skill's `FEEDBACK §3` and
 `FEEDBACK §5`. Which control a setting or an action takes, and a destructive action's look and its confirmation's
 first focus, are the design brief's (`DESIGN_BRIEF §13`). This doc does not restate them; it says how the words are
@@ -27,7 +29,7 @@ written.
 **Platforms.** Each rule is stated once, for every platform. Where a platform's guidance differs, it is labelled
 **Web**, **iOS**, **Android** or **Embedded (ESP-IDF, LVGL)**, in a bold lead or a table row. Embedded means a device
 on ESP-IDF that draws with LVGL: a small fixed panel where every word competes for room, fonts compiled with only the
-glyphs they were given, no screen reader, and words carried also by sound, haptics or speech where the product has
+glyphs they carry, no screen reader, and words carried also by sound, haptics or speech where the product has
 them. LVGL names are LVGL 9's, checked against its 9.6 headers.
 
 **Stability.** Cite this doc as `UX_CONTENT §n`. Do not renumber; add new material under the next free number.
@@ -132,7 +134,7 @@ short as it can be, it sounds like a person, and it means one thing** (§7.2, §
 ### 2.4 Length and room
 
 **Short is a means, not the goal: the right length is the fewest words that answer the person's next question.** The
-guides' numbers are heuristics that help an editor notice a long string, never limits a string is cut to fit (§7.4):
+guides' numbers are heuristics that help an editor notice a long string, never limits a string is cut to fit (§7.4). The table gives them.
 
 | Element | Heuristic |
 | --- | --- |
@@ -149,9 +151,9 @@ guides' numbers are heuristics that help an editor notice a long string, never l
 - **Embedded (ESP-IDF, LVGL): the room is a label's width in pixels, in a compiled font, on a panel that does not
   scroll the page.** Measure the longest string, and its longest translation, on the panel or in a simulator at the
   font's real size; a length the design brief sets per element is the limit there. A label set to
-  `LV_LABEL_LONG_MODE_WRAP` grows in height, so the layout leaves it the lines; `LV_LABEL_LONG_MODE_DOTS` cuts, and is
-  only for text the person supplied (a network name, a file name) whose whole text is reachable elsewhere;
-  `LV_LABEL_LONG_MODE_SCROLL` and `_SCROLL_CIRCULAR` make the person chase words that move, and are never used for
+  `LV_LABEL_LONG_MODE_WRAP` grows in height, so the layout leaves it the lines. A label set to `LV_LABEL_LONG_MODE_DOTS` cuts, and is
+  only for text the person supplied (a network name, a file name) whose whole text is reachable elsewhere.
+  Labels set to `LV_LABEL_LONG_MODE_SCROLL` and `_SCROLL_CIRCULAR` make the person chase words that move, and are never used for
   text that must be read. LVGL 8 and 9.0–9.1 spell the modes `LV_LABEL_LONG_WRAP` and `LV_LABEL_LONG_DOT` — the
   names LVGL's own 9.1 compatibility map (`lv_api_map_v9_1.h`) still points at the new ones.
 
@@ -208,7 +210,8 @@ translation. One convention per element, everywhere, decided in the design brief
   `DateUtils.getRelativeTimeSpanString`, ICU's `MeasureFormat`.
 - **Embedded (ESP-IDF, LVGL)**: firmware has no locale formatter of its own — dates and times come from the device's
   clock and time zone (`TZ`, `localtime_r`, `strftime`) in the one format the product's language setting chooses, with
-  the month as a word where a date could be misread; units and their symbols are written by the product, so each
+  the month as a word where a date could be misread.
+  Units and their symbols are written by the product, so each
   symbol (°, µ) is a glyph the font must hold (§3.4).
 
 ### 3.4 Abbreviations, symbols and glyphs
@@ -220,7 +223,7 @@ translation. One convention per element, everywhere, decided in the design brief
 - **Words, not symbols, in a sentence**: "and", not "&"; "about", not "~"; "plus", not "+".
 - **An emoji or a glyph never carries meaning alone, and never stands in a sentence for a word** (§6.2).
 - **Embedded (ESP-IDF, LVGL): every character a string uses is a glyph the compiled font holds** — the font holds only
-  the ranges it was converted with, and a missing glyph draws as a box or nothing (`DESIGN_BRIEF §6`). The writing
+  the ranges it is converted with, and a missing glyph draws as a box or nothing (`DESIGN_BRIEF §6`). The writing
   rules call for characters outside ASCII — "…" (U+2026), the apostrophe "’" (U+2019), the en dash "–" (U+2013),
   quotation marks “ ” (U+201C, U+201D), "°" (U+00B0) — so the brief's glyph ranges list them; dropping a rule because
   its character is missing from the font is the wrong fix. LVGL's built-in symbols (`LV_SYMBOL_…`) are icons, and carry
@@ -306,7 +309,7 @@ own strings follow its voice.
 - **The object only when it is needed** — on a screen about one photo, "Delete"; in a list of actions, "Delete photo".
 - **No articles, no end punctuation, in the product's case** (§3.1).
 - **A pair is the action and the way out**: "Delete" and "Cancel". "Cancel" always means back out with nothing changed;
-  "Stop" means end now and keep what was done.
+  "Stop" means end now and keep what has been done.
 - **A button that will take a while says so as it works** — "Save" becomes "Saving…" and keeps its width
   (`FEEDBACK §5`).
 - **"OK" only where the message is purely information and the button only dismisses it**; "Done" where the person
@@ -326,6 +329,8 @@ own strings follow its voice.
 - **Two links to the same place have the same words; two to different places, different words.**
 
 ### 5.4 Form fields
+
+A form field has the parts in this table, each with a job and a pattern.
 
 | Part | Job | Pattern |
 | --- | --- | --- |
@@ -397,7 +402,8 @@ write.
 - **When the check runs and where the message sits are `ACCESSIBILITY §9`'s; whether an error is a dialog or sits in
   place follows from whether it blocks** — a critical failure never lives only in a toast that disappears (`FOCUS §9`).
 - **Embedded (ESP-IDF, LVGL)**: on a small panel the error is a short title and one line, with the fix as the panel's
-  one button; the failure is also felt or heard where the product has a sound or a haptic (`FEEDBACK §5`), and a code
+  one button.
+  The failure is also felt or heard where the product has a sound or a haptic (`FEEDBACK §5`), and a code
   support needs follows the words, since on a device with no network it is often all support sees.
 
 | Before | After |
@@ -424,7 +430,7 @@ write.
 
 ### 5.9 Success and status
 
-- **Say what was done, past tense, no "successfully", no exclamation**: "Changes saved", "3 photos deleted".
+- **Say what the action did, past tense, no "successfully", no exclamation**: "Changes saved", "3 photos deleted".
 - **Say it only once it happened** — a success shown before the answer cannot be taken back (`FEEDBACK §3`,
   `FEEDBACK §5`).
 - **Confirm only what the person cannot see or needs to know** — people expect success and need to hear about failure;
@@ -502,7 +508,7 @@ focus are not words, and live there too.
 ### 6.1 The success criteria that govern words
 
 **WCAG 2.2's criteria that a writer meets or breaks** — the level, what each asks of the words, and the floor that
-owns it (§7.3):
+owns it (§7.3). The table lists them.
 
 | SC | Level | What the words do | Floor |
 | --- | --- | --- | --- |
@@ -580,7 +586,7 @@ sits when a message appears is `FOCUS §9`'s. This section says how the message 
 ### 6.4 Cognitive accessibility
 
 **Clear words help everyone and are essential for people with cognitive and learning disabilities** — the W3C's
-patterns for usable content (§7.3):
+patterns for usable content (§7.3). The points below set them out.
 
 - **Common words** — start with labels, navigation, instructions and errors; check a word against the most common
   words of the language; do not invent words.
@@ -614,7 +620,7 @@ patterns for usable content (§7.3):
 
 **Leave room, keep every sentence whole, and let the platform handle plurals, dates and numbers.** The shorter the
 English, the more it grows — plan for the W3C guide's figures, gathered from IBM's; a heuristic, as the growth depends
-on the language and the words:
+on the language and the words. The table gives the figures.
 
 | English length | Plan for a translation of |
 | --- | --- |
@@ -685,6 +691,8 @@ WWDC sessions on writing.
 
 ### 7.2 The other design systems
 
+The other design systems are in this table, each with what it gave this doc.
+
 | Source | What it gave this doc |
 | --- | --- |
 | [Microsoft Writing Style Guide — top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice), [capitalization](https://learn.microsoft.com/en-us/style-guide/capitalization), [describing interactions](https://learn.microsoft.com/en-us/style-guide/procedures-instructions/describing-interactions-with-ui), [bias-free communication](https://learn.microsoft.com/en-us/style-guide/bias-free-communication) | Front-load, fewer words, verb-first instructions, cut "you can"; sentence case; input-neutral verbs; bias-free terms |
@@ -696,11 +704,14 @@ WWDC sessions on writing.
 | [Mailchimp content style guide](https://styleguide.mailchimp.com/voice-and-tone/) | Voice against tone; when in doubt, no joke; no exclamation in failure |
 
 - **What they share — the consensus this doc rests on**: people scan, so the key words come first; fewer words; plain
-  words; sentence case; "you", active voice, verb-first instructions; a specific verb on a button; errors that say what
-  happened and what to do, without blame; errors prevented first and shown at the problem; one word per concept; a
-  steady voice and a tone that follows the moment; verbs that suit any input; inclusive language.
+  words; sentence case; "you", active voice, verb-first instructions; a specific verb on a button.
+  The guides also share errors that say what happened and what to do, without blame, errors prevented first and shown at
+  the problem, one word per concept, a steady voice and a tone that follows the moment, verbs that suit any input, and
+  inclusive language.
 
 ### 7.3 Accessibility standards
+
+The accessibility standards are in this table, each with what it gave this doc.
 
 | Source | What it gave this doc |
 | --- | --- |
@@ -713,6 +724,8 @@ WWDC sessions on writing.
 | [Microsoft — global English](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips), [writing for all abilities](https://learn.microsoft.com/en-us/style-guide/accessibility/writing-all-abilities); [Google — inclusive documentation](https://developers.google.com/style/inclusive-documentation) | Translation-ready wording; symbols read aloud; person-first and identity-first; ableist terms and their replacements |
 
 ### 7.4 Books and research
+
+The books and research are in this table, each with what it gave this doc.
 
 | Source | What it gave this doc |
 | --- | --- |
@@ -729,6 +742,8 @@ WWDC sessions on writing.
   and it cannot tell "waive" from "wave". Test words with the people who will read them.
 
 ### 7.5 Where the guides disagree, and what this doc chooses
+
+Where the guides disagree, this doc takes the choice in the table's last column.
 
 | Question | The guides | This doc |
 | --- | --- | --- |
@@ -748,6 +763,8 @@ WWDC sessions on writing.
 | "Click", "tap", "select" | Apple: by device; Microsoft: "select" everywhere; Google's developer style: "click" | Input-neutral where any input may follow; the device's own verb where only it applies, named in the design brief (§4.3) |
 
 ### 7.6 Platform documentation
+
+The platform documentation is in this table, each source with what it gave this doc.
 
 | Source | What it gave this doc |
 | --- | --- |

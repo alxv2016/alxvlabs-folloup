@@ -9,11 +9,8 @@ and fits a new repo or one with years of history. It is for anyone setting up a 
 project, a developer adding one to an old repo — and for the coding agent asked to build or extend one.
 
 **In plain words.** Think of the agent as a fast, tireless collaborator who forgets everything between conversations
-and sometimes misreads a brief. The harness is the studio's process around them: a brief they always read
-(`AGENTS.md`), a playbook for each kind of task (skills), a checklist that runs itself (`verify.py`), a reviewer who
-reads every change against the house rules (judges and rubrics), a rule that the client sees a sketch before anything
-is built (approval gates), a lock on the doors that matter (the guard), and a notebook that keeps what was learned
-(the docs, the rubrics, the judgements log). For design work there is one more file: a design brief, `DESIGN.md`,
+and sometimes misreads a brief. The harness is the studio's process around them. It has a brief they always read
+(`AGENTS.md`), a playbook for each kind of task (skills) and a checklist that runs itself (`verify.py`). It also has a reviewer who reads every change against the house rules (judges and rubrics) and a rule that the client sees a sketch before anything is built (approval gates). It has a lock on the doors that matter (the guard) and a notebook that keeps every lesson (the docs, the rubrics, the judgements log). For design work there is one more file: a design brief, `DESIGN.md`,
 holding the product's principles and every design token, which the agent designs from and a script keeps honest (§23).
 §22 walks one design change through all of it.
 
@@ -122,7 +119,7 @@ These rules hold for every harness, whatever the project. Each rule gives its re
     matching looks the same as a guard with nothing to block.
 12. **Write one `doctor` command that checks the wiring.** A harness that is only half wired on a new machine fails
     open without anyone noticing.
-13. **Keep what was learned in the repo**, as a check, a rubric item, a guard rule, a skill line or a doc rule (§9.2).
+13. **Keep every lesson in the repo**, as a check, a rubric item, a guard rule, a skill line or a doc rule (§9.2).
     An agent's per-user memory is one person's on one machine, and no review reads it.
 14. **Spend tokens where the judgment is.** Scripts carry the mechanics; each agent gets the cheapest model and the
     lowest effort that does its job reliably (§18).
@@ -149,6 +146,8 @@ These rules hold for every harness, whatever the project. Each rule gives its re
 ---
 
 ## 2. Task lookup
+
+Each row below maps a need to the doc section or prompt that serves it.
 
 | I need to… | Use | Notes |
 | --- | --- | --- |
@@ -191,7 +190,7 @@ Each trap is written as symptom → cause → fix.
 - **The guard lets everything through after an edit to the settings file** → a syntax error in `project.py`, which the
   guard imports, crashes it → `doctor` runs the self-test; the guard asks before an agent edits the file.
 - **A file the guard should ask about gets written** → `touch`, `dd`, a script kept in a file, a script that builds
-  the path, a write call outside the guard's list, or a `cd` before the write — the guard does not follow those → the
+  the path, a write call outside the guard's list, or a `cd` before the write. The guard does not follow those → the
   pre-commit hook and the person's review stand behind the guard (§13).
 - **The injection flag warns about the repo's own files** → the command mixed a reader with a program not on the
   reader list (`echo`, `printf`) → the warning is harmless; widen the list only with programs that cannot read from
@@ -203,9 +202,9 @@ Each trap is written as symptom → cause → fix.
 
 - **`verify.py finish` says the tree changed** → an edit came after the last `run`, even a doc fix → run again; a
   judge's "older version of its files" line means one of its files changed after its pass (§10.4).
-- **`verify.py finish` says the yes came after the build** → the mock was approved once the code was already built →
+- **`verify.py finish` says the yes came after the build** → the mock got its yes once the code already existed →
   draft first, take the yes, then build from the draft's values (§20.1).
-- **`verify.py status` says the approved file changed since the yes** → the mock was redrawn after the person saw it →
+- **`verify.py status` says the approved file changed since the yes** → the mock changed after the person saw it →
   show them the new file; the old yes does not cover it.
 - **An agent keeps editing after the third failure** → the limit is only in the prompt → make `verify.py run` exit
   `3` and print STOP, and have the skill say what exit `3` means (§10.1).
@@ -366,6 +365,8 @@ matches it.
 
 ### 7.1 Format
 
+A skill is one `SKILL.md` in this format.
+
 ```markdown
 ---
 name: <skill-name>
@@ -396,6 +397,8 @@ skill.>
 
 ### 7.2 Inside a skill
 
+A skill's body holds the sections in this table.
+
 | Section | Holds |
 | --- | --- |
 | Opening | Purpose; the doc it condenses and the short name it cites it by; "the docs win — fix the skill" |
@@ -419,14 +422,11 @@ skill.>
 The template ships seventeen skills. Sixteen are generic and copy across almost unchanged; `build-run-test` is filled
 in from the project. A project adds its own domain skills as the code grows.
 
-**Scope** is each skill's and agent's `metadata: scope:` label. `portable` — it works copied into any repo: a skill's
-folder on its own, taking every value from that project's files and linking nothing outside itself; an agent's file
-in the project's agents folder (`.claude/agents/`) with the portable skills it names in `metadata.requires`, using
-`verify.py` when the kit is there and recording by hand when it is not. `project` — it belongs to this repo: it needs
-the kit around it (`verify.py`, the rubrics, the settings file) or is filled in for this project. `verify.py run`
-fails a skill or agent with no scope or an unknown one; a portable skill whose `SKILL.md` or references link out of
-its folder; and a portable agent with no `metadata.requires`, with a required skill that is missing or not portable,
-or with a link to a file.
+**Scope** is each skill's and agent's `metadata: scope:` label. `portable` — it works copied into any repo. A portable skill is a
+folder on its own, taking every value from that project's files and linking nothing outside itself. A portable agent is a file in the project's agents folder (`.claude/agents/`) with the portable skills it names in `metadata.requires`. It uses `verify.py` when the kit is there and records by hand when it is not. `project` — it belongs to this repo. It needs the kit around it (`verify.py`, the rubrics, the settings file) or is filled in for this project. `verify.py run`
+fails a skill or agent with no scope or an unknown one. It also fails a portable skill whose `SKILL.md` or references
+link out of its folder. It fails a portable agent with no `metadata.requires`, with a required skill that is missing or
+not portable, or with a link to a file.
 
 **Platforms.** The design skills — `ui-designer`, `ux-designer`, `accessibility`, `design-system`, `layout`,
 `typography`, `motion`, `touch-and-gesture` — serve a web app, a phone app and an embedded device with an LVGL screen.
@@ -461,13 +461,15 @@ Each skill must hold the following:
 
 - **`verify-change`**: the loop as a Mermaid flowchart (§10). Its rules: start every task with `start`; draft and take
   the person's yes before building what they must like; run checks only through `run`; stop at exit `3`; ask the named
-  judges in parallel and record each verdict; treat a judge as evidence, not a verdict; take the target when the
+  judges in parallel and record each verdict.
+  Treat a judge as evidence, not a verdict; take the target when the
   change needs it, and the person's sign-off; record every lesson, the person's and the agent's own, with its route,
   never only in per-user memory; after exit `3`, record the failed approach. It also holds the routes table (§9),
   where the state lives, and its traps.
 - **`docs-authoring-and-sync`**: the documentation guidelines themselves, in `references/guidelines.md`, so the folder
   is portable; a template per doc type and a scaffolder that names the file, fills the opening block and lists the doc
-  in README; the guidelines' rules, each citing its §; the procedures for creating a doc, for keeping docs true (grep
+  in README; the guidelines' rules, each citing its §.
+  The procedures for creating a doc, for keeping docs true (grep
   the name first, update every restatement in the same commit) and for rewriting a doc (inventory, verify, map,
   rewrite, check the map, report what moved); and the lint list with baselines. The lint checks title, contents table,
   numbering, anchors and § citations (in code, no nameless `§` or line number), fence language, bold-as-heading, history words, filler, tag legend, ASCII art,
@@ -477,19 +479,23 @@ Each skill must hold the following:
   only when asked".
 - **`ui-designer`**: the gates themselves, in `references/gates.md`, and the review rubric, in `references/rubric.md`,
   so the folder is portable; the project's
-  `DESIGN.md` read first; the three gates (§20.3) as steps that stop for the person; each yes recorded against its
+  `DESIGN.md` read first; the three gates (§20.3) as steps that stop for the person.
+  Each yes recorded against its
   file — by `verify.py` in the kit, by hand without it; the draft's values file and "build from it unchanged"; the
   review of a UI change in a fixed order, accessibility first.
 - **`accessibility`**: the floors themselves, in `references/criteria.md` with how to meet and test each on every
-  platform, so the folder is portable; the rules, each citing its §; "measure against the colour painted"; a plain
+  platform, so the folder is portable; the rules, each citing its §; "measure against the colour painted".
+  A plain
   alternative to every gesture, drag and hover; reduced motion that removes travel and keeps driven motion and waits;
   the accessibility decisions settled beside a mock; the pattern check; the walks the person does on the target.
 - **`design-system`**: how a brief is written, in `references/brief.md`, with a starter `DESIGN.md` that passes the
-  checks, so the folder is portable; `DESIGN.md` as the place a token is decided; roles over values; complete themes
+  checks, so the folder is portable; `DESIGN.md` as the place a token is decided; roles over values.
+  Complete themes
   as values for the same roles; at most a surface step and a shadow per surface; a named layer order; registered exceptions; the design
   check and the token check.
 - **`layout`**: the principles of layout in `references/layout.md`, so the folder is portable; the window, never the
-  device; Bootstrap's tiers, mobile first; the layout spec in the draft, tier by tier; the walk across tiers handed to
+  device; Bootstrap's tiers, mobile first.
+  The layout spec in the draft, tier by tier; the walk across tiers handed to
   the person; the layout check; every value but the tiers from the project's own DESIGN.md.
 - **`typography`**: the principles of applying type in `references/typography.md`, so the folder is portable; every
   text by role from the project's scale, never a size of its own; the type spec in the draft; the screen read at its
@@ -507,7 +513,8 @@ Each skill must hold the following:
   the folder is portable; ESP-IDF checked, never installed; the hardware spec written from the person's answers before
   anything is generated; the person's yes or no to LVGL; a feature as one line; the layering check.
 - **`react-vite-setup`**: the principles of a React and Vite app in `references/react-vite.md` and the app's templates,
-  so the folder is portable; Node and Playwright's browsers checked, never installed without the person; the web app
+  so the folder is portable; Node and Playwright's browsers checked, never installed without the person.
+  The web app
   spec written with defaults the person sees before anything is generated; the design tokens written from
   `DESIGN.md`; a story file per component; the layering check.
 - **`ux-content`**: the rules for an interface's words in `references/ux-content.md`, so the folder is portable; the
@@ -517,7 +524,8 @@ Each skill must hold the following:
   procedure; the secret scan, which counts and never prints. The agent's own safety stays the guard's and the
   pre-commit hook's.
 - **`build-run-test`**: how to install and run the toolchain; the quiet build; what may run on the target without
-  asking and what asks; "a request to look authorises looking only"; report what was seen apart from what is
+  asking and what asks; "a request to look authorises looking only".
+  Report what the run showed apart from what is
   suspected; mark debug lines and take them out; on a regression, build the last known-good commit first, then bisect.
 - **`<domain>-rules`**: rules grouped by subsystem, each citing the doc §; bring-up or smoke-test steps; how to
   diagnose a target that does not come up.
@@ -536,6 +544,8 @@ against a rubric, **runners** operate the target and report, and **curators** pr
 builder may also judge, in a read-only review mode.
 
 ### 8.1 Format
+
+An agent is one file in this format.
 
 ```markdown
 ---
@@ -583,6 +593,8 @@ You are the <role> for <project>.
 
 ### 8.2 The harness's agents
 
+The harness ships the agents in this table, each with its kind, when it is called and its scope.
+
 | Agent | Kind | Called when — only judges are in `verify.py`'s judge table | Scope |
 | --- | --- | --- | --- |
 | `code-reviewer` | Judge | The code changes | `project` — the rules it applies are the project's docs and rubrics |
@@ -602,7 +614,8 @@ What each one does:
   in, secrets, error handling, tests, and docs updated in the same change. Verdict: **blocking** when an item fails
   against a doc § or skill rule; should-fix findings and notes do not block.
 - **`doc-writer`**: in outline mode, proposes the doc's type, name, sections and sources, and the questions only the
-  person can answer, and edits nothing; in write mode, scaffolds a new doc for its type or extends an existing one, and
+  person can answer, and edits nothing.
+  In write mode, scaffolds a new doc for its type or extends an existing one, and
   fills every block from facts it verified — what it could not verify goes in as an open item; in rewrite mode,
   inventories the doc and reports where every item went. It runs the doc checks and fixes nothing in the code.
 - **`doc-reviewer`**: runs two halves in one pass. *Form* runs the doc lint against its baselines plus the judgment
@@ -610,11 +623,13 @@ What each one does:
   and config, and checks that every § a code comment cites still resolves. It quotes both sides and fixes nothing.
   Blocking: a lint over its baseline, a broken link or citation, or drift in a value a reader would act on.
 - **`ui-designer`**: in mock mode, draws gate 1's draft — the mock, a motion study, a gesture spec — in the scratchpad
-  with its values file and stops for the yes; in build mode, builds from the approved values, shows the built screen
+  with its values file and stops for the yes.
+  In build mode, builds from the approved values, shows the built screen
   beside the draft, and stops again; in review mode, scores a UI change — the gates' yeses, accessibility, tokens,
   components, motion, gestures — read-only.
 - **`ux-designer`**: in frame mode, writes the UX brief — people, tasks, the flow, structure, interaction model, states,
-  errors, the principle behind each decision — in the scratchpad and stops for the yes; in research mode, plans a study
+  errors, the principle behind each decision — in the scratchpad and stops for the yes.
+  In research mode, plans a study
   and analyses what the person brings back, never contacting people; in review mode, walks the top tasks and scores the
   experience X1–X14, read-only.
 - **`target-runner`**: confirms the ask (which build, which target, which screens), finds the target and checks nothing
@@ -911,8 +926,7 @@ file.
 
 ### 10.4 The hand-over
 
-`finish` always prints the Verified block's draft once a run exists. It then exits `1` and lists what is open when any
-of these holds:
+`finish` always prints the Verified block's draft once a run exists. It then exits `1` and lists what is open when any case below holds.
 
 - there has been no run, or the last run failed;
 - the tree changed after the last run;
@@ -920,10 +934,10 @@ of these holds:
 - a project invariant is broken, such as a switch off its shipping value;
 - a judge the changed files call for has no review, said blocking, or reviewed an older version of its files once
   comments and whitespace are set aside — `finish` names `delta` and, where the judge raised nits, `nits-fixed`;
-- a gated change lacks the person's yes of a kind its gate names, the approved file changed since, the task's first draft's
-  yes came after the first run that built it, a later draft's yes has no run after it that built a change, or the built
-  thing changed after its yes — unless the person recorded "no visible change" or, for the draft, "design given". The
-  first run that built it is the first whose gated files differ from what they held when the task started, so a gated
+- a gated change lacks the person's yes of a kind its gate names, or the approved file changed since.
+  It also refuses when the task's first draft's yes came after the first run that built it, a later draft's yes has no
+  run after it that built a change, or the built thing changed after its yes. None of this holds if the person recorded
+  "no visible change" or, for the draft, "design given". The first run that built it is the first whose gated files differ from what they held when the task started, so a gated
   file an earlier task left uncommitted is not this task's build. A later draft's build is a run whose gated files, in
   any gate's paths, differ from the last run before its yes. A long task builds earlier drafts before a later one is
   drawn, and a token-only draft builds no screen file;
@@ -934,8 +948,8 @@ On exit `0` the draft is ready for the agent to fill in. The filled-in block goe
 commit message's verification line.
 
 Every file, folder, screenshot, doc section and URL the hand-over names is a Markdown link the person can click, and
-so is every one in any other message to the person: a path from the repo root, with `#L<n>` or `#L<a>-L<b>` for lines;
-a doc section by its heading's anchor; an absolute path for a file outside the repo, such as a scratch folder; a URL
+so is every one in any other message to the person: a path from the repo root, with `#L<n>` or `#L<a>-L<b>` for lines.
+A doc section by its heading's anchor; an absolute path for a file outside the repo, such as a scratch folder; a URL
 in full, behind the words that say what it is. A path or URL in backticks is text: the person has to copy it, find
 the file and open it, and a screenshot named that way often goes unlooked at.
 
@@ -966,6 +980,8 @@ reads the tool call as JSON on stdin and answers deny, ask, or nothing. It enfor
 in code instead of trusting the prompt.
 
 ### 11.1 Decisions
+
+The guard returns one of the decisions in this table.
 
 | Decision | When | Output |
 | --- | --- | --- |
@@ -1002,7 +1018,8 @@ The guard judges each simple command by its program and arguments, so text that 
 - **Name a Python call by its module or script** (`python -m <module>`, `python <script>.py`).
 - **Let the strongest decision win** across the simple commands: deny over ask over allow.
 - **Judge writes made through** the edit tools, `apply_patch`, the redirects `>`, `>>` and `tee`, and the destination
-  of `cp`, `mv`, `ln`, `install` and `rsync`; `sed` or `perl` in place on the file; and an inline script, whatever
+  of `cp`, `mv`, `ln`, `install` and `rsync`; `sed` or `perl` in place on the file.
+  An inline script, whatever
   the interpreter is called, that names the file in quotes and makes a known write call — read as text. Writes by
   `touch`, `dd`, a script kept in a file, a script that builds the path, or a write call the guard does not know are
   not followed; the pre-commit hook stands behind them.
@@ -1020,6 +1037,8 @@ The guard judges each simple command by its program and arguments, so text that 
 - tool calls, such as a Read of `~/.ssh/id_rsa`, which must be denied.
 
 ### 11.3 What to gate
+
+Each category in this table has one decision, with examples across project types.
 
 | Category | Decision | Examples across project types |
 | --- | --- | --- |
@@ -1106,7 +1125,7 @@ no hooks.
   secrets.
 - **`--no-verify` and `commit -n` ask the person**, through the guard.
 - **CI runs the same script with `--range <base>..<head>` on every push and pull request** — the backstop for clones
-  where the hooks path was never set and commits made with `--no-verify`. It runs the hooks' and the loop's self-tests
+  where the hooks path is not set and commits made with `--no-verify`. It runs the hooks' and the loop's self-tests
   too.
 
 ---
@@ -1117,6 +1136,8 @@ An adapter is a coding agent's own config folder. It runs the guard, the injecti
 points at the kit, and it holds no content of its own.
 
 ### 14.1 Claude Code
+
+Claude Code wires the guard through a settings file in this shape.
 
 ```json
 {
@@ -1150,6 +1171,8 @@ points at the kit, and it holds no content of its own.
   limits into the OS.
 
 ### 14.2 Codex
+
+Codex wires the guard through a hooks file in this shape.
 
 ```json
 {
@@ -1204,6 +1227,8 @@ Most of a harness copies across unchanged. A project fills in its domain: the ta
 rules its judges score — almost all of it in one settings file.
 
 ### 15.1 Generic and per-project parts
+
+Each part is copied as is or filled in per project, as the table shows.
 
 | Part | Copy as is | Fill in per project |
 | --- | --- | --- |
@@ -1316,7 +1341,7 @@ These alternatives do not work:
   `bash -c` and heredocs.
 - **A judge allowed to edit.** It stops reporting and starts fixing, and nobody reviews the fix.
 - **One "run everything" check.** It is too slow to run on every edit, so it gets skipped.
-- **A yes in the chat as the approval.** It names no file, so it covers whatever was built next, and it is gone after
+- **A yes in the chat as the approval.** It names no file, so it covers whatever gets built next, and it is gone after
   compaction.
 
 ---
@@ -1412,6 +1437,8 @@ While you work:
 
 ### 17.2 Follow-up prompts
 
+Each prompt in this table extends a harness already set up.
+
 | To | Prompt |
 | --- | --- |
 | Add a check | "Add a `<name>` check to `CHECKS` in `.agents/project.py`: it runs `<command>` when `<paths>` change. Update AGENTS.md's Validation section and HARNESS §4." |
@@ -1435,6 +1462,8 @@ each job the cheapest model and the lowest effort that does it reliably. Every t
 checked 2026-11-09: settings, limits and prices change with releases.
 
 ### 18.1 Where the tokens go
+
+The tokens go to the costs in this table, and the last column says how to cut each.
 
 | Cost | When it is paid | Cut it by |
 | --- | --- | --- |
@@ -1517,6 +1546,8 @@ model_reasoning_effort = "low"
 
 ### 18.3 Settings
 
+These settings set the model, effort and context per agent or skill.
+
 | Setting | Tool | Does |
 | --- | --- | --- |
 | `model`, `effort`, `maxTurns`, `autoCompactWindow` | Claude Code sub-agent frontmatter | Model, reasoning effort, turn cap, compaction window for one agent |
@@ -1594,8 +1625,7 @@ hand-over.
 
 ### 20.1 Approval before building
 
-For work whose success is the person's taste, the agent drafts, the person approves, and only then does the agent
-build:
+For work whose success is the person's taste, the agent drafts, the person approves, and only then does the agent build, as the flow below shows.
 
 ```mermaid
 flowchart TD
@@ -1614,7 +1644,7 @@ What counts as the person's yes, how a draft is made and how the build is held t
 in its reference (DESIGN_GATES §2, §4, §5), so they travel with the skill. The harness adds:
 
 - **Record the yes with the file's hash, the moment it is given** — `verify.py approve <file> --kind <kind>`. `finish`
-  refuses a hand-over whose draft was approved after the first run that built it, or whose approved file changed.
+  refuses a hand-over whose draft got its yes after the first run that built it, or whose approved file changed.
 - **`start` clears approvals**, so a yes from an earlier task is recorded again before the build, or named in a
   "design given" decision.
 - **The two words that stand in for a draft are decisions** — `verify.py decision "design given: <where>"`, and
@@ -1622,7 +1652,7 @@ in its reference (DESIGN_GATES §2, §4, §5), so they travel with the skill. Th
 
 ### 20.2 A skill or agent that does UI work
 
-A UI skill or agent carries the gates in its own steps, so no session skips them:
+A UI skill or agent carries the gates in its own steps, so no session skips them, as the table shows.
 
 | Part | Holds |
 | --- | --- |
@@ -1716,8 +1746,8 @@ the design skills and the `ui-designer` read it before any UI work. Agents desig
   `| Foreground | Background | Floor | <theme> | <theme> |`, with the ratio written per theme.
 - **The design check proves it** (`design_check.py`, run by `verify.py run` when `DESIGN.md`, the token files, the
   UI or the design-system skill change): D1, every contrast pair meets its floor in every theme, and no floor is under
-  its kind's — 4.5 for text and on-fill, 3 for non-text — and none sits on a translucent background; D2, every ratio written in it is true; D3, every token it
-  names, and every colour value it gives, is in the token files; D4, every pair the kinds call for exists — each text
+  its kind's — 4.5 for text and on-fill, 3 for non-text — and none sits on a translucent background. D2, every ratio
+  written in it is true. D3, every token it names, and every colour value it gives, is in the token files. D4, every pair the kinds call for exists — each text
   and non-text role on each surface, each on-fill role on each fill; D5, every colour has a value in every theme; D6,
   no surface or fill is translucent. A pair that fails is fixed with a different token, never a lower floor.
 - **A change to it is a design change.** The `ui-designer` judges it, and the gate in `GATES` asks for the person's

@@ -1,7 +1,7 @@
 # `<Project>` — guide for coding agents
 
 > **Template.** Every `<…>` is filled in once, by the bootstrap prompt in
-> [docs/AGENT_HARNESS.md §17](docs/AGENT_HARNESS.md#17-bootstrap-prompt), from the repo and the person's answers. Keep
+> [.agents/AGENT_HARNESS.md §17](.agents/AGENT_HARNESS.md#17-bootstrap-prompt), from the repo and the person's answers. Keep
 > this file an index: one line per rule, with a link; the knowledge lives in `docs/`, the steps in the skills.
 
 `<One paragraph: what the product is, who it is for, how it is built and shipped, and where it stands.>` This is the
@@ -49,16 +49,18 @@ components (`router` among them); `widgets` → `router`; `router` → `lvgl_dis
 6. **Never renumber a doc section** — the kit and code comments cite `§n`; add under the next free number.
 7. **Commit only when the person asks**, in the repo's format ([`commit-message`](.agents/skills/commit-message/SKILL.md)).
 8. **Keep a lesson in the repo** — `verify.py finding`, routed to a check, a rubric, a guard rule, a skill or a doc;
-   never only in an agent's own memory ([AGENT_HARNESS §19](docs/AGENT_HARNESS.md#19-memory)).
+   never only in an agent's own memory ([AGENT_HARNESS §19](.agents/AGENT_HARNESS.md#19-memory)).
    The person's aesthetic feedback is recorded with `verify.py taste`, in their words, so it moves the judges' anchors
    and weights ([HARNESS §12](.agents/HARNESS.md#12-quality-taste-and-weights)).
 9. **Ask the person whether a new skill or agent is `portable` or `project` before creating it**, and write their answer
    as `metadata: scope:` — the guard holds the file until it has one
-   ([AGENT_HARNESS §7.3](docs/AGENT_HARNESS.md#73-the-harnesss-skills)).
+   ([AGENT_HARNESS §7.3](.agents/AGENT_HARNESS.md#73-the-harnesss-skills)).
 10. **Make every file, doc section and URL you show the person a link they can click** — `[name](path#L42)` from the
     repo root, `[DOC §n](docs/DOC.md#n-heading)`, `[what it is](https://…)`; never a bare path or URL in backticks
-    ([AGENT_HARNESS §10.4](docs/AGENT_HARNESS.md#104-the-hand-over)).
-11. `<The project's own rules: one line each, with a link to the doc that holds the reason.>`
+    ([AGENT_HARNESS §10.4](.agents/AGENT_HARNESS.md#104-the-hand-over)).
+11. **[README.md](README.md) is FolloUp's product page** — it describes and sells the finished firmware, as the first
+    FolloUp README did; never a port in progress and never the agent harness, whose guide is
+    [.agents/AGENT_HARNESS.md](.agents/AGENT_HARNESS.md).
 
 ---
 
@@ -66,7 +68,7 @@ components (`router` among them); `widgets` → `router`; `router` → `lvgl_dis
 
 A skill is a folder with a `SKILL.md` — its rules, steps, checks and sources. Read the one the task matches first.
 Scope is `portable` or `project`
-([AGENT_HARNESS §7.3](docs/AGENT_HARNESS.md#73-the-harnesss-skills)).
+([AGENT_HARNESS §7.3](.agents/AGENT_HARNESS.md#73-the-harnesss-skills)).
 
 | Skill | Use when | Scope |
 | --- | --- | --- |
@@ -86,6 +88,7 @@ Scope is `portable` or `project`
 | [`show-me`](.agents/skills/show-me/SKILL.md) | Any picture the work needs, at the lowest fidelity that answers: a diagram (Mermaid in a small HTML page, or a text view for code), a sketch beside the real screens, or a mock at real size in the tokens — the `ux-designer` and `ui-designer` draw with it, and the person can ask for one any time; the `ui-designer`'s gates still decide which mock needs a yes | `portable` |
 | [`secrets-handling`](.agents/skills/secrets-handling/SKILL.md) | How the product takes, stores, shows, logs and rotates its users' secrets; bench and CI credentials; after a leak; the secret scan | `portable` |
 | [`build-run-test`](.agents/skills/build-run-test/SKILL.md) | Building, running, testing, screenshots, a fresh clone, an app that will not start | `project` |
+| [`launchpad-dist`](.agents/skills/launchpad-dist/SKILL.md) | A release for flashing from the browser: the reTerminal Sticky's one image into `dist/` for esptool-js as three parts, never one merged image; a new version of the FolloUp entry in Seeed's Sticky Playground registry; `make_dist.py`, its `--check` and `--seeed` | `project` |
 | [`docs-authoring-and-sync`](.agents/skills/docs-authoring-and-sync/SKILL.md) | Creating a doc, any doc change, or code a doc describes; carries the documentation guidelines, the doc templates and the doc checks | `portable` |
 | [`commit-message`](.agents/skills/commit-message/SKILL.md) | Writing a commit | `project` |
 
@@ -190,7 +193,7 @@ not of the product: the target and the person's sign-off are what show it works.
 
 | Doc | Owns |
 | --- | --- |
-| [AGENT_HARNESS](docs/AGENT_HARNESS.md) | What an agent harness is and how each part works — generic, any project |
+| [AGENT_HARNESS](.agents/AGENT_HARNESS.md) | What an agent harness is and how each part works — generic, any project |
 | [DOCUMENTATION_GUIDELINES](.agents/skills/docs-authoring-and-sync/references/guidelines.md) | How every doc is written and kept true — generic, any project; kept in the docs skill so it travels with it |
 | [DESIGN_BRIEF](.agents/skills/design-system/references/brief.md) | How a design brief is written and kept: roles, themes, surfaces, layers, components, tokens in code — generic, any project; kept in the design-system skill so it travels with it |
 | [UI_REVIEW_RUBRIC](.agents/skills/ui-designer/references/rubric.md) | How a UI change is scored, one item per rule — generic, any project; kept in the ui-designer skill so it travels with it |

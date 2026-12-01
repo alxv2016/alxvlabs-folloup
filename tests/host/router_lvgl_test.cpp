@@ -3,7 +3,8 @@
 // back — and a popped screen is deleted only after the call that popped it, from LVGL's timer; each screen's group is bound to
 // the buttons while it is on top; a screen opened by a key press opens with no ring; Pop gives focus back to the control that
 // opened the screen, ringed only if it was ringed then; GoTo replaces everything above home; a route refuses an unknown id and a
-// param its screen does not take; the stack stops at kMaxDepth; holding OK pops; every root is press-locked; and with no memory
+// param its screen does not take; the stack stops at kMaxDepth; Pop goes back one screen, as a screen's Back does, and a hold of
+// OK is not the router's; every root is press-locked; and with no memory
 // to defer a popped screen's deletion, its Screen and group go at once and its root after the call, nothing leaked
 // (APP_ARCHITECTURE §7).
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
@@ -35,12 +36,11 @@ void *operator new(std::size_t size, const std::nothrow_t &) noexcept
     return s_fail_nothrow_new ? nullptr : std::malloc(size != 0 ? size : 1);
 }
 
-// --- The stand-ins for lvgl_display's side: the group bound to the keypad, and the back handler ------------------------------
+// --- The stand-ins for lvgl_display's side: the group bound to the keypad, and the read hooks ----------------------------------
 
 namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
-void (*s_back)() = nullptr;
 uint32_t s_ms = 0;
 }  // namespace
 
@@ -52,7 +52,6 @@ void SetGroup(lv_group_t *group)
     lv_indev_set_group(s_keys, group);
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -198,7 +197,7 @@ void TestInitAndRoot()
     Check(router::Push(MakeProbe("X")) == ESP_ERR_INVALID_STATE, "a push before Init and a root is refused");
     Check(router::SetRoot(MakeProbe("X")) == ESP_ERR_INVALID_STATE, "a root before Init is refused");
     s_log.clear();
-    Check(router::Init() == ESP_OK && s_back != nullptr, "Init takes holding OK");
+    Check(router::Init() == ESP_OK, "Init sets the read hooks");
     Check(router::Init() == ESP_ERR_INVALID_STATE, "a second Init is refused");
     Check(router::SetRoot(MakeProbe("home")) == ESP_OK, "home is the root");
     s_home = s_last_made;
@@ -266,14 +265,15 @@ void TestUnringedOpenAndRingBack()
     s_log.clear();
 }
 
-void TestHoldOkPops()
+// Going back is on the glass: a screen's Back calls Pop. Holding OK is not the router's (DESIGN → Focus and input).
+void TestPopGoesBack()
 {
     router::Push(MakeProbe("D"));
     s_log.clear();
-    s_back();
-    Check(router::Depth() == 1 && Logged({"exit D", "enter home"}), "holding OK pops the top screen");
-    Check(!router::Escape(), "at home Escape does nothing");
-    Check(router::Depth() == 1, "and home stays");
+    router::Pop();
+    Check(router::Depth() == 1 && Logged({"exit D", "enter home"}), "Pop goes back one screen");
+    router::Pop();
+    Check(router::Depth() == 1, "at home Pop does nothing: home stays");
     Wait(10);
     s_log.clear();
 }
@@ -407,7 +407,7 @@ int main()
     TestInitAndRoot();
     TestLifecycleAndAsyncDelete();
     TestUnringedOpenAndRingBack();
-    TestHoldOkPops();
+    TestPopGoesBack();
     TestGoToAndPopToRoot();
     TestDepth();
     TestRoutes();

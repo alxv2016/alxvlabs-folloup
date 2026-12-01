@@ -12,7 +12,7 @@
 //                ≤ external, LAYOUT §7.1), ink being the first and last inked rows of a text, or of the words a group holds
 //                (of its drawn pixels when it holds none); a lone label between two blocks sits nearer one of them (the
 //                nearer gap at most 0.8 of the other — 25 % apart, LAYOUT §7.3); padding, margins and gaps off DESIGN.md's
-//                spacing tokens (one-offs, LAYOUT §7.5)
+//                spacing tokens (one-offs, LAYOUT §7.5), a list view's last-page filler read out of its band's padding
 //   balance      distinct left edges of start-aligned words on a view (at most 3, a judgement: the margin, one inset, one nested);
 //                words cut off by the box that holds them (none)
 //   consistency  across views: a type size and weight that is no DESIGN.md role; the same pair of roles spaced the same on every
@@ -33,7 +33,7 @@
 // reason stands 500 px above it, linked and not — and stops if a font box, an ink gap, a ring or a reason reads wrong.
 // Otherwise it reports and never fails: it exits non-zero only when it cannot run or the fixture misreads. The wrapper
 // builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -153,7 +153,6 @@ void RequestGray() {}
 void Redraw() {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
-void SetBackHandler(void (*)()) {}
 void SetKeyObserver(void (*)(uint32_t)) {}
 void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
@@ -914,7 +913,11 @@ void CheckOneOffs(View &v)
         const int border = lv_obj_get_style_border_width(o, LV_PART_MAIN);
         const std::vector<const Node *> kids = Kids(v, o);
         const bool room = lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-        const int pads[4] = {lv_obj_get_style_pad_top(o, LV_PART_MAIN), lv_obj_get_style_pad_bottom(o, LV_PART_MAIN),
+        // A list view's band pads its last page out to a whole page's height (widgets::ListViewSpare): that filler is the
+        // page's room, not a gap, so its bottom padding is read without it — the designed `spacing.sm` alone.
+        const int filler = static_cast<int>(widgets::ListViewSpare(o));
+        const int pads[4] = {lv_obj_get_style_pad_top(o, LV_PART_MAIN),
+                             lv_obj_get_style_pad_bottom(o, LV_PART_MAIN) - filler,
                              lv_obj_get_style_pad_left(o, LV_PART_MAIN), lv_obj_get_style_pad_right(o, LV_PART_MAIN)};
         static const char *const kSides[4] = {"padding top", "padding bottom", "padding left", "padding right"};
         const lv_border_side_t sides = lv_obj_get_style_border_side(o, LV_PART_MAIN);
@@ -1002,6 +1005,62 @@ void CheckCut(View &v)
     }
     Add("balance", "words cut off by their box", static_cast<double>(cut.size()), 0, 0,
         v.name + ": " + (cut.empty() ? std::string("none") : Join(cut)));
+}
+
+// No screen but Welcome draws an instruction: a sentence that opens with Press, Hold, Tap or Swipe, or a line that names what
+// a key does (DESIGN → Accessibility). The hardware-test and bench screens, the kit page and the sleep and power-off
+// screens are screens too; a fact that holds the word ("No tap yet", "3 presses") is not an instruction.
+bool IsInstruction(const std::string &words)
+{
+    std::string t;
+    for (char c : words) t += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (const char *phrase : {"hold ok", "press ok", "or press", "up or down", "ok keeps", "to wake", "to turn on now", "to go back"}) {
+        if (t.find(phrase) != std::string::npos) return true;
+    }
+    size_t at = 0;
+    while (at < t.size()) {
+        const size_t end = std::min(t.find(". ", at), t.size());
+        const size_t space = t.find(' ', at);
+        const std::string first = t.substr(at, space - at);
+        // A lone word is a name ("Touch" the screen, "Click" the sound), never an instruction.
+        for (const char *verb : {"press", "hold", "tap", "swipe", "click", "scroll"}) {
+            if (space < end && first == verb) return true;
+        }
+        at = end + 2;
+    }
+    return false;
+}
+
+void CheckInstructions(View &v)
+{
+    std::vector<std::string> found;
+    if (v.name.rfind("welcome", 0) != 0) {  // onboarding teaches the keys, and only there
+        for (lv_obj_t *o : v.order) {
+            const Node &n = v.nodes[o];
+            if (n.text && IsInstruction(n.words)) found.push_back("'" + Short(n.words) + "'");
+        }
+    }
+    Add("hierarchy", "instructions drawn off Welcome", static_cast<double>(found.size()), 0, 0,
+        v.name + ": " + (found.empty() ? std::string("none") : Join(found)));
+}
+
+// The instruction finder on known words: the strings the screens once drew, and the facts it must leave alone.
+int CheckInstructionFixture()
+{
+    int bad = 0;
+    const char *const drawn[] = {"Tap each corner mark. The dot lands where you tap.", "Press Listen, then speak or clap.",
+                                 "Hold OK to turn on.", "Press OK, UP or DOWN to wake.", "Hold AI or press Record.",
+                                 "On battery it turns off; hold OK to turn on.", "Bands run black to white. Press the button."};
+    const char *const facts[] = {"No tap yet", "Last: UP · 3 presses", "Every press ticks.", "Touch", "Click",
+                                 "Turns on in 60 s.", "Asleep", "100 px and up holds figures only."};
+    for (const char *w : drawn) {
+        if (!IsInstruction(w)) { ++bad; std::printf("screen audit instruction fixture: FAIL missed '%s'\n", w); }
+    }
+    for (const char *w : facts) {
+        if (IsInstruction(w)) { ++bad; std::printf("screen audit instruction fixture: FAIL flagged '%s'\n", w); }
+    }
+    std::printf("screen audit instruction fixture: %s\n", bad ? "FAIL" : "the strings once drawn are found, the facts are left");
+    return bad;
 }
 
 // The words a control names as why it is disabled (widgets::LinkDisabledReason), when they stand on this view.
@@ -1292,6 +1351,7 @@ void Measure(const std::string &name, bool specimen)
     CheckOneOffs(v);
     CheckLeftEdges(v);
     CheckCut(v);
+    CheckInstructions(v);
     CheckDisabled(v);
     CheckRingMove(v);
     std::string file = name;
@@ -1592,6 +1652,26 @@ void AuditStatusLine()
         return;
     }
     Screen("status line");
+}
+
+// The screens the board leaves on: asleep, off, and off with the timed turn-on. They are no route, so each is built as Leave
+// hands it to the router; they say what is true and never which key wakes the board (DESIGN → Accessibility).
+void AuditLeaving()
+{
+    struct Leaving { hw_test::LeaveBy how; const char *name; };
+    static const Leaving kLeaving[] = {{hw_test::LeaveBy::kSleep, "asleep"},
+                                       {hw_test::LeaveBy::kPowerOff, "off"},
+                                       {hw_test::LeaveBy::kPowerOffTimed, "off, timed"}};
+    for (const Leaving &l : kLeaving) {
+        router::PopToRoot();
+        Settle();
+        if (router::GoTo(router::MakeScreen(hw_test::CreateLeave, nullptr, nullptr, nullptr,
+                                            reinterpret_cast<void *>(static_cast<uintptr_t>(l.how)))) != ESP_OK) {
+            std::printf("screen audit: the %s screen did not open\n", l.name);
+            continue;
+        }
+        Screen(l.name);
+    }
 }
 
 // The kit's overlays: the keyboard, the dialog and the select sheet, each opened from the kit page as OK opens it.
@@ -1943,7 +2023,7 @@ int main()
     MapFaces();
     FindOffsetCb();
     // A measure that misreads a known layout would misread every screen.
-    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0) return 1;
+    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckInstructionFixture() != 0) return 1;
     PrepareOutput();
 
     // Home and the routes, as app_shell builds them.
@@ -1957,6 +2037,7 @@ int main()
     Screen("home");
     AuditScreens();
     AuditStatusLine();
+    AuditLeaving();
     AuditOverlays();
     router::PopToRoot();
     Settle();

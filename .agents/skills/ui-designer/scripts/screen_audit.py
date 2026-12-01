@@ -258,8 +258,10 @@ def with_base(data: dict, base: dict) -> dict:
     masked (the same px, the same layout words), out of range by as much or more: matched one to one, the
     farthest-out offender here first, each to the nearest such base offender, so its value then decides. An old one
     fixed while a new one at another gap appears, a second new place, or one farther out finds none and stays new
-    (.agents/HARNESS.md §12.5). Places split across a page break that moved — the base's `a; b` on one kit page, here
-    `a` on it and `b` on the next — are carried when the base's offenders left on the view held each, word for word."""
+    (.agents/HARNESS.md §12.5). Places moved across a page break — the base's `a; b` on one kit page, here `a` on it
+    and `b` on the next (a split), or the base's `a` and `b` on two pages, here `a; b` on one (a merge) — are carried
+    when the base's offenders left on the view held each, word for word; that runs before the renames, so a masked
+    match never takes a place a moved page holds word for word."""
     index = defaultdict(list)
     for b in base.get("metrics", []):
         index[metric_key(b)].append(b)
@@ -277,31 +279,18 @@ def with_base(data: dict, base: dict) -> dict:
             if pick is not None:
                 found.remove(pick)
             picks[k] = pick
-    # A renamed place: an offender here with no base left at its key, matched to an offender left on the same view
-    # that reads the same with its quoted words masked.
     renamed: dict = {}
-    left = defaultdict(list)
-    for found in index.values():
-        for b in found:
-            if b.get("ok") is False:
-                left[masked(b)].append(b)
-    for k in sorted((k for k, m in enumerate(data["metrics"]) if picks[k] is None and m.get("ok") is False),
-                    key=lambda k: -outside(data["metrics"][k])):
-        m = data["metrics"][k]
-        pool = left.get(masked(m), [])
-        pick = min((b for b in pool if outside(b) >= outside(m)), key=outside, default=None)
-        if pick is not None:
-            pool.remove(pick)
-            picks[k], renamed[k] = pick, pick.get("where")
-    # A page split: a kit page's places moved across a page break, as a section grown above them pushes one onto the
-    # next page. An offender here with no base yet, counting one per place it lists (`a; b`), is carried when the base
-    # offenders left on the same view, of the same metric, held each of those places word for word — each base place
-    # taken once.
+    left = [b for found in index.values() for b in found if b.get("ok") is False]
+    # A page split or merge: a kit page's places moved across a page break, as a section grown above them pushes one
+    # onto the next page, or a page grown to hold two pages' places. An offender here with no base yet, counting one
+    # per place it lists (`a; b`), is carried when the base offenders left on the same view, of the same metric, held
+    # each of those places word for word, on one page or several — each base place taken once, and a base offender
+    # any of whose places was taken is out of the renames below.
     places = defaultdict(list)
-    for pool in left.values():
-        for b in pool:
-            for part in parts(b):
-                places[masked(b)[:3]].append((part, b.get("where")))
+    for b in left:
+        for part in parts(b):
+            places[masked(b)[:3]].append((part, b))
+    moved: set = set()
     for k, m in enumerate(data["metrics"]):
         if picks[k] is not None or m.get("ok") is not False:
             continue
@@ -315,10 +304,25 @@ def with_base(data: dict, base: dict) -> dict:
                 break
             taken.append(hit)
         else:
-            sources = list(dict.fromkeys(pool[i][1] for i in taken))
+            sources = list(dict.fromkeys(pool[i][1].get("where") for i in taken))
+            moved.update(id(pool[i][1]) for i in taken)
             for i in sorted(taken, reverse=True):
                 pool.pop(i)
             picks[k], renamed[k] = {"value": m["value"]}, "; ".join(sources)
+    # A renamed place: an offender here with no base left at its key, matched to an offender left on the same view
+    # that reads the same with its quoted words masked.
+    pools = defaultdict(list)
+    for b in left:
+        if id(b) not in moved:
+            pools[masked(b)].append(b)
+    for k in sorted((k for k, m in enumerate(data["metrics"]) if picks[k] is None and m.get("ok") is False),
+                    key=lambda k: -outside(data["metrics"][k])):
+        m = data["metrics"][k]
+        pool = pools.get(masked(m), [])
+        pick = min((b for b in pool if outside(b) >= outside(m)), key=outside, default=None)
+        if pick is not None:
+            pool.remove(pick)
+            picks[k], renamed[k] = pick, pick.get("where")
     for k, m in enumerate(data["metrics"]):
         m["base"] = picks[k]["value"] if picks[k] else None
         if k in renamed:
@@ -569,6 +573,25 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
     got = with_base({"metrics": [dict(off, value=2, where=f"kit p14: {b}; 36 px between blocks, above at 'New'")]},
                     {"metrics": [both]})["metrics"][0]
     check(got["base"] is None, f"a split page with a place the base did not hold is new: {got['base']}")
+    # A page merge: kit p13's and p14's gaps on one page once it grew, beside two 28 px places renamed on later pages —
+    # the renames must not take the base's 'Networks in range', which the merged page holds word for word.
+    merged = dict(off, value=2, where=f"kit p13: {b}; {a}")
+    later = [dict(off, where="kit p16: 28 px between blocks, above at 'Empty: the placeholder and…'"),
+             dict(off, where="kit p17: 28 px between blocks, above at 'Password, hidden: the eye …'")]
+    base_pages = [dict(x) for x in split] + later
+    now = [merged, dict(off, where="kit p16: 28 px between blocks, above at 'Empty'"),
+           dict(off, where="kit p17: 28 px between blocks, above at 'Password, shown'")]
+    checks[0] += 3
+    got = with_base({"metrics": [dict(x) for x in now]}, {"metrics": base_pages})["metrics"]
+    named = "; ".join(x["where"] for x in split[::-1])  # the base's pages in the order the merged page lists them
+    check([m["base"] for m in got] == [2, 1, 1] and got[0].get("base_where") == named,
+          f"places merged onto one page are carried, both base pages named: {[m['base'] for m in got]}")
+    check([m.get("base_where") for m in got[1:]] == [x["where"] for x in later],
+          f"the renames take the base places the merge left: {[m.get('base_where') for m in got[1:]]}")
+    got = with_base({"metrics": [dict(merged), dict(merged, where=f"kit p20: {b}; {a}")]},
+                    {"metrics": [dict(x) for x in split]})["metrics"]
+    check([m["base"] for m in got] == [2, None], f"merged places taken once: a second merged copy is new: "
+                                                 f"{[m['base'] for m in got]}")
     check(with_base({"metrics": []}, base)["base_commit"] == "abc", "the results name the base they were held against")
     real = (ROOT / HW_TEST).read_text(errors="replace") if (ROOT / HW_TEST).is_file() else ""
     defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(real)}

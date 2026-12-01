@@ -1,9 +1,10 @@
 // The keyboard: a grid of six 64 px keys a row — letters in the order of the alphabet, digits with common punctuation, the rest
 // of the punctuation, Shift, Delete, Space — under a slot for the text field, with a count line and a footer holding
-// Cancel and one action. BYTE-90's keyboard ported to the glass's own size (DESIGN → Components → The kit).
+// Cancel and one action. BYTE-90's keyboard ported to the glass's own size (DESIGN → Components → The kit). Its number pad is a
+// page of the same overlay (KeyboardKind::kNumberPad).
 //
 // It walks on three keys, key by key: UP and DOWN step through the stops in the order of the glass — the field, its button, every key
-// row by row from the left, Cancel, the action — and wrap; OK presses the focused key, and holding OK cancels (DESIGN → Focus and
+// row by row from the left, Cancel, the action — and wrap; OK presses the focused key, and Cancel, on the glass, cancels (DESIGN → Focus and
 // input). Each key takes the one focus ring, `spacing.stroke.focus`; there is no row level and no editing state. Every key types once
 // however long it is held; the field's caret is a still bar at the end, so a mistake is Delete. A touch on a key types it on release; a
 // finger that slides off cancels it.
@@ -33,10 +34,13 @@ struct KeyboardTarget {
     void *user;
 };
 
-// The keyboard finished: `accepted` is the action, or false for Cancel or a hold of OK; what was typed is in the
+// The keyboard finished: `accepted` is the action, or false for Cancel; what was typed is in the
 // target. Runs under the lock, once the keyboard has closed and the page that opened it is on the glass again; the keyboard's
 // screen, and the field in its slot, are deleted after it.
 using KeyboardDone = void (*)(bool accepted, void *user);
+
+// Which keys the keyboard holds: the letters, digits and punctuation on four pages, or BYTE-90's number pad on one.
+enum class KeyboardKind : uint8_t { kText, kNumberPad };
 
 struct KeyboardConfig {
     const char *title;         // the status bar's: what is being typed for ("Join HomeNet")
@@ -46,6 +50,12 @@ struct KeyboardConfig {
     const char *action;        // the footer's one action, named for what it does: "Join", "Done"
     KeyboardDone done;
     void *user;
+    // The number pad: 1 2 3 − / 4 5 6 + / 7 8 9 Del / . 0 , OK, four columns of 99 x 102 keys with no page keys, so a number field never
+    // reaches letters. OK on the pad is the one commit (it answers true), so the footer holds Cancel alone, centred and `action` and
+    // `min_length` are unused; there is no count line, and the grid stands in its place. `digits_only` limits it to digits: − + . ,
+    // stay where they are, disabled, and the buttons skip them. The caller checks the value (a range, one point, a minus first).
+    KeyboardKind kind = KeyboardKind::kText;
+    bool digits_only = false;
 };
 
 struct Keyboard {
@@ -55,8 +65,8 @@ struct Keyboard {
 
 // Opens the keyboard over the active screen as a full-glass overlay, and sets the partial refresh to count only the presses that type,
 // and the page switches, while it is open (STICKY_DESIGN_TOKENS §5). Its stops are its overlay group's, in focus order — the keys row
-// by row, then Cancel and the action — and focus starts on the first key; a field joins the walk through KeyboardJoinField. Holding OK
-// cancels it, through the overlay stack. After the text changes any other way — the field's clear cross — the caller calls
+// by row, then Cancel and the action — and focus starts on the first key; a field joins the walk through KeyboardJoinField. Cancel
+// closes it, answering false. After the text changes any other way — the field's clear cross — the caller calls
 // KeyboardTextChanged. One open at a time.
 Keyboard OpenKeyboard(const KeyboardConfig &config);
 // Sets the target after the screen is made, for a field that is made in `field_slot`, which the screen makes: the config's target

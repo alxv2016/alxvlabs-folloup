@@ -11,7 +11,7 @@ The loop every change runs, from the first edit to the hand-over. The fixed part
 or the person: [scripts/verify.py](scripts/verify.py). This skill is the judgment around it: which judge to ask, where
 to stop for the person, what to do with what they saw. What runs for which files, what the gate refuses and every
 point that needs the person: [HARNESS](../../HARNESS.md) §4, §5, §9. The generic design behind it:
-[AGENT_HARNESS](../../../docs/AGENT_HARNESS.md) §9, §10, §20. The docs win if this skill and a doc disagree — fix the
+[AGENT_HARNESS](../../AGENT_HARNESS.md) §9, §10, §20. The docs win if this skill and a doc disagree — fix the
 skill.
 
 ```mermaid
@@ -126,12 +126,13 @@ flowchart TD
 5. A visible change: show the person the built screen beside the approved mock ([`ui-designer`](../ui-designer/SKILL.md)
    gate 2); their yes: `V approve <side-by-side> --kind built`.
 6. The change needs the target? The target, below; then `V target --where "<where>" --build "<which build>"
-   --health-exit <n>` — every time, a flash or a deploy each (Do 13).
+   --health-exit <n>` — every time, a flash or a deploy each (Do 13); a flash or a deploy that failed is no run on
+   the target, so record none for it.
 7. The person judges it on the target. Their yes: `V signoff "<what they judged>"`, in their words; what they report
    wrong, and what you learned, routed (Recording what was learned).
 8. `V finish` — the Verified block's draft; exit 1 lists what is still open. On exit 0, fill in the `<…>` lines and
    hand over, every file, screenshot, doc section and URL a link the person can click
-   ([AGENT_HARNESS §10.4](../../../docs/AGENT_HARNESS.md#104-the-hand-over)).
+   ([AGENT_HARNESS §10.4](../../AGENT_HARNESS.md#104-the-hand-over)).
 
 ### The target
 
@@ -259,10 +260,10 @@ instead of searching the chat for where the task stands.
 | --- | --- |
 | Checks and judges by path, the hand-over gate, the person in the loop | [HARNESS §4, §5, §9](../../HARNESS.md#4-checks-and-judges-by-path) |
 | The guard, the hooks, the adapters, each agent's model | [HARNESS §2, §3, §7, §8](../../HARNESS.md#2-the-guard) |
-| The loop's design: commands, exit codes, task state, the hand-over | [AGENT_HARNESS §10](../../../docs/AGENT_HARNESS.md#10-the-verify-loop) |
-| Rubrics, learned items, routes, calibration | [AGENT_HARNESS §9](../../../docs/AGENT_HARNESS.md#9-rubrics-learnings-and-calibration) |
-| Quality scores, anchors, weights, proxies, carried debt, the person's taste | [HARNESS §12](../../HARNESS.md#12-quality-taste-and-weights), [AGENT_HARNESS §24](../../../docs/AGENT_HARNESS.md#24-quality-scores-and-taste) |
-| Reviews kept across comment and whitespace edits, nits, `nits-fixed`, `delta`, `selfcheck` | [HARNESS §13](../../HARNESS.md#13-what-a-review-rests-on), [AGENT_HARNESS §10.3](../../../docs/AGENT_HARNESS.md#103-task-state) |
-| The person in the loop, approval before building | [AGENT_HARNESS §20](../../../docs/AGENT_HARNESS.md#20-human-in-the-loop) |
+| The loop's design: commands, exit codes, task state, the hand-over | [AGENT_HARNESS §10](../../AGENT_HARNESS.md#10-the-verify-loop) |
+| Rubrics, learned items, routes, calibration | [AGENT_HARNESS §9](../../AGENT_HARNESS.md#9-rubrics-learnings-and-calibration) |
+| Quality scores, anchors, weights, proxies, carried debt, the person's taste | [HARNESS §12](../../HARNESS.md#12-quality-taste-and-weights), [AGENT_HARNESS §24](../../AGENT_HARNESS.md#24-quality-scores-and-taste) |
+| Reviews kept across comment and whitespace edits, nits, `nits-fixed`, `delta`, `selfcheck` | [HARNESS §13](../../HARNESS.md#13-what-a-review-rests-on), [AGENT_HARNESS §10.3](../../AGENT_HARNESS.md#103-task-state) |
+| The person in the loop, approval before building | [AGENT_HARNESS §20](../../AGENT_HARNESS.md#20-human-in-the-loop) |
 | Build, run, the target's steps | [`build-run-test`](../build-run-test/SKILL.md) |
 | Doc checks | [`docs-authoring-and-sync`](../docs-authoring-and-sync/SKILL.md) |

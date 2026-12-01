@@ -10,9 +10,6 @@ namespace router::detail {
 // router.cpp: the screen on top of the stack, nullptr before the root.
 Screen *TopScreen();
 
-// overlays.cpp: holding OK's first link — the top overlay closes as its Cancel does; false with none open.
-bool EscapeTopOverlay();
-
 // focus.cpp: the buttons' read hook, the no-ring press.
 void KeyReadHook(lv_indev_t *indev, lv_indev_data_t *data);
 

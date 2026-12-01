@@ -10,7 +10,7 @@ People read it to know what a UI review will pass or block; coding agents read i
 learned from what the person found on the target; they live with the project (in the agent-harness kit, the Learned
 table in `.agents/rubrics/ui-designer.md`), and a review scores them too.
 
-**Stability.** Cite this doc as `UI_REVIEW_RUBRIC §n`; cite an item by its number, `R1`–`R20`. Do not renumber; add an
+**Stability.** Cite this doc as `UI_REVIEW_RUBRIC §n` and name an item by its number, `R1`–`R20`. Do not renumber; add an
 item under the next free number.
 
 | § | Section | Look here for |
@@ -25,12 +25,12 @@ item under the next free number.
 
 ## 1. Verdict
 
-**A review blocks when an item fails on an added or changed line, or a gate was skipped; otherwise it passes.**
+**A review blocks when an item fails on an added or changed line, or the build skipped a gate; otherwise it passes.**
 
-- **blocking** — an item fails on an added or changed line against a skill's rule or the project's DESIGN.md, or a gate
-  was skipped: a screen or component changed with no draft approved by name before the code that built it, or with no
-  yes on the built screen — and no recorded "no visible change" or "design given".
-- **pass** — every item passes, is n/a or unsure; should-fix findings and notes do not block. A pass never covers the
+- **blocking** — an item fails on an added or changed line against a skill's rule or the project's DESIGN.md, or the build
+  skipped a gate. A gate is skipped when a screen or component changed with no draft approved by name before the code
+  that built it, or with no yes on the built screen — and no recorded "no visible change" or "design given".
+- **pass** — every item passes, is n/a or unsure; should-fix findings and notes block nothing. A pass never covers the
   walks on the target: they stay on the "Judge on the target" list.
 - **The person's recorded decisions are settled** — in the kit, a decision in `verify.py status`; otherwise one in the
   change's record (DESIGN_GATES §3). The review notes it and never blocks on it. A line marked `token-exception` with
@@ -78,7 +78,7 @@ The record of yeses is `verify.py status` in the kit, and the change's record ot
 
 ## 4. The report
 
-**A review returns this shape, beginning with the Verdict line; one Rubric row per item, the project's learned items
+**A review returns this shape: it begins with the Verdict line and holds one Rubric row per item, the project's learned items
 included.**
 
 ```text

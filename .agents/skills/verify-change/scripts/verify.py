@@ -2,7 +2,7 @@
 """The verify-change loop's fixed part: picks the checks and the judges a change needs from the files it touches, runs
 the checks in parallel, keeps the task's state, records the judges' verdicts and the person's approvals, counts failed
 attempts, stops at the retry limit, and refuses a hand-over while anything is open (.agents/HARNESS.md §4–§5;
-docs/AGENT_HARNESS.md §10).
+.agents/AGENT_HARNESS.md §10).
 
     verify.py start "<task>"          # a new task: state reset, the last one kept in history/
     verify.py run [--only docs,harness,design,<the project's checks>]
@@ -2791,7 +2791,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
               f"check {name}: {prog} is not on PATH")
     if project.PROJECT_NAME.startswith("<") or project.TARGET.startswith("<"):
         note("PROJECT_NAME or TARGET in .agents/project.py is still a placeholder — run the bootstrap prompt "
-             "(docs/AGENT_HARNESS.md §17)")
+             "(.agents/AGENT_HARNESS.md §17)")
     if not project.CHECKS:
         note("no project checks yet — add the build, tests and lint to CHECKS in .agents/project.py")
     check((ROOT / project.DESIGN_FILE).is_file(), f"{project.DESIGN_FILE} is the design brief",

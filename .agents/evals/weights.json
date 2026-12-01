@@ -4,27 +4,27 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 21.6
+        "weight": 22.4
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 27.6
+        "weight": 23
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 12.7
+        "weight": 29.8
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 12.7
+        "weight": 14.6
       },
       "state": {
         "label": "Clarity of state and feedback",
-        "weight": 12.7
+        "weight": 5
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 12.7
+        "weight": 5.2
       }
     },
     "ux-designer": {
@@ -162,6 +162,771 @@
         "balance": 12.7,
         "state": 12.7,
         "medium": 12.7
+      }
+    },
+    {
+      "at": "2026-11-29T15:43:44",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 21.6,
+      "to": 25.9,
+      "why": "taste miss",
+      "words": "Carousel should following a Z scan pattern, Back and Done should be grouped together to apart",
+      "weights": {
+        "hierarchy": 25.9,
+        "spacing": 26.1,
+        "consistency": 12,
+        "balance": 12,
+        "state": 12,
+        "medium": 12
+      }
+    },
+    {
+      "at": "2026-11-29T15:44:13",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 12,
+      "to": 14.4,
+      "why": "taste miss",
+      "words": "Skip isn't a button so the focus should be around the word itself like a link",
+      "weights": {
+        "hierarchy": 25.2,
+        "spacing": 25.3,
+        "consistency": 14.4,
+        "balance": 11.7,
+        "state": 11.7,
+        "medium": 11.7
+      }
+    },
+    {
+      "at": "2026-11-29T18:02:25",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 14.4,
+      "to": 17.3,
+      "why": "taste miss",
+      "words": "Your port looks like shit, who told you to change the style of the design? Port it like the original just use our components and tokens, the status bar has a light grey background, the font is small the icons are balanced and it has white outline to make it legible. the smaller button icons at the bottom are there for a reason. The spacing is all wrong",
+      "weights": {
+        "hierarchy": 24.4,
+        "spacing": 24.4,
+        "consistency": 17.3,
+        "balance": 11.3,
+        "state": 11.3,
+        "medium": 11.3
+      }
+    },
+    {
+      "at": "2026-11-29T18:12:55",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 11.3,
+      "to": 13.6,
+      "why": "taste miss",
+      "words": "Are you using our button icon components? Because these icons do not look vertically and horizontally centered in the buttons",
+      "weights": {
+        "hierarchy": 23.7,
+        "spacing": 23.8,
+        "consistency": 16.9,
+        "balance": 13.6,
+        "state": 11,
+        "medium": 11
+      }
+    },
+    {
+      "at": "2026-11-29T18:13:46",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 13.6,
+      "to": 16.3,
+      "why": "taste miss",
+      "words": "The icons in the status bar are still a bit too bit, make them a bit smaller",
+      "weights": {
+        "hierarchy": 23,
+        "spacing": 22.9,
+        "consistency": 16.4,
+        "balance": 16.3,
+        "state": 10.7,
+        "medium": 10.7
+      }
+    },
+    {
+      "at": "2026-11-29T18:14:13",
+      "judge": "ui-designer",
+      "dimension": "state",
+      "from": 10.7,
+      "to": 12.8,
+      "why": "taste miss",
+      "words": "Our rule is focus should never get clipped, the dividers should be a lighter grey",
+      "weights": {
+        "hierarchy": 22.5,
+        "spacing": 22.4,
+        "consistency": 16,
+        "balance": 15.9,
+        "state": 12.8,
+        "medium": 10.4
+      }
+    },
+    {
+      "at": "2026-11-29T18:14:28",
+      "judge": "ui-designer",
+      "dimension": "medium",
+      "from": 10.4,
+      "to": 12.5,
+      "why": "taste miss",
+      "words": "The badges should be black",
+      "weights": {
+        "hierarchy": 22,
+        "spacing": 21.9,
+        "consistency": 15.6,
+        "balance": 15.5,
+        "state": 12.5,
+        "medium": 12.5
+      }
+    },
+    {
+      "at": "2026-11-29T18:15:16",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 15.5,
+      "to": 18.6,
+      "why": "taste miss",
+      "words": "The star icon should be vertically centered with the title",
+      "weights": {
+        "hierarchy": 21.3,
+        "spacing": 21.1,
+        "consistency": 15,
+        "balance": 18.6,
+        "state": 12,
+        "medium": 12
+      }
+    },
+    {
+      "at": "2026-11-29T18:22:08",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 21.1,
+      "to": 25.3,
+      "why": "taste miss",
+      "words": "Reduce the spacing between the icons in the status bar, Reduce the spacing between the button icons: The original has a rounded edge on one side match that",
+      "weights": {
+        "hierarchy": 20.1,
+        "spacing": 25.3,
+        "consistency": 14.2,
+        "balance": 17.6,
+        "state": 11.4,
+        "medium": 11.4
+      }
+    },
+    {
+      "at": "2026-11-29T18:23:59",
+      "judge": "ui-designer",
+      "dimension": "state",
+      "from": 11.4,
+      "to": 13.7,
+      "why": "taste miss",
+      "words": "Footer, the mic icon shouldn't be focus, it's not a clickable button just a status icon, divider spacing should align with focus ring it should not be seen above the ring",
+      "weights": {
+        "hierarchy": 19.6,
+        "spacing": 24.7,
+        "consistency": 13.8,
+        "balance": 17.1,
+        "state": 13.7,
+        "medium": 11.1
+      }
+    },
+    {
+      "at": "2026-11-29T18:24:52",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 24.7,
+      "to": 29.6,
+      "why": "taste miss",
+      "words": "This spacing is too tight now",
+      "weights": {
+        "hierarchy": 18.3,
+        "spacing": 29.6,
+        "consistency": 12.9,
+        "balance": 16,
+        "state": 12.8,
+        "medium": 10.4
+      }
+    },
+    {
+      "at": "2026-11-29T18:55:29",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 16,
+      "to": 19.2,
+      "why": "taste miss",
+      "words": "fix this white outline it shouldn't show, numbers should vertical and horizontally center in the badge",
+      "weights": {
+        "hierarchy": 17.6,
+        "spacing": 28.5,
+        "consistency": 12.4,
+        "balance": 19.2,
+        "state": 12.3,
+        "medium": 10
+      }
+    },
+    {
+      "at": "2026-11-29T20:24:09",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 12.4,
+      "to": 14.9,
+      "why": "taste miss",
+      "words": "Fix the font, this doesn't look like the correct font being rendered here. There's rule in this repo that we do not SHOW accessibility instructions because there is no concept for screen reader description on an embedded device",
+      "weights": {
+        "hierarchy": 17.1,
+        "spacing": 27.6,
+        "consistency": 14.9,
+        "balance": 18.7,
+        "state": 12,
+        "medium": 9.7
+      }
+    },
+    {
+      "at": "2026-11-29T20:26:27",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 18.7,
+      "to": 22.4,
+      "why": "taste miss",
+      "words": "the checkbox is too big, the time and icon needs to be vertically centered.",
+      "weights": {
+        "hierarchy": 16.3,
+        "spacing": 26.4,
+        "consistency": 14.2,
+        "balance": 22.4,
+        "state": 11.4,
+        "medium": 9.3
+      }
+    },
+    {
+      "at": "2026-11-29T20:33:09",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 26.4,
+      "to": 31.7,
+      "why": "taste miss",
+      "words": "The left padding for the checkbox should be equal like the top and bottom padding",
+      "weights": {
+        "hierarchy": 15.1,
+        "spacing": 31.7,
+        "consistency": 13.2,
+        "balance": 20.8,
+        "state": 10.6,
+        "medium": 8.6
+      }
+    },
+    {
+      "at": "2026-11-29T20:42:03",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 15.1,
+      "to": 18.1,
+      "why": "taste miss",
+      "words": "Make the timeline line light grey",
+      "weights": {
+        "hierarchy": 18.1,
+        "spacing": 30.6,
+        "consistency": 12.7,
+        "balance": 20.1,
+        "state": 10.2,
+        "medium": 8.3
+      }
+    },
+    {
+      "at": "2026-11-29T20:42:31",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 18.1,
+      "to": 21.7,
+      "why": "taste miss",
+      "words": "There shouldn't be a line at the last group",
+      "weights": {
+        "hierarchy": 21.7,
+        "spacing": 29.4,
+        "consistency": 12.1,
+        "balance": 19.2,
+        "state": 9.7,
+        "medium": 7.9
+      }
+    },
+    {
+      "at": "2026-11-29T20:43:58",
+      "judge": "ui-designer",
+      "dimension": "state",
+      "from": 9.7,
+      "to": 11.6,
+      "why": "taste miss",
+      "words": "Let's make the focus smaller, so it's not touching the line",
+      "weights": {
+        "hierarchy": 21.2,
+        "spacing": 28.9,
+        "consistency": 11.8,
+        "balance": 18.8,
+        "state": 11.6,
+        "medium": 7.7
+      }
+    },
+    {
+      "at": "2026-11-29T20:47:16",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 28.9,
+      "to": 34.7,
+      "why": "taste miss",
+      "words": "we should reduce the padding inside the focus",
+      "weights": {
+        "hierarchy": 19.4,
+        "spacing": 34.7,
+        "consistency": 10.8,
+        "balance": 17.3,
+        "state": 10.7,
+        "medium": 7.1
+      }
+    },
+    {
+      "at": "2026-11-29T20:50:37",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 10.8,
+      "to": 13,
+      "why": "taste miss",
+      "words": "reduce the border radius for the focus",
+      "weights": {
+        "hierarchy": 18.9,
+        "spacing": 33.9,
+        "consistency": 13,
+        "balance": 16.9,
+        "state": 10.4,
+        "medium": 6.9
+      }
+    },
+    {
+      "at": "2026-11-30T07:59:54",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 13,
+      "to": 15.6,
+      "why": "taste miss",
+      "words": "Why are the disabled chevrons not the same? The left one is thicker both should look like the right one",
+      "weights": {
+        "hierarchy": 18.3,
+        "spacing": 32.9,
+        "consistency": 15.6,
+        "balance": 16.4,
+        "state": 10.1,
+        "medium": 6.7
+      }
+    },
+    {
+      "at": "2026-11-30T08:16:06",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 32.9,
+      "to": 39.5,
+      "why": "taste miss",
+      "words": "Why are we wasting so much space here unlike the original, the main view is the summary content and it can be long and scrollable, so it needs a lot of space that's why there was a toast in the old design, we need to create a Toast component in our ui kit following our tokens and style",
+      "weights": {
+        "hierarchy": 16.5,
+        "spacing": 39.5,
+        "consistency": 14.1,
+        "balance": 14.8,
+        "state": 9.1,
+        "medium": 6
+      }
+    },
+    {
+      "at": "2026-11-30T08:55:04",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 16.5,
+      "to": 19.8,
+      "why": "taste miss",
+      "words": "Make the date the same font size as the 1/9 ideas or just a step up, the toast should go over the vibe check button area, there's too much space here",
+      "weights": {
+        "hierarchy": 19.8,
+        "spacing": 38,
+        "consistency": 13.5,
+        "balance": 14.2,
+        "state": 8.7,
+        "medium": 5.8
+      }
+    },
+    {
+      "at": "2026-11-30T09:08:04",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 13.5,
+      "to": 16.2,
+      "why": "taste miss",
+      "words": "the vibe card should have more border radius",
+      "weights": {
+        "hierarchy": 19.2,
+        "spacing": 36.8,
+        "consistency": 16.2,
+        "balance": 13.8,
+        "state": 8.4,
+        "medium": 5.6
+      }
+    },
+    {
+      "at": "2026-11-30T09:08:40",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 19.2,
+      "to": 23,
+      "why": "taste miss",
+      "words": "make the vibe card's border light grey",
+      "weights": {
+        "hierarchy": 23,
+        "spacing": 35.2,
+        "consistency": 15.4,
+        "balance": 13.1,
+        "state": 8,
+        "medium": 5.3
+      }
+    },
+    {
+      "at": "2026-11-30T09:21:05",
+      "judge": "ui-designer",
+      "dimension": "state",
+      "from": 8,
+      "to": 9.6,
+      "why": "taste miss",
+      "words": "one issue, focus should not overlap the scroll bars",
+      "weights": {
+        "hierarchy": 22.6,
+        "spacing": 34.6,
+        "consistency": 15.1,
+        "balance": 12.9,
+        "state": 9.6,
+        "medium": 5.2
+      }
+    },
+    {
+      "at": "2026-11-30T09:38:01",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 12.9,
+      "to": 15.5,
+      "why": "taste miss",
+      "words": "check box is enough, but the check mark icon needs to shrink it looks clipped as it's too large",
+      "weights": {
+        "hierarchy": 21.9,
+        "spacing": 33.6,
+        "consistency": 14.7,
+        "balance": 15.5,
+        "state": 9.3,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T10:07:09",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 14.7,
+      "to": 17.6,
+      "why": "taste miss",
+      "words": "Details view doesn't need the card drop the card outline, use the date as the title",
+      "weights": {
+        "hierarchy": 21.1,
+        "spacing": 32.4,
+        "consistency": 17.6,
+        "balance": 14.9,
+        "state": 9,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T10:40:34",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 21.1,
+      "to": 25.3,
+      "why": "taste miss",
+      "words": "This description should sit below the toggle row",
+      "weights": {
+        "hierarchy": 25.3,
+        "spacing": 30.6,
+        "consistency": 16.6,
+        "balance": 14,
+        "state": 8.5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T11:43:33",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 14,
+      "to": 16.8,
+      "why": "taste miss",
+      "words": "You need to reduce the wifi icon sizes",
+      "weights": {
+        "hierarchy": 24.4,
+        "spacing": 29.6,
+        "consistency": 16,
+        "balance": 16.8,
+        "state": 8.2,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T12:39:59",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 24.4,
+      "to": 29.3,
+      "why": "taste miss",
+      "words": "on the empty state we don't need the additional \"No networks found\" on top of the scan button.",
+      "weights": {
+        "hierarchy": 29.3,
+        "spacing": 27.6,
+        "consistency": 14.9,
+        "balance": 15.6,
+        "state": 7.6,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T19:34:33",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 14.9,
+      "to": 17.9,
+      "why": "taste miss",
+      "words": "No our time should be using the spinner component we have",
+      "weights": {
+        "hierarchy": 28.2,
+        "spacing": 26.6,
+        "consistency": 17.9,
+        "balance": 15,
+        "state": 7.3,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T20:34:01",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 26.6,
+      "to": 31.9,
+      "why": "taste miss",
+      "words": "space these evenly, center the label with it's roller, reduce the space betwen the label tne the roller",
+      "weights": {
+        "hierarchy": 26.1,
+        "spacing": 31.9,
+        "consistency": 16.5,
+        "balance": 13.8,
+        "state": 6.7,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T20:34:52",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 13.8,
+      "to": 16.6,
+      "why": "taste miss",
+      "words": "Make the ruller a bit shorter it's too tall right now",
+      "weights": {
+        "hierarchy": 25.2,
+        "spacing": 30.8,
+        "consistency": 15.9,
+        "balance": 16.6,
+        "state": 6.5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T20:35:40",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 15.9,
+      "to": 19.1,
+      "why": "taste miss",
+      "words": "the time zone dropdown should have the standard input outline",
+      "weights": {
+        "hierarchy": 24.2,
+        "spacing": 29.6,
+        "consistency": 19.1,
+        "balance": 15.9,
+        "state": 6.2,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T20:49:13",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 29.6,
+      "to": 35.5,
+      "why": "taste miss",
+      "words": "No the width of each roller should grow to take up the space around them each roller should have 8px gap between them. like Flex grow",
+      "weights": {
+        "hierarchy": 22,
+        "spacing": 35.5,
+        "consistency": 17.4,
+        "balance": 14.5,
+        "state": 5.6,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T21:12:33",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 14.5,
+      "to": 17.4,
+      "why": "taste miss",
+      "words": "I want you to fit both the time and date rollers on one page",
+      "weights": {
+        "hierarchy": 21.2,
+        "spacing": 34.2,
+        "consistency": 16.8,
+        "balance": 17.4,
+        "state": 5.4,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T21:18:36",
+      "judge": "ui-designer",
+      "dimension": "balance",
+      "from": 17.4,
+      "to": 20.9,
+      "why": "taste miss",
+      "words": "reduce the height of the rollers",
+      "weights": {
+        "hierarchy": 20.2,
+        "spacing": 32.7,
+        "consistency": 16,
+        "balance": 20.9,
+        "state": 5.2,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T21:31:12",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 16,
+      "to": 19.2,
+      "why": "taste miss",
+      "words": "Don't move the button up, leave it where it was",
+      "weights": {
+        "hierarchy": 19.4,
+        "spacing": 31.3,
+        "consistency": 19.2,
+        "balance": 20.1,
+        "state": 5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T21:40:57",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 19.2,
+      "to": 23,
+      "why": "taste miss",
+      "words": "keep byte 90's layout:",
+      "weights": {
+        "hierarchy": 18.3,
+        "spacing": 29.7,
+        "consistency": 23,
+        "balance": 19,
+        "state": 5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T22:03:10",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 23,
+      "to": 27.6,
+      "why": "taste miss",
+      "words": "Let's use Del, so the font is the same size as OK",
+      "weights": {
+        "hierarchy": 17,
+        "spacing": 27.7,
+        "consistency": 27.6,
+        "balance": 17.7,
+        "state": 5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T22:16:44",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 17,
+      "to": 20.4,
+      "why": "taste miss",
+      "words": "Also reduce the font sizes the title and body font is too big",
+      "weights": {
+        "hierarchy": 20.4,
+        "spacing": 26.4,
+        "consistency": 26.3,
+        "balance": 16.9,
+        "state": 5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-11-30T22:17:39",
+      "judge": "ui-designer",
+      "dimension": "medium",
+      "from": 5,
+      "to": 6,
+      "why": "taste miss",
+      "words": "the body font is not rendering the proper font make sure it's using the correct font render",
+      "weights": {
+        "hierarchy": 20.2,
+        "spacing": 26.1,
+        "consistency": 26,
+        "balance": 16.7,
+        "state": 5,
+        "medium": 6
+      }
+    },
+    {
+      "at": "2026-11-30T22:26:21",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 26,
+      "to": 31.2,
+      "why": "taste miss",
+      "words": "in the onboarding image use the logo not just the words folloup",
+      "weights": {
+        "hierarchy": 18.7,
+        "spacing": 24.2,
+        "consistency": 31.2,
+        "balance": 15.4,
+        "state": 5,
+        "medium": 5.5
+      }
+    },
+    {
+      "at": "2026-11-30T22:27:36",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 18.7,
+      "to": 22.4,
+      "why": "taste miss",
+      "words": "Title needs to be smaller font",
+      "weights": {
+        "hierarchy": 22.4,
+        "spacing": 23,
+        "consistency": 29.8,
+        "balance": 14.6,
+        "state": 5,
+        "medium": 5.2
       }
     }
   ]

@@ -2,7 +2,8 @@
 # Builds and runs the host tests — the firmware's pure logic, tested on the computer with its own C++ compiler, no
 # board and no ESP-IDF. Each tests/host/*_test.cpp is one program; the run fails if any fails to build or any check
 # fails. A test named *_lvgl_test.cpp links LVGL's real sources, taken from managed_components (a firmware build fetches
-# them) and compiled once, with LVGL's own default configuration, into build/host/lvgl. The binaries go to
+# them) and compiled once, with LVGL's own default configuration and the firmware's LZ4 images (LVGL_CONF below), into
+# build/host/lvgl. The binaries go to
 # build/host/runs/<pid>/, which, like all of build/host/, is never committed. tests/host/token_parity.py runs too,
 # with its self-test: DESIGN.md's front matter and the token header hold the same tokens (STICKY_DESIGN_TOKENS §7).
 # Run from anywhere: bash tests/host/run.sh [part of a test's name]
@@ -30,15 +31,24 @@ lvgl_object() {
     o="$OUT/lvgl/${o//\//_}.o"
 }
 
-# Compiles every LVGL source whose object is missing or older than it, a core's worth at a time. LV_CONF_SKIP is LVGL's
-# own defaults: the scroll and input code under test needs nothing more. A source that fails to build leaves no object,
-# and that fails the build.
+# LVGL's configuration on the computer: LV_CONF_SKIP is LVGL's own defaults, which the scroll and input code under test
+# needs, and LZ4 images decoded in RAM, as sdkconfig.defaults sets them on the board — marks/art.c is stored so
+# (components/widgets/marks/make_art.py).
+LVGL_CONF=(-DLV_CONF_SKIP=1 -DLV_USE_LZ4=1 -DLV_USE_LZ4_INTERNAL=1 -DLV_BIN_DECODER_RAM_LOAD=1)
+
+# Compiles every LVGL source whose object is missing or older than it, a core's worth at a time; a change to LVGL_CONF
+# builds them all afresh (build/host/lvgl/conf holds the one they were built with). A source that fails to build leaves
+# no object, and that fails the build.
 build_lvgl() {
     if [ ! -d "$LVGL/src" ]; then
         echo "host tests: LVGL is not in $LVGL — run a firmware build once, which fetches it"
         return 1
     fi
     mkdir -p "$OUT/lvgl"
+    if [ "$(cat "$OUT/lvgl/conf" 2>/dev/null)" != "${LVGL_CONF[*]}" ]; then
+        rm -f "$OUT"/lvgl/*.o
+        echo "${LVGL_CONF[*]}" > "$OUT/lvgl/conf"
+    fi
     local f o missing=0
     while IFS= read -r f; do
         lvgl_object "$f"
@@ -46,7 +56,7 @@ build_lvgl() {
             echo "$f $o"
         fi
     done < <(find "$LVGL/src" -name '*.c') |
-        xargs -P "$JOBS" -n 2 sh -c "$CC -O0 -w -DLV_CONF_SKIP=1 -I $LVGL -c \"\$0\" -o \"\$1\"" || true
+        xargs -P "$JOBS" -n 2 sh -c "$CC -O0 -w ${LVGL_CONF[*]} -I $LVGL -c \"\$0\" -o \"\$1\"" || true
     while IFS= read -r f; do
         lvgl_object "$f"
         [ -f "$o" ] || { echo "host tests: LVGL's $f did not build"; missing=1; }
@@ -60,9 +70,9 @@ plain=(-std=c++20 -Wall -Wextra -Werror -I components/lvgl_display/include -I co
        -I components/design_tokens/include -I components/ui/include -I components/router/include
        -I components/devices/include)
 # The widgets' headers, and stand-ins for the ESP-IDF headers the theme includes (tests/host/stubs).
-lvgl=("${plain[@]}" -Wno-deprecated-declarations -DLV_CONF_SKIP=1 -isystem "$LVGL" -isystem "$LVGL/src"
+lvgl=("${plain[@]}" -Wno-deprecated-declarations "${LVGL_CONF[@]}" -isystem "$LVGL" -isystem "$LVGL/src"
       -I components/widgets/include -I components/app_hooks/include -I components/devices/include -I tests/host/stubs)
-font=(-O0 -w -DLV_CONF_SKIP=1 -DLV_LVGL_H_INCLUDE_SIMPLE=1 -I "$LVGL")
+font=(-O0 -w "${LVGL_CONF[@]}" -DLV_LVGL_H_INCLUDE_SIMPLE=1 -I "$LVGL")
 export HOST_plain="$CXX ${plain[*]}" HOST_lvgl="$CXX ${lvgl[*]}" HOST_font="$CC ${font[*]}"
 
 # The folder a flag set's objects go to: a hash of the compiler's version and the flags, so a change to either builds

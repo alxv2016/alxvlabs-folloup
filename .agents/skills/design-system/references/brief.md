@@ -1,6 +1,6 @@
 # Design Brief
 
-How a product's design brief is written and kept: one file, `DESIGN.md` at the repo root, that decides the principles
+How a product's design brief is written and kept: one file, `DESIGN.md` at the repo root. It decides the principles
 and every design token by role with a value per theme, and the rules for colour, themes, type, space, radius,
 surfaces, layers, decoration, motion, components and exceptions that keep screens consistent. People read it to know
 how to decide a value; coding agents read it, through the `design-system` skill, before they change a token or build
@@ -166,10 +166,9 @@ skill's.
   reaches 200 % (WCAG 1.4.4).
 - **A role's weight is the same in every state**: hover, pressed and selected never change it, since a heavier weight
   is a wider word and the layout moves.
-- **Numbers that update use tabular figures** (web: `font-variant-numeric: tabular-nums`; SwiftUI:
-  `monospacedDigit()`; Android: the `tnum` font feature; Embedded (ESP-IDF, LVGL): a compiled font carries the
-  face's default digits, so choose a face whose default digits share one width, or give each digit a fixed box), so a
-  counter or a timer does not jitter.
+- **Numbers that update use tabular figures** so a counter or a timer does not jitter. Web: `font-variant-numeric: tabular-nums`;
+  SwiftUI: `monospacedDigit()`; Android: the `tnum` font feature. Embedded (ESP-IDF, LVGL): a compiled font carries the
+  face's default digits, so choose a face whose default digits share one width, or give each digit a fixed box.
 - **Web: a web font is loaded so it does not shift the layout**: only the weights used, the first view's fonts first,
   and a fallback with matched metrics (web.dev, "Best practices for fonts"; MDN, `size-adjust`).
 - **Embedded (ESP-IDF, LVGL): the type scale is the list of fonts compiled into the firmware.** LVGL's built-in
@@ -177,7 +176,7 @@ skill's.
   flash, so each role's size and weight is its own font (`text.title` → a 28 px semibold font) and every font costs
   flash. The brief lists each compiled font beside its role: face, size, weight, bits per pixel (4 for smooth edges
   on a colour panel, 1 for a monochrome one), and the glyph ranges it holds.
-- **Embedded (ESP-IDF, LVGL): a compiled font holds only the glyphs it was given** — the ranges and symbols the
+- **Embedded (ESP-IDF, LVGL): a compiled font holds only the glyphs it is built with** — the ranges and symbols the
   converter took — and a missing glyph draws as a box (`LV_USE_FONT_PLACEHOLDER`) or nothing, unless the font's
   `fallback` font has it. Every string the product shows, in every language it ships, is drawn from the fonts'
   ranges; the brief names them.
@@ -245,8 +244,7 @@ levels; a line that carries meaning stays a border.**
   so each level maps to the platform's own way of drawing it.
 - **Embedded (ESP-IDF, LVGL): depth is a surface step and an edge before it is a shadow.** A shadow costs frame time
   (what it costs: `MOTION §7.1`), and on a black AMOLED canvas a dark shadow cannot read at all. The elevation ladder
-  on a device is surface steps and a faint edge; a shadow level is allowed only where the panel was measured to hold
-  its frame rate with it.
+  on a device is surface steps and a faint edge; a shadow level is allowed only where a measurement shows the panel holds its frame rate with it.
 - **All shadows share one light direction**, the same offset sign on every level.
 - **An interactive raised surface changes only its elevation on hover or press**, and only that property animates.
 - **In dark, every raised surface's edge stays visible** — by a lighter surface, a faint light edge, or both — checked
@@ -290,8 +288,7 @@ levels; a line that carries meaning stays a border.**
   a computer screen at 24-bit hides the bands. A gradient takes at most `LV_GRADIENT_MAX_STOPS` stops (2 unless
   raised, each extra stop costing RAM), interpolates in RGB, and an angled, radial or conic one needs
   `LV_USE_DRAW_SW_COMPLEX_GRADIENTS`.
-- **Embedded (ESP-IDF, LVGL): a gradient, a fade or a blur is allowed only where the panel was measured to hold its
-  frame rate with it** — what each costs a frame is `MOTION §7.1`'s.
+- **Embedded (ESP-IDF, LVGL): a gradient, a fade or a blur is allowed only where a measurement shows the panel holds its frame rate with it** — what each costs a frame is `MOTION §7.1`'s.
 
 ## 12. Motion tokens
 
@@ -317,8 +314,7 @@ view its four.**
 - **A one-off moves into the shared components on its second caller**, both callers in the same change.
 - **Every state is drawn and has its tokens** — rest, hover, pressed, focus, disabled, selected, loading, error.
 - **A view that shows data is designed in four states — loading, empty, error, full — each the size of full.** Empty
-  comes in two kinds: first use, which teaches and offers the first action; no results, which says what was searched
-  and how to clear it. An error says what happened and the way forward (Nielsen Norman Group, empty states and error
+  comes in two kinds: first use, which teaches and offers the first action; no results, which says what the person searched for and how to clear it. An error says what happened and the way forward (Nielsen Norman Group, empty states and error
   messages).
 - **Loading keeps the shape of what is coming** — a placeholder in the loaded geometry, an action's wait inside its
   control, a refresh that keeps the old content (Nielsen Norman Group, "Skeleton Screens 101").
@@ -356,7 +352,8 @@ view its four.**
   kind of control is a new component, decided in the brief before any code: the component it would replace, why that
   one fails, then its row by the first rule of this section.
 - **Embedded (ESP-IDF, LVGL): a component is a set of shared styles and one function that builds the widget.** The
-  styles (`lv_style_t`, initialised once from the tokens) carry the looks; the function creates the LVGL widget and
+  styles (`lv_style_t`, initialised once from the tokens) carry the looks.
+  The function creates the LVGL widget and
   adds them with `lv_obj_add_style(obj, &style, selector)`, one per state — `LV_STATE_PRESSED`, `LV_STATE_FOCUSED`,
   `LV_STATE_CHECKED` for selected, `LV_STATE_DISABLED` — so every instance takes each state from the same tokens,
   and a screen restyles none of them with its own `lv_obj_set_style_*` calls. The token header holds values and
@@ -416,10 +413,9 @@ step by hand.**
 
 - **Both scripts say how many files they read**, and a run that read none says so, so a pass is never an empty one.
 - **What no script reads**: a spacing value on the base grid but off the scale (the `layout` skill's check finds one
-  off the base grid), and a size, radius, shadow or duration literal in a screen; a depth cue stacked on
-  another; a dark overlay whose edge disappears; a state that changes a size; on a device, a font that is not in the
-  brief's compiled list, banding in a gradient, and a value that the panel's colour depth paints differently. A
-  reviewer reads every number in a changed style, and the panel shows the rest.
+  off the base grid), and a size, radius, shadow or duration literal in a screen. It also misses a depth cue stacked on another, a dark overlay whose edge disappears and a state that changes a size. On a device it misses a font that
+  is not in the brief's compiled list, banding in a gradient, and a value that the panel's colour depth paints
+  differently. A reviewer reads every number in a changed style, and the panel shows the rest.
 
 ## 17. Layout tokens
 
@@ -438,7 +434,8 @@ one for itself.**
 | Small screens | The width below which a screen is laid out as a small screen, a watch's or round panel's margins as a percentage of the screen, and the smallest size supported |
 
 - **Name only what the product uses** — a product with no panes names no pane width; a device with one fixed panel
-  names no breakpoint and records the panel's resolution and density instead (§7); the `layout` skill still places
+  names no breakpoint and records the panel's resolution and density instead (§7).
+  The `layout` skill still places
   that panel in a tier by its logical width, to choose its structure.
 - **Every value lands on the spacing scale's base**, and a tier is never a value between Bootstrap's — a component that
   must change at its own width uses its container's width, not a new tier.

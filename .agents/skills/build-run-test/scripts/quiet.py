@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs a build, test or install command and prints its result, not its work: the exit status, the time it took, the
 error and warning lines it printed, and on a failure the last lines that matter. The full output goes to a log file,
-so a long build log never lands in the agent's context (docs/AGENT_HARNESS.md §7.2, §18.1).
+so a long build log never lands in the agent's context (.agents/AGENT_HARNESS.md §7.2, §18.1).
 
     python3 .agents/skills/build-run-test/scripts/quiet.py -- npm run build
     python3 .agents/skills/build-run-test/scripts/quiet.py --name test -- pytest -q

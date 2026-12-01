@@ -1,18 +1,18 @@
 # FolloUp — E-Paper Waveforms
 
-How the reTerminal Sticky's e-paper glass is refreshed on each controller — the SSD1677 of V1.0 and the SSD2677 of
-V2.0: the waveforms each runs, our scan method on the SSD1677, the speed presets and their defaults, what each costs on
-the board, and the rules that keep the panel safe. People read it before changing how the glass is refreshed; coding
+How the reTerminal Sticky's e-paper glass is refreshed on each controller, the SSD1677 of V1.0 and the SSD2677 of
+V2.0. It covers the waveforms each runs, our scan method on the SSD1677, the speed presets and their defaults, what each
+costs on the board, and the rules that keep the panel safe. People read it before changing how the glass is refreshed; coding
 agents read it before they touch a display driver or the refresh policy.
 
-**Source of truth.** The code: the panel interface and the bus in `components/epaper` (`epaper.h`, `epaper_bus.cpp`),
+**Source of truth.** The code holds the panel interface and the bus in `components/epaper` (`epaper.h`, `epaper_bus.cpp`),
 the drivers in `components/ssd1677/ssd1677.cpp` and `components/ssd2677/ssd2677.cpp`, the refresh policy and the
 scan engine in `components/lvgl_display/display.cpp`, and the controller's detection in
 `components/board/board_display.cpp`. The controllers' datasheets and Seeed's reference driver are the sources of
-their command sequences. Related: [STICKY_HARDWARE_SPECS §4.5](STICKY_HARDWARE_SPECS.md#45-display-controllers) —
-the two controllers' facts, which this doc does not restate; [STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)
-— the refresh rules the screens' design depends on. Steps — flashing, the boot check, the benchmark on the board: the
-`build-run-test` skill ([.agents/skills/build-run-test/SKILL.md](../.agents/skills/build-run-test/SKILL.md)).
+their command sequences. Related: [STICKY_HARDWARE_SPECS §4.5](STICKY_HARDWARE_SPECS.md#45-display-controllers) holds
+the two controllers' facts, which this doc does not restate. [STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)
+holds the refresh rules the screens' design depends on. The steps for flashing, the boot check and the refresh log on the
+board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md](../.agents/skills/build-run-test/SKILL.md)).
 
 **Stability.** Code comments cite this doc's `§n`. Do not renumber; add new material under the next free number.
 
@@ -23,7 +23,7 @@ the two controllers' facts, which this doc does not restate; [STICKY_DESIGN_TOKE
 | `[INK]` | From InkBoy (`github.com/kuslota/InkBoy`), whose scan method our SSD1677 scans adapt |
 | `[FW]` | Proven by our firmware running on the board |
 | `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark is `hw_test`'s, the median of 30 partial frames per preset |
-| `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]` |
+| `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
 | `[D]` | Derived from the cited values, not measured |
 | `[?]` | Unverified — tracked in Open items |
 
@@ -74,9 +74,14 @@ flowchart TD
   must be Seeed's, the SSD1677's none of its OTP or voltage commands, the shared bus's only the ID probe.
 - **Send the SSD2677 only what its datasheet documents or Seeed's driver sends** — the datasheet calls every
   command it does not list reserved `[DS]`. Five of Seeed's sends are undocumented, and kept because the person chose
-  Seeed's sequences: `0xA5` sent as a command (the datasheet has `0xA5` only as the check code of deep sleep, `0x07`,
-  and a parameter of the auto sequence, `0x17`), `0x62` (eight bytes Seeed calls timing), `0xE7`, `0xE9`, and bit 4
-  of `0xE0`, which the datasheet marks 0 `[DS]` `[SRC]`. `0xA5` loads the forced temperature's waveform — without
+  Seeed's sequences `[DS]` `[SRC]`:
+  - `0xA5` sent as a command; the datasheet has `0xA5` only as the check code of deep sleep (`0x07`) and a parameter of
+    the auto sequence (`0x17`).
+  - `0x62`, eight bytes Seeed calls timing.
+  - `0xE7` and `0xE9`.
+  - Bit 4 of `0xE0`, which the datasheet marks 0.
+
+  `0xA5` loads the forced temperature's waveform — without
   it the full refresh drives a partial-length waveform; the other four change no refresh's time (§4.1) `[MEAS]`.
 - **Never send UC8179 code to the SSD2677** — the UC8179's partial-window opcodes, `0x90` and `0x91` `[SRC]`, are the
   SSD2677's OTP program and burn `[DS]`; the UC8179 driver is left out of the build `[FW]`. The SSD2677's own partial window
@@ -92,7 +97,7 @@ flowchart TD
   — ghosting builds up over many partials, and a full refresh mid-motion would interrupt it
   ([STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)) `[FW]`.
 - **Read the panel at 2 MHz and write it at 20 MHz** — the SSD2677 reads at 2.5 MHz at most and both controllers write
-  at 20 MHz at most; the ID probe is the only read once the SHT40 gives the temperature (`kPanelReadHz`,
+  at 20 MHz at most. The ID probe is the only read once the SHT40 gives the temperature (`kPanelReadHz`,
   `kPanelWriteHz` in `components/board_config/include/board_config.h`) `[DS]` `[FW]`.
 
 ---
@@ -180,11 +185,11 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
 - **The OTP's waveform and voltages load first** — after each reset, `0x22` = `0xB9`, then our table replaces bytes
   0–104 only `[DS]` `[FW]`.
 - **A scan is the display step alone** — the clock and the drive's supply are turned on once (`0x22` = `0xC0`) and each
-  scan sends `0x22` = `0x0C`; `0xCC` on every scan re-enabled them and cost about 80 ms a scan `[INK]` `[MEAS]`.
+  scan sends `0x22` = `0x0C`. `0xCC` on every scan re-enables them and costs about 80 ms a scan `[INK]` `[MEAS]`.
 - **Only the rows and byte columns in play are uploaded**, joined with the last scan's, so the last masks are cleared to
   hold; after an image refresh the whole RAM is rewritten `[FW]`.
-- **Each changed pixel gets a budget of scans toward its new colour** — a counter in four bit-planes; each scan drives
-  every pixel with budget left and counts it down; a pixel that changes again before it finishes starts a fresh budget
+- **Each changed pixel gets a budget of scans toward its new colour** — a counter in four bit-planes. Each scan drives
+  every pixel with budget left and counts it down. A pixel that changes again before it finishes starts a fresh budget
   the new way `[INK]` `[FW]`.
 - **Scans run in a task of their own**, below LVGL's priority, and step aside after each scan while a frame waits for
   the engine — so new changes start while earlier ones finish `[FW]`.
@@ -215,7 +220,7 @@ Where it lives: `components/lvgl_display/display.cpp`.
 
 ### 3.5 Presets and defaults
 
-**Each controller has its own presets; the first is Seeed's, and the default is the one the glass was judged by.**
+**Each controller has its own presets; the first is Seeed's, and the default is the one judged on the glass.**
 
 | Controller | Preset | What it sets | Default |
 | --- | --- | --- | --- |
@@ -232,6 +237,9 @@ Where it lives: `components/lvgl_display/display.cpp`.
 - **Each driver refuses a value off its allow-list** — the SSD2677's frame rate `0x02`–`0x05` or `0x08`; the SSD1677's
   scans 1–8 frames and a budget of 2–15 `[FW]`.
 
+- **A faster drive can leave a print on a dithered grey; on the V2.0, hours of one looping dithered animation did at
+  85 Hz** — seen by the person on a V2.0, 2026-11-27; this repo's screens have not run that long `[SEEN]` (§6).
+
 Where it lives: `kTunings2677`, `kTunings1677` in `components/lvgl_display/display.cpp`; `SetTuning` in each driver.
 
 ---
@@ -242,6 +250,8 @@ Where it lives: `kTunings2677`, `kTunings1677` in `components/lvgl_display/displ
 growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ### 4.1 The V2.0 board (SSD2677)
+
+**A V2.0 refresh takes 1007–1050 ms full, 381–433 ms partial and 1237–1253 ms grey; the 85 Hz partial is the fastest at 408 ms a frame, the default waveform rate 458 ms** `[MEAS]`.
 
 | Refresh | Total | Drive | Frame of the animation | Source |
 | --- | --- | --- | --- | --- |
@@ -254,8 +264,8 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Grey | 1237–1253 ms | 1036–1052 ms | — | `[MEAS]` on 2026-11-20 (commit `e44bcc8` and the working tree, ESP-IDF v6.1.1, LVGL 9.6.0) — Seeed's driver took 1759 ms |
 
 - **The measured rows, and the table below, are on ESP-IDF v6.1.1 and LVGL 9.6.0, the partials through the partial
-  window**; the `[?]` rows are Seeed's driver. With the whole frame streamed, the animation gave 489, 488 and 440 ms a
-  frame; on LVGL 9.5.0, 481, 481 and 432 ms `[MEAS]`.
+  window**; the `[?]` rows are Seeed's driver. With the whole frame streamed, the animation runs at 489, 488 and 440 ms a
+  frame; on LVGL 9.5.0, at 481, 481 and 432 ms `[MEAS]`.
 - **Seeed's undocumented sends, each left out in turn** — the drive's time with all of them, then without each, on
   ESP-IDF v6.1.1 and LVGL 9.6.0 `[MEAS]`:
 
@@ -266,10 +276,12 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   | `0x62`, `0xE7`, `0xE9` or `0xE0`'s bit 4, each alone | 875–876 ms | 416 ms | 440 ms |
 
 - **A whole frame goes out in 39 ms** — 96000 bytes at 20 MHz, encoded while the last chunk sends `[MEAS]`.
-- **A drive after a standby or a greyscale refresh adds 83 ms** to power the supply on `[MEAS]`; so does every full,
-  which powers the supply off first — a repeated full's total not remeasured `[D]`.
+- **A drive after a standby or a greyscale refresh adds 83 ms** to power the supply on `[MEAS]`. So does every full,
+  which powers the supply off first. A repeated full's total is not remeasured `[D]`.
 
 ### 4.2 The V1.0 board (SSD1677)
+
+**A V1.0 refresh takes 1572–1579 ms full and 508–519 ms partial; the scans reach 85 ms a frame at 2 x 12, against 541–543 ms for a partial** `[MEAS]`.
 
 | Refresh | Total | Drive | Frame of the animation | Source |
 | --- | --- | --- | --- | --- |
@@ -285,8 +297,8 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Scans 4 x 10 | — | — | 124 ms, 8.1 fps | `[MEAS]` |
 
 - **The animation column is on ESP-IDF v6.1.1 and LVGL 9.6.0**, measured three times. The same firmware on LVGL
-  9.5.0 gave 80, 99 and 119 ms for the scans: LVGL 9.6.0 adds 1–9 ms a frame (5 ms on scans 2 x 12 and 4 x 10, 8 ms on 3 x 10, measured twice), and the person keeps 9.6 for the
-  newer LVGL `[MEAS]`.
+  9.5.0 gives 80, 99 and 119 ms for the scans. LVGL 9.6.0 adds 1–9 ms a frame: 5 ms on scans 2 x 12 and 4 x 10, 8 ms on
+  3 x 10, measured twice. The person keeps 9.6 for the newer LVGL `[MEAS]`.
 
 - **The OTP holds one partial waveform from room temperature to 70 °C** — a forced temperature found nothing faster
   `[MEAS]`.
@@ -299,12 +311,14 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ## 5. Decisions
 
+**Each driver and scan choice below has a reason and a rejected alternative; the table lists them.**
+
 | Decision | Why | Alternatives that don't work, and why |
 | --- | --- | --- |
 | Our own drivers, `ssd1677` and `ssd2677`, behind one `epaper::Panel` | One image runs on both revisions; Seeed's sequences are kept command for command while the plumbing is ours | Seeed's driver as vendored — its frame took 113–124 ms to send against our 39 ms on a V2.0 board `[MEAS]`; its core reset the controller on every change of mode and compiled the UC8179 driver, whose opcodes burn the SSD2677's OTP `[SRC]` `[DS]` |
 | A new screen on the SSD1677 drawn in two partials, through white | The old page leaves no ghost, and the glass does not flash black as a full refresh does `[SEEN]` | One partial — the old page's ghost stays until the next full refresh `[SEEN]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
 | Scans on the SSD1677, InkBoy's method | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
-| No scans on the SSD2677 | Its datasheet documents no command to load a waveform; its undocumented commands include OTP programming `[DS]`. A frame rate and the partial window are its levers: 85 Hz is about 1.1 times faster than the waveform's own rate, 408 ms a frame against 458 (§4.1) `[D]` | Scans as on the SSD1677 — no command loads a waveform; a forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]` |
+| No scans on the SSD2677 | Its datasheet documents no command to load a waveform; its undocumented commands include OTP programming `[DS]`. A frame rate and the partial window are its levers: 85 Hz is about 1.1 times faster than the waveform's own rate, 408 ms a frame against 458 (§4.1) — but 85 Hz printed a looping dithered animation's pose over hours on a V2.0 (§6) `[D]` | Scans as on the SSD1677 — no command loads a waveform; a forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]` |
 | A budget in one direction per change, equal both ways | No net charge on a pixel that goes and comes back | Pushing unchanged pixels to re-saturate them — always the same direction, so charge builds |
 | Scans only for changes of at most 15 % of the pixels | A new screen is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
 | The full refresh after 150 scan frames waits for a 2 s pause | Motion is never interrupted by a full refresh — about 1.6 s on a V1.0 board `[D]` | The 20-partials rule counted per scan frame — a full refresh every 2 s of animation `[D]` |
@@ -313,30 +327,58 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ## 6. Traps
 
-- **The scanned area shows the inverse of the frame — where a moving bar is now stays white, where it was turns black,
-  and changing text shows white on black** → the scan waveform's polarity is reversed: on this glass VSL drives white
-  and VSH1 black, the opposite of the Xteink X4 table's sense → LUT1 at VSL, LUT2 at VSH1 (§3.3) `[SEEN]`.
+### 6.1 Scans and standby
+
+**Each trap below is a symptom of the scans or the SSD1677's standby, with its cause and fix.**
+
+- **The scanned area shows the inverse of the frame.** Where a moving bar is now stays white, where it stood turns
+  black, and changing text shows white on black → the scan waveform's polarity is reversed. On this glass VSL drives
+  white and VSH1 black, the opposite of the Xteink X4 table's sense → LUT1 at VSL, LUT2 at VSH1 (§3.3) `[SEEN]`.
 - **Frames stall until the last scan of a change is done, about 450 ms a frame** → the scan task takes the engine back
-  the instant it releases it, and lowering its priority below LVGL's did not help — the two tasks are not pinned, and a
+  the instant it releases it. Lowering its priority below LVGL's does not help. The two tasks are not pinned. A
   task the scheduler runs on the other core can win the lock before the woken frame does `[MEAS]` `[D]` → the scan task
-  steps aside after each scan while a frame waits (`s_frame_waiting`), which brought a frame to 80–85 ms (§4.2) `[MEAS]`.
+  steps aside after each scan while a frame waits (`s_frame_waiting`), which brings a frame to 80–85 ms (§4.2) `[MEAS]`.
 - **Every scan or quick drive costs about 80 ms more than its frames** → `0x22` = `0xCC` re-enables the clock and the
   drive's supply each time → turn them on once and drive with `0x0C` `[MEAS]`.
 - **Pixels outside a scan's area move on a later scan** → a windowed upload leaves the last masks in RAM → upload the
   union of this scan's area and the last one's (§3.3) `[FW]`.
 - **The V1.0 freezes for 8 s at a time when left on a page, touch and buttons dead** → a partial drawn with `0xFF`
-  turns the clock and the drive's supply off at its end, and `0x03` driven again with the clock off holds BUSY until
-  the 8 s timeout — a standby that does so, retried on LVGL's task, freezes the input `[MEAS]` → standby drives nothing
-  when the supply is already off, and a failed standby is not retried: the next refresh resets the controller and is
+  turns the clock and the drive's supply off at its end. `0x03` driven again with the clock off holds BUSY until the
+  8 s timeout. A standby that does so, retried on LVGL's task, freezes the input `[MEAS]` → standby drives nothing
+  when the supply is already off. A failed standby is not retried: the next refresh resets the controller and is
   drawn full `[FW]`.
+### 6.2 Fading black, prints and the screenshot
+
+**Each trap below is a symptom seen on the glass, with its cause where known.**
+
 - **The V2.0's black fades a few seconds after a refresh** → the idle standby's power-off (`0x02`), Seeed's step too
   — with standby off, black held on the glass `[SEEN]` → the SSD2677 stays powered between refreshes (§3.1) `[FW]`.
+- **A dithered grey keeps a lighter print of an earlier image under every drive faster than the OTP's partial** → a
+  dither is lone pixels, and a short drive likely switches them less fully than a solid black `[?]`. Seen by the person
+  on a V1.0, 2026-11-25, on a looping dithered animation: the print stayed under scans up to 4 x 15, under clumped
+  dithers and a shaken pass at 3.3–4.4 fps. A clean-up at each pause cleared it only at rest, and solid greys cleared
+  it but lost the detail `[SEEN]`. The OTP's own partial (`Keep waveform`, §3.5) left none → judge any scan preset on a
+  dithered grey for a print before making it the default `[?]`.
+- **After hours of one looping animation, a dithered figure keeps a print of a pose through full refreshes and a
+  power-off, on both boards** → the dither's pixels retain the pose. On the V2.0, 85 Hz's shorter partial drove them;
+  at the waveform's own rate (`0x30` = `0x08`) the person saw no print minutes later and called it a fix (2026-11-27).
+  Not the temperature: 27.7 °C, the OTP's 25 °C partial (§2) `[SEEN]` → a remedy to use: shift the dither's phase at
+  each full refresh, so no pixel is always a lone one, and drift a moving figure a pixel with it. 10 to 40 black and
+  white cycles on the V2.0 cleared the print only partly, and "very very faint" after the phase shift `[SEEN]`. On both
+  boards the print faded in on the still figure with the board off, and the next start's full refresh hid it (the
+  person, 2026-11-28, photographed) `[SEEN]`.
+- **A black area drawn by a full refresh relaxes to grey within seconds on both boards; black a partial drove holds**
+  → seen by the person on a screen of white on black, 2026-11-28 `[SEEN]`. A remedy to use: a partial over the black
+  pixels drives them black again, and once more 3 s after a full. Whether a screen with only some black does the same
+  is not tested `[?]`.
 - **The board's screenshot is clean but the glass is not** → `tests/bench/screenshot.py` sends the frame the firmware
   asked for, not the ink → judge the glass by eye or photograph `[FW]`.
 
 ---
 
 ## 7. Open items
+
+**Each item below is unmeasured or unproven, with what unblocks it.**
 
 | Item | Status | Unblocked by |
 | --- | --- | --- |
@@ -349,4 +391,5 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
 | Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
+| Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the waveform's own rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |

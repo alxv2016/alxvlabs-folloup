@@ -2,23 +2,34 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
-#include <string>
 
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/roller_rules.h"
 #include "lvgl_display.h"
-#include "router/router.h"
-#include "widgets/button.h"
 
 namespace widgets {
 namespace dt = design_tokens;
 namespace rr = detail::roller;
 
 namespace {
-constexpr int32_t kRow = dt::kSpacingTarget;                              // each of the three rows
+constexpr int32_t kRow = dt::kSpacing2xl;  // the middle row: the value in `label`'s 36 px line
+constexpr int32_t kNear = dt::kSpacingXl;  // a neighbour row: `caption`'s 24 px line with `xs` above and below
+constexpr int32_t kTall = kNear + kRow + kNear;  // the roller: 112
+// A tap lands this far beyond the roller's edge, so a neighbour row of 32 px takes a tap across 36. It reaches into the gap above, under
+// the name's `step-gap`, and below, and sideways into the `spacing.sm` between two rollers, where each takes half and none overlaps.
+constexpr int32_t kTapReach = dt::kSpacingXs;
 constexpr int32_t kBandInset = dt::kSpacingStrokeHairline + dt::kSpacingXs;  // the open band, in from the outline and a gap
+
+int32_t RowTop(int r)
+{
+    return r == 0 ? 0 : r == 1 ? kNear : kNear + kRow;
+}
+
+int32_t RowHeight(int r)
+{
+    return r == rr::kMiddle ? kRow : kNear;
+}
 
 struct State {
     int count;
@@ -30,7 +41,7 @@ struct State {
     rr::Edit edit;
     lv_obj_t *rows[rr::kRows];
     lv_obj_t *band;
-    lv_obj_t *bar;  // the footer's bar for open rollers, or nullptr
+    lv_obj_t *edge;
 };
 
 State *Of(lv_obj_t *root)
@@ -65,41 +76,6 @@ void Draw(lv_obj_t *root)
         lv_obj_remove_flag(s->band, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(s->band, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
-// The flag that marks a footer part this widget hid, so closing shows only those and leaves a part that was hidden before as it was.
-constexpr lv_obj_flag_t kHiddenByRoller = LV_OBJ_FLAG_USER_2;
-
-// The footer while open: the bar in its place and the footer's other parts hidden, and back as they were when it closes.
-void ShowFooter(lv_obj_t *root, bool open)
-{
-    State *s = Of(root);
-    if (s->bar == nullptr) {
-        return;
-    }
-    lv_obj_t *footer = lv_obj_get_parent(s->bar);
-    for (uint32_t i = 0; i < lv_obj_get_child_count(footer); ++i) {
-        lv_obj_t *part = lv_obj_get_child(footer, static_cast<int32_t>(i));
-        if (part == s->bar) {
-            continue;
-        }
-        if (open) {
-            if (!lv_obj_has_flag(part, LV_OBJ_FLAG_HIDDEN)) {
-                lv_obj_add_flag(part, LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(part, kHiddenByRoller);
-            }
-        } else if (lv_obj_has_flag(part, kHiddenByRoller)) {
-            lv_obj_remove_flag(part, kHiddenByRoller);
-            lv_obj_remove_flag(part, LV_OBJ_FLAG_HIDDEN);
-        }
-    }
-    if (open) {
-        lv_obj_remove_flag(s->bar, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_user_data(s->bar, root);  // the roller Cancel puts back
-    } else {
-        lv_obj_add_flag(s->bar, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_user_data(s->bar, nullptr);
     }
 }
 
@@ -145,28 +121,13 @@ void OnStateChanged(lv_event_t *e)
     if (now) {
         rr::Open(s->edit, s->index);
         Draw(root);
-        ShowFooter(root, true);
     } else {
-        const bool changed = rr::Keep(s->edit, s->index);  // a cancel has put the value back and closed the edit already
+        const bool changed = rr::Keep(s->edit, s->index);
         Draw(root);
-        ShowFooter(root, false);
         if (changed) {
             lv_obj_send_event(root, LV_EVENT_VALUE_CHANGED, nullptr);
         }
     }
-}
-
-// Holding OK while open, or the footer's Cancel: the value it opened on. The group's editing ends after this (router::Escape, the
-// Cancel's click), and closing then reports nothing.
-void OnCancel(lv_event_t *e)
-{
-    lv_obj_t *root = lv_event_get_target_obj(e);
-    State *s = Of(root);
-    if (!s->edit.open) {
-        return;
-    }
-    s->index = rr::Cancel(s->edit);
-    Draw(root);
 }
 
 // A tap, which only a finger makes here: OK's click is the shared edit toggle's. The row it lands in says what it does.
@@ -186,7 +147,7 @@ void OnClicked(lv_event_t *e)
     lv_indev_get_point(indev, &point);
     lv_area_t area;
     lv_obj_get_coords(root, &area);
-    switch (rr::TapOn(s->edit.open, rr::RowAt(point.y - area.y1, kRow))) {
+    switch (rr::TapOn(s->edit.open, rr::RowAt(point.y - area.y1, kNear, kRow))) {
     case rr::Tap::kOpen:
         lv_group_focus_obj(root);  // the press did not take the focus (see MakeRoller), so the tap does, and then opens
         lv_group_set_editing(group, true);
@@ -213,35 +174,29 @@ void OnSwipe(lv_obj_t *root, int32_t dir)
 
 void OnDelete(lv_event_t *e)
 {
-    lv_obj_t *root = lv_event_get_target_obj(e);
-    State *s = Of(root);
-    if (s->bar != nullptr && lv_obj_get_user_data(s->bar) == root) {
-        lv_obj_set_user_data(s->bar, nullptr);  // the footer's Cancel names no roller that is gone
-    }
-    router::Hold(&s->bar, nullptr);
-    delete s;
+    delete Of(lv_event_get_target_obj(e));
 }
 
-// The text's width in px, for the widest value.
-int32_t WidthOf(const lv_font_t *font, const char *text)
-{
-    int32_t width = 0;
-    for (const unsigned char *c = reinterpret_cast<const unsigned char *>(text); *c != 0; ++c) {
-        if ((*c & 0xC0) != 0x80) {  // a continuation byte is part of the glyph before it
-            width += lv_font_get_glyph_width(font, *c < 0x80 ? *c : '0', 0);
-        }
-    }
-    return width;
-}
-
-lv_obj_t *MakeCenteredLabel(lv_obj_t *parent, ui::Type role, int32_t width, int32_t y, bool secondary)
+lv_obj_t *MakeCenteredLabel(lv_obj_t *parent, ui::Type role, int r, bool secondary)
 {
     lv_obj_t *label = ui::NewLabel(parent, role, "", secondary);
     ui::FitLineBox(label, role);
-    lv_obj_set_width(label, width);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(label, 0, y + (kRow - ui::LineBox(role)) / 2);
+    lv_obj_set_pos(label, 0, RowTop(r) + (RowHeight(r) - ui::LineBox(role)) / 2);
     return label;
+}
+
+// The roller's width is its row's share, so every part that spans it follows when layout gives it one.
+void OnSized(lv_event_t *e)
+{
+    lv_obj_t *root = lv_event_get_target_obj(e);
+    State *s = Of(root);
+    const int32_t width = lv_obj_get_width(root);
+    lv_obj_set_width(s->band, width - 2 * kBandInset);
+    for (lv_obj_t *row : s->rows) {
+        lv_obj_set_width(row, width);
+    }
+    lv_obj_set_width(s->edge, width);
 }
 }  // namespace
 
@@ -258,29 +213,24 @@ Roller MakeRoller(lv_obj_t *parent, const RollerSpec &spec)
     s->label = spec.label;
     s->user = spec.user;
 
-    // The width: the widest value and `spacing.lg` either side, at least the touch target.
-    const lv_font_t *font = ui::Font(ui::Type::kLabel);
-    int32_t widest = 0;
-    char buf[32];
-    for (int i = 0; i < s->count; ++i) {
-        widest = std::max(widest, WidthOf(font, TextOf(s, i, buf, sizeof buf)));
-    }
-    const int32_t width = std::max<int32_t>(widest + 2 * dt::kSpacingLg, dt::kSpacingTarget);
-
-    // The frame: the name over the roller, `spacing.md` apart.
+    // The frame: the name centred over the roller, `spacing.step-gap` apart. It takes its row's share (flex-grow), so a screen's
+    // row of rollers fills its width, `spacing.sm` apart, and the roller is the frame's width.
     roller.frame = detail::Bare(parent);
-    lv_obj_set_size(roller.frame, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_size(roller.frame, 1, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(roller.frame, 1);
     lv_obj_set_flex_flow(roller.frame, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(roller.frame, dt::kSpacingMd, 0);
+    lv_obj_set_flex_align(roller.frame, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(roller.frame, dt::kSpacingStepGap, 0);
     detail::LetRingOut(roller.frame);
     lv_obj_t *name = ui::NewLabel(roller.frame, ui::Type::kCaption, spec.name != nullptr ? spec.name : "", true);
     ui::FitLineBox(name, ui::Type::kCaption);
     lv_obj_set_width(name, LV_SIZE_CONTENT);
 
-    // The roller: a white face, three rows, the outline drawn inside its size.
+    // The roller: a white face, three rows (32, 48, 32), the outline drawn inside its size.
     roller.root = detail::Bare(roller.frame);
-    lv_obj_set_size(roller.root, width, rr::kRows * kRow);
+    lv_obj_set_size(roller.root, lv_pct(100), kTall);
     lv_obj_add_flag(roller.root, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(roller.root, kTapReach);
     // LVGL's click focus ends an edit whenever its control is pressed, even the one already focused — a tap on a row of an open
     // roller would close it before the tap is read. So a press does not focus it: the tap does, once it is read (OnClicked).
     lv_obj_remove_flag(roller.root, LV_OBJ_FLAG_CLICK_FOCUSABLE);
@@ -292,8 +242,8 @@ Roller MakeRoller(lv_obj_t *parent, const RollerSpec &spec)
 
     // The open band behind the middle row: `surface-chosen`, the chosen inversion — the value OK will keep.
     s->band = detail::Bare(roller.root);
-    lv_obj_set_size(s->band, width - 2 * kBandInset, kRow);
-    lv_obj_set_pos(s->band, kBandInset, kRow);
+    lv_obj_set_height(s->band, kRow);
+    lv_obj_set_pos(s->band, kBandInset, kNear);
     lv_obj_set_style_radius(s->band, dt::kRoundedMd, 0);
     lv_obj_set_style_bg_opa(s->band, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s->band, ui::Level(dt::kColorSurfaceChosen), 0);
@@ -301,27 +251,27 @@ Roller MakeRoller(lv_obj_t *parent, const RollerSpec &spec)
 
     for (int r = 0; r < rr::kRows; ++r) {
         const bool middle = r == rr::kMiddle;
-        s->rows[r] = MakeCenteredLabel(roller.root, middle ? ui::Type::kLabel : ui::Type::kCaption, width, r * kRow, !middle);
+        s->rows[r] = MakeCenteredLabel(roller.root, middle ? ui::Type::kLabel : ui::Type::kCaption, r, !middle);
     }
 
     // The edge: the outline over the face, in `spacing.stroke.hairline`, taking no touch.
-    lv_obj_t *edge = detail::Bare(roller.root);
-    lv_obj_add_flag(edge, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_size(edge, width, rr::kRows * kRow);
-    lv_obj_set_pos(edge, 0, 0);
-    lv_obj_set_style_radius(edge, dt::kRoundedLg, 0);
-    detail::Outline(edge, dt::kSpacingStrokeHairline);
+    s->edge = detail::Bare(roller.root);
+    lv_obj_set_floating(s->edge, true);
+    lv_obj_set_height(s->edge, kTall);
+    lv_obj_set_pos(s->edge, 0, 0);
+    lv_obj_set_style_radius(s->edge, dt::kRoundedLg, 0);
+    detail::Outline(s->edge, dt::kSpacingStrokeHairline);
 
     // Room to scroll: the swipe claims a drag only on an object that has somewhere to scroll to, and puts it back at once
     // (ClaimSwipe), so nothing moves; this transparent part is what the drag has to go to. It paints and takes nothing.
     lv_obj_t *room = detail::Bare(roller.root);
-    lv_obj_set_size(room, 1, 2 * rr::kRows * kRow);
+    lv_obj_set_size(room, 1, 2 * kTall);
     lv_obj_set_pos(room, 0, 0);
 
     lv_obj_set_user_data(roller.root, s);
     lv_obj_add_event_cb(roller.root, OnDelete, LV_EVENT_DELETE, nullptr);
     lv_obj_add_event_cb(roller.root, OnKey, LV_EVENT_KEY, nullptr);
-    lv_obj_add_event_cb(roller.root, OnCancel, LV_EVENT_CANCEL, nullptr);
+    lv_obj_add_event_cb(roller.root, OnSized, LV_EVENT_SIZE_CHANGED, nullptr);
     lv_obj_add_event_cb(roller.root, OnClicked, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(roller.root, OnStateChanged, LV_EVENT_STATE_CHANGED, nullptr);
     detail::ToggleEditingOnKeyClick(roller.root);
@@ -375,46 +325,6 @@ void SetRollerValue(const Roller &roller, int value)
 bool RollerOpen(const Roller &roller)
 {
     return Of(roller.root)->edit.open;
-}
-
-namespace {
-// The footer's Cancel: the open roller puts its value back, and the group stops editing, which closes it.
-void OnCancelClicked(lv_event_t *e)
-{
-    lv_obj_t *bar = static_cast<lv_obj_t *>(lv_event_get_user_data(e));
-    lv_obj_t *root = static_cast<lv_obj_t *>(lv_obj_get_user_data(bar));
-    if (root == nullptr) {
-        return;
-    }
-    lv_obj_send_event(root, LV_EVENT_CANCEL, nullptr);
-    if (lv_group_t *group = lv_obj_get_group(root); group != nullptr) {
-        lv_group_set_editing(group, false);
-    }
-}
-}  // namespace
-
-lv_obj_t *MakeRollerFooter(lv_obj_t *footer)
-{
-    lv_obj_t *bar = detail::Bare(footer);
-    lv_obj_set_size(bar, lv_pct(100), dt::kSpacingFooter);
-    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(bar, dt::kSpacingMd, 0);
-    detail::LetRingOut(bar);
-    constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
-    lv_obj_t *cancel = MakeButton(bar, "Cancel", ButtonVariant::kOutline, kHalf);
-    lv_group_remove_obj(cancel);  // a touch stop: UP and DOWN are the open roller's, and holding OK is the buttons' Cancel
-    lv_obj_add_event_cb(cancel, OnCancelClicked, LV_EVENT_CLICKED, bar);
-    lv_obj_t *hint = ui::NewLabel(bar, ui::Type::kCaption, "UP or DOWN steps.\nOK keeps.\nHold OK cancels.", true);
-    lv_obj_set_flex_grow(hint, 1);
-    lv_obj_set_width(hint, 1);
-    lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
-    return bar;
-}
-
-void SetRollerFooter(const Roller &roller, lv_obj_t *bar)
-{
-    router::Hold(&Of(roller.root)->bar, bar);  // nullptr if the footer goes first
 }
 
 }  // namespace widgets

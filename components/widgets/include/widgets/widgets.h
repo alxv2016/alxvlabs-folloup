@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "widgets/art.h"               // Logo, Illustration, MakeLogo, MakeIllustration, LogoSize, IllustrationSize
 #include "widgets/button.h"            // MakeButton, ButtonVariant
 #include "widgets/carousel.h"          // Carousel, CarouselCard, MakeCarousel, CarouselIndex, ShowCarouselCard
 #include "widgets/checkbox.h"          // MakeCheckbox
@@ -24,7 +25,7 @@
 #include "widgets/horizontal_pager.h"  // HorizontalPager, MakeHorizontalPager, UpdateHorizontalPager, HorizontalPagerPage, HorizontalPagerPages
 #include "widgets/icon_button.h"        // MakeIconButton, IconButtonWords
 #include "widgets/keyboard.h"          // KeyboardKind, KeyboardConfig, OpenKeyboard
-#include "widgets/list_view.h"         // ListView, PageWords, MakeListView, UpdateListView, ListViewPage, ListViewPages
+#include "widgets/list_view.h"         // ListView, PageWords, Make/UpdateListView, ListViewPage(s), ListViewSpare
 #include "widgets/list_row.h"          // MakeListRow, SetListRowChosen
 #include "widgets/network_row.h"       // NetworkState, MakeNetworkRow, SetNetworkRow
 #include "widgets/page_dots.h"         // MakePageDots, SetPageDot
@@ -33,7 +34,7 @@
 #include "widgets/radio_button_row.h"  // RadioButtonRow, MakeRadioButtonRow, ChooseRadioButtonRow, SetRadioButtonRowEnabled
 #include "widgets/radio_row.h"         // MakeRadioRow, SetRadioChosen, RadioChosen
 #include "widgets/range_slider.h"      // RangeSlider, MakeRangeSlider, RangeSliderValue, SetRangeSliderValue, SetRangeSliderEnabled
-#include "widgets/roller.h"              // Roller, RollerSpec, MakeRoller, MakeNumberRoller, RollerSelected, RollerValue, SetRoller, SetRollerValue, RollerOpen, MakeRollerFooter, SetRollerFooter
+#include "widgets/roller.h"            // Roller, RollerSpec, MakeRoller, MakeNumberRoller, RollerSelected, RollerValue, SetRoller, SetRollerValue, RollerOpen
 #include "widgets/scroll_indicator.h"  // ScrollIndicator, MakeScrollIndicator, UpdateScrollIndicator
 #include "widgets/section_heading.h"   // MakeSectionHeading
 #include "widgets/select_sheet.h"      // OpenSelectSheet, CloseSelectSheet, SelectSheetOpen, SelectSheetRowsPerPage

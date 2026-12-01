@@ -8,7 +8,7 @@
 // closes, a held line dropped by a screen change never drawn nor heard (DESIGN → Components → The kit; APP_ARCHITECTURE §7).
 // The pure rules are status_rules_test.cpp's. run.sh builds LVGL's sources from managed_components once, into build/host/lvgl,
 // and the sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -48,7 +48,6 @@ void ClearGroup()
     lv_group_set_editing(s_bound, false);
     lv_group_remove_all_objs(s_bound);
 }
-void SetBackHandler(void (*)()) {}
 void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetPartialCounting(PartialCounting) {}

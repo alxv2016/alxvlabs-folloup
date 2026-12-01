@@ -33,6 +33,7 @@ struct State {
     lv_obj_t *frame;
     lv_obj_t *words;  // "1 of 2" under the view, or nullptr when the screen did not ask for it
     std::vector<Stop> stops;
+    int32_t spare = 0;  // the room under the last row that makes the last page as tall as the others, px
 };
 
 State *Of(lv_obj_t *band)
@@ -380,6 +381,7 @@ void UpdateListView(const ListView &view)
         lv_obj_t *last = lv_obj_get_child(band, static_cast<int32_t>(n) - 1);
         spare = std::max<int32_t>(0, s->view - (lv_obj_get_y(last) + lv_obj_get_height(last) - lv_obj_get_y(first)));
     }
+    s->spare = spare;
     lv_obj_set_style_pad_bottom(band, dt::kSpacingSm + spare, 0);
     // The words take their line under the view only when there is a second page to say.
     if (s->words != nullptr) {
@@ -403,6 +405,16 @@ int ListViewPage(const ListView &view)
 int ListViewPages(const ListView &view)
 {
     return Pages(view.root);
+}
+
+int32_t ListViewSpare(lv_obj_t *band)
+{
+    for (uint32_t i = 0; i < lv_obj_get_event_count(band); ++i) {
+        if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(band, i)) == OnDelete) {
+            return Of(band)->spare;
+        }
+    }
+    return 0;
 }
 
 }  // namespace widgets

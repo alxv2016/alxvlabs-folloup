@@ -68,6 +68,34 @@ lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant,
     return button;
 }
 
+int32_t LinkReach()
+{
+    return (dt::kSpacingTarget - ui::LineBox(ui::Type::kCaption)) / 2;
+}
+
+lv_obj_t *MakeLink(lv_obj_t *parent, const char *label)
+{
+    const ui::Type type = ui::Type::kCaption;
+    lv_obj_t *link = lv_button_create(parent);
+    lv_obj_remove_style_all(link);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_set_scrollable(link, false);
+    detail::StyleButtonFace(link, ButtonVariant::kGhost);
+    // The box is the words' own: no padding, no reserved edge, `rounded.md` (the radius of an inset item; the button's
+    // `rounded.lg` would round a 24 px box into a pill), so the ring follows the words.
+    lv_obj_set_size(link, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_all(link, 0, 0);
+    lv_obj_set_style_border_width(link, 0, 0);
+    lv_obj_set_style_radius(link, dt::kRoundedMd, 0);
+    lv_obj_set_style_text_font(link, ui::Font(type), 0);
+    lv_obj_t *text = lv_label_create(link);
+    lv_label_set_text(text, label);
+    ui::FitLineBox(text, type);
+    // The hit area is `spacing.target` high round the box, drawn by nothing.
+    lv_obj_set_ext_click_area(link, LinkReach());
+    detail::Focusable(link);
+    return link;
+}
+
 namespace {
 // A control's link to its reason. It clears itself when the reason goes, and the control's going frees it, so it never
 // points at a deleted object (lv_obj_is_valid would read through such a pointer to test it).

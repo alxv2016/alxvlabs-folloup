@@ -6,7 +6,7 @@
 // over its buttons; a status block's title stands `pair-md` over its description, its words at one x whatever its mark.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh section_gaps
 
 #include <cstdio>
@@ -32,7 +32,6 @@ namespace dt = design_tokens;
 // What the widgets take from lvgl_display, which is not linked: the focus group, and the few calls the keyboard and the sheet make.
 namespace {
 lv_group_t *s_group = nullptr;
-void (*s_back)() = nullptr;
 }  // namespace
 namespace lvgl_display {
 lv_group_t *Group() { return s_group; }
@@ -53,7 +52,6 @@ void SetGroup(lv_group_t *group)
     }
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -217,6 +215,18 @@ void TestStatusBlock()
     Check(FontBoxGap(title, description) == dt::kSpacingPairMd, "the title stands pair-md, 16, over its description (font boxes)");
 }
 
+// A status block may stand on its heading alone: an empty state names what is empty and never how to fill it, so a null
+// description draws no line, and the heading still stands where it would after a mark.
+void TestStatusBlockHeadingAlone()
+{
+    std::printf("the status block's heading alone\n");
+    lv_obj_t *column = NewColumn(dt::kSpacingMd);
+    lv_obj_t *block = widgets::MakeStatusBlock(column, "No follow-ups yet", nullptr);
+    lv_obj_t *words = lv_obj_get_child(block, 1);
+    Check(lv_obj_get_child_count(words) == 1, "a null description leaves the heading alone in the words");
+    Check(Area(words).x1 == dt::kSpacingEdge + dt::kSpacingStatusMarkSlot + dt::kSpacingLg, "the heading stands at edge + slot + lg");
+}
+
 // A status block's words stand at one x whatever its mark: `edge` + `status-mark-slot` + `lg`, the mark flush left in
 // its slot, and a block with no mark keeps the slot empty (DESIGN → Components → Status block). A regenerated mark
 // wider than the slot would clip, so it fails here.
@@ -275,6 +285,7 @@ int main()
 #endif
     TestDialog();
     TestStatusBlock();
+    TestStatusBlockHeadingAlone();
     TestStatusBlockWordsX();
     std::printf("section gaps on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The harness's guard: one PreToolUse hook for Claude Code and Codex that enforces AGENTS.md's Safety rules in
-software instead of trusting the prompt (.agents/HARNESS.md §2; docs/AGENT_HARNESS.md §11).
+software instead of trusting the prompt (.agents/HARNESS.md §2; .agents/AGENT_HARNESS.md §11).
 
     .claude/settings.json → python3 "$CLAUDE_PROJECT_DIR/.agents/hooks/guard.py" --agent claude
     .codex/hooks.json     → python3 "$(git rev-parse --show-toplevel)/.agents/hooks/guard.py" --agent codex
@@ -678,7 +678,7 @@ CASES = [
     ("rm -rf $TMPDIR/x", None),
     # generated, managed and harness files
     ("echo x > build/x.txt", "ask"),
-    ("echo x | tee dist/x.txt", "ask"),
+    ("echo x | tee out/x.txt", "ask"),
     ("cp x.json package-lock.json", "ask"),
     ("echo x >> .agents/hooks/guard.py", "ask"),
     ("cp settings.json .claude/settings.json", "ask"),

@@ -53,7 +53,6 @@ TouchPoint s_last;
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_boot_group = nullptr;  // the group until SetGroup binds a screen's
 lv_group_t *s_group = nullptr;       // the group the keypad moves through now
-void (*s_back)() = nullptr;
 using ReadHook = void (*)(lv_indev_t *indev, lv_indev_data_t *data);
 ReadHook s_key_hook = nullptr;
 ReadHook s_touch_hook = nullptr;
@@ -200,13 +199,6 @@ void ReadTouch(lv_indev_t *indev, lv_indev_data_t *data)
     }
 }
 
-void GoBack(void *)
-{
-    if (s_back != nullptr) {
-        s_back();
-    }
-}
-
 // UP and DOWN as LVGL takes them: focus moves, or — while a control OK opened for editing has them, a range slider, a text
 // view being read — that control's own keys, so they step it rather than move the focus; OK closes it (DESIGN → Components →
 // The kit).
@@ -221,114 +213,126 @@ uint32_t KeyFor(uint32_t key)
     return key == LV_KEY_NEXT ? static_cast<uint32_t>(LV_KEY_DOWN) : key;
 }
 
+// The keypad read's state from one read to the next.
+struct Keypad {
+    uint32_t key = LV_KEY_ENTER;  // the last UP or DOWN LVGL was given, as KeyFor mapped it
+    bool key_down = false;
+    bool enter_pending = false;  // an OK's release pressed: LVGL is given its press, then its release
+    bool enter_sent = false;     // the pending OK's press has gone out
+    OkHold ok_hold;              // the OK press a hold has already taken: it records (not built yet) and never presses
+    OkGate ok_gate;              // drops an OK pressed before the last OK's frame was drawn
+    KeyRepeat repeat;            // the held UP or DOWN
+    uint32_t repeat_key = LV_KEY_NEXT;
+    bool repeat_press_next = false;  // a step's release went out: its press is the next read
+};
+Keypad s_pad;
+
+// A hold still down: taken once it has lasted kOkHoldUs, whether or not LVGL saw it begin, so its release presses nothing. A
+// hold does nothing else for now: it is reserved for recording, which is not built, and never goes back (DESIGN → Focus and
+// input). Held is read first: the watcher writes the press's start before it.
+void TakeOkHold(Keypad &pad)
+{
+    const bool held = s_ok_held;
+    const int64_t since = s_ok_since;
+    (void)pad.ok_hold.WhileDown(held, since, esp_timer_get_time());
+}
+
+// The pending OK, over two reads: its press, then its release, which starts the wait for its frame (OkGate).
+void SendPendingEnter(Keypad &pad, lv_indev_data_t *data)
+{
+    data->key = LV_KEY_ENTER;
+    data->state = pad.enter_sent ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
+    if (pad.enter_sent) {
+        pad.enter_pending = false;
+        pad.ok_gate.Sent(esp_timer_get_time());
+    }
+    pad.enter_sent = !pad.enter_sent;
+    data->continue_reading = true;
+}
+
+// The step's press: a move as the first press was, with its tick, as every press has (DESIGN → Focus and input;
+// STICKY_DESIGN_TOKENS §5). No event is taken between the two reads, so the key is still the held one.
+void SendStepPress(Keypad &pad, lv_indev_data_t *data)
+{
+    pad.repeat_press_next = false;
+    KeySeen(pad.repeat_key);
+    Tick();
+    pad.key = KeyFor(pad.repeat_key);
+    data->key = pad.key;
+    data->state = LV_INDEV_STATE_PRESSED;
+}
+
+// One press or release from the watcher's queue. UP and DOWN press and release as they happened; a press of either starts
+// KeyRepeat, timed from when LVGL acts on it. OK presses on its release, unless the OK gate drops it or it ends a hold — one
+// taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::ReleasePresses).
+void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
+{
+    if (e.pressed) {
+        KeySeen(e.key);
+        if (KeyRepeats(KeyOf(e.key))) {
+            pad.repeat.Press(e.since_us, esp_timer_get_time());
+            pad.repeat_key = e.key;
+        }
+    } else if (e.key == pad.repeat_key) {
+        pad.repeat.Release();  // the release stops the stepping at once
+    }
+    if (e.key == LV_KEY_ENTER) {
+        if (!e.pressed && pad.ok_gate.Admits(e.since_us) && pad.ok_hold.ReleasePresses(e.since_us, e.at_us)) {
+            pad.enter_pending = true;
+            pad.enter_sent = false;
+        }
+    } else {
+        if (e.pressed) {
+            pad.key = KeyFor(e.key);
+        }
+        pad.key_down = e.pressed;
+    }
+    data->continue_reading = true;
+}
+
+// The held UP or DOWN, still down by the watcher's word as well as the queue's: true when key_rules.h says a step is due, and
+// its release goes out now — its press is the next read, in this same read cycle.
+bool SendStepRelease(Keypad &pad, lv_indev_data_t *data)
+{
+    const int slot = StepSlot(pad.repeat_key);
+    const bool still = slot >= 0 && s_step_held[slot] && s_step_since[slot] == pad.repeat.since_us;
+    if (!still || !pad.repeat.Step(esp_timer_get_time(), LastRefreshEndUs(), RefreshBusy())) {
+        return false;
+    }
+    pad.repeat_press_next = true;
+    data->key = pad.key;
+    data->state = LV_INDEV_STATE_RELEASED;
+    data->continue_reading = true;
+    return true;
+}
+
 // LVGL's keypad read, from the watcher's queue. UP and DOWN press and release as they happened, each moving focus
 // once; held, they step again by KeyRepeat — after `motion.key-repeat-delay`, then every `motion.key-repeat-period`, each
 // step a release and a press that ticks as a press does, and only once the last step's frame is on the glass
-// (key_rules.h; DESIGN → Focus and input). OK presses on release, so a hold can go back without pressing first, and never
-// repeats. An OK pressed before the frame the last OK caused has been drawn — a second OK during a refresh — is dropped
-// (DESIGN → Motion → Press); an OK that causes no frame opens the way again once kNoFrameUs passes.
+// (key_rules.h; DESIGN → Focus and input). OK presses on release, so a hold can be told from a press before anything is
+// pressed, and never repeats. An OK pressed before the frame the last OK caused has been drawn — a second OK during a
+// refresh — is dropped (OkGate; DESIGN → Motion → Press).
 void ReadKeysNow(lv_indev_data_t *data)
 {
-    static uint32_t key = LV_KEY_ENTER;
-    static bool key_down = false;
-    static bool enter_pending = false;
-    static bool enter_sent = false;
-    static OkHold ok_hold;               // the OK press a hold has already used to go back
-    static int64_t enter_sent_at = 0;    // when the last OK reached LVGL
-    static int64_t ok_gate = 0;          // an OK pressed before this is a second one, and dropped
-    static bool awaiting_frame = false;  // the last OK's frame has not been drawn yet
-    static KeyRepeat repeat;             // the held UP or DOWN
-    static uint32_t repeat_key = LV_KEY_NEXT;
-    static bool repeat_press_next = false;  // a step's release went out: its press is the next read
-    constexpr int64_t kNoFrameUs = 100 * 1000;  // longer than LVGL's render period: the OK caused no frame
-
-    if (awaiting_frame) {
-        const int64_t end = LastRefreshEndUs();
-        if (end > enter_sent_at) {
-            ok_gate = end;  // the frame landed: an OK pressed from now on acts on it
-            awaiting_frame = false;
-        } else if (esp_timer_get_time() - enter_sent_at > kNoFrameUs) {
-            ok_gate = enter_sent_at;
-            awaiting_frame = false;
-        }
-    }
-
-    // A hold still down: back once it has lasted kBackHoldUs, whether or not LVGL saw it begin. Held is read first:
-    // the watcher writes the press's start before it.
-    const bool held = s_ok_held;
-    const int64_t since = s_ok_since;
-    if (ok_hold.WhileDown(held, since, esp_timer_get_time())) {
-        lv_async_call(GoBack, nullptr);  // after this read: going back deletes the screen the group points into
-    }
-
-    if (enter_pending) {
-        data->key = LV_KEY_ENTER;
-        data->state = enter_sent ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
-        if (enter_sent) {
-            enter_pending = false;
-            enter_sent_at = esp_timer_get_time();
-            awaiting_frame = true;
-        }
-        enter_sent = !enter_sent;
-        data->continue_reading = true;
+    Keypad &pad = s_pad;
+    pad.ok_gate.Update(LastRefreshEndUs(), esp_timer_get_time());
+    TakeOkHold(pad);
+    if (pad.enter_pending) {
+        SendPendingEnter(pad, data);
         return;
     }
-
-    if (repeat_press_next) {
-        // The step's press: a move as the first press was, with its tick, as every press has (DESIGN → Focus and input;
-        // STICKY_DESIGN_TOKENS §5).
-        // No event is taken between the two reads, so the key is still the held one.
-        repeat_press_next = false;
-        KeySeen(repeat_key);
-        Tick();
-        key = KeyFor(repeat_key);
-        data->key = key;
-        data->state = LV_INDEV_STATE_PRESSED;
+    if (pad.repeat_press_next) {
+        SendStepPress(pad, data);
         return;
     }
-
     KeyEvent e;
     if (xQueueReceive(s_key_events, &e, 0) == pdTRUE) {
-        if (e.pressed) {
-            KeySeen(e.key);
-            if (KeyRepeats(KeyOf(e.key))) {
-                repeat.Press(e.since_us, esp_timer_get_time());  // the last step is timed from when LVGL acts on it
-                repeat_key = e.key;
-            }
-        } else if (e.key == repeat_key) {
-            repeat.Release();  // the release stops the stepping at once
-        }
-        if (e.key == LV_KEY_ENTER) {
-            if (!e.pressed && !ok_hold.Used(e.since_us) && !awaiting_frame && e.since_us >= ok_gate) {
-                if (ok_hold.AtRelease(e.since_us, e.at_us)) {
-                    lv_async_call(GoBack, nullptr);  // a hold that ended before LVGL could see it
-                } else {
-                    enter_pending = true;
-                    enter_sent = false;
-                }
-            }
-        } else {
-            if (e.pressed) {
-                key = KeyFor(e.key);
-            }
-            key_down = e.pressed;
-        }
-        data->continue_reading = true;
-    } else if (key_down && repeat.held) {
-        // The key is still down, by the watcher's word as well as the queue's: a step, when key_rules.h says one is due — a
-        // release now and the press on the next read, in this same read cycle.
-        const int slot = StepSlot(repeat_key);
-        const bool still = slot >= 0 && s_step_held[slot] && s_step_since[slot] == repeat.since_us;
-        if (still && repeat.Step(esp_timer_get_time(), LastRefreshEndUs(), RefreshBusy())) {
-            repeat_press_next = true;
-            data->key = key;
-            data->state = LV_INDEV_STATE_RELEASED;
-            data->continue_reading = true;
-            return;
-        }
+        TakeKeyEvent(pad, e, data);
+    } else if (pad.key_down && pad.repeat.held && SendStepRelease(pad, data)) {
+        return;
     }
-    data->key = key;
-    data->state = key_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    data->key = pad.key;
+    data->state = pad.key_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 void ReadKeys(lv_indev_t *indev, lv_indev_data_t *data)
@@ -416,11 +420,6 @@ void ClearGroup()
     lv_group_remove_all_objs(s_group);
 }
 
-void SetBackHandler(void (*back)())
-{
-    s_back = back;
-}
-
 void SetPressFeedback(void (*tick)())
 {
     s_tick = tick;
@@ -464,7 +463,7 @@ void PressButton(Button button, bool hold)
         s_step_held[StepSlot(key)] = true;
     }
     Tick();
-    const int64_t length = ok && hold ? kBackHoldUs + kPastHoldUs : kPressUs;
+    const int64_t length = ok && hold ? kOkHoldUs + kPastHoldUs : kPressUs;
     vTaskDelay(pdMS_TO_TICKS(length / 1000));
     if (ok) {
         s_ok_held = false;

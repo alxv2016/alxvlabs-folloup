@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Refuses a commit that carries a generated file, a secret, a debug marker or a broken invariant (AGENTS.md →
-Safety; .agents/HARNESS.md §7; docs/AGENT_HARNESS.md §13).
+Safety; .agents/HARNESS.md §7; .agents/AGENT_HARNESS.md §13).
 
     .agents/githooks/pre-commit                      # git runs it on what is staged
     .agents/githooks/pre-commit --range BASE..HEAD   # the same rules on commits already made: what CI runs on a push

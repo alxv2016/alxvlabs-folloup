@@ -3,7 +3,7 @@
 // no grey edge between it and its ground, and the one-bit packing then draws exactly the pattern (DESIGN → Components →
 // States → Disabled; STICKY_DESIGN_TOKENS §4). A one-bit Bitcount stroke is the font's solid pixels, so a glyph pixel is the
 // text colour's code itself; an A1 mark recoloured is the same.
-// host-sources: components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_20.c components/widgets/marks/marks.c
+// host-sources: components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_20.c components/widgets/marks/*.c
 // Build and run: bash tests/host/run.sh
 
 #include <cstdint>

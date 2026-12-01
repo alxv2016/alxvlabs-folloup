@@ -14,7 +14,8 @@ namespace widgets {
 namespace dt = design_tokens;
 
 namespace {
-constexpr int32_t kSlot = (dt::kSpacingContent - 2 * dt::kSpacingMd) / 3;  // a footer slot: 133 px, three and two gaps fill the content
+// A footer button: 133 px, three and two gaps fill the content.
+constexpr int32_t kSlot = (dt::kSpacingContent - 2 * dt::kSpacingMd) / 3;
 
 struct State {
     const CarouselCard *cards;
@@ -31,8 +32,8 @@ State *Of(lv_obj_t *card)
     return static_cast<State *>(lv_obj_get_user_data(card));
 }
 
-// Draws card `index`: its words, "n of N", the dot, Back present or not, Next or Done. The ring, if one shows, stays on its stop;
-// Back going away hands it to Next.
+// Draws card `index`: its words, "n of N", the dot, Back present or not, Next or Done. The ring, if one shows, stays on
+// its stop; Back going away hands it to Next.
 void Show(lv_obj_t *card, int index)
 {
     State *s = Of(card);
@@ -48,7 +49,8 @@ void Show(lv_obj_t *card, int index)
     router::SetHiddenHandingFocus(s->back, index == 0, s->next);
 }
 
-// A swipe turns one card, `dir` +1 for a swipe left; past an end the at-end sound says there is no card, and nothing is drawn.
+// A swipe turns one card, `dir` +1 for a swipe left; past an end the at-end sound says there is no card, and nothing is
+// drawn.
 void OnSwipe(lv_obj_t *card, int32_t dir)
 {
     State *s = Of(card);
@@ -87,18 +89,55 @@ void OnSkip(lv_event_t *e)
     }
 }
 
-// Holding OK leaves, as Skip does, at any depth: the router asks it when nothing is open and no overlay is up (router::Escape).
-void OnEscape(void *user)
-{
-    State *s = static_cast<State *>(user);
-    if (s->leave != nullptr) {
-        s->leave(s->user);
-    }
-}
-
 void OnDelete(lv_event_t *e)
 {
     delete Of(lv_event_get_target_obj(e));
+}
+
+// The indicator row under the card, with Skip at its end: made after the card and before the footer, so the stops run
+// Skip, Back, Next.
+void MakeIndicator(State *s, lv_obj_t *content)
+{
+    // "2 of 4" in `caption` `text-secondary`, the dots `spacing.md` after it, no hit area; Skip, the link, at the row's
+    // right end. The row is `spacing.xl` high, 4 over and under Skip's 24 px box. Skip's hit area, `spacing.target` (64)
+    // high, spans the row plus the content column's `spacing.md` above and below it (the card's gap and the column's
+    // padding). The row's ring reach, `LinkReach()`, lets Skip's hit area and ring both out, so neither is clipped.
+    lv_obj_t *indicator = detail::Bare(content);
+    lv_obj_set_size(indicator, lv_pct(100), dt::kSpacingXl);
+    lv_obj_set_flex_flow(indicator, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(indicator, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(indicator, dt::kSpacingMd, 0);
+    detail::LetRingOut(indicator);
+    lv_obj_add_event_cb(
+        indicator, [](lv_event_t *e) { lv_event_set_ext_draw_size(e, LinkReach()); }, LV_EVENT_REFR_EXT_DRAW_SIZE,
+        nullptr);
+    lv_obj_refresh_ext_draw_size(indicator);
+    s->words = ui::NewLabel(indicator, ui::Type::kCaption, "", true);
+    lv_obj_set_width(s->words, LV_SIZE_CONTENT);
+    ui::FitLineBox(s->words, ui::Type::kCaption);
+    s->dots = MakePageDots(indicator, s->count, 0);
+    // Skip is the first stop: a ghost link, `caption`, flush right at the row's end (out of the row's flow, so the
+    // words and the dots keep theirs).
+    s->skip = MakeLink(indicator, "Skip");
+    lv_obj_set_ignore_layout(s->skip, true);
+    lv_obj_align(s->skip, LV_ALIGN_RIGHT_MID, 0, 0);
+}
+
+// The footer's Back and Next, made after Skip so the stops run Skip, Back, Next.
+void MakeFooter(State *s, lv_obj_t *screen)
+{
+    // Back and Next at the footer's right end, `spacing.md` apart, Next last; they stand in the second and third
+    // slots, so Next never moves from card to card and hiding Back leaves its place empty.
+    lv_obj_t *footer = detail::Bare(screen);
+    lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
+    lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
+    detail::LetRingOut(footer);
+    const int32_t y = (dt::kSpacingFooter - dt::kSpacingTarget) / 2;
+    s->back = MakeButton(footer, "Back", ButtonVariant::kOutline, kSlot);
+    lv_obj_set_pos(s->back, kSlot + dt::kSpacingMd, y);
+    s->next = MakeButton(footer, "Next", ButtonVariant::kAction, kSlot);
+    lv_obj_set_pos(s->next, 2 * (kSlot + dt::kSpacingMd), y);
+    s->next_label = lv_obj_get_child(s->next, 0);
 }
 }  // namespace
 
@@ -111,8 +150,9 @@ Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *c
     s->leave = leave;
     s->user = user;
 
-    // The card: the column's width and the rest of its height; white on a `spacing.stroke.default` outline, `rounded.lg`, its words
-    // `spacing.card-inset` in from the card's edge. It is no focus stop and takes no tap, only the swipe.
+    // The card: the column's width and the rest of its height; white on a `spacing.stroke.default` outline,
+    // `rounded.lg`, its words `spacing.card-inset` in from the card's edge. It is no focus stop and takes no tap, only
+    // the swipe.
     lv_obj_t *card = detail::Bare(content);
     carousel.card = card;
     lv_obj_set_width(card, lv_pct(100));
@@ -126,7 +166,8 @@ Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *c
     detail::Outline(card, dt::kSpacingStrokeDefault);
     s->title = ui::NewLabel(card, ui::Type::kDisplay, "");
     s->body = ui::NewLabel(card, ui::Type::kBody, "");
-    // Room to scroll: the swipe claims a drag only on an object that has somewhere to go, and puts it back at once, so nothing moves.
+    // Room to scroll: the swipe claims a drag only on an object that has somewhere to go, and puts it back at once, so
+    // nothing moves.
     lv_obj_t *room = detail::Bare(card);
     lv_obj_add_flag(room, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_size(room, 2 * dt::kSpacingContent, 1);
@@ -135,34 +176,9 @@ Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *c
     lv_obj_set_user_data(card, s);
     lv_obj_add_event_cb(card, OnDelete, LV_EVENT_DELETE, nullptr);
     detail::ClaimSwipe(card, OnSwipe, detail::SwipeAxis::kHorizontal);
-    router::AttachEscape(OnEscape, s);  // holding OK leaves; heard only while this screen is being built
 
-    // "2 of 4" in `caption` `text-secondary`, the dots `spacing.md` after it; no hit area.
-    lv_obj_t *indicator = detail::Bare(content);
-    lv_obj_set_size(indicator, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(indicator, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(indicator, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(indicator, dt::kSpacingMd, 0);
-    s->words = ui::NewLabel(indicator, ui::Type::kCaption, "", true);
-    lv_obj_set_width(s->words, LV_SIZE_CONTENT);
-    ui::FitLineBox(s->words, ui::Type::kCaption);
-    s->dots = MakePageDots(indicator, s->count, 0);
-
-    // The footer: three fixed slots, so Skip and Next never move from card to card.
-    lv_obj_t *footer = detail::Bare(screen);
-    lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
-    lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_column(footer, dt::kSpacingMd, 0);
-    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    detail::LetRingOut(footer);
-    lv_obj_t *slot = detail::Bare(footer);
-    lv_obj_set_size(slot, kSlot, dt::kSpacingTarget);
-    detail::LetRingOut(slot);
-    s->back = MakeButton(slot, "Back", ButtonVariant::kOutline, kSlot);
-    s->skip = MakeButton(footer, "Skip", ButtonVariant::kOutline, kSlot);
-    s->next = MakeButton(footer, "Next", ButtonVariant::kAction, kSlot);
-    s->next_label = lv_obj_get_child(s->next, 0);
+    MakeIndicator(s, content);  // Skip, the first stop, is made here
+    MakeFooter(s, screen);
     lv_obj_add_event_cb(s->back, OnBack, LV_EVENT_CLICKED, card);
     lv_obj_add_event_cb(s->skip, OnSkip, LV_EVENT_CLICKED, card);
     lv_obj_add_event_cb(s->next, OnNext, LV_EVENT_CLICKED, card);

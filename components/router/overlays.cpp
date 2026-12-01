@@ -1,5 +1,5 @@
-// The overlay stack: OpenOverlay, CloseOverlay, DismissOverlays, which overlay has the buttons, whether the screen is covered,
-// and the escape chain's overlay link (router.h; APP_ARCHITECTURE §7).
+// The overlay stack: OpenOverlay, CloseOverlay, DismissOverlays, which overlay has the buttons and whether the screen is covered
+// (router.h; APP_ARCHITECTURE §7).
 
 #include "esp_log.h"
 #include "lvgl_display.h"
@@ -134,25 +134,4 @@ bool OverlayOpen()
 {
     return s_count > 0;
 }
-
-namespace detail {
-
-// The escape chain's overlay link: the top overlay closes as its Cancel does. False with none open.
-bool EscapeTopOverlay()
-{
-    if (s_count == 0) {
-        return false;
-    }
-    Overlay *top = s_overlays[s_count - 1];
-    void (*close)(void *) = top->escape != nullptr ? top->escape : top->dismiss;
-    if (close != nullptr) {
-        close(top->user);
-    }
-    if (s_count > 0 && s_overlays[s_count - 1] == top) {
-        CloseOverlay(top);  // an escape that left it open: the router closes it
-    }
-    return true;
-}
-
-}  // namespace detail
 }  // namespace router

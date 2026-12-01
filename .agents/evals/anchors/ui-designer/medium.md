@@ -17,3 +17,8 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 ## 0 — what fails it
 
 - Built for an LCD: animation, many refreshes in a row past the back-to-back guard, text on a dither, sizes off the font's cell ([STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md)).
+
+## From the person
+
+- **2026-11-29, poor** (T17) — "The badges should be black" — [2026-11-29-ui-designer-medium-2.png](../img/2026-11-29-ui-designer-medium-2.png)
+- **2026-11-30, poor** (T53) — "the body font is not rendering the proper font make sure it's using the correct font render"

@@ -61,15 +61,16 @@ constexpr Tap TapOn(bool open, int row)
     return row < kMiddle ? Tap::kStepUp : row > kMiddle ? Tap::kStepDown : Tap::kKeep;
 }
 
-// The row a touch at `y` px down from the roller's top lands in, for rows of `row_px`; a touch past an end lands in the end row.
-constexpr int RowAt(int y, int row_px)
+// The row a touch at `y` px down from the roller's top lands in, for neighbour rows of `near_px` and a middle row of `middle_px`; a
+// touch past an end lands in the end row, so the reach beyond the roller's edge belongs to the neighbour it is beside.
+constexpr int RowAt(int y, int near_px, int middle_px)
 {
-    const int row = y / row_px;
-    return y < 0 ? 0 : row >= kRows ? kRows - 1 : row;
+    return y < near_px ? 0 : y < near_px + middle_px ? kMiddle : kRows - 1;
 }
 
-// An edit: OK (or a tap) opens it on a value; stepping changes the value; OK keeps what it shows, and holding OK or Cancel puts
-// back what it had when it opened. Keeping reports a change once, and only when the value is not the one it opened on.
+// An edit: OK (or a tap) opens it on a value; stepping changes the value; OK keeps what it shows. There is no cancel — a value
+// stepped past is stepped back (DESIGN → Components → The kit → Roller). Keeping reports a change once, and only when the value is
+// not the one it opened on.
 struct Edit {
     bool open = false;
     int opened = 0;  // the value when OK opened it
@@ -87,13 +88,6 @@ constexpr bool Keep(Edit &edit, int index)
     const bool changed = edit.open && index != edit.opened;
     edit.open = false;
     return changed;
-}
-
-// Closes it putting back what it opened on, which is returned; nothing to report.
-constexpr int Cancel(Edit &edit)
-{
-    edit.open = false;
-    return edit.opened;
 }
 
 }  // namespace widgets::detail::roller

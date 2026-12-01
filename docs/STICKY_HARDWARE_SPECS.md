@@ -1,9 +1,10 @@
 # FolloUp — Hardware Specs
 
-The reTerminal Sticky as firmware sees it: what breaks the hardware or the boot when crossed, the chip and its memory,
-the console, the e-paper panel, every pin the code uses, the buses and the devices on them, the power path and the
-latch that holds it, sleep and wake, the order the board comes up in, and the enclosure and its controls. People read
-it before wiring a driver or picking a pin; coding agents read it before they generate or change the firmware.
+The reTerminal Sticky as firmware sees it. It covers what breaks the hardware or the boot when crossed, the chip and
+its memory, the console and the e-paper panel. It lists every pin the code uses, the buses and the devices on them, the
+power path and the latch that holds it, sleep and wake, the order the board comes up in, and the enclosure and its
+controls. People read it before wiring a driver or picking a pin. Coding agents read it before they generate or change
+the firmware.
 
 **Source of truth.** Seeed's schematic, Rev 01 of 2026-06-05
 ([STICKY_assets/schematic](../STICKY_assets/schematic/reTerminal_Sticky_Schematic_diagram_260609.pdf)), Seeed's
@@ -55,8 +56,11 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 ### 1.1 Pins and boot
 
 - **Every GPIO is taken** — GPIO0–21 and GPIO38–48 carry the board's signals (§3), and the ESP32-S3R8's QSPI flash
-  takes GPIO26–32 and its octal PSRAM GPIO33–37 `[SCH]` `[DS]`; a new signal needs a pin given up or an I/O expander
+  takes GPIO26–32 and its octal PSRAM GPIO33–37 `[SCH]` `[DS]`. A new signal needs a pin given up or an I/O expander
   `[D]`.
+- **What started the board is logged once at boot** — `hw_test: started by: <cause>`, decided from the chip's
+  reset reason and, on a power-on, the RTC's flag and USB: `RTC timer`, `USB`, `OK button`, `deep-sleep wake` or
+  `restart`. Plugging USB in later never changes it; `tests/bench/boot_check.py` prints it `[FW]`.
 - **Strapping pins carry live signals: GPIO0 (sensor I2C SCL), GPIO3 (touch I2C SDA), GPIO45 (`PWR_HOLD`) and GPIO46
   (`PWR_LOCK`)** — GPIO0 low at reset enters download mode with GPIO46 low, GPIO45 sets the VDD_SPI voltage (low for
   the 3.3 V flash) and GPIO3 the JTAG source; add no pull to these pins and drive none before boot completes `[DS]`.
@@ -64,7 +68,7 @@ Firmware facts and Pins tables by their rows, wherever they sit.
   auto-download transistors (Q3, Q4) put it in download mode, so flashing needs a data cable `[SCH]`.
 - **Create the sensor I2C bus only after boot** — GPIO0 is its SCL and a boot-mode strap `[DS]`.
 - **GPIO19 and GPIO20 are the ESP32-S3's native USB D− and D+, and this board uses them for the PDM microphone** —
-  the USB-C data lines go to the CH343P only, so native USB Serial/JTAG and USB OTG are not available and the console
+  the USB-C data lines go to the CH343P only. So native USB Serial/JTAG and USB OTG are not available and the console
   is UART0 (§2) `[SCH]` `[DS]`.
 - **GPIO39–42 are the ESP32-S3's JTAG pins, and this board uses them for the charger and the touch panel** — external
   JTAG debugging takes them from their signals `[SCH]` `[DS]`.
@@ -79,7 +83,7 @@ Firmware facts and Pins tables by their rows, wherever they sit.
   firmware tells them apart at start-up and keeps a driver for each, never a build per revision; a V1.0 board keeps
   working with every release `[TEAM]`. The two share no command set (§4.5), so one driver cannot serve both `[SRC]`.
 - **Tell the controllers apart by their ID** — reset with the SSD2677's timing (20 ms low, 10 ms high), send `0x70`,
-  read one byte back: `0x07` is the SSD2677, any other value the SSD1677; a failed read is an error, never a fallback
+  read one byte back. `0x07` is the SSD2677 and any other value the SSD1677. A failed read is an error, never a fallback
   to either `[SRC]`.
 - **Set `EP_BUSY`'s polarity after detection** — the SSD1677 holds BUSY high while busy, the SSD2677 holds it low; a
   wait with the wrong level returns at once or times out `[SRC]`.
@@ -88,7 +92,7 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **Initialise `SPI2_HOST` once, at board start-up, and never free it** — the panel and the card each add and remove
   only their own device; a second `spi_bus_initialize()` or a `spi_bus_free()` from either breaks the other `[SRC]`.
 - **The SSD1677 drives its whole area on every refresh** — its RAM window registers (`0x44`, `0x45`) scope where
-  writes land, not what is driven, so whatever the RAM holds outside a window is driven too `[MEAS]`: an image refresh
+  writes land, not what is driven, so whatever the RAM holds outside a window is driven too `[MEAS]`. An image refresh
   writes both RAM planes (`0x24`, `0x26`) in full, and a scan clears the last scan's masks with its own window
   ([STICKY_EPAPER_WAVEFORMS §3.3](STICKY_EPAPER_WAVEFORMS.md#33-the-ssd1677-scans)). The SSD2677 is sent the whole
   frame for a full or grey refresh, and for a partial only the box of changed pixels, through its partial window,
@@ -156,6 +160,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 
 ### 3.1 E-paper panel
 
+**Seven pins carry the panel: the shared SPI clock and MOSI, chip select, data/command, reset, busy and the power enable.**
+
 | Signal | GPIO | Notes | Source |
 | --- | --- | --- | --- |
 | `EP_SCK` | GPIO13 | Shared SPI clock, also the SD card's | `[SCH]` |
@@ -168,6 +174,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 
 ### 3.2 Touch panel
 
+**Five pins carry the touch panel: the I2C clock and data, its interrupt and reset, and the power enable.**
+
 | Signal | GPIO | Notes | Source |
 | --- | --- | --- | --- |
 | `TP_I2C_SCL` | GPIO2 | Touch I2C, `I2C_NUM_0`; 4.7 kΩ pull-up to `TP_3V3` | `[SCH]` |
@@ -177,6 +185,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 | `TP_PWR_EN` | GPIO42 | High switches on `TP_3V3` (U7); 100 kΩ pull-down; 250 ms to settle | `[SCH]` `[FW]` |
 
 ### 3.3 MicroSD
+
+**Six pins carry the card, on the SPI bus it shares with the panel: clock, MOSI, MISO, chip select, power enable and card detect.**
 
 | Signal | GPIO | Notes | Source |
 | --- | --- | --- | --- |
@@ -192,6 +202,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 
 ### 3.4 Sensors, buttons, audio
 
+**Ten signals serve the sensor I2C bus, the two interrupts that share GPIO7, the UP and DOWN buttons, the buzzer and the PDM microphone.**
+
 | Signal | GPIO | Notes | Source |
 | --- | --- | --- | --- |
 | `MISC_I2C_SCL` | GPIO0 | Sensor I2C, `I2C_NUM_1`; 2 kΩ pull-up (R58); a strapping pin and the CH343P's boot line (§1) | `[SCH]` |
@@ -206,6 +218,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 | `PDM_EN` | GPIO38 | High switches on `MIC_PWR` (U13); 100 kΩ pull-down; 10 ms to settle | `[SCH]` `[FW]` |
 
 ### 3.5 Power and console
+
+**Eight pins serve the power button and latch, charging, the power-input ADC and UART0.**
 
 | Signal | GPIO | Notes | Source |
 | --- | --- | --- | --- |
@@ -230,7 +244,15 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 **One SPI bus shared by the panel and the card, and two I2C buses: one for the touch panel, one for everything
 else.**
 
+![Seeed Studio's block diagram of the reTerminal Sticky: the ESP32-S3R8 and its buses to the e-paper panel, the touch
+panel, the sensors, the fuel gauge and charger, the RTC, the microSD card, the microphone and the buzzer, and the
+CH343P to USB-C](../STICKY_assets/images/reTerminal_Sticky_Hardware_Diagram.png)
+
+Seeed's hardware block diagram `[DOC]`.
+
 ### 4.1 Buses
+
+**One SPI bus serves the panel at 20 MHz and the card at 20 MHz; the sensor I2C bus runs at 400 kHz and the touch bus at 100 kHz.**
 
 | Bus | Host or port | Pins | Clock | Devices | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -247,6 +269,8 @@ else.**
 
 ### 4.2 Devices
 
+**Eleven devices sit on the buses and pins; the table gives each part, bus, address and settings, and the bullets give the firmware's way with the RTC, buzzer, microphone and touch controller.**
+
 | Device | Part | Bus | Address | Settings | Source |
 | --- | --- | --- | --- | --- | --- |
 | E-paper controller | SSD1677 (V1.0), SSD2677 (V2.0) | Shared SPI | CS GPIO15 | Each controller's commands and timing in §4.5; a full refresh after 20 partials — proven on the SSD1677, and on the SSD2677 no ghost seen before it ([STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets)) | `[TEAM]` `[FW]` `[DOC]` |
@@ -261,28 +285,37 @@ else.**
 | Charge LED | LED1, yellow-green and red | — | — | Yellow-green while USB powers the board; red while charging (`STAT`) | `[SCH]` `[DOC]` |
 | USB-UART bridge | CH343P | UART0 | — | Powered from `VIN_5V` alone, I/O at `VDD_3V3`; DTR and RTS drive the auto-download pair Q3 and Q4 | `[SCH]` |
 
-- **The RTC is read with `devices::ReadClock` and set with `devices::SetClock`** — Seeed's `pcf8563_set_time`, kept as shipped, writes
-  the seven time registers from 0x02 in one I2C transaction, so the clock never holds half a time; `SetClock` forces the seconds to 0
-  and keeps the date it is given (the date `ReadClock` returned), and the write clears the oscillator-stop flag (VL, bit 7 of the
-  seconds register), which `pcf8563_get_time` reads as "clock integrity lost" and refuses to return a time for — so a clock never set
-  reads nothing, and the hardware test's Clock screen starts such a set from Thursday 2026-01-01 `[SRC]`. The year is two BCD digits
-  with the century bit: 1900 to 2099 `[SRC]`. Whether the set sticks across a power-off is the person's to see on the board `[?]`.
-- **The buzzer plays notes, not just a tone** — `devices::Play` takes a sound in the agent deck's chiptune format
-  (`sound_rules.h`): each note's pitch is the LEDC timer's frequency (`ledc_set_freq`, 100 Hz to 10 kHz, which the
-  10-bit timer divides to from 80 MHz), its voice the channel's duty — 50, 25 and 12.5 % of the 10-bit range for the
-  deck's three pulse voices, 50 % for its triangle, which a switched coil cannot shape; a slide steps the frequency
-  every 4 ms; noise hops the pitch at random within 40 % of the note's every 1 ms. The coil has no level but the duty,
-  which is the voice already, so a note's volume is kept only as on or off. One task, above the input watcher, owns the
-  channel — ESP-IDF's duty calls are not thread-safe — and a new sound cuts the one playing, so a press's tick never
-  waits `[D]`. The six sounds it plays by word are DESIGN.md's `sound.*` tokens (STICKY_DESIGN_TOKENS §5); the person
-  heard them on a V1.0 `[FW]`.
-- **The FUET-5018's band, measured on a V1.0: loud near 4 to 4.5 kHz and again near 7 kHz** — the console's `sound
-  band`, with the board's own microphone powered once and settled 500 ms, then read without a break (the room with the
-  buzzer off, then a held 50 % square at each pitch: 64 ms of ring-up dropped, 320 ms read, 128 ms of quiet dropped), on
-  2026-11-22 over 513eef4 and the sound round: the room 27 RMS; against 4 kHz (2155 RMS), 4.5 kHz −4.3 dB and 7 kHz
-  −4.3 dB; 2.5 to 3.5 kHz −11 to −13 dB; 5 kHz −9.5 dB, 5.5 kHz −16.8 dB, 6 kHz −14 dB; 2 kHz −22.4 dB; 1 to 1.5 kHz
-  −9.5 dB, heard by their harmonics `[MEAS]`. One run, one board; the microphone's own response is in every number.
-  LCSC's listing of the part (C391028) gives a 4 kHz resonance, 75 dB, 3 V rated and 100 mA; the maker's datasheet was
+- **The RTC is read with `devices::ReadClock` and set with `devices::SetClock`** — Seeed's `pcf8563_set_time`, kept as
+  shipped, writes the seven time registers from 0x02 in one I2C transaction, so the clock never holds half a time.
+  `SetClock` forces the seconds to 0 and keeps the date it is given (the date `ReadClock` returned). The write clears
+  the oscillator-stop flag (VL, bit 7 of the seconds register), which `pcf8563_get_time` reads as "clock integrity
+  lost" and refuses to return a time for. So a clock never set reads nothing, and the hardware test's Clock screen
+  starts such a set from Thursday 2026-01-01 `[SRC]`. The year is two BCD digits with the century bit: 1900 to 2099
+  `[SRC]`. Whether the set sticks across a power-off is the person's to see on the board `[?]`.
+- **The buzzer plays notes, not just a tone** — `devices::Play` takes a sound in the note format of `sound_rules.h`.
+  Each note's pitch is the LEDC timer's frequency (`ledc_set_freq`, 100 Hz to 10 kHz, which the 10-bit timer divides
+  to from 80 MHz). Its voice is the channel's duty: 50, 25 and 12.5 % of the 10-bit range for the three pulse voices,
+  and 50 % for the triangle, which a switched coil cannot shape. A slide steps the frequency every 4 ms. Noise hops the
+  pitch at random within 40 % of the note's every 1 ms. The coil has no level but the duty, which is the voice already,
+  so a note's volume is kept only as on or off. One task, above the input watcher, owns the channel, since ESP-IDF's
+  duty calls are not thread-safe. A new sound cuts the one playing, so a press's tick never waits `[D]`. The six sounds
+  it plays by word are DESIGN.md's `sound.*` tokens (STICKY_DESIGN_TOKENS §5); the person heard them on a V1.0 `[FW]`.
+- **This repo has no sample path; the buzzer is a note player** — an observation, not a build here: on a V2.0 on
+  2026-11-24 the person heard "some weird hissing or static" on every sound of a synth streamed through the pin. The
+  pin ran on the sigma-delta modulator, a timer setting each sample's density, at 15 625 Hz on a 1 MHz carrier and
+  again at 31 250 Hz on 2 MHz `[TEAM]`.
+- **The FUET-5018's band, measured on a V1.0: loud near 4 to 4.5 kHz and again near 7 kHz** — measured on 2026-11-22 over
+  513eef4 and the sound round, with the console's `sound band`. The board's own microphone is powered once, settled
+  500 ms, then read without a break. The room is read with the buzzer off, then a held 50 % square at each pitch:
+  64 ms of ring-up dropped, 320 ms read, 128 ms of quiet dropped. The room reads 27 RMS. Against 4 kHz (2155 RMS):
+  - 4.5 kHz and 7 kHz −4.3 dB.
+  - 2.5 to 3.5 kHz −11 to −13 dB.
+  - 5 kHz −9.5 dB, 5.5 kHz −16.8 dB, 6 kHz −14 dB.
+  - 2 kHz −22.4 dB.
+  - 1 to 1.5 kHz −9.5 dB, heard by their harmonics `[MEAS]`.
+
+  One run, one board; the microphone's own response is in every number.
+  LCSC's listing of the part (C391028) gives a 4 kHz resonance, 75 dB, 3 V rated and 100 mA. The maker's datasheet is
   not read `[?]`. The 25 % pulse is about 3 dB quieter than the 50 % at the same pitch and the 12.5 % about 8 dB `[D]`.
   FolloUp's sounds are written between 2 and 6 kHz (`sound.band-low`, `sound.band-high`). A V2.0 sounds the same band, by
   the person's ear on 2026-11-24, with no numbers taken `[TEAM]`.
@@ -294,14 +327,16 @@ else.**
 
 ### 4.3 Display timing
 
-**Each refresh's and each frame's time on both controllers, dated, with its build:
-[STICKY_EPAPER_WAVEFORMS §4](STICKY_EPAPER_WAVEFORMS.md#4-measurements).** What sharing the bus costs:
+**Each refresh's and each frame's time on both controllers, dated, with its build, is in
+[STICKY_EPAPER_WAVEFORMS §4](STICKY_EPAPER_WAVEFORMS.md#4-measurements).** What sharing the bus costs is below.
 
 | Measure | Value | Conditions | Source |
 | --- | --- | --- | --- |
 | One frame's SPI transfer, the card writing | about 126 ms | SD writes sharing the bus; not dated | `[MEAS]` `[?]` |
 
 ### 4.4 Parts
+
+**The table lists the board's parts by function and schematic reference.**
 
 | Function | Ref. | Part | Source |
 | --- | --- | --- | --- |
@@ -389,6 +424,8 @@ flowchart LR
 
 ### 5.1 Rails
 
+**Four TPS22916 load switches gate the panel, touch, card and microphone rails, and each is off until the firmware drives its enable high.**
+
 | Rail | From | Switched by | Feeds | Source |
 | --- | --- | --- | --- | --- |
 | `VIN_5V` | USB-C VBUS, through a 1 A fuse | — | The charger, the CH343P, the charge LED; `PWR_EN` through D2 | `[SCH]` |
@@ -406,11 +443,11 @@ flowchart LR
 ### 5.2 Power-on and the latch
 
 - **`PWR_EN` drives the buck-boost's enable** — the power button (K3, through D1), the latch (Q7) and `RTC_INTn` pull
-  the power-on node, Q2's gate, low, and Q2 then raises `PWR_EN` through D5; USB reaches `PWR_EN` through D2 alone
-  `[SCH]`; the RTC path powers the board on — the hardware test's Off, 60 s started a V2.0 board on battery by
+  the power-on node, Q2's gate, low, and Q2 then raises `PWR_EN` through D5. USB reaches `PWR_EN` through D2 alone
+  `[SCH]`. The RTC path powers the board on: the hardware test's Off, 60 s started a V2.0 board on battery by
   itself `[MEAS]`.
 - **U3 is a D flip-flop: `PWR_HOLD` (GPIO45) is its D input and `PWR_LOCK` (GPIO46) its clock** — it samples
-  `PWR_HOLD` on a rising edge of `PWR_LOCK`, so a 0 → 1 → 0 pulse of about 50 µs commits a level; its Q drives Q7's
+  `PWR_HOLD` on a rising edge of `PWR_LOCK`, so a 0 → 1 → 0 pulse of about 50 µs commits a level. Its Q drives Q7's
   gate, with a 100 kΩ pull-down (R6) `[SCH]` `[DS]` `[FW]`.
 - **U3 runs from `VDD_3V3` through D27** (the `VSYS` path, D28, is not fitted), so when the rail falls the latch loses
   its state and every power-up starts with Q low `[SCH]` `[D]`.
@@ -432,9 +469,9 @@ flowchart LR
 - **On USB, power cannot be cut** — D2 joins `VIN_5V` to `PWR_EN` with no gate, so the rail stays up whatever the
   latch holds; our power-off on USB restarts the chip, as Seeed's release does `[SCH]` `[FW]`.
 - **Deep sleep is not power-off** — the rail stays up and the board draws its sleep current `[DOC]`.
-- **On battery, releasing the latch (§5.2) is the way to cut the rail**; if the board is still running 250 ms later,
+- **On battery, releasing the latch (§5.2) is the way to cut the rail**. If the board is still running 250 ms later,
   it holds power again and falls back to deep sleep `[FW]`, so UP or DOWN wakes it where a cut rail would not `[D]`.
-  On a V2.0 board on battery, UP and DOWN did not wake it and OK held turned it on `[MEAS]`, so the rail fell `[D]`.
+  On a V2.0 board on battery, UP and DOWN do not wake it and OK held turns it on `[MEAS]`, so the rail falls `[D]`.
 - **Seeed's reference power-off is the same release, and Seeed documents it cutting power on battery** — on battery
   the AI/OK button, held, powers the board back on `[SRC]` `[MEAS]`.
 - **Seeed's order before the release** — the peripherals finish and the card unmounts, the final frame is drawn and the
@@ -443,7 +480,7 @@ flowchart LR
 - **Seeed's release** — `PWR_HOLD` low, a 10 µs `PWR_LOCK` pulse, then 250 ms; with external power still present it
   restarts the chip, and a board still running on battery is reported as "Main power did not turn off" `[SRC]`.
 - **The PCF8563 keeps time through power-off** while the battery feeds `RTC_3V3` `[SCH]` `[SRC]`.
-- **`VDD_3V3_ENn` reaches no ESP32-S3 GPIO** — it is the PCF8563's `INT` (`RTC_INTn`), on the always-on RTC rail, so
+- **`VDD_3V3_ENn` reaches no ESP32-S3 GPIO** — it is the PCF8563's `INT` (`RTC_INTn`), on the always-on RTC rail. So
   the RTC's alarm and timer interrupts are cleared and disabled before the latch is released, and again at every
   start, after the firmware reads whether the RTC started the board (`devices::ClearRtcWake`, `RtcStartedBoard`)
   `[SCH]` `[FW]`.
@@ -454,7 +491,7 @@ flowchart LR
 ### 5.4 Charger and power sensing
 
 - **The BQ25616 charges at about 564 mA (677 / R11 1.2 kΩ), limits its input to 937 mA (478 / R10 510 Ω) and charges
-  to 4.2 V** `[SCH]` `[DS]` `[D]` — the schematic's own note prints 555 mA for the charge current; the formula it
+  to 4.2 V** `[SCH]` `[DS]` `[D]`. The schematic's own note prints 555 mA for the charge current, and the formula it
   prints gives 564 mA.
 - **Its `D+` and `D−` reach test points only**, so it never detects the USB adapter type; the input limit is the
   resistor's `[SCH]`.
@@ -477,37 +514,67 @@ flowchart LR
 
 ## 6. Sleep and wake
 
-**The buttons wake the chip from light sleep and from deep sleep through EXT1, active low; motion on the IMU, polled
-while the chip is awake, wakes the panel from its own sleep.**
+**The buttons wake the chip from light sleep and from deep sleep through EXT1, active low. Light sleep can also wake
+through GPIO wake, or on motion read from the IMU. This repo's firmware sleeps deeply only.**
 
 - **RTC GPIOs are GPIO0–21**, so EXT1 can wake on `PWR_BUTTON` (GPIO4), `BUTTON_UP` (GPIO5), `BUTTON_DOWN` (GPIO6),
   `BFG_INT` (GPIO7) and `TP_INT` (GPIO21), through `esp_sleep_enable_ext1_wakeup_io()` `[DS]`.
 - **Which buttons wake it is the firmware's choice** — Seeed's dashboard (`1a28b2a`) arms GPIO4 alone; our firmware
   and Seeed's peripheral demo (`4b7f9a1`) arm GPIO4, GPIO5 and GPIO6, any low, with their RTC pull-ups on `[FW]`
   `[SRC]`.
-- **Wait for GPIO4 to read high before arming it** — arming it while the button is still held wakes the board at once
-  `[FW]` `[DOC]`.
+
+### 6.1 Light sleep
+
+**On this board, light sleep needs the latch pins driven high, lets the other outputs keep their level if told to, and
+wakes on the buttons through EXT1 or GPIO wake; this repo's firmware does not light-sleep.**
+
 - **In light sleep, drive `PWR_HOLD` and `PWR_LOCK` high through `gpio_sleep_sel_en()`** — ESP-IDF's own sleep GPIO
   handling otherwise lets the latch pins go, and the board loses power on battery; USB masks it on the bench `[MEAS]`.
+- **A light sleep that keeps the other outputs needs `gpio_sleep_sel_dis()` on them** — the panel's and touch panel's
+  power, the shared bus's chip selects, the card's power, charge enable, the microphone and the buzzer. With the latch
+  driven so and these kept, a V2.0 on battery stayed on through light sleep: seen by the person, 2026-11-28 `[SEEN]`.
+- **Light sleep can wake on the three buttons through GPIO wake instead of EXT1** — `gpio_wakeup_enable()` at low
+  level, armed for each sleep and disarmed after, beside `esp_sleep_enable_gpio_wakeup()`; it woke a V2.0, seen by the
+  person, 2026-11-28 `[SEEN]`.
 - **After light sleep, reset and re-initialise the GT911 and re-attach `TP_INT`** — the controller stays silent
   otherwise `[MEAS]`.
+
+### 6.2 Deep sleep and leaving
+
+**Every output is held, the buzzer silenced and the panel asleep before the chip goes; EXT1 wakes it, and a wake restarts it.**
+
+- **Wait for GPIO4 to read high before arming it** — arming it while the button is still held wakes the board at once
+  `[FW]` `[DOC]`.
 - **After an EXT1 wake, disable the wake source and return GPIO4 to a digital input** — it reads 0 while routed to the
   RTC mux `[FW]`.
 - **In deep sleep, hold every output with `gpio_hold_en()` and `gpio_deep_sleep_hold_en()`, and release the holds on
   wake** — Seeed's dashboard (`1a28b2a`) holds `PWR_HOLD`, `PWR_LOCK` and `EP_PWR_EN` high and `TP_PWR_EN`, `TP_RST`,
   `PDM_EN`, `SD_PWR_EN` and `BUZZER_PWM` low; its peripheral demo (`4b7f9a1`) drives `EP_PWR_EN` low as well before
-  holding `[SRC]`. Ours holds `EP_PWR_EN` low with them, the panel unpowered: a wake restarts the chip, which powers
-  the panel up again `[FW]`; on a V1.0 and a V2.0 board the glass kept its image through deep sleep and the board
+  holding `[SRC]`. Ours holds `EP_PWR_EN` low with them, the panel unpowered. A wake restarts the chip, which powers
+  the panel up again `[FW]`. On a V1.0 and a V2.0 board the glass kept its image through deep sleep and the board
   woke `[MEAS]`.
 - **Silence the buzzer before leaving, and let its task step once** — LEDC drives `BUZZER_PWM` through the GPIO
-  matrix, so setting the pin low does not stop a sound still playing (one runs up to 600 ms), and the hold would keep
+  matrix, so setting the pin low does not stop a sound still playing; one runs up to 600 ms. The hold would keep
   whichever level it caught. The hardware test's leaving path calls `devices::Silence()` as it starts and again before
   sleep or power-off, then waits 10 ms `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
   stays on the glass with the panel unpowered `[DOC]`.
-- **Poll the IMU every 200 ms rather than take its interrupt**, while GPIO7 has no shared owner (§1); motion counts
-  from a 60 mg sum of axis deltas or 25 mg on one axis, and stillness under 20 mg and 8 mg held for 2 s `[MEAS]`
-  `[?]`.
+
+### 6.3 The IMU
+
+**This repo's firmware probes the LSM6DS3TR-C (`devices::ProbeImu`, `WHO_AM_I` `0x6A`) and nothing polls it; the polling and the wake recipe below are recommendations.**
+
+- **Poll the IMU rather than take its interrupt**, while GPIO7 has no shared owner (§1). Observed, not in this
+  repo's code: a poll every 200 ms counted motion from a 60 mg sum of axis deltas or 25 mg on one axis, and stillness
+  under 20 mg and 8 mg held for 2 s `[?]`, with no date or board on record.
+- **To wake a light sleep on motion, read the latched `WAKE_UP_SRC` (`0x1B`, its `WU_IA` bit) over the bus** — the
+  line is the gauge's too (§1.3). Arming, from the datasheet `[DS]` `[?]`:
+  - The accelerometer alone at 26 Hz in low power: `CTRL1_XL` `0x20`, `CTRL6_C` `0x10`, the gyro off.
+  - The wake-up threshold `WK_THS` 2, which is 62.5 mg at ±2 g, one sample (`WAKE_UP_DUR` 0).
+  - The event latched and routed to `INT1`: `TAP_CFG` `0x91`, `MD1_CFG` `0x20`.
+  - `INT1` open-drain and active low (`CTRL3_C` `0x74`), so it never drives the shared line high.
+
+  Not run in this repo; whether 62.5 mg wakes on a pick-up and not on a knocked desk is an open item (§10).
 
 ---
 
@@ -524,10 +591,10 @@ the card before the panel, then the rest.**
 4. **The MicroSD card** — the shared SPI bus is created with both chip selects high, `EP_DC` low, `EP_RST` high and
    `SD_PWR_EN` low; then `VDD_SD` comes up and the card is mounted in SPI mode and stays mounted `[FW]`.
 5. **The e-paper panel** — `EP_PWR_EN` high, 100 ms, then the controller on the bus the card shares: read its ID
-   (§1), set BUSY's polarity and the reset timing, then start that controller's driver; the first refresh is full, to
+   (§1), set BUSY's polarity and the reset timing, then start that controller's driver. The first refresh is full, to
    seed the panel's frame `[FW]` `[SRC]` `[TEAM]`.
 6. **The touch panel** — `TP_PWR_EN` high, 250 ms, the touch I2C bus, then the GT911 reset sequence: `TP_RST` low
-   20 ms with `TP_INT` setting the address, `TP_RST` high 20 ms, `TP_INT` low 50 ms, `TP_INT` released, 80 ms; three
+   20 ms with `TP_INT` setting the address, `TP_RST` high 20 ms, `TP_INT` low 50 ms, `TP_INT` released, 80 ms. Three
    tries `[FW]`.
 7. **The IMU and the SHT40**, on the sensor bus `[FW]`.
 8. **Wi-Fi** `[FW]`.
@@ -548,7 +615,7 @@ the card before the panel, then the rest.**
   clear that much contrast → a full refresh when a large overlay closes `[MEAS]`.
 - **Elements drawn earlier light up again after a partial refresh** → a windowed write left stale RAM outside the
   window, and the next refresh drove it → on the SSD1677, write both RAM planes in full on every refresh (§1) `[MEAS]`.
-- **The panel will not start with a card inserted** → the card was not yet in SPI mode when the panel's traffic began
+- **The panel will not start with a card inserted** → the card is not yet in SPI mode when the panel's traffic begins
   → mount the card first and keep it mounted (§7) `[MEAS]`.
 - **The panel stops answering after an SD read** → the SD code freed the whole SPI bus the panel shares → free only the
   card's device, never the bus (§1.2) `[DOC]` `[SRC]`.
@@ -558,7 +625,7 @@ the card before the panel, then the rest.**
   greyscale full refresh for an image's greys, and a dither for a UI grey (STICKY_DESIGN_TOKENS §4) `[DOC]`.
 - **A standby after an SSD1677 greyscale refresh times out** → the greyscale update (`0xD7`) already turned off the
   analog block and clock → skip that standby (§4.5) `[SRC]`.
-- **The sensors work until the display starts, then fail** → an unused data pin in `spi_bus_config_t` was left at 0,
+- **The sensors work until the display starts, then fail** → an unused data pin in `spi_bus_config_t` is left at 0,
   which hands GPIO0 to the SPI bus → set every unused data pin to `-1` (§1) `[SRC]`.
 - **Card detection reads at random** → `SD_DETECT` has no pull-up fitted (R45) → enable GPIO11's internal pull-up
   `[SCH]`.
@@ -571,7 +638,7 @@ the card before the panel, then the rest.**
 ### 8.2 Touch
 
 - **The GT911 answers its product ID (`911`) but reports 2048 x 2048 or 0 x 0, and no touches** → the reset sequence
-  lacks the INT sync pulse, so the controller never starts scanning; 2048 x 2048 is a driver's fallback, not the
+  lacks the INT sync pulse, so the controller never starts scanning. 2048 x 2048 is a driver's fallback, not the
   panel → after `TP_RST` goes high, drive `TP_INT` low 50 ms, then release it `[MEAS]`.
 - **The GT911 reports status `0x80` with no points** → a ready report with no finger on the panel, not an error →
   clear the status and return `[FW]`.
@@ -590,7 +657,7 @@ the card before the panel, then the rest.**
   unplugging lets it power off (§5.3).
 - **The 3.3 V rail stays up or comes back after shutdown** → an asserted `RTC_INTn` holds the power-on node → clear the
   PCF8563's alarm and timer flags before releasing the latch (§5.3).
-- **The board dies in light sleep on battery but not on USB** → the latch pins were let go in sleep → drive them high
+- **The board dies in light sleep on battery but not on USB** → the latch pins are let go in sleep → drive them high
   through `gpio_sleep_sel_en()` (§6) `[MEAS]`.
 - **The press that wakes the board also acts as a button press** → GPIO4 is both the wake source and the power button
   → mark the wake press as consumed before sleeping `[FW]`.
@@ -603,8 +670,16 @@ the card before the panel, then the rest.**
 
 ## 9. Enclosure and controls
 
-**A 106 x 65.5 x 7.3 mm, 70 g slab with a glass front, three buttons on the top edge, and the USB-C port, reset
-pinhole and openings on the bottom** `[DOC]`.
+**A 106 x 65.5 x 7.3 mm, 70 g slab with a glass front. Held in portrait, as the firmware draws its screens, the three
+buttons are on the right edge, and the USB-C port, reset pinhole and openings on the bottom edge** `[DOC]`.
+
+![Seeed Studio's appearance diagram of the reTerminal Sticky: the AI Voice, Page Up and Page Down buttons on one long
+edge, the SD card slot on the other, and on the bottom edge from left to right the reset pinhole (1), the microphone (2),
+the lanyard hole (3), the charging LED (4) and the USB-C port (5); on the back, four magnets and a metal
+ring](images/sticky_appearance.png)
+
+Seeed's appearance diagram, drawn in portrait. Its AI Voice button is the AI/OK button below. Flattened onto white
+from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 
 | Item | Value | Source |
 | --- | --- | --- |
@@ -618,11 +693,11 @@ pinhole and openings on the bottom** `[DOC]`.
 
 | Control or opening | Where | Signal | Use |
 | --- | --- | --- | --- |
-| AI/OK button | Top edge | `PWR_BUTTON`, GPIO4 | Powers the board on; wakes it from sleep; Seeed names it the AI or power button `[DOC]` `[SCH]` |
-| UP button | Top edge | `BUTTON_UP`, GPIO5 | `[DOC]` `[SCH]` |
-| DOWN button | Top edge | `BUTTON_DOWN`, GPIO6 | `[DOC]` `[SCH]` |
-| Reset | A pinhole on the bottom | `CHIP_PU` | Restarts the chip `[DOC]` `[SCH]` |
-| USB-C port | Bottom | `VIN_5V`, the CH343P | Power, charging, console and flashing `[DOC]` `[SCH]` |
+| AI/OK button | Right edge, the first from the top | `PWR_BUTTON`, GPIO4 | Powers the board on; wakes it from sleep; Seeed names it the AI or power button `[DOC]` `[SCH]` |
+| UP button | Right edge | `BUTTON_UP`, GPIO5 | `[DOC]` `[SCH]` |
+| DOWN button | Right edge | `BUTTON_DOWN`, GPIO6 | `[DOC]` `[SCH]` |
+| Reset | A pinhole on the bottom edge, at its left | `CHIP_PU` | Restarts the chip `[DOC]` `[SCH]` |
+| USB-C port | Bottom edge, at its right | `VIN_5V`, the CH343P | Power, charging, console and flashing `[DOC]` `[SCH]` |
 | Charge LED | Left of the USB-C port | `STAT`, `VIN_5V` | Yellow-green on USB (Seeed's guide calls it green), red while charging `[DOC]` `[SCH]` |
 | Microphone opening | Bottom | — | `[DOC]` |
 | Lanyard hole | Bottom | — | `[DOC]` |
@@ -631,10 +706,13 @@ pinhole and openings on the bottom** `[DOC]`.
 
 ## 10. Open items
 
+**Each item below is unmeasured or unproven, with what unblocks it.**
+
 | Item | Status | Unblocked by |
 | --- | --- | --- |
 | Whether V2.0 changes anything off the pin map — Seeed's demos drive both controllers with one pin map, but the schematic in `STICKY_assets/` is Rev 01 and names no controller | Open | Seeed's schematic for V2.0, or the team |
 | Whether the CH343P's Q4 on GPIO0 disturbs the sensor I2C bus when a serial monitor toggles DTR or RTS | Open | A logic analyser on GPIO0 while a monitor opens the port |
 | A frame's transfer with the card writing (§4.3), with a date and a build | Open | A refresh timed while the card writes |
 | The IMU motion thresholds in §6, with a date and a build | Open | The motion log on the board, picked up and set down |
+| The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |

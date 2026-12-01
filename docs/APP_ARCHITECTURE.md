@@ -16,6 +16,8 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 5 | [Dependencies and versions](#5-dependencies-and-versions) | ESP-IDF, the managed components, the lock file |
 | 6 | [Decisions](#6-decisions) | Why the shell is a component, why a feature is one line |
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
+| 8 | [Browser flashing](#8-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, what NVS keeps, which way erases, the public repo |
+| 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 
 ---
 
@@ -37,7 +39,7 @@ down at the board — never at a feature.**
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's six sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `design_tokens` — the sounds' note type is the tokens' |
 | `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the status bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
-| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, and the choice card's check, at one bit under `marks/`: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
+| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header (STICKY_DESIGN_TOKENS §6) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
@@ -131,22 +133,22 @@ E1–E5.**
 
 **A screen is a `router::Screen` on one stack: the router makes its root and its focus group, drives its lifecycle, and loads
 it with no transition — on e-paper the refresh is the motion (DESIGN → Motion).** Home is the root; a feature pushes its
-screens by route id, and Back and holding OK pop. Over the top screen stand its overlays — a select sheet, a dialog, the
+screens by route id, and Back pops. Over the top screen stand its overlays — a select sheet, a dialog, the
 keyboard — each with its own focus group. A screen that can get news reserves a band under its title, which the router draws
 the status line into. `components/router` holds it: `router.h`, `screen.h`, `route.h` and `status_rules.h`.
 
 ### The lifecycle
 
+A screen is entered when it becomes the top one and exited when it stops being the top one, and each call below drives that.
+
 | Call | What the router does |
 | --- | --- |
-| `Init()` | Once, after `lvgl_display::Start` has the display and the buttons up: holding OK becomes the router's, through `lvgl_display::SetBackHandler`, and the router's read hooks see every key and touch read (`SetKeyReadHook`, `SetTouchReadHook`) |
+| `Init()` | Once, after `lvgl_display::Start` has the display and the buttons up: the router's read hooks see every key and touch read (`SetKeyReadHook`, `SetTouchReadHook`). Holding OK is not the router's: it never goes back |
 | `SetRoot(screen)` | Once: home, built, loaded and entered — the stack's bottom, never popped |
 | `Push(screen)` | Builds the new screen (`OnCreate`), then the top one gets `OnExit`, then the new one is loaded and gets `OnEnter`; the screen under it keeps its objects and its focus |
 | `Pop()` | The top gets `OnExit`, the one under it is loaded, its group bound, and gets `OnEnter`; the popped root, group and `Screen` are deleted from an `lv_async_call`, after the event that popped them |
 | `PopToRoot()` | Home, in one step; only the top screen gets `OnExit` — the rest had theirs when they were covered |
 | `GoTo(screen)` | Replaces every screen above home — deep sleep, power-off, a bench command; with nothing above home it is a `Push` |
-| `AttachEscape(fn, user)` | From a screen's `OnCreate` only: what holding OK does on that screen when nothing is open and no overlay is up, in place of going back; kept with the screen's entry, so it goes with the screen |
-| `Escape()` | Holding OK, the escape chain, in order: a control open for editing in the bound group hears `LV_EVENT_CANCEL` and editing goes off — it puts back what it had when OK opened it (`ToggleEditingOnKeyClick`'s `opened` keeps it: the range slider's value, the roller's value, the text view's page); else the top overlay closes as its Cancel does; else the top screen's own escape, if its `OnCreate` called `AttachEscape` (the carousel's: it leaves as Skip does, at any depth, the root included); else `Pop` when there is a screen above home; else nothing |
 
 - **A screen change closes the overlays first**: `Push`, `GoTo`, `Pop` and `PopToRoot` begin with `DismissOverlays`, since an
   overlay belongs to the screen it stands on.
@@ -169,17 +171,24 @@ the status line into. `components/router` holds it: `router.h`, `screen.h`, `rou
   Each group wraps.
 - **A screen opens with no ring**: after `OnCreate` the router takes `LV_STATE_FOCUS_KEY` off the control the group names, which
   a key press opening the screen would ring (DESIGN → Focus and input).
-- **Focus comes back to the opener on every pop**: the covered screen's group is left as it was, so its focused control is the
-  one that opened the screen above, ringed only if it was ringed then.
+- **Focus comes back to the opener on every pop**: the covered screen's group stays untouched, so its focused control is the
+  one that opened the screen above, ringed only when it carried the ring at the push.
 - **The ring is the buttons'** (DESIGN → Focus and input). The key read hook (`focus.cpp`) sees each read after `ReadKeys` has
-  filled it: on a press of UP, DOWN or OK when the bound group is not editing and its focused control wears no
+  filled it.
+  It acts on a press of UP, DOWN or OK when the bound group is not editing and its focused control wears no
   `LV_STATE_FOCUS_KEY` on the glass (`lv_obj_is_visible`, read after `lv_obj_update_layout` so a screen just pushed counts as
-  laid out), it rings the focused control, or the first in view when that one is off the glass, and reports the key up until
-  it comes up, so nothing moves or is pressed. The tick and the key observer have run already, in `ReadKeys`; a held UP or
-  DOWN steps on, since each step is a release and a fresh press. The touch read hook (`touch.cpp`): a contact that begins
-  takes the ring off and leaves the place. Each records which input was given last — a button press, a hold of OK
-  (`OnHold`), or a touch — which `Focus` reads when no input is being read. `tests/host/focus_rules_lvgl_test.cpp` drives
-  both through LVGL's keypad and pointer.
+  laid out).
+  It rings the focused control, or the first in view when that one is off the glass.
+  It reports the key up until it comes up, so nothing moves or is pressed.
+  The tick and the key observer have run already, in `ReadKeys`.
+  A held UP or DOWN steps on, since each step is a release and a fresh press.
+  The touch read hook (`touch.cpp`): a contact that begins takes the ring off and leaves the place.
+  Each records which input came last — a button press or a touch — which
+  `Focus` reads when no input is being read. `tests/host/focus_rules_lvgl_test.cpp` drives both through LVGL's keypad and
+  pointer.
+
+### Slide-off
+
 - **Slide-off** (`touch.cpp`): the control a contact pressed is found as LVGL finds it when the contact begins; at the lift,
   if no scroll took the contact and the finger is past the control's hit area (`lv_obj_get_click_area`) and `spacing.md`,
   the control hears `LV_EVENT_PRESS_LOST` and `lv_indev_reset` makes LVGL forget the contact, so no `LV_EVENT_RELEASED` and
@@ -187,20 +196,27 @@ the status line into. `components/router` holds it: `router.h`, `screen.h`, `rou
   and for what `CancelOnSlideOff` opts in (the range slider), marked with `LV_OBJ_FLAG_USER_1`. Decided at the lift, not
   as the finger moves, so a drag a list view's swipe or the page has not yet claimed stays theirs. The root's press lock
   stays: a press keeps its control however far the finger slides.
-- **A widget that moves focus by hand uses the helpers** in `router.h`, so the ring follows one rule:
 
-  | Helper | What it does |
-  | --- | --- |
-  | `Focus(obj)` | Moves the place to `obj`; ringed when the buttons are the input being read, or with none being read were the last given — the sheet's chosen row, the dialog's first button, the keyboard's first key |
-  | `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
-  | `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
-  | `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
-  | `DeleteHandingFocus(obj, next)` | The same, then deletes `obj` |
-  | `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |
-| `CancelOnSlideOff(obj)` | Opts a control that is neither a button nor a focus stop into slide-off (below) |
+### Moving focus by hand
 
-- **Holding OK is the router's alone** — `Init` sets `lvgl_display::SetBackHandler` once and nothing else sets it; what an
-  overlay does on a hold is its `escape`, which the chain calls.
+A widget that moves focus by hand uses the helpers in `router.h`, so the ring follows one rule:
+
+| Helper | What it does |
+| --- | --- |
+| `Focus(obj)` | Moves the place to `obj`; ringed when the buttons are the input being read, or with none being read were the last given — the sheet's chosen row, the dialog's first button, the keyboard's first key |
+| `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
+| `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
+| `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
+| `DeleteHandingFocus(obj, next)` | The same, then deletes `obj` |
+| `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |
+| `CancelOnSlideOff(obj)` | Opts a control that is neither a button nor a focus stop into slide-off (Slide-off, above) |
+
+### Going back
+
+- **Going back is on the glass, never a hold** — a screen's Back calls `Pop`, an overlay's Cancel closes it, the carousel's Skip
+  calls its `leave`; a control open for editing closes with OK, keeping its value. Holding OK is reserved for recording
+  ([DESIGN → Focus and input](../DESIGN.md#focus-and-input)): `lvgl_display` takes a hold, so its release presses nothing
+  (`OkHold`, `key_rules.h`), and for now nothing else happens. An overlay's `dismiss` is only what a screen change calls. When the lock screen exists, a hold on it does nothing, as everywhere.
 
 ### Overlays
 
@@ -264,10 +280,119 @@ The kit; DESIGN → Layout → Regions).
 ### Who calls it
 
 - **app_shell** calls `Init` and `SetRoot` for home; **features** push and pop their screens, register their routes and say
-  their news (`Say`, `Clear`); **widgets** open and close their overlays and make the status line's band. The router reaches `lvgl_display` to bind a group, take holding OK, ask a full
+  their news (`Say`, `Clear`); **widgets** open and close their overlays and make the status line's band. The router reaches `lvgl_display` to bind a group, set its read hooks, ask a full
   refresh and sound the status line's news, and never `ui` or `widgets`: a screen styles its own root, an overlay builds its own objects.
 - **Never `lvgl_display`, `ui`, `board`, `devices` or `app_hooks`** — `lvgl_display` reaches the router only through the
-  back handler and the read hooks it is given (`SetKeyReadHook`, `SetTouchReadHook`), and `app_hooks` carries no router
+  read hooks it is given (`SetKeyReadHook`, `SetTouchReadHook`), and `app_hooks` carries no router
   type (E2).
 - **Every call holds the LVGL lock** — from an LVGL event or timer, which hold it, or between `lvgl_display::Lock()` and
   `Unlock()` on another task, as the bench console's page walk does. The router takes no lock of its own.
+
+## 8. Browser flashing
+
+**A release is three files in `dist/`, written by the `launchpad-dist` skill's `make_dist.py` from a clean commit.
+Espressif's [esptool-js](https://espressif.github.io/esptool-js/) writes them to the device from Chrome or Edge over Web
+Serial.** Written at their offsets with **Erase all** unticked, they erase nothing. The device keeps what it holds in
+NVS. The script writes the repo README's Flash from the browser section from the release's manifest; with no release
+packaged, `dist/` does not exist and the section holds only its marks.
+
+| Path | Holds |
+| --- | --- |
+| `dist/sticky.toml` | ESP Launchpad's minimal-flasher config: `chip = "esp32s3"`, the three parts as `raw.githubusercontent.com` URLs and their offsets — kept for the day Launchpad lists the CH343P |
+| `dist/sticky/bootloader.bin`, `partition-table.bin`, `folloup.bin` | The parts, copied from `build/` under stable names; the app is `build/folloup.bin`, named by `project(folloup)` in `CMakeLists.txt` |
+| `dist/sticky/launchpad.md` | The text Launchpad shows beside the flash (`readme.text`) |
+| `dist/manifest.json` | The version, the commit, ESP-IDF's version, each part's offset, size and SHA-256, the Launchpad link |
+| `dist/README.md` | The steps with esptool-js, the files with their addresses, and why Launchpad cannot see the device |
+
+- **The parts and their offsets are the build's own, read from `build/flasher_args.json`** — the bootloader at
+  `0x0`, the partition table at `0x8000`, the app at `0x10000` today; the script never hard-codes them.
+- **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
+  A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
+  the `nvs` range it reads from `partitions.csv`.
+- **NVS holds nothing of FolloUp's yet** — `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it
+  up again only when it has no free pages or holds a newer format. No part of the firmware writes a key to it. An
+  erase loses nothing today. The three parts keep NVS for the first feature that stores something there, and that
+  change updates `KEPT` in `make_dist.py` and this rule.
+- **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
+  (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
+  shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial
+  port.
+- **esptool-js erases nothing unless asked** — set the three files at their offsets. Set each row's address over its
+  default `0x1000` (the ESP32's bootloader address, not the ESP32-S3's). Leave Flash Mode, Frequency and Size at
+  **keep**, because the files carry the build's own. Leave **Erase all** unticked. Its **Erase Flash** button, or
+  **Erase all** ticked, wipes the whole flash, NVS with it. A clone writes the same three parts with `tests/bench/flash.py`.
+- **After Program the device does not start until Disconnect and a replug or the reset pinhole** — the log ends at
+  "Hard resetting via RTS pin..." and the glass stays unchanged. Seen by the person on a V1.0, 2026-11-29, flashing
+  three parts this script packaged. The likely cause, derived and not measured, is the CH343P's
+  DTR and RTS lines held in reset while the browser keeps the port open. They reach `CHIP_PU` and GPIO0 through Q3 and
+  Q4 (`tests/bench/boardport.py`). Whether esptool-js leaves RTS asserted until Disconnect is unverified.
+- **The app goes at `0x10000`** — the build's own offset. At `0x1000`, esptool-js's default for a new row, the app
+  lands over the bootloader, the partition table and NVS. The device then does not start until it is erased and
+  flashed again (seen by the person on a V1.0, 2026-11-29).
+- **The download links work only once the repo is public and `dist/` is on `main`** — they point at
+  `raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/`, from the git remote `origin`.
+  `raw.githubusercontent.com` serves a private repo's files to nobody without a sign-in. Until then, use a local
+  `dist/`.
+- **A release matches a commit** — the script refuses uncommitted changes to `components/`, `main/`,
+  `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` and `dependencies.lock`. `--allow-dirty` is for a local try
+  and marks the version `-dirty`. The image is built from the untracked `sdkconfig`. The script also refuses one
+  where any option `sdkconfig.defaults` sets reads otherwise, and names the first. `make_dist.py --check`,
+  `verify.py run`'s `dist` check, fails a `dist/` whose files differ from the manifest or whose firmware changed since
+  its commit. It passes while no `dist/` exists. That check runs when `dist/`, the skill or `README.md` changes, not
+  on a firmware change. A firmware commit therefore leaves `dist/` stale until the next release run.
+- **`dist/` is committed** — it is the release the links serve, so neither `GENERATED` in `.agents/project.py` nor
+  `.gitignore` lists it.
+- **No secret ships** — `dist/` holds no NVS image, no `sdkconfig` and no log. The script refuses flash encryption or
+  secure boot in the config, a Wi-Fi name or password in a Kconfig value, and a PEM private key in a part.
+- **The device's USB-C is a WCH CH343P** ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)), seen on a
+  Mac as `/dev/cu.wchusbserial*`. If no port appears, install WCH's CH34x driver. Download mode needs no button. The
+  CH343P's DTR and RTS reset the chip into it ([STICKY_HARDWARE_SPECS §1.1](STICKY_HARDWARE_SPECS.md#11-pins-and-boot)).
+
+## 9. The Sticky Playground
+
+**ALXV Labs' FolloUp entry in Seeed's Sticky Playground is the community firmware `followup`. Each release of this
+firmware goes there as a new version: a firmware-only package of the release in `dist/`.** The Playground's card
+installs it from the browser once Seeed publishes it. The entry is `firmwares/followup/` in Seeed's registry,
+[Seeed-Projects/reterminal-sticky-playground-registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry).
+It holds version `0.1.0` of the earlier FolloUp firmware, `alxv2016/folloup-sticky` — one merged image at `0x0`,
+built with ESP-IDF 5.5. Its `origin`, `source`, description, preview and README name that firmware. None of
+this repo's releases is in it yet. This firmware is a rewrite of that one, so its first release there is a new version
+of the same entry, not a second entry (the person's decision, 2026-11-29). Seeed's rules for an entry are their
+[contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md).
+The steps for a new version are the [launchpad-dist](../.agents/skills/launchpad-dist/SKILL.md) skill's.
+
+| File in the entry | Holds | Written by |
+| --- | --- | --- |
+| `firmware.json` | The card: name, category, summary, description, tags, author, origin, the source and its license, compatibility, the install notes, and each version newest first | By hand; `make_dist.py --seeed` adds each version |
+| `README.md` | What it does, the requirements, the package's origin and hashes, the install, the device test record | By hand, each version |
+| `assets/preview.jpg` | A real photo or screenshot of the firmware on a reTerminal Sticky, as Seeed's field reference asks | By hand |
+| `firmware/<version>/` | The three parts from `dist/sticky/` and Seeed's `manifest.json`: the entry's `name`, offsets in decimal, sizes, SHA-256, `flashSize` `32MB`, `dio`, `80m`, the erase prompt on a new install | `make_dist.py --seeed` |
+
+- **What the entry says of this firmware is the person's call** — before this repo's first version there, its
+  `origin`, `source`, description, preview and README are changed by hand to what the person names. The script
+  changes only `flash.versions` and the new version's folder.
+- **Firmware-only, not a source contribution** — the package is the bytes already tested from `dist/`, at the commit
+  `dist/manifest.json` names. Seeed's other route copies the project into their repo and builds it in their CI. That
+  image would differ from the one tested. It would also need the whole tree copied again for each version.
+- **A version is published once** — Seeed keeps every version and never replaces one. A new release therefore raises
+  `PROJECT_VER` in `CMakeLists.txt` (the version the boot log and `dist/manifest.json` report as `app_version`)
+  before it is packaged. `make_dist.py --seeed` refuses a version the entry already has. The entry holds `0.1.0` and
+  `PROJECT_VER` is `0.1.0`, so this repo's first version there needs a higher one.
+- **The registry clone sits beside this repo** — `../reterminal-sticky-playground-registry`. Its `origin` is the fork
+  `alxv2016/reterminal-sticky-playground-registry` and its `upstream` is Seeed's. Pushing and opening a pull request are
+  the person's word.
+- **Each version is tested on both boards from the package itself before its pull request** — Seeed's template asks
+  for first boot, the main workflow, the buttons and touch, a reboot that keeps what is saved, a USB reconnection and
+  a second install. The results go in the entry's `README.md`.
+- **Seeed's flasher asks to erase on a first install** — `new_install_prompt_erase`. The install note in
+  `firmware.json` says to accept it on a first install and skip it on an update, which keeps NVS (§8).
+- **The flash size is `32MB`** — the reTerminal Sticky's flash
+  ([STICKY_HARDWARE_SPECS §2](STICKY_HARDWARE_SPECS.md#2-firmware-facts)) and `build/flasher_args.json`'s. Seeed's
+  `create:manifest` tool writes `16MB` unless told otherwise. Their field reference names `16MB` too.
+- **The flash mode is `dio`, though the board runs QIO** — when QIO is chosen, ESP-IDF writes `dio` into the image's
+  header. The bootloader then switches the flash to QIO (`ESPTOOLPY_FLASHMODE` in its `esptool_py` Kconfig: "dio
+  mode for QIO/QOUT, bootloader then upgrades"). `build/flasher_args.json` gives `dio`.
+- **The preview carries no EXIF** — a phone's photo records where and when it is taken and on which phone. A public
+  pull request would publish that. The preview keeps only the image and its colour profile.
+- **Seeed's flasher on the CH343P is not yet seen** — ESP Launchpad's picker cannot see the chip (§8). No install
+  through Seeed's flasher has been tried with this firmware.

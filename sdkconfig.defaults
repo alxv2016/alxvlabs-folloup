@@ -40,6 +40,10 @@ CONFIG_LV_USE_THEME_SIMPLE=n
 CONFIG_LV_USE_THEME_MONO=n
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_DEF_REFR_PERIOD=10
+# The art is LVGL's LZ4 images, unpacked in RAM as a picture is drawn (components/widgets/marks/make_art.py).
+CONFIG_LV_USE_LZ4=y
+CONFIG_LV_USE_LZ4_INTERNAL=y
+CONFIG_LV_BIN_DECODER_RAM_LOAD=y
 
 # The card's filesystem: long names, read for the storage test.
 CONFIG_FATFS_LFN_HEAP=y

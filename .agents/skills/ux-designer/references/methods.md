@@ -1,14 +1,13 @@
 # UX Methods
 
-How experience work is done and checked: the human-centred process and the Double Diamond, choosing a research method
-by the question it answers, understanding people and their tasks, structuring information, the UX brief that hands a
-flow to the screen designer, evaluating a design with and without users, rating severity, measuring usability, and
-what an agent can and cannot do itself. People read it to plan UX work with reasons; coding agents read it, through
+How experience work is done and checked. It covers the human-centred process and the Double Diamond, choosing a
+research method by the question it answers, understanding people and their tasks, and structuring information. It also
+covers the UX brief that hands a flow to the screen designer, evaluating a design with and without users, rating
+severity, measuring usability, and what an agent can and cannot do itself. People read it to plan UX work with reasons; coding agents read it, through
 the `ux-designer` skill, before they frame a flow, plan a study or review an experience.
 
 **Where it lives.** In the `ux-designer` skill, beside [its SKILL.md](../SKILL.md), the principles in
-[hci.md](hci.md) (HCI) and the review items in [rubric.md](rubric.md) (UX_REVIEW_RUBRIC). The skill folder is
-self-contained: copy it into any repo's `.agents/skills/` and these come with it.
+[hci.md](hci.md) (HCI) and the review items in [rubric.md](rubric.md) (UX_REVIEW_RUBRIC). The skill folder stands alone — copy it into any repo's `.agents/skills/` and these come with it.
 
 **Platforms.** The methods are about people and hold on every platform; testing on a device in the hand, a watch on
 the wrist or a panel on a wall is done on that device, in its setting.
@@ -39,7 +38,8 @@ the wrist or a panel on a wall is done on that device, in its setting.
   (ISO 9241-210:2019, Introduction). The 2019 second edition replaces the 2010 first (its Foreword), and its
   principles and activities "have not changed substantially since ISO 13407" (its Introduction).
 - **Its six principles** (ISO 9241-210:2019, clauses 5.2–5.7, by their headings): the design rests on an explicit
-  understanding of users, tasks and environments; users are involved throughout design and development; user-centred
+  understanding of users, tasks and environments; users are involved throughout design and development.
+  The other four: user-centred
   evaluation drives and refines the design; the process is iterative; the design addresses the whole user experience;
   the team brings multidisciplinary skills and perspectives.
 - **Its four activities, repeated as evaluation feeds back into the design** (clauses 7.2–7.5, and 7.4.4 "Altering
@@ -123,7 +123,8 @@ designing for it.**
 **Structure and label content the way the people who use it think about it, and test that they can find things.**
 
 - **Card sorting** — people group labelled cards in the way that makes sense to them: open (they name the groups),
-  closed (the groups are given, to validate), hybrid (generally not recommended); 30 to 50 cards; at least 15 people
+  closed (the groups are given, to validate), hybrid (generally not recommended); 30 to 50 cards.
+  At least 15 people
   for qualitative insight, 30 to 50 for quantitative; one level of grouping only (Nielsen Norman Group, "Card
   Sorting: Uncover Users' Mental Models").
 - **Tree testing** — people find where a resource lives in a text-only tree, with no visual design; used at the start
@@ -148,7 +149,7 @@ watching them.**
 ### 6.2 Cognitive walkthrough
 
 **Step through a task as a new user, asking at each step** (the Wharton method, as listed on Wikipedia, "Cognitive
-walkthrough"):
+walkthrough"). The four questions follow.
 
 1. Will the user try to achieve the effect that the subtask has?
 2. Will the user notice that the correct action is available?
@@ -210,7 +211,8 @@ Ratings for Usability Problems".)
 Sources: Wikipedia, "ISO 9241" and "System usability scale" (John Brooke, 1986).
 
 - **SUS scoring** — SUS = 2.5 × (20 + the sum of items 1, 3, 5, 7, 9 − the sum of items 2, 4, 6, 8, 10), each item
-  answered 1 to 5 (Wikipedia, "System usability scale"); above 80 is read as high usability and below 70 as low
+  answered 1 to 5 (Wikipedia, "System usability scale").
+  Above 80 is read as high usability and below 70 as low
   (Wikipedia, "ISO 9241", citing Georgsson and Staggers, 2016).
 - **Benchmark before a redesign, measure after** — a number alone says little; the change says more.
 

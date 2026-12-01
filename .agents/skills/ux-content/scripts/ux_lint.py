@@ -875,10 +875,14 @@ def self_test() -> int:
     def linear(name: str, make, n: int) -> bool:
         """Scanning n repeats costs about four times n // 4, as a linear scan does; a quadratic one costs sixteen.
         A ratio, not seconds: a shared CI runner runs several times slower than a laptop, and a fixed limit in
-        seconds failed there on a linear scan. Under NOISE the run is too short to measure, and passes."""
-        small = timed(lambda: scan_text(name, make(n // 4), cfg))
-        big = timed(lambda: scan_text(name, make(n), cfg))
-        return big < NOISE or big < GROWTH * max(small, NOISE / 4)
+        seconds failed there on a linear scan. Under NOISE the run is too short to measure, and passes. Measured twice
+        before it fails: one sample slowed by the other checks running beside it failed a linear scan once, and a
+        quadratic scan fails both."""
+        def once() -> bool:
+            small = timed(lambda: scan_text(name, make(n // 4), cfg))
+            big = timed(lambda: scan_text(name, make(n), cfg))
+            return big < NOISE or big < GROWTH * max(small, NOISE / 4)
+        return once() or once()
 
     def output_survives_ascii() -> bool:
         with tempfile.TemporaryDirectory() as d:

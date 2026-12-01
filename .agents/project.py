@@ -2,7 +2,7 @@
 the guard (.agents/hooks/guard.py), the injection flag (.agents/hooks/untrusted.py), the pre-commit hook
 (.agents/githooks/pre-commit) and the loop (.agents/skills/verify-change/scripts/verify.py).
 
-Fill it in once, when the harness is set up (docs/AGENT_HARNESS.md §17), and keep it true as the project grows: a new
+Fill it in once, when the harness is set up (.agents/AGENT_HARNESS.md §17), and keep it true as the project grows: a new
 check, judge, secret or generated folder lands here in the same change as the thing it covers. An empty list or dict
 means "none yet" — the harness then runs only its generic checks (the doc lint and its own self-tests).
 
@@ -23,7 +23,7 @@ DOC_PREFIX = ""
 
 # Docs that apply to any project and travel between repos unchanged: they name no project and link only to each
 # other (DOCUMENTATION_GUIDELINES §3.1).
-PROJECT_WIDE_DOCS = ("docs/AGENT_HARNESS.md", ".agents/skills/docs-authoring-and-sync/references/guidelines.md",
+PROJECT_WIDE_DOCS = (".agents/AGENT_HARNESS.md", ".agents/skills/docs-authoring-and-sync/references/guidelines.md",
                      ".agents/skills/accessibility/references/criteria.md",
                      ".agents/skills/accessibility/references/focus.md",
                      ".agents/skills/touch-and-gesture/references/feedback.md",
@@ -80,7 +80,7 @@ DESIGN_FILE = "DESIGN.md"
 # The kit's widgets take their words through their own factories, which LVGL's calls do not name: MakeX / NewX (a
 # button's, row's, card's, dialog's, field's words), detail::Line / Words, and the setters that take a reason.
 UX_STRINGS = {"paths": (), "baseline": 0,
-              "names": ("English", "United Kingdom", "Sam", "Priya", "Thursday", "Saturday"),
+              "names": ("English", "United Kingdom", "Sam", "Priya", "Thursday", "Saturday", "Gemini"),
               "calls": (
     # LVGL's own text calls (the check's defaults for LVGL), kept since these replace the defaults
     r"\blv_label_set_text(?:_fmt|_static)?", r"\blv_checkbox_set_text(?:_static)?",
@@ -104,8 +104,9 @@ UX_STRINGS = {"paths": (), "baseline": 0,
 TOKEN_FILES = ("components/design_tokens/include/design_tokens.h",)
 
 # Files a build or a tool writes. Never committed — the pre-commit hook refuses them — and the guard asks before an
-# agent edits one. Keep these in .gitignore as well.
-GENERATED = ("build/", "dist/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/",
+# agent edits one. Keep these in .gitignore as well. `dist/` is not one: the browser release is committed, written
+# by the launchpad-dist skill's make_dist.py and served from `main` (APP_ARCHITECTURE §8).
+GENERATED = ("build/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/",
              "managed_components/", "sdkconfig", "sdkconfig.old",  # these three: ESP-IDF's
              "storybook-static/", "playwright-report/", "test-results/", "blob-report/", "*.tsbuildinfo")  # the web's
 
@@ -276,7 +277,7 @@ DEBUG_MARKERS = r"DEBUG-TEMP"
 #   ("src/config.ts", r"^export const USE_MOCK_API = false;", "the shipped app talks to the real API")
 INVARIANTS = []
 
-# --- The loop: checks, judges and gates (docs/AGENT_HARNESS.md §10) -------------------------------------------
+# --- The loop: checks, judges and gates (.agents/AGENT_HARNESS.md §10) -------------------------------------------
 
 # The project's checks, which `verify.py run` picks by the files a change touches and runs in parallel. Each:
 #   "run":  the command, as a list, run from the repo root; exit 0 is a pass. Its output goes to a log file, and only
@@ -310,6 +311,12 @@ CHECKS = {
     "host": {"run": ["bash", "tests/host/run.sh"],
              "when": ("components/lvgl_display/", "components/ui/", "components/widgets/", "components/design_tokens/",
                       "DESIGN.md", "tests/host/"), "counts": True},
+    # The browser release: dist/ against its manifest — each part's size and hash, the Launchpad TOML, both READMEs, no
+    # firmware change since its commit; passes while no dist/ exists (APP_ARCHITECTURE §8, the launchpad-dist skill).
+    "dist": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--check"],
+             "when": ("dist/", ".agents/skills/launchpad-dist/", "README.md")},
+    "dist-selftest": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--test"],
+                      "when": (".agents/skills/launchpad-dist/",)},
 }
 
 # The project's own judges, beyond the kit's (doc-reviewer, code-reviewer, ui-designer): agent name → the paths

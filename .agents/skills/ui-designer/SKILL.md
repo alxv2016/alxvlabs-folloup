@@ -85,6 +85,14 @@ change's record by hand (DESIGN_GATES §3), and the same steps apply.
   skill).
 - **Use a colour, size or duration that is not a token** — or register it as an exception with its reason (the
   `design-system` skill).
+- **Draw a key legend or an instruction on an embedded screen** — no "UP or DOWN steps", "OK keeps", "Hold OK
+  cancels", "Tap each corner mark" in a footer, sheet, roller, dialog, empty state or caption, in any mock or build. The
+  rule covers every screen — the hardware-test and bench screens and the sleep and power-off screens included — and a
+  hint the build once allowed is no precedent. A device with no screen reader is
+  not a web page: an accessible name is never drawn as text, and words on the glass never stand in for a screen reader
+  (ACCESSIBILITY §14). A legend the existing code draws, or a doc line that defers its removal, is a defect to flag,
+  never a precedent to copy. The one exception is the product's onboarding, which teaches like an instruction
+  manual, and no other screen is — where the project's design brief names it (FolloUp: DESIGN → Accessibility, Welcome).
 
 ## Procedure — the three gates
 
@@ -211,6 +219,9 @@ python3 .agents/skills/touch-and-gesture/scripts/touch_check.py <files>   # touc
   fill over a photo or another colour → measure against what is painted (the `accessibility` skill).
 - **Text fits in the draft and wraps on the target** → the draft used another font, size or line height → draw it in
   the project's fonts, and test long text at gate 1.
+- **A key legend creeps into a mock** → the existing component draws one, or a doc says it stays "until Help ships",
+  and the draft copies the code → draw what the rule says, not what the code does: no legend, and flag the code's
+  legend as a defect.
 - **A screenshot looks right and the screen feels wrong** → a still cannot show timing, scroll or touch → gate 3.
 - **The yes is only in the chat** → nobody can check it against the file later → record it with the file's hash
   (DESIGN_GATES §3).

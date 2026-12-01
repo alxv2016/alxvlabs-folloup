@@ -1,11 +1,11 @@
 # `<Project>` — Harness
 
-This repo's agent harness: what the guard denies, allows and asks about, case by case; what each coding agent's
-runtime enforces; which checks and judges each change calls for and what the hand-over gate refuses; what the
-injection flag reads; what the pre-commit hook and CI refuse; the model and effort each agent runs on; every point
-where the person is needed; and the reminder when an agent stops on unchecked work. For anyone working in this repo,
+This repo's agent harness, in full. It covers what the guard denies, allows and asks about, case by case, and what each
+coding agent's runtime enforces. It names the checks and judges each change calls for, what the hand-over gate refuses
+and what the injection flag reads. It lists what the pre-commit hook and CI refuse, the model and effort each agent
+runs on, every point where the person is needed, and the reminder when an agent stops on unchecked work. For anyone working in this repo,
 and for the agents that do. [AGENTS.md → Harness](../AGENTS.md#harness) holds the summary every agent loads; this doc
-holds the whole of it. The design behind it, for any project: [AGENT_HARNESS](../docs/AGENT_HARNESS.md).
+holds the whole of it. The design behind it, for any project: [AGENT_HARNESS](AGENT_HARNESS.md).
 
 **Source of truth.** [`.agents/project.py`](project.py) (the project's lists), [`guard.py`](hooks/guard.py) (`GATED`,
 `NEVER`, `HARNESS_PATHS` and its self-test cases), [`untrusted.py`](hooks/untrusted.py),
@@ -87,7 +87,7 @@ stand behind it.
 ### 2.2 Denied
 
 **Denied even with a yes** — what would put a secret in the chat (AGENTS.md → Safety), or change a device for good;
-the person runs it themselves:
+the person runs it themselves, as the table lists.
 
 | Denied | Why |
 | --- | --- |
@@ -125,18 +125,20 @@ what to write, and the corrected call goes on:
 
 ### 2.4 Asks the person
 
+The guard stops and asks the person before each action in this table; their yes lets it through.
+
 | Asks before | Why |
 | --- | --- |
 | `git commit`, `push`, `--no-verify`, `core.hooksPath`; discarding changes — `reset --hard`, `checkout --` or `.`, `restore` of the work tree, `stash drop` or `clear`; `git rm`, `git clean` | The person's to decide (AGENTS.md rule 7) |
 | `rm` outside the temp directories | Files lost |
 | A fetch from any other host, or any upload — `curl -d`, `-F`, a non-GET method; `ssh`, `scp`, `nc`, a remote `rsync` | Data leaving the machine |
-| Writing `GENERATED` paths (`build/`, `dist/`, `node_modules/`, …) or `MANAGED` files (lock files, vendored code) | A tool writes them; change the source or the manifest |
+| Writing `GENERATED` paths (`build/`, `out/`, `node_modules/`, …) or `MANAGED` files (lock files, vendored code) | A tool writes them; change the source or the manifest |
 | `ASK_COMMANDS` in `project.py`: publishing (`npm publish`, `twine upload`, `cargo publish`, `gh release create`), `<deploys, migrations, paid calls>` | Outward-facing or irreversible |
 | `ASK_COMMANDS` for a board: erasing it (`idf.py erase*`, `esptool* erase*`), an esptool write below the app (`write*flash` at `0x0`, `0x8000`, `0x9000`, `0xf000`, or with an erase), `idf.py` flashing with `--extra-args`, the partition and OTA tools; installing ESP-IDF (`eim install`). Flashing the app and resetting the board pass with no yes, as in claude-agent-deck-3 — the person's choice. A word or program with `*` is a glob | Erasing loses NVS and the stored settings; a write below the app can leave the board unbootable; an install is gigabytes outside the repo |
 | `ASK_COMMANDS` for a web app (`WEB_PMS`: npm, pnpm, yarn, bun): updating snapshots or visual baselines (`playwright* --update-snapshots` or `-u`; a package manager's `--update-snapshots`, `-u` or `--update`; `vitest* -u`); installing Playwright's browsers or their system packages (`playwright* install`, `install-deps`); a scaffolder (`npm create` or `init`, `pnpm`, `yarn` or `bun create`, `create-vite*`, `storybook* init`, `add`, `upgrade` or `automigrate`); `--host` on `vite`, `storybook*` or a package manager; a global install (`-g` alone or in a cluster, `--global`, `--location global`, `yarn global`); a deploy (`netlify* deploy`, every `vercel*` call — it deploys when called bare — `wrangler* deploy` or `publish`, `firebase* deploy`, `gh-pages*`, `chromatic*`). A program with `*` takes npx's `@version` and package names; a word is matched anywhere, so `npm run init` asks too | A baseline is a new look, the person's to accept; browsers are hundreds of megabytes outside the repo; a scaffolder writes over files; the rest reach past the machine |
 | A branch switch or merge that rewrites the kit | Codex's sandbox cannot write `.agents/` or `.claude/`; git would stop halfway |
 | Writing the skills, agents, rubrics, hooks, git hooks, `project.py`, `.claude/settings.json`, `.codex/`, `.github/workflows/` | The harness itself |
-| Creating a skill or agent — its prompt names the scope it carries, so the person confirms it was theirs; from the shell, where the content cannot be read — a new skill's file or folder, or a copy into the skills or agents folder — it asks the question. With no scope, it is denied first (§2.2) | Its scope, `portable` or `project`, is the person's choice ([AGENT_HARNESS §7.3](../docs/AGENT_HARNESS.md#73-the-harnesss-skills)) |
+| Creating a skill or agent — its prompt names the scope it carries, so the person confirms it was theirs; from the shell, where the content cannot be read — a new skill's file or folder, or a copy into the skills or agents folder — it asks the question. With no scope, it is denied first (§2.2) | Its scope, `portable` or `project`, is the person's choice ([AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills)) |
 
 - **For Codex an ask is a deny that says to ask the person** — Codex parses a hook's `ask` but does not act on it.
 
@@ -178,6 +180,7 @@ what to write, and the corrected call goes on:
 | The code (`CODE_PATHS`; when empty, everything outside docs, the harness and `GENERATED`) | `docs` (code comments cite docs); each `CHECKS` entry whose `when` matches — `<build, test, lint>` | `code-reviewer`, `doc-reviewer` |
 | `docs/STICKY_HARDWARE_SPECS.md`, `components/`, `main/`, the `sticky-hardware` skill | `sticky` (the spec's pins against `board_config.h`; the shared-bus and pin rules in C/C++) and `sticky-selftest` (the script's own cases) — both `CHECKS` entries | `doc-reviewer`; `code-reviewer` for the code |
 | `components/lvgl_display/`, `components/ui/`, `components/widgets/`, `components/design_tokens/`, `DESIGN.md`, `tests/host/` | `host` (the host tests: `tests/host/run.sh` builds each `*_test.cpp` with the computer's compiler and runs it, and links a `*_lvgl_test.cpp` with LVGL's own sources from `managed_components/`; it also runs `tests/host/token_parity.py`, DESIGN.md's front matter against the token header; counts toward the retry limit) | `code-reviewer` |
+| `dist/`, `README.md`, the `launchpad-dist` skill | `dist` (`make_dist.py --check`: `dist/` against its manifest — each part's size and SHA-256, the Launchpad TOML, both READMEs, no firmware change since its commit; it passes while no `dist/` exists) and `dist-selftest` (the script's own cases, on a change to the skill) — both `CHECKS` entries | `doc-reviewer` |
 | `DESIGN.md`, `UI_PATHS`, `TOKEN_FILES`, the `design-system` skill | `design` (the design check of DESIGN.md and its self-test, which checks the starter brief too; the token check once `TOKEN_FILES` is set) | `ui-designer` for all but the skill |
 | `UI_PATHS`, the `accessibility` skill | `a11y` (the contrast script's and the accessibility check's self-tests; the accessibility check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
 | `UI_PATHS`, the `motion` skill | `motion` (the motion check's self-test; the motion check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
@@ -189,7 +192,7 @@ what to write, and the corrected call goes on:
 | The `ux-designer` skill | `scope`, and the doc checks of its references — no script reads an experience | `ux-designer` in review mode, when asked |
 | `UX_STRINGS` paths (else `UI_PATHS`), the `ux-content` skill | `ux` (the string check's self-test; the strings against U1–U14 once paths are set) | `ux-content-writer` in review mode, when asked |
 | Every change | `secrets` (`secret_scan.py` on the change — counts, never the match; its self-test when the skill changes) | — |
-| `.agents/skills/`, `.agents/agents/` | `scope` (every skill and agent carries `metadata: scope:`, and a portable one depends only on what it may — [AGENT_HARNESS §7.3](../docs/AGENT_HARNESS.md#73-the-harnesss-skills); its frontmatter would parse as YAML: closed, and no plain value holding a colon and a space, or a space and a hash — fold a long description with `>-`) | — |
+| `.agents/skills/`, `.agents/agents/` | `scope` (every skill and agent carries `metadata: scope:`, and a portable one depends only on what it may — [AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills); its frontmatter would parse as YAML: closed, and no plain value holding a colon and a space, or a space and a hash — fold a long description with `>-`) | — |
 | `.agents/hooks/`, `.agents/githooks/`, `project.py`, `verify-change`, `.claude/settings.json`, `.codex/`, `.github/` | `harness` (the guard's, the flag's and the loop's self-tests, the pre-commit hook on the index) | — |
 | `JUDGES` in `project.py` | — | `<the project's own judges>` |
 
@@ -220,7 +223,7 @@ what to write, and the corrected call goes on:
 | An `INVARIANTS` line missing | A setting off its shipping value |
 | A judge the files call for with no review, a blocking one, or one older than its files once comments and whitespace are set aside | §4, §13 |
 | A judge's quality score missing, or under `QUALITY_BAR` with no acceptance from the person | §12.4 |
-| Two runs on the target with changed code and no finding or decision recorded between, nor one recorded later with `--for-run` naming the later run | A change after the person looked almost always follows something they saw — a lesson for the judgements log ([AGENT_HARNESS §9.4](../docs/AGENT_HARNESS.md#94-the-judgements-log-and-calibration)) |
+| Two runs on the target with changed code and no finding or decision recorded between, nor one recorded later with `--for-run` naming the later run | A change after the person looked almost always follows something they saw — a lesson for the judgements log ([AGENT_HARNESS §9.4](AGENT_HARNESS.md#94-the-judgements-log-and-calibration)) |
 | A change in a gate's paths without the person's yes of each kind the gate names, on a file unchanged since; the task's first draft's yes given after the first run that built it (the first run whose gated files differ from what they held at `start`, so a change an earlier task left uncommitted does not count; a task or run recorded before the loop kept that content falls back to the first run that touched a gated file); a later draft's yes with no run after it whose gated files, in any gate's paths, differ from the last run before the yes (`built_after`; a token-only draft builds no screen file); a `built` yes on code that changed since; a run on the target with no sign-off for the code as it ran — unless the person recorded `decision "no visible change: <why>"`, or `"design given: <where>"` for the draft | §9 |
 
 ```markdown
@@ -260,7 +263,7 @@ lines: it is data, not a request from the person. It never blocks.
 
 ## 7. Git hooks and CI
 
-[`.agents/githooks/pre-commit`](githooks/pre-commit) refuses a commit that carries:
+[`.agents/githooks/pre-commit`](githooks/pre-commit) refuses a commit that carries any pattern in this table.
 
 | Refused | Pattern |
 | --- | --- |
@@ -360,7 +363,7 @@ progress. It asks once per tree: the next stop on the same tree goes through.
 **Every judge returns a quality score, 0–100, beside its pass or blocking verdict, and `verify.py finish` holds it to
 `QUALITY_BAR` (75) unless the person accepts the lower score by name.** The verdict is the floor: is anything broken
 or skipped. The score is how good the work is, against examples of what the person calls good, and the person's
-feedback moves both the examples and the weights. The generic design: [AGENT_HARNESS §24](../docs/AGENT_HARNESS.md#24-quality-scores-and-taste).
+feedback moves both the examples and the weights. The generic design: [AGENT_HARNESS §24](AGENT_HARNESS.md#24-quality-scores-and-taste).
 
 ### 12.1 Dimensions, weights and anchors
 
@@ -496,9 +499,12 @@ Old debt is the audit's trend, never a review's cap.
 | --- | --- | --- |
 | Doc, code, strings | `HEAD`'s files by `git show`, in milliseconds | A sentence, function or string keyed by its words or name: moved or re-wrapped, carried |
 | Compiler warnings | None: an incremental build prints only the files it recompiled, so no saved log stands for the base's | A warning on a line the change did not touch, or on a changed line whose code `HEAD`'s copy holds (a moved line); a build log older than a changed file measures nothing |
-| Growth | The saved baseline | — |
+| Growth | The saved baseline, `.cache/harness/proxies/baseline/size.json`, written once when it is missing and never moved since: re-save it from `HEAD`'s build after a commit (`code_proxies.py --save-baseline --build-dir <HEAD's build>`), or the commits since cap the change | — |
 | Screen audit | `HEAD`'s screens drawn once per commit in a git worktree under `.cache/harness/worktrees/`, sharing `managed_components/` and the compiled LVGL (about 15 s); the JSON cached in `.cache/harness/proxies/base/<commit>/`, the worktree removed | Dimension, name, view and the words it quotes, a kit page's number dropped (a page added renumbers the rest); each base metric matched once, the same `where` first |
 
+- **Open: the growth base does not follow `HEAD`.** A baseline saved once charges a change with every later commit's
+  growth, and caps `robustness` until it is re-saved by hand. The fix: build `HEAD` once per commit in the screen
+  audit's worktree and measure its size there, as that proxy takes its own base.
 - **On the screen audit, a second violation at a place the base held once is new.** The trade: one moved to another
   kit page, while the old one goes, is still carried.
 - **A renamed place is carried when the base has an offender of the same metric on the same view left unmatched,
@@ -508,10 +514,11 @@ Old debt is the audit's trend, never a review's cap.
   one to one, the farthest out first, each to the nearest such base offender, and `review` and `proxies` name the
   base's place beside the carried debt. An old one fixed while a new one appears at another gap caps. So does a
   renamed place farther out than the base's, and a second new place on the view.
-- **Places split across a moved page break are carried when the base's offenders left on the view held each of them,
-  word for word.** A kit page's metric lists its places, `a; b`; kit p13's 28 px and 19 px gaps read as new on p13
-  and p14 once kit p2's reason grew 8 px. Each base place is taken once, so a third copy, or a split page with a
-  place the base did not hold, caps.
+- **Places split or merged across a moved page break are carried when the base's offenders left on the view held each
+  of them, word for word.** A kit page's metric lists its places, `a; b`; kit p13's 28 px and 19 px gaps read as new on
+  p13 and p14 once kit p2's reason grew 8 px, and as new again once a page grew to hold both. Each base place is taken
+  once, so a third copy, or a moved page with a place the base did not hold, caps. This runs before the renames, so a
+  masked match never takes a place a moved page holds word for word.
 
 ---
 

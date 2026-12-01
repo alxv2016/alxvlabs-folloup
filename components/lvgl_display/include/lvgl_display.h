@@ -90,10 +90,6 @@ void ClearGroup();
 // is bound. nullptr binds that one again.
 void SetGroup(lv_group_t *group);
 
-// Holding OK for a second runs `back` under the lock: the router's escape chain, which router::Init sets and nothing else
-// does (APP_ARCHITECTURE §7). nullptr does nothing.
-void SetBackHandler(void (*back)());
-
 // Runs within kFeedbackTickMs of every accepted press — touch or button — before its frame is queued, on the input
 // task, so it must be safe to call from any task.
 void SetPressFeedback(void (*tick)());

@@ -120,25 +120,13 @@ bool FromKeys()
 }
 
 namespace {
-// The event a control hears as OK opens it for editing, registered with LVGL once.
-lv_event_code_t EditOpenedEvent()
-{
-    static const lv_event_code_t code = static_cast<lv_event_code_t>(lv_event_register_id());
-    return code;
-}
-
-// The control's own group, which is the screen's or an overlay's: there is one for each (APP_ARCHITECTURE §7). Opening it tells
-// the control, which keeps what holding OK puts back (router::Escape's first link sends it LV_EVENT_CANCEL).
+// OK on the control, from the buttons: the control's own group — the screen's or an overlay's, one each (APP_ARCHITECTURE §7) — starts
+// editing it, and OK again ends it, keeping what was done. There is no cancel: holding OK records (DESIGN → Focus and input).
 void OnEditableClicked(lv_event_t *e)
 {
-    lv_obj_t *obj = lv_event_get_current_target_obj(e);
-    lv_group_t *group = lv_obj_get_group(obj);
+    lv_group_t *group = lv_obj_get_group(lv_event_get_current_target_obj(e));
     if (FromKeys() && group != nullptr) {
-        const bool open = !lv_group_get_editing(group);
-        lv_group_set_editing(group, open);
-        if (open) {
-            lv_obj_send_event(obj, EditOpenedEvent(), nullptr);
-        }
+        lv_group_set_editing(group, !lv_group_get_editing(group));
     }
 }
 
@@ -152,13 +140,10 @@ void OnEditableDefocused(lv_event_t *e)
 }
 }  // namespace
 
-void ToggleEditingOnKeyClick(lv_obj_t *obj, lv_event_cb_t opened)
+void ToggleEditingOnKeyClick(lv_obj_t *obj)
 {
     lv_obj_add_event_cb(obj, OnEditableClicked, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(obj, OnEditableDefocused, LV_EVENT_DEFOCUSED, nullptr);
-    if (opened != nullptr) {
-        lv_obj_add_event_cb(obj, opened, EditOpenedEvent(), nullptr);
-    }
 }
 
 }  // namespace widgets::detail

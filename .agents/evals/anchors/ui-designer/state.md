@@ -18,3 +18,10 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 ## 0 — what fails it
 
 - A state the person cannot see: chosen and unchosen alike, focus invisible, an action with no answer.
+
+## From the person
+
+- **2026-11-29, poor** (T16) — "Our rule is focus should never get clipped, the dividers should be a lighter grey" — [2026-11-29-ui-designer-state-home-mock2-options.png](../img/2026-11-29-ui-designer-state-home-mock2-options.png)
+- **2026-11-29, poor** (T20) — "Footer, the mic icon shouldn't be focus, it's not a clickable button just a status icon, divider spacing should align with focus ring it should not be seen above the ring" — [2026-11-29-ui-designer-state-8.png](../img/2026-11-29-ui-designer-state-8.png)
+- **2026-11-29, poor** (T28) — "Let's make the focus smaller, so it's not touching the line" — [2026-11-29-ui-designer-state-18.png](../img/2026-11-29-ui-designer-state-18.png)
+- **2026-11-30, poor** (T36) — "one issue, focus should not overlap the scroll bars" — [2026-11-30-ui-designer-state-26.png](../img/2026-11-30-ui-designer-state-26.png)

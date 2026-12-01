@@ -7,7 +7,7 @@
 // one page, and a vertical drag on it chaining to the page behind.
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -30,7 +30,6 @@ namespace dt = design_tokens;
 // What the widgets take from lvgl_display, which is not linked: the focus group, and the few calls the keyboard and the sheet make.
 namespace {
 lv_group_t *s_group = nullptr;
-void (*s_back)() = nullptr;
 }  // namespace
 namespace lvgl_display {
 lv_group_t *Group() { return s_group; }
@@ -51,7 +50,6 @@ void SetGroup(lv_group_t *group)
     }
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;

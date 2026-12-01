@@ -31,3 +31,10 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 
 - **2026-11-23, poor** (T2) — "Spacing with no visual harmony across components and layouts: the same pairing 8 to 41 px apart, one-off tokens"
 - **2026-11-23, poor** (T3) — "There needs to be more margin between large display headings and body text as well as modal titles and description. Usually larger text need more margin below their description or body text than smaller text"
+- **2026-11-29, poor** (T19) — "Reduce the spacing between the icons in the status bar, Reduce the spacing between the button icons: The original has a rounded edge on one side match that" — [2026-11-29-ui-designer-spacing-6.png](../img/2026-11-29-ui-designer-spacing-6.png)
+- **2026-11-29, poor** (T21) — "This spacing is too tight now" — [2026-11-29-ui-designer-spacing-9.png](../img/2026-11-29-ui-designer-spacing-9.png)
+- **2026-11-29, poor** (T25) — "The left padding for the checkbox should be equal like the top and bottom padding" — [2026-11-29-ui-designer-spacing-16.png](../img/2026-11-29-ui-designer-spacing-16.png)
+- **2026-11-29, poor** (T29) — "we should reduce the padding inside the focus" — [2026-11-29-ui-designer-spacing-19.png](../img/2026-11-29-ui-designer-spacing-19.png)
+- **2026-11-30, poor** (T32) — "Why are we wasting so much space here unlike the original, the main view is the summary content and it can be long and scrollable, so it needs a lot of space that's why there was a toast in the old design, we need to create a Toast component in our ui kit following our tokens and style" — [2026-11-30-ui-designer-spacing-22.png](../img/2026-11-30-ui-designer-spacing-22.png)
+- **2026-11-30, poor** (T43) — "space these evenly, center the label with it's roller, reduce the space betwen the label tne the roller" — [2026-11-30-ui-designer-spacing-30.png](../img/2026-11-30-ui-designer-spacing-30.png)
+- **2026-11-30, poor** (T46) — "No the width of each roller should grow to take up the space around them each roller should have 8px gap between them. like Flex grow" — [2026-11-30-ui-designer-spacing-31.png](../img/2026-11-30-ui-designer-spacing-31.png)

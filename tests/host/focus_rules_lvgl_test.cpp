@@ -25,7 +25,6 @@ namespace {
 lv_indev_t *s_keys = nullptr;
 lv_indev_t *s_touch = nullptr;
 lv_group_t *s_bound = nullptr;
-void (*s_back)() = nullptr;
 uint32_t s_ms = 0;
 }  // namespace
 
@@ -37,7 +36,6 @@ void SetGroup(lv_group_t *group)
     lv_indev_set_group(s_keys, group);
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }

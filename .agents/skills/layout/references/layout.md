@@ -1,15 +1,16 @@
 # Layout
 
-How a product's screens are laid out and how they adapt: the breakpoints a layout changes at, the regions every screen
-is built from, which navigation and how many panes each width takes, the grid, margins and container that hold content,
-how space is applied, density, how wide content may run, what happens when the window changes size, and how a watch or a
-round or small panel is laid out. People read it to decide a layout with reasons; coding agents read it, through the
+How a product's screens are laid out and how they adapt. It covers the breakpoints a layout changes at, the regions every
+screen is built from, which navigation and how many panes each width takes, and the grid, margins and container that
+hold content. It also covers how space is applied, density, how wide content may run, what happens when the window
+changes size, and how a watch or a round or small panel is laid out. People read it to decide a layout with reasons; coding agents read it, through the
 `layout` skill, before they draft a screen, build one or review one.
 
-**Where it lives.** In the `layout` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
+**Where it lives.** It is in the `layout` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
 The skill folder is self-contained: copy it into any repo's `.agents/skills/` and this reference and the layout check
 come with it. The product's own values — its spacing scale, margins, gutters, pane widths, content width and density
-levels — live in its design brief (`DESIGN.md` in the agent-harness kit) and win over this reference; the scale itself
+levels — live in its design brief (`DESIGN.md` in the agent-harness kit) and win over this reference.
+The scale itself
 is decided by the `design-system` skill, the minimum target size by the `accessibility` skill, and safe areas and the
 on-screen keyboard by the `touch-and-gesture` skill.
 
@@ -57,14 +58,14 @@ panel with the same words (§12).
   agent or a model name.
 - **One structure that adapts, never a phone layout scaled up** — as the window widens, the layout reflows (columns
   join), reveals (a pane, labels on navigation), repositions (navigation moves from the bottom to the side) or divides
-  (one view becomes list and detail); it never stretches a phone screen across a monitor.
+  (one view becomes list and detail).
+  It never stretches a phone screen across a monitor.
 - **Content sets the breakpoint a component changes at** — a card row wraps when its cards reach their minimum width,
   whatever tier that falls in; the tiers in §2 decide the screen's structure, a component's own container decides the
   component (§12, container queries).
 - **Every space, width and margin is one of the brief's tokens** — a spacing step, a gutter, a pane width, the content
   width; a value off the scale is an exception registered with its reason (the `design-system` skill).
-- **What the person was doing survives a change of size** — the scroll position, the selection, a half-typed field
-  and focus stay where they were (§10).
+- **What the person is doing survives a change of size** — the scroll position, the selection, a half-typed field and focus stay in place (§10).
 
 ## 2. Breakpoints
 
@@ -146,8 +147,8 @@ same destinations, in the same order, at every width.**
 - **The primary action stays with its content**, not with the navigation — when navigation moves to the side, a
   screen's primary action stays in its screen.
 - **Embedded (ESP-IDF, LVGL): a small panel shows one destination at a time** — a home screen of destinations, or
-  pages side by side in an `lv_tileview`, with back on one path the product defines (the `touch-and-gesture` skill);
-  a bottom bar only when the panel's height leaves the body room for its content, and a rail when the panel is wide
+  pages side by side in an `lv_tileview`, with back on one path the product defines (the `touch-and-gesture` skill).
+  A bottom bar only when the panel's height leaves the body room for its content, and a rail when the panel is wide
   (`md` or more). The encoder or keys step through the destinations in their visual order.
 
 ## 5. Panes and canonical layouts
@@ -180,8 +181,7 @@ Source: the three layouts are the ones Android Developers name in "Canonical lay
 - **A pane may be resized by dragging its edge only with a plain alternative** — a button or a setting that sets the
   same widths (the `accessibility` skill).
 - **Embedded (ESP-IDF, LVGL): two panes are two objects in a row flex** — the list a fixed width token, the detail
-  `flex_grow` 1; on one-pane panels, list and detail are two screens and back returns to the list with its scroll and
-  focus where they were.
+  `flex_grow` 1; on one-pane panels, list and detail are two screens and back returns to the list with its scroll and focus in place.
 
 ## 6. Grids, containers and margins
 
@@ -367,34 +367,40 @@ point to it.** Keys in round brackets are listed with their URLs in §7.8. Value
 
 ### 7.8 Sources for §7
 
-Keys in round brackets: (Carbon) https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview ·
-(Carbon-2x) https://carbondesignsystem.com/elements/2x-grid/overview/ · (Atl) https://atlassian.design/foundations/spacing ·
-(Atl-lint) https://atlassian.design/components/eslint-plugin-design-system/ensure-design-token-usage/usage ·
-(Atl-tok) https://unpkg.com/@atlaskit/tokens@20.12.0/CHANGELOG.md ·
-(M3-list) https://android.googlesource.com/platform/frameworks/support/+/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ListTokens.kt ·
-(M-spacing) https://material.io/design/layout/spacing-methods.html ·
-(M-density) https://material.io/design/layout/applying-density.html ·
-(And-a11y) https://developer.android.com/guide/topics/ui/accessibility/apps ·
-(And-layout) https://developer.android.com/design/ui/mobile/guides/layout-and-content/content-structure ·
-(Wear) https://developer.android.com/design/ui/wear/guides/foundations/canonical-adaptive-layouts ·
-(SAP-wear) https://www.sap.com/design-system/fiori-design-android/sap-fiori-for-wear-os/foundation/wear-os-layout ·
-(HIG) https://developer.apple.com/design/human-interface-guidelines/layout ·
-(watch-talk) https://developer.apple.com/videos/play/tech-talks/802/ ·
-(Polaris-size) https://github.com/Shopify/polaris/blob/main/polaris-tokens/src/size.ts ·
-(Polaris-space) https://github.com/Shopify/polaris/blob/main/polaris-tokens/src/themes/base/space.ts ·
-(Primer) https://primer.style/foundations/primitives/size ·
-(Bootstrap) https://getbootstrap.com/docs/5.3/utilities/spacing/ ·
-(Curtis) https://nathanacurtis.substack.com/p/space-in-design-systems-188bcbae0d62 ·
-(RUI) https://rjseymour66.github.io/webdev/refactoring-ui/ (a summary of Refactoring UI) ·
-(EL) https://every-layout.dev/rudiments/modular-scale/ · (NNG-prox) https://www.nngroup.com/articles/gestalt-proximity/ ·
-(Cieden) https://cieden.com/book/sub-atomic/spacing/spacing-best-practices ·
-(DS-grid) https://www.designsystems.com/space-grids-and-layouts/ ·
-(Soft8) https://medium.com/ios-os-x-development/ios-hard-soft-8-point-grids-6d2d1dc2fcf7 ·
-(TRMNL-gap) https://trmnl.com/framework/docs/3.4/gap.md · (TRMNL-sp) https://trmnl.com/framework/docs/3.4/spacing.md ·
-(TRMNL-size) https://trmnl.com/framework/docs/3.4/size.md · (Playdate) https://help.play.date/developer/designing-for-playdate ·
-(EI2030) https://hackmd.io/@EI2030/HkvJEvsKu ·
-(Moz-lint) https://firefox-source-docs.mozilla.org/code-quality/lint/linters/stylelint-plugin-mozilla/rules/use-design-tokens/space.html ·
-(Strict) https://unpkg.com/stylelint-declaration-strict-value@1.11.1/README.md
+Each source is keyed by its name in round brackets.
+
+- (Carbon) https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview
+- (Carbon-2x) https://carbondesignsystem.com/elements/2x-grid/overview/
+- (Atl) https://atlassian.design/foundations/spacing
+- (Atl-lint) https://atlassian.design/components/eslint-plugin-design-system/ensure-design-token-usage/usage
+- (Atl-tok) https://unpkg.com/@atlaskit/tokens@20.12.0/CHANGELOG.md
+- (M3-list) https://android.googlesource.com/platform/frameworks/support/+/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ListTokens.kt
+- (M-spacing) https://material.io/design/layout/spacing-methods.html
+- (M-density) https://material.io/design/layout/applying-density.html
+- (And-a11y) https://developer.android.com/guide/topics/ui/accessibility/apps
+- (And-layout) https://developer.android.com/design/ui/mobile/guides/layout-and-content/content-structure
+- (Wear) https://developer.android.com/design/ui/wear/guides/foundations/canonical-adaptive-layouts
+- (SAP-wear) https://www.sap.com/design-system/fiori-design-android/sap-fiori-for-wear-os/foundation/wear-os-layout
+- (HIG) https://developer.apple.com/design/human-interface-guidelines/layout
+- (watch-talk) https://developer.apple.com/videos/play/tech-talks/802/
+- (Polaris-size) https://github.com/Shopify/polaris/blob/main/polaris-tokens/src/size.ts
+- (Polaris-space) https://github.com/Shopify/polaris/blob/main/polaris-tokens/src/themes/base/space.ts
+- (Primer) https://primer.style/foundations/primitives/size
+- (Bootstrap) https://getbootstrap.com/docs/5.3/utilities/spacing/
+- (Curtis) https://nathanacurtis.substack.com/p/space-in-design-systems-188bcbae0d62
+- (RUI) https://rjseymour66.github.io/webdev/refactoring-ui/ (a summary of Refactoring UI)
+- (EL) https://every-layout.dev/rudiments/modular-scale/
+- (NNG-prox) https://www.nngroup.com/articles/gestalt-proximity/
+- (Cieden) https://cieden.com/book/sub-atomic/spacing/spacing-best-practices
+- (DS-grid) https://www.designsystems.com/space-grids-and-layouts/
+- (Soft8) https://medium.com/ios-os-x-development/ios-hard-soft-8-point-grids-6d2d1dc2fcf7
+- (TRMNL-gap) https://trmnl.com/framework/docs/3.4/gap.md
+- (TRMNL-sp) https://trmnl.com/framework/docs/3.4/spacing.md
+- (TRMNL-size) https://trmnl.com/framework/docs/3.4/size.md
+- (Playdate) https://help.play.date/developer/designing-for-playdate
+- (EI2030) https://hackmd.io/@EI2030/HkvJEvsKu
+- (Moz-lint) https://firefox-source-docs.mozilla.org/code-quality/lint/linters/stylelint-plugin-mozilla/rules/use-design-tokens/space.html
+- (Strict) https://unpkg.com/stylelint-declaration-strict-value@1.11.1/README.md
 
 ## 8. Density
 
@@ -436,17 +442,19 @@ by shrinking text.**
 - **The layout recomputes from the new width**, through the same tiers (§2); nothing is decided once at launch.
 - **The person's text size is a layout input too** — at the largest text size (200 %, Dynamic Type's accessibility
   sizes, Android's font scale) a row that no longer fits becomes a column, a label wraps rather than clips, and a
-  fixed-height box grows (`ViewThatFits`, `FlowRow`, a wrapping flex); the `accessibility` skill holds the floor.
-- **Scroll, selection, input and focus stay** — the item that was in view stays in view, the selected item stays
+  fixed-height box grows (`ViewThatFits`, `FlowRow`, a wrapping flex).
+  The `accessibility` skill holds the floor.
+- **Scroll, selection, input and focus stay** — the item in view stays in view, the selected item stays
   selected, a half-typed field keeps its text, focus stays on the same element; state lives above the layout that
   shows it, never in a view a tier removes.
-- **Two panes becoming one keep the pane in use** (§5); one becoming two shows the detail of the item that was open.
+- **Two panes becoming one keep the pane in use** (§5); one becoming two shows the detail of the item open before.
 - **A size change lands at once** — a layout the product animates itself does not animate between tiers (the `motion`
   skill: no layout property animates); a platform container's own transition, such as a split view's, stays, and
   follows reduced motion.
 - **Embedded (ESP-IDF, LVGL): rotation is the panel's resize** — `lv_display_set_rotation` swaps the width and height,
   LVGL sends `LV_EVENT_RESOLUTION_CHANGED` to the display's handlers (`lv_display_add_event_cb`), and flex and grid
-  containers re-lay their children themselves; a layout that picked its structure by tier picks again in that event,
+  containers re-lay their children themselves.
+  A layout that picked its structure by tier picks again in that event,
   keeping the focused object and each list's scroll.
 
 ## 11. Round and small screens
@@ -467,7 +475,8 @@ small screen; it holds on a round screen, a rounded square such as Apple Watch, 
   ones; a screen that does not scroll is kept for a single task such as a media player, a picker or a workout
   (Apple Human Interface Guidelines, Digital Crown; Android Developers, Wear OS "Common layouts").
 - **The crown, bezel or encoder scrolls what touch scrolls, and touch can do all it does** — with visible movement for
-  every step, and haptic detents where the platform gives them (Apple Human Interface Guidelines, Digital Crown); on
+  every step, and haptic detents where the platform gives them (Apple Human Interface Guidelines, Digital Crown).
+  On
   a panel, the encoder steps focus through the column in its visual order (the `accessibility` skill's focus model).
 - **Design the smallest screen first; a larger one shows at least as much, never less** — Wear OS starts at its
   smallest round screen, 192 dp, and splits small from large at 225 dp (Android Developers, Wear OS "Screen sizes",
@@ -487,7 +496,8 @@ small screen; it holds on a round screen, a rounded square such as Apple Watch, 
 - **A screen that does not scroll is three bands** — top and bottom bands inset from the curve, the middle band the
   full width for the main content (Android Developers, Wear OS "Canonical adaptive layouts").
 - **A scrolling list on a round screen reaches the centre at both ends** — the first item, a header, and the last item
-  carry enough padding to scroll to the middle of the screen, where the circle is widest; rows near the top and bottom
+  carry enough padding to scroll to the middle of the screen, where the circle is widest.
+  Rows near the top and bottom
   edges shrink or move inward as they scroll, so none is cut by the curve (Wear OS `TransformingLazyColumn`; LVGL,
   below).
 - **Edges follow the bezel** — a curved scroll indicator, the time at the top, a button that hugs the bottom edge use
@@ -503,9 +513,11 @@ small screen; it holds on a round screen, a rounded square such as Apple Watch, 
 ### 11.4 Embedded (ESP-IDF, LVGL)
 
 - **Embedded (ESP-IDF, LVGL): lay out inside the circle, never the framebuffer's square** — the panel's visible
-  shape is the `touch-and-gesture` skill's safe area; a scrolling column is a flex column with
+  shape is the `touch-and-gesture` skill's safe area.
+  A scrolling column is a flex column with
   `LV_SCROLL_SNAP_CENTER`, and each row is moved or scaled in the column's `LV_EVENT_SCROLL` by its distance from the
-  centre, as LVGL's round-display scroll example does; margins are set from the panel's width as a percentage
+  centre, as LVGL's round-display scroll example does.
+  Margins are set from the panel's width as a percentage
   (`lv_pct`) or from the brief's tokens for its one panel.
 
 ## 12. The same layout on each platform
@@ -536,7 +548,8 @@ small screen; it holds on a round screen, a rounded square such as Apple Watch, 
   never matches. The tiers reach media queries through the preprocessor or build (a Sass map, PostCSS custom media)
   or through `matchMedia` in script, each from the brief's values.
 - **A platform container splits at its own size unless the product tells it** — Android's pane and navigation
-  scaffolds default to their own window classes; pass the tier's decision in (a `PaneScaffoldDirective` with the
+  scaffolds default to their own window classes.
+  Pass the tier's decision in (a `PaneScaffoldDirective` with the
   tier's pane count, the navigation suite's type from the tier). iOS's `NavigationSplitView` and `TabView` follow
   the size class, which the product accepts for those system containers and does not fight; its own layouts follow
   the tiers.
@@ -613,6 +626,7 @@ The draft's values file (`<screen>_mock<n>.md` in the `ui-designer` skill) holds
   has one, and Bootstrap's 576, 768, 992, 1200 and 1400 otherwise; a `max-width` 0.02 px below a tier counts as that
   tier.
 - **What no script reads**: a spacing value on the grid but off the brief's scale, or written as a literal where a
-  token belongs (the reviewer reads every number in a changed style); a pane under its minimum width; navigation in
+  token belongs (the reviewer reads every number in a changed style).
+  A pane under its minimum width; navigation in
   the wrong form for its tier; focus or state lost on a resize; a line of text over the measure. The draft, the
   review and the walk across tiers find those.

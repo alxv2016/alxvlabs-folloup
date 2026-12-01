@@ -190,17 +190,20 @@ their value on each refresh — the design check reads them (§7).
   `scale-30-regular` on a 40 px line, `label` `scale-30-bold`, `caption` `scale-20-semibold`. In the header, `kTypographyBody` is
   `kTypographyScale30Regular`'s size and weight on a 40 px line. Google's linter allows no group under `typography`, so DESIGN.md
   writes each role's values out with its primitive named beside it.
-  A Wi-Fi network's name and the status band's news are `caption`, and a choice card's name is `label`. A select sheet's options
-  are `body`, the chosen one `label`. `caption-loose` is `caption`'s primitive on a 30 px line (`kTypographyCaptionLoose`), a
-  text view's: the deck's 24 px line on 16 px type at its 1.5 em `[DECK]`, as 1.5 em of 20 px.
+  A Wi-Fi network's name and the status band's news are `caption`, and a choice card's name is `label`.
+  Every option of a select sheet is `label`. The chosen one is told apart by its inversion and its check.
+  `caption-loose` is `caption`'s primitive on a 30 px line (`kTypographyCaptionLoose`), a text view's.
+  It is the deck's 24 px line on 16 px type at its 1.5 em `[DECK]`, as 1.5 em of 20 px.
 - **A role's line height is its line pitch** — 64, 56, 48, 40, 36 and 24 px, and 30 for `caption-loose`. `ui::NewLabel` and the
   screen's style set LVGL's line space to the pitch less the compiled font's height, so the lines of a block step by the pitch.
   A single line is the compiled font's height, about 0.9 em. That is 19 px for `caption` at 20 px and 26 for `label` at 30
   (`line_height` 26, `base_line` 4). It is 24 for `body` at 30 (`line_height` 24, `base_line` 3) and 52 at 60. A block of n lines is
   n − 1 pitches and one font height `[D]`. A widget's name over a detail is made whole line boxes instead (§9). A free label stays
   the font's height.
-- **The glyph ranges** are ASCII and · ° × – — ’ • … at 20 to 80 px, and the space, the figures and the colon at
-  100 px and up; Bitcount has no arrows, so no string uses one. What a character outside them draws on the glass is
+- **The glyph ranges** are ASCII and · ° × – — ’ • … at 20 to 80 px, and the space, the hyphen, the figures and the colon at
+  100 px and up. The 100 px range is `make_fonts.sh`'s `FIGURE_RANGE`, `0x20,0x2D,0x30-0x3A`.
+  The hyphen is the lock screen's "--" before a time is set, `lock-clock` at 160 px.
+  Bitcount has no arrows, so no string uses one. What a character outside them draws on the glass is
   open (§8).
 - **Every character is 0.6 em wide** — the face is monospaced — so changing figures keep their width without a
   tabular setting, and `body` fits 24 characters across `spacing.content` `[D]`.
@@ -211,7 +214,7 @@ their value on each refresh — the design check reads them (§7).
 - **Every spacing, stroke and radius is a whole number of panel pixels**, as DESIGN.md's front matter gives it — no
   scaling at run time.
 - **`spacing.target`, 64 px, is a hit area**: a control drawn smaller pads its touch box to it.
-- **The gaps are role tokens, each a step of the scale.** The header has `kSpacingPairSm` 8, `PairMd` 16, `PairLg` 24, `PairXl` 32,
+- **The gaps are role tokens, each a step of the scale.** The header has `kSpacingPairSm` 8, `kSpacingPairMd` 16, `kSpacingPairLg` 24, `kSpacingPairXl` 32,
   `kSpacingItem` 16, `kSpacingGroup` 24, `kSpacingSection` 48 and `kSpacingEdge` 24 (DESIGN → Layout → Spacing).
   A pair's gap is the gap between the two texts' own boxes, the font's height with no leading. The line boxes of `ui::NewLabel`
   and `detail::Words` hide it. The leading a line box adds below the upper text and above the lower is taken back as a negative
@@ -368,30 +371,42 @@ their value on each refresh — the design check reads them (§7).
   frame after the held one. A failed refresh sets no gap, since it flashed nothing, so a retry never waits on a busy
   timeout; the full that redraws a failed partial runs at once, a recovery, rare, and the one exception.
 - **Input during a refresh is kept** (DESIGN → Motion → Press) — a task of its own, above LVGL's, reads UP, DOWN, OK
-  and the touch panel every 10 ms, ticks on each press, and queues each press and release; LVGL replays the queue when
-  the refresh ends, so a short press inside a refresh is never lost and moves focus once. An OK pressed before the frame
-  the last OK caused has been drawn is ignored, though it ticks; a queued OK acts where the moves queued before it
-  left focus, and a double tap is replayed as two taps (the person's choice, from the glass). A press
-  or a move is queued only with room left for its release, so a release is never lost; holding OK for 1 s runs the escape
-  chain ([DESIGN → Focus and input](../DESIGN.md#focus-and-input)), once a hold, whether or not LVGL saw the hold begin (`OkHold` in `key_rules.h`). The tick sounded at once during a full refresh `[SEEN]`.
+  and the touch panel every 10 ms, ticks on each press, and queues each press and release.
+  LVGL replays the queue when the refresh ends, so a short press inside a refresh is never lost and moves focus once. An OK pressed before the frame
+  the last OK caused has been drawn is ignored, though it ticks (`OkGate` in `key_rules.h`).
+  A queued OK acts where the moves queued before it left focus.
+  A double tap is replayed as two taps (the person's choice, from the glass).
+  A press or a move is queued only with room left for its release, so a release is never lost.
+  Holding OK for 1 s is a hold, taken once whether or not LVGL saw it begin (`OkHold` in `key_rules.h`), so its release
+  presses nothing.
+  A hold records on every screen and is not built yet, so it does nothing, and it never goes back
+  ([DESIGN → Focus and input](../DESIGN.md#focus-and-input)).
+  The tick sounded at once during a full refresh `[SEEN]`.
 - **A held UP or DOWN steps again by `KeyRepeat` in `key_rules.h`, at the glass's pace** (DESIGN → Focus and input; the
-  person's decisions: 600 ms, then every 500 ms, and every step ticks). LVGL's own repeat is off —
-  `lv_indev_set_long_press_time` and `lv_indev_set_long_press_repeat_time` at `UINT16_MAX` on the keypad — since it stepped
-  every 100 ms after 400 ms and turned a control's editing off on each repeat. When the queue is empty and the key is still
-  down by the watcher's word too (`s_step_held`), the keypad read asks `KeyRepeat::Step`: a step is due once the key has been
-  held `kMotionKeyRepeatDelayMs`, `kMotionKeyRepeatPeriodMs` after the last step, with the SSD1677's scans no longer driving
-  the last frame (`RefreshBusy`) and the last step's frame landed (`LastRefreshEndUs` after it) — or, for a step that drew
-  nothing, `kMotionKeyRepeatDelayMs` after it. A frame being drawn needs no test of its own: the flush runs on LVGL's task,
-  the task that reads the keys, so no read runs during one, and the landed-frame test is what holds a step back until its
-  frame is on the glass. The read then sends a release and a press, the press
-  through `KeySeen` and the tick, and mapped to the editing keys when a control is open for editing. The release stops it
-  at once and nothing is queued; OK never repeats (`KeyRepeats`). The last step is timed from when LVGL acted on it, not from
-  when the watcher saw the press, so a press replayed after a refresh waits for its own frame. `tests/host/key_rules_test.cpp`
-  checks the delay, the period, both gates, the no-frame wait, the release and one escape per hold `[HOST]`.
+  person's decisions: 600 ms, then every 500 ms, and every step ticks). LVGL's own repeat is off
+  (`lv_indev_set_long_press_time` and `lv_indev_set_long_press_repeat_time` at `UINT16_MAX` on the keypad).
+  It steps every 100 ms after 400 ms and turns a control's editing off on each repeat.
+  When the queue is empty and the key is still down by the watcher's word too (`s_step_held`), the keypad read asks
+  `KeyRepeat::Step`.
+  A step is due once the key has been held `kMotionKeyRepeatDelayMs`, `kMotionKeyRepeatPeriodMs` after the last step.
+  It also needs the SSD1677's scans no longer driving the last frame (`RefreshBusy`) and the last step's frame landed
+  (`LastRefreshEndUs` after it).
+  For a step that drew nothing, it is due `kMotionKeyRepeatDelayMs` after that step.
+  A frame being drawn needs no test of its own: the flush runs on LVGL's task, the task that reads the keys, so no read
+  runs during one.
+  The landed-frame test is what holds a step back until its frame is on the glass.
+  The read then sends a release and a press, the press through `KeySeen` and the tick, and mapped to the editing keys
+  when a control is open for editing.
+  The release stops it at once and nothing is queued; OK never repeats (`KeyRepeats`).
+  The last step is timed from when LVGL acted on it, not from when the watcher saw the press, so a press replayed after
+  a refresh waits for its own frame.
+  The test `tests/host/key_rules_test.cpp`
+  checks the delay, the period, both gates, the no-frame wait, the release, one taken hold per press and the OK gate `[HOST]`.
 - **With no ring on the glass the first press only rings** — the rule is [DESIGN → Focus and input](../DESIGN.md#focus-and-input), the mechanics the router's key read hook
-  ([APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus)). On the glass: the press ticks at once, as every press does, and its frame is the ring's partial. `ok_gate` in
-  `ReadKeys`, which drops an OK pressed before the last OK's frame has landed, treats that frame as the OK's, so an OK pressed
-  once the ring is on the glass acts. A held UP or DOWN whose press only rang steps at `kMotionKeyRepeatDelayMs`.
+  ([APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus)).
+  On the glass, the press ticks at once, as every press does, and its frame is the ring's partial.
+  `OkGate` in `key_rules.h` drops an OK pressed before the last OK's frame has landed.
+  It treats that frame as the OK's, so an OK pressed once the ring is on the glass acts. A held UP or DOWN whose press only rang steps at `kMotionKeyRepeatDelayMs`.
 - **An open overlay holds the screen under it, by DESIGN.md's rule** — what changes underneath is kept in state and
   drawn when the overlay closes, so the overlay's own refresh is never queued behind the page's. The select sheet, the dialog
   and the keyboard are overlays on the router's stack (APP_ARCHITECTURE §7): the screen under one hears `OnCovered(true)` as the
@@ -502,6 +517,13 @@ their value on each refresh — the design check reads them (§7).
     ringed read two rings, and one alone reads one.
   - **Each ringed frame is kept in `build/host/audit/rings/`**, named by screen and stop, so a refactor can be proven
     pixel for pixel with `cmp`. No stop on any screen reads a ring cut or a second ring `[HOST]`.
+- **The screen audit reads every screen for an instruction, range 0** — each view's text, but Welcome's, is searched for a
+  sentence that opens with Press, Hold, Tap, Swipe, Click or Scroll, and for the lines that name what a key does ("hold
+  OK", "UP or DOWN", "to wake").
+  The hardware-test, bench, kit and the sleep and power-off screens are searched like the rest
+  (DESIGN → Accessibility).
+  A lone word is a name, and a fact such as "No tap yet" or "3 presses" is no instruction.
+  A fixture of the strings once drawn runs first and stops the audit if it misses one or flags a fact `[HOST]`.
 - **The deck's one base radius, 10, is `rounded.lg` 12 everywhere it appears** — buttons, chips, rows, cards, a text
   view's ring, a range slider's track; its small radius 5, a checkbox's mark, is `rounded.md` 8; its pills — the
   toggle, the progress and step pieces, the scroll indicator's, the page dots, the radio mark — are `rounded.full`.
@@ -521,8 +543,8 @@ their value on each refresh — the design check reads them (§7).
 | Detail row | name 16 over value 18, 6 pad, 55 | 78 | 76 (8 + 24 + 36 + 8) | `sm`, `caption`, `label` |
 | Radio row | 60 high, words 14 in, mark 30 (edge 3, dot 18) | 85, 20, 42.5 | 80 at least (4 + 36 n + 4: 80, 80, 116, 152 for one to four lines), 20, 42 (edge 4, dot 26) | `list-row-height`, `card-inset`, `mark`, `mark-dot` |
 | Choice card | min mark + 24, words 14 in, gap 12 | 76, 20, 17 | 74 (`mark` + 2 × `md`; 92 with a `label` name over a one-line detail, 36 + 24 + 2 × `md`), 20, gap 16 | `mark`, `card-inset`, `md` |
-| Roller | — (the person's words: a stepped picker, FolloUp's own) | — | three rows of 64, as wide as its widest value and 24 either side (84 for two figures), outline 2, open band 72 × 64 | `target`, `lg`, `stroke.hairline`, `xs` |
-| Carousel | — (BYTE-90's carousel slid its cards; FolloUp turns them in place) | — | a card 432 wide filling the height, footer slots 133 wide and 16 apart | `content`, `card-inset`, `stroke.default`, `md` |
+| Roller | — (the person's words: a stepped picker, FolloUp's own) | — | three rows of 32, 48 and 32 (112), its row's share wide, its name centred 12 above, outline 2, open band 6 in and 48 high; a tap reaches 4 beyond | `xl`, `2xl`, `step-gap`, `stroke.hairline`, `xs` |
+| Carousel | — (BYTE-90's carousel slid its cards; FolloUp turns them in place) | — | a card 432 wide filling the height, Skip a link on a 32 px row, the footer's Back and Next 133 wide and 16 apart at its right end | `content`, `card-inset`, `stroke.default`, `md`, `xl` |
 | Icon button | tile 54, glyph 30 (56 %) | 76, 42 | 64 (the hit-area floor, drawn and hit alike), glyph art 40 (62 %) | `target`, `icon` |
 | Glyph beside words | icon 24, gap 9 | 34, 13 | art 40 (ink 18 to 33), 16 of white from its ink to the first letter | `icon`, `md` |
 | Checkbox, radio | — (the person's words: like the switch) | — | 44, `rounded.md` or full, edge 3 off, dot 16 | `check-size`, `check-dot`, `stroke.default` |
@@ -574,6 +596,30 @@ their value on each refresh — the design check reads them (§7).
   holds it: a check 26 × 18 in a checkbox's mark, the status block's check, clock and link-off 57 × 41, 73 × 73 and
   73 × 68. FolloUp has no icon set; the person's decision was the status block's three marks, the choice card's check is a fourth, and these four are the widgets component's alone, each beside its word (DESIGN →
   Components → Icons).
+- **The art is the earlier firmware's one-bit pictures, not glyphs** (`widgets::MakeLogo`, `MakeIllustration`,
+  `widgets/art.h`), the kit's second marks pipeline: `marks/make_art.py <the earlier firmware's folder>` writes
+  `marks/art.c`.
+  - **The wordmark**: the array `logo_followup` is 260 × 93, ink where a bit is set, drawn by `widgets::Logo::kFollowUp`.
+    `logo_followup_half` is 130 × 47, drawn by `Logo::kFollowUpHalf`; each of its pixels is ink when at least two of its
+    four source pixels are. The source is the earlier firmware's `kFollowupLogo`, in its
+    `components/project_assets/generated_epaper_logos.cpp`.
+  - **The six Welcome illustrations** come from the earlier firmware's `assets/images/slide1.png` to `slide6.png`
+    (431 × 362). Their baked-in words are erased. Each is scaled by box average (0.909, 0.80, 0.909, 0.866, 0.886 and
+    0.851) to 392 × 329 at most and thresholded at half.
+  - **Strips**: each illustration is cut into four strips that stand flush in one object, because the host renderer drops
+    one large A1 image.
+  - **Storage**: each picture is LVGL's LZ4 image (`LV_IMAGE_FLAGS_COMPRESSED`), 6,425 bytes for 93,157 bytes of rows.
+    LVGL's decoder unpacks it to the same rows as it opens the picture to draw it.
+  - **Settings**: `LV_USE_LZ4` and `LV_BIN_DECODER_RAM_LOAD` are set in `sdkconfig.defaults` and in `tests/host/run.sh`'s
+    `LVGL_CONF`; without them `art.c` does not build.
+  - **Drawing**: each is drawn solid in `text-primary`. Welcome re-letters the erased words in `caption` from the compiled
+    fonts; the words' places are in `make_art.py`'s `CARDS` table.
+  - **Layering**: the art compiles into the widgets component alone, which already holds `marks`, so the layering rules
+    stand as they are (APP_ARCHITECTURE §2).
+  - **The approved art**: the assets equal the approved Welcome mock 6's, byte for byte. The kit page shows them, each a
+    focus stop there so the page scrolls to it `[HOST]`.
+- **A clone cannot regenerate `art.c`.** `make_art.py` reads the wordmark and the six PNGs from the earlier firmware's folder (`folloup-sticky`),
+  which is outside this repo; `marks/art.c` is committed, and a change to the art needs that folder.
 - **The sixteen glyphs are BYTE-90's art at one bit** — the ten below on the 40 px art box, and six more cut to a box each from the
   same PNGs (`make_marks.py`'s `crop`, no trim, so the three signal glyphs register over one another): the signal in three
   strengths, 40 × 30 each, cut from their shared ink box (3, 21) to (125, 111) of the 128 canvas; the padlock 19 × 24; a
@@ -591,12 +637,15 @@ their value on each refresh — the design check reads them (§7).
   and `Refresh`, the widest, fits.
 - **A disabled control is one rule built in one place** — `detail::DitherWhenDisabled` (`src/internal/base.cpp`): the face
   the light dither, the reserved edge transparent (its width kept, so nothing moves) and the words `text-disabled`, which a
-  child label inherits; a rim object (`DisabledRim`) is gone. The black parts are white parts knocked out of the face — a
-  toggle's thumb on either end, a chosen segment item, a slider's fill — and what stands on a white part is
-  `text-disabled-page`: a chosen segment item's word, a slider's knob and its value while it fits in the fill (on the
-  track it is `text-disabled`), and, as a build decision the draft left open, a radio row's or choice card's dot or check on
-  its white mark, which has no edge. A row's own name and state word are `text-disabled-page` (a setting row sets each
-  word's colour itself, since a label's own colour outranks its parent's disabled style); the reason stays solid `caption`.
+  child label inherits; no rim object draws the edge.
+  - **The black parts are white parts knocked out of the face**: a toggle's thumb on either end, a chosen segment item, a
+    slider's fill.
+  - **What stands on a white part is `text-disabled-page`**: a chosen segment item's word, and a slider's knob and its value
+    while it fits in the fill (on the track it is `text-disabled`).
+  - **A radio row's or choice card's dot or check** on its white mark, which has no edge, is `text-disabled-page` too, a
+    build decision the draft left open.
+  - **A row's own name and state word** are `text-disabled-page`. A setting row sets each word's colour itself, since a
+    label's own colour outranks its parent's disabled style. The reason stays solid `caption`.
 - **A focused control comes into view at once, by the theme (`ui::ShowWhenFocused`)** — LVGL's own scroll on focus
   animates, which the glass would draw frame by frame. So a tappable `widgets::MakeListRow` and every widget's `JoinGroup` take
   `LV_OBJ_FLAG_SCROLL_ON_FOCUS` off and scroll the pages round the control without animation. The nearest page that
@@ -614,35 +663,66 @@ their value on each refresh — the design check reads them (§7).
   On a V1.0 and a V2.0 the unlit bars read as faint grey strokes, so the 2 px outline is not needed `[SEEN]`.
   The **dialog** (`MakeDialog`) has outline 4, `rounded.md` and `spacing.lg` inside. Its title is `label` and its message `body`.
   The title stands `pair-xl` (32) over the message between their own boxes, and `group` (24) over the buttons. The two half buttons
-  are 180 px wide and `spacing.item` apart.
-  The **dropdown** (`MakeDropdown`) is a value row with the chevron `spacing.md` after the value. While it is disabled, its reason
-  stands under it a page gap.
+  are 180 px wide and `spacing.item` apart, Cancel at the left and the action at the right: Cancel is made first, so it is the first stop
+  and a destructive dialog, which opens on Cancel, reaches the action in one step `[HOST]`.
+  The **dropdown** (`MakeDropdown`) is a value row with the chevron `spacing.md` after the value, in the text input's frame.
+  The 3 px edge the row reserves is drawn (`stroke.default`, `rounded.xl`) at rest and focused, and not while it is disabled.
+  `DropdownName::kAbove` puts its name above it in the frame, as Time's zone does.
+  That name is `caption`, `pair-sm` 8 over the field, with the row's own name hidden and its value left in `text-primary`.
+  While it is disabled, its reason stands under it a page gap.
+  The host render of the built dropdown, at rest and focused, is pixel for pixel the approved Time draft but for one pixel
+  of the label's T, which the draft's clipped label cut `[HOST]`.
   The **horizontal pager** (`MakeHorizontalPager`) is a band 448 × 80 round a strip of 64 px items. A page holds whole items to
   432 px, and the next page starts a full view (448 px) on, so no item peeks at the edge. "1 of 2" stands alone in `caption`,
   `text-secondary`, 20 px, left-aligned at the strip's left edge and 16 px under the chips, with no page dots. Its host test checks
   the words, their place and that nothing else stands there `[HOST]`. The host renders beside each draft are in the task's
   scratchpad, not the repo.
-- **The roller is built from the pure rules in `roller_rules.h`** (`widgets::MakeRoller`, `MakeNumberRoller`; its behaviour is DESIGN → Roller):
-  a white face `rounded.lg` 84 × 192 for two figures, three labels each centred in its 64 px row, the hairline outline a floating child
-  over the face so the rows are placed from its top, and the open band, `surface-chosen`, `rounded.md`, 72 × 64 at x 6, behind the middle
-  row while the group edits. A step changes three labels' words and nothing else, 232 px on the host render `[HOST]`. Mechanics that a
-  change must keep: a press does not focus it (`LV_OBJ_FLAG_CLICK_FOCUSABLE` is off — LVGL's click focus ends an edit even on the control
-  already focused, which would close it under a tap on a row), and its arrow scroll is off (`LV_OBJ_FLAG_SCROLL_WITH_ARROW`, which would
-  scroll the rows a quarter of their height on every step); a transparent part wider than the roller gives the swipe's claim somewhere
-  to scroll; the group's `LV_STATE_EDITED` is the one truth that opens it, shows the band and the footer's bar, and closing it reports one
-  change when the value is not the one it opened on. The footer's bar (`MakeRollerFooter`) is bound with `SetRollerFooter`, hides only
-  the footer's parts that were showing and shows those again, and forgets a roller that is deleted while open. `tests/host/roller_rules_test.cpp`
-  and `roller_lvgl_test.cpp` hold the rules and the widget on LVGL's real input, and the Clock screen's set (`hw_test/clock_rules.h`) `[HOST]`.
-- **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel): the card is 432 × 588 on the
-  Welcome screen — the content column's width and the rest of its height — its words 20 px in from the card's edge (17 inside the outline);
-  under it "2 of 4" in `caption` and the page dots `spacing.md` after, and the footer's three slots, each 133 wide and `spacing.md` apart, at
-  x 24, 173 and 322 — Back in a slot of its own, so hiding it on the first card leaves it empty. A turn sets the card's two labels, the words,
+- **The roller is built from the pure rules in `roller_rules.h`** (`widgets::MakeRoller`, `MakeNumberRoller`; its behaviour is
+  DESIGN → Roller).
+  - **The face** is white, `rounded.lg` and 112 tall: rows of 32 (`xl`), 48 (`2xl`) and 32. The neighbours' `caption` and the
+    value's `label` are each centred in their row.
+  - **The width** is the frame's, which is its row's share: `flex-grow` 1 in a flex row, `spacing.sm` apart. Three share the
+    content's 432 as 139, 139 and 138, as LVGL rounds. The width follows the frame through `LV_EVENT_SIZE_CHANGED`.
+  - **The name** is `caption`, centred over it, `step-gap` 12 above.
+  - **The outline and the band**: the hairline outline is a floating child over the face, so the rows are placed from its top.
+    The open band (`surface-chosen`, `rounded.md`, 48 high, in from the outline by `xs`) stands behind the middle row while
+    the group edits.
+  - **A step** changes three labels' words and nothing else `[HOST]`.
+  - **The reach**: a tap reaches 4 px beyond the face on all sides (`lv_obj_set_ext_click_area`, so 36 px on a 32 px row). It
+    falls in the 12 px under the name and the 8 px between two rollers, each taking half.
+  - **Mechanics that a change must keep**:
+    - **A press does not focus it**: `LV_OBJ_FLAG_CLICK_FOCUSABLE` is off. LVGL's click focus ends an edit even on the
+      control already focused, which would close it under a tap on a row.
+    - **Its arrow scroll is off**: `LV_OBJ_FLAG_SCROLL_WITH_ARROW` would scroll the rows a quarter of their height on every
+      step.
+    - **The swipe has room**: a transparent part wider than the roller gives the swipe's claim somewhere to scroll.
+    - **One truth opens it**: the group's `LV_STATE_EDITED` opens it and shows the band. Closing it reports one change when
+      the value is not the one it opened on.
+
+  There is no cancel and no footer bar.
+  The footer is the screen's own while a roller is open.
+  `tests/host/roller_rules_test.cpp` and `roller_lvgl_test.cpp` hold the rules and the widget on LVGL's real input — the rows' sizes,
+  the name's place, the reach, the touch on each row and beyond — and the Clock screen's set (`hw_test/clock_rules.h`) `[HOST]`.
+  The host render of Time's rollers, in the six states of Time mock 7, is pixel for pixel the approved draft with the draft's own column widths
+  (139, 138, 139), and one pixel apart in two columns with LVGL's `flex-grow`.
+- **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel). The card is 432 × 580 on the
+  Welcome screen: the content column's width and the rest of its height once the indicator row, which holds Skip, and the footer stand under it. Its words stand 20 px
+  in from the card's edge (17 inside the outline). Under it a row `spacing.xl` (32) high holds "2 of 4" in `caption` and the page dots
+  `spacing.md` after. Skip, the ghost link (`widgets::MakeLink`), stands at the row's right end. Its box is as big as the word, 48 × 24, flush
+  with the card's edge at x 408–455, with no padding or edge. It takes `rounded.md`, so its ring is a rounded rectangle and no pill.
+  Its hit area is padded by an `lv_obj_set_ext_click_area` of `LinkReach()`, 20, to 88 × 64, `spacing.target` high. That spans the 32 px
+  row plus the content column's `spacing.md` above it (the card's gap) and below it (the column's padding), from the card's lower edge
+  to the column's bottom edge. The row's ring reach is widened to `LinkReach()` so the ring is not clipped.
+  The footer's Back and Next are 133 wide at x 173 and 322, `spacing.md` apart, placed in the second and third of three slots. So Next
+  never moves, and hiding Back on the first card leaves its place empty. The stops join the group Skip, Back, Next.
+  A turn sets the card's two labels, the words,
   the dots, Next's label and Back's visibility in one LVGL frame, so a V2.0 draws one partial; hiding Back hands the ring to Next
   (`router::SetHiddenHandingFocus`). The swipe is the pages' horizontal claim on the card, which has an invisible part wider than itself for
-  the drag to go to. Holding OK leaves through `router::AttachEscape`, which the screen's `OnCreate` calls and the router runs after the
-  overlays and before going back, so it works at the root. The host render of the built screen is pixel for pixel the draft redrawn with Skip
-  outlined `[HOST]`. `tests/host/carousel_lvgl_test.cpp` drives it with a scripted finger and the buttons, `carousel_escape_lvgl_test.cpp` holds OK at
-  depth 1 and 2 `[HOST]`. The hardware test's "Welcome" screen shows it with four cards of illustrative copy.
+  the drag to go to. Skip leaves at any depth, the root included; holding OK does not leave (it records, DESIGN → Focus and input). The host render of the built screen is pixel for pixel the approved draft `[HOST]`.
+  That holds for cards 1, 2 and 4, with the ring on each stop, on a partial and on a full refresh.
+  The test in `tests/host/carousel_lvgl_test.cpp` drives it with a scripted finger and the buttons, and pins Skip's box, its tap rectangle to the pixel and the
+  focus order `[HOST]`. The hardware test's "Welcome" screen shows it with four
+  cards of illustrative copy.
 - **A row's content is centred on its height** — one line or more (DESIGN → Components → The kit). LVGL sizes a flex
   track to its tallest child, so a row's `min_height` alone pads below its content. The pattern that holds is a content
   column that takes the row's height and centres its lines (`setting_row.cpp`, `select_sheet.cpp`). A row with a fixed
@@ -674,19 +754,25 @@ their value on each refresh — the design check reads them (§7).
   colour against a button's, OK doing nothing, the words, that LVGL's arrow scroll stays off (the same key does scroll the band with the flag put back),
   and a second `UpdateListView` after the footer and with a stop focused.
 - **A radio row's and choice card's group is the siblings that share a parent** (`choice_card.cpp`'s `detail::MakeChoice`, shared by
-  `radio_row.cpp`): the one `LV_EVENT_CLICKED` listener, added first so a caller's own sees the group settled, carries a tag as its
-  user data — one-of-a-set or any-number — and a sibling is told by finding that listener, so the object's own user data stays the
-  caller's; it chooses it: a disabled one is ignored, the chosen
-  one sends nothing, another clears the group's other tagged children and then sends `LV_EVENT_VALUE_CHANGED` on itself; a card of any
-  number flips and sends each time. `SetRadioChosen` and `SetChoiceChosen` set the state, clearing the group when they choose, and send
-  nothing. The hardware test's hand-clearing of both is gone; its Reminders screen listens for the change and says the choice in the
-  status line (`router::Say`). `tests/host/choice_group_lvgl_test.cpp` drives OK and a tap through the real input.
-- **The kit page shows every widget on the glass** (`UI kit` on the hardware-test home): buttons, buttons with a glyph,
-  icon buttons, toggle rows, toggle icon rows, checkbox rows, radio button rows, rows, chips, segments, progress, step and
-  page dots, radio rows, choice cards, sliders, a paged list view and text view, Wi-Fi network rows, the failed-join dialog,
-  dropdowns that open the select sheet (three options, eight with a long one, and a disabled one), rollers (Count stops, Hour goes round, with the footer's Cancel while one is open), a horizontal pager of chips (the carousel has its own Welcome screen),
-  the keyboard opened from two buttons, status blocks — each with a disabled sample where it can be disabled. `tests/` has no check of the widgets, only of the dither's words (§4) `[D]`; the host render of
-  each beside the draft is the gate-2 picture.
+  `radio_row.cpp`).
+  - **One `LV_EVENT_CLICKED` listener, added first**, so a caller's own listener sees the group settled.
+  - **Its user data is a tag**, one-of-a-set or any-number. A sibling is told by finding that listener, so the object's own user
+    data stays the caller's.
+  - **A click on a disabled one is ignored**, and a click on the chosen one sends nothing.
+  - **A click on another one** clears the group's other tagged children and then sends `LV_EVENT_VALUE_CHANGED` on itself.
+  - **A card of any number** flips and sends each time.
+  - **`SetRadioChosen` and `SetChoiceChosen`** set the state, clearing the group when they choose, and send nothing.
+  - **The hardware test's Reminders screen** does no clearing of its own: it listens for the change and says the choice in the
+    status line (`router::Say`).
+  - **`tests/host/choice_group_lvgl_test.cpp`** drives OK and a tap through the real input.
+- **The kit page shows every widget on the glass** (`UI kit` on the hardware-test home), each with a disabled sample where it can be disabled.
+  - **Buttons and rows:** buttons, buttons with a glyph, icon buttons, toggle rows, toggle icon rows, checkbox rows, radio button rows, rows, chips and segments.
+  - **Progress and choice:** progress, step and page dots, radio rows, choice cards and sliders.
+  - **Lists and text:** a paged list view and text view, and Wi-Fi network rows.
+  - **Overlays:** the failed-join dialog, the keyboard opened from two buttons, and dropdowns that open the select sheet (three options, eight with a long one, and a disabled one).
+  - **Pickers and pagers:** rollers (Count stops, Hour and Minute go round, the footer unchanged while one is open) and a horizontal pager of chips; the carousel has its own Welcome screen.
+  - **Status blocks.**
+  - **Checks:** `tests/` has no check of the widgets, only of the dither's words (§4) `[D]`; the host render of each beside the draft is the gate-2 picture.
 
 ## 10. Paging and the swipe
 
@@ -792,6 +878,22 @@ their value on each refresh — the design check reads them (§7).
   (Shift, Space) or 43 px (123, ABC, #+=); the three stand in slots 0, 2 and 4 on every page, so a page switch keeps the place.
   `tests/host/keyboard_pages_test.cpp` checks the geometry, the equal bottom row, that every letter and every printable ASCII
   character is on a page, and that no page types one character twice `[HOST]`.
+- **The number pad is a fifth page** (`KeyPage::kPad`, `KeyboardKind::kNumberPad`): BYTE-90's four rows of four, `1 2 3 −`, `4 5 6 +`,
+  `7 8 9 Del`, `. 0 , OK` (`ui_keyboard.cpp`'s `kNumberMap`), the `slot` a column.
+  Each key is (432 − 3 × 12) / 4 = 99 wide and (444 − 3 × 12) / 4 = 102 high (`kPadKeyWidth`, `kPadKeyHeight`, from the
+  tokens).
+  The keys are `key-gap` 12 apart both ways, from x 24 across the content.
+  The rows fill the letter pages' 444 px grid, which starts at y 140 under the status bar's 44.
+  The count line's 32 px, gone, are the grid's, `md` 16 under the field's 64. A digit is white inside the 3 px edge; − + Del . , OK are `band`, no edge, all in `label`
+  (Del measures 54 px of ink in 99, where "Delete" would not fit). Black on `band` is the pair `thumb` on `band` already in §2.2 (9.04 : 1
+  on a full refresh, 21 : 1 against the dither's white pixels on a partial). Del's accessible name, "Delete", is `KeyDef::name`; it is never drawn.
+  OK (`KeyKind::kDone`) answers true; the footer holds Cancel alone, centred, and there is no action. A digits-only pad (`digits_only`)
+  keeps − + . , in place, on the one disabled look, out of the walk and deaf to a touch (`KeyEnabled`).
+  The test `keyboard_pages_test.cpp` checks the map, the 99 × 102, the full widths and heights, no page key and the disabled four.
+  The test `text_input_lvgl_test.cpp` checks the walk (sixteen keys and Cancel, twelve and Cancel when digits only), typing, Del,
+  OK and Cancel on LVGL.
+  The host render of the built pad is pixel for pixel
+  number pad mock 4 in all eight states, on both refreshes `[HOST]`.
 ### 11.2 The walk
 
 - **A key is the focus stop, a row is not** (the person's decision: no row level): `widgets::OpenKeyboard` makes each key a
@@ -801,14 +903,17 @@ their value on each refresh — the design check reads them (§7).
   button, every key row by row from the left, Cancel, the action. A page switch makes the keys again, so it makes the walk again
   and puts the focus back on the key of the same row at the nearest slot — the place is kept; the old keys first leave the
   keyboard's own group (`lv_group_remove_all_objs` on its overlay's group), so none is deleted while focused.
-- **Hold OK** runs the escape chain — what it does is [DESIGN → Focus and input](../DESIGN.md#focus-and-input), how is the `Escape` row of [APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus) — and never types; the
-  keyboard's part is its overlay `escape`, which cancels at once, with no row to leave, and answers Cancel.
+- **Hold OK records** ([DESIGN → Focus and input](../DESIGN.md#focus-and-input); the hold is `OkHold`'s, [§5](#5-refresh-and-feedback)) and never types
+  and never cancels: the keyboard's way out is its Cancel on the glass, which answers false, from any stop, with no row to leave.
 ### 11.3 Typing and the field
 
-- **A press types once however long it is held**: the keypad read sends a key on release and a hold goes to the escape chain (§11.2), so a
-  hold never repeats a character; a touch on any key types it on `LV_EVENT_CLICKED`, the release on the key, and a finger that slides off, past the key's hit area and `spacing.md`, gets the router's slide-off and sends
-  `LV_EVENT_PRESS_LOST`, which cancels it (WCAG 2.5.2); the tick still sounds on contact, in the input task. Shift, 123, ABC and #+=
-  act the same way. Delete removes one character; a press past `max_length` ticks and types
+- **A press types once however long it is held**: the keypad read sends a key on release and a hold is taken as a hold (§5), so a
+  hold never types a character.
+  A touch on any key types it on `LV_EVENT_CLICKED`, the release on the key.
+  A finger that slides off, past the key's hit area and `spacing.md`, gets the router's slide-off and sends
+  `LV_EVENT_PRESS_LOST`, which cancels it (WCAG 2.5.2).
+  The tick still sounds on contact, in the input task.
+  Shift, 123, ABC and #+= act the same way. Delete removes one character; a press past `max_length` ticks and types
   nothing.
 - **The text is the field component's** (the person's decision): the keyboard keeps none, and calls `KeyboardTarget` — `append`,
   `erase` and `text` — for a character, Delete and what has been typed; a slot `spacing.content` × `spacing.target` stands at
@@ -821,9 +926,9 @@ their value on each refresh — the design check reads them (§7).
   the keys' rings clear of the footer's.
 - **The typing-only partial count is §5's**; the keyboard is a full-glass overlay (APP_ARCHITECTURE §7): `OpenKeyboard` makes its
   screen, opens it on the router's overlay stack — which loads it, a page change, two partials through white on the V1.0 —
-  and builds the keys into the overlay's group. Closing it — the action, Cancel, holding OK — sets the counting back to every
+  and builds the keys into the overlay's group. Closing it — the action, Cancel — sets the counting back to every
   partial, closes the overlay, which brings back the page it opened over as one full refresh and focus on what opened it,
-  ringed if it was, deletes its screen after the event, and then answers `done`. The page under it is kept, not built again.
+  ringed when it carried the ring, deletes its screen after the event, and then answers `done`. The page under it is kept, not built again.
 
 ### 11.4 The field
 
@@ -871,20 +976,25 @@ their value on each refresh — the design check reads them (§7).
 
 ### 11.6 The field in the walk
 
-- **The walk**: the frame is a stop (`Focusable`) on a page and in the keyboard alike, and its button the next. In the keyboard
-  `KeyboardJoinField(keyboard, field.frame, field.button)` rebuilds the group so the walk is the field, the button, every key,
-  Cancel, the action, and round again (it opens on the first key: DESIGN → Focus and input); the frame has no handler there, so OK on it
-  and a tap on it do the tick and nothing else. The group skips a hidden button, so the cross going leaves the walk, and its
-  handler moves focus to the next stop at once (`lv_group_focus_next`). LVGL puts every button-class object in the default group as
-  it is made, so a frame and a button join it by themselves and the walk is built after. **Never both rings**: the frame had
-  `LV_OBJ_FLAG_STATE_TRICKLE` for the disabled look, which passes every state a parent takes to its children, `LV_STATE_FOCUSED` and
-  `LV_STATE_FOCUS_KEY` included, so a focused field drew the button's ring too; the flag is gone, and disabled is passed by hand
-  to the words and the button (`SetInputEnabled`). `tests/host/text_input_lvgl_test.cpp` checks, on a page and in the keyboard and for
-  both inputs, that the field focused rings the field alone and the next move rings the button alone, the walk's order, the
-  wrap both ways, the place kept by a page switch, that joining the field leaves the group's editing off, and that holding OK cancels
-  `[HOST]`, with a check that no label on the keyboard's screen is a hint at any stop. The field keeps its action words for
-  `IconButtonWords`, which a screen with a footer hint reads; the keyboard reads none. The field sends `LV_EVENT_VALUE_CHANGED` after the eye or the cross, and the caller tells the
-  keyboard (`KeyboardTextChanged`).
+- **The walk**: the frame is a stop (`Focusable`) on a page and in the keyboard alike, and its button the next.
+  - **In the keyboard:** `KeyboardJoinField(keyboard, field.frame, field.button)` rebuilds the group so the walk is the field,
+    the button, every key, Cancel, the action, and round again (it opens on the first key: DESIGN → Focus and input).
+  - **OK on the frame:** the frame has no handler in the keyboard, so OK on it and a tap on it do the tick and nothing else.
+  - **The cross:** the group skips a hidden button, so the cross going leaves the walk, and its handler moves focus to the
+    next stop at once (`lv_group_focus_next`).
+  - **Group order:** LVGL puts every button-class object in the default group as it is made, so a frame and a button join it
+    by themselves and the walk is built after.
+  - **Never both rings:** the frame sets no `LV_OBJ_FLAG_STATE_TRICKLE`, which would pass every state a parent takes to its
+    children, `LV_STATE_FOCUSED` and `LV_STATE_FOCUS_KEY` included, and a focused field would draw the button's ring too.
+    Disabled is passed by hand to the words and the button (`SetInputEnabled`).
+  - **Test:** `tests/host/text_input_lvgl_test.cpp` checks, on a page and in the keyboard and for both inputs:
+    - the field focused rings the field alone and the next move rings the button alone;
+    - the walk's order, the wrap both ways and the place kept by a page switch;
+    - joining the field leaves the group's editing off, and Cancel closes it `[HOST]`;
+    - no label on the keyboard's screen is a hint at any stop.
+  - **Action words:** the field keeps them for `IconButtonWords`, which a screen with a footer hint reads; the keyboard reads none.
+  - **Change event:** the field sends `LV_EVENT_VALUE_CHANGED` after the eye or the cross, and the caller tells the
+    keyboard (`KeyboardTextChanged`).
 
 ## 12. The select sheet
 
@@ -910,8 +1020,7 @@ their value on each refresh — the design check reads them (§7).
 - **It is an overlay on the router's stack** (APP_ARCHITECTURE §7): opening calls `router::OpenOverlay` before a row is made, so
   the rows and Cancel are its own group's only stops, and focuses the chosen row; the field under it keeps the page's focus with
   its ring off. Closing calls `router::CloseOverlay` — the page's group bound again, the field's ring back if it showed — then
-  deletes the sheet's objects and reports a choice. Its overlay `escape` is Cancel, which holding OK reaches through the escape
-  chain ([DESIGN → Focus and input](../DESIGN.md#focus-and-input); [APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus)). A screen deleted while the sheet is open
+  deletes the sheet's objects and reports a choice. Its Cancel, alone in the foot's centre, is the way out; `dismiss` is for a screen change ([APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus)). A screen deleted while the sheet is open
   takes the sheet's objects with it, and their delete event closes the overlay first. A full-screen transparent catcher under the
   sheet is clickable and does nothing, so a touch above the sheet is eaten and a drag does not reach the page behind.
 - **A dialog opens over it the same way** (`widgets::OpenDialog`): its two buttons are the only stops, and closing it gives the

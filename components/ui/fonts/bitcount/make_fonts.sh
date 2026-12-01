@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 TEXT_SIZES=(20 30 40 50 60 70 80)   # ASCII and the marks below; Bitcount has no arrows
 FIGURE_SIZES=(100 120 160)          # figures only: a time or a count
 TEXT_RANGE="0x20-0x7E,0xB0,0xB7,0xD7,0x2013,0x2014,0x2019,0x2022,0x2026"
-FIGURE_RANGE="0x20,0x30-0x3A"
+FIGURE_RANGE="0x20,0x2D,0x30-0x3A"   # space, the hyphen (the lock screen's "--" before a time is set), digits, colon
 
 conv() {  # weight-name file size range
     local name="bitcount_$1_$3"

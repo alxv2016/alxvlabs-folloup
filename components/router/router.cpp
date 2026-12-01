@@ -1,4 +1,4 @@
-// The screen stack: Init, SetRoot, Push, GoTo, Pop, PopToRoot, Escape, and deleting a screen once nothing on the call stack
+// The screen stack: Init, SetRoot, Push, GoTo, Pop, PopToRoot, and deleting a screen once nothing on the call stack
 // is inside it (router.h; APP_ARCHITECTURE §7). The routes are routes.cpp's.
 
 #include "router/router.h"
@@ -21,16 +21,11 @@ struct Entry {
     lv_obj_t *root = nullptr;
     lv_group_t *group = nullptr;
     detail::StatusBand band;  // the screen's status line, if it reserved one (status.cpp)
-    void (*escape)(void *) = nullptr;  // what holding OK does on this screen, if it attached one (AttachEscape)
-    void *escape_user = nullptr;
 };
 
 Entry s_stack[kMaxDepth];
 size_t s_depth = 0;
 bool s_ready = false;
-bool s_creating = false;  // a screen's OnCreate is running: AttachEscape is heard
-void (*s_pending_escape)(void *) = nullptr;
-void *s_pending_escape_user = nullptr;
 
 // A popped screen, waiting for its deletion.
 struct Retired {
@@ -105,19 +100,13 @@ bool MakeEntry(std::unique_ptr<Screen> screen, Entry *out)
     lv_group_set_editing(group, false);
     lvgl_display::SetGroup(group);
     detail::BeginStatusBand();
-    s_creating = true;
-    s_pending_escape = nullptr;
-    s_pending_escape_user = nullptr;
     screen->OnCreate(root, group);
-    s_creating = false;
     const detail::StatusBand band = detail::TakeStatusBand();
     lv_obj_t *named = lv_group_get_focused(group);
     if (named != nullptr) {
         lv_obj_remove_state(named, LV_STATE_FOCUS_KEY);
     }
-    *out = Entry{std::move(screen), root, group, band, s_pending_escape, s_pending_escape_user};
-    s_pending_escape = nullptr;
-    s_pending_escape_user = nullptr;
+    *out = Entry{std::move(screen), root, group, band};
     return true;
 }
 
@@ -148,14 +137,6 @@ esp_err_t CheckPush(const std::unique_ptr<Screen> &screen, size_t depth_after)
     return ESP_OK;
 }
 
-// Holding OK, from lvgl_display's keypad read (an lv_async_call, under the lock). The hold is the buttons' input, though LVGL
-// never saw an OK go down: a focus made after it rings as after a press (focus.cpp's Focus).
-void OnHold()
-{
-    detail::NoteKeyInput(true);
-    Escape();
-}
-
 }  // namespace
 
 namespace detail {
@@ -173,7 +154,6 @@ esp_err_t Init()
         return ESP_ERR_INVALID_STATE;
     }
     s_ready = true;
-    lvgl_display::SetBackHandler(OnHold);
     lvgl_display::SetKeyReadHook(detail::KeyReadHook);      // the first press with no ring only shows it (focus.cpp)
     lvgl_display::SetTouchReadHook(detail::TouchReadHook);  // a touch drops the ring (touch.cpp)
     return ESP_OK;
@@ -286,41 +266,6 @@ void PopToRoot()
 size_t Depth()
 {
     return s_depth;
-}
-
-void AttachEscape(void (*escape)(void *user), void *user)
-{
-    if (!s_creating) {
-        ESP_LOGW(kTag, "an escape attached outside OnCreate is ignored");
-        return;
-    }
-    s_pending_escape = escape;
-    s_pending_escape_user = user;
-}
-
-bool Escape()
-{
-    // First, a control open for editing — a range slider, a text view being read: it hears LV_EVENT_CANCEL, which puts back
-    // what it had when OK opened it, and closes.
-    if (lv_group_t *group = lvgl_display::Group(); group != nullptr && lv_group_get_editing(group)) {
-        if (lv_obj_t *focused = lv_group_get_focused(group); focused != nullptr) {
-            lv_obj_send_event(focused, LV_EVENT_CANCEL, nullptr);
-        }
-        lv_group_set_editing(group, false);
-        return true;
-    }
-    if (detail::EscapeTopOverlay()) {
-        return true;
-    }
-    if (s_depth > 0 && Top().escape != nullptr) {
-        Top().escape(Top().escape_user);
-        return true;
-    }
-    if (s_depth > 1) {
-        Pop();
-        return true;
-    }
-    return false;
 }
 
 }  // namespace router

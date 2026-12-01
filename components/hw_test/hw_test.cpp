@@ -49,7 +49,7 @@ using ui::Type;
 constexpr const char *kTag = "hw_test";
 
 // Each test screen is a route on the router's stack: home's rows push one, Display pushes its sub-screens over itself, and Back
-// and holding OK pop, focus back on the control that opened the screen (APP_ARCHITECTURE §7). Only the top screen runs a timer.
+// pops, focus back on the control that opened the screen (APP_ARCHITECTURE §7). Only the top screen runs a timer.
 lv_timer_t *s_timer = nullptr;  // the top screen's self-update, if it has one
 bool s_bench_running = false;   // a benchmark run is cycling the presets: leaving it puts the default back
 
@@ -108,8 +108,7 @@ lv_obj_t *BeginScreen(lv_obj_t *screen, const char *title, bool news = false)
     return column;
 }
 
-// The footer: Back last in the focus order, after the screen's own controls, always at the bottom. Returns it, for a screen
-// whose rollers show Cancel in it while one is open (widgets::MakeRollerFooter).
+// The footer: Back last in the focus order, after the screen's own controls, always at the bottom.
 lv_obj_t *EndScreen(lv_obj_t *screen)
 {
     lv_obj_t *footer = lv_obj_create(screen);
@@ -323,7 +322,7 @@ void CreateGrays(lv_obj_t *screen, lv_group_t *, void *)
     }
     // The note is about the bands over it: `item` under the last band, `group` over the button under it.
     lv_obj_t *note =
-        ui::NewLabel(content, Type::kCaption, "Bands run black to white. Back draws the next frame in full.", true);
+        ui::NewLabel(content, Type::kCaption, "Bands run black to white.", true);
     lv_obj_set_style_margin_bottom(note, dt::kSpacingGroup - dt::kSpacingItem, 0);
     lv_obj_t *row = ButtonRow(content);
     HalfButton(row, "Display", false, OnBack);
@@ -460,14 +459,15 @@ lv_obj_t *KitReason(lv_obj_t *content, const char *reason)
     return ui::NewLabel(content, Type::kCaption, reason, true);
 }
 
-// A row of rollers `spacing.lg` apart, which is what a roller's open ring (10 px out) leaves room for, and lets the rings out.
+// A row of rollers `spacing.sm` apart that divide it between them, and lets the rings out. A focused ring touches the next's and an
+// open one overlaps it by 2 px (DESIGN → Exceptions → The rollers side by side).
 lv_obj_t *RollerRow(lv_obj_t *parent)
 {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, dt::kSpacingLg, 0);
+    lv_obj_set_style_pad_column(row, dt::kSpacingSm, 0);
     lv_obj_set_scrollable(row, false);
     ui::LetRingOut(row);
     return row;
@@ -551,7 +551,11 @@ void ShowKitPages(lv_event_t *)
 // it, and the page's words are set in place.
 std::string s_kit_name = "Maple";            // the plain field's text, kept for its next opening; a password is never kept
 std::string s_kit_result = "Nothing typed yet.";
+// Which keyboard the kit page opened: a name, a password, a number on the pad, or a number limited to digits (the pad's − + . , disabled).
+enum class KitKeys : uintptr_t { kName, kPassword, kNumber, kDigits };
 bool s_kit_password = false;
+bool s_kit_number = false;
+std::string s_kit_count = "42";              // the number field's text, kept for its next opening
 widgets::TextInput s_kit_input{};            // the field in the keyboard's slot while it is open
 lv_obj_t *s_kit_keyboard = nullptr;          // the keyboard's screen while it is open
 lv_obj_t *s_kit_result_label = nullptr;      // the kit page's line saying what happened
@@ -572,6 +576,9 @@ void KitKeyboardDone(bool accepted, void *)
         std::snprintf(words, sizeof words, "Cancelled; nothing kept.");
     } else if (s_kit_password) {
         std::snprintf(words, sizeof words, "Joined with a password of %u characters.", static_cast<unsigned>(std::strlen(widgets::InputText(s_kit_input))));
+    } else if (s_kit_number) {
+        s_kit_count = widgets::InputText(s_kit_input);
+        std::snprintf(words, sizeof words, "Number is %s.", s_kit_count.c_str());
     } else {
         s_kit_name = widgets::InputText(s_kit_input);
         std::snprintf(words, sizeof words, "Name is %s.", s_kit_name.c_str());
@@ -591,12 +598,16 @@ void LeaveKit(void *)
 
 void OnKitKeyboard(lv_event_t *e)
 {
-    s_kit_password = lv_event_get_user_data(e) != nullptr;
+    const KitKeys keys = static_cast<KitKeys>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    s_kit_password = keys == KitKeys::kPassword;
+    s_kit_number = keys == KitKeys::kNumber || keys == KitKeys::kDigits;
     widgets::KeyboardConfig config{};
-    config.title = s_kit_password ? "Join HomeNet" : "Device name";
+    config.title = s_kit_number ? "How many" : s_kit_password ? "Join HomeNet" : "Device name";
     config.min_length = s_kit_password ? 8 : 0;
-    config.max_length = 63;
+    config.max_length = s_kit_number ? 6 : 63;
     config.action = s_kit_password ? "Join" : "Save";
+    config.kind = s_kit_number ? widgets::KeyboardKind::kNumberPad : widgets::KeyboardKind::kText;
+    config.digits_only = keys == KitKeys::kDigits;
     config.done = KitKeyboardDone;
     const widgets::Keyboard keyboard = widgets::OpenKeyboard(config);
     if (keyboard.screen == nullptr) {
@@ -607,7 +618,9 @@ void OnKitKeyboard(lv_event_t *e)
     // eye or the cross changed what the keyboard shows.
     s_kit_input = s_kit_password ? widgets::MakePasswordInput(keyboard.field_slot, "Type the password", dt::kSpacingContent, true)
                                  : widgets::MakeTextInput(keyboard.field_slot, "Add a name", dt::kSpacingContent, true);
-    if (!s_kit_password) {
+    if (s_kit_number) {
+        widgets::SetInputText(s_kit_input, s_kit_count.c_str());
+    } else if (!s_kit_password) {
         widgets::SetInputText(s_kit_input, s_kit_name.c_str());
     }
     lv_obj_add_event_cb(s_kit_input.field, OnKitFieldChanged, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -797,7 +810,7 @@ void KitChoices(lv_obj_t *content)
 
 void KitSlidersAndPages(lv_obj_t *content)
 {
-    widgets::MakeSectionHeading(content, "Sliders: OK opens, UP raises, DOWN lowers, OK closes");
+    widgets::MakeSectionHeading(content, "Sliders");
     KitName(content, "Brightness");
     widgets::MakeRangeSlider(content, 0, 100, 10, 60, "%");
     KitName(content, "Sound");
@@ -814,7 +827,7 @@ void KitSlidersAndPages(lv_obj_t *content)
 
     s_kit_paged = {};
     KitPaged &paged = s_kit_paged;
-    widgets::MakeSectionHeading(content, "List view: a swipe or DOWN turns a page", widgets::HeadingX::kRowWords);
+    widgets::MakeSectionHeading(content, "List view", widgets::HeadingX::kRowWords);
     paged.list_words = ui::NewLabel(content, Type::kCaption, "", true);
     paged.list = widgets::MakeListView(content, 4, dt::kSpacingTarget);
     char name[16];
@@ -825,7 +838,7 @@ void KitSlidersAndPages(lv_obj_t *content)
     widgets::UpdateListView(paged.list);
     lv_obj_add_event_cb(paged.list.root, ShowKitPages, LV_EVENT_VALUE_CHANGED, nullptr);
 
-    widgets::MakeSectionHeading(content, "Text view: OK, then UP and DOWN or a swipe");
+    widgets::MakeSectionHeading(content, "Text view");
     paged.text_words = ui::NewLabel(content, Type::kCaption, "", true);
     paged.text = widgets::MakeTextView(
         content, 6,
@@ -867,7 +880,7 @@ void KitNetworksAndMenus(lv_obj_t *content)
 
     // Dropdowns: OK opens the select sheet over the lower part of the page. Three options, eight (one a long one, which
     // wraps), and a disabled field with its reason.
-    widgets::MakeSectionHeading(content, "Dropdowns: OK opens the sheet", widgets::HeadingX::kRowWords);
+    widgets::MakeSectionHeading(content, "Dropdowns", widgets::HeadingX::kRowWords);
     static const char *const kRepeat[] = {"Never", "Every day", "Every week"};
     static const char *const kRemind[] = {"Never", "In an hour", "This afternoon", "This evening", "Tomorrow", "In 2 days",
                                           "Next week", "On the first Monday of next month, in the morning"};
@@ -877,54 +890,46 @@ void KitNetworksAndMenus(lv_obj_t *content)
     widgets::SetDropdownEnabled(widgets::MakeDropdown(content, "Alert", kAlert, 2, 0), false, "Turn on repeats first");
 }
 
-// The kit's two rollers, for the footer that shows Cancel while one is open.
-struct KitRollers {
-    widgets::Roller count;
-    widgets::Roller hour;
-};
-
-KitRollers KitRollersAndPager(lv_obj_t *content)
+void KitRollersAndPager(lv_obj_t *content)
 {
-    // Rollers: Count stops at its ends, Hour goes round. OK opens one, UP and DOWN step, OK keeps, holding OK or the footer's Cancel
-    // puts the value back; while one is open the footer shows Cancel and the hint in Back's place.
-    widgets::MakeSectionHeading(content, "Rollers: OK opens, UP or DOWN steps, OK keeps");
+    // Rollers: Count stops at its ends, Hour and Minute go round; the three share the row, `spacing.sm` apart. The footer stays as it
+    // is while one is open.
+    widgets::MakeSectionHeading(content, "Rollers");
     lv_obj_t *rollers = RollerRow(content);
     lv_obj_set_style_margin_top(rollers, dt::kSpacingXs, 0);
-    const widgets::Roller kit_count = widgets::MakeNumberRoller(rollers, "Count", 1, 12, 1, 1, false, 1);
-    const widgets::Roller kit_hour = widgets::MakeNumberRoller(rollers, "Hour", 0, 23, 1, 2, true, 0);
-    lv_obj_t *roller_words = ui::NewLabel(rollers, Type::kCaption, "Count stops at 1 and 12.\nHour wraps round.", true);
-    lv_obj_set_width(roller_words, 1);
-    lv_obj_set_flex_grow(roller_words, 1);
-    lv_obj_set_style_align(roller_words, LV_ALIGN_BOTTOM_LEFT, 0);
+    widgets::MakeNumberRoller(rollers, "Count", 1, 12, 1, 1, false, 1);
+    widgets::MakeNumberRoller(rollers, "Hour", 0, 23, 1, 2, true, 0);
+    widgets::MakeNumberRoller(rollers, "Minute", 0, 59, 1, 2, true, 0);
+    ui::NewLabel(content, Type::kCaption, "Count stops at 1 and 12. The hour and minute wrap round.", true);
 
     // The horizontal pager: whole chips a page, dots and their count under it; UP and DOWN walk, a swipe left or right turns.
-    widgets::MakeSectionHeading(content, "Horizontal pager: DOWN or a swipe turns a page");
+    widgets::MakeSectionHeading(content, "Horizontal pager");
     const widgets::HorizontalPager pager = widgets::MakeHorizontalPager(content);
     for (const char *kind : {"All", "Idea", "To-do", "Note", "Follow-up"}) {
         lv_obj_add_event_cb(widgets::MakeChip(pager.root, kind), OnKitChip, LV_EVENT_CLICKED, nullptr);
     }
     lv_obj_add_state(lv_obj_get_child(pager.root, 0), LV_STATE_CHECKED);
     widgets::UpdateHorizontalPager(pager);
-    return {kit_count, kit_hour};
 }
 
 void KitInputsAndStatus(lv_obj_t *content)
 {
     // The text input and the password input in every state: OK on the frame opens the keyboard, and the cross or the eye is the next stop.
-    widgets::MakeSectionHeading(content, "Text inputs: OK opens the keyboard");
-    KitName(content, "Empty: the placeholder and, on focus, the caret");
+    widgets::MakeSectionHeading(content, "Text inputs");
+    KitName(content, "Empty");
     widgets::SetInputActivateHandler(widgets::MakeTextInput(content, "Add a name"), OnKitKeyboard, nullptr);
-    KitName(content, "With text: the cross clears it");
+    KitName(content, "With text");
     s_kit_named = widgets::MakeTextInput(content, "Add a name");
     widgets::SetInputText(s_kit_named, s_kit_name.c_str());
     KitName(content, "Disabled");
     widgets::SetInputEnabled(widgets::MakeTextInput(content, "Add a name"), false);
     KitReason(content, "Sign in first");
     KitName(content, "Password, empty");
-    widgets::SetInputActivateHandler(widgets::MakePasswordInput(content, "Type the password"), OnKitKeyboard, reinterpret_cast<void *>(1));
-    KitName(content, "Password, hidden: the eye shows it");
+    widgets::SetInputActivateHandler(widgets::MakePasswordInput(content, "Type the password"), OnKitKeyboard,
+                                     reinterpret_cast<void *>(KitKeys::kPassword));
+    KitName(content, "Password, hidden");
     widgets::SetInputText(widgets::MakePasswordInput(content, "Type the password"), "homenet42");
-    KitName(content, "Password, shown: the eye hides it");
+    KitName(content, "Password, shown");
     const widgets::TextInput shown = widgets::MakePasswordInput(content, "Type the password");
     widgets::SetInputText(shown, "homenet42");
     widgets::SetInputShown(shown, true);
@@ -933,10 +938,14 @@ void KitInputsAndStatus(lv_obj_t *content)
     KitReason(content, "Turn Wi-Fi on first");
 
     // The keyboard, its own screen: a password to join a network, and a plain name kept for the next opening.
-    widgets::MakeSectionHeading(content, "Keyboard: OK opens it");
+    widgets::MakeSectionHeading(content, "Keyboard");
     lv_obj_t *keyboards = ButtonRow(content);
-    HalfButton(keyboards, "Password", false, OnKitKeyboard, reinterpret_cast<void *>(1));
-    HalfButton(keyboards, "Name", false, OnKitKeyboard, nullptr);
+    HalfButton(keyboards, "Password", false, OnKitKeyboard, reinterpret_cast<void *>(KitKeys::kPassword));
+    HalfButton(keyboards, "Name", false, OnKitKeyboard, reinterpret_cast<void *>(KitKeys::kName));
+    widgets::MakeSectionHeading(content, "Number pad");
+    lv_obj_t *pads = ButtonRow(content);
+    HalfButton(pads, "Number", false, OnKitKeyboard, reinterpret_cast<void *>(KitKeys::kNumber));
+    HalfButton(pads, "Digits", false, OnKitKeyboard, reinterpret_cast<void *>(KitKeys::kDigits));
     s_kit_result_label = ui::NewLabel(content, Type::kCaption, s_kit_result.c_str(), true);
 
     widgets::MakeSectionHeading(content, "Status blocks", widgets::HeadingX::kRowWords);
@@ -945,7 +954,26 @@ void KitInputsAndStatus(lv_obj_t *content)
     widgets::MakeStatusBlock(statuses, "Allowed", "Your answer reached the agent.", widgets::StatusMark::kCheck);
     widgets::MakeStatusBlock(statuses, "Timed out", "before an answer came", widgets::StatusMark::kClock);
     widgets::MakeStatusBlock(statuses, "Link lost", "The bridge is not answering.", widgets::StatusMark::kLinkOff);
-    widgets::MakeStatusBlock(statuses, "No follow-ups yet", "Hold AI or press Record.");
+    widgets::MakeStatusBlock(statuses, "No follow-ups yet", nullptr);
+}
+
+// The kit's art: the FolloUp wordmark whole and halved, and the six Welcome illustrations, each a specimen the buttons reach so the page
+// brings it into view (the type scale page's rule: DESIGN → Exceptions → The hardware-test demo). On a screen the art is no stop.
+void KitArt(lv_obj_t *content)
+{
+    widgets::MakeSectionHeading(content, "Art");
+    auto Specimen = [&](const char *name) {
+        lv_obj_t *box = NewSpecimen(content);
+        lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui::NewLabel(box, Type::kCaption, name, true);
+        return box;
+    };
+    widgets::MakeLogo(Specimen("Wordmark, whole"), widgets::Logo::kFollowUp);
+    widgets::MakeLogo(Specimen("Wordmark, halved"), widgets::Logo::kFollowUpHalf);
+    static constexpr const char *kNames[] = {"Welcome", "Record", "Buttons", "Sleep and power", "Summaries", "Lists"};
+    for (int i = 0; i < 6; ++i) {
+        widgets::MakeIllustration(Specimen(kNames[i]), static_cast<widgets::Illustration>(i));
+    }
 }
 
 void CreateKit(lv_obj_t *screen, lv_group_t *, void *)
@@ -963,15 +991,13 @@ void CreateKit(lv_obj_t *screen, lv_group_t *, void *)
     KitChoices(content);
     KitSlidersAndPages(content);
     KitNetworksAndMenus(content);
-    const KitRollers kit_rollers = KitRollersAndPager(content);
+    KitRollersAndPager(content);
     KitInputsAndStatus(content);
+    KitArt(content);
 
     lv_obj_t *row = ButtonRow(content);
     HalfButton(row, "Display", false, OnBack);
-    lv_obj_t *footer = EndScreen(screen);
-    lv_obj_t *roller_bar = widgets::MakeRollerFooter(footer);
-    widgets::SetRollerFooter(kit_rollers.count, roller_bar);
-    widgets::SetRollerFooter(kit_rollers.hour, roller_bar);
+    EndScreen(screen);
 }
 
 // --- Refresh benchmark: an animation ---------------------------------------------------------------------------
@@ -1113,7 +1139,7 @@ void CreateBenchmark(lv_obj_t *screen, lv_group_t *, void *)
     lv_obj_t *content = BeginScreen(screen, "Refresh benchmark");
     ui::NewLabel(content, Type::kCaption,
                         "A bar grows and shrinks as fast as the glass can draw it, 30 frames for each speed setting. "
-                        "Watch its edge for ghosting. Back stops the run.",
+                        "Watch its edge for ghosting.",
                         true);
     s_anim_live = Value(content, "Not run yet");
 
@@ -1158,7 +1184,6 @@ void CreateTouch(lv_obj_t *screen, lv_group_t *, void *)
         EndScreen(screen);
         return;
     }
-    ui::NewLabel(content, Type::kBody, "Tap each corner mark. The dot lands where you tap.");
     s_touch_label = Value(content, "No tap yet");
 
     // A layer over the whole screen takes the taps; the corner marks show where the edges should register.
@@ -1226,7 +1251,7 @@ void OnSoundRow(lv_event_t *e)
 void CreateButtons(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Buttons and buzzer");
-    ui::NewLabel(content, Type::kBody, "Every press ticks. OK on a sound plays it. Hold OK for a second to go back.");
+    ui::NewLabel(content, Type::kBody, "Every press ticks.");
     s_keys_label = Value(content, "Last: none");
     s_keys_seen = 0;
     lv_obj_t *row = ButtonRow(content);
@@ -1364,16 +1389,12 @@ void CreateClock(lv_obj_t *screen, lv_group_t *, void *)
     lv_obj_t *buttons = ButtonRow(content);
     lv_obj_set_style_margin_top(buttons, dt::kSpacingLg, 0);
     HalfButton(buttons, "Set", true, OnSetClock);
-    lv_obj_t *footer = EndScreen(screen);
-    lv_obj_t *bar = widgets::MakeRollerFooter(footer);
-    widgets::SetRollerFooter(s_clock.hour, bar);
-    widgets::SetRollerFooter(s_clock.minute, bar);
+    EndScreen(screen);
 }
 
 // --- Welcome ----------------------------------------------------------------------------------------------------
 
-// The carousel as onboarding would use it: four cards, one at a time; a swipe or Back and Next turn them, Skip and Done leave, and so
-// does holding OK. The words are illustrative; real onboarding copy is the ux-content-writer's.
+// The carousel as onboarding would use it: four cards, one at a time; a swipe or Back and Next turn them, Skip and Done leave. The words are illustrative; real onboarding copy is the ux-content-writer's.
 constexpr widgets::CarouselCard kWelcomeCards[] = {
     {"Say it, and it is kept", "Hold the AI button and speak. FolloUp writes down what you said."},
     {"What matters stays in view", "The follow-ups you pin stay on the glass, even while FolloUp sleeps."},
@@ -1450,16 +1471,16 @@ void CreateLeave(lv_obj_t *screen, lv_group_t *, void *user)
     ui::StyleScreen(screen);
     lv_obj_set_flex_align(screen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_hor(screen, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_row(screen, dt::kSpacingPairLg, 0);  // the display over its hint
+    lv_obj_set_style_pad_row(screen, dt::kSpacingPairLg, 0);  // the display over the timed turn-on's fact
     lv_obj_t *title = ui::NewLabel(screen, Type::kDisplay, power_off ? "Off" : "Asleep");
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
-    char timed[64];
-    std::snprintf(timed, sizeof timed, "Turns on in %u s. Hold OK to turn on now.", unsigned{kRtcWakeS});
-    lv_obj_t *hint = ui::NewLabel(screen, Type::kBody,
-                                  how == LeaveBy::kPowerOffTimed ? timed
-                                  : power_off                    ? "Hold OK to turn on."
-                                                                 : "Press OK, UP or DOWN to wake.");
-    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    // Only the timed turn-on has a fact to state; how a key turns the board on is no screen's to say (DESIGN → Accessibility).
+    if (how == LeaveBy::kPowerOffTimed) {
+        char timed[32];
+        std::snprintf(timed, sizeof timed, "Turns on in %u s.", unsigned{kRtcWakeS});
+        lv_obj_t *fact = ui::NewLabel(screen, Type::kBody, timed);
+        lv_obj_set_style_text_align(fact, LV_TEXT_ALIGN_CENTER, 0);
+    }
 }
 
 // The frame left on the glass when the board leaves: drawn in full, then the panel sleeps (DESIGN → Motion).
@@ -1540,7 +1561,7 @@ void CreatePower(lv_obj_t *screen, lv_group_t *, void *)
     HalfButton(row, "Power off", true, OnPowerOff);  // ux-exception: "Off" is unclear
     HalfButton(row, "Off, 60 s", false, OnPowerOffTimed);  // ux-exception: a number with its unit
     ui::NewLabel(content, Type::kCaption,
-                 "On USB, power off restarts the board. On battery it turns off; hold OK to turn on. On battery, "
+                 "On USB, power off restarts the board. On battery it turns off. On battery, "
                  "Off, 60 s turns it on again by itself.",
                  true);
     EndScreen(screen);
@@ -1637,7 +1658,6 @@ void OnListen(lv_event_t *)
 void CreateMicrophone(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Microphone");
-    ui::NewLabel(content, Type::kBody, "Press Listen, then speak or clap. It records one second.");  // ux-exception: Listen is the button's name
     s_mic_label = Value(content, "Not heard yet");
     s_mic_bar = lv_obj_create(content);
     lv_obj_remove_style_all(s_mic_bar);

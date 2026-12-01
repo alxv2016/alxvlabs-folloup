@@ -36,8 +36,10 @@ lv_obj_t *MakeStatusBlock(lv_obj_t *parent, const char *heading, const char *des
     lv_obj_set_size(words, 1, LV_SIZE_CONTENT);  // the grow takes the room the mark leaves; the words wrap inside it
     lv_obj_set_style_pad_row(words, dt::kSpacingPairMd, 0);  // a title over a wrapped description, between their own boxes
     lv_obj_t *title = detail::Words(words, ui::Type::kLabel, heading);
-    lv_obj_t *lines = detail::Words(words, ui::Type::kBody, description, true);
-    detail::Glue(title, lines);
+    if (description != nullptr) {  // a title may stand alone: an empty state says what is empty, never how to fill it
+        lv_obj_t *lines = detail::Words(words, ui::Type::kBody, description, true);
+        detail::Glue(title, lines);
+    }
     return block;
 }
 

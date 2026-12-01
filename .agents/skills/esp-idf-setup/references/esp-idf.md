@@ -1,9 +1,9 @@
 # ESP-IDF Setup
 
-How an ESP-IDF firmware project is set up from the board's hardware spec, and why it is shaped as it is: the installed
-toolchain and the version it pins, the spec the project is generated from and the questions that fill it, the files a
-project holds, the app's structure — `main`, the features, `app_hooks`, `app_shell`, the board — and the rules that
-keep it, the optional display with LVGL, the editor and the Espressif tools. People read it to know what the setup
+How an ESP-IDF firmware project is set up from the board's hardware spec, and why it is shaped as it is. It covers the
+installed toolchain and the version it pins, the spec the project is generated from and the questions that fill it, and
+the files a project holds. It also covers the app's structure — `main`, the features, `app_hooks`, `app_shell`, the
+board — and the rules that keep it, the optional display with LVGL, the editor and the Espressif tools. People read it to know what the setup
 makes and why; coding agents read it, through the `esp-idf-setup` skill, before they set up a project or add a feature
 to one.
 
@@ -212,5 +212,5 @@ in its `HARNESS` doc.**
   spec, or the panel needs the other colour inversion → check each against the spec, and lower the pixel clock first.
 - **Colours are wrong on the panel** → RGB565 bytes in the wrong order, or the panel's colour order differs → the
   port's `swap_bytes`, or the panel's `rgb_ele_order`.
-- **A boot step never runs** → it was registered after `Seal()`, outside `Install()` → register it from the feature's
+- **A boot step never runs** → it got registered after `Seal()`, outside `Install()` → register it from the feature's
   `Install()`; the log names the late registration.

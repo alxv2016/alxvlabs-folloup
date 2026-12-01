@@ -1,8 +1,10 @@
 // Host tests of the buttons' rules (components/lvgl_display/include/key_rules.h), on the computer with no board: a held UP or
 // DOWN steps again after `motion.key-repeat-delay` (600 ms), then every `motion.key-repeat-period` (500 ms), only with no refresh
 // running and the last step's frame on the glass — or, for a step that drew nothing, once 600 ms have passed since it; a release
-// stops it at once and nothing is queued; OK never repeats, and a held OK goes back once however long it is held (DESIGN → Focus
-// and input; STICKY_DESIGN_TOKENS §5).
+// stops it at once and nothing is queued; OK never repeats, and a held OK is taken once however long it is held and presses
+// nothing at its release — a hold does nothing else; and an OK pressed before the last OK's frame was drawn is dropped, the way
+// opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
+// STICKY_DESIGN_TOKENS §5).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -102,28 +104,65 @@ void TestOkNeverRepeats()
     Check(KeyRepeats(Key::kUp) && KeyRepeats(Key::kDown), "UP and DOWN step when held");
     Check(!KeyRepeats(Key::kOk), "OK never does");
 
-    // A held OK, read every 10 ms for 2 s, as LVGL's keypad read sees it: one escape, at 1 s, and none at the release.
+    // A held OK, read every 10 ms for 2 s, as LVGL's keypad read sees it: taken once, at 1 s, and its release presses nothing. A
+    // hold does nothing else: it never goes back (DESIGN → Focus and input).
     OkHold hold;
-    int escapes = 0;
+    int takes = 0;
     int64_t first = -1;
     for (int64_t t = 0; t <= Ms(2000); t += Ms(10)) {
         if (hold.WhileDown(true, 0, t)) {
-            ++escapes;
+            ++takes;
             if (first < 0) {
                 first = t;
             }
         }
     }
-    Check(escapes == 1, "a held OK goes back once, however long it is held");
-    Check(first == kBackHoldUs, "at 1 s");
-    Check(!hold.AtRelease(0, Ms(2000)), "its release neither goes back again nor presses");
+    Check(takes == 1, "a held OK is taken once, however long it is held");
+    Check(first == kOkHoldUs, "at 1 s");
+    Check(hold.Used(0), "at its release the hold is already taken");
+    Check(!hold.ReleasePresses(0, Ms(2000)), "so its release presses nothing");
 
-    // A hold LVGL saw only at its release — it ended during a refresh — goes back then, once.
+    // A hold LVGL saw only at its release — it ended during a refresh — is taken then, once, and presses nothing.
     OkHold unseen;
-    Check(unseen.AtRelease(Ms(100), Ms(1200)), "a hold seen only at its release goes back");
+    Check(unseen.AtRelease(Ms(100), Ms(1200)), "a hold seen only at its release is taken");
     Check(!unseen.AtRelease(Ms(100), Ms(1200)), "once");
     Check(!unseen.AtRelease(Ms(3000), Ms(3300)), "a short OK is a press");
-    Check(!unseen.WhileDown(false, Ms(3000), Ms(4500)), "nothing goes back once OK is up");
+    Check(!unseen.WhileDown(false, Ms(3000), Ms(4500)), "nothing is taken once OK is up");
+
+    // What the keypad read sends LVGL at OK's release (input.cpp): a press, unless the release ends a hold.
+    OkHold read;
+    Check(read.ReleasePresses(Ms(0), Ms(80)), "a short OK's release presses");
+    Check(read.ReleasePresses(Ms(500), Ms(500) + kOkHoldUs - 1), "one just short of kOkHoldUs presses too");
+    Check(!read.ReleasePresses(Ms(2000), Ms(2000) + kOkHoldUs), "a hold seen only at its release presses nothing");
+    Check(read.Used(Ms(2000)), "and is taken there");
+    Check(!read.ReleasePresses(Ms(2000), Ms(2000) + kOkHoldUs), "the same release read again presses nothing");
+    OkHold seen;
+    Check(seen.WhileDown(true, Ms(0), kOkHoldUs), "a hold taken while OK is down");
+    Check(!seen.ReleasePresses(Ms(0), kOkHoldUs + Ms(500)), "presses nothing at its release");
+    Check(seen.ReleasePresses(Ms(3000), Ms(3080)), "and the next short OK presses");
+}
+
+void TestOkGate()
+{
+    OkGate gate;
+    Check(gate.Admits(0) && gate.Admits(Ms(5)), "before any OK, every OK acts");
+    gate.Sent(Ms(1000));
+    Check(!gate.Admits(Ms(1200)), "an OK while the last OK's frame is not drawn is a second one: dropped");
+    gate.Update(Ms(900), Ms(1050));
+    Check(gate.awaiting && !gate.Admits(Ms(1200)), "a refresh that ended before the OK is not its frame");
+    gate.Update(Ms(1600), Ms(1610));
+    Check(!gate.awaiting && gate.open_us == Ms(1600), "the frame landed: the way opens from its end");
+    Check(!gate.Admits(Ms(1599)), "an OK pressed during that refresh stays dropped");
+    Check(gate.Admits(Ms(1600)) && gate.Admits(Ms(2000)), "one pressed from its end on acts on it");
+
+    // An OK that causes no frame: the way opens again kOkNoFrameUs after it, from when it was sent.
+    gate.Sent(Ms(3000));
+    gate.Update(Ms(1600), Ms(3000) + kOkNoFrameUs);
+    Check(gate.awaiting, "still waiting at kOkNoFrameUs");
+    gate.Update(Ms(1600), Ms(3001) + kOkNoFrameUs);
+    Check(!gate.awaiting && gate.open_us == Ms(3000), "past it, the way opens from the OK itself");
+    Check(!gate.Admits(Ms(2999)) && gate.Admits(Ms(3000)), "an OK pressed before it is still a second one; one after acts");
+    Check(kOkNoFrameUs == Ms(100), "the no-frame wait is 100 ms, longer than LVGL's render period");
 }
 
 }  // namespace
@@ -137,6 +176,7 @@ int main()
     TestBusyGate();
     TestRelease();
     TestOkNeverRepeats();
+    TestOkGate();
     std::printf("key rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

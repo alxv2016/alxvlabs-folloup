@@ -28,6 +28,10 @@ constexpr int32_t kFieldY = dt::kSpacingMd;                                     
 constexpr int32_t kFieldHeight = dt::kSpacingTarget;
 constexpr int32_t kCountY = kFieldY + kFieldHeight + dt::kSpacingSm;                             // 88
 constexpr int32_t kGridY = kCountY + dt::kTypographyCaption.line_px + dt::kSpacingMd;          // 128: the count line and a gap
+// The number pad has no count line, so its grid moves up into the count line's place: a gap under the field.
+constexpr int32_t kPadGridY = kFieldY + kFieldHeight + dt::kSpacingMd;                           // 96
+constexpr int32_t kPadPitchX = kPadKeyWidth + dt::kSpacingKeyGap;
+constexpr int32_t kPadPitchY = kPadKeyHeight + dt::kSpacingKeyGap;
 
 struct KeyboardState;
 struct KeyCtx {
@@ -42,8 +46,9 @@ struct KeyboardState {
     std::string title, action_words;
     bool shift = false;
     KeyPage page = KeyPage::kLower;
+    bool digits_only = false;  // the pad only: − + . , stay in place, disabled
     bool finished = false;
-    router::Overlay overlay;  // the keyboard on the router's overlay stack, full-glass: its screen, its group, holding OK
+    router::Overlay overlay;  // the keyboard on the router's overlay stack, full-glass: its screen, its group
 
     lv_obj_t *screen = nullptr;
     lv_obj_t *count = nullptr;
@@ -89,7 +94,9 @@ void Refresh(KeyboardState *kb)
         std::snprintf(count, sizeof count, n == 1 ? "%d character" : "%d characters", n);
     }
     lv_label_set_text(kb->count, count);
-    lv_obj_set_state(kb->action, LV_STATE_DISABLED, n < kb->config.min_length);
+    if (kb->action != nullptr) {  // the pad has no action in its footer, and no count line to say why one waits
+        lv_obj_set_state(kb->action, LV_STATE_DISABLED, n < kb->config.min_length);
+    }
 }
 
 // A press that changes the text, or switches the page, counts its frame toward the partial limit; a ring move does not (and
@@ -134,12 +141,6 @@ void Finish(KeyboardState *kb, bool accepted)
     Close(kb, true, accepted);
 }
 
-// Holding OK cancels at once: there is no row level to leave (DESIGN → Focus and input).
-void EscapeOverlay(void *user)
-{
-    Finish(static_cast<KeyboardState *>(user), false);
-}
-
 // What replaces the glass closes it with no answer.
 void DismissOverlay(void *user)
 {
@@ -178,6 +179,9 @@ void Press(KeyboardState *kb, const KeyDef &def)
     case KeyKind::kToSymbols:
         SwitchPage(kb, KeyPage::kSymbols);
         break;
+    case KeyKind::kDone:
+        Finish(kb, true);
+        break;
     }
 }
 
@@ -187,16 +191,26 @@ void Press(KeyboardState *kb, const KeyDef &def)
 void OnKeyClicked(lv_event_t *e)
 {
     KeyCtx *k = static_cast<KeyCtx *>(lv_event_get_user_data(e));
+    if (!KeyEnabled(*k->def, k->kb->digits_only)) {
+        return;  // a disabled key (− + . , on a digits-only pad) answers no touch
+    }
     Press(k->kb, *k->def);
 }
 
 lv_obj_t *MakeKey(lv_obj_t *row, const KeyboardState *kb, const KeyDef &def, KeyCtx *ctx)
 {
-    const bool chrome = def.kind != KeyKind::kChar;
+    const bool pad = kb->page == KeyPage::kPad;
+    // The letter pages: a character key is the light dither with no edge, every other key white inside its edge. The pad is that
+    // turned over, as BYTE-90 dresses it: a digit is white inside its edge and − + Del . , OK are the grey chrome with no edge.
+    const bool chrome = pad ? IsDigitKey(def) : def.kind != KeyKind::kChar;  // `chrome`: white, inside an edge
     const bool chosen = def.kind == KeyKind::kShift && kb->shift;
     lv_obj_t *key = Bare(row);
     lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);  // a touch on a key types it on release; the walk makes it a focus stop
-    lv_obj_set_size(key, SlotsWidth(def.slots), dt::kSpacingTarget);
+    if (pad) {
+        lv_obj_set_size(key, kPadKeyWidth, kPadKeyHeight);
+    } else {
+        lv_obj_set_size(key, SlotsWidth(def.slots), dt::kSpacingTarget);
+    }
     lv_obj_set_style_radius(key, dt::kRoundedMd, 0);
     Outline(key, dt::kSpacingStrokeDefault);
     lv_obj_set_style_border_opa(key, chrome ? LV_OPA_COVER : LV_OPA_TRANSP, 0);  // a character key is the light dither, no edge
@@ -212,6 +226,11 @@ lv_obj_t *MakeKey(lv_obj_t *row, const KeyboardState *kb, const KeyDef &def, Key
     lv_obj_t *word = lv_label_create(key);
     lv_label_set_text(word, def.label);
     lv_obj_set_style_text_font(word, ui::Font(ui::Type::kLabel), 0);
+    if (!KeyEnabled(def, kb->digits_only)) {
+        // A disabled key keeps its size and place, on the one disabled face with no edge and its word `text-disabled`; the walk skips it.
+        DitherWhenDisabled(key);
+        lv_obj_add_state(key, LV_STATE_DISABLED);
+    }
     ui::RingOutside(key);  // the one focus ring, `spacing.stroke.focus`; a key is never open for editing
     lv_obj_add_event_cb(key, OnKeyClicked, LV_EVENT_CLICKED, ctx);
     return key;
@@ -231,14 +250,20 @@ void BuildKeys(KeyboardState *kb)
             continue;
         }
         lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
+        const bool pad = kb->page == KeyPage::kPad;
         const int first = RowFirstSlot(def);
-        lv_obj_set_pos(row, kGridLeft + SlotX(first), r * kPitch);
-        lv_obj_set_size(row, SlotX(RowEndSlot(def) - 1) + dt::kSpacingTarget - SlotX(first), dt::kSpacingTarget);
+        if (pad) {
+            lv_obj_set_pos(row, dt::kSpacingEdge, r * kPadPitchY);
+            lv_obj_set_size(row, dt::kSpacingContent, kPadKeyHeight);
+        } else {
+            lv_obj_set_pos(row, kGridLeft + SlotX(first), r * kPitch);
+            lv_obj_set_size(row, SlotX(RowEndSlot(def) - 1) + dt::kSpacingTarget - SlotX(first), dt::kSpacingTarget);
+        }
         for (int i = 0; i < def.count; ++i) {
             KeyCtx *ctx = &kb->key_ctx[r][i];
             *ctx = KeyCtx{kb, &def.keys[i], r, i};
             lv_obj_t *key = MakeKey(row, kb, def.keys[i], ctx);
-            lv_obj_set_x(key, SlotX(def.keys[i].slot) - SlotX(first));
+            lv_obj_set_x(key, pad ? def.keys[i].slot * kPadPitchX : SlotX(def.keys[i].slot) - SlotX(first));
             kb->keys[r][i] = key;
         }
     }
@@ -259,11 +284,15 @@ void BuildWalk(KeyboardState *kb)
     }
     for (int r = 0; r < kKeyRows; ++r) {
         for (int i = 0; i < kb->key_count[r]; ++i) {
-            lv_group_add_obj(group, kb->keys[r][i]);
+            if (!lv_obj_has_state(kb->keys[r][i], LV_STATE_DISABLED)) {  // the buttons skip a disabled key
+                lv_group_add_obj(group, kb->keys[r][i]);
+            }
         }
     }
     lv_group_add_obj(group, kb->cancel);
-    lv_group_add_obj(group, kb->action);
+    if (kb->action != nullptr) {
+        lv_group_add_obj(group, kb->action);
+    }
 }
 
 // A page switch keeps the place: the same row and the nearest slot of it when a key had the focus, so a switch never loses where
@@ -311,6 +340,12 @@ void SwitchPage(KeyboardState *kb, KeyPage page)
     }
 }
 
+// The first key the buttons reach: the first of the first row (the pad's 1 is never disabled).
+lv_obj_t *FirstKey(const KeyboardState *kb)
+{
+    return kb->keys[0][0];
+}
+
 void OnActionClicked(lv_event_t *e)
 {
     Finish(static_cast<KeyboardState *>(lv_event_get_user_data(e)), true);
@@ -319,6 +354,61 @@ void OnActionClicked(lv_event_t *e)
 void OnCancelClicked(lv_event_t *e)
 {
     Finish(static_cast<KeyboardState *>(lv_event_get_user_data(e)), false);
+}
+
+// The body under the status bar: the field's place — a slot the content wide, empty, returned — the count line under it, which
+// says how much is typed and why the action waits, and the grid: six rows of keys, each key a focus stop of its own — the rows
+// are only where the keys stand.
+lv_obj_t *BuildBody(KeyboardState *kb, bool pad)
+{
+    lv_obj_t *body = Bare(kb->screen);
+    lv_obj_set_width(body, lv_pct(100));
+    lv_obj_set_flex_grow(body, 1);
+    LetRingOut(body);
+
+    lv_obj_t *slot = Bare(body);
+    lv_obj_set_pos(slot, dt::kSpacingEdge, kFieldY);
+    lv_obj_set_size(slot, dt::kSpacingContent, kFieldHeight);
+    LetRingOut(slot);
+    kb->count = Line(body, ui::Type::kCaption, "", true);
+    lv_obj_set_pos(kb->count, dt::kSpacingEdge, kCountY);
+    lv_obj_set_width(kb->count, dt::kSpacingContent);
+    if (pad) {
+        lv_obj_set_hidden(kb->count, true);  // the pad shows no count line: its grid moves up into the line's place
+    }
+
+    lv_obj_t *grid = Bare(body);
+    lv_obj_set_pos(grid, 0, pad ? kPadGridY : kGridY);
+    lv_obj_set_size(grid, kGlassWidth, kGridHeight);
+    LetRingOut(grid);
+    for (int r = 0; r < kKeyRows; ++r) {
+        lv_obj_t *row = Bare(grid);
+        LetRingOut(row);  // a key's ring reaches past its row
+        kb->rows[r] = row;
+    }
+    BuildKeys(kb);
+    return slot;
+}
+
+// The footer: Cancel and the one action, half buttons `spacing.md` apart; on the pad Cancel alone, centred, since OK on the pad
+// is the one commit.
+void BuildFooter(KeyboardState *kb, bool pad)
+{
+    lv_obj_t *footer = Bare(kb->screen);
+    lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
+    lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
+    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(footer, pad ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(footer, dt::kSpacingMd, 0);
+    LetRingOut(footer);
+    constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
+    kb->cancel = MakeButton(footer, "Cancel", ButtonVariant::kOutline, kHalf);
+    lv_obj_add_event_cb(kb->cancel, OnCancelClicked, LV_EVENT_CLICKED, kb);
+    if (!pad) {
+        kb->action = MakeButton(footer, kb->action_words.c_str(), ButtonVariant::kAction, kHalf);
+        lv_obj_add_event_cb(kb->action, OnActionClicked, LV_EVENT_CLICKED, kb);
+        LinkDisabledReason(kb->action, kb->count);  // the count line says why the action waits
+    }
 }
 
 void OnScreenDelete(lv_event_t *e)
@@ -346,7 +436,6 @@ Keyboard OpenKeyboard(const KeyboardConfig &config)
     lv_obj_t *screen = ui::NewScreen();
     // A full-glass overlay: opening loads its screen and binds its group before a key is made, so the keys join it.
     kb->overlay.screen = screen;
-    kb->overlay.escape = EscapeOverlay;
     kb->overlay.dismiss = DismissOverlay;
     kb->overlay.user = kb;
     if (router::OpenOverlay(&kb->overlay) == nullptr) {
@@ -359,56 +448,21 @@ Keyboard OpenKeyboard(const KeyboardConfig &config)
     kb->action_words = config.action != nullptr ? config.action : "Done";
     kb->config.title = kb->title.c_str();
     kb->config.action = kb->action_words.c_str();
+    const bool pad = config.kind == KeyboardKind::kNumberPad;
+    kb->page = pad ? KeyPage::kPad : KeyPage::kLower;
+    kb->digits_only = pad && config.digits_only;
 
     kb->screen = screen;
     ui::NewStatusBar(screen, kb->title.c_str());
-    lv_obj_t *body = Bare(screen);
-    lv_obj_set_width(body, lv_pct(100));
-    lv_obj_set_flex_grow(body, 1);
-    LetRingOut(body);
-
-    // The field's place: a slot the content wide, empty. The count line under it says how much is typed, and why the action waits.
-    lv_obj_t *slot = Bare(body);
-    lv_obj_set_pos(slot, dt::kSpacingEdge, kFieldY);
-    lv_obj_set_size(slot, dt::kSpacingContent, kFieldHeight);
-    LetRingOut(slot);
-    kb->count = Line(body, ui::Type::kCaption, "", true);
-    lv_obj_set_pos(kb->count, dt::kSpacingEdge, kCountY);
-    lv_obj_set_width(kb->count, dt::kSpacingContent);
-
-    // The grid: six rows of keys, each key a focus stop of its own — the rows are only where the keys stand.
-    lv_obj_t *grid = Bare(body);
-    lv_obj_set_pos(grid, 0, kGridY);
-    lv_obj_set_size(grid, kGlassWidth, kGridHeight);
-    LetRingOut(grid);
-    for (int r = 0; r < kKeyRows; ++r) {
-        lv_obj_t *row = Bare(grid);
-        LetRingOut(row);  // a key's ring reaches past its row
-        kb->rows[r] = row;
-    }
-    BuildKeys(kb);
-
-    // The footer: Cancel and the one action, half buttons `spacing.md` apart.
-    lv_obj_t *footer = Bare(screen);
-    lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
-    lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
-    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(footer, dt::kSpacingMd, 0);
-    LetRingOut(footer);
-    constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
-    kb->cancel = MakeButton(footer, "Cancel", ButtonVariant::kOutline, kHalf);
-    kb->action = MakeButton(footer, kb->action_words.c_str(), ButtonVariant::kAction, kHalf);
-    lv_obj_add_event_cb(kb->cancel, OnCancelClicked, LV_EVENT_CLICKED, kb);
-    lv_obj_add_event_cb(kb->action, OnActionClicked, LV_EVENT_CLICKED, kb);
-    LinkDisabledReason(kb->action, kb->count);  // the count line says why the action waits
+    lv_obj_t *slot = BuildBody(kb, pad);
+    BuildFooter(kb, pad);
 
     Refresh(kb);
     lv_obj_add_event_cb(screen, OnScreenDelete, LV_EVENT_DELETE, kb);
     s_active = kb;
     lvgl_display::SetPartialCounting(lvgl_display::PartialCounting::kTypingOnly);  // only the presses that type count toward the full refresh
     BuildWalk(kb);
-    router::Focus(kb->keys[0][0]);  // opens on the first key, so typing starts at once, ringed when the buttons opened it; UP reaches the field
+    router::Focus(FirstKey(kb));  // opens on the first key, so typing starts at once, ringed when the buttons opened it; UP reaches the field
     return Keyboard{screen, slot};
 }
 
@@ -430,7 +484,7 @@ void KeyboardJoinField(const Keyboard &keyboard, lv_obj_t *field, lv_obj_t *butt
     kb->field_frame = field;
     kb->field_stop = button;
     BuildWalk(kb);  // the field, its button, the keys, Cancel, the action: made again whole, so a second call changes nothing
-    router::Focus(kb->keys[0][0]);  // the keyboard still opens on the first key
+    router::Focus(FirstKey(kb));  // the keyboard still opens on the first key
 }
 
 void KeyboardTextChanged(lv_obj_t *screen)

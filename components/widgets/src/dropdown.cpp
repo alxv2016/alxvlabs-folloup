@@ -29,7 +29,7 @@ void OnDelete(lv_event_t *e)
 }
 }  // namespace
 
-Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *options, int count, int selected)
+Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *options, int count, int selected, DropdownName where)
 {
     // A `selected` outside the options (-1, or past the end) starts on the first, as SetDropdownSelected refuses it; no options, none.
     selected = (selected >= 0 && selected < count) ? selected : (count > 0 ? 0 : -1);
@@ -42,16 +42,36 @@ Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *op
     dropdown->frame = detail::Bare(parent);
     lv_obj_set_size(dropdown->frame, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(dropdown->frame, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(dropdown->frame, dt::kSpacingMd, 0);  // the reason stands a page gap under the field, as any block
+    const bool above = where == DropdownName::kAbove;
+    // The name stands `spacing.pair-sm` over the field when it is above; the reason stands a page gap under the field, as any block.
+    lv_obj_set_style_pad_row(dropdown->frame, above ? dt::kSpacingPairSm : dt::kSpacingMd, 0);
     detail::LetRingOut(dropdown->frame);
+    if (above) {
+        lv_obj_t *label = ui::NewLabel(dropdown->frame, ui::Type::kCaption, name, false);  // `text-primary`
+        ui::FitLineBox(label, ui::Type::kCaption);
+        lv_obj_set_width(label, LV_SIZE_CONTENT);
+    }
     const ValueRow row = MakeValueRow(dropdown->frame, name, selected >= 0 ? options[selected] : "");
     dropdown->field = row.root;
     dropdown->value = row.value;
+    // The text input's frame at rest and focused: a `stroke.default` outline (the edge the row already reserves, drawn) at
+    // `rounded.xl`; disabled, the row's light dither has no edge (DitherWhenDisabled).
+    detail::Outline(row.root, dt::kSpacingStrokeDefault);
+    lv_obj_set_style_radius(row.root, dt::kRoundedXl, 0);
+    if (above) {
+        // The name above says what the field is, so the row's own name goes and the value has the row, left, in the name's ink.
+        lv_obj_set_hidden(row.label, true);
+        lv_obj_set_style_text_align(row.value, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_style_text_color(row.value, ui::Level(dt::kColorTextPrimary), 0);
+    }
     // The chevron stands after the value, `spacing.md` on (the row's column gap); it takes the row's disabled state with the
     // words, which the row passes down.
     detail::NewMark(row.root, &widgets_mark_glyph_chevron, dt::kColorTextPrimary, dt::kColorTextPrimary);
     dropdown->reason = detail::Words(dropdown->frame, ui::Type::kCaption, "", true);
     lv_obj_add_flag(dropdown->reason, LV_OBJ_FLAG_HIDDEN);
+    if (above) {
+        lv_obj_set_style_margin_top(dropdown->reason, dt::kSpacingMd - dt::kSpacingPairSm, 0);  // still a page gap under the field
+    }
     lv_obj_add_event_cb(row.root, OnClicked, LV_EVENT_CLICKED, dropdown);
     lv_obj_add_event_cb(row.root, OnDelete, LV_EVENT_DELETE, dropdown);
     return dropdown;

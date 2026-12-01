@@ -1,12 +1,13 @@
-// Host test of the roller on LVGL's real objects, groups and input, on the computer with no board: OK opens it and UP and DOWN
-// step it — UP to the value above — OK keeps and reports one change, holding OK and the footer's Cancel put the value back and
-// report none, a circular roller wraps with no at-end cue and any other stops at its ends with one, the footer shows Cancel and the
-// hint while it is open and the footer's parts again after, a tap steps and keeps, and one swipe steps once (STICKY_DESIGN_TOKENS §9).
+// Host test of the roller on LVGL's real objects, groups and input, on the computer with no board: three rows of 32, 48 and 32 that
+// share their row's width, the name centred over it; OK opens it and UP and DOWN step it — UP to the value above — OK keeps and reports
+// one change, a circular roller wraps with no at-end cue and any other stops at its ends with one, the footer is the same while it is
+// open and has no Cancel, a tap steps and keeps (a neighbour row's reaching 4 px beyond the roller), and one swipe steps once
+// (STICKY_DESIGN_TOKENS §9).
 // Beside it, the Clock screen's set (components/hw_test/clock_rules.h): the date written is the RTC's as read just before the write, and a
 // failed set leaves the rollers at what the person chose.
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -24,7 +25,6 @@ namespace dt = design_tokens;
 // What the widgets take from lvgl_display, which is not linked: the focus group, and the few calls the keyboard and the sheet make.
 namespace {
 lv_group_t *s_group = nullptr;
-void (*s_back)() = nullptr;
 }  // namespace
 namespace lvgl_display {
 lv_group_t *Group() { return s_group; }
@@ -45,7 +45,6 @@ void SetGroup(lv_group_t *group)
     }
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -102,14 +101,12 @@ void Tick()
     lv_timer_handler();
 }
 
-// --- The screen: two rollers and a footer with Back and the open bar -----------------------------------------------------
+// --- The screen: two rollers and a footer with Back -----------------------------------------------------
 
 struct Screen {
     lv_obj_t *root;
     lv_obj_t *footer;
     lv_obj_t *back;
-    lv_obj_t *bar;
-    lv_obj_t *cancel;
     widgets::Roller hour;   // 0 to 23, circular, at 8
     widgets::Roller count;  // 1 to 12, stops, at 1
 };
@@ -136,7 +133,7 @@ void NewScreen()
     lv_obj_set_flex_grow(column, 1);
     lv_obj_set_flex_flow(column, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_all(column, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_column(column, dt::kSpacingLg, 0);
+    lv_obj_set_style_pad_column(column, dt::kSpacingSm, 0);
     lv_obj_set_scrollable(column, false);
     ui::LetRingOut(column);
     s.hour = widgets::MakeNumberRoller(column, "Hour", 0, 23, 1, 2, true, 8);
@@ -147,10 +144,6 @@ void NewScreen()
     lv_obj_set_flex_flow(s.footer, LV_FLEX_FLOW_ROW);
     lv_obj_set_scrollable(s.footer, false);
     s.back = widgets::MakeButton(s.footer, "Back", widgets::ButtonVariant::kOutline);
-    s.bar = widgets::MakeRollerFooter(s.footer);
-    s.cancel = lv_obj_get_child(s.bar, 0);
-    widgets::SetRollerFooter(s.hour, s.bar);
-    widgets::SetRollerFooter(s.count, s.bar);
     lv_obj_add_event_cb(s.hour.root, OnChanged, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_add_event_cb(s.count.root, OnChanged, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_update_layout(s.root);
@@ -188,17 +181,6 @@ void PressOk()
 void Up() { lv_group_send_data(lvgl_display::Group(), LV_KEY_UP); }
 void Down() { lv_group_send_data(lvgl_display::Group(), LV_KEY_DOWN); }
 
-// Holding OK: the router's escape chain's first link, as router::Escape does it.
-void HoldOk()
-{
-    lv_group_t *group = lvgl_display::Group();
-    if (lv_group_get_editing(group)) {
-        lv_obj_send_event(lv_group_get_focused(group), LV_EVENT_CANCEL, nullptr);
-        lv_group_set_editing(group, false);
-    }
-    Tick();
-}
-
 lv_indev_t *s_keypad = nullptr;
 
 void Focus(const widgets::Roller &r)
@@ -212,15 +194,34 @@ void TestFace()
     NewScreen();
     lv_area_t a;
     lv_obj_get_coords(s_screen.hour.root, &a);
-    Check(lv_area_get_width(&a) == 84 && lv_area_get_height(&a) == 192, "an hour roller is 84 x 192: two digits of 18 px and spacing.lg either side, three rows of 64");
-    lv_obj_get_coords(s_screen.count.root, &a);
-    Check(lv_area_get_width(&a) == 84, "a count of 1 to 12 is as wide: its widest value is two digits too");
+    Check(lv_area_get_width(&a) == 212 && lv_area_get_height(&a) == 112, "a roller is 112 tall and half its row, less half spacing.sm: 212 x 112");
+    lv_area_t b;
+    lv_obj_get_coords(s_screen.count.root, &b);
+    Check(lv_area_get_width(&b) == 212 && b.x1 - a.x2 - 1 == dt::kSpacingSm, "the two share the row, spacing.sm apart");
+    Check(a.y1 == b.y1, "and stand on one line");
+    const lv_obj_t *label_above = lv_obj_get_child(s_screen.hour.root, 1);
+    const lv_obj_t *label_value = lv_obj_get_child(s_screen.hour.root, 2);
+    const lv_obj_t *label_below = lv_obj_get_child(s_screen.hour.root, 3);
+    Check(lv_obj_get_height(label_above) == 24 && lv_obj_get_height(label_below) == 24, "a neighbour is a caption line, 24 px");
+    Check(lv_obj_get_height(label_value) == 36, "the value is a label line, 36 px");
+    const int32_t above_mid = lv_obj_get_y(label_above) + 12;
+    const int32_t value_mid = lv_obj_get_y(label_value) + 18;
+    const int32_t below_mid = lv_obj_get_y(label_below) + 12;
+    Check(above_mid == 16 && value_mid == 56 && below_mid == 96, "the rows' centres are 16, 56 and 96: rows of 32, 48 and 32");
+    // The name: centred over the roller, spacing.step-gap above it.
+    lv_obj_t *name = lv_obj_get_child(s_screen.hour.frame, 0);
+    lv_area_t n;
+    lv_obj_get_coords(name, &n);
+    Check(a.y1 - n.y2 - 1 == dt::kSpacingStepGap, "the name stands spacing.step-gap above the roller");
+    Check((n.x1 + n.x2) / 2 == (a.x1 + a.x2) / 2, "and is centred over it");
     Check(Rows(s_screen.hour) == "07,08,09", "the hour 8 stands between 07 and 09");
     Check(Rows(s_screen.count) == ",1,2", "a count at its first value has a blank row above");
-    Check(!Shown(s_screen.bar) && Shown(s_screen.back), "closed: the footer shows Back and not the bar");
+    Check(Shown(s_screen.back), "the footer shows Back");
     Check(!lv_obj_has_flag(lv_obj_get_child(s_screen.hour.root, 0), LV_OBJ_FLAG_CLICKABLE), "the open band takes no touch");
-    // Cancel is a touch stop only: in no group, so UP and DOWN never reach it.
-    Check(lv_obj_get_group(s_screen.cancel) == nullptr, "the footer's Cancel is in no focus group");
+    lv_area_t reach;
+    lv_obj_get_click_area(s_screen.hour.root, &reach);
+    Check(a.y1 - reach.y1 == dt::kSpacingXs && reach.y2 - a.y2 == dt::kSpacingXs, "a tap reaches 4 px beyond the roller: a neighbour row's 36 px");
+    Check(reach.x2 + 1 == b.x1 - dt::kSpacingXs, "and sideways into the gap, where the next roller's reach starts and never overlaps it");
     Check(widgets::RollerValue(s_screen.hour) == 8 && widgets::RollerSelected(s_screen.hour) == 8, "the value and the index are 8");
 }
 
@@ -232,7 +233,7 @@ void TestKeys()
     Check(lv_group_get_editing(lvgl_display::Group()) && widgets::RollerOpen(s_screen.hour), "OK opens it for editing");
     Check(lv_obj_has_state(s_screen.hour.root, LV_STATE_EDITED), "and the group's editing state is on it");
     Check(Shown(lv_obj_get_child(s_screen.hour.root, 0)), "open: the middle row's inverted band shows");
-    Check(Shown(s_screen.bar) && !Shown(s_screen.back), "open: the footer shows Cancel and the hint in Back's place");
+    Check(Shown(s_screen.back) && lv_obj_get_child_count(s_screen.footer) == 1, "open: the footer is the same, Back alone, with no Cancel");
     Up();
     Check(Rows(s_screen.hour) == "06,07,08", "UP steps to the value above: 8 becomes 7");
     Check(lv_obj_get_scroll_y(s_screen.hour.root) == 0, "UP does not also scroll the rows (LVGL's arrow scroll is off)");
@@ -244,7 +245,7 @@ void TestKeys()
     PressOk();
     Check(!widgets::RollerOpen(s_screen.hour) && !lv_group_get_editing(lvgl_display::Group()), "OK keeps and closes");
     Check(s_changes == 1, "keeping reports one change");
-    Check(Shown(s_screen.back) && !Shown(s_screen.bar), "closed: the footer shows Back again");
+    Check(Shown(s_screen.back), "closed: the footer is as it was");
     Check(!Shown(lv_obj_get_child(s_screen.hour.root, 0)), "closed: the band is gone");
     Check(widgets::RollerValue(s_screen.hour) == 9, "the kept value is 9");
 
@@ -255,7 +256,7 @@ void TestKeys()
 }
 
 // A press that takes the focus away — a tap on another control — closes the roller keeping the value, as the range slider's edit does
-// (its value is live and only a cancel puts it back): one change reported, the footer's parts back.
+// (its value is live): one change reported.
 void TestFocusAway()
 {
     NewScreen();
@@ -276,18 +277,10 @@ void TestFocusAway()
     Check(widgets::RollerOpen(s_screen.count), "a tap on another roller opens that one");
     Check(!widgets::RollerOpen(s_screen.hour) && widgets::RollerValue(s_screen.hour) == 10, "and the first closes, keeping the value it showed");
     Check(s_changes == 1, "reporting the one change");
-    HoldOk();
-    // The footer's parts: one that was hidden before the roller opened stays hidden after it closes.
-    lv_obj_add_flag(s_screen.back, LV_OBJ_FLAG_HIDDEN);
-    Focus(s_screen.hour);
-    PressOk();
-    Check(Shown(s_screen.bar) && !Shown(s_screen.back), "open: the bar shows");
-    PressOk();
-    Check(!Shown(s_screen.bar) && !Shown(s_screen.back), "closed: a part hidden before it opened is still hidden");
-    lv_obj_remove_flag(s_screen.back, LV_OBJ_FLAG_HIDDEN);
 }
 
-void TestCancel()
+// There is no cancel: a value stepped past is stepped back, and OK keeps what it shows, each keep one change.
+void TestNoCancel()
 {
     NewScreen();
     Focus(s_screen.hour);
@@ -296,30 +289,17 @@ void TestCancel()
     Down();
     Down();
     Check(widgets::RollerValue(s_screen.hour) == 11, "three steps: 11");
-    HoldOk();
-    Check(widgets::RollerValue(s_screen.hour) == 8, "holding OK puts back the value OK opened it on");
-    Check(!widgets::RollerOpen(s_screen.hour) && !lv_group_get_editing(lvgl_display::Group()), "and closes it");
-    Check(s_changes == 0, "a cancel reports no change");
-    Check(Shown(s_screen.back) && !Shown(s_screen.bar), "the footer's parts are back");
-    Check(Rows(s_screen.hour) == "07,08,09", "and the three rows show the old value");
-    // Cancel keeps the roller focused: the next OK opens it again.
-    PressOk();
-    Check(widgets::RollerOpen(s_screen.hour), "the roller still has the focus: OK opens it again");
     Up();
-    // The footer's Cancel, by touch.
-    lv_area_t a;
-    lv_obj_get_coords(s_screen.cancel, &a);
-    lv_obj_update_layout(s_screen.root);
-    lv_obj_get_coords(s_screen.cancel, &a);
-    s_x = (a.x1 + a.x2) / 2;
-    s_y = (a.y1 + a.y2) / 2;
-    s_down = true;
-    Tick();
-    s_down = false;
-    Tick();
-    Tick();
-    Check(widgets::RollerValue(s_screen.hour) == 8 && !widgets::RollerOpen(s_screen.hour), "a tap on the footer's Cancel puts the value back and closes");
-    Check(s_changes == 0 && Shown(s_screen.back), "reporting nothing, with the footer's parts back");
+    Up();
+    Up();
+    Check(widgets::RollerValue(s_screen.hour) == 8, "three steps back: 8");
+    PressOk();
+    Check(!widgets::RollerOpen(s_screen.hour) && s_changes == 0, "OK keeps 8, the value it opened on: nothing to report");
+    PressOk();
+    Down();
+    PressOk();
+    Check(widgets::RollerValue(s_screen.hour) == 9 && s_changes == 1, "OK keeps 9: one change");
+    Check(lv_obj_get_child_count(s_screen.footer) == 1, "the footer holds Back alone throughout");
     Check(lv_group_get_focused(lvgl_display::Group()) == s_screen.hour.root, "and focus stays on the roller");
 }
 
@@ -361,29 +341,38 @@ void TestTouch()
     lv_area_t a;
     lv_obj_get_coords(s_screen.hour.root, &a);
     const int x = (a.x1 + a.x2) / 2;
-    auto Tap = [&](int row) {
-        s_x = x;
-        s_y = a.y1 + row * 64 + 32;
+    const int rows_y[3] = {a.y1 + 16, a.y1 + 56, a.y1 + 96};  // the centre of each row: 32, 48 and 32 px
+    auto TapAt = [&](int px, int py) {
+        s_x = px;
+        s_y = py;
         s_down = true;
         Tick();
         s_down = false;
         Tick();
         Tick();
     };
+    auto Tap = [&](int row) { TapAt(x, rows_y[row]); };
     Tap(0);
     Check(widgets::RollerOpen(s_screen.hour), "a tap on a closed roller opens it");
     Check(widgets::RollerValue(s_screen.hour) == 8, "and steps nothing");
-    Check(Shown(s_screen.bar), "the footer shows Cancel");
+    Check(Shown(s_screen.back), "the footer is unchanged");
     Tap(2);
     Check(widgets::RollerValue(s_screen.hour) == 9, "open: a tap on the row below steps down one");
     Tap(0);
     Tap(0);
     Check(widgets::RollerValue(s_screen.hour) == 7, "a tap on the row above steps up one, twice");
+    // A neighbour row takes a tap 4 px beyond the roller's edge, so its 32 px are 36; nothing beyond that, and nothing sideways.
+    TapAt(x, a.y1 - 4);
+    Check(widgets::RollerValue(s_screen.hour) == 6, "a tap 4 px above the roller steps up one");
+    TapAt(x, a.y2 + 4);
+    Check(widgets::RollerValue(s_screen.hour) == 7, "a tap 4 px below the roller steps down one");
+    TapAt(x, a.y1 - 6);
+    Check(widgets::RollerValue(s_screen.hour) == 7 && widgets::RollerOpen(s_screen.hour), "6 px above lands in no roller and steps nothing");
     Check(s_changes == 0 && widgets::RollerOpen(s_screen.hour), "stepping by touch reports nothing and leaves it open");
-    Tap(1);
-    Check(!widgets::RollerOpen(s_screen.hour) && s_changes == 1, "a tap on the middle row keeps: one change, closed");
-    Check(widgets::RollerValue(s_screen.hour) == 7, "the kept value is 7");
-    Check(Shown(s_screen.back), "the footer's Back is back");
+    TapAt(a.x2 + 5, rows_y[2]);
+    Check(widgets::RollerValue(s_screen.hour) == 7 && !widgets::RollerOpen(s_screen.hour), "a tap in the half of the 8 px gap beside the next roller is that roller's: this one closes keeping 7");
+    Check(widgets::RollerOpen(s_screen.count), "and it opens the next");
+    Check(widgets::RollerValue(s_screen.hour) == 7 && s_changes == 1, "the kept value is 7, one change");
 }
 
 // One swipe: the finger from `from_y` to `to_y` in `each` px a read, then lifted.
@@ -413,20 +402,20 @@ void TestSwipe()
     lv_obj_get_coords(s_screen.hour.root, &a);
     const int mid = (a.y1 + a.y2) / 2;
     // Closed: a swipe steps nothing.
-    Swipe(s_screen.hour, mid + 40, mid - 60, 4);
+    Swipe(s_screen.hour, mid + 40, mid - 40, 4);
     Check(widgets::RollerValue(s_screen.hour) == 8, "a swipe on a closed roller steps nothing");
     Focus(s_screen.hour);
     PressOk();
-    Swipe(s_screen.hour, mid + 40, mid - 60, 4);  // up: the list moves up, the value below comes to the middle
+    Swipe(s_screen.hour, mid + 40, mid - 40, 4);  // up: the list moves up, the value below comes to the middle
     Check(widgets::RollerValue(s_screen.hour) == 9, "open: one swipe up steps once, to the value below");
-    Swipe(s_screen.hour, mid - 60, mid + 40, 4);
+    Swipe(s_screen.hour, mid - 40, mid + 40, 4);
     Check(widgets::RollerValue(s_screen.hour) == 8, "one swipe down steps once, to the value above");
-    Swipe(s_screen.hour, mid + 60, mid - 60, 4);  // a long drag is still one step
+    Swipe(s_screen.hour, mid + 50, mid - 50, 4);  // a long drag is still one step
     Check(widgets::RollerValue(s_screen.hour) == 9, "a long swipe is still one step");
     Check(s_changes == 0 && widgets::RollerOpen(s_screen.hour), "a swipe reports nothing and leaves it open");
     Check(lv_obj_get_scroll_y(s_screen.hour.root) == 0, "nothing follows the finger: the roller is not scrolled");
-    HoldOk();
-    Check(widgets::RollerValue(s_screen.hour) == 8, "holding OK puts back 8 after the swipes");
+    PressOk();
+    Check(widgets::RollerValue(s_screen.hour) == 9 && s_changes == 1, "OK keeps what the swipes reached: 9");
 }
 
 // The Clock screen's set: which moment is written, what is shown after it, and that a failed set leaves the chosen values.
@@ -517,7 +506,7 @@ int main()
     TestFace();
     TestKeys();
     TestFocusAway();
-    TestCancel();
+    TestNoCancel();
     TestEnds();
     TestTouch();
     TestSwipe();

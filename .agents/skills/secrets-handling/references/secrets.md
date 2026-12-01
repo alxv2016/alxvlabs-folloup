@@ -1,9 +1,9 @@
 # Secrets
 
 How a product handles the secrets it holds for its users — API keys, account and session tokens, refresh tokens,
-pairing keys, TLS private keys, signing keys: where each comes from, where it lives, how much of it a screen, a field
-or a log may show, how long a working copy lives, how a development console and bench credentials stay out of what
-ships, how a repo is searched for one, and what to do after a leak. People read it to decide how a feature treats a
+pairing keys, TLS private keys, signing keys. It covers where each comes from, where it lives, how much of it a screen,
+a field or a log may show, and how long a working copy lives. It also covers how a development console and bench
+credentials stay out of what ships, how a repo is searched for one, and what to do after a leak. People read it to decide how a feature treats a
 secret; coding agents read it, through the `secrets-handling` skill, before they touch one.
 
 **Where it lives.** In the `secrets-handling` skill, beside the steps and the check that apply it —
@@ -128,8 +128,7 @@ never put back into a widget.** Leaving it empty keeps the saved secret; typing 
 
 ## 5. Working copies
 
-**Wipe a working copy as soon as its use ends** — a buffer a secret was copied into for one request is cleared after
-it, and no copy lives longer than its use.
+**Wipe a working copy as soon as its use ends** — a buffer a secret is copied into for one request is cleared after it, and no copy lives longer than its use.
 
 - **Why:** memory is read back by a crash dump, a core dump, a debugger or the next use of a reused buffer.
 - **Embedded (ESP-IDF):** clear with `mbedtls_platform_zeroize()` (mbedTLS, bundled with ESP-IDF); a plain `memset`

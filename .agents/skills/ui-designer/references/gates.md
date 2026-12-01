@@ -6,7 +6,7 @@ recorded so it cannot drift from the file it approved, how a draft is made so it
 it, and what a review of a UI change reads first. People read it to know where they will be asked and why; coding
 agents read it, through the `ui-designer` skill, before any UI work.
 
-**Where it lives.** In the `ui-designer` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
+**Where it lives.** It is in the `ui-designer` skill, with the steps and checks that apply it — [its SKILL.md](../SKILL.md).
 The skill folder is self-contained: copy it into any repo's `.agents/skills/` and the gates come with it. With the
 agent-harness kit, `verify.py` records each yes and refuses a hand-over that skipped one; without it, the record in §3
 does the same job by hand. The product's values come from its own `DESIGN.md`; the floors, the tokens, layout, type,
@@ -56,8 +56,9 @@ the target.**
 - **Never a yes**: a request to build, silence, a yes to something else, a reviewer's pass, a check that passed, or the
   agent's own reading of the draft.
 - **The kinds of draft**: a mock (a still), a motion study (a GIF or video at real speed — a still cannot show
-  timing), copy (the words in place, when the words are the change), a specimen (tokens), a gesture prototype (tried
-  on the device — a video approves timing, not feel), and after the build, the built screen beside its draft.
+  timing), copy (the words in place, when the words are the change), a specimen (tokens). A gesture prototype (tried
+  on the device — a video approves timing, not feel) is a draft too.
+  After the build comes the built screen beside its draft.
 - **Two words stand in for a draft**: "design given: <where>" when the person handed the design over, and "no visible
   change: <why>" when a change to UI files shows nothing.
 

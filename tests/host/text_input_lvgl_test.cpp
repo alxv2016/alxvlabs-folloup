@@ -11,7 +11,7 @@
 // password input, and in the keyboard, where the field is no stop and the button rings only when it is the one focused.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <algorithm>
@@ -33,7 +33,6 @@ namespace dt = design_tokens;
 
 namespace {
 lv_group_t *s_group = nullptr;
-void (*s_back)() = nullptr;
 uint32_t s_ms = 0;
 int s_typing_notes = 0;
 int s_done = 0;
@@ -58,7 +57,6 @@ void SetGroup(lv_group_t *group)
     }
     lv_group_set_default(group);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 // The router's read hooks, kept so a test can run a key read through the focus rules as LVGL's read would.
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
@@ -514,16 +512,107 @@ void TestKeyboardWalk()
     Check(s_typing_notes == 1, "a typing press counts toward the partial limit");
 }
 
-// Holding OK cancels the keyboard at once, from any stop: there is no row to leave first.
-void TestKeyboardEscape()
+// Cancel, on the glass, closes the keyboard: the walk reaches it from any stop.
+void TestKeyboardCancel()
 {
     Kb k = NewKeyboard(false);
     widgets::KeyboardJoinField(k.keyboard, k.input.field, k.input.button);
     lv_group_focus_obj(lv_group_get_obj_by_index(s_group, 10));  // a key in the middle of the grid
     s_done = 0;
-    router::Escape();  // holding OK: the escape chain's first link is the top overlay, the keyboard
-    Check(s_done == 1 && !s_accepted, "holding OK on a key cancels the keyboard in one hold");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, lv_group_get_obj_count(s_group) - 2), LV_EVENT_CLICKED, nullptr);  // Cancel, then the action
+    Check(s_done == 1 && !s_accepted, "Cancel closes the keyboard, answered Cancel");
     Check(!router::OverlayOpen() && lv_screen_active() == s_screen, "and the page it opened over is back on the glass");
+}
+
+// The number pad: BYTE-90's four rows of four, 99 x 102 keys, no count line (the grid stands in its place), OK the one commit with Cancel
+// alone in the footer, and a digits-only pad whose - + . , stay in place, disabled, and skipped by the buttons.
+// A plain target that keeps what the pad types.
+struct TextState {
+    std::string value;
+    static void Append(char c, void *user) { static_cast<TextState *>(user)->value += c; }
+    static void Erase(void *user)
+    {
+        TextState *t = static_cast<TextState *>(user);
+        if (!t->value.empty()) t->value.pop_back();
+    }
+    static const char *Text(void *user) { return static_cast<TextState *>(user)->value.c_str(); }
+    widgets::KeyboardTarget Target() { return {Append, Erase, Text, this}; }
+};
+
+widgets::Keyboard OpenPad(bool digits_only)
+{
+    NewPage();
+    widgets::KeyboardConfig config{};
+    config.title = "Minutes";
+    config.max_length = 6;
+    config.action = "Done";
+    config.kind = widgets::KeyboardKind::kNumberPad;
+    config.digits_only = digits_only;
+    config.done = [](bool accepted, void *) { ++s_done; s_accepted = accepted; };
+    return widgets::OpenKeyboard(config);
+}
+
+// The words of the key at `index` of the overlay's group.
+std::string StopWord(uint32_t index)
+{
+    lv_obj_t *label = lv_obj_get_child(lv_group_get_obj_by_index(s_group, index), 0);
+    return label != nullptr ? lv_label_get_text(label) : "";
+}
+
+void TestNumberPad()
+{
+    widgets::Keyboard pad = OpenPad(false);
+    TextState text;
+    widgets::SetKeyboardTarget(pad, text.Target());
+    lv_obj_update_layout(pad.screen);
+    // The walk: sixteen keys row by row, then Cancel alone, no action.
+    Check(lv_group_get_obj_count(s_group) == 17, "the pad's stops are its sixteen keys and Cancel, and no action");
+    Check(StopWord(0) == "1" && StopWord(3) == "-" && StopWord(7) == "+" && StopWord(11) == "Del", "the walk starts on 1; the right column is - + Del");
+    Check(StopWord(12) == "." && StopWord(13) == "0" && StopWord(14) == "," && StopWord(15) == "OK", "the last row is . 0 , OK");
+    Check(StopWord(16) == "Cancel", "Cancel is the last stop: the footer holds Cancel alone");
+    lv_area_t a, b;
+    lv_obj_get_coords(lv_group_get_obj_by_index(s_group, 0), &a);
+    lv_obj_get_coords(lv_group_get_obj_by_index(s_group, 15), &b);
+    Check(lv_area_get_width(&a) == 99 && lv_area_get_height(&a) == 102, "a key is 99 x 102");
+    Check(a.x1 == dt::kSpacingEdge && b.x2 + 1 == dt::kSpacingEdge + dt::kSpacingContent, "the four columns span the content");
+    Check(a.y1 == 44 + 96, "the keys start at y 140: the grid stands in the count line's place");
+    lv_obj_t *cancel = lv_group_get_obj_by_index(s_group, 16);
+    lv_area_t c;
+    lv_obj_get_coords(cancel, &c);
+    Check((c.x1 + c.x2 + 1) / 2 == 240, "Cancel stands in the middle of the glass");
+    // Typing: a digit types, - types, Del removes, OK commits and answers true.
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, 4), LV_EVENT_CLICKED, nullptr);  // 4
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, 3), LV_EVENT_CLICKED, nullptr);  // -
+    Check(text.value == "4-", "a digit and a minus type");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, 11), LV_EVENT_CLICKED, nullptr);  // Del
+    Check(text.value == "4", "Del removes the last character");
+    s_done = 0;
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, 15), LV_EVENT_CLICKED, nullptr);  // OK
+    Check(s_done == 1 && s_accepted && !router::OverlayOpen(), "OK commits and closes, answered true");
+    Wait(10);
+
+    // Digits only: - + . , are in place, disabled and skipped; every other key is still a stop.
+    pad = OpenPad(true);
+    widgets::SetKeyboardTarget(pad, text.Target());
+    lv_obj_update_layout(pad.screen);
+    Check(lv_group_get_obj_count(s_group) == 17 - 4, "digits only: the buttons skip the four disabled keys");
+    bool skipped = true;
+    for (uint32_t i = 0; i < lv_group_get_obj_count(s_group); ++i) {
+        const std::string w = StopWord(i);
+        skipped = skipped && w != "-" && w != "+" && w != "." && w != ",";
+    }
+    Check(skipped, "none of - + . , is a stop");
+    text.value.clear();
+    lv_obj_t *row0 = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(pad.screen, 1), 2), 0);  // the first row of keys
+    lv_obj_t *minus = lv_obj_get_child(row0, 3);
+    Check(lv_obj_has_state(minus, LV_STATE_DISABLED) && lv_obj_get_width(minus) == 99, "the minus key stays in its place, disabled");
+    lv_obj_send_event(minus, LV_EVENT_CLICKED, nullptr);
+    Check(text.value.empty(), "and types nothing when touched");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, 0), LV_EVENT_CLICKED, nullptr);
+    Check(text.value == "1", "a digit still types");
+    lv_obj_send_event(lv_group_get_obj_by_index(s_group, lv_group_get_obj_count(s_group) - 1), LV_EVENT_CLICKED, nullptr);  // Cancel
+    Check(!router::OverlayOpen(), "Cancel closes it");
+    Wait(10);
 }
 
 // A page switch rebuilds the keys and the walk, in the same order, keeping the place.
@@ -621,7 +710,8 @@ int main()
     TestWipe();
     TestKeyboardWalk();
     TestKeyboardPageSwitch();
-    TestKeyboardEscape();
+    TestKeyboardCancel();
+    TestNumberPad();
     TestSeparateRingsInKeyboard();
     std::printf("text input on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

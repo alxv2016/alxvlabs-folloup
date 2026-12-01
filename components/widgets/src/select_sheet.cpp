@@ -25,7 +25,7 @@ namespace {
 constexpr int32_t kHang = dt::kSpacingStrokeStrong;  // wider than the glass by this each side: the outline's width
 constexpr int32_t kHangBelow = dt::kRounded2xl;  // taller than the glass by a radius and more, so no bottom corner shows
 // An option's words: the row's inside, less the check's own width (widgets_mark_glyph_fact_check, 28 px) and the gap before it, so
-// a row holds 20 characters of `body` or `label` to a line (18 px a character) whether it is the chosen one or not.
+// a row holds 20 characters of `label` to a line (18 px a character) whether it is the chosen one or not.
 int32_t WordsWidth()
 {
     return dt::kSpacingContent - 2 * dt::kSpacingMd - static_cast<int32_t>(widgets_mark_glyph_fact_check.header.w) - dt::kSpacingSm;
@@ -35,7 +35,7 @@ struct Sheet {
     Dropdown *dropdown;
     lv_obj_t *catcher;  // a touch above the sheet lands here and nowhere else
     lv_obj_t *box;
-    router::Overlay overlay;  // the sheet on the router's overlay stack: its group, holding OK, and focus back to the field
+    router::Overlay overlay;  // the sheet on the router's overlay stack: its group, and focus back to the field
 };
 Sheet *s_open = nullptr;
 
@@ -99,7 +99,7 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_style_radius(row, dt::kRoundedLg, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(row, ui::Level(chosen ? dt::kColorSurfaceChosen : dt::kColorBackground), 0);
-    // The option in `body`, the chosen one in `label`, wrapping to a second line and then a third, each line on the role's line
+    // Every option in `label`, the chosen one told apart by its inversion and check, wrapping to a second line and then a third, each line on the role's line
     // box. The words column is the one that stands the floor tall and centres its lines: a flex track is as tall as its tallest child, and the
     // row's own minimum would only pad under it.
     lv_obj_t *column = detail::Bare(row);
@@ -109,7 +109,9 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *words = lv_label_create(column);
     lv_label_set_text(words, text);
-    const ui::Type role = chosen ? ui::Type::kLabel : ui::Type::kBody;  // the chosen option in bold, the rest in regular
+    // Every option in `label` (DESIGN → Typography → Scale and roles); the chosen option is the inversion and the check,
+    // not the weight.
+    const ui::Type role = ui::Type::kLabel;
     lv_obj_set_style_text_font(words, ui::Font(role), 0);
     lv_obj_set_style_text_line_space(words, ui::LineBox(role) - lv_font_get_line_height(ui::Font(role)), 0);
     lv_obj_set_style_text_color(words, ui::Level(chosen ? dt::kColorTextOnFill : dt::kColorTextPrimary), 0);
@@ -152,8 +154,7 @@ void OpenSelectSheet(Dropdown *dropdown)
     Sheet *s = new Sheet{};
     s->dropdown = dropdown;
     // On the overlay stack before a row is made: its rows and Cancel join the sheet's own group, and nothing behind the sheet
-    // is reachable by the buttons. Holding OK is Cancel.
-    s->overlay.escape = CloseAsCancel;
+    // is reachable by the buttons.
     s->overlay.dismiss = CloseAsCancel;
     s->overlay.user = s;
     if (router::OpenOverlay(&s->overlay) == nullptr) {
@@ -207,15 +208,11 @@ void OpenSelectSheet(Dropdown *dropdown)
     lv_obj_t *foot = detail::Bare(column);
     lv_obj_set_size(foot, lv_pct(100), dt::kSpacingFooter);
     lv_obj_set_flex_flow(foot, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(foot, dt::kSpacingMd, 0);
+    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Cancel alone, in the foot's centre
     detail::LetRingOut(foot);
     constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
     lv_obj_t *cancel = MakeButton(foot, "Cancel", ButtonVariant::kOutline, kHalf);
     lv_obj_add_event_cb(cancel, OnCancelClicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t *hint = ui::NewLabel(foot, ui::Type::kCaption, "UP or DOWN picks.\nOK chooses.", true);
-    lv_obj_set_flex_grow(hint, 1);
-    lv_obj_set_width(hint, 1);
 
     // Focus opens on the chosen row, turning to its page (the list view's own rule), the ring shown.
     router::Focus(option_rows[static_cast<size_t>(selected)]);  // ringed when the buttons opened it

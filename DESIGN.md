@@ -537,17 +537,17 @@ components:
     typography: "{typography.body}"   # its title `display`
     rounded: "{rounded.lg}"
     padding: "{spacing.card-inset}"
-  roller:  # a value in a long ordered list or range: three rows of `spacing.target`, the value between its neighbours
+  roller:  # a value in a long ordered list or range: three rows of 32, 48 and 32, the value between its neighbours
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     typography: "{typography.label}"
     rounded: "{rounded.lg}"
-    height: "{spacing.target}"   # one row; three make the roller
-    padding: "{spacing.lg}"      # either side of its widest value
-  roller-neighbour:
+    height: "{spacing.2xl}"      # the middle row, the value; the neighbours are `spacing.xl`, 112 in all
+  roller-neighbour:  # a row above or below the value; a tap on it reaches `spacing.xs` beyond the roller (Exceptions)
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.caption}"
+    height: "{spacing.xl}"
   roller-open:  # the middle row inverted, as `sheet-option-chosen`
     backgroundColor: "{colors.surface-chosen}"
     textColor: "{colors.text-on-fill}"
@@ -614,11 +614,11 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.md}"
     height: "{spacing.target}"
-  dropdown:  # a value row with a select chevron beside the value
+  dropdown:  # a value row with a select chevron beside the value, in the text input's frame: a `spacing.stroke.default` outline
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     typography: "{typography.label}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     height: "{spacing.target}"
     padding: "{spacing.md}"
   sheet:  # the select list, elevation 2: full width, anchored to the glass's bottom, a strong outline and an offset up from its top edge
@@ -666,10 +666,10 @@ components:
   band:
     backgroundColor: "{colors.band}"
     height: "{spacing.sm}"
-  lock-clock:  # its own type size is open; hero until it is chosen
+  lock-clock:  # the hour over the minute, 160 px figures; the person's choice, closest to the first firmware's 165
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
-    typography: "{typography.hero}"
+    typography: "{typography.scale-160-bold}"
 ---
 
 # ALXV Labs FolloUp — Design
@@ -812,8 +812,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `hero` | `scale-60-bold` | 60 px, 18.4 pt | A figure or a word taken in at a glance — never the clock, which has a size of its own |
 | `display` | `scale-50-bold` | 50 px, 15.3 pt | One per screen at most: a sticky's words |
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
-| `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a dropdown's options; a status block's description |
-| `label` | `scale-30-bold` | 30 px, 9.2 pt | The status bar's title, buttons, hints, tags, a row's title, a choice card's name, the chosen dropdown option, a field's typed text — `body`'s size, in bold |
+| `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a status block's description |
+| `label` | `scale-30-bold` | 30 px, 9.2 pt | The status bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text — `body`'s size, in bold |
 | `caption` | `scale-20-semibold` | 20 px, 6.1 pt | Timestamps, a field's placeholder, a Wi-Fi network's name and its facts, the status band's news — the smallest words on the glass, 12 px a character |
 | `caption-loose` | `scale-20-semibold` on a 30 px line | 20 px, 6.1 pt | A text view's lines: `caption` on a line 1.5 em apart, easy to follow back |
 
@@ -844,9 +844,12 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   rule above and a `spacing.stroke.hairline` rule below that shows only with news, no box and no fill. A screen that
   cannot get news has none; it is the one region on some screens and not others, by the person's decision.
 - **The content** — one column inside `spacing.edge` margins, `spacing.content` wide, one primary item per screen.
-- **The footer** — `spacing.footer` along the bottom edge: the screen's action buttons, 96 px so a 64 px button has 16 over and under it and its ring leaves 8 px to the glass's edge. The action
-  button sits in the footer's centre; the buttons sit `spacing.md` apart. A bottom sheet covers the footer, and its own foot,
-  Cancel, stands in the footer's place. A footer holds no legend of what UP, DOWN and OK do (Accessibility); until the Help screen ships, the roller's and the dropdown sheet's footers still carry one (Open items).
+- **The footer** — `spacing.footer` along the bottom edge: the screen's action buttons, 96 px so a 64 px button has 16 over and under it and its ring leaves 8 px to the glass's edge. A lone
+  button sits in the footer's centre; with two, the action button stands last, at the right, with Cancel or Back before
+  it (Components → The kit), and the buttons sit `spacing.md` apart. The carousel's footer holds Back and the action button side
+  by side at its right end, `spacing.md` apart, the action button last at the right edge; with Back absent, the action button stays
+  where it stands. A bottom sheet covers the footer, and its own foot,
+  Cancel, stands in the footer's place. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
 
 ### Spacing
 
@@ -905,7 +908,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 - **Denser is higher** — the offset nearest black is the one the eye reads as farthest from the page. A dialog stands over a
   sheet (a confirmation can open from inside an open sheet, and nothing but the dialog is reachable while it is up), so it takes
-  the heavier offset; a sheet touches the glass on three edges, a dialog floats with four free.
+  the heavier offset; a sheet touches the glass on three edges, a dialog floats with four free. The sheet's offset is the light
+  dither (`shadow-2`, `kElevation2`) and the dialog's the dark dither (`shadow-3`, `kElevation3`), so the two read as two heights.
 - **One distance and one keyline for every level** — `spacing.overlay-offset`, 6 px, and 2 px, which together reach 8 px from the
   box, inside the 10 px a focus ring's container lets out. A distance that grew with the level would thin the lightest dither to a
   column of dots.
@@ -1031,8 +1035,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A button's words fit it on one line** — at `label`'s 18 px a character, a full-width button holds 22, a half
   button 10 and a third 6 (19 and 7 beside a glyph, and a third none); a longer name is shortened, never cut off or
   wrapped.
-- **An empty screen says what goes there, and how to add it only where the way is not implied** — "No follow-ups yet. Hold AI or press Record to add
-  one." — the way to add is said only where it is not implied (Accessibility)
+- **An empty screen says what is empty, and never how to fill it** — "No follow-ups yet", or why: "No to-dos yet" — a
+  key or a gesture is taught in Welcome alone (Accessibility)
 - **An error says what happened and what to do next** — "Couldn't reach Wi-Fi. Check the network in Settings."
 - **A wait says what is happening** — "Transcribing…", never "Loading".
 - **An ellipsis is the one character "…", never three full stops** — the fonts hold U+2026, and every word the firmware writes
@@ -1056,21 +1060,34 @@ serves, reached and used by the keys and by touch.
 
 - **Status bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions). The
   status bar's title is `label`; the band's news is `caption`.
+- **The primary action is the black action button; a secondary or supporting one is the outline.** The eye reads a
+  screen, or any window or container with a border, as a Z, so its information ends on the primary action. It stands
+  last, at the right of a pair or the end of a footer, with Cancel, Back or Deny before it. The person, 2026-11-28: "a
+  primary action or CTA should always be the black primary button while a secondary or supporting action is the outline
+  … the Z pattern always flow information to end with the primary action". A screen's one call to action stands alone
+  in black; a lone way out — Cancel, Dismiss, Back — is the outline.
+- **A screen holds two boxed buttons at most** (the person, 2026-11-27: "there should never be 3 buttons on screen"). A
+  third option is the ghost button, a link with no box, or a chip in the content's body under the words it acts on. It
+  is never a third boxed button beside the two or over them. A boxed button is the action, outline or tonal button with
+  words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not.
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
-  tonal button (the light dither, black words, `button-tonal`) for a second action that is not Cancel, and the ghost
-  button (words alone, `button-ghost`) for a third; a compact button is any of them as wide as its words; the standard
+  tonal button (the light dither, black words, `button-tonal`) for the foot's icon buttons, never a screen's second
+  action, and the ghost button (words alone, `button-ghost`), which reads as a link. A compact button is any of them as
+  wide as its words. The ghost's link form is a link in `caption` words, as the carousel's Skip is, until a screen needs a larger one. Its box is as big as its
+  words, with no padding and no reserved edge, and takes `rounded.md`. Its focus ring is round the words. Its hit area is padded out
+  to `spacing.target` on every side, as the icon button's is. The standard
   one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so
-  none changes size; its padding is `spacing.md` either side, inside the edge, in any button of a set width, and
+  none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width, and
   `spacing.lg` in a compact one. The words are centred and are never clipped: a half button's ten characters (180 px) are
   wider than the 170 px its padding leaves, so they sit over the padding, 11 px from the edge, and a third's six (108 px)
   over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a
   colour. A button may have a glyph before its words: `spacing.icon` of art, its ink then `spacing.md` of white from the
-  first letter, the glyph and the words centred as one group in the words' colour, and a half button holds 7
-  characters beside one (a glyph of 28 px, 16, and 7 × 18 = 170 px) and a full-width button 19; a footer third holds
+  first letter, the glyph and the words centred as one group in the words' colour. A half button holds 7
+  characters beside one (a glyph of 28 px, 16, and 7 × 18 = 170 px) and a full-width button 19. A footer third holds
   none, so it takes the word alone or an icon button. The glyphs beside words are Record (the microphone), Play, Back
   (the arrow), Save (the check) and Retry (the refresh); one glyph means one thing everywhere. The icon button is a
-  square of `spacing.target` with a glyph and no words, in the button's four variants, and the toggle icon button a
-  tonal tile that goes black when on, its glyph the current state — both in the closed set of DESIGN → Exceptions; a
+  square of `spacing.target` with a glyph and no words, in the button's four variants. The toggle icon button is a
+  tonal tile that goes black when on, its glyph the current state. Both are in the closed set of DESIGN → Exceptions. A
   toggle icon row says the state in words beside the tile, as a toggle row does. No button has a pressed state
   (Motion → Press).
 - **Toggle** — a pill track `spacing.toggle-width` by `spacing.toggle-height` with a pill thumb
@@ -1114,14 +1131,17 @@ serves, reached and used by the keys and by touch.
 - **Sticky** — one follow-up as a card: its tag and its words in `display` or `body`.
 - **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
-  in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control. Back, Skip
-  and Next (Done on the last card) are stops in three fixed slots, a third of the content wide each. Back (outline) is absent on
-  the first card, and Skip (outline) stands in the middle slot on every card. A swipe left or right turns one card on the lift,
-  with `sound.at-end` past either end. A turn is one partial refresh. Holding OK leaves, as Skip does, at any depth: the screen's
-  own escape, which the router runs when nothing is open.
-- **Dialog** — a decision the person must make now, with one action button and Cancel. A destructive action is
+  in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control, on a row
+  `spacing.xl` high. Skip, on every card, is the ghost link in `caption` at that row's right end, flush with the card's edge, its
+  ring round the word and its hit area padded to `spacing.target`. In the footer Back (outline) and Next (Done on the last
+  card, the action button) stand side by side at its right end, `spacing.md` apart. Each is a third of the content wide. Next is last,
+  at the right edge, and in the same place on every card. Back is absent on the first card and leaves its place empty. The stops run
+  Skip, Back, Next. A swipe left or right turns one card on the lift,
+  with `sound.at-end` past either end. A turn is one partial refresh. Skip leaves at any depth.
+- **Dialog** — a decision the person must make now, with one action button and Cancel, Cancel at the left and the action last at
+  the right, so the walk is Cancel, then the action. A destructive action is
   one verb under a title that names what it destroys ("Delete", under "Delete this note?"), and its dialog opens with
-  focus on Cancel. It sits
+  focus on Cancel; any other dialog opens on its action, last at the right. It sits
   in the middle of the glass, `spacing.edge` from its sides, behind a catcher the size of the glass. It stands on a `spacing.stroke.strong`
   outline, `rounded.md`, `spacing.lg` inside, its title in `label` and its message in `body` `spacing.pair-xl` under it, and `spacing.group` over the two buttons, half width
   `spacing.item` apart. Its offset, `spacing.overlay-offset` down and to the right in `shadow-3`, stands inside the page's margin
@@ -1134,19 +1154,32 @@ serves, reached and used by the keys and by touch.
   same canvas (DESIGN → Exceptions). The connected network and the one being joined are the chosen inversion, with their words,
   glyphs and lit bars white and the unlit bars the dark dither. They differ by the check and the words. A failed join is no row
   state: the row goes back to rest and a dialog says why. Rows are `spacing.md` apart in a list view, no box.
-- **Keyboard** — a full-glass overlay with Cancel and one action named for what it does ("Join", "Done"): six keys a row, each
-  `spacing.target` square, `spacing.key-gap` apart — letters in the order of the alphabet, then digits with common punctuation
-  (123), then the rest of the punctuation (#+=), four pages of six rows, each key `rounded.md`: a character key the light dither
-  with no edge, black words; Shift, Delete, 123, ABC, #+= and Space white inside a `spacing.stroke.default` edge, and Shift,
-  while capitals are on, the chosen inversion. Shift is the word alone. The bottom row is three keys of equal width, 140 px
-  across the 444 px grid, each label centred with 25 px (Shift, Space) or 43 px (123, ABC, #+=) either side. The walk is Focus and
-  input's. A key types once however long it is held, and the caret is a still bar at the end, so a mistake is Delete. A touch on a key
-  types it on release, as a page key acts, and a finger that slides off the key cancels it; the tick sounds on contact. A page switch keeps the place: the same row, the same slot. A count line under the
-  field says how much is typed and why the action waits; the keyboard shows no hint line — a keyboard is known — and
-  a band of white stands between the keys and the footer. While
-  the keyboard is open only the presses that type and the page switches count toward the full refresh, with a ceiling on the
-  moves that do not (Motion). The keyboard types into a text input or a password input
-  in the slot at its top, which it leaves for the field.
+- **Keyboard** — a full-glass overlay with Cancel and one action named for what it does ("Join", "Done"). It types into a text
+  input or a password input in the slot at its top, which it leaves for the field.
+  - **Keys:** six a row, each `spacing.target` square, `spacing.key-gap` apart, four pages of six rows, each key `rounded.md`.
+    The pages are letters in the order of the alphabet, then digits with common punctuation (123), then the rest of the
+    punctuation (#+=).
+  - **Look:** a character key is the light dither with no edge, black words; Shift, Delete, 123, ABC, #+= and Space are white inside a
+    `spacing.stroke.default` edge, and Shift, while capitals are on, is the chosen inversion. Shift is the word alone.
+  - **Bottom row:** three keys of equal width, 140 px across the 444 px grid, each label centred with 25 px (Shift, Space) or
+    43 px (123, ABC, #+=) either side.
+  - **Walk:** Focus and input's.
+  - **Typing:** a key types once however long it is held, and the caret is a still bar at the end, so a mistake is Delete. A touch
+    on a key types it on release, as a page key acts, and a finger that slides off the key cancels it; the tick sounds on contact.
+  - **Page switch:** it keeps the place, the same row and the same slot.
+  - **Count line:** under the field, it says how much is typed and why the action waits.
+  - **No hint line:** a keyboard is known, and a band of white stands between the keys and the footer.
+  - **Refresh:** while the keyboard is open only the presses that type and the page switches count toward the full refresh, with a
+    ceiling on the moves that do not (Motion).
+  **The number pad** is the keyboard's one other page, for a field that takes a number — BYTE-90's layout, `1 2 3 −`, `4 5 6 +`,
+  `7 8 9 Del`, `. 0 , OK`, four columns of keys 99 wide by 102 high, `spacing.key-gap` apart both ways, filling the content and the
+  letter pages' 444 px of grid, with no page key and no Space, so a number field never reaches letters. The digits are white inside
+  the `spacing.stroke.default` edge, the keyboard's look turned over: − + Del . , and OK are the grey chrome, the light dither with no
+  edge, their words black in `label`. Del reads "Del" so it stands in the type of OK; its accessible name is "Delete" and is never drawn.
+  OK is the one commit — the keyboard's action, answered true — so the footer holds Cancel alone, in its centre. It has no count line:
+  the grid moves up into the line's place, `spacing.md` under the field. A caller limits it to digits, when − + . , stay where they
+  are, in the one disabled look, and the buttons skip them; the caller checks the value (a range, one point, a minus first). The
+  walk is the keyboard's: the field, its button, every key row by row, Cancel.
 - **Text input, password input** — BYTE-90's input and password input: a white frame `spacing.content` × `spacing.target`,
   a `spacing.stroke.default` outline, `rounded.xl` — a field is no longer the base 12, because the button inside it is
   concentric with its corner (Shapes → Corners) — with its words in `label` `spacing.md` in from the edge and a
@@ -1164,17 +1197,20 @@ serves, reached and used by the keys and by touch.
   outline, its words and glyph `text-disabled`, no cross, and its reason in `caption` `text-secondary` under it
   (States → Disabled). BYTE-90's leading icon is not ported.
 - **Dropdown, select list** — a dropdown is a value row (a setting's name left, the chosen option right in `text-secondary`)
-  with a select chevron `spacing.md` after the value; OK or a tap opens the select list, a bottom sheet. The sheet is full
+  with a select chevron `spacing.md` after the value, in the text input's frame. The frame is a `spacing.stroke.default` outline at `rounded.xl`
+  at rest as well as focused, the ring outside it, and none while it is disabled. Its other form puts the name above it, as Time's time
+  zone does: the name in `caption` `text-primary`, `spacing.pair-sm` over the field, which then holds the value alone, left, in
+  `text-primary`, for a value as long as a zone's. OK or a tap opens the select list, a bottom sheet. The sheet is full
   width, anchored to the glass's bottom and hanging off its sides and bottom, so only its top edge shows: a
   `spacing.stroke.strong` outline round the top edge and its `rounded.2xl` corners, and the offset rising from it in
   `shadow-2`, elevation 2 (Elevation & Depth). From its top: the outline, `spacing.md`, the field's name in `label`, `spacing.md`, a list view of
-  rows `spacing.md` apart, `spacing.md`, and its foot, `spacing.footer` high, in the footer's place. It holds Cancel and, until the Help screen ships, a key legend (Open items). A row is an option in `body`, 20 characters to a line,
-  wrapping to a second line and growing — never cut — with 64 px as its floor. The chosen row is the inversion in `label` with the
+  rows `spacing.md` apart, `spacing.md`, and its foot, `spacing.footer` high, in the footer's place. It holds Cancel alone, never a key legend (Accessibility). A row is an option in `label`, 20 characters to a line,
+  wrapping to a second line and growing — never cut — with 64 px as its floor. The chosen row is the inversion with the
   check at its right end (DESIGN → Exceptions). A page holds four whole rows, or three when four would cover the field that
   opened it. The test is the field's bottom, the ring, white and the offset above the sheet's top: a field ending at y 290
   or higher takes four, one lower takes three, never fewer. The sheet keeps its height, and the scroll indicator shows from the second page.
   It opens with focus on the chosen row, on its page. The page behind is out of the walk, and a touch above the sheet is
-  eaten. OK on a row chooses it and closes, the field reporting one change. Cancel, holding OK, or the chosen row closes
+  eaten. OK on a row chooses it and closes, the field reporting one change. Cancel or the chosen row closes
   with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh.
 - **Horizontal pager** — a strip of chips, or any focus stop, that turns by page, never by pixel: a page is the whole items
   that fit `spacing.content`, `spacing.md` apart, the next page starting with the next item, so no item is cut at the edge;
@@ -1184,10 +1220,17 @@ serves, reached and used by the keys and by touch.
   is; a vertical drag that starts on it is the page's. OK on an item does what the item does and never turns a page.
 - **Icons** — a meaningful icon always has its word beside it ("Home", "Wi-Fi"), except the icon button's closed set
   of glyphs (DESIGN → Exceptions); no icon stroke under `spacing.stroke.hairline`. The glyphs are BYTE-90's art at one
-  bit on a `spacing.icon` box, eighteen in the widgets component alone — an arrow, a cross, play, pause, stop, the speaker on
-  and off, a check, the microphone and a refresh for the buttons, and a signal in three strengths, a padlock, a check for a row's
-  facts line, a select chevron and the open and slashed eye, each cut to a box of its own — each in its words' colour or a button's, never a grey; any other
-  glyph needs the person's yes and a place here.
+  bit on a `spacing.icon` box, eighteen in the widgets component alone. Each is in its words' colour or a button's, never a grey.
+  - **For the buttons:** an arrow, a cross, play, pause, stop, the speaker on and off, a check, the microphone and a refresh.
+  - **Each cut to a box of its own:** a signal in three strengths, a padlock, a check for a row's facts line, a select chevron and
+    the open and slashed eye.
+  - **Any other** glyph needs the person's yes and a place here.
+  - **Art** is not an icon: the FolloUp wordmark, whole (260 × 93) and halved (130 × 47), and the
+    six Welcome illustrations (392 wide at most) are the earlier firmware's one-bit pictures, compiled into the widgets component alone
+    and drawn solid in `text-primary`. A logotype and decorative pictures are no control, take no focus and carry no meaning a
+    word beside them does not.
+  - **An illustration** has its baked-in words erased, and the screen that shows it re-letters them in `caption`
+    from the compiled fonts.
 - **Status line** — news that asks nothing, as plain words under the title. It is `spacing.list-row-height` high and
   `spacing.content` wide, in `caption`, left, wrapped to two lines and never cut. Copy is 60 characters at most: past them LVGL
   ends the second line in dots and the log says so. It has no glyph, no box, no fill and no edge, so nothing about it can be taken
@@ -1239,23 +1282,26 @@ serves, reached and used by the keys and by touch.
   black on the track when the fill is too short ("60%", "Off" at the bottom); its name in `caption` above it. OK
   opens it for editing, UP and DOWN step it, one partial refresh a step, and OK closes it; a finger's drag lands its
   value on lift.
-- **Roller** — a value in a long ordered list or range, in three rows of `spacing.target`: the value between its neighbours,
-  which stand as still words (`caption`, `text-secondary`, never a grey or a fade); at an end of a list that does not wrap the
-  missing neighbour is a blank row. Its name stands in `caption` `spacing.md` above it, always, and it is as wide as its widest
-  value and `spacing.lg` either side, `spacing.target` at least, inside a `spacing.stroke.hairline` outline, `rounded.lg`. OK or a
-  tap opens it. UP steps to the value above and DOWN to the one below, one partial refresh a step. OK keeps, the field
-  reporting one change. Holding OK, or the Cancel the footer shows while it is open, puts the value back. A press that
-  takes the focus elsewhere — a tap on another control — closes it keeping the value, as the range slider's edit does.
+- **Roller** — a value in a long ordered list or range, in three rows: the value between its neighbours, which stand as still
+  words (`caption`, `text-secondary`, never a grey or a fade); at an end of a list that does not wrap the missing neighbour is a
+  blank row. The rows are 32, 48 and 32 px: a neighbour is `caption`'s 24 px line with `spacing.xs` above and below, and the value is
+  `label`'s 36 px line in `spacing.2xl`. Its name stands in `caption`, centred over it, `spacing.step-gap` above it, always. It grows
+  to share its row: rollers stand in one row `spacing.sm` apart and divide it equally, inside a `spacing.stroke.hairline` outline,
+  `rounded.lg` — no width of its own. OK or a tap opens it. UP steps to the value above and DOWN to the one below, one partial refresh a
+  step. OK keeps, the field reporting one change. There is no Cancel and no hold-to-revert: a value stepped past is stepped back. A press
+  that takes the focus elsewhere — a tap on another control — closes it keeping the value, as the range slider's edit does.
   Open, the ring is `spacing.stroke.edit` and the middle row is the chosen inversion — the value OK will keep. The
-  footer holds Cancel and, until the Help screen ships, a key legend (Open items). A roller its caller marks circular (hours, minutes, months)
-  wraps with the tick alone; any other stops at its ends with `sound.at-end`. A tap on a neighbour steps one, one vertical swipe
+  footer does not change while it is open: no Cancel, no key legend. A roller its caller marks circular (hours, minutes, months)
+  wraps with the tick alone; any other stops at its ends with `sound.at-end`. A tap on a neighbour steps one, reaching
+  `spacing.xs` beyond the roller's edge so its 32 px take a tap across 36 (Exceptions → The roller's neighbour rows), one vertical swipe
   steps one on the lift, and nothing follows a finger. Use it for one value in a list of up to about 60; under about eight named
   options use the select list, for a level the range slider.
 - **Status block** — a heading in `label` over a line in `body`, `spacing.pair-md` apart between their own boxes. The deck's mark
   stands beside them: a check, a clock or a link-off, `spacing.status-mark` of art at one bit, compiled into the widgets component
   alone, drawn 85 tall and compiled at most 73 wide. The mark stands flush left in a slot `spacing.status-mark-slot` wide, and the words follow a
   `spacing.lg` after the slot, so every block's words stand at one x (`edge` + slot + `lg`, 121 px on the glass), whatever its mark.
-  It marks an empty or a done state. With no mark the slot stays empty, and the words stand where they would after a mark.
+  It marks an empty or a done state. With no mark the slot stays empty, and the words stand where they would after a mark. A
+  heading may stand alone with no line under it: an empty state names what is empty and never how to fill it.
 - **Recording indicator** — "Recording" and its time, with a distinct tone at start and stop.
 
 ### States
@@ -1270,7 +1316,7 @@ serves, reached and used by the keys and by touch.
 - **Open for editing** — a control that takes UP and DOWN as its own, a range slider, a roller or a text view open for reading,
   draws its ring at `spacing.stroke.edit`, 6 px, still `spacing.focus-offset` outside it: the weight says the buttons
   now change the value or turn the page. The look says it, not words: the heavier ring, and a roller's
-  inverted middle row; its footer shows Cancel (and, until the Help screen ships, a roller's key legend; Open items).
+  inverted middle row; the footer does not change.
 - **Chosen** — inverted: `surface-chosen` with `text-on-fill` on a segment's item and a home row; a chip is chosen by
   a black edge, a card or radio row by the dot or check in its mark, a checkbox or radio by its black fill and its
   white check or dot, never a grey alone.
@@ -1308,12 +1354,16 @@ serves, reached and used by the keys and by touch.
 
 - **UP and DOWN move focus, OK acts** — on every screen, including the overlays; anything touchable is reachable this
   way. The one exception is a control OK has opened for editing — a range slider, a roller, a text view being read: UP and DOWN
-  are its own until OK closes it, keeping the change; the open look says so. Holding OK closes it instead and
-  puts back what it had when OK opened it: the slider's value, the roller's value, the text view's page. The Cancel a roller's
-  footer shows while it is open is a touch stop only.
+  are its own until OK closes it, keeping the change; the open look says so.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
-- **The AI button records** — a hold records and its release saves; a press-to-start, press-to-stop way, the hold's
-  length, and how a hold is told from OK, a wake and power-off are open (DESIGN → Open items).
+- **Holding OK records, on every screen** — OK is the AI button: a hold records and its release saves. A hold never goes
+  back or cancels; Back, Cancel and Skip on the glass do. The one exception is the lock screen: locked, a hold does
+  nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
+- **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to
+  the screen it covered. **Holding OK and UP together turns FolloUp off**, as Settings can; on USB, off restarts it
+  (STICKY_HARDWARE_SPECS §5.3).
+- **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep glyph added to the status
+  row; the lock screen's clock, when locked. OK wakes it.
 - **The first button press shows the focus ring and moves nothing**; the next moves it, and focus wraps at the ends of
   a list. With no ring on the glass — a screen just opened, a sheet or a dialog opened by touch, or after a touch — the
   first UP, DOWN or OK rings the focused control and moves and presses nothing; only the next acts, so the
@@ -1327,7 +1377,7 @@ serves, reached and used by the keys and by touch.
 - **A held UP or DOWN walks on** — once held `motion.key-repeat-delay`, 600 ms, it steps again every
   `motion.key-repeat-period`, 500 ms, each step only once the last one is on the glass and no refresh is running, so the
   walk never runs ahead of what is drawn. Letting go stops it at once; no step is kept for later. Each step ticks, as a
-  press does. A control open for editing steps its value the same way. OK never repeats: held, it is the escape.
+  press does. A control open for editing steps its value the same way. OK never repeats: held, it is a hold, which records.
 - **A swipe up or down on a list view or a text view turns one page, as DOWN and UP do** — decided when the finger
   lifts: 64 px of travel (`kTouchSwipeDistance`, one target), or a flick at the end of a drag of 24 px or more; one swipe,
   one page, however far or fast; a drag pulled back, or a finger that rested before lifting, places and turns nothing.
@@ -1338,19 +1388,18 @@ serves, reached and used by the keys and by touch.
   STICKY_DESIGN_TOKENS §10).
 - **A text input is a stop and its button the next, on a page and in the keyboard alike** — the field's ring alone, then the
   next move puts the ring on the button alone. On a page OK on the field opens the keyboard; in the keyboard OK on it
-  does nothing but tick. The button is one press, no second level: OK acts, holding OK cancels the keyboard. The eye keeps
+  does nothing but tick. The button is one press, no second level: OK acts; the keyboard's Cancel cancels it. The eye keeps
   the focus after it toggles; the cross empties the field and goes, and focus passes to the next stop.
 - **The keyboard walks key by key** — UP and DOWN step through the stops in the order of the glass: the field, its button,
   every key from the left of row 1 to the end of the bottom row, Cancel, the action, and wrap. OK types the focused key, each
-  key has the ordinary `spacing.stroke.focus` ring and none is open for editing, and holding OK cancels the keyboard in one hold.
+  key has the ordinary `spacing.stroke.focus` ring and none is open for editing.
   The keyboard opens on the first key, so typing starts at once; UP reaches the field.
 - **An overlay takes focus when it opens and gives it back to what opened it when it closes** — with the ring if it wore
   one when the overlay opened, without if it did not; every overlay closes with Cancel or Back.
-- **Holding OK is the escape, one step a hold**: first it closes a control open for editing, putting back what it had; else
-  it cancels the top overlay — the keyboard, a sheet, a dialog, so a dialog over a sheet goes first and the sheet next;
-  else it goes back one screen. At home with nothing open it does nothing.
+- **Going back is on the glass** — a screen's Back, an overlay's Cancel, the carousel's Skip; a control open for
+  editing closes with OK, keeping its value. Holding OK never goes back: it records.
 - **A touch outside a dialog or a sheet is eaten** — the tick, and nothing else: no tap reaches the page behind and no drag
-  moves it. A sheet has no drag, throw or handle: a swipe on its list turns a page, and its way out is Cancel and holding OK.
+  moves it. A sheet has no drag, throw or handle: a swipe on its list turns a page, and its way out is Cancel.
 
 ### Hit areas
 
@@ -1367,13 +1416,22 @@ serves, reached and used by the keys and by touch.
   roller shows its neighbours, an open control has its heavier ring and, on a roller, an inverted middle row. A screen
   names things and says outcomes; it does not say which key does what. A closed device has no screen reader, and words
   on the glass do not stand in for one (EN 301 549 5.1.3.1 asks for speech or touch, not text).
-- **The key conventions are taught once** — UP and DOWN move or step, OK presses, hold OK goes back, held keys repeat,
+- **No key legend or instructional text is ever drawn, on any screen** — "UP or DOWN steps", "OK keeps", "Hold OK
+  cancels", "Tap each corner mark", "Press Listen" and their like appear in no footer, sheet, roller, dialog, empty
+  state or caption. They appear in no mock and in no build, and not "until Help ships". That covers every screen: the hardware-test
+  and bench screens, the sleep and power-off screens and the kit page included, whatever their audience. This is an
+  embedded device, not a web page: an accessible name is never drawn as on-screen text. Where the kit's code draws a
+  legend today, that is a defect to remove, never a precedent to copy. The one exception is Welcome, the onboarding
+  carousel: it teaches the keys and the device like an instruction manual, in plain steps, and only there. A screen
+  states what is true — "Asleep", "Turns on in 60 s", "No tap yet" — and never which key or gesture does what.
+- **The key conventions are taught once** — UP and DOWN move or step, OK presses, holding OK records, held keys repeat,
   the first press shows the ring and moves nothing. The rule is to teach them once, at first run in the Welcome
   carousel, and keep them on one Help screen, always in the same place (WCAG 3.2.6). No other screen restates them.
-  Welcome and Help do not exist yet (Open items → The key legends).
-- **A hint stands only where an interaction is unusual for this product and not implied** — one short line, beside its
-  control, never restating a convention above. Today's candidates: the Asleep, Off and timed turn-on words on the
-  leaving screens, and the empty state's "Hold AI or press Record.", which name hardware keys the glass cannot show.
+  The hardware test has a Welcome carousel (`components/hw_test/hw_test.cpp`, `kWelcomeCards`), four cards with illustrative words;
+  the product has no Welcome screen and no Help screen yet.
+- **No hint stands for an interaction, unusual or not** — the person's decision: there are no allowed hints. The leaving
+  screens say "Asleep", "Off" and, for the timed turn-on, "Turns on in 60 s", and never which key wakes the board; an
+  empty state names what is empty and never how to fill it. Welcome alone teaches a key or a gesture.
 - **WCAG 2.2 AA where it applies, and EN 301 549's closed functionality where the hardware allows** — the device has
   a buzzer and no speaker, so it cannot speak, and a person who cannot see the glass is not served today. What is not
   met is declared in the conformance table below, not worked round.
@@ -1409,9 +1467,9 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 1.3.3 Sensory characteristics | Supports | Keys are named ("UP", "OK"), never by their position or shape |
 | 2.5.1, 2.5.2, 2.5.7, 2.5.8 Pointer inputs and target size | Supports | Every gesture has a key alternative; a touch target is at least `spacing.target` |
 | 3.3.1 Error identification | Partially supports | An error is said in words on the glass; there is no spoken form (EN 301 549 5.1.3.15) |
-| 3.2.6 Consistent help | Partially supports | Optional; one Help screen is planned and not built (Open items → The key legends) |
+| 3.2.6 Consistent help | Partially supports | Optional; one Help screen is planned and not built |
 | 2.5.3 Label in name | Not applicable | There is no programmatic name; the visible label is the name |
-| 3.3.2 Labels or instructions | Partially supports | Every input has a label, and instructions stand only where input is unusual (Accessibility, above). Welcome and Help are not built, so the conventions are not taught yet, and some strings restate them (Open items → The key legends) |
+| 3.3.2 Labels or instructions | Partially supports | Every input has a label, and no screen but Welcome draws an instruction (Accessibility, above). Welcome and Help are not built, so the conventions are not taught yet; no key legend or hint is drawn |
 | 4.1.2 Name, role, value | Not applicable | Closed software with no assistive technology (EN 301 549 11.4.1.2.2); state is drawn |
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
@@ -1429,18 +1487,26 @@ A value off these tokens is argued here — what, where and why — before a scr
 
 `components/hw_test` — a bench tool for V1.0 and V2.0 boards, not a FolloUp screen.
 
-- **What:** its fixtures' sizes (the grey bands, the touch marks and dot, the microphone bar and its
-  scale, the benchmark's track and its step, the footer's Back), a test's absolute grey levels (the words on each
-  grey band), its timers and lengths (stats shown after a refresh, the benchmark's frames, a
-  second of recording, leaving a screen, the page walk's 3 s on each page, the RTC's 60 s before it turns the board
-  on), the buzzer's sounds beyond the six (the Buttons screen's one-second tone, at Seeed's 4 kHz, and the console's
-  `sound band`, held pitches across the band), the refresh benchmark's bar, which animates as fast as the glass allows, the page walk, which changes screen
-  by itself from the console, the type scale page, which draws every primitive rather than a role, and the UI kit
-  page, which shows every widget of the kit live on one long page — both pages scroll by pixel (no animation, momentum
-  or overscroll), the type scale page making each sample a focus stop so UP and DOWN reach it, each focused
-  widget on the kit page coming into view at once, as on every screen that scrolls (the theme's
-  `ui::ShowWhenFocused`). The list view and the text view on the kit page still turn pages, as they do everywhere; only
-  the page that holds them scrolls.
+- **What:** the demo keeps these outside the rules.
+  - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
+    its step, the footer's Back.
+  - **A test's absolute grey levels:** the words on each grey band.
+  - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,
+    the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
+  - **The buzzer's sounds beyond the six:** the Buttons screen's one-second tone, at Seeed's 4 kHz, and the console's `sound band`,
+    held pitches across the band.
+  - **The refresh benchmark's bar:** it animates as fast as the glass allows.
+  - **The page walk:** it changes screen by itself from the console.
+  - **The type scale page:** it draws every primitive rather than a role.
+  - **The UI kit page:** it shows every widget of the kit live on one long page.
+  - **Scrolling on both pages:** they scroll by pixel, with no animation, momentum or overscroll.
+  - **Focus stops for reaching a sample:** the type scale page makes each sample a focus stop so UP and DOWN reach it; the kit
+    page's art specimens — the wordmark and the six illustrations, which are no control on a screen — are each a focus stop for the
+    same reason.
+  - **Coming into view:** each focused widget on the kit page comes into view at once, as on every screen that scrolls
+    (the theme's `ui::ShowWhenFocused`).
+  - **Paging inside the page:** the list view and the text view on the kit page still turn pages, as they do everywhere; only the
+    page that holds them scrolls.
 - **Why:** each measures the glass, the touch, the buzzer or a sensor — a fixture sized to the test, not to reading — the
   benchmark exists to drive the glass as fast as it goes, the page walk to change screen many times over for a
   ghosting run, the type scale page to show the whole scale for choosing the roles, and the kit page to show every
@@ -1448,7 +1514,9 @@ A value off these tokens is argued here — what, where and why — before a scr
   Nothing animates, Nothing leaves on a timer, A screen takes a role, Content turns by page and Six words cannot hold
   there.
 - **Where it stops:** a size that matches a token uses the token; text, colours by role, focus and hit areas follow
-  this file; nothing outside `components/hw_test` uses the exception. The type scale page's sample frames and the Touch
+  this file; nothing outside `components/hw_test` uses the exception. Its bench screens, which run several tests from
+  one screen, and the kit page, which shows every button variant with words, are outside the two-boxed-buttons and Z
+  rules (Components → The kit); a FolloUp screen is not. The type scale page's sample frames and the Touch
   screen's tap layer are the only controls built outside the kit.
 - **Not this exception:** a `touch-exception` marker in `components/widgets` is the touch check being told that a line
   keeps a rule of this file by a way the check cannot see — no momentum and a claimed band, which is how a swipe
@@ -1540,25 +1608,39 @@ The chosen option of a select sheet is marked by the check, without its word.
   is also the inversion, so the check is never the only sign of the state.
 - **Where it stops:** a select sheet's chosen row, and nowhere else.
 
+### The rollers side by side
+
+A row of rollers stands `spacing.sm`, 8 px, apart, so their rings touch and an open ring overlaps its neighbour's outline.
+
+- **What:** two rollers 8 px apart. A focused ring is `spacing.stroke.focus`, 4 px, `spacing.focus-offset`, 4 px, outside the
+  roller, so it reaches the next roller's outline and no more; an open ring is `spacing.stroke.edit`, 6 px, and overlaps the
+  next roller's outline by 2 px. Both are against Layout → Spacing's "focus stops sit `spacing.md` apart or more".
+- **Why:** three rollers, a time or a date, must share the 432 px of the content with room for their values: at 16 apart each is
+  about 133 px wide, and at 8, 139 (the person, 2026-11-30: the width is worth the rings touching and overlapping).
+  Only one ring is drawn at a time, and the open one is the heavier, so the one the buttons are on is never in doubt.
+- **Where it stops:** rollers in one row, as Time's two rows of three; nothing else sits under 16 from another stop.
+
+### The roller's neighbour rows
+
+A tap on the row above or below an open roller's value has a hit area under the 64 px floor.
+
+- **What:** the neighbour rows are 32 px, and a tap reaches `spacing.xs`, 4 px, beyond the roller's edge, so each takes a tap across
+  36 px — against Focus and input → Hit areas' "64 px for anything touchable" (the person, 2026-11-30). The middle row, which a tap keeps,
+  is 48 px, drawn and hit as drawn.
+- **Why:** the roller is a control of 112 px, far over the floor, and its rows are positions inside it, not controls of their own. The
+  same steps are UP and DOWN, or a swipe, which WCAG 2.5.8 accepts as an equivalent. 36 px is above its 24 CSS px, 36 panel px at 235 ppi.
+  The 4 px reach falls into the gap under the name and the one between two rollers, where each roller takes half of the 8 px and none
+  overlaps another.
+- **Where it stops:** the roller's neighbour rows, and nowhere else.
+
 ## Open items
 
 - **A setting for the keys' repeat** — holding UP or DOWN repeats after `motion.key-repeat-delay` every
   `motion.key-repeat-period`, with no setting to slow or stop it; EN 301 549 5.7 asks for one where a key repeats, so the
   conformance table rates it Does not support. Add the setting once a Settings screen exists.
-- **The key legends** — the code still draws a legend in the roller's and the dropdown sheet's footers
-  (`roller.h`, `select_sheet.h`), and the kit page's strings restate conventions: "Sliders: OK opens, UP raises, DOWN
-  lowers, OK closes" and "Keyboard: OK opens it" (`hw_test.cpp`). All go against the Accessibility rule that no screen
-  restates the key conventions; they go with the Help screen and the Welcome teaching, which are not built yet, and
-  until then 3.3.2 is rated Partially supports.
-- **The frame left on the glass while the device sleeps** — the stickies, the lock screen or a blank glass — decided
-  with the designs.
 - **The viewing distance** the sizes are set for — `hero`'s 60 px figures read at about 35 cm and `display` at about
   29 cm.
-- **The clock's own size** — the lock screen's clock takes a type size of its own, likely one of the 100, 120 and
-  160 px figure sizes; `lock-clock` takes `hero` until it is chosen.
 - **The AI button** — its name on the glass (AI or OK), a hold's length, and how a hold, a wake and power-off differ.
-- **The elevation scale** — the dither of an overlay's offset by elevation level; the dialog's and the sheet's are both the dark
-  dither until it is decided.
 - **The clock's cost** — a minute tick makes a full refresh every twenty minutes on a still screen — and whether the
   lock screen's clock is 24-hour or shows AM and PM, wherever the device's own state is said.
 - **A spoken mode** — none is possible on this hardware; who that leaves out, and what would serve them.

@@ -43,8 +43,9 @@ Dialog MakeDialog(lv_obj_t *parent, const char *title, const char *message, cons
     lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(buttons, dt::kSpacingMd, 0);
     detail::LetRingOut(buttons);
-    dialog.action = MakeButton(buttons, action, ButtonVariant::kAction, kHalf);
+    // Cancel first, then the action: the left stop and the first, the primary last in the Z and the walk's end.
     dialog.cancel = MakeButton(buttons, cancel, ButtonVariant::kOutline, kHalf);
+    dialog.action = MakeButton(buttons, action, ButtonVariant::kAction, kHalf);
     return dialog;
 }
 
@@ -115,8 +116,7 @@ void OpenDialog(const DialogConfig &config)
     d->message = config.message != nullptr ? config.message : "";
     d->action = config.action != nullptr ? config.action : "";
     d->cancel = config.cancel != nullptr ? config.cancel : "Cancel";
-    // On the overlay stack before its buttons are made, so they are its group's only stops. Holding OK is Cancel.
-    d->overlay.escape = CancelOverlay;
+    // On the overlay stack before its buttons are made, so they are its group's only stops.
     d->overlay.dismiss = CancelOverlay;
     d->overlay.user = d;
     if (router::OpenOverlay(&d->overlay) == nullptr) {

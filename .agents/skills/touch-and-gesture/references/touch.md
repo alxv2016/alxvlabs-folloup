@@ -2,12 +2,13 @@
 
 How touch input, gestures, scroll-linked motion and layout are built so they feel direct and never fight the
 platform: how a gesture starts, claims its axis, shares with scrolling and decides on release; how the common gesture
-patterns behave; how touch feedback, scroll effects and layout work on the web, iOS, Android and an embedded device's
+patterns behave.
+How touch feedback, scroll effects and layout work on the web, iOS, Android and an embedded device's
 panel; how an encoder and buttons stand beside touch; and how a gesture is specified, prototyped and walked on a
 device. People read it to decide how a touch interaction should behave; coding agents read it, through the
 `touch-and-gesture` skill, before they spec, build or review one.
 
-**Where it lives.** In the `touch-and-gesture` skill, beside the steps and checks that apply it —
+**Where it lives.** It is in the `touch-and-gesture` skill, alongside the steps and checks that apply it —
 [its SKILL.md](../SKILL.md). The skill folder is self-contained: copy it into any repo's `.agents/skills/` and this
 reference and the touch check come with it. Haptics, sound and status lights are its neighbour `FEEDBACK`'s
 (`references/feedback.md`). The product's own values — its target size, its spring, its hold length, which gestures
@@ -114,8 +115,8 @@ axis.**
 
 **On lift, commit when moved far enough or thrown fast enough in an allowed direction; otherwise go back.**
 
-- **Distance or speed** — distance alone ignores a flick; a speed threshold holds only for the velocity measure it was
-  tuned with (Material Design 3, Gestures; Compose `AnchoredDraggableState` takes both).
+- **Distance or speed** — distance alone ignores a flick; a speed threshold holds only for the velocity measure it is
+  tuned to (Material Design 3, Gestures; Compose `AnchoredDraggableState` takes both).
 - **A pull back from the furthest point, or a finger resting before lift, refuses the throw**, and a refused gesture
   returns quickly; how it settles is the `motion` skill's.
 - **The throw's speed is the finger's speed over a short window at the end of the drag** — never an average over the
@@ -145,7 +146,7 @@ axis.**
 
 - **Which event acts**: `LV_EVENT_PRESSED` fires on touch-down. On lift, `LV_EVENT_RELEASED` always fires;
   `LV_EVENT_CLICKED` fires only if the press did not scroll — and also after a long press; `LV_EVENT_SHORT_CLICKED`
-  fires only when no long press was sent. A tap acts on `LV_EVENT_CLICKED`, or on `LV_EVENT_SHORT_CLICKED` when the
+  fires only when no long press has been sent. A tap acts on `LV_EVENT_CLICKED`, or on `LV_EVENT_SHORT_CLICKED` when the
   object also has a long press. `LV_EVENT_PRESSED` only starts feedback or a drag, which then ends on
   `LV_EVENT_RELEASED` and `LV_EVENT_PRESS_LOST`.
 - **A swipe that can be refused is a drag** — `LV_EVENT_GESTURE` commits during the press, once the move passes the
@@ -292,14 +293,16 @@ unless the product draws one.
 | Inner scrolling | An inner scroll area keeps its scroll; the page behind a modal does not scroll | `overscroll-behavior: contain`; a modal `<dialog>` | Modal presentation | Nested scrolling | A modal on `lv_layer_top()` over a clickable backdrop that covers the screen, so no press reaches the screen behind — `lv_msgbox_create(NULL)` builds one |
 
 - **Back closes the topmost overlay first, one layer at a time** — Android back and predictive back; on the web, a
-  modal `<dialog>` or a `popover` closes on Escape and on Android's back through the browser's close watchers; where
+  modal `<dialog>` or a `popover` closes on Escape and on Android's back through the browser's close watchers.
+  Where
   an overlay uses history, it replaces its entry rather than stacking one per open, so back never traps (Android,
   predictive back; MDN, `<dialog>`, Popover API).
 - **Embedded (ESP-IDF, LVGL) — back**: back is what the product defines — a key, a button, an edge swipe — one path
   on every screen, closing the topmost layer first; an encoder's or keypad's `LV_KEY_ESC` reaches the focused object as
   `LV_EVENT_CANCEL` (§11).
 - **Bottom navigation**: which width takes a bottom bar, a rail or a side list is the `layout` skill's; on a bar, a
-  few destinations, each icon with a label; switching is instant and keeps each tab's scroll
+  few destinations, each icon with a label.
+  Switching is instant and keeps each tab's scroll
   and state; tapping the active tab returns to its top (Apple HIG, Tab bars; Material Design 3, Navigation bar).
   **Embedded (ESP-IDF, LVGL)**: pages side by side in an `lv_tileview` keep each page's scroll.
 
@@ -385,7 +388,8 @@ the feel to the person.**
 long-pressing, with the outcome a tap gives.**
 
 The focus model these inputs drive is the `accessibility` skill's: what each input's job is, how edit mode is entered
-and left, and how LVGL registers the encoder and buttons (`FOCUS §2`); keeping focus in view and the ring
+and left, and how LVGL registers the encoder and buttons (`FOCUS §2`).
+Keeping focus in view and the ring
 (`FOCUS §6`, `FOCUS §7`); who takes an input when several could (`FOCUS §10`); the floors (`ACCESSIBILITY §5`). This
 section says only how the press and the long press line up with a tap, and how LVGL decides them.
 

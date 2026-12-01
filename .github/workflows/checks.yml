@@ -40,3 +40,4 @@ jobs:
           python3 .agents/skills/react-vite-setup/scripts/react_vite.py --test
           python3 .agents/skills/secrets-handling/scripts/secret_scan.py --test
           python3 .agents/skills/ux-content/scripts/ux_lint.py --test
+          python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test

@@ -30,3 +30,13 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 ## From the person
 
 - **2026-11-23, poor** (T1) — "Type with no visual balance: a label and its description, headings and headers paired by a 1.5 size jump with nearly the same weight"
+- **2026-11-28, poor** (T9) — "Design rule, a primary action or CTA should always be the black primary button while a secondary or supporting action is the outline. The flow of information follows the UX standards in eye scanning in a Z pattern for information hiearchy. In a window or container is represented by a border the Z pattern always flow information to end with the primary action"
+- **2026-11-29, poor** (T11) — "Carousel should following a Z scan pattern, Back and Done should be grouped together to apart" — [2026-11-29-ui-designer-hierarchy-carousel-foot-mock2.png](../img/2026-11-29-ui-designer-hierarchy-carousel-foot-mock2.png)
+- **2026-11-29, poor** (T26) — "Make the timeline line light grey" — [2026-11-29-ui-designer-hierarchy-timeline-explore1.png](../img/2026-11-29-ui-designer-hierarchy-timeline-explore1.png)
+- **2026-11-29, poor** (T27) — "There shouldn't be a line at the last group" — [2026-11-29-ui-designer-hierarchy-17.png](../img/2026-11-29-ui-designer-hierarchy-17.png)
+- **2026-11-30, poor** (T33) — "Make the date the same font size as the 1/9 ideas or just a step up, the toast should go over the vibe check button area, there's too much space here" — [2026-11-30-ui-designer-hierarchy-25.png](../img/2026-11-30-ui-designer-hierarchy-25.png)
+- **2026-11-30, poor** (T35) — "make the vibe card's border light grey" — [2026-11-30-ui-designer-hierarchy-vibe-mock4.png](../img/2026-11-30-ui-designer-hierarchy-vibe-mock4.png)
+- **2026-11-30, poor** (T39) — "This description should sit below the toggle row" — [2026-11-30-ui-designer-hierarchy-28.png](../img/2026-11-30-ui-designer-hierarchy-28.png)
+- **2026-11-30, poor** (T41) — "on the empty state we don't need the additional "No networks found" on top of the scan button." — [2026-11-30-ui-designer-hierarchy-29.png](../img/2026-11-30-ui-designer-hierarchy-29.png)
+- **2026-11-30, poor** (T52) — "Also reduce the font sizes the title and body font is too big"
+- **2026-11-30, poor** (T55) — "Title needs to be smaller font"

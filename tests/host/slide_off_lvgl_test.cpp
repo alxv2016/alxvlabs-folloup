@@ -1,13 +1,13 @@
-// Host test of slide-off and the escape chain's first link (components/router/touch.cpp, router.cpp; the range slider, the
-// text view) on LVGL's real pointer, keypad, groups and scrolls, with the real widgets, on the computer with no board, each read
-// going through the router's read hooks as lvgl_display's reads hand them over: a lift off a button past its hit area and
+// Host test of slide-off and of OK on a control open for editing (components/router/touch.cpp, router.cpp; the range slider,
+// the text view) on LVGL's real pointer, keypad, groups and scrolls, with the real widgets, on the computer with no board, each
+// read going through the router's read hooks as lvgl_display's reads hand them over: a lift off a button past its hit area and
 // `spacing.md` presses nothing, a lift inside the slop presses; a lift off the range slider past the slop leaves the value the
-// press found, a lift on it lands one; a swipe on a list view still turns its page and presses no row; and holding OK while a
-// control is open for editing puts back what it had when OK opened it — the slider's value, the text view's page — and closes
-// it, before the chain closes an overlay or goes back (DESIGN → Focus and input; APP_ARCHITECTURE §7).
+// press found, a lift on it lands one; a swipe on a list view still turns its page and presses no row; and OK on a control open
+// for editing keeps what it shows and closes it, in an overlay too, which stays (DESIGN → Focus and input;
+// APP_ARCHITECTURE §7).
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <algorithm>
@@ -31,7 +31,6 @@ namespace {
 lv_indev_t *s_keys = nullptr;
 lv_indev_t *s_touch = nullptr;
 lv_group_t *s_bound = nullptr;
-void (*s_back)() = nullptr;
 uint32_t s_ms = 0;
 }  // namespace
 
@@ -48,7 +47,6 @@ void ClearGroup()
     lv_group_set_editing(s_bound, false);
     lv_group_remove_all_objs(s_bound);
 }
-void SetBackHandler(void (*back)()) { s_back = back; }
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
@@ -272,7 +270,8 @@ void OpenEdit(lv_obj_t *obj)
     Press(LV_KEY_ENTER);
 }
 
-void TestEditCancel()
+// There is no cancel: OK closes an open control keeping what it shows, and holding OK does nothing (DESIGN → Focus and input).
+void TestEditKeeps()
 {
     widgets::SetRangeSliderValue(s_page.slider, 40);
     OpenEdit(s_page.slider.root);
@@ -280,24 +279,21 @@ void TestEditCancel()
     Press(LV_KEY_UP);
     Press(LV_KEY_UP);
     Check(widgets::RangeSliderValue(s_page.slider) == 60, "UP raises it while it is open");
-    Check(router::Escape(), "holding OK is taken");
-    Check(widgets::RangeSliderValue(s_page.slider) == 40, "holding OK puts back the value it had when OK opened it");
-    Check(!lv_group_get_editing(s_bound), "and closes it");
-    Check(lv_group_get_focused(s_bound) == s_page.slider.root, "focus stays on the slider");
-
-    OpenEdit(s_page.slider.root);
-    Press(LV_KEY_UP);
     Press(LV_KEY_ENTER);
-    Check(widgets::RangeSliderValue(s_page.slider) == 50 && !lv_group_get_editing(s_bound), "OK closes it and keeps the value");
+    Check(widgets::RangeSliderValue(s_page.slider) == 60 && !lv_group_get_editing(s_bound), "OK closes it and keeps the value it shows");
+    Check(lv_group_get_focused(s_bound) == s_page.slider.root, "focus stays on the slider");
 
     const int pages = widgets::TextViewPages(s_page.text);
     Check(pages >= 2, "the text view has pages to turn");
     OpenEdit(s_page.text.root);
     Press(LV_KEY_DOWN);
     Check(widgets::TextViewPage(s_page.text) == 1, "DOWN turns the text view's page while it is open");
-    router::Escape();
-    Check(widgets::TextViewPage(s_page.text) == 0 && !lv_group_get_editing(s_bound),
-          "holding OK turns back to the page it opened on, and closes it");
+    Press(LV_KEY_ENTER);
+    Check(widgets::TextViewPage(s_page.text) == 1 && !lv_group_get_editing(s_bound), "OK closes the text view where it is turned to: page 1");
+    OpenEdit(s_page.text.root);  // back to the first page for what follows
+    Press(LV_KEY_UP);
+    Press(LV_KEY_ENTER);
+    Check(widgets::TextViewPage(s_page.text) == 0, "UP turns it back, and OK keeps that");
 }
 
 // At an end, a step or a turn that changes nothing asks the at-end cue, after the press's own tick; one that moves never
@@ -349,23 +345,23 @@ void TestAtEnd()
           "a swipe down on the list's first page asks the at-end sound");
 }
 
-// The chain's order: an open edit first, then the top overlay, then back one screen.
-void TestChainOrder()
+// An open edit inside an overlay closes with OK and the overlay stays; the overlay closes through its own Cancel, the screen through Back.
+void TestEditInAnOverlay()
 {
     router::Push(std::make_unique<TestPage>());
     Check(router::Depth() == 2, "a page over home");
-    lv_obj_t *page_slider = s_page.slider.root;
     router::Overlay overlay;
     router::OpenOverlay(&overlay);
     const widgets::RangeSlider in_overlay = widgets::MakeRangeSlider(s_page.root, 0, 100, 10, 20, "%");
     OpenEdit(in_overlay.root);
     Press(LV_KEY_UP);
-    Check(router::Escape() && widgets::RangeSliderValue(in_overlay) == 20 && router::OverlayOpen() && router::Depth() == 2,
-          "first holding OK cancels the edit, and the overlay stays");
-    Check(router::Escape() && !router::OverlayOpen() && router::Depth() == 2, "then it closes the overlay");
+    Press(LV_KEY_ENTER);
+    Check(widgets::RangeSliderValue(in_overlay) == 30 && router::OverlayOpen() && router::Depth() == 2, "OK keeps the value, and the overlay stays");
+    router::CloseOverlay(&overlay);
     lv_obj_delete(in_overlay.root);
-    Check(lv_group_get_focused(s_bound) != nullptr && s_bound != nullptr && page_slider != nullptr, "the page has the buttons again");
-    Check(router::Escape() && router::Depth() == 1, "then it goes back");
+    Check(!router::OverlayOpen() && lv_group_get_focused(s_bound) != nullptr, "the overlay closes, and the page has the buttons again");
+    router::Pop();
+    Check(router::Depth() == 1, "Back goes back");
     Wait(10);
 }
 
@@ -399,9 +395,9 @@ int main()
     TestButtonSlideOff();
     TestSliderSlideOff();
     TestListViewSwipeStays();
-    TestEditCancel();
+    TestEditKeeps();
     TestAtEnd();
-    TestChainOrder();
-    std::printf("slide-off and edit cancel on LVGL: %d checks, %d failed\n", s_checks, s_failures);
+    TestEditInAnOverlay();
+    std::printf("slide-off and edit keep on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

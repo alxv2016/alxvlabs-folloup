@@ -4,10 +4,16 @@
 //
 // A row is six slots, each a 64 px key and the `spacing.key-gap` after it; a key takes one slot, or two joined with
 // the gap between them (Delete, and the bottom row's three equal keys: 140 px each across the 444 px grid). A row with no keys draws nothing and holds no stop.
+//
+// The number pad is a fifth page, BYTE-90's: four rows of four keys (1 2 3 −, 4 5 6 +, 7 8 9 Del, . 0 , OK), each key 99 x 102 across the
+// content, `spacing.key-gap` apart both ways. Its `slot` is the column, 0 to 3, and it has no page keys, so a number field never
+// reaches letters (STICKY_DESIGN_TOKENS §11).
 
 #pragma once
 
 #include <cstdint>
+
+#include "design_tokens.h"
 
 namespace widgets::detail {
 
@@ -15,7 +21,7 @@ inline constexpr int kKeyRows = 6;
 inline constexpr int kKeySlots = 6;
 inline constexpr int kMaxKeysInRow = 6;
 
-enum class KeyPage : uint8_t { kLower, kUpper, kNumbers, kSymbols };
+enum class KeyPage : uint8_t { kLower, kUpper, kNumbers, kSymbols, kPad };
 
 // What a key does when pressed: types its first character, or one of the specials.
 enum class KeyKind : uint8_t {
@@ -26,13 +32,15 @@ enum class KeyKind : uint8_t {
     kToLetters,   // ABC: back to letters (the capitals page while Shift is on)
     kToNumbers,   // 123
     kToSymbols,   // #+=
+    kDone,        // OK on the number pad: the one commit, the action the footer then does not have
 };
 
 struct KeyDef {
     const char *label;
     KeyKind kind;
-    uint8_t slot;   // the first slot it stands in, 0 to 5
+    uint8_t slot;   // the first slot it stands in, 0 to 5 (the pad's column, 0 to 3)
     uint8_t slots;  // how many it joins, 1 or 2
+    const char *name = nullptr;  // the accessible name when the drawn word is shorter: "Delete" for "Del"; never drawn
 };
 
 struct RowDef {
@@ -89,6 +97,16 @@ inline constexpr KeyDef kSymbolsRow4[] = {{"Delete", KeyKind::kDelete, 4, 2}};
 inline constexpr KeyDef kSymbolsRow5[] = {{"123", KeyKind::kToNumbers, 0, 2}, {"ABC", KeyKind::kToLetters, 2, 2},
                                           {"Space", KeyKind::kSpace, 4, 2}};
 
+// The number pad: BYTE-90's map (ui_keyboard.cpp, `kNumberMap`), the four columns' `slot` being the column.
+inline constexpr KeyDef kPadRow0[] = {{"1", KeyKind::kChar, 0, 1}, {"2", KeyKind::kChar, 1, 1}, {"3", KeyKind::kChar, 2, 1},
+                                      {"-", KeyKind::kChar, 3, 1}};
+inline constexpr KeyDef kPadRow1[] = {{"4", KeyKind::kChar, 0, 1}, {"5", KeyKind::kChar, 1, 1}, {"6", KeyKind::kChar, 2, 1},
+                                      {"+", KeyKind::kChar, 3, 1}};
+inline constexpr KeyDef kPadRow2[] = {{"7", KeyKind::kChar, 0, 1}, {"8", KeyKind::kChar, 1, 1}, {"9", KeyKind::kChar, 2, 1},
+                                      {"Del", KeyKind::kDelete, 3, 1, "Delete"}};
+inline constexpr KeyDef kPadRow3[] = {{".", KeyKind::kChar, 0, 1}, {"0", KeyKind::kChar, 1, 1}, {",", KeyKind::kChar, 2, 1},
+                                      {"OK", KeyKind::kDone, 3, 1}};
+
 #define WIDGETS_KEY_ROW(array) RowDef{array, static_cast<uint8_t>(sizeof(array) / sizeof(array[0]))}
 
 inline constexpr RowDef kLower[kKeyRows] = {WIDGETS_KEY_ROW(kLowerRow0), WIDGETS_KEY_ROW(kLowerRow1), WIDGETS_KEY_ROW(kLowerRow2),
@@ -102,6 +120,9 @@ inline constexpr RowDef kSymbols[kKeyRows] = {WIDGETS_KEY_ROW(kSymbolsRow0), WID
                                               WIDGETS_KEY_ROW(kSymbolsRow2), RowDef{nullptr, 0}, WIDGETS_KEY_ROW(kSymbolsRow4),
                                               WIDGETS_KEY_ROW(kSymbolsRow5)};
 
+inline constexpr RowDef kPad[kKeyRows] = {WIDGETS_KEY_ROW(kPadRow0), WIDGETS_KEY_ROW(kPadRow1), WIDGETS_KEY_ROW(kPadRow2),
+                                          WIDGETS_KEY_ROW(kPadRow3), RowDef{nullptr, 0}, RowDef{nullptr, 0}};
+
 #undef WIDGETS_KEY_ROW
 
 }  // namespace pages
@@ -112,7 +133,29 @@ constexpr const RowDef *PageRows(KeyPage page)
     return page == KeyPage::kLower ? pages::kLower
            : page == KeyPage::kUpper ? pages::kUpper
            : page == KeyPage::kNumbers ? pages::kNumbers
-                                       : pages::kSymbols;
+           : page == KeyPage::kPad ? pages::kPad
+                                   : pages::kSymbols;
+}
+
+// The pad's geometry, from the tokens: four columns across `spacing.content` and four rows across the 444 px grid the letter pages use
+// (six 64 px rows and five gaps), `spacing.key-gap` between them — keys of 99 x 102.
+inline constexpr int kPadColumns = 4;
+inline constexpr int kPadRows = 4;
+inline constexpr int kPadKeyWidth = (design_tokens::kSpacingContent - (kPadColumns - 1) * design_tokens::kSpacingKeyGap) / kPadColumns;
+inline constexpr int kPadKeyHeight = (kKeyRows * design_tokens::kSpacingTarget + (kKeyRows - 1) * design_tokens::kSpacingKeyGap -
+                                      (kPadRows - 1) * design_tokens::kSpacingKeyGap) / kPadRows;
+
+// A digit key: a single character from 0 to 9.
+constexpr bool IsDigitKey(const KeyDef &def)
+{
+    return def.kind == KeyKind::kChar && def.label[0] >= '0' && def.label[0] <= '9' && def.label[1] == '\0';
+}
+
+// Whether a key can be pressed: every key can, unless the caller limited the pad to digits, when a character key that is not a digit
+// (− + . ,) stays in place, disabled, and the buttons skip it. Delete and OK always can.
+constexpr bool KeyEnabled(const KeyDef &def, bool digits_only)
+{
+    return !digits_only || def.kind != KeyKind::kChar || IsDigitKey(def);
 }
 
 // The first slot of the first key and the end slot of the last key of a row: the extent its focus ring wraps. A row with no
