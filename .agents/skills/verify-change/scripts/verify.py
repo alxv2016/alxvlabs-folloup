@@ -685,6 +685,51 @@ def file_hash(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.is_file() else None
 
 
+# --- A built yes kept while its frames are byte-identical (.agents/HARNESS.md §13) --------------------------------
+BUILT_FRAMES = getattr(project, "BUILT_FRAMES", None) or {}
+
+
+def frame_files(since: float = 0) -> list[str]:
+    """The frames BUILT_FRAMES names, repo-relative and sorted; with `since`, only those written at or after it."""
+    found = set()
+    for pattern in BUILT_FRAMES.get("paths") or ():
+        found.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern)
+                     if p.is_file() and p.stat().st_mtime >= since)
+    return sorted(found)
+
+
+def frames_digest(task: dict) -> tuple[str | None, int, str]:
+    """The digest of the frames the gated code draws — every file BUILT_FRAMES names, each with its path — and how
+    many; or None and why. The frames count only when the last run was on the tree as it is and passed the check that
+    draws them, and only the frames that run wrote: a frame left by older code, or one no test draws any more, never
+    stands for this code, so a frame that stopped being drawn changes the digest."""
+    if not BUILT_FRAMES.get("paths"):
+        return None, 0, "no BUILT_FRAMES in .agents/project.py"
+    runs = task.get("runs") or []
+    last = runs[-1] if runs else None
+    if not last or last.get("fingerprint") != tree_fingerprint():
+        return None, 0, "no run on the tree as it is — verify.py run draws them"
+    check = BUILT_FRAMES.get("check")
+    if check and not (last.get("checks", {}).get(check) or {}).get("ok"):
+        return None, 0, f"the last run did not pass the `{check}` check, which draws them"
+    if last.get("began") is None:
+        return None, 0, "the last run kept no start time, so its frames cannot be told from older ones — run again"
+    # whole seconds: a disk that keeps the time to the second stamps a frame drawn just after the start before it
+    files = frame_files(int(last["began"]))
+    if not files:
+        return None, 0, "no frames written by the last run"
+    try:
+        return content_hash(files, "frames"), len(files), ""
+    except OSError as e:
+        return None, 0, f"a frame could not be read: {e}"
+
+
+def built_frames_hold(a: dict, task: dict) -> bool:
+    """Whether a built yes's frames are still byte for byte what the person saw — then the yes stands though the code
+    changed. A yes recorded with no frames, or frames that cannot be read now, falls back to the code."""
+    return bool(a.get("frames")) and frames_digest(task)[0] == a["frames"]
+
+
 def gated_contents(files: list[str] | None = None) -> dict:
     """Each changed file a gate covers, with its content hash — what the gated files held at a start or a run, so a
     change left uncommitted by an earlier task is not taken for this task's build."""
@@ -1186,7 +1231,21 @@ def check_react_vite(run_dir: Path) -> dict:
             "tail": [] if ok else [line for code, out in results if code != 0 for line in tail(out, 16)]}
 
 
+UI_SKILL = f"{SKILLS}/ui-designer/"
+SHEET_SCRIPTS = (f"{UI_SKILL}scripts/frame_diff.py", f"{UI_SKILL}scripts/side_by_side.py")
+
+
+def check_sheets(run_dir: Path) -> dict:
+    """The gate-2 sheet scripts' self-tests: the frame diff and the side-by-side sheet."""
+    results = [sh([sys.executable, s, "--selftest"], run_dir / f"sheets.{Path(s).stem}.log") for s in SHEET_SCRIPTS
+               if (ROOT / s).is_file()]
+    ok = all(code == 0 for code, _ in results)
+    return {"ok": ok, "detail": "; ".join(tail(out, 1)[0] if out.strip() else "no output" for _, out in results),
+            "tail": [] if ok else [line for code, out in results if code != 0 for line in tail(out, 16)]}
+
+
 BUILTIN = {"docs": check_docs, "harness": check_harness, "design": check_design, "a11y": check_a11y,
+           "sheets": check_sheets,
            "motion": check_motion, "touch": check_touch, "layout": check_layout,
            "typography": check_typography, "ux": check_ux,
            "esp-idf": check_esp_idf, "react-vite": check_react_vite, "secrets": check_secrets, "scope": check_scope}
@@ -1227,6 +1286,7 @@ def plan(files: list[str], only: set[str] | None) -> list[str]:
         and any(f.startswith(UX_SKILL) or project.matches(f, ux_paths()) for f in files),
         "secrets": (ROOT / SECRET_SCAN).is_file() and bool(files),  # every change: cheap, and before the commit
         "scope": any(f.startswith((f"{SKILLS}/", ".agents/agents/")) for f in files),
+        "sheets": any(f.startswith(UI_SKILL) for f in files) and any((ROOT / s).is_file() for s in SHEET_SCRIPTS),
         **{name: any(project.matches(f, spec["when"]) for f in files) for name, spec in project.CHECKS.items()},
     }
     return [c for c in CHECKS if wants[c]]
@@ -1294,7 +1354,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Read again under the lock: a review or a finding recorded while the checks ran is kept.
     with task_update(task["task"]) as task:
         task["failures"] = 0 if ok else task["failures"] + 1 if counted else task["failures"]
-        task["runs"].append({"n": n, "at": now(), "ok": ok,
+        task["runs"].append({"n": n, "at": now(), "began": t0, "ok": ok,
                              "checks": {c: {k: v for k, v in r.items() if k != "tail"} for c, r in results.items()},
                              "files": files, "gated": gated_contents(files), "fingerprint": tree_fingerprint(),
                              "debug": bool(hits),
@@ -1601,10 +1661,15 @@ def cmd_approve(args: argparse.Namespace) -> int:
     if digest is None:
         print(f"approve: no file at {path}", file=sys.stderr)
         return 2
+    frames, n, why = frames_digest(load()) if args.kind in KINDS_AFTER else (None, 0, "")
     with task_update() as task:
         task["approvals"].append({"kind": args.kind, "file": str(path.resolve()), "sha": digest, "note": args.note,
-                                  "at": now(), "code": gated_fingerprint(), "code_raw": gated_raw()})
+                                  "at": now(), "code": gated_fingerprint(), "code_raw": gated_raw(),
+                                  **({"frames": frames, "frames_n": n} if args.kind in KINDS_AFTER else {})})
     print(f"approval recorded: {args.kind} {path.name} ({digest})")
+    if args.kind in KINDS_AFTER:
+        print(f"  with its {n} frame(s), digest {frames} — the yes stands while they stay byte-identical" if frames
+              else f"  no frames kept ({why}) — the yes rests on the code alone")
     return 0
 
 
@@ -1680,6 +1745,15 @@ def code_state(raw_then: str | None, raw_now: str, holds: bool) -> str:
     if raw_then is not None and raw_then != raw_now:
         return f" — stands: only comments or whitespace changed in its code since (raw {raw_then} → {raw_now})"
     return f" (code {raw_now})"
+
+
+def built_state(a: dict, task: dict) -> str:
+    """How a built yes stands: on its code, or — the code changed — on its frames, byte-identical since the yes."""
+    holds = gated_holds(a.get("code"))
+    if not holds and built_frames_hold(a, task):
+        return (f" — stands: the code changed since, but its {a.get('frames_n', '?')} frame(s) are byte-identical to "
+                f"those at the yes (frames {a['frames']})")
+    return code_state(a.get("code_raw"), gated_raw(), holds)
 
 
 def signoff_state(s: dict) -> str:
@@ -2465,7 +2539,7 @@ def gate_problems(task: dict, files: list[str]) -> list[str]:
             name = Path(a["file"]).name
             if approval_state(a):
                 problems.append(f"the approved {kind} {name}{approval_state(a)} — show the person the new file")
-            elif kind in KINDS_AFTER and not gated_holds(a.get("code"), files):
+            elif kind in KINDS_AFTER and not gated_holds(a.get("code"), files) and not built_frames_hold(a, task):
                 problems.append(f"the code changed after the person's yes on {name} — show them the built thing again")
             elif kind in KINDS_BEFORE and first and yes[0]["at"] > first:
                 problems.append(f"the yes on the {kind} {Path(yes[0]['file']).name} came after the first run that built "
@@ -2512,8 +2586,7 @@ def cmd_status(_: argparse.Namespace) -> int:
     for a in task.get("acceptances", []):
         print(f"accepted below the bar by the person: {a['judge']} at {a['quality']}/100 — {a['words']}")
     for a in task.get("approvals", []):
-        code = code_state(a.get("code_raw"), gated_raw(), gated_holds(a.get("code"))) if a["kind"] in KINDS_AFTER \
-            else ""
+        code = built_state(a, task) if a["kind"] in KINDS_AFTER else ""
         print(f"approved by the person: {a['kind']} {Path(a['file']).name} at {a['at']}{approval_state(a)}{code}")
     for d in task.get("decisions", []):
         print(f"decision (the person's, settled — a judge does not block on it): {d['text']}")
@@ -2579,7 +2652,8 @@ def cmd_finish(_: argparse.Namespace) -> int:
     for a in task.get("acceptances", []):
         print(f"- Accepted below the bar by the person: {a['judge']} at {a['quality']}/100 — {a['words']}")
     for a in task.get("approvals", []):
-        print(f"- Approved by the person: {a['kind']} {Path(a['file']).name}{approval_state(a)}")
+        kept = built_state(a, task) if a["kind"] in KINDS_AFTER and not gated_holds(a.get("code")) else ""
+        print(f"- Approved by the person: {a['kind']} {Path(a['file']).name}{approval_state(a)}{kept}")
     for d in task.get("decisions", []):
         print(f"- Decided by the person: {d['text']}")
     if target:
@@ -3410,6 +3484,46 @@ def gate_cli_self_test(root: Path, cli) -> list[tuple[str, bool]]:
     out.append(("cli: a code edit after a built yes makes it stale", "the code changed after the person's yes" in done))
     out.append(("cli: a code edit after the run on the target refuses the sign-off and holds finish",
                 code == 1 and "the code changed since it ran on the target" in done))
+    # A built yes kept by its frames (BUILT_FRAMES): a code change whose run draws the same frames keeps it; frames no
+    # run drew on this tree, a frame no run draws any more, or frames that differ, do not. The check draws the frames
+    # by copying them from build/stage/, so a frame taken out of the stage stays on disk, as a dropped test's does.
+    with open(root / ".agents/project.py", "a") as f:
+        f.write('\nCHECKS["frames"] = {"run": ["cp", "-R", "build/stage/.", "build/host/"], "when": ("components/",)}\n'
+                'BUILT_FRAMES = {"check": "frames", "paths": ("build/host/**/*.pgm",)}\n')
+    (root / ".gitignore").write_text(".cache/\nbuild/\n")
+    frame, gone = root / "build/stage/w/rest.pgm", root / "build/stage/w/gone.pgm"
+    frame.parent.mkdir(parents=True, exist_ok=True)
+    (root / "build/host").mkdir(parents=True, exist_ok=True)
+    frame.write_bytes(b"P5\n2 1\n255\n\x00\xff")
+    gone.write_bytes(b"P5\n2 1\n255\n\xff\xff")
+    src.write_text(body)
+    cli("run", "--only", "frames")
+    code, said = cli("approve", str(shot), "--kind", "built")
+    out.append(("cli: a built yes keeps its frames' digest", code == 0 and "with its 2 frame(s)" in said))
+    src.write_text(body.replace("return 24;", "return 20 + 4;"))  # a refactor: other tokens, the same frames
+    cli("run", "--only", "frames")
+    _, status = cli("status")
+    _, done = cli("finish")
+    out.append(("cli: a code change whose frames are byte-identical keeps the built yes, and status says so",
+                "the code changed after the person's yes" not in done and "byte-identical" in status))
+    src.write_text(body.replace("return 24;", "return 20 + 5;"))
+    _, done = cli("finish")
+    out.append(("cli: frames no run drew on this tree do not keep the built yes",
+                "the code changed after the person's yes" in done))
+    src.write_text(body.replace("return 24;", "return 4 + 20;"))  # a refactor whose run no longer draws one frame
+    gone.unlink()
+    time.sleep(1.1)  # the frames' times are kept to the second on some disks: this run starts after the last one's
+    cli("run", "--only", "frames")
+    _, done = cli("finish")
+    out.append(("cli: a frame no run draws any more, though still on disk, makes the built yes stale",
+                (root / "build/host/w/gone.pgm").is_file() and "the code changed after the person's yes" in done))
+    gone.write_bytes(b"P5\n2 1\n255\n\xff\xff")
+    frame.write_bytes(b"P5\n2 1\n255\n\x00\x00")
+    cli("run", "--only", "frames")
+    _, done = cli("finish")
+    out.append(("cli: frames that differ make the built yes stale", "the code changed after the person's yes" in done))
+    code, said = cli("approve", str(shot), "--kind", "mock")
+    out.append(("cli: a draft's yes keeps no frames", code == 0 and "frame" not in said))
     return out
 
 

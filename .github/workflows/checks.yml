@@ -41,3 +41,5 @@ jobs:
           python3 .agents/skills/secrets-handling/scripts/secret_scan.py --test
           python3 .agents/skills/ux-content/scripts/ux_lint.py --test
           python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test
+          python3 .agents/skills/ui-designer/scripts/frame_diff.py --selftest
+          python3 .agents/skills/ui-designer/scripts/side_by_side.py --selftest

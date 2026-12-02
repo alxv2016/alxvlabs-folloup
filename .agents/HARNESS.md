@@ -49,6 +49,11 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
    copy, the built screen (§9); their sign-off on the target with `verify.py signoff`.
 5. **Keep a lesson in the repo** — `verify.py finding`, routed to a check, a rubric, a guard rule, a skill or a doc;
    an agent's own memory is one person's on one machine.
+6. **Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script is a
+   scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — name the absolute path.** This is
+   the rule's one home: AGENTS.md and every agent that edits link here. Why: the guard reads an inline script only as
+   text, and a path after a `cd` it cannot follow as unknown, so each stops the agent on the person's permission
+   prompt; the time those prompts cost is measured in the finding in `.agents/evals/judgements.jsonl`.
 
 ### Never
 
@@ -68,7 +73,8 @@ stand behind it.
 ### 2.1 How it reads a command
 
 - **By program, not by word.** A shell command is split into its simple commands, wrappers peeled (`sudo`, `env`,
-  `command`, `exec`, `time`, `nohup`, `xargs`, `npx`, `uv run`, `poetry run`, `npm exec`, a leading `VAR=value`),
+  `command`, `exec`, `time`, `nohup`, `xargs`, `npx`, `noglob`, `nocorrect`, `uv run`, `poetry run`, `npm exec`, a
+  leading `VAR=value`),
   `bash -c "…"` opened, each judged by the program it runs and its arguments — so `grep "git push" docs/` or a commit
   message naming one is not blocked.
 - **A heredoc's body is data**, unless it is fed to `bash`, `sh` or `zsh`.
@@ -76,8 +82,10 @@ stand behind it.
   `ln`, `install` or `rsync` destination, `sed` or `perl` in place on the file (`-i`, `-Ei`, `-i.bak`, `-pi`,
   `--in-place`), or an inline script — Python, Node, Ruby, Perl, PHP, Deno or Bun, by name, by path or as `$PY` — that
   names the file in quotes and makes a write call from the guard's list. A script that names a protected file and
-  writes another asks too. A path the script builds, a script kept in a file, a `cd` before the write, `touch` and
-  `dd` are not followed.
+  writes another asks too. A path the script builds, a script kept in a file, a `cd` before an inline script, `touch`
+  and `dd` are not followed. A move's source is not judged, only where it goes, so `mv AGENTS.md ../m` passes. A
+  write through `$PWD` with no cd before it passes too, so `echo x > $PWD/build/n` is not held as a built path.
+- **A path is resolved where the shell runs it** — the call's own folder, or where one `cd` left the shell (§2.5).
 - **A NUL in a path ends it**, as it does for the shell, so a path can never crash the guard.
 - **The harness paths are matched ignoring case** — a case-insensitive disk (macOS, Windows) takes `.AGENTS/project.py`
   for `.agents/project.py`.
@@ -142,6 +150,31 @@ The guard stops and asks the person before each action in this table; their yes 
 
 - **For Codex an ask is a deny that says to ask the person** — Codex parses a hook's `ask` but does not act on it.
 
+### 2.5 Where a command runs
+
+**An `rm`, a redirect, a copy's destination, `sed -i` and a credential name are judged where the shell runs them** —
+the call's own folder, or where one `cd` left the shell. `located_segments` and `cd_target` in the guard hold the rule.
+
+- **The cd followed** is the command's first, with `&&` straight after it. It is `cd`, then `-P` or `-L` if any, then
+  one literal operand: absolute, `~` or `~/`-led, or `./`-led. A bare name is not followed, as CDPATH may send it
+  elsewhere. Nor is an operand with `..`, which lands in different places for a logical and a physical cd, nor a
+  second operand, which zsh takes as `cd old new`. Bash takes a `~` literally when its word holds any quote or
+  backslash (`"~"`, `~"/x"`), so a `~` is home only when the line has no quote or backslash at all.
+- **The place holds while every operator after it is `&&`.** If the cd fails, nothing after it runs. So
+  `cd <scratchpad>/x && rm -rf variants/y` is a scratch delete and passes.
+- **Anything else leaves the place unknown** for the rest of the command. That covers `;` or a new line after the cd,
+  `||`, a pipe and `&`. It covers any other cd, and `chdir`, `pushd`, `popd`, `builtin`, `eval`, `source`, `exec`,
+  `trap` or `emulate`, even behind a wrapper such as `command cd`. It also covers a body (`{…}`, `if`, `for`, `.`, a
+  function), `(…)` and `$(…)`. Then an `rm` or a write of a relative path asks. So both `cd /tmp; rm -rf src` and
+  `false && cd /tmp; rm -rf src` ask.
+- **A path the shell builds asks.** That is `$VAR`, `$(…)`, backticks, `~-`, `~+`, `~2` and a brace list such as
+  `{a,b}`. An `rm` of one asks unless it is `$TMPDIR/…` with nothing built and no `..` after `$TMPDIR`.
+  `${TMPDIR:-…}` asks, as its default may be anywhere. A write to one asks after a cd that leaves the call's own
+  folder or leaves the place unknown.
+- **A path is resolved before it is called a temp path**, so `/tmp/x/../../Users` is not one.
+- **A shell function or alias that moves the shell is not seen**, as the guard reads only the command's text. So
+  `cd /tmp && myfn && rm -rf src` passes when `myfn` is a function that runs `cd` back into the repo.
+
 ---
 
 ## 3. Runtimes
@@ -192,6 +225,7 @@ The guard stops and asks the person before each action in this table; their yes 
 | The `ux-designer` skill | `scope`, and the doc checks of its references — no script reads an experience | `ux-designer` in review mode, when asked |
 | `UX_STRINGS` paths (else `UI_PATHS`), the `ux-content` skill | `ux` (the string check's self-test; the strings against U1–U14 once paths are set) | `ux-content-writer` in review mode, when asked |
 | Every change | `secrets` (`secret_scan.py` on the change — counts, never the match; its self-test when the skill changes) | — |
+| The `ui-designer` skill | `sheets` (the self-tests of the gate-2 sheet's scripts, `frame_diff.py` and `side_by_side.py`) | — |
 | `.agents/skills/`, `.agents/agents/` | `scope` (every skill and agent carries `metadata: scope:`, and a portable one depends only on what it may — [AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills); its frontmatter would parse as YAML: closed, and no plain value holding a colon and a space, or a space and a hash — fold a long description with `>-`) | — |
 | `.agents/hooks/`, `.agents/githooks/`, `project.py`, `verify-change`, `.claude/settings.json`, `.codex/`, `.github/` | `harness` (the guard's, the flag's and the loop's self-tests, the pre-commit hook on the index) | — |
 | `JUDGES` in `project.py` | — | `<the project's own judges>` |
@@ -224,7 +258,14 @@ The guard stops and asks the person before each action in this table; their yes 
 | A judge the files call for with no review, a blocking one, or one older than its files once comments and whitespace are set aside | §4, §13 |
 | A judge's quality score missing, or under `QUALITY_BAR` with no acceptance from the person | §12.4 |
 | Two runs on the target with changed code and no finding or decision recorded between, nor one recorded later with `--for-run` naming the later run | A change after the person looked almost always follows something they saw — a lesson for the judgements log ([AGENT_HARNESS §9.4](AGENT_HARNESS.md#94-the-judgements-log-and-calibration)) |
-| A change in a gate's paths without the person's yes of each kind the gate names, on a file unchanged since; the task's first draft's yes given after the first run that built it (the first run whose gated files differ from what they held at `start`, so a change an earlier task left uncommitted does not count; a task or run recorded before the loop kept that content falls back to the first run that touched a gated file); a later draft's yes with no run after it whose gated files, in any gate's paths, differ from the last run before the yes (`built_after`; a token-only draft builds no screen file); a `built` yes on code that changed since; a run on the target with no sign-off for the code as it ran — unless the person recorded `decision "no visible change: <why>"`, or `"design given: <where>"` for the draft | §9 |
+| A change in a gate's paths without the person's yes of each kind the gate names, on a file unchanged since | §9 |
+| The task's first draft's yes given after the first run that built it: the first run whose gated files differ from what they held at `start`, so a change an earlier task left uncommitted does not count; a task or run recorded before the loop kept that content falls back to the first run that touched a gated file | §9 |
+| A later draft's yes with no run after it whose gated files, in any gate's paths, differ from the last run before the yes (`built_after`; a token-only draft builds no screen file) | §9 |
+| A `built` yes on code that changed since, unless its frames are byte-identical | §9, §13 |
+| A run on the target with no sign-off for the code as it ran | §9 |
+
+The person's `decision "no visible change: <why>"` lifts the last five rows; `"design given: <where>"` lifts the two
+draft rows.
 
 ```markdown
 ## Verified
@@ -302,7 +343,7 @@ Move a judge up a tier when calibration shows it missing findings it has items f
 | Point | What the person does | How it is recorded |
 | --- | --- | --- |
 | A new flow, feature or screen | Says yes to its UX brief — the task, the flow, the states and the behaviour — before its mock is drafted (the `ux-designer` skill) | `approve <flow>_ux<n>.md --kind ux` — recorded, and required only where `GATES` lists `ux` |
-| A screen, component or style | Says yes to its mock before it is built, then to the built screen beside the mock | `verify.py approve <png> --kind mock`; then `--kind built`, held against the code as it was at the yes |
+| A screen, component or style | Says yes to its mock before it is built, then to the built screen beside the mock | `verify.py approve <png> --kind mock`; then `--kind built`, held against the code as it was at the yes, or its frames while they are byte-identical (§13) |
 | A design token or principle in `DESIGN.md` | Says yes to a specimen — swatches, the type scale, screens before and after — before the token files change | `approve <png> --kind mock` |
 | A motion or a transition | Says yes to its motion study (a GIF or video at real speed) before it is built | `approve <gif> --kind motion` |
 | Copy that is the change | Says yes to the words in place | `approve <file> --kind copy` |
@@ -411,6 +452,7 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
   long sentence in an unchanged section, a screen it never drew — never caps its review. When the change touches no UI
   source, no UI cap applies. `verify.py audit <judge>` runs the proxy with `--all` and keeps the score in
   `scores.jsonl`.
+
 #### Proxies
 
 - **A measured proxy caps its dimension at 2.** Each judge's proxy, `PROXIES` in `project.py`, writes
@@ -431,7 +473,7 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 
   | Judge | Script | Dimensions it can cap |
   | --- | --- | --- |
-  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, and a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`); bare, only the screens whose sources the change touched — each screen mapped to the `hw_test.cpp` function that builds it, a widget's change reaching every screen that calls it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow` |
+  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`), and a word a window cuts, which `balance` does not count as a left edge (a word its view clips shows only what the cut leaves, so it starts wherever the cut falls, as `CheckCut` already sets a scrolled-out word aside); bare, only the screens whose sources the change touched — each screen mapped to the `hw_test.cpp` function that builds it, a widget's change reaching every screen that calls it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow` |
   | `code-reviewer` | [`code_proxies.py`](skills/verify-change/scripts/code_proxies.py) — the changed functions against HEAD, `--all` every function | `simplicity`, `fit`, `robustness`, `tests` |
   | `doc-reviewer` | [`doc_proxies.py`](skills/docs-authoring-and-sync/scripts/doc_proxies.py) — the changed sections and lines of the changed docs, `--all` every doc whole | `plain`, `answer-first`, `accuracy`, `concise` |
   | `ux-content-writer` | [`ux_proxies.py`](skills/ux-content/scripts/ux_proxies.py) — the strings on the changed lines of the changed UI files, `--all` every one | `short`, `clear`, `human`, `next-step` |
@@ -557,6 +599,17 @@ Critique's LGTM with comments and CodeRabbit's incremental reviews.
   person's yes, or after the board ran the code, keeps the yes and the sign-off; a token changed makes both stale.
   Comments never reach the target. Each also keeps the raw hash, which `status` shows beside "stands: only comments
   or whitespace changed in its code since". A binary is hashed by its bytes.
+- **A `built` yes also stands while its frames are byte-identical.** `approve --kind built` keeps a digest of the
+  frames `BUILT_FRAMES` in `project.py` names: here every `*.pgm` and `*.png` under `build/host/`, drawn by the
+  `host` check — Home, the pressed states and the network rows as PGM, each screen audit view and ringed stop as PNG.
+  The digest is SHA-256 over the sorted files, each its repo path and its bytes, cut to 16 hex digits. The frames
+  count only when the last run is on the tree as it is and passed `host`. Only the frames that run wrote count: each
+  a file modified at or after the second the run began. So frames older code drew never stand for new code. A frame
+  no test draws any more drops out of the digest, though it stays on disk. When the code changed since the yes and the
+  frames' digest still equals the one recorded, the yes stands
+  — a refactor or a renamed symbol that draws the same pixels keeps it, and `status` says "stands: the code changed
+  since, but its N frame(s) are byte-identical". Frames that differ, that no passing run drew on this tree, or that
+  cannot be read leave the yes on the code alone. A yes recorded with no frames keeps today's rule.
 - **A review rests on what the judge read.** `ask` keeps the judge's files when it is asked. Its `review` then
   stamps and snapshots those files, not the tree at record time. So an edit made while the judge reads makes the
   review stale, and shows in the next `delta`. Without an `ask` since its last review, `review` snapshots the tree

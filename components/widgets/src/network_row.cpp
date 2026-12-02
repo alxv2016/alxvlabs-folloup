@@ -9,10 +9,10 @@ namespace widgets {
 namespace dt = design_tokens;
 
 namespace {
-constexpr int32_t kSignalGlyphWidth = 40;
-constexpr int32_t kSignalGlyphHeight = 30;
-// The name's and the facts' room: the row's 400 inside its padding, less the signal glyph, which stands alone, and a gap: 344 px,
-// 28 characters of `caption` at 12 px a character.
+constexpr int32_t kSignalGlyphWidth = 42;
+constexpr int32_t kSignalGlyphHeight = 32;
+// The name's and the facts' room: the row's 400 inside its padding, less the signal glyph, which stands alone, and a gap: 342 px,
+// 21 characters of `caption` at 16 px a character.
 constexpr int32_t kWords = dt::kSpacingContent - 2 * dt::kSpacingMd - kSignalGlyphWidth - dt::kSpacingMd;
 
 lv_obj_t *Mark(lv_obj_t *parent, const lv_image_dsc_t *glyph, lv_color_t colour)
@@ -71,13 +71,15 @@ void Fill(lv_obj_t *row, bool locked, int signal, NetworkState state)
     lv_obj_t *facts = detail::Bare(row);
     lv_obj_set_size(facts, kWords, ui::LineBox(ui::Type::kCaption));
     lv_obj_set_flex_flow(facts, LV_FLEX_FLOW_ROW);
+    // The padlock is the 23 x 28 variant, so it stands whole in the 32 px line (2 px above and below, centred on "Locked"'s ink) and not
+    // the 32 x 40 one, which the line would clip (DESIGN → Components → Icons).
     lv_obj_set_flex_align(facts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(facts, dt::kSpacingSm, 0);
     switch (state) {
     case NetworkState::kConnected:
         Fact(facts, &widgets_mark_glyph_fact_check, "Connected", inverted);
         if (locked) {
-            Fact(facts, &widgets_mark_glyph_lock, "Locked", inverted, true);
+            Fact(facts, &widgets_mark_glyph_lock_small, "Locked", inverted, true);
         } else {
             Fact(facts, nullptr, "Open", inverted, true);
         }
@@ -87,7 +89,7 @@ void Fill(lv_obj_t *row, bool locked, int signal, NetworkState state)
         break;
     case NetworkState::kRest:
         if (locked) {
-            Fact(facts, &widgets_mark_glyph_lock, "Locked", inverted);
+            Fact(facts, &widgets_mark_glyph_lock_small, "Locked", inverted);
         } else {
             Fact(facts, nullptr, "Open", inverted);
         }

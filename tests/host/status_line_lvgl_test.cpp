@@ -8,7 +8,7 @@
 // closes, a held line dropped by a screen change never drawn nor heard (DESIGN → Components → The kit; APP_ARCHITECTURE §7).
 // The pure rules are status_rules_test.cpp's. run.sh builds LVGL's sources from managed_components once, into build/host/lvgl,
 // and the sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -98,7 +98,7 @@ public:
     void OnCreate(lv_obj_t *root, lv_group_t *) override
     {
         ui::StyleScreen(root);
-        ui::NewStatusBar(root, "Storage");
+        ui::NewTitleBar(root, "Storage");
         lv_obj_t *band = widgets::MakeStatusLine(root);
         lv_obj_t *below = widgets::MakeButton(root, "Read", widgets::ButtonVariant::kAction);
         s_page = Page{root, band, below};
@@ -110,7 +110,7 @@ public:
     void OnCreate(lv_obj_t *root, lv_group_t *) override
     {
         ui::StyleScreen(root);
-        ui::NewStatusBar(root, "About");
+        ui::NewTitleBar(root, "About");
         s_page = Page{root, nullptr, widgets::MakeButton(root, "Back", widgets::ButtonVariant::kOutline)};
     }
 };
@@ -123,7 +123,7 @@ public:
     void OnCreate(lv_obj_t *root, lv_group_t *) override
     {
         ui::StyleScreen(root);
-        ui::NewStatusBar(root, "Storage");
+        ui::NewTitleBar(root, "Storage");
         s_page = Page{root, widgets::MakeStatusLine(root), nullptr};
         s_said_in_create = router::Say(router::StatusKind::kError, "No card.");
     }
@@ -144,7 +144,7 @@ int32_t BelowY(const Page &page)
 }
 
 const char *kOneLine = "Card read.";
-const char *kTwoLines = "The card did not mount. Check it is FAT32, then try again.";  // 58 characters
+const char *kTwoLines = "The card did not mount. Check that it is FAT32.";  // 47 characters: 23 and 23 on two lines of 27
 // Past the copy cap and past two lines: LVGL ends the second in dots.
 const char *kTooLong =
     "The card did not mount, and nothing on it could be read, so check that it is formatted as FAT32, then try again later.";

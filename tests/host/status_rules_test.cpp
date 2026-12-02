@@ -211,15 +211,15 @@ void TestHeldSameAsDrawn()
 
 void TestCap()
 {
-    char sixty[kStatusMaxChars + 1];
-    std::memset(sixty, 'a', kStatusMaxChars);
-    sixty[kStatusMaxChars] = '\0';
+    char at_cap[kStatusMaxChars + 1];
+    std::memset(at_cap, 'a', kStatusMaxChars);
+    at_cap[kStatusMaxChars] = '\0';
     StatusState state = WithBand();
-    Check(StatusChars(sixty) == 60 && !state.Say(StatusKind::kInfo, sixty, false).over_cap, "60 characters are under the cap");
-    char sixty_one[kStatusMaxChars + 2];
-    std::memset(sixty_one, 'a', kStatusMaxChars + 1);
-    sixty_one[kStatusMaxChars + 1] = '\0';
-    Check(state.Say(StatusKind::kInfo, sixty_one, false).over_cap, "61 are over it, for the log");
+    Check(StatusChars(at_cap) == 54 && kStatusMaxChars == 54 && !state.Say(StatusKind::kInfo, at_cap, false).over_cap, "54 characters, two lines of 27, are under the cap");
+    char over_cap[kStatusMaxChars + 2];
+    std::memset(over_cap, 'a', kStatusMaxChars + 1);
+    over_cap[kStatusMaxChars + 1] = '\0';
+    Check(state.Say(StatusKind::kInfo, over_cap, false).over_cap, "55 are over it, for the log");
     Check(StatusChars("Card \xC2\xB7 read") == 11, "a two-byte mark is one character");
     // Words past kStatusBytes are cut at a character's edge, never inside one.
     char long_words[kStatusBytes + 8];
@@ -244,15 +244,15 @@ void TestCap()
 
 void TestCutByBytes()
 {
-    // 60 three-byte marks: at the 60-character cap, but 180 bytes, more than the 128 kept.
-    char marks[60 * 3 + 1];
-    for (size_t i = 0; i < 60; ++i) {
+    // 54 three-byte marks: at the 54-character cap, but 162 bytes, more than the 128 kept.
+    char marks[54 * 3 + 1];
+    for (size_t i = 0; i < 54; ++i) {
         std::memcpy(marks + i * 3, "\xE2\x80\xA6", 3);  // …
     }
     marks[sizeof marks - 1] = '\0';
     StatusState state = WithBand();
     const StatusStep step = state.Say(StatusKind::kInfo, marks, false);
-    Check(step.chars == 60 && !step.over_cap, "60 three-byte marks are 60 characters: under the character cap");
+    Check(step.chars == 54 && !step.over_cap, "54 three-byte marks are 54 characters: under the character cap");
     Check(step.cut, "but their bytes are over what is kept: the step says it was cut, for the log");
     const size_t kept = std::strlen(state.Drawn().words);
     Check(kept <= kStatusBytes - 1 && kept % 3 == 0, "and the cut falls on a character's edge");

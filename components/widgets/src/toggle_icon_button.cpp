@@ -3,6 +3,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/marks.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -11,7 +12,7 @@ lv_obj_t *MakeToggleIconButton(lv_obj_t *parent)
 {
     constexpr lv_style_selector_t kOnDisabled = static_cast<lv_style_selector_t>(LV_STATE_DISABLED) | LV_STATE_CHECKED;
     lv_obj_t *tile = lv_button_create(parent);
-    lv_obj_remove_style_all(tile);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(tile);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(tile, false);
     lv_obj_add_flag(tile, LV_OBJ_FLAG_CHECKABLE);  // OK or a tap flips LV_STATE_CHECKED and sends LV_EVENT_VALUE_CHANGED
     lv_obj_set_size(tile, dt::kSpacingTarget, dt::kSpacingTarget);
@@ -30,10 +31,13 @@ lv_obj_t *MakeToggleIconButton(lv_obj_t *parent)
     lv_obj_set_style_image_opa(on, LV_OPA_COVER, LV_STATE_CHECKED);
     lv_obj_set_style_image_opa(off, LV_OPA_COVER, 0);
     lv_obj_set_style_image_opa(off, LV_OPA_TRANSP, LV_STATE_CHECKED);
+    ui::AddKeyline(on, tile);   // each glyph, on the light dither only: the black tile and a disabled one take none
+    ui::AddKeyline(off, tile);
     lv_obj_center(on);
     lv_obj_center(off);
     lv_obj_add_flag(tile, LV_OBJ_FLAG_STATE_TRICKLE);
     detail::Focusable(tile);
+    detail::StylePressed(tile, detail::PressLook::kEdge);  // black says "on" here, so a press is the edge for both faces; the glyph stays the state
     return tile;
 }
 

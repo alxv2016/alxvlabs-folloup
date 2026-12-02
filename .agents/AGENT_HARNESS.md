@@ -190,8 +190,16 @@ Each trap is written as symptom → cause → fix.
 - **The guard lets everything through after an edit to the settings file** → a syntax error in `project.py`, which the
   guard imports, crashes it → `doctor` runs the self-test; the guard asks before an agent edits the file.
 - **A file the guard should ask about gets written** → `touch`, `dd`, a script kept in a file, a script that builds
-  the path, a write call outside the guard's list, or a `cd` before the write. The guard does not follow those → the
-  pre-commit hook and the person's review stand behind the guard (§13).
+  the path, a write call outside the guard's list, or a `cd` before an inline script. The guard does not follow those
+  → the pre-commit hook and the person's review stand behind the guard (§13).
+- **The guard asks about a scratch delete** → it judged `cd <scratch> && rm -rf <relative>` against the call's own
+  folder, the repo → resolve each path where the command's first `cd`, joined by `&&`, left the shell (§11.2).
+- **A delete in the repo passes after a `cd` the shell skipped or failed** → the guard followed a cd behind `||` or a
+  command that may fail, or one with `;` after it, as in `false && cd /tmp; rm -rf src` or zsh's `cd /tmp --; rm -rf
+  src` → follow only the command's first cd, with `&&` joining everything after it (§11.2).
+- **Agents wait hours on permission prompts** → they write files with inline `python3 - <<EOF` or `python3 -c`
+  scripts, each of which the guard can only read as text → have them edit with the editor's edit tools, and keep a
+  longer script in a scratch file run as `python3 <file>`.
 - **The injection flag warns about the repo's own files** → the command mixed a reader with a program not on the
   reader list (`echo`, `printf`) → the warning is harmless; widen the list only with programs that cannot read from
   outside the repo (§12).
@@ -206,6 +214,11 @@ Each trap is written as symptom → cause → fix.
   draft first, take the yes, then build from the draft's values (§20.1).
 - **`verify.py status` says the approved file changed since the yes** → the mock changed after the person saw it →
   show them the new file; the old yes does not cover it.
+- **The judges run round after round on one change** → fixes land in stages, each judge's findings in a pass of their
+  own, and every judge is asked again after each → gather every judge's findings, fix them in one pass with every
+  sheet they need, put the person's decisions in one question set, then ask each judge once with its delta.
+- **A built yes goes stale on a comment or a rename** → the yes rests on the code alone → keep a digest of the frames
+  the code draws with the yes, and let it stand while a passing run on the current tree draws the same bytes.
 - **An agent keeps editing after the third failure** → the limit is only in the prompt → make `verify.py run` exit
   `3` and print STOP, and have the skill say what exit `3` means (§10.1).
 
@@ -1023,6 +1036,11 @@ The guard judges each simple command by its program and arguments, so text that 
   the interpreter is called, that names the file in quotes and makes a known write call — read as text. Writes by
   `touch`, `dd`, a script kept in a file, a script that builds the path, or a write call the guard does not know are
   not followed; the pre-commit hook stands behind them.
+- **Resolve each path where the shell surely runs it** — follow one `cd`, the command's first, to a literal path, and
+  only while `&&` joins everything after it, so a cd that fails runs nothing. Anywhere else the place is unknown, and
+  a delete or a write of a relative path asks. A path the shell builds asks too. Resolve `..` before calling a path a
+  temp path. The project's guard states its exact rule in its own harness doc.
+  Split a run of shell punctuation, such as `);`, into its operators, or a command after it reads as an argument.
 - **Never let a path crash the guard** — a crash lets the call through, the secret deny with it; a NUL ends a path, as
   it does for the shell.
 - **Judge Read, Grep and Glob only for credential paths**, Glob patterns that reach into them included.

@@ -11,12 +11,14 @@ colors:
       1: "#555555"  # level 1 — dark grey; a UI fill is its dither, text and lines draw black
       2: "#AAAAAA"  # level 2 — light grey; a UI fill is its dither, text and lines draw white
       3: "#FFFFFF"  # level 3 — white, the glass
-    sparse:  # two patterns lighter than level 2, drawn by a disabled control's words and, the eighth, by elevation 1's offset — no panel level, a UI fill on every refresh
+    sparse:  # three patterns lighter than level 2, drawn by a disabled control's words, by elevation 1's offset (the eighth) and by the device's chrome (the staggered eighth) — no panel level, a UI fill on every refresh
       sixteenth: "#F8F8F8"  # one black pixel in sixteen, in linear light — words on a disabled control's face
       eighth: "#F0F0F0"  # one black pixel in eight, in linear light — a disabled row's name on the white page
+      eighth-diamond: "#F0F0F0"  # one black pixel in eight, staggered, in linear light — every other dot of the light dither's lattice, in a checker; the eighth's average with no ruling
   background: "{colors.white}"  # the glass behind everything
   surface-action: "{colors.black}"  # the one action a screen is for
-  surface-chosen: "{colors.black}"  # a chosen row, chip or option — never focus
+  surface-chosen: "{colors.black}"  # a chosen row, chip or option — never focus, but a focused menu row (Exceptions → The menu row's focus fill)
+  surface-pressed: "{colors.black}"  # the face of a control a finger holds, touch only, for the length of the press (Components → States → Pressed)
   surface-on: "{colors.black}"  # a toggle that is on, a slider's fill, a scroll indicator's thumb
   text-primary: "{colors.black}"  # every word that must read
   text-secondary: "{colors.scale.primary.1}"  # supporting words and timestamps; black after a partial refresh
@@ -24,7 +26,8 @@ colors:
   outline: "{colors.black}"  # control and card edges
   divider: "{colors.scale.primary.1}"  # the rule between rows; black after a partial refresh
   focus-ring: "{colors.black}"  # where the buttons' focus is, outside every control, black on the white glass
-  band: "{colors.scale.primary.2}"  # a light-dither fill: a control's track, a chip, a card, decoration; black words only
+  band: "{colors.scale.primary.2}"  # a light-dither fill: a control's track, a chip, a card, decoration; black words only, each with the keyline
+  chrome: "{colors.scale.sparse.eighth-diamond}"  # the device's own surfaces: the status bar and the footer's tiles, a sparse dither; black words and glyphs only, each with the keyline
   thumb: "{colors.black}"  # a toggle's thumb on its off track, the light dither
   thumb-on: "{colors.white}"  # a toggle's thumb on its black, on track
   knob: "{colors.white}"  # a range slider's knob bar on its black fill
@@ -33,22 +36,28 @@ colors:
   shadow-1: "{colors.scale.sparse.eighth}"  # elevation 1's offset: one black pixel in eight; no words or marks on it
   shadow-2: "{colors.scale.primary.2}"  # elevation 2's offset, a bottom sheet's: the light dither
   shadow-3: "{colors.scale.primary.1}"  # elevation 3's offset, a dialog's: the dark dither
-  keyline: "{colors.white}"  # the line round an offset's outer edge, so it keeps an edge over a dithered ground
+  keyline: "{colors.white}"  # the line round an offset's outer edge, and round every word and mark on a dither, so each keeps an edge over a dithered ground
+  badge: "{colors.black}"  # a count's box on a row: a figure, never a state (Exceptions → The count badge)
 typography:
-  # The primitives: Bitcount Single at one bit a pixel, each size a multiple of 10 px. Its line is 1.2 em to 40 px, then tapers,
-  # each step on the 4 px grid and never under the font's own height: 56 at 50, 64 at 60, 72 at 70, 80 at 80; the figures,
-  # 100 px and up, take the height of their digits.
-  scale-20-semibold:
+  # The primitives: Bitcount Single at one bit a pixel, each size a multiple of 10 px but the smallest, 26. Its line is 1.2 em to
+  # 40 px, then tapers, each step on the 4 px grid and never under the font's own height: 56 at 50, 64 at 60, 72 at 70, 80 at 80;
+  # the figures, 100 px and up, take the height of their digits.
+  scale-26-regular:  # the second regular weight: a supporting line
     fontFamily: Bitcount Single
-    fontSize: 20px
+    fontSize: 26px
+    fontWeight: 400
+    lineHeight: 32px
+  scale-26-semibold:  # the one size off the tens
+    fontFamily: Bitcount Single
+    fontSize: 26px
     fontWeight: 600
-    lineHeight: 24px
-  scale-20-bold:
+    lineHeight: 32px
+  scale-26-bold:
     fontFamily: Bitcount Single
-    fontSize: 20px
+    fontSize: 26px
     fontWeight: 700
-    lineHeight: 24px
-  scale-30-regular:  # the only regular weight: body
+    lineHeight: 32px
+  scale-30-regular:  # the first regular weight: body
     fontFamily: Bitcount Single
     fontSize: 30px
     fontWeight: 400
@@ -169,16 +178,31 @@ typography:
     fontSize: 30px
     fontWeight: 700
     lineHeight: 36px
-  caption:  # = typography.scale-20-semibold
+  title:  # = typography.scale-30-semibold
     fontFamily: Bitcount Single
-    fontSize: 20px
+    fontSize: 30px
     fontWeight: 600
-    lineHeight: 24px
-  caption-loose:  # = typography.scale-20-semibold on a 1.5 em line: a text view's lines
+    lineHeight: 36px
+  caption:  # = typography.scale-26-semibold
     fontFamily: Bitcount Single
-    fontSize: 20px
+    fontSize: 26px
     fontWeight: 600
-    lineHeight: 30px
+    lineHeight: 32px
+  caption-strong:  # = typography.scale-26-bold
+    fontFamily: Bitcount Single
+    fontSize: 26px
+    fontWeight: 700
+    lineHeight: 32px
+  caption-regular:  # = typography.scale-26-regular
+    fontFamily: Bitcount Single
+    fontSize: 26px
+    fontWeight: 400
+    lineHeight: 32px
+  caption-loose:  # = typography.scale-26-semibold on a 1.5 em line, 39 rounded to the 4 px grid: a text view's lines
+    fontFamily: Bitcount Single
+    fontSize: 26px
+    fontWeight: 600
+    lineHeight: 40px
 rounded:
   none: 0px
   sm: 4px
@@ -209,7 +233,7 @@ spacing:
   card-inset: 20px  # a choice card's and radio row's words in from the edge
   check-size: 44px  # a checkbox's and a radio's control: the toggle's height
   check-dot: 16px  # a radio's dot on its black disc
-  icon: 40px  # the art box of a glyph; its ink is 18 to 33 px
+  icon: 44px  # the art box of a glyph, its ink up to 44 px and no stroke under `stroke.hairline`; the footer's glyphs are drawn at it 1:1
   mark: 42px
   mark-dot: 26px  # the mark less twice its edge and `xs`
   progress: 12px
@@ -220,6 +244,10 @@ spacing:
   scroll-thumb: 8px  # the indicator lane's width, and the shortest piece
   scroll-length: 248px
   scroll-x: 467px  # the lane's left edge on the glass, 1 px clear of the 6 px editing ring round a full-width view
+  list-row-compact: 60px  # a menu row: the old firmware's 72 px pitch less `step-gap`, the gap between two rows
+  banner: 74px  # the first-capture banner's height
+  banner-disc: 58px  # the banner icon's white disc, `spacing.sm` in from the banner's end
+  status-glyph: "{spacing.xl}"  # the status bar's glyphs' art box (the person's 32 px)
   status-mark: 85px
   status-mark-slot: 73px  # the status block's mark slot: the widest compiled mark (clock, link-off), the art flush left; words stand `edge` + slot + `lg` in
   overlay-offset: 6px  # how far an offset stands from its box, at every elevation level
@@ -228,7 +256,7 @@ spacing:
   pair-sm: "{spacing.sm}"  # a row's label over its one line
   pair-md: "{spacing.md}"  # a title over a wrapped description; a headline over body
   pair-lg: "{spacing.lg}"  # a display or a hero over body
-  pair-xl: "{spacing.xl}"  # a modal's title over its message
+  pair-xl: "{spacing.xl}"  # unused: a modal's title over its message is `pair-md`; kept until the person decides whether it goes
   item: "{spacing.md}"  # row to row, button to button
   group: "{spacing.lg}"  # a dialog's message to its buttons; a group's name under a heading and over the group before it
   section: "{spacing.2xl}"  # above a section heading
@@ -322,7 +350,13 @@ sound:  # the buzzer's words, each in the agent deck's note format: wave, a star
     - {wave: pulse-25, hz: 0, hzEnd: 0, ms: 45, volume: 0}
     - {wave: pulse-25, hz: 3520, hzEnd: 0, ms: 120, volume: 255}
 components:
-  status-bar:
+  status-bar:  # the device's own state on `chrome`, with the keyline on every word and glyph; no title and no rule
+    backgroundColor: "{colors.chrome}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.caption-strong}"
+    height: "{spacing.status-bar}"
+    padding: "{spacing.md}"
+  title-bar:  # a full-glass screen's title on white over a hairline: the keyboard's and the hardware test's
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     typography: "{typography.label}"
@@ -332,6 +366,30 @@ components:
     textColor: "{colors.text-primary}"
     typography: "{typography.label}"
     height: "{spacing.footer}"
+    padding: "{spacing.md}"
+    gap: "{spacing.sm}"
+  nav-tile:  # one of the footer's five icon buttons: the device's own chrome, a 64 px rounded square with a black glyph and the keyline; no edge
+    backgroundColor: "{colors.chrome}"
+    textColor: "{colors.text-primary}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.target}"
+    width: "{spacing.target}"
+  count-badge:  # a count on a row, a black pill with white digits centred by their ink — a pill at every count, never a circle; a figure, never a state
+    backgroundColor: "{colors.badge}"
+    textColor: "{colors.text-on-fill}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    height: "{spacing.xl}"
+    width: "{spacing.2xl}"  # the least, so one and two digits are 48 wide and a lone digit is a pill, not a circle; wider when the digits' advance and `padding` either side need it, so three digits are 64
+    padding: "{spacing.sm}"
+  row-divider:  # the dotted rule between a menu's rows: the light dither, in the middle of the gap
+    backgroundColor: "{colors.band}"
+    height: "{spacing.stroke.hairline}"
+  banner:  # a one-bit shape: a semicircle at the left, `rounded.md` at the right, its words with the keyline
+    backgroundColor: "{colors.band}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.caption}"
+    height: "{spacing.banner}"
   button-action:
     backgroundColor: "{colors.surface-action}"
     textColor: "{colors.text-on-fill}"
@@ -362,6 +420,22 @@ components:
   list-row-chosen:
     backgroundColor: "{colors.surface-chosen}"
     textColor: "{colors.text-on-fill}"
+  menu-list:  # Home's menu: a column of compact rows, each a destination, `spacing.step-gap` apart and `spacing.xs` in from the column's sides, `spacing.step-gap` inside; hit across `spacing.target`, 2 px a side beyond the 60 drawn
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.headline}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.list-row-compact}"
+    padding: "{spacing.sm}"
+  menu-list-focused:  # the row that has focus: black with white words, the ring kept (Exceptions → The menu row's focus fill); no other list does this
+    backgroundColor: "{colors.surface-chosen}"
+    textColor: "{colors.text-on-fill}"
+  pressed-fill:  # a control a finger holds, P-fill (menu row, footer tile, tonal, outline and ghost button, link, chip): black with white words, touch only, for the length of the press
+    backgroundColor: "{colors.surface-pressed}"
+    textColor: "{colors.text-on-fill}"
+  pressed-edge:  # a control a finger holds, P-edge (action button, toggle icon button, segment item, radio row, choice card): a white face inside a `spacing.stroke.default` edge in `outline`, drawn inside the box
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text-primary}"
   sticky:
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
@@ -727,10 +801,12 @@ When two pull against each other, the earlier wins — between options that both
 - **The two greys are for images only** — a photo, an illustration or artwork, drawn with a greyscale full refresh on
   a screen left still; never a UI element, which the next partial refresh would collapse.
 - **Every grey on a UI element is a dither** — a fixed black-and-white pattern locked to the glass's pixels, which
-  every refresh keeps: `scale.primary.1` as one white pixel in four, `scale.primary.2` as three in four. A disabled
-  control's words take two sparser patterns, `scale.sparse`, one black pixel in sixteen and one in eight — no panel
-  level, so `scale.primary` is the panel's four greys and `scale.sparse` the two patterns beside them, for those words and, the
-  eighth, for elevation 1's offset.
+  every refresh keeps: `scale.primary.1` as one white pixel in four, `scale.primary.2` as three in four. Three sparser
+  patterns, `scale.sparse`, are one black pixel in sixteen, one in eight and one in eight staggered — no panel level, so
+  `scale.primary` is the panel's four greys and `scale.sparse` the three patterns beside them. The sixteenth and the eighth
+  are for a disabled control's words, the eighth too for elevation 1's offset, and the staggered eighth, `eighth-diamond`, for
+  the device's own chrome, the status bar and the footer's tiles (`chrome`). It is every other dot of the light dither's lattice in a
+  checker, so it has the eighth's lightness and none of its horizontal ruling.
 - **Text and lines are never dithered** — a grey text or line role draws solid: level 1 black, level 2 white — except
   a disabled control's words, `text-disabled` and `text-disabled-page`, which draw in their sparse dither, still one
   bit a pixel (DESIGN → Components → States → Disabled), and the unlit bars of a signal glyph (DESIGN → Exceptions).
@@ -742,13 +818,22 @@ When two pull against each other, the earlier wins — between options that both
   focus is.
 - **`surface-action`, `surface-chosen`, `surface-on`** — black: the one action a screen is for, a chosen segment item
   or home row, a toggle, checkbox or radio that is on, a slider's fill or a scroll indicator's thumb. Inversion shows what is chosen or on, never focus, which is
-  always the ring; each job keeps its own role, so one can change without the others.
+  always the ring — but for Home's menu rows, which fill black while they have it, the ring kept (Exceptions → The menu row's focus fill); each job keeps its own role, so one can change without the others.
+- **`surface-pressed`** — black: the face of a control a finger holds, for the length of the press and for a touch only (Components →
+  States → Pressed). A press is its own job, so it has its own role and can change without the others; it is black because a white
+  face says nothing is happening, and a control whose black already says something takes the edge look instead.
 - **`text-on-fill`** — white: words on any black surface.
 - **`text-secondary`, `divider`** — dark grey: supporting words, timestamps, the rule between rows. Black after a
   partial refresh, so never the only difference between two things.
 - **`band`** — light grey as a dither fill: a toggle's, segment's or slider's track, a chip's, card's or tonal button's
   fill, a progress bar's track, decoration, on every refresh. Words on it are `text-primary`, black, only; never an
   edge, never the only sign of a state.
+- **`chrome`** — the device's own surfaces as a sparse dither, `scale.sparse.eighth-diamond`: the status bar's ground and the
+  footer's five tiles' faces, lighter than `band` so the device's state and its way round recede behind the content. Black words and glyphs
+  only, each with the keyline; never an edge, never the only sign of a state. A `band` fill is unchanged everywhere else — a track, a chip,
+  a card, the banner — which sit beside black controls and words and need the denser grey to read as a surface. **A greyscale full refresh
+  reads the chrome as white**, as it reads every sparse code (its top two bits are level 3): the bar's and the tiles' fills vanish and the words
+  and glyphs stand on the white glass, 21 : 1 (Exceptions → The chrome on a greyscale refresh).
 - **`thumb`, `thumb-on`, `knob`** — a toggle's thumb, black on its dither track when off and white on its black track
   when on, which a checkbox's check and a radio's dot are too; a range slider's knob bar, white on its black fill. Each is the mark that clears 3 : 1 on its own surface
   — the thumb on `band`, the other two on `surface-on` — so each flips with it.
@@ -770,8 +855,9 @@ When two pull against each other, the earlier wins — between options that both
 | --- | --- | --- |
 | Black on white — text, outlines, the focus ring | 21 : 1 | 21 : 1 |
 | Dark grey on white — supporting text, dividers, on a greyscale frame only | 7.5 : 1 | 21 : 1 |
-| White on black — words on a chosen row or the action button | 21 : 1 | 21 : 1 |
+| White on black — words on a chosen row, a pressed face or the action button | 21 : 1 | 21 : 1 |
 | Dark grey on black | 2.8 : 1 — never painted | 1 : 1 |
+| Black on `chrome` — the status bar's words and glyphs, a footer tile's glyph | 18.4 : 1 (21 : 1 on a greyscale refresh, which reads the chrome as white) | 18.4 : 1 |
 
 - **These are the levels' ratios, not the glass's** — e-paper's white is paper grey and its black is not ink black,
   so each ratio is an upper bound on the device. That is why words are only ever black on white or white on black.
@@ -786,11 +872,17 @@ When two pull against each other, the earlier wins — between options that both
 
 - **Bitcount Single, compiled into the firmware** — a pixel font, each letter built from square cells, under the SIL
   Open Font License; at one bit a pixel its strokes are the glass's own pixels.
-- **Weights 600 and 700, and one 400.** A lighter weight breaks up at one bit a pixel, so the regular weight is cut at
-  one size only: `body`, 30 px, whose 3 px strokes keep its gaps open at 40 px of line. Hierarchy comes from size and weight,
-  never from grey alone. Below 50 px the 600 and 700 look alike, so size carries the hierarchy there, and `body`'s 400
-  against `label`'s 700 is the one pair at 30 px that differs by weight.
-- **Every size is a multiple of 10 px** — the font's cell is a tenth of the em, so each cell is whole pixels.
+- **Weights 600 and 700, and a 400 at two sizes.** A lighter weight breaks up at one bit a pixel, so the regular weight is cut at
+  two sizes only: `body`, 30 px, whose 3 px strokes keep its gaps open at 40 px of line, and `caption-regular`, 26 px, for a
+  supporting line under `body` or `title` words. Its strokes are thinner than the 600's and the 700's at the same size, so it is
+  held to a supporting line and judged on the glass; no screen sets it yet. Hierarchy comes from size and weight, never from
+  grey alone. Below 50 px the 600 and 700 look alike, so size carries the hierarchy there, and `body`'s 400 against `label`'s
+  700 is the one pair at 30 px that differs by weight; at 26 px `caption-strong`'s 700 over `caption`'s 600 is the one pair
+  that does.
+- **Every size is a multiple of 10 px, but the smallest, 26** — the font's cell is a tenth of the em, so each cell is whole
+  pixels. At 26 px a cell is 2.6 px, so its cells fall 2 and 3 px wide, unevenly, and a digit or a letter reads a little
+  ragged at one to one. The person took it over 20 px, which read too small on the glass (agent-jam-sticky, 2026-11-26, after
+  both on a V1.0; taken here 2026-12-01 on mock 6). There is no size between 26 and 30, and none under 26.
 - **Glyphs are drawn at one bit a pixel** on every refresh, so a stroke is solid black, never a grey edge that
   thresholds into a ragged one — a disabled control's words are the one text in a dither (`text-disabled`), and
   still one bit a pixel: every stroke pixel is the pattern, with no grey edge.
@@ -799,11 +891,12 @@ When two pull against each other, the earlier wins — between options that both
 
 At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
-- **The scale is the primitives** — 20 to 80 px in steps of 10, and 100, 120 and 160 px for figures, each at 600 and
+- **The scale is the primitives** — 26 px, then 30 to 80 px in steps of 10, and 100, 120 and 160 px for figures, each at 600 and
   700 (`typography.scale-30-semibold` and its siblings). Lines are 1.2 em apart up to 40 px and closer as the size
   grows: 56 px at 50, 64 at 60, 72 at 70 and 80 at 80, each on the 4 px grid and never under the font's own height.
   Figures sit on the height of their digits: 68 px at 100, 80 at 120 and 108 at 160. Thirty px also comes at 400,
-  `typography.scale-30-regular`, and `body` sets it on a 40 px line. A screen takes a role, never a primitive. Only the
+  `typography.scale-30-regular`, and `body` sets it on a 40 px line; 26 px comes at 400 too, `typography.scale-26-regular`,
+  which `caption-regular` takes on its 32 px line. A screen takes a role, never a primitive. Only the
   hardware test's type scale page shows the primitives themselves (DESIGN → Exceptions).
 - **A role is one primitive:**
 
@@ -813,9 +906,12 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `display` | `scale-50-bold` | 50 px, 15.3 pt | One per screen at most: a sticky's words |
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
 | `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a status block's description |
-| `label` | `scale-30-bold` | 30 px, 9.2 pt | The status bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text — `body`'s size, in bold |
-| `caption` | `scale-20-semibold` | 20 px, 6.1 pt | Timestamps, a field's placeholder, a Wi-Fi network's name and its facts, the status band's news — the smallest words on the glass, 12 px a character |
-| `caption-loose` | `scale-20-semibold` on a 30 px line | 20 px, 6.1 pt | A text view's lines: `caption` on a line 1.5 em apart, easy to follow back |
+| `label` | `scale-30-bold` | 30 px, 9.2 pt | A title bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text — `body`'s size, in bold |
+| `title` | `scale-30-semibold` | 30 px, 9.2 pt | A heading or a small chip's words: `label`'s size one weight lighter, so it reads between `body` and `label`. No FolloUp screen sets it yet |
+| `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, the date line, the tracker's words, a count badge's digits, a field's placeholder, a Wi-Fi network's name and its facts, the status band's news — the smallest words on the glass, 16 px a character |
+| `caption-strong` | `scale-26-bold` | 26 px, 8 pt | `caption`'s size, bold: the status bar's clock and percentage; a name one size under `label` over a line in `caption` |
+| `caption-regular` | `scale-26-regular` | 26 px, 8 pt | `caption`'s size at `body`'s weight: a supporting line under `body` or `title` words. No FolloUp screen sets it yet |
+| `caption-loose` | `scale-26-semibold` on a 40 px line | 26 px, 8 pt | A text view's lines: `caption` on a line 1.5 em apart (39 px), rounded to the 4 px grid, easy to follow back |
 
 ### Reading
 
@@ -837,16 +933,23 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 ### Regions
 
-- **The status bar** — `spacing.status-bar` along the top edge: the screen's title, on white over a hairline; the
-  device's own state has no place on the glass yet (Open items).
+- **The status bar** — `spacing.status-bar` along the top edge, on `chrome`, with no title and no rule: the device's own state, on every
+  screen. At the left the clock ("--:--" while it is not set); at the right, left to right, the Gemini star while Gemini is ready, the
+  Wi-Fi glyph, the battery glyph and its percentage, each word and glyph with the 2 px keyline. A screen's title is its `headline`,
+  the first line of its content. It redraws on the minute (`motion.clock-tick`) and with any redraw that happens anyway, and waits
+  while an overlay covers the screen. The keyboard and the hardware test keep a **title bar** instead — a title on white over a hairline
+  (Exceptions → The hardware-test demo).
 - **The status band** — optional: a screen that can get news reserves `spacing.list-row-height` between its title bar and its
   content, and leaves it white until news comes, so nothing moves when it does; its words stand between the title bar's
   rule above and a `spacing.stroke.hairline` rule below that shows only with news, no box and no fill. A screen that
   cannot get news has none; it is the one region on some screens and not others, by the person's decision.
 - **The content** — one column inside `spacing.edge` margins, `spacing.content` wide, one primary item per screen.
-- **The footer** — `spacing.footer` along the bottom edge: the screen's action buttons, 96 px so a 64 px button has 16 over and under it and its ring leaves 8 px to the glass's edge. A lone
-  button sits in the footer's centre; with two, the action button stands last, at the right, with Cancel or Back before
-  it (Components → The kit), and the buttons sit `spacing.md` apart. The carousel's footer holds Back and the action button side
+- **The footer** — `spacing.footer` along the bottom edge, 96 px so a 64 px button has 16 over and under it and its ring leaves 8 px to
+  the glass's edge. It holds the mic status glyph at the left and the global navigation at the right — five `nav-tile`s (icon buttons on `chrome`), Settings, Wi-Fi,
+  Time, Sticky and Home, `spacing.sm` apart — on every screen but Welcome. A screen's own action buttons stand in its content, above
+  it, two at most. The tile of the screen the person is on only ticks; Home pressed on Home is a manual clear of the glass, a full
+  refresh (Motion). The mic is a status and never a stop: the plain microphone when ready to record, a black tile while recording, the
+  slashed microphone only when recording cannot happen (no SD card). Welcome's carousel footer holds Back and the action button side
   by side at its right end, `spacing.md` apart, the action button last at the right edge; with Back absent, the action button stays
   where it stands. A bottom sheet covers the footer, and its own foot,
   Cancel, stands in the footer's place. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
@@ -857,7 +960,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A pair's gap is measured between the two texts' own boxes**, the font's height with no leading. It scales with the larger
   text: about 0.3 to 0.5 em, rounded to the scale. A row's label over its one line is `pair-sm`, 8. A title over a wrapped
   description, or a `headline` over `body`, is `pair-md`, 16. A `display` or `hero` over `body` is `pair-lg`, 24. A modal's title
-  over its message is `pair-xl`, 32. A pair's gap is always under the gap to the next group.
+  over its message is a title over a wrapped description, so `pair-md` too. `pair-xl`, 32, has no use now. A pair's gap is always under the gap to the next group.
 - **The gaps between components are measured between line or component boxes**, never between font boxes. Row to row and
   button to button is `item`, 16. A dialog's message to its buttons is `group`, 24, and so is a group's name to the heading over
   it and to the group before it. A section heading that follows other content has `section`, 48, over it. The first heading on a
@@ -920,11 +1023,22 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 ### Dither
 
-- **A dither is the only grey a UI element shows** — a band, a toggle's, segment's or slider's track, a chip's, card's or
+- **A dither is the only grey a UI element shows.** It is a band, a toggle's, segment's or slider's track, a chip's, card's or
   tonal button's fill, a progress bar's empty part with its step in words, a scroll indicator's track, an overlay's offset, a
-  disabled control's face, with no outline and the reason in words. The two patterns read as two distinct greys on the
+  disabled control's face, with no outline and the reason in words. It is the chrome too, the status bar's ground and the footer tiles'
+  faces, in the lighter staggered eighth. The two denser patterns read as two distinct greys on the
   V1.0's glass, close to the true greys.
-- **Words sit only on the light dither, in black** — 16 : 1 against its average; never on the dark dither, where
+- **Every word and mark on a dither carries the keyline**, across the kit: a `spacing.stroke.hairline` ring of `keyline` (white) round its
+  ink, with the ink drawn over it. It goes on a tonal button's, a chip's, a segment's, a choice card's and a keyboard key's words, the tonal icon
+  button's glyph, the footer tile's glyph, the status bar's words and glyphs, the banner's words. Over white the keyline is invisible; on a dither it keeps the dots
+  off the strokes, so the word reads on both refreshes. A mark on white, on a white disc or on a black fill takes none, and a disabled
+  control's words take none: they are the sparse dither already. Two keylined marks stand at least `spacing.sm` apart, so 4 px of grey
+  shows between their keylines (the status bar keeps `spacing.step-gap`, 8 px clear). The keyline is the silhouette of the ink that is
+  drawn (`ui::AddKeyline`).
+- **A shape whose edge meets a dither inside it is a hard edge** — the banner's shape and the white disc in it are one-bit masks, never
+  anti-aliased, so no edge pixel blends the dither to white (the glass reads the blend as white: a halo). A dithered tile on white shows
+  none, because there the blend falls on white.
+- **Words sit only on the light dither and on `chrome`, in black** — 16 : 1 against the light dither's average and 18.4 : 1 against the chrome's; never on the dark dither, where
   white words average 3.5 : 1 and their edges break up. A disabled control's words are the one exception: a sparser
   dither than their ground, the sparse patterns of Colors → The four levels, lighter than the face they stand on.
 - **Fills are opaque** — a translucent fill blends to other greys and draws solid; a rounded fill's edge pixels draw
@@ -942,9 +1056,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 ### Corners
 
 - **Small and few** — `rounded.sm` for stickies and tags, `rounded.md` for an inset item and a checkbox,
-  `rounded.lg` for buttons, chips, rows, cards, a text view's ring and a range slider's track — the deck's one base
-  radius — `rounded.xl` for a segment's, `rounded.2xl` for a bottom sheet's top corners, `rounded.full` for toggles, progress pieces, a radio and its mark and pagination.
-  A chip is a rounded box, never a pill.
+  `rounded.lg` for buttons, chips, rows, cards, a text view's ring and a range slider's track (the deck's one base
+  radius). The `rounded.xl` radius is for a segment's and `rounded.2xl` for a bottom sheet's top corners. The `rounded.full` radius is for toggles, progress pieces, a radio and its mark, pagination and a count badge, a pill.
+  A chip is a rounded box, never a pill: a badge is a figure, not a chip.
 - **A nested corner is the outer radius less the gap between them**, never the same radius twice: a slider's fill is
   `rounded.md` inside its track's `rounded.lg` and 4 px of track, a segment's item `rounded.md` inside its track's
   `rounded.xl` and 8 px of track, an icon button inside a field the field's radius less its inset — a text input's
@@ -960,10 +1074,12 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 - **Every motion token is a step** — `steps(1, start)`, no duration: a change is the next frame. No slide, fade, scale,
   spinner, blinking cursor or marquee; e-paper cannot show them, and trying costs refreshes.
-- **The refresh is the motion.** A press and a selection land in one partial refresh, and so does a change of screen
-  on the V2.0; on the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost. A full
+- **The refresh is the motion.** A touch's pressed look, and then its result, are a partial refresh each — the pressed frame counts toward
+  the twenty like any partial (Press). A selection lands in one, and so does a change of screen
+  on the V2.0. On the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost. A full
   refresh — the whole glass flashing — is kept for the first frame after waking, the update after twenty partial
-  refreshes, closing a full-glass overlay (the keyboard), and the frame left on the glass before sleep. A bottom sheet or a
+  refreshes, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual clear, the person's answer), and the frame left on
+  the glass before sleep. A bottom sheet or a
   dialog is part of the page it stands on, and opens and closes on a partial refresh; it leaves no ghost on the
   glass. While the keyboard is open only the presses that type, and a page switch, count toward the twenty — the ring moving
   between rows and keys does not, but after sixty of those a full refresh is drawn.
@@ -975,8 +1091,17 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 - **The buzzer answers first** — a short tick within 100 ms of every press, before the glass can change; a
   press with no tick reads as missed.
-- **A press is answered by its result**, never by a pressed state: the tick, then the next frame; an ignored press
-  gets the tick alone. Only a hold in progress — the AI button recording — is drawn while it lasts.
+- **A touch is answered twice** — the tick within 100 ms, then the control's pressed look in the next frame (P-fill or P-edge, Components →
+  States → Pressed), and the result when the finger lifts: the pressed frame is drawn first, and the press acts once it has landed, on
+  both boards. An ignored press — a disabled control, a locked screen, the footer's tile of the screen the person is
+  on — gets the tick alone, and no pressed look. A pressed look is for a touch only: OK never draws it, nor a hold of OK. Nothing in
+  the keyboard, a list view's or a select sheet's rows, or the mic status is pressed-looked. A finger that slides off cancels the press at
+  the lift, and the look is undrawn by a second partial. Only a hold in progress — the AI button recording — is drawn while it lasts.
+- **The pressed frame is a partial, and it costs time.** It counts toward the twenty (a tap that acts is two partials on a V2.0, three on
+  a V1.0, so a full refresh comes after ten such taps and six, not twenty and ten). The lift waits for the frame to land, so a tap
+  that acts is about 425 ms (V1.0) or 290 ms (V2.0) slower than without it, none past a press of half a second. Both figures are a 100 ms tap
+  in the host's event-order test against the Keep-waveform partial of STICKY_EPAPER_WAVEFORMS §4.2 (515 ms on a V1.0, 381 ms on a V2.0), so
+  the V2.0's is measured on the host's order and not yet on the glass. It is the price of a tell that a tap registered, which the person accepted.
 - **Every press ticks, even during a refresh.** UP and DOWN move focus to the latest place; an OK pressed before the
   frame lands waits and acts where the presses before it left focus, and a second OK in that time ticks but is
   ignored. On touch, a double tap during a refresh is two taps.
@@ -1058,8 +1183,43 @@ a second screen needs moves into the kit in the same change, and every caller ta
 second version of a kit control. Every control the kit offers has its specimen on the kit page, or on the screen it
 serves, reached and used by the keys and by touch.
 
-- **Status bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions). The
-  status bar's title is `label`; the band's news is `caption`.
+- **Status bar, title bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions).
+  The status bar's words are `caption-strong`, the title bar's title `label`, the band's news `caption`.
+- **Status bar** (`status-bar`) — the device's own state on `chrome`. The clock and the percentage are in `caption-strong` (26 px, bold), the clock `spacing.md` from the left. From the right, `spacing.md` in,
+  stand the percentage, then the battery, the Wi-Fi glyph and the Gemini star while it is ready, each placed by its ink `spacing.step-gap` from
+  the next, every word and glyph on the keyline. The star and the Wi-Fi glyph are `spacing.status-glyph` of art; the battery is the earlier
+  firmware's 44 px art 1:1, 42 × 22 (41 × 22 charging), as tall as the Wi-Fi beside it. Each is centred on the bar's height and placed by
+  its own ink. So the right group is `spacing.step-gap`, 12 px, ink to ink in every state, a charging glyph's one narrower column included
+  (held by a host test). It is no stop and takes no press. An unknown battery is the empty glyph and "--%", and Wi-Fi connecting is "not connected": there is no art for either.
+- **Global footer** (`footer`) — Layout → Regions' footer, one table for every screen: the mic glyph in a `spacing.target` box `spacing.md`
+  from the left, centred by its ink, and five `nav-tile`s `spacing.sm` apart ending `spacing.md` from the right, at fixed places, so
+  the drawing order never moves one. A `nav-tile` is an icon button on `chrome`: a `spacing.target` square, `rounded.lg`, with a black
+  glyph carrying the keyline and no edge. Its face has no 3 : 1 boundary against the page, which the glyph, the ring and the five at fixed places carry
+  (Exceptions → The global footer's tiles); disabled it takes the kit's disabled face, though no tile is ever disabled. Its walk is the screen's own controls, then Settings, Wi-Fi, Time, Sticky, Home, wrapping. Settings,
+  Wi-Fi and Time replace what is above Home, so they never stack; Home pops to Home; Sticky opens its overlay over any screen.
+- **Count badge** (`count-badge`) — a count on a row. It is a `badge` (black) pill, `rounded.full`, `spacing.xl` high and the digits' advance and
+  `spacing.sm` either side wide, `spacing.2xl` (48) at least, so a single digit is a pill as wide as two, never a circle (48 for one and two digits, 64 for three). Its white digits are in `caption` (26 px), centred by their ink, not their line box, to the half
+  pixel the grid allows. A digit is 13 × 18 px of ink. The ink stands 7 px from the top and the bottom for every count (3, 12, 5, 99, 128). It stands
+  left and right within a pixel of each other, the odd pixel on the left (18 and 17 px for a lone digit, 10 and 9 for the others), at rest and focused alike. The pill's caps leave the ink's
+  box corners well inside the arc. On a focused menu row it
+  inverts: a white pill, the box less a 2 px border in its own black (radius 14, concentric with the box's 16), with black digits (Exceptions → The menu row's focus fill).
+  A figure and never a state; it is no stop (Exceptions → The count badge).
+- **Menu list** — a column of compact rows, each a destination: `spacing.list-row-compact` high, `rounded.lg`, its title in `headline`, one
+  line, `spacing.step-gap` apart (the earlier firmware's 72 px pitch). The column pads `spacing.xs` a side, so on Home's 448 px each row, its
+  fill, ring and pressed fill, is 440 wide; the row pads `spacing.step-gap` inside, so its words stand where they stood and the badge ends 12 in.
+  A move of the ring then repaints under the 15 % a scan allows, with little to spare: the worst of the four row moves repaints 56,840 px,
+  14.80 % of the glass, 760 px under the cap of 57,600. The screen audit (`tests/host/screen_audit_lvgl_test.cpp`, its ring-move check)
+  measures the first move on each view; it holds Home's, Follow-ups to Summaries, at 56,787 px (14.79 %) and fails a first move over the cap.
+  The first row stands `spacing.md` under the tracker or the banner. A `row-divider` (the light dither, `spacing.stroke.hairline`)
+  stands in the middle of each gap, `spacing.xs` in from either side, painted under the rows so a ring always covers it (Exceptions → The
+  dithered row divider). A row with a count carries a count badge at its right end. A focused row is black: `surface-chosen` under
+  `text-on-fill` words, `rounded.lg`, with the focus ring kept round it — the one list whose focus is a fill (Exceptions → The menu row's
+  focus fill). A row whose screen is not built yet is a stop that ticks and opens nothing.
+- **Banner** (`banner`) — one thing said in words, not a control: a one-bit `band` shape `spacing.banner` high, a semicircle at the left
+  and `rounded.md` corners at the right. A white disc `spacing.banner-disc` across, `spacing.sm` in from the end, holds the task-start
+  glyph (44 px of art, drawn 1:1). Its words stand in `caption` `spacing.md` after the disc, wrapped and centred on the banner's height, with
+  the keyline. Its words box is 358 px, 22 characters of `caption` a line, and the words are two lines at most, never three: copy is
+  written to 22 characters a line (the person, on mock 6). The edge is a hard edge (Elevation & Depth → Dither).
 - **The primary action is the black action button; a secondary or supporting one is the outline.** The eye reads a
   screen, or any window or container with a border, as a Z, so its information ends on the primary action. It stands
   last, at the right of a pair or the end of a footer, with Cancel, Back or Deny before it. The person, 2026-11-28: "a
@@ -1071,7 +1231,7 @@ serves, reached and used by the keys and by touch.
   is never a third boxed button beside the two or over them. A boxed button is the action, outline or tonal button with
   words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not.
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
-  tonal button (the light dither, black words, `button-tonal`) for the foot's icon buttons, never a screen's second
+  tonal button (the light dither, black words, `button-tonal`), never a screen's second
   action, and the ghost button (words alone, `button-ghost`), which reads as a link. A compact button is any of them as
   wide as its words. The ghost's link form is a link in `caption` words, as the carousel's Skip is, until a screen needs a larger one. Its box is as big as its
   words, with no padding and no reserved edge, and takes `rounded.md`. Its focus ring is round the words. Its hit area is padded out
@@ -1086,15 +1246,17 @@ serves, reached and used by the keys and by touch.
   characters beside one (a glyph of 28 px, 16, and 7 × 18 = 170 px) and a full-width button 19. A footer third holds
   none, so it takes the word alone or an icon button. The glyphs beside words are Record (the microphone), Play, Back
   (the arrow), Save (the check) and Retry (the refresh); one glyph means one thing everywhere. The icon button is a
-  square of `spacing.target` with a glyph and no words, in the button's four variants. The toggle icon button is a
+  square of `spacing.target` with a glyph and no words, in the button's four variants; the tonal one's glyph carries the keyline
+  (Elevation & Depth → Dither). The toggle icon button is a
   tonal tile that goes black when on, its glyph the current state. Both are in the closed set of DESIGN → Exceptions. A
-  toggle icon row says the state in words beside the tile, as a toggle row does. No button has a pressed state
-  (Motion → Press).
+  toggle icon row says the state in words beside the tile, as a toggle row does. A button's pressed look is
+  Components → States → Pressed: for a touch only, never for OK.
 - **Toggle** — a pill track `spacing.toggle-width` by `spacing.toggle-height` with a pill thumb
   `spacing.toggle-thumb-width` wide inset `spacing.xs`: off is the light dither with a black thumb left, on a black
   track with a white thumb right. Its state also in words beside it. A toggle row is its name, the state in `body` words and
   the toggle at the content's right edge, and the whole row toggles. A disabled row shows its reason in words under the name,
-  `spacing.xs` below it, and stays `spacing.target` high.
+  `spacing.xs` below it, and grows to hold it (a line of `caption` is 32 px, so one line makes the row 72 and two, beside the toggle's
+  96 px, 104), `spacing.target` high at the least.
 - **Checkbox row, radio button row** — the toggle's look as a square or a disc, `spacing.check-size` across (the toggle's
   height, so a column of toggles and boxes shares one right edge and one height): a checkbox `rounded.md`, a radio
   `rounded.full`. Off is the light dither inside a `spacing.stroke.default` outline — the one place it parts from the
@@ -1112,7 +1274,7 @@ serves, reached and used by the keys and by touch.
 - **Value row, detail row, section heading** — a setting's name left and its value right in `text-secondary`. Its words stand
   `spacing.md` in from the row's outer edge, and a value row reserves its `spacing.stroke.default` edge inside that. A value
   that does not fit ends in LVGL's dots (three full stops, the one place they stand; Voice & Content) when its full words are
-  one press away. A value row's value is in `body`. A fact's name in `caption` over its value is never focused. Both wrap to 33
+  one press away. A value row's value is in `body`. A fact's name in `caption` over its value is never focused. Both wrap to 25
   and 22 characters a line and are never cut, since nothing is one press away.
   A section heading is a group's name in `caption` above its group. `spacing.section` of room stands over it, which sets it off
   from the content before. The first heading on a page keeps `spacing.lg` under the page's top padding. A group's name under a
@@ -1143,13 +1305,14 @@ serves, reached and used by the keys and by touch.
   one verb under a title that names what it destroys ("Delete", under "Delete this note?"), and its dialog opens with
   focus on Cancel; any other dialog opens on its action, last at the right. It sits
   in the middle of the glass, `spacing.edge` from its sides, behind a catcher the size of the glass. It stands on a `spacing.stroke.strong`
-  outline, `rounded.md`, `spacing.lg` inside, its title in `label` and its message in `body` `spacing.pair-xl` under it, and `spacing.group` over the two buttons, half width
+  outline, `rounded.md`, `spacing.lg` inside, its title in `label` and its message in `body` `spacing.pair-md` under it, and `spacing.group` over the two buttons, half width
   `spacing.item` apart. Its offset, `spacing.overlay-offset` down and to the right in `shadow-3`, stands inside the page's margin
   (Elevation & Depth). A touch outside it is eaten (Focus and input).
 - **Network row** — a Wi-Fi network in `spacing.list-row-height`, 80 px, `rounded.lg`, `spacing.md` either side and `spacing.sm`
-  above and below. Its name and its facts line are both `caption`, the name up to 28 characters and then LVGL's dots. An open
-  network says "Open" and a secured one carries a padlock before "Locked". The connected one carries a check before "Connected"
-  and then its padlock or "Open", and the one being joined says "Connecting…". At the right end stands its signal, a glyph alone
+  above and below. Its name and its facts line are both `caption`, the name up to 21 characters and then LVGL's dots. An open
+  network says "Open" and a secured one carries a padlock before "Locked". The padlock is the 23 × 28 variant (Components → Icons), whole in
+  the 32 px facts line with 2 px clear above and below, its ink centre the word's, and `spacing.sm` from the word's box (10 px ink to ink).
+  The connected one carries a check before "Connected" and then its padlock or "Open", and the one being joined says "Connecting…". At the right end stands its signal, a glyph alone
   with no word, centred on the row's height. The lit bars are black and the unlit bars the light dither, drawn under them on the
   same canvas (DESIGN → Exceptions). The connected network and the one being joined are the chosen inversion, with their words,
   glyphs and lit bars white and the unlit bars the dark dither. They differ by the check and the words. A failed join is no row
@@ -1220,10 +1383,29 @@ serves, reached and used by the keys and by touch.
   is; a vertical drag that starts on it is the page's. OK on an item does what the item does and never turns a page.
 - **Icons** — a meaningful icon always has its word beside it ("Home", "Wi-Fi"), except the icon button's closed set
   of glyphs (DESIGN → Exceptions); no icon stroke under `spacing.stroke.hairline`. The glyphs are BYTE-90's art at one
-  bit on a `spacing.icon` box, eighteen in the widgets component alone. Each is in its words' colour or a button's, never a grey.
+  bit on the 44 px `spacing.icon` box, and the earlier firmware's art, all in the widgets component alone. Each is in its words' colour or a
+  button's, never a grey.
+  - **One stroke weight, 4 px** — `spacing.stroke.strong`, twice the hairline floor, the earlier firmware's own weight at its 44 px art. A
+    glyph is cut by one rule, which `make_marks.py` carries and documents. The earlier firmware's art is used 1:1 at 44 px, and BYTE-90's
+    128 px art is area-averaged to 44. An ink pixel is one the art covers by 16 of 255, the earlier firmware's threshold, which keeps an
+    edge's pixel. Close and Refresh come out at 6 px by it, so they are cut at 112 of 255, about half, which takes them to 4. The Wi-Fi glyphs
+    are cut by the same rule, never redrawn: they are mock 6's cut. A fill — the star, the stop, the play
+    triangle, the pause bars, a Wi-Fi glyph's dot — is a shape, not a stroke. The agent deck's status check, clock and link-off keep the
+    weight they have, about 8 px of an 85 px box (the same 9 % of it).
   - **For the buttons:** an arrow, a cross, play, pause, stop, the speaker on and off, a check, the microphone and a refresh.
-  - **Each cut to a box of its own:** a signal in three strengths, a padlock, a check for a row's facts line, a select chevron and
-    the open and slashed eye.
+  - **Each cut to a box of its own:** a signal in three strengths (42 × 32, on one canvas, so the unlit bars register under the lit),
+    a padlock (32 × 40), a check for a row's facts line, a select chevron and the open and slashed eye (one shared box). The padlock is mock 6's
+    cut. A network row's 32 px facts line is shorter than that. Its padlock is the same art through the same rule at a 31 px art box, 23 × 28
+    (strokes 3 to 4). It is centred by ink on "Locked" with 2 px clear above and below, so the line shows it whole. The 32 × 40 padlock stays for a
+    line taller than 40 px, and no screen draws it today.
+  - **FolloUp's own, from the earlier firmware's art** cut the same way: Settings (a cog), Wi-Fi (the signal with a gear), Time (a clock),
+    Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
+    happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
+  - **The status bar's set:** the Gemini star and the four Wi-Fi glyphs — connected, not connected, off and phone setup (32 × 22, 32 × 22, 32 × 27 and 28 × 24).
+    The star and the Wi-Fi glyphs are cut from the earlier firmware's 44 px art at `spacing.status-glyph` (32 px) of art. The battery has five levels — 10 % or under, 30, 50, 75 and above —
+    and charging, 1:1 from the 44 px art, 42 × 22. Each means one thing; the network row's signal glyph is another.
+  - **The footer's five and the mic** are drawn at 44 px, native: a 64 px tile leaves 10 px or more each side of the ink, the ring's reach
+    inside the footer's own.
   - **Any other** glyph needs the person's yes and a place here.
   - **Art** is not an icon: the FolloUp wordmark, whole (260 × 93) and halved (130 × 47), and the
     six Welcome illustrations (392 wide at most) are the earlier firmware's one-bit pictures, compiled into the widgets component alone
@@ -1232,7 +1414,8 @@ serves, reached and used by the keys and by touch.
   - **An illustration** has its baked-in words erased, and the screen that shows it re-letters them in `caption`
     from the compiled fonts.
 - **Status line** — news that asks nothing, as plain words under the title. It is `spacing.list-row-height` high and
-  `spacing.content` wide, in `caption`, left, wrapped to two lines and never cut. Copy is 60 characters at most: past them LVGL
+  `spacing.content` wide, in `caption`, left, wrapped to two lines and never cut. Copy is 54 characters at most — two lines of 27 at 16 px
+  a character, and written to fit two lines, since a long word can spill a third before the cap: past them LVGL
   ends the second line in dots and the log says so. It has no glyph, no box, no fill and no edge, so nothing about it can be taken
   for a control. A `spacing.stroke.hairline` rule closes it while news shows. Info, success and error look alike: the words, and the
   sound, tell them apart. Only a screen that can get news reserves it. It is no stop, takes no press and no focus, and never
@@ -1284,7 +1467,7 @@ serves, reached and used by the keys and by touch.
   value on lift.
 - **Roller** — a value in a long ordered list or range, in three rows: the value between its neighbours, which stand as still
   words (`caption`, `text-secondary`, never a grey or a fade); at an end of a list that does not wrap the missing neighbour is a
-  blank row. The rows are 32, 48 and 32 px: a neighbour is `caption`'s 24 px line with `spacing.xs` above and below, and the value is
+  blank row. The rows are 32, 48 and 32 px: a neighbour is `caption`'s 32 px line, which fills its row, and the value is
   `label`'s 36 px line in `spacing.2xl`. Its name stands in `caption`, centred over it, `spacing.step-gap` above it, always. It grows
   to share its row: rollers stand in one row `spacing.sm` apart and divide it equally, inside a `spacing.stroke.hairline` outline,
   `rounded.lg` — no width of its own. OK or a tap opens it. UP steps to the value above and DOWN to the one below, one partial refresh a
@@ -1317,9 +1500,26 @@ serves, reached and used by the keys and by touch.
   draws its ring at `spacing.stroke.edit`, 6 px, still `spacing.focus-offset` outside it: the weight says the buttons
   now change the value or turn the page. The look says it, not words: the heavier ring, and a roller's
   inverted middle row; the footer does not change.
-- **Chosen** — inverted: `surface-chosen` with `text-on-fill` on a segment's item and a home row; a chip is chosen by
+- **Chosen** — inverted: `surface-chosen` with `text-on-fill` on a segment's item and a chosen list row. A chip is chosen by
   a black edge, a card or radio row by the dot or check in its mark, a checkbox or radio by its black fill and its
   white check or dot, never a grey alone.
+- **Pressed** — a control under a finger, touch only, drawn in the next frame and undrawn when the finger lifts or slides off
+  (Motion → Press). Two looks, chosen by one rule: **where black already says something, a press must not be black.**
+  - **P-fill** (`pressed-fill`) — the face goes `surface-pressed` (black), its words and glyphs `text-on-fill` (white), and the keyline, which a
+    dither alone takes, goes with the dither. For a control whose black says nothing: a menu row, a footer tile, a tonal, outline or ghost button,
+    the link (its words' box grown `spacing.xs` a side, drawn only, nothing moves — Exceptions → The link's pressed box) and a chip (whose
+    chosen mark is an edge, never a black face). A menu row's count badge inverts as on a focused row: a white face, black digits, a
+    `spacing.stroke.hairline` border in its black. A pressed menu row has no ring.
+  - **P-edge** (`pressed-edge`) — the face goes `background` (white) inside a `spacing.stroke.default` edge in `outline`, drawn inside the box,
+    its words and glyphs `text-primary`. For a control whose black says the action, on or chosen: the action button, the toggle icon button
+    (the glyph stays its current state), a segment's item (a chosen item pressed goes white too and returns to its pill). For a control whose
+    mark a black face would invert: a radio row, a choice card (the mark keeps its own look). A radio never unchooses itself; the result frame puts the
+    state back.
+  - **No pressed look** on a keyboard's key (typing is the most frequent press and would cost a frame a character), a list view's or select
+    sheet's row or a Wi-Fi network row (a vertical drag that starts on one is the page's swipe), or the mic (a status). Nor on the footer's tile of the
+    screen the person is on (including Home on Home, whose full refresh is its answer), nor on Sticky until its screen exists, nor on a disabled control or a locked screen's. A menu row whose screen is not
+    built yet is pressed-looked like any row: its press ticks and the look lifts to rest, nothing opening. A pressed look is never the only sign of anything: the tick and the result
+    say it too (WCAG 1.4.1). Pressed against focused: a focused control is the ring, outside; pressed is the fill or the edge, inside.
 - **Disabled** — one step lighter than the ground, with no outline: the control keeps its size and its place, its face
   the light dither (a button of any variant, a chip, a card, a row, a toggle's, segment's, slider's or checkbox's
   track), and **no edge of any kind**; every black part — a toggle's thumb, a chosen segment item, a slider's fill, a
@@ -1337,13 +1537,13 @@ serves, reached and used by the keys and by touch.
 ## Do's and Don'ts
 
 - Do design every screen in its partial-refresh form first, and check it reads in black and white alone.
-- Do show focus with the ring and what is chosen with an inversion — never one for the other, never a grey alone.
+- Do show focus with the ring and what is chosen with an inversion — never one for the other, never a grey alone. The one exception is a focused menu row, which fills black as well as ringed (Exceptions → The menu row's focus fill).
 - Do give every touch target 64 px, and every action a path by the buttons.
 - Do let the buzzer answer a press before the glass does.
 - Don't animate anything — no slides, fades, spinners or blinking cursors.
 - Don't put words on the dark dither, or white words on any dither — a disabled control's words, in a sparse dither,
   alone sit lighter than their ground; don't rely on a 1 px line.
-- Don't use a weight under 600, except `body` at 400, or a size under `caption`. A lighter weight breaks up at one bit a pixel;
+- Don't use a weight under 600, except `body` and `caption-regular` at 400, or a size under `caption`. A lighter weight breaks up at one bit a pixel;
   `body`'s 3 px strokes keep its gaps open (Typography → Face).
 - Don't time anything to leave — but for a password's last typed character (Exceptions).
 - Don't trigger two full refreshes back to back — one full refresh's own time apart at the least.
@@ -1369,8 +1569,9 @@ serves, reached and used by the keys and by touch.
   first UP, DOWN or OK rings the focused control and moves and presses nothing; only the next acts, so the
   first OK never presses what the person cannot see is chosen. The press still ticks. When the focused control is off the
   glass, the first press rings the first control in view instead. A control open for editing takes its keys at once.
-- **A touch shows no ring and drops the one showing** — the ring is the buttons'. The place stays: the next button press
-  rings the control the finger last pressed, and walks on from there.
+- **A touch shows no ring and drops the one showing, and shows its pressed look** — the ring is the buttons'; a finger's mark is the control's
+  pressed look, never OK's or a hold's (Components → States → Pressed). The place stays: the next button press rings the control the finger
+  last pressed, and walks on from there.
 - **A press acts on the lift, on the control** — a finger that slides off what it pressed, past its hit area and
   `spacing.md`, presses nothing (WCAG 2.5.2). Lifting off a range slider that way leaves its value as it was when the
   finger went down; a lift on the track, or within `spacing.md` of it, lands the value there.
@@ -1473,7 +1674,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 4.1.2 Name, role, value | Not applicable | Closed software with no assistive technology (EN 301 549 11.4.1.2.2); state is drawn |
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
-| EN 301 549 5.1.4 Closed functionality: text size | Partially supports | The smallest role is `caption`, 20 px; the visual angle at a stated viewing distance is not computed (Open items → The viewing distance) |
+| EN 301 549 5.1.4 Closed functionality: text size | Partially supports | The smallest role is `caption`, 26 px; the visual angle at a stated viewing distance is not computed (Open items → The viewing distance) |
 | EN 301 549 5.1.5 Visual identification of audio | Partially supports | Every outcome sound has words on the glass. A press's tick and the end-of-list double tick have nothing on it (Open items → A press answered without sound) |
 | EN 301 549 5.5.2 Identification of controls | Partially supports | The three keys are found by touch; the touch screen and the AI button's role are not |
 | EN 301 549 5.7 Key repeat | Does not support | A held UP or DOWN repeats after `motion.key-repeat-delay`, 600 ms, then every `motion.key-repeat-period`, 500 ms, and neither can be adjusted or turned off (Open items → A setting for the keys' repeat) |
@@ -1490,6 +1691,9 @@ A value off these tokens is argued here — what, where and why — before a scr
 - **What:** the demo keeps these outside the rules.
   - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
     its step, the footer's Back.
+  - **The title bar and its own Back footer:** its screens stand on a white `title-bar` and keep their Back in a footer of their own,
+    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Settings, Wi-Fi and Time
+    open its list until their screens are built (docs/FOLLOUP_UI_PORT.md → Marked for removal).
   - **A test's absolute grey levels:** the words on each grey band.
   - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,
     the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
@@ -1518,9 +1722,10 @@ A value off these tokens is argued here — what, where and why — before a scr
   one screen, and the kit page, which shows every button variant with words, are outside the two-boxed-buttons and Z
   rules (Components → The kit); a FolloUp screen is not. The type scale page's sample frames and the Touch
   screen's tap layer are the only controls built outside the kit.
-- **Not this exception:** a `touch-exception` marker in `components/widgets` is the touch check being told that a line
-  keeps a rule of this file by a way the check cannot see — no momentum and a claimed band, which is how a swipe
-  turns one page and nothing scrolls by pixel (Layout → Paging), and no pressed state of its own (Motion → Press). The
+- **Not this exception:** A `touch-exception` marker in `components/widgets` is the touch check being told that a line
+  keeps a rule of this file by a way the check cannot see. Two cases: no momentum and a claimed band, which is how a swipe
+  turns one page and nothing scrolls by pixel (Layout → Paging). And no pressed look for a row of a sheet or list view
+  or a field (Components → States → Pressed). The
   line follows the rule; it spends no value off the tokens, so none of it needs arguing here.
 
 ### The icon button
@@ -1545,7 +1750,10 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
     toggle, which shows its state; the field itself shows the state (bullets or letters);
   - Play, Pause and Stop;
   - sound on and off as a toggle's two glyphs: the glyph shows the current state, never the action a press takes, and
-    the state is also in words beside it (Components → Toggle).
+    the state is also in words beside it (Components → Toggle);
+  - Settings, Wi-Fi, Time, Sticky and Home — the global footer's five `nav-tile`s, each naming a destination by its glyph alone (the
+    person's decision, 2026-11-29): a cog, the signal with a gear, a clock, a note and a house, one meaning each, never anywhere but
+    the footer (Exceptions → The global footer's tiles). The mic beside them is no icon button (Exceptions → Status glyphs without a word).
 
   An icon button inside a field is the one drawn smaller than its hit area, against "drawn and hit alike": a 64 px button
   and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn `spacing.xl`
@@ -1594,8 +1802,8 @@ A Wi-Fi network's signal is shown by its glyph alone, with no "Strong", "Fair", 
 
 - **What:** a glyph with no word beside it, against Components → Icons' "a meaningful icon always has its word beside it".
 - **Why:** the bars' count and the unlit bars in the light dither are the reading — three lit bars are strong, none lit is no
-  signal — as the signal glyph is on every phone and in the deck's own list; a word under it costs the name 32 px of room (the name
-  takes 28 characters instead of 26), and the row's facts line already says the state in words ("Connected", "Locked", "Open").
+  signal — as the signal glyph is on every phone and in the deck's own list. A word under it costs the name 32 px of room (the name
+  takes 21 characters instead of 19), and the row's facts line already says the state in words ("Connected", "Locked", "Open").
 - **Where it stops:** the signal glyph on a network row, and nowhere else; a signal that must be read in words, say on a screen
   of its own, says them.
 
@@ -1633,6 +1841,104 @@ A tap on the row above or below an open roller's value has a hit area under the 
   overlaps another.
 - **Where it stops:** the roller's neighbour rows, and nowhere else.
 
+### The global footer's tiles
+
+The footer's five `nav-tile`s stand `spacing.sm` apart, so each focused ring touches its neighbour's edge, and their face is `chrome`, which has no 3 : 1 edge.
+
+- **What:** tiles 64 px square 8 px apart. A ring is `spacing.stroke.focus`, 4 px, `spacing.focus-offset`, 4 px, outside its tile, so
+  it reaches the next tile's edge and no more — against Layout → Spacing's "focus stops sit `spacing.md` apart or more" (16).
+- **Why:** the earlier firmware's footer is six 64 px boxes 8 apart in 424 px; at 16 apart the mic's box and the five tiles need 464 px
+  of the 448 the content leaves (the person, 2026-11-29, who took the old footer back). Only one ring is drawn at a time, whole, over the
+  neighbour's edge and not over its glyph, so the one the buttons are on is never in doubt.
+- **The face's edge:** A tile's fill is `chrome`, not `band`. The staggered eighth averages `#F0F0F0`, which is 1.14 : 1 against the white page
+  where `band` is 1.31 : 1, under WCAG 1.4.11's 3 : 1, as `band`'s own is (the person, 2026-12-01, who chose the paler tile and accepted its
+  edge, with no outline). The face is not the part that identifies a tile, as a track's edge is not one (STICKY_DESIGN_TOKENS §2.2): the black glyph does,
+  18.4 : 1 on the face, the ring when focused, 21 : 1, and five tiles at fixed places in a row. Whether a tile's extent still reads at arm's length is the person's
+  to judge on the glass.
+- **Where it stops:** the global footer's five tiles, and nowhere else.
+
+### The chrome on a greyscale refresh
+
+The status bar's and the footer tiles' fill is a sparse dither, and a greyscale full refresh reads it as white.
+
+- **What:** `chrome` is `scale.sparse.eighth-diamond`, one of the sparse codes whose top two bits are level 3, so on a greyscale refresh the bar and the
+  tiles have no fill. Their words and glyphs stand on the white glass, 21 : 1, with the keyline invisible. `band`, which it replaces on the bar and the tiles,
+  is the panel's true level 2 there.
+- **Why:** the person chose the lighter chrome (2026-12-01) and accepted this. No product screen draws a greyscale refresh: only the hardware test's Four
+  greys page does, and it has no bar or tile (STICKY_DESIGN_TOKENS §5), so nothing visible is lost. Every pair holds: black words on white are 21 : 1, higher than on the dither.
+- **Where it stops:** the status bar and the footer's tiles, and a screen that one day draws an image in a greyscale frame knows that its bar reads white there.
+
+### Status glyphs without a word
+
+The status bar's glyphs and the footer's mic carry no word beside them.
+
+- **What:** the Gemini star, Wi-Fi and battery glyphs, and the mic, each a glyph alone — against Components → Icons' "a meaningful icon
+  always has its word beside it" — as the signal glyph is (Exceptions → The signal glyph without a word). The battery has its percentage
+  beside it in words.
+- **Why:** each is a status the glass shows at a glance, a conventional shape; none is a control, so no press depends on knowing it.
+  Each is no stop and takes no press, so the exception to a button's name does not apply, and what it says is repeated where it matters:
+  a banner says there is no card, and Settings and Wi-Fi say the rest.
+- **Where it stops:** the status bar's set and the footer's mic.
+
+### The count badge
+
+A count on a row is a black pill with white digits.
+
+- **What:** `components.count-badge` is the `badge` colour, black, a `rounded.full` pill with `text-on-fill` digits, `spacing.2xl` wide at least so a lone digit is a pill and never a circle
+  (the person, 2026-12-01: "keep the badges a pill shape even when there's 1 digit, right now it looks like a circle"). It goes against Colors' "inversion means chosen".
+- **Why:** it is a figure, never a state: it says how many, on a row that is itself white; black is the earlier firmware's, the person's
+  choice (2026-11-29: "the badges should be black"). White on black is 21 : 1. It is no stop and nothing says it is chosen.
+- **Where it stops:** a count at a menu row's right end, and nowhere else; a chosen row is still the inversion.
+- **On a focused menu row** it inverts with the row (below): a white face, `text-on-fill`, with black digits, 21 : 1, inside a
+  `spacing.stroke.hairline` border in the badge's own black, which the black row swallows, so the visible white is the pill less 2 px a side, radius 14.
+
+### The link's pressed box
+
+A pressed link's black box is drawn `spacing.xs` larger a side than the link, and moves nothing.
+
+- **What:** the link (`MakeLink`) has no padding — its box is its words' own, so a black face the size of the box would clip the letters' edges. Its
+  pressed look (`pressed-fill`) draws the black `spacing.xs` (4 px) beyond the box on every side, drawn only: the layout, the hit area (`LinkReach`) and the ring do not change.
+- **Why:** the words need room round them to read as white on black; padding the link would change its layout on every screen that has one.
+- **Where it stops:** the link's pressed look, and nowhere else.
+
+### The menu row's focus fill
+
+A focused row of Home's menu list is black with white words, and the focus ring stays round it.
+
+- **What:** `surface-chosen` under `text-on-fill` on the one row that has focus, `rounded.lg` (12 px), in `components.menu-list` only — against
+  Colors' "inversion shows what is chosen or on, never focus" and "show focus with the ring and what is chosen with an inversion — never
+  one for the other". The ring is kept: 4 px, 4 px out, black on the white glass, so focus is still a shape and the fill is a second cue,
+  never the only one. The divider beside the row sits under the ring, as always, and never shows inside it. Fill and ring both follow the
+  keys' focus (`LV_STATE_FOCUS_KEY`): a touch drops both.
+- **Why:** the earlier firmware's selected row is black with white words (`menu_item.cpp`), the person's own look (2026-12-01, on mock 6: "a
+  focus on a home page menu item should also make the menu item black like the original firmware", and *also*, so the ring stays). A menu row
+  has no chosen state — each is a destination, one press opens it — so the inversion cannot be read as "chosen" there; that is what made the
+  rule necessary elsewhere. White words on black are 21 : 1 on both refreshes, and the badge's black digits on its white face are 21 : 1.
+- **Where it stops:** the menu list, and nowhere else. A kit list row, a network row, a select sheet option, a segment or a chip inverts to
+  say *chosen*. A focus fill there would make a focused row read as chosen, and a focused chosen row look like an unfocused one but for
+  the ring. A card, a chip or a tonal button stands on a dither, where white words never stand. The ring stays on every stop and stays the one
+  focus cue the whole kit shares.
+
+### The dithered row divider
+
+A menu's rows have a dotted rule between them.
+
+- **What:** `components.row-divider` is the light dither, `spacing.stroke.hairline` high — against `divider`'s solid line, which is
+  `text-secondary`, black on a partial refresh.
+- **Why:** the earlier firmware's rows are separated by a dotted rule, and the person kept it (2026-11-29). It carries no meaning and
+  nothing is drawn on it. It lies under the stroke of a focused row's ring (the gap's two rows share the band the ring covers), so it is
+  never seen inside a ring.
+- **Where it stops:** the menu list's rows, and nowhere else.
+
+### The port's side margin
+
+Home's content stands `spacing.md`, 16 px, from the glass's sides, not `edge`, 24.
+
+- **What:** the content column of Home is 448 px wide, against Layout → Spacing's "the screen's side margins are `edge`".
+- **Why:** it is the earlier firmware's own margin, which the five rows, the tracker, the banner and the footer's tiles are drawn to
+  (the person, 2026-11-29: the old structure is the structure). Settings keeps 24 (the person, 2026-11-30).
+- **Where it stops:** Home; the next port screen decides whether `edge` changes to 16 as its own token change.
+
 ## Open items
 
 - **A setting for the keys' repeat** — holding UP or DOWN repeats after `motion.key-repeat-delay` every
@@ -1644,15 +1950,21 @@ A tap on the row above or below an open roller's value has a hit area under the 
 - **The clock's cost** — a minute tick makes a full refresh every twenty minutes on a still screen — and whether the
   lock screen's clock is 24-hour or shows AM and PM, wherever the device's own state is said.
 - **A spoken mode** — none is possible on this hardware; who that leaves out, and what would serve them.
+- **The pressed frame on the glass** — its real latency from touch to the first visible change on both boards, and after a standby; whether a pressed
+  row, tile and button ghost over a day's use, and after a cancel's unpress, on a dither (a tonal tile to black and back). Whether a 3 px edge on a dither
+  (P-edge on a toggle icon button, a segment item, a radio row) reads as pressed at arm's length and with the finger over it. Whether people tap again
+  for the 0.3 to 0.4 s the result is later.
 - **A press answered without sound** — how a muted device, or a person who cannot hear the tick, knows a press landed
   before the next frame does; and the news sound with nobody pressing, which has no mute.
-- **Where the device's own state is said** — the time, battery, Wi-Fi, storage, recording state, charging and a low
-  battery in words have no place on the glass; the status bar holds the title alone, and the low battery said before sleep (Accessibility →
-  Sleep never loses work) has no home yet.
+- **Where the device's own state is said** — the status bar now says the time, battery, Wi-Fi and charging; storage, the recording
+  state in words and the low battery said before sleep (Accessibility → Sleep never loses work) still have no home on the glass.
 - **A status line left up** — it stays until the next change of screen or its caller retracts it, so on a device that sits on
   one screen for days it can read as current when it is not; whether that is acceptable, or a caller's `Clear` is enough.
 - **The glass's real contrast** — its white and black measured against the nominal 21 : 1.
-- **Whether a 2 px hairline and `caption` at 20 px read from a metre away** — on a V1.0 and a V2.0 board.
+- **The chrome and the pill on the glass** — whether `chrome` (the staggered eighth) reads as a lighter grey and still a bar and a tile at arm's length on a V1.0
+  and a V2.0. Whether its checker shows moiré or ghosts across partials. Whether a tile's extent is clear at 1.14 : 1. Whether the count badge's
+  pill, 48 by 32 even for one digit with a 3 px first step, reads as a pill and not a circle at 235 ppi.
+- **Whether a 2 px hairline and `caption` at 26 px read from a metre away** — on a V1.0 and a V2.0 board.
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.
 - **A larger text setting**, and the glyph ranges every string needs.

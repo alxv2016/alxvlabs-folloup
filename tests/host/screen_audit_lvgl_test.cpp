@@ -4,8 +4,9 @@
 // tree and measures what a reviewer otherwise judges by eye — the ui-designer judge's measured proxies (plan: a proxy outside
 // its range caps its quality dimension):
 //   hierarchy    distinct type sizes on a view (at most 3, TYPOGRAPHY §17.1); each text pair's size ratio (1.0–1.5: the
-//                1.0–1.17 of TYPOGRAPHY §17.1 is out of reach on a pixel font, whose smallest step here is 30/20, TYPOGRAPHY
-//                §17.3) and weight order (the secondary never heavier, and at most 400 lighter: body 400 under label 700), and
+//                smallest step of the 26 px scale, 30/26 ≈ 1.15, keeps to the 1.0–1.17 of TYPOGRAPHY §17.1, but the next,
+//                40/30 ≈ 1.33, is a heading over body, which TYPOGRAPHY §17.2 takes to 1.43, and a pixel font steps
+//                coarsely, TYPOGRAPHY §17.3) and weight order (the secondary never heavier, and at most 400 lighter: body 400 under label 700), and
 //                that the pair differs by size or weight at all (both TYPOGRAPHY §17.1)
 //   spacing      a pair's gap between the two texts' own font boxes (the font's height, no leading) in the range its larger
 //                text's size allows (LAYOUT §7.1); the pair's ink gap never more than the ink gap round its group (internal
@@ -13,8 +14,10 @@
 //                (of its drawn pixels when it holds none); a lone label between two blocks sits nearer one of them (the
 //                nearer gap at most 0.8 of the other — 25 % apart, LAYOUT §7.3); padding, margins and gaps off DESIGN.md's
 //                spacing tokens (one-offs, LAYOUT §7.5), a list view's last-page filler read out of its band's padding
-//   balance      distinct left edges of start-aligned words on a view (at most 3, a judgement: the margin, one inset, one nested);
-//                words cut off by the box that holds them (none)
+//   balance      distinct left edges of start-aligned words on a view (at most 3, a judgement: the margin, one inset, one nested),
+//                a word its view clips — a box cut by a parent's edge, as a scrolled page's by its window — is no edge, for what shows
+//                of it begins wherever the cut falls; words cut off by the box that holds them, at a side or under its bottom edge
+//                (none)
 //   consistency  across views: a type size and weight that is no DESIGN.md role; the same pair of roles spaced the same on every
 //                view, by font box (within spacing.xs); Back in one place on every screen
 //   state        every focusable shows a ring when focused; no ring cut off — its outline box, focused and open for editing,
@@ -29,11 +32,12 @@
 // .cache/harness/proxies/ux-designer.json. Every metric names the screens it measured ("screens"), so the wrapper,
 // .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the program
 // itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two cards, a
-// label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, and a disabled button whose
-// reason stands 500 px above it, linked and not — and stops if a font box, an ink gap, a ring or a reason reads wrong.
+// label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, a disabled button whose
+// reason stands 500 px above it, linked and not, and a word a window cuts, which is no left edge — and stops if a font box, an
+// ink gap, a ring, a reason or an edge reads wrong.
 // Otherwise it reports and never fails: it exits non-zero only when it cannot run or the fixture misreads. The wrapper
 // builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -67,9 +71,10 @@ esp_err_t EnterDeepSleep(bool keep_panel_powered);
 esp_err_t PowerOff();
 }  // namespace board
 
-// The firmware's hardware test, as it is: its screens, its routes and home's rows.
+// The firmware's hardware test, as it is: its screens and its routes, and FolloUp's Home beside it.
 #include "../../components/hw_test/hw_test.cpp"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/home.h"
 
 namespace dt = design_tokens;
 
@@ -380,7 +385,7 @@ std::map<const lv_font_t *, Face> s_faces;
 
 void MapFaces()
 {
-    for (int size : {20, 30, 40, 50, 60, 70, 80, 100, 120, 160}) {
+    for (int size : {26, 30, 40, 50, 60, 70, 80, 100, 120, 160}) {
         for (int weight : {400, 600, 700}) {
             if (const lv_font_t *f = ui::Bitcount(static_cast<int16_t>(size), static_cast<int16_t>(weight))) {
                 s_faces[f] = {size, weight};
@@ -398,7 +403,10 @@ std::string RoleOf(Face f)
                                {dt::kTypographyHeadline.size_px, dt::kTypographyHeadline.weight, "headline"},
                                {dt::kTypographyBody.size_px, dt::kTypographyBody.weight, "body"},
                                {dt::kTypographyLabel.size_px, dt::kTypographyLabel.weight, "label"},
-                               {dt::kTypographyCaption.size_px, dt::kTypographyCaption.weight, "caption"}};
+                               {dt::kTypographyTitle.size_px, dt::kTypographyTitle.weight, "title"},
+                               {dt::kTypographyCaption.size_px, dt::kTypographyCaption.weight, "caption"},
+                               {dt::kTypographyCaptionStrong.size_px, dt::kTypographyCaptionStrong.weight, "caption-strong"},
+                               {dt::kTypographyCaptionRegular.size_px, dt::kTypographyCaptionRegular.weight, "caption-regular"}};
     for (const R &r : kRoles) {
         if (r.size == f.size && r.weight == f.weight) {
             return r.name;
@@ -639,8 +647,8 @@ struct PairRange {
 
 PairRange PairRangeFor(int larger, bool modal)
 {
-    PairRange r = larger <= 20   ? PairRange{dt::kSpacingSm, dt::kSpacingSm, "pair-sm"}
-                  : larger <= 30 ? PairRange{dt::kSpacingSm, dt::kSpacingMd, "pair-sm to pair-md"}
+    // The smallest text is 26 px, 8 to 13 px by the rule, so a pair of captions and a label over one both take the first range.
+    PairRange r = larger <= 30 ? PairRange{dt::kSpacingSm, dt::kSpacingMd, "pair-sm to pair-md"}
                   : larger <= 40 ? PairRange{dt::kSpacingMd, dt::kSpacingMd, "pair-md"}
                                  : PairRange{dt::kSpacingLg, dt::kSpacingLg, "pair-lg"};
     if (modal && r.hi < dt::kSpacingXl) {
@@ -955,15 +963,24 @@ void CheckOneOffs(View &v)
         v.name + ": " + (where.empty() ? std::string("none") : Join(where, 4)));
 }
 
-// Where start-aligned words begin: a label at its parent's content edge, not centred and not set to the right.
-void CheckLeftEdges(View &v)
+// Whether the view clips a word: its box is not whole inside what an ancestor lets it show (or the glass). A scrolled page's window cuts
+// the words at its top and foot wherever the content falls, so what shows of such a word begins at the cut and is no edge of the layout.
+bool ClippedByView(const Node &n, lv_obj_t *o)
 {
-    if (v.specimen) return;
+    const Box whole = Coords(o);
+    return !(whole.x1 >= n.glass.x1 && whole.x2 <= n.glass.x2 && whole.y1 >= n.glass.y1 && whole.y2 <= n.glass.y2);
+}
+
+// The left edges of the start-aligned words on a view, each with the first word that stands there, in order: a label at its parent's
+// content edge, not centred, not set to the right, and not clipped by the view (a clipped word shows only what the cut leaves).
+std::vector<std::string> LeftEdges(const View &v)
+{
     std::vector<int> lefts;
     std::map<int, std::string> first;
     for (lv_obj_t *o : v.order) {
-        const Node &n = v.nodes[o];
+        const Node &n = v.nodes.at(o);
         if (!n.text) continue;
+        if (ClippedByView(n, o)) continue;  // a word the view cuts is no left edge: what shows of it starts at the cut
         const lv_text_align_t align = lv_obj_get_style_text_align(o, LV_PART_MAIN);
         if (align == LV_TEXT_ALIGN_CENTER || align == LV_TEXT_ALIGN_RIGHT) continue;
         lv_obj_t *p = lv_obj_get_parent(o);
@@ -975,7 +992,6 @@ void CheckLeftEdges(View &v)
         lefts.push_back(n.ink.x1);
         if (!first.count(n.ink.x1)) first[n.ink.x1] = "'" + Short(n.words) + "'";
     }
-    if (lefts.empty()) return;
     std::sort(lefts.begin(), lefts.end());
     std::vector<std::string> edges;
     int last = -100;
@@ -983,7 +999,44 @@ void CheckLeftEdges(View &v)
         if (x - last > 2) edges.push_back(std::to_string(x) + " px " + first[x]);  // 2 px: a glyph's own bearing
         last = x;
     }
+    return edges;
+}
+
+// Where start-aligned words begin, measured on a view (LeftEdges).
+void CheckLeftEdges(View &v)
+{
+    if (v.specimen) return;
+    const std::vector<std::string> edges = LeftEdges(v);
+    if (edges.empty()) return;
     Add("balance", "left edges of start-aligned words", static_cast<double>(edges.size()), 1, 3, v.name + ": " + Join(edges, 6));
+}
+
+// The hardware test's menu: no row's name or description is ended in LVGL's dots — a description wraps and the row grows to hold it. The
+// rest of the kit cuts a name with three stops on purpose (a network's name, a value row's value), so only this menu is held to it.
+int DottedMenuWords()
+{
+    router::PopToRoot();
+    Settle();
+    if (router::GoToRoute("hw") != ESP_OK) {
+        std::printf("screen audit: the hardware test's menu did not open\n");
+        return 1;
+    }
+    Settle();
+    int dotted = 0;
+    for (lv_obj_t *o : AllObjects()) {
+        if (!lv_obj_check_type(o, &lv_label_class) || lv_label_get_long_mode(o) != LV_LABEL_LONG_MODE_DOTS) continue;
+        lv_point_t size;
+        lv_text_get_size(&size, lv_label_get_text(o), lv_obj_get_style_text_font(o, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int32_t room = lv_obj_get_content_width(o);
+        if (size.x > room) {
+            ++dotted;
+            std::printf("screen audit: the hardware test's menu ends '%s' in dots (%d px of words in %d)\n", lv_label_get_text(o), static_cast<int>(size.x),
+                        static_cast<int>(room));
+        }
+    }
+    router::PopToRoot();
+    Settle();
+    return dotted;
 }
 
 // Words wider than the box that holds them are cut at its edge: a button's label past its sides. A page or a pager that
@@ -995,12 +1048,14 @@ void CheckCut(View &v)
         const Node &n = v.nodes[o];
         if (!n.text) continue;
         const Box whole = Coords(o);
-        if (whole.x1 >= n.glass.x1 && whole.x2 <= n.glass.x2) continue;
+        // Cut at a side by the box that holds it, or under its bottom edge — a note that runs under the footer is cut by the column above it.
+        if (!ClippedByView(n, o)) continue;
         bool scrolled = false;
         for (lv_obj_t *p = lv_obj_get_parent(o); p != nullptr && !scrolled; p = lv_obj_get_parent(p)) {
-            scrolled = lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE) && (lv_obj_get_scroll_left(p) > 0 || lv_obj_get_scroll_right(p) > 0);
+            scrolled = lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE) && (lv_obj_get_scroll_left(p) > 0 || lv_obj_get_scroll_right(p) > 0 ||
+                                                                      lv_obj_get_scroll_top(p) > 0 || lv_obj_get_scroll_bottom(p) > 0);
         }
-        if (whole.x1 < 0 || whole.x2 >= kW || scrolled) continue;
+        if (whole.x1 < 0 || whole.x2 >= kW || whole.y1 < 0 || whole.y2 >= kH || scrolled) continue;
         cut.push_back("'" + Short(n.words) + "' " + std::to_string(whole.W()) + " px in " + std::to_string(n.glass.W()));
     }
     Add("balance", "words cut off by their box", static_cast<double>(cut.size()), 0, 0,
@@ -1357,6 +1412,19 @@ void Measure(const std::string &name, bool specimen)
     std::string file = name;
     for (char &c : file) if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
     SavePng("build/host/audit/" + file + ".png", v.frame);
+    // The controls standing on the light dither, each its glass box and name, beside the view: the words and marks on them are the only pixels the
+    // keyline may change, so a before and after of the views is diffed control by control (docs: the keyline's gate-2 sheet).
+    if (FILE *faces = std::fopen(("build/host/audit/" + file + ".faces.txt").c_str(), "w")) {
+        for (lv_obj_t *o : v.order) {
+            if (Hidden(o) || lv_obj_get_style_bg_opa(o, LV_PART_MAIN) < LV_OPA_COVER ||
+                !lv_color_eq(lv_obj_get_style_bg_color(o, LV_PART_MAIN), ui::Fill(dt::kColorBand))) {
+                continue;
+            }
+            const Box b = Coords(o);
+            std::fprintf(faces, "%d %d %d %d %s\n", b.x1, b.y1, b.x2, b.y2, Name(o).c_str());
+        }
+        std::fclose(faces);
+    }
     s_views.push_back(name);
     for (lv_obj_t *o : v.order) {
         const Node &n = v.nodes[o];
@@ -1525,6 +1593,7 @@ void WriteJson(const char *path, const char *judge, const std::vector<Metric> &m
 // screen_audit.py maps to the sources that build each screen.
 struct Route { const char *id, *name; bool specimen; };
 const Route kScreens[] = {
+    {"hw", "hardware test", false},
     {"hw.display", "display", false},         {"hw.display.grays", "four greys", false},
     {"hw.display.type-scale", "type scale", true}, {"hw.display.kit", "kit", false},
     {"hw.benchmark", "benchmark", false},     {"hw.touch", "touch", false},
@@ -1601,6 +1670,10 @@ void WalkRoutes()
     std::map<std::string, Reach> seen;
     std::vector<std::string> queue = {""};
     seen[""] = {{}, 0, "Home"};
+    // Home's footer opens the hardware test's list until the Settings screens are built: Settings is the sixth stop (five rows, then the tiles),
+    // so the ring, five steps down (or five up round the end) and OK.
+    seen["hw"] = {{"hw"}, 1 + 5 + 1, "Home > Settings"};
+    queue.push_back("hw");
     for (size_t q = 0; q < queue.size(); ++q) {
         const Reach here = seen[queue[q]];
         router::PopToRoot();
@@ -1960,6 +2033,56 @@ int CheckDisabledFixture()
     return bad;
 }
 
+// --- The left-edge fixture: a word the view clips is no edge ------------------------------------------------------------------
+
+// A window 400 x 120 at 40, 100 with no padding and no scroll, holding one line of `label` words at its left edge and a `headline` "T"
+// set half a line above the window's top: the window cuts its crossbar and what shows of it is the stem, which starts further in. The
+// audit reads one edge, the window's, and not a second at the stem; the stem stands more than the 2 px of a glyph's bearing from the
+// other's, so a count that took it would read two.
+int CheckLeftEdgeFixture()
+{
+    lv_obj_t *before = lv_screen_active();
+    lv_obj_t *scr = RingFixtureScreen();
+    const lv_font_t *label = ui::Bitcount(dt::kTypographyLabel.size_px, dt::kTypographyLabel.weight);
+    const lv_font_t *headline = ui::Bitcount(dt::kTypographyHeadline.size_px, dt::kTypographyHeadline.weight);
+    if (label == nullptr || headline == nullptr) {
+        std::printf("screen audit left-edge fixture: FAIL no Bitcount face for label or headline\n");
+        lv_screen_load(before);
+        lv_obj_delete(scr);
+        return 1;
+    }
+    lv_obj_t *window = lv_obj_create(scr);
+    lv_obj_remove_style_all(window);
+    lv_obj_set_pos(window, 40, 100);
+    lv_obj_set_size(window, 400, 120);
+    lv_obj_remove_flag(window, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *whole = lv_label_create(window), *cut = lv_label_create(window);
+    lv_obj_set_style_text_font(whole, label, 0);
+    lv_label_set_text(whole, "Hello there");
+    lv_obj_set_pos(whole, 0, 60);
+    lv_obj_set_style_text_font(cut, headline, 0);
+    lv_label_set_text(cut, "T");
+    lv_obj_set_pos(cut, 0, -lv_font_get_line_height(headline) / 2);
+    Settle();
+    int bad = 0;
+    auto check = [&](bool ok, const std::string &what) {
+        if (!ok) { ++bad; std::printf("screen audit left-edge fixture: FAIL %s\n", what.c_str()); }
+    };
+    View v;
+    v.name = "fixture";
+    Capture(v);
+    const Node &a = v.nodes[whole], &b = v.nodes[cut];
+    check(a.text && b.text, "both labels read as text");
+    check(!ClippedByView(a, whole) && ClippedByView(b, cut), "the window clips the 'T' and not the other words");
+    check(b.ink.x1 - a.ink.x1 > 2, "the cut 'T' shows a stem " + std::to_string(b.ink.x1 - a.ink.x1) + " px in from the other words' edge, more than a bearing");
+    const std::vector<std::string> edges = LeftEdges(v);
+    check(edges.size() == 1, "the audit reads " + std::to_string(edges.size()) + " left edges, not 1: " + Join(edges, 6));
+    lv_screen_load(before);
+    lv_obj_delete(scr);
+    std::printf("screen audit left-edge fixture: %s\n", bad ? "FAIL" : "a word the view clips is no left edge");
+    return bad;
+}
+
 // LVGL on the host: its heap grown as the firmware's PSRAM grows it, a glass-sized display read as the glass reads it, and
 // a keypad in a group, as the buttons are.
 bool StartLvgl()
@@ -1999,7 +2122,7 @@ void PrepareOutput()
         if (DIR *dir = opendir(folder.c_str())) {
             while (const dirent *e = readdir(dir)) {
                 const std::string file = e->d_name;
-                if (file.size() > 4 && file.compare(file.size() - 4, 4, ".png") == 0) {
+                if (file.size() > 4 && (file.compare(file.size() - 4, 4, ".png") == 0 || file.compare(file.size() - 4, 4, ".txt") == 0)) {
                     std::remove((folder + file).c_str());
                 }
             }
@@ -2023,11 +2146,13 @@ int main()
     MapFaces();
     FindOffsetCb();
     // A measure that misreads a known layout would misread every screen.
-    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckInstructionFixture() != 0) return 1;
+    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckLeftEdgeFixture() != 0 || CheckInstructionFixture() != 0) return 1;
     PrepareOutput();
 
     // Home and the routes, as app_shell builds them.
     hw_test::Install();
+    app_hooks::OnHomeBuilt(folloup::home::Build);
+    app_hooks::OnHomeEntered(folloup::home::Enter);
     app_hooks::Seal();
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
     if (router::SetRoot(router::MakeScreen(screen_home::Build)) != ESP_OK) {
@@ -2035,6 +2160,17 @@ int main()
         return 1;
     }
     Screen("home");
+    // The deepest the footer and the hardware test go: Home, then Hardware test, Display and Greys is the router's limit of four.
+    router::PopToRoot();
+    Settle();
+    if (router::GoToRoute("hw") != ESP_OK || router::PushRoute("hw.display") != ESP_OK ||
+        router::PushRoute("hw.display.grays") != ESP_OK || router::Depth() != router::kMaxDepth) {
+        std::printf("screen audit: Home > Hardware test > Display > Greys did not stand four deep (%zu)\n", router::Depth());
+        return 1;
+    }
+    router::PopToRoot();
+    Settle();
+    if (DottedMenuWords() != 0) return 1;
     AuditScreens();
     AuditStatusLine();
     AuditLeaving();

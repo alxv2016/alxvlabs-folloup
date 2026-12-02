@@ -33,7 +33,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 | 1 | [Rules](#1-rules) | The code's side of DESIGN.md's rules: which value, which refresh, which check |
 | 2 | [Colour](#2-colour) | The levels in the framebuffer; each role's kind and its value on both refreshes; the contrast proof |
 | 3 | [Type](#3-type) | Bitcount Single at one bit, the scale's primitives, the roles, line boxes, glyph ranges |
-| 4 | [Space, strokes and shapes](#4-space-strokes-and-shapes) | The scales as code values; the dither; the hard offset and its elevation levels |
+| 4 | [Space, strokes and shapes](#4-space-strokes-and-shapes) | The scales as code values; the dither; the hard offset and its elevation levels; the menu row, the count badge, the keyline and the hard edge |
 | 5 | [Refresh and feedback](#5-refresh-and-feedback) | The refresh policy, the partial counter and its typing-only mode, the rate limits, the buzzer tick |
 | 6 | [The token header](#6-the-token-header) | Where the header lives, how a token's name becomes a symbol |
 | 7 | [Enforcement](#7-enforcement) | The design check on this doc, Google's linter on DESIGN.md, what is checked by hand |
@@ -62,7 +62,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 - **Paint `scale.primary.1` or `scale.primary.2` solid on a UI element** — fill it with `ui::Fill`, the dither (§4);
   the solid greys are for images drawn with a greyscale refresh (DESIGN → Colors → The four levels).
 - **Animate** — no timer drives a redraw faster than §5's limits.
-- **Draw a stroke under 2 px, a weight under 600 except `body` at 400, or words under `caption`, 20 px.** A lighter weight breaks up at
+- **Draw a stroke under 2 px, a weight under 600 except `body` at 400, or words under `caption`, 26 px.** A lighter weight breaks up at
   one bit a pixel; `body`'s 3 px strokes keep its gaps open (§3).
 - **Use a value the header does not have** — decide it in DESIGN.md first.
 
@@ -82,6 +82,7 @@ their value on each refresh — the design check reads them (§7).
 | `colors.scale.primary.3` | `#FFFFFF` | `#FFFFFF` | Level 3 |
 | `colors.scale.sparse.sixteenth` | `#F8F8F8` | `#F8F8F8` | One black pixel in sixteen, as a dither on every refresh — no panel level; the words on a disabled control's face (§4) |
 | `colors.scale.sparse.eighth` | `#F0F0F0` | `#F0F0F0` | One black pixel in eight — a disabled row's name on the white page, and elevation 1's offset (§4) |
+| `colors.scale.sparse.eighth-diamond` | `#F0F0F0` | `#F0F0F0` | One black pixel in eight, staggered — every other dot of the light dither's lattice in a checker; the eighth's average with no ruling; the chrome's fill (§4.6) |
 
 | Kind | Means | Paired in §2.2 |
 | --- | --- | --- |
@@ -102,16 +103,19 @@ their value on each refresh — the design check reads them (§7).
 | `colors.focus-ring` | non-text | `#000000` | `#000000` | The buttons' focus |
 | `colors.surface-action` | fill | `#000000` | `#000000` | The action button |
 | `colors.surface-chosen` | fill | `#000000` | `#000000` | A chosen row, chip or option — never focus |
+| `colors.surface-pressed` | fill | `#000000` | `#000000` | The face of a control a finger holds, touch only, for the length of the press (§5) |
 | `colors.surface-on` | fill | `#000000` | `#000000` | A toggle that is on, a slider's fill, a scroll indicator's thumb |
 | `colors.text-on-fill` | on-fill | `#FFFFFF` | `#FFFFFF` | Words on any fill |
 | `colors.band` | exempt | `#AAAAAA` | `#FFFFFF` | A light-dither fill on every refresh (§4) — the partial column is its solid value, which a fill never draws: a toggle's, segment's, slider's, checkbox's or radio's track, a chip's, card's or tonal button's fill, a progress bar's track, a scroll indicator's pieces, decoration, a disabled control's face |
+| `colors.chrome` | exempt | `#F0F0F0` | `#F0F0F0` | The device's own surfaces, a sparse dither on every refresh (§4.6): the status bar's ground and the footer tiles' faces — the staggered eighth's average in linear light; black words and glyphs on it only, each with the keyline. A greyscale refresh reads the code as white (§4.6); paired with `colors.text-primary` in §2.2 |
 | `colors.thumb` | exempt | `#000000` | `#000000` | A toggle's thumb on its off track, the light dither — 16 : 1 against the dither's average; paired with `colors.band` in §2.2 |
 | `colors.thumb-on` | exempt | `#FFFFFF` | `#FFFFFF` | A toggle's thumb on its black, on track; paired with `colors.surface-on` |
 | `colors.knob` | exempt | `#FFFFFF` | `#FFFFFF` | A range slider's knob bar on its black fill; paired with `colors.surface-on` |
 | `colors.shadow-1` | exempt | `#F0F0F0` | `#F0F0F0` | Elevation 1's offset, a raised surface's: one black pixel in eight on every refresh (§4.1) — decoration, with no words or marks on it; no surface uses it yet |
 | `colors.shadow-2` | exempt | `#AAAAAA` | `#FFFFFF` | Elevation 2's offset, a bottom sheet's: the light dither on every refresh — the partial column is its solid value, which a fill never draws |
 | `colors.shadow-3` | exempt | `#555555` | `#000000` | Elevation 3's offset, a dialog's: the dark dither on every refresh — the partial column is its solid value, which a fill never draws |
-| `colors.keyline` | exempt | `#FFFFFF` | `#FFFFFF` | The white line round an offset's outer edge, `spacing.stroke.hairline` wide: invisible over white, an edge over a dither (§4.1) |
+| `colors.keyline` | exempt | `#FFFFFF` | `#FFFFFF` | The white line round an offset's outer edge, and round every word and mark on a dither, `spacing.stroke.hairline` wide: invisible over white, an edge over a dither (§4.1) |
+| `colors.badge` | fill | `#000000` | `#000000` | A count's box on a menu row: a figure, never a state; `text-on-fill` digits on it, 21 : 1 (DESIGN → Exceptions → The count badge) |
 | `colors.text-disabled` | exempt | `#F8F8F8` | `#F8F8F8` | Words, check, dot and glyph on a disabled control's light-dither face: the sparse dither of one black pixel in sixteen on every refresh (§4) — the value is the pattern's average, in linear light |
 | `colors.text-disabled-page` | exempt | `#F0F0F0` | `#F0F0F0` | A disabled row's name and state word, a disabled slider's knob and value, a disabled mark's dot — on the white: one black pixel in eight on every refresh |
 
@@ -125,9 +129,12 @@ their value on each refresh — the design check reads them (§7).
 | `colors.divider` | `colors.background` | 3 | 7.46 | 21.00 |
 | `colors.focus-ring` | `colors.background` | 3 | 21.00 | 21.00 |
 | `colors.thumb` | `colors.band` | 3 | 9.04 | 21.00 |
+| `colors.text-primary` | `colors.chrome` | 4.5 | 18.43 | 18.43 |
 | `colors.text-on-fill` | `colors.surface-action` | 4.5 | 21.00 | 21.00 |
 | `colors.text-on-fill` | `colors.surface-chosen` | 4.5 | 21.00 | 21.00 |
+| `colors.text-on-fill` | `colors.surface-pressed` | 4.5 | 21.00 | 21.00 |
 | `colors.text-on-fill` | `colors.surface-on` | 4.5 | 21.00 | 21.00 |
+| `colors.text-on-fill` | `colors.badge` | 4.5 | 21.00 | 21.00 |
 | `colors.thumb-on` | `colors.surface-on` | 4.5 | 21.00 | 21.00 |
 | `colors.knob` | `colors.surface-on` | 4.5 | 21.00 | 21.00 |
 
@@ -137,6 +144,13 @@ their value on each refresh — the design check reads them (§7).
   role draws; a fill of level 1 or 2 is its pattern (§4), averaging `#898989` and `#E0E0E0` in linear light `[D]`.
   Black words on the light dither average 16 : 1; white words on the dark dither 3.5 : 1, under the floor — so words
   sit only on the light dither, in black (DESIGN → Elevation & Depth → Dither) `[D]`.
+- **The chrome's pair is on its own surface, `chrome`** — black on the staggered eighth's average, `#F0F0F0`, is 18.43 : 1 against the pattern in linear
+  light `[D]` (16.06 : 1 on `band`, so a paler ground only raises it). It holds on both refreshes by the table's convention, the pattern's average.
+  A greyscale refresh reads the code as white (§4.6), but the words stand on the glass's own white, 21 : 1. It is the one pair that stands for the status bar's words
+  and glyphs and a footer tile's glyph, each of which also carries the keyline (§4.3). No other role is paired with it: nothing else stands on the chrome.
+- **A tile's own edge is not a 3 : 1 boundary either** — the chrome averages 1.14 : 1 against the white page, under 1.31 : 1 for `band`'s track.
+  What identifies a footer tile is its black glyph (18.43 : 1 on the face), the ring when focused (21 : 1) and five tiles at fixed places in a row. It therefore takes a
+  track's exception, with no outline (DESIGN → Exceptions → The global footer's tiles) `[D]`. The bar is no control; its edge needs no ratio.
 - **The thumb's pair is on its own surface, `band`** — full refresh 9.04 : 1 against the solid level 2, partial 21 : 1
   against white, and 16 : 1 against the dither's average `[D]`; it never sits on the white glass, so no pair is filed
   there. The same for the white thumb and the knob, which sit on `surface-on` alone.
@@ -161,46 +175,50 @@ their value on each refresh — the design check reads them (§7).
 
 ## 3. Type
 
-- **The face is Bitcount Single**, a pixel font, at weights 600 and 700, and 400 at 30 px alone. The Regular, SemiBold and Bold are
-  the upright instances of its variable font, Version 1.001 (`wght` 400, 600 and 700, `ELXP` 0, `ELSH` 0, `slnt` 0, `CRSV` 0),
-  from petrvanblokland/TYPETR-Bitcount, cut with fontTools' instancer and under the SIL Open Font License
-  (`components/ui/fonts/bitcount/OFL.txt`). The Regular is for `scale-30-regular`.
+- **The face is Bitcount Single**, a pixel font, at weights 600 and 700, and 400 at 26 and 30 px alone. The Regular, SemiBold and Bold are
+  the upright instances of its variable font, Version 1.001 (`wght` 400, 600 and 700, `ELXP` 0, `ELSH` 0, `slnt` 0, `CRSV` 0).
+  They come from petrvanblokland/TYPETR-Bitcount, cut with fontTools' instancer and under the SIL Open Font License
+  (`components/ui/fonts/bitcount/OFL.txt`). The Regular is for `scale-30-regular` and `scale-26-regular`.
   The lighter weight's ink is shorter, so it compiles to a shorter line, on the same cells. The table gives each file's.
 
-| File | `wght` | `line_height`, `base_line` at 30 px |
-| --- | --- | --- |
-| `BitcountSingle-Regular.ttf` | 400 | 24, 3 |
-| `BitcountSingle-SemiBold.ttf` | 600 | 26, 4 |
-| `BitcountSingle-Bold.ttf` | 700 | 26, 4 |
+| File | `wght` | `line_height`, `base_line` at 30 px | at 26 px |
+| --- | --- | --- | --- |
+| `BitcountSingle-Regular.ttf` | 400 | 24, 3 | 21, 3 |
+| `BitcountSingle-SemiBold.ttf` | 600 | 26, 4 | 24, 4 |
+| `BitcountSingle-Bold.ttf` | 700 | 26, 4 | 24, 4 |
 
 - **Every size is compiled at one bit a pixel** by `lv_font_conv` 1.5.3 (`components/ui/fonts/bitcount/make_fonts.sh`),
   so a stroke is solid black on every refresh; no font engine runs on the device.
-- **Bitcount draws on a 100-unit cell, a tenth of the em, so every size is a multiple of 10 px** — each cell then falls
-  on whole panel pixels, 2 px at 20 px and 6 px at 60 px; a size between draws its cells unevenly. Weight widens each
-  cell's square by 20 units at 600 and 30 at 700, so the two weights look alike below about 50 px `[D]`.
-- **The scale is the primitives, `typography.scale-<size>-<semibold|bold>`, and `typography.scale-30-regular`.** The sizes are
-  20, 30, 40, 50, 60, 70 and 80 px with every character the strings use, and 100, 120 and 160 px with figures only. Each comes at
-  both weights, with a line pitch of 1.2 em to 40 px and then tapering — 56 px at 50, 64 at 60, 72 at 70 and 80 at 80 — each
-  step on the 4 px grid and never under the compiled font's own `line_height` (a pitch under it would be clamped to it, since
+- **Bitcount draws on a 100-unit cell, a tenth of the em, so every size is a multiple of 10 px but the smallest, 26** — each cell then
+  falls on whole panel pixels, 3 px at 30 px and 6 px at 60 px. A size between draws its cells unevenly. At 26 px a cell is 2.6 px, so
+  the cells fall 2 and 3 px wide and a digit or a letter reads a little ragged at one to one. 26 px is agent-jam-sticky's smallest, taken
+  here on the person's yes to mock 6 (2026-12-01). 26 px is the floor for a word on a V1.0, and no role is set smaller. Weight widens each cell's
+  square by 20 units at 600 and 30 at 700, so the two weights look alike below about 50 px `[D]`. A character is 16 px at 26 px, 18 at 30.
+- **The scale is the primitives, `typography.scale-<size>-<semibold|bold>`, and `typography.scale-30-regular` and `scale-26-regular`.**
+  The sizes are 26, 30, 40, 50, 60, 70 and 80 px with every character the strings use, and 100, 120 and 160 px with figures only. Each comes at
+  both weights, with a line pitch of 1.2 em to 40 px and then tapering — 56 px at 50, 64 at 60, 72 at 70 and 80 at 80. Each
+  step is on the 4 px grid and never under the compiled font's own `line_height` (a pitch under it would be clamped to it, since
   `LineSpace` stops at 0). The figures' pitch is the height of their digits, a font box rounded up to 4 px: 68 at 100, 80 at 120 and
   108 at 160 (one line only, so no leading is seen). They are `kTypographyScale30Semibold` and its
-  siblings in `design_tokens.h`. The one 400 is `kTypographyScale30Regular`, with the same glyph range as the other sizes
-  (`bitcount_400_30.c`).
+  siblings in `design_tokens.h`. The 400s are `kTypographyScale30Regular` and `kTypographyScale26Regular`, with the same glyph range as the
+  other sizes (`bitcount_400_30.c`, `bitcount_400_26.c`). The 20 px fonts and tokens are gone: nothing draws under 26.
 - **A role is one primitive** — `hero` `scale-60-bold`, `display` `scale-50-bold`, `headline` `scale-40-bold`, `body`
-  `scale-30-regular` on a 40 px line, `label` `scale-30-bold`, `caption` `scale-20-semibold`. In the header, `kTypographyBody` is
+  `scale-30-regular` on a 40 px line, `label` `scale-30-bold`, `caption` `scale-26-semibold`, `caption-strong` `scale-26-bold` (the status bar's clock and
+  percentage, `ui::Type::kCaptionStrong`). Two roles no FolloUp screen sets yet are `title` `scale-30-semibold` and `caption-regular`
+  `scale-26-regular` (in the header and the font table, not in `ui::Type`: a screen that sets one adds its entry). In the header, `kTypographyBody` is
   `kTypographyScale30Regular`'s size and weight on a 40 px line. Google's linter allows no group under `typography`, so DESIGN.md
   writes each role's values out with its primitive named beside it.
   A Wi-Fi network's name and the status band's news are `caption`, and a choice card's name is `label`.
   Every option of a select sheet is `label`. The chosen one is told apart by its inversion and its check.
-  `caption-loose` is `caption`'s primitive on a 30 px line (`kTypographyCaptionLoose`), a text view's.
-  It is the deck's 24 px line on 16 px type at its 1.5 em `[DECK]`, as 1.5 em of 20 px.
-- **A role's line height is its line pitch** — 64, 56, 48, 40, 36 and 24 px, and 30 for `caption-loose`. `ui::NewLabel` and the
+  `caption-loose` is `caption`'s primitive on a 40 px line (`kTypographyCaptionLoose`), a text view's: 1.5 em of 26 px is 39, which the
+  4 px grid rounds to 40.
+- **A role's line height is its line pitch** — 64, 56, 48, 40, 36 and 32 px, and 40 for `caption-loose`. Both `ui::NewLabel` and the
   screen's style set LVGL's line space to the pitch less the compiled font's height, so the lines of a block step by the pitch.
-  A single line is the compiled font's height, about 0.9 em. That is 19 px for `caption` at 20 px and 26 for `label` at 30
+  A single line is the compiled font's height, about 0.9 em. That is 24 px for `caption` at 26 px and 26 for `label` at 30
   (`line_height` 26, `base_line` 4). It is 24 for `body` at 30 (`line_height` 24, `base_line` 3) and 52 at 60. A block of n lines is
   n − 1 pitches and one font height `[D]`. A widget's name over a detail is made whole line boxes instead (§9). A free label stays
   the font's height.
-- **The glyph ranges** are ASCII and · ° × – — ’ • … at 20 to 80 px, and the space, the hyphen, the figures and the colon at
+- **The glyph ranges** are ASCII and · ° × – — ’ • … at 26 to 80 px, and the space, the hyphen, the figures and the colon at
   100 px and up. The 100 px range is `make_fonts.sh`'s `FIGURE_RANGE`, `0x20,0x2D,0x30-0x3A`.
   The hyphen is the lock screen's "--" before a time is set, `lock-clock` at 160 px.
   Bitcount has no arrows, so no string uses one. What a character outside them draws on the glass is
@@ -214,7 +232,7 @@ their value on each refresh — the design check reads them (§7).
 - **Every spacing, stroke and radius is a whole number of panel pixels**, as DESIGN.md's front matter gives it — no
   scaling at run time.
 - **`spacing.target`, 64 px, is a hit area**: a control drawn smaller pads its touch box to it.
-- **The gaps are role tokens, each a step of the scale.** The header has `kSpacingPairSm` 8, `kSpacingPairMd` 16, `kSpacingPairLg` 24, `kSpacingPairXl` 32,
+- **The gaps are role tokens, each a step of the scale.** The header has `kSpacingPairSm` 8, `kSpacingPairMd` 16, `kSpacingPairLg` 24, `kSpacingPairXl` 32 (unused now: the dialog's title took `kSpacingPairMd`),
   `kSpacingItem` 16, `kSpacingGroup` 24, `kSpacingSection` 48 and `kSpacingEdge` 24 (DESIGN → Layout → Spacing).
   A pair's gap is the gap between the two texts' own boxes, the font's height with no leading. The line boxes of `ui::NewLabel`
   and `detail::Words` hide it. The leading a line box adds below the upper text and above the lower is taken back as a negative
@@ -270,8 +288,87 @@ their value on each refresh — the design check reads them (§7).
   padded content — and never reaches the edge: 11 px from the half button's 3 px edge, and 9 to 10 px from the footer
   button's (127 − 108 = 19, shared by the two sides in whole pixels) `[D]`. A longer label would reach the edge, which is
   why a button's name is shortened, never cut off (the citation above).
+- **A menu row is 60 px on the earlier firmware's 72 px pitch** (`kSpacingListRowCompact`, with `kSpacingStepGap` between rows). Its `headline`
+  title's 48 px line box is 4 px taller than the 44 px the row's padding leaves, centred, so the words stand where the old's did. The
+  `row-divider` is painted by the list's own draw before its rows, `kSpacingStrokeHairline` high in the middle of each gap, 5 px from each
+  row. So it lies in the 4 to 8 px band a focused row's ring covers. The ring's strokes are solid over it and the 4 px inside the ring are white
+  `[HOST]`. The first row stands `kSpacingMd` under the tracker or the banner. The list pads `kSpacingXs` a side, so each row is 440 wide, and the row
+  pads `kSpacingStepGap`, so its words stay at x 32 and its badge at 447.
+- **A count badge's digits are centred by their ink** (`ui::TextInk`, from the font's glyph descriptors, not a measured literal). A digit is
+  13 × 18 px of ink in `caption`'s 32 px line. The odd ink in an even box stands half a pixel off the middle at best, the extra pixel on
+  the left. So the ink is 10, 9, 7 and 7 px from the box's edges, at rest and focused (§4.4).
 - **A page's rows, with a footer: eight 64 px one-line rows (8 × 80 − 16 = 624), six two-line rows of 80 (6 × 96 − 16 =
   560); without one, seven (7 × 96 − 16 = 656)** — the footer is `spacing.footer` 96 `[D]`.
+
+### 4.3 The keyline and the hard edge
+
+- **Every word and mark on the light dither carries the keyline, drawn by `ui::AddKeyline`** (`components/ui/keyline.cpp`). In
+  `LV_EVENT_DRAW_MAIN_BEGIN` of the label or the A1 mark, before its own draw, it draws the same text or mask 24 times in `kColorKeyline`
+  at every offset from −2 to +2 but the ink's own. It widens the object's ext draw size by `kSpacingStrokeHairline`, so no extra object is
+  made. It reads the ground each time it draws. The ground is the nearest object from its `face` argument up with an opaque fill — a background, or
+  an A1 shape's recolour. It draws only when that is the `band` fill or the `chrome` fill (`OnBand` takes both: the status bar's and a footer tile's ground) and neither the face nor the object is disabled. So a chosen segment
+  item's black pill and a disabled control (its words are the sparse dither's) take none, with no code of the caller's. A label that clips
+  (`LV_LABEL_LONG_MODE_CLIP`) draws only the ink inside its box, and each keyline copy is clipped to the box moved with it, so the ring is the
+  silhouette of the ink drawn. LVGL 9.6's `text_outline_stroke` is vector-only and anti-aliased, which a one-bit face cannot use. Callers: the
+  button's word and glyph, the icon button, the toggle icon button, the chip, the segment's items, the choice card, the radio row, the keyboard's
+  character keys, the status bar and the banner. The test `tests/host/keyline_lvgl_test.cpp` renders them on LVGL's L8 frame and finds no ink pixel
+  with the dither's code within 2 px of it, the ink equal to the mark's own bits, and no keyline on a black pill, a black or white button or
+  a disabled face `[HOST]`. It finds the same on the chrome's code — the status bar's words and glyphs and a footer tile's glyph — which fails if `OnBand` drops the chrome
+  ground. The test `tests/host/home_lvgl_test.cpp` finds the same on the status bar, the banner and the five tiles, reading the frame's own codes since the greyscale reading takes the chrome for white.
+- **A shape whose edge meets a dither inside it is a one-bit mask, never anti-aliased** — `widgets::detail::MakeHardShape`
+  (`internal/hard_shape.cpp`) builds an A1 image of the shape, recoloured, which the object owns and frees on delete: LVGL blends an
+  anti-aliased rounded fill's edge pixel with its neighbour, and where that neighbour is a dither the blend can land as white, a 1 to 2 px
+  halo round the edge. The banner's shape and its disc are two such masks, tested in whole numbers by doubled coordinates, so no pixel waits on
+  a rounding. The test `home_lvgl_test` finds no pixel off the dither between the disc and the words, and nothing outside the shape but white, on both
+  refreshes `[HOST]`.
+
+### 4.4 The focused menu row, the badge's digits and the status bar's gaps
+
+- **A count badge's digits are centred by their ink** (`ui::TextInk`, from the font's glyph descriptors, not a measured literal). A digit is
+  13 × 18 px of ink in `caption`'s 32 px line (26 px: advance 16, left bearing 0, right bearing 3, ink 17 above the baseline and 1 below it).
+  So the label is not clipped to its box. In a box of even width the ink's odd width stands half a pixel off the middle at best, the extra
+  pixel on the left. The ink stands 7 px from the box's top and bottom for every count and left and right within a pixel (18 and 17 for "3" and "5" in
+  their 48 px box, 10 and 9 for "12", "99" and "128"). Both are held at rest and on a focused row by the test `[HOST]`. The badge is a pill (§4.5). The focused badge has a 2 px border (`stroke.hairline`, the badge's black).
+  LVGL lays a child out inside its parent's border, so the digits would stand 2 px right and down. The label's focused state moves them
+  back by the border (`translate` −2, −2), which is the fix of mock 6's first pass.
+- **A focused menu row is black** (`menu_list.cpp`; DESIGN → Exceptions → The menu row's focus fill): `surface-chosen` and `text-on-fill` on
+  `LV_STATE_FOCUS_KEY`, the same state as the ring, so a touch drops both. The row mirrors that state onto its badge and the badge's label
+  (`SetCountBadgeFocused`) because LVGL does not carry a state to a child. The host test counts, for rows 0, 2 and 4 of P1 and N, that
+  every pixel of the row clear of its words and badge is black focused and white at rest. It also finds that the words are white, that the ring stands 4 px
+  out with white between it and the fill, and that a touch's `LV_STATE_FOCUSED` draws nothing `[HOST]`.
+- **The status bar's words are `caption-strong`** (`bitcount_700_26`, 26 px bold on a 32 px line), the bold the earlier firmware drew them in.
+  The bar measures the percentage's advance and ink in that font, so the bold's wider strokes move no gap.
+- **The status bar's right group is 12 px ink to ink in every state**, the six battery levels charging or not, with the star and without
+  (`TestBarGaps`). Each battery is cut 1:1 from the earlier firmware's 44 px art on the rows of one shared crop and trimmed to its own
+  columns — the charging glyph is 41 px wide where the others are 42, the one pixel that read 13. The bar places every glyph by its
+  ink `[HOST]`.
+
+### 4.5 The count badge's pill
+
+- **The badge is a pill**, `rounded.full` (`kRoundedFull`, which LVGL clamps to half the box's 32 px height, so a
+  16 px radius), and a pill at every count. The least width is `spacing.2xl`, 48, so a lone digit's box is 48 by 32 and "3", "5" and "12" stand as wide as each other in a
+  column. The digits' advance and `spacing.sm` either side is 32 for one digit, which is the circle the person did not want: 2026-12-01, "keep the badges a pill shape even when
+  there's 1 digit, right now it looks like a circle". 48 is the width two digits already take, so no new size. Three digits are 64. The box's four corners are the row's
+  colour, so the test finds the ink inside the stadium inset by 3 px at rest and 5 focused (`TestBadges`, `InPill`, whole numbers on doubled
+  coordinates). The margins hold: 7 above and below, left and right within a pixel. The digits' ink box corners stand well inside the arc (the strokes
+  are rounder than their box). The glass thresholds LVGL's anti-aliased arc to one bit, so the cap has no grey. Its edge, from the top, is at x = 12, 9, 7, 6, 5, 4, 3, 2,
+  2, 1, 1, 1, 0, 0, 0, 0 inside a 16 px radius, a 3 px first step. The flat run between the caps is 16 px at 48 wide `[HOST]`. Whether it reads as a pill at
+  235 ppi is the glass's to say (DESIGN → Open items).
+- **The focused badge's border keeps the white face a pill concentric with the box**, radius 14 against 16, so the face is 28 px high against the resting badge's
+  32. The border is the badge's black, invisible on the black row, and the person kept it (2026-12-01).
+
+### 4.6 The chrome's dither
+
+- **A third sparse dither is the chrome's fill, the staggered eighth** — `kColorChrome` is `kColorScaleSparseEighthDiamond`, level 6 of the header,
+  `kDitherEighthDiamond` (`0xC3`). In code, `OneBitWhite` draws it black where the column and the row are both even and `column / 2 + row / 2` is even. That is every other
+  dot of the light dither's lattice, in a checker, so one pixel in eight with the plain eighth's lightness (`#F0F0F0` in linear light) and none of its horizontal ruling
+  (`tests/host/glass_rules_test.cpp`). Each black pixel is one of the light dither's, like the other sparse patterns, so the keyline and the one-bit machinery
+  meet no new position. The status bar's ground and the five footer tiles' faces are this fill (`status_bar.cpp`, `ButtonVariant::kChrome` in `button.cpp`);
+  every other `band` use is unchanged. **A greyscale refresh reads it as white**, as it reads each sparse code by its top two bits (level 3). The bar and the
+  tiles have no fill there and only their ink shows. The bar's 15 702 px and each tile's about 2 800 vanish against today's true level 2 `[HOST]`.
+  The test `home_lvgl_test` reads a clear patch of the bar and of each tile as one black pixel in eight on the partial frame and white on the greyscale one.
+  No product screen draws a greyscale frame (§5), so nothing visible is lost; DESIGN → Exceptions → The chrome on a greyscale refresh holds the rule.
+  A disabled `nav-tile` takes the kit's disabled face (`band`, no keyline) rather than the chrome, whose face the disabled words' sparse codes would barely differ from.
 
 ## 5. Refresh and feedback
 
@@ -289,7 +386,7 @@ their value on each refresh — the design check reads them (§7).
 | `kSoundTickMaxMs`, `kSoundMaxMs` | 40, 600 ms | `sound.tick-max`, `sound.max`: a tick's longest and any other sound's, held by the same two |
 | `kWaitIndicatorDelayMs` | 1000 ms | Declared for DESIGN.md's rule — a wait's indicator drawn only once the wait has run this long, `motion.wait-indicator`; no screen has a wait indicator yet |
 | `kSelfUpdateMinMs` | 5000 ms | The period of the hardware-test screens' self-updates (Sensors, Battery and power) — DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`, which no code enforces |
-| `kClockTickMs` | 60000 ms | Declared for DESIGN.md's clock redraw, `motion.clock-tick`; the firmware has no clock yet |
+| `kClockTickMs` | 60000 ms | Declared for DESIGN.md's clock redraw, `motion.clock-tick`; the firmware has no clock yet — the status bar's clock is a mock until the logic is ported (docs/FOLLOUP_UI_PORT.md) |
 | `kMotionKeyRepeatDelayMs` | 600 ms | How long UP or DOWN is held before it steps again, `motion.key-repeat-delay` — `kKeyRepeatDelayUs` in `key_rules.h`, which also lets a step that drew nothing be followed this long after it |
 | `kMotionKeyRepeatPeriodMs` | 500 ms | How often a held UP or DOWN steps after that, `motion.key-repeat-period` — `kKeyRepeatPeriodUs` in `key_rules.h` |
 
@@ -370,6 +467,20 @@ their value on each refresh — the design check reads them (§7).
   the second 1443–1523 ms on a V1.0 `[SEEN]`. A press during the wait still ticks and is replayed after it, in the
   frame after the held one. A failed refresh sets no gap, since it flashed nothing, so a retry never waits on a busy
   timeout; the full that redraws a failed partial runs at once, a recovery, rare, and the one exception.
+- **A touch's pressed look is a frame of its own, and it counts** (the person's decisions, 2026-12-01; DESIGN → Motion → Press, Components → States →
+  Pressed): LVGL sets `LV_STATE_PRESSED` when a finger lands, and the pressed look is a style on that state, drawn by the next frame — option (a),
+  on both boards. The pressed frame is sent, and the press acts once it has landed. That is because LVGL cannot start a frame while one is being sent and
+  the lift waits in the input queue (below). The cost, on the host's event order (`tests/host/press_lvgl_test.cpp`) and the measured partials
+  (§4 of STICKY_EPAPER_WAVEFORMS): A tap of 100 ms that acts waits for the frame, so it acts 425 ms (V1.0, a partial of 515 ms) or 291 ms (V2.0, 381 ms) later than
+  without it. A slower tap pays less, none past the frame's own length `[HOST]` `[?]`. It counts toward `kRefreshPartialLimit`. A tap that acts is the pressed
+  frame and the result, two partials on a V2.0 and three on a V1.0 (the change of screen is two), so a full refresh comes after ten and six such taps, where it came
+  after twenty and ten. A cancelled press is two partials (the frame and the one that undraws it) and acts on nothing `[HOST]` (`TestPressedFrameCounts`). With
+  the keyboard open the router's one handler (`router::PressedLookForTouchOnly`) calls `lvgl_display::NoteTyping()` for the pressed look it lets stand, so
+  that frame counts there too, as the person asked, though the ring moves round it count none. On a V1.0 with a scan preset chosen a small frame is drawn by scans and counts
+  neither count (below), as every small frame does. The look is for a touch only, and the keypad's OK sets `LV_STATE_PRESSED` too (`lv_indev.c`, `LV_KEY_ENTER`). The same handler clears
+  it again, in the same event and before any frame, for any press that is not the touch panel's, a disabled control and one marked `router::NoPressedLook`
+  `[HOST]`. Keys, list-view and sheet rows and the mic have no pressed style at all; the footer's tile of the screen the person is on (Home's own tile on Home too) and Sticky until it is built are marked. A Home row whose screen is not built is pressed-looked like any row:
+  its press ticks, the look lifts to rest and nothing opens (the person's decision, 2026-12-01: menu items show a tap). Ghosting of a pressed block on the glass, and the frame's latency there, are the person's to see (DESIGN → Open items).
 - **Input during a refresh is kept** (DESIGN → Motion → Press) — a task of its own, above LVGL's, reads UP, DOWN, OK
   and the touch panel every 10 ms, ticks on each press, and queues each press and release.
   LVGL replays the queue when the refresh ends, so a short press inside a refresh is never lost and moves focus once. An OK pressed before the frame
@@ -429,6 +540,8 @@ their value on each refresh — the design check reads them (§7).
   `kSelfUpdateMinMs`, `kClockTickMs`) are in its `ALIASES` list, each checked equal to the token symbol it names. An
   entry the header no longer declares, or that a front-matter token now names, fails as stale. Any other symbol needs
   its token in DESIGN.md first.
+- **The new tokens of the Home port** are `kColorBadge`, `kSpacingListRowCompact` (60), `kSpacingBanner` (74), `kSpacingBannerDisc` (58) and
+  `kSpacingStatusGlyph` (`kSpacingXl`, 32), each in DESIGN.md's front matter, which `token_parity.py` holds equal.
 - **The arithmetic between tokens is checked as the header compiles** — `static_assert`s at its foot: two rings never
   touch (`kSpacingItem` ≥ twice `kFocusRingReach`, 8), the footer holds its buttons' rings, a list row is at least a target,
   a flick's movement is inside its distance, every type size is a multiple of 10 px and every line to 80 px a multiple of 4 px,
@@ -438,7 +551,8 @@ their value on each refresh — the design check reads them (§7).
 - **A token's path becomes its symbol**: `colors.text-primary` → `kColorTextPrimary`, `spacing.target` →
   `kSpacingTarget`, `spacing.stroke.focus` → `kSpacingStrokeFocus`, `rounded.sm` → `kRoundedSm`.
 - **A colour is stored as its level, 0 to 3**, with the hex in a comment — `kColorTextSecondary = 1;  // #555555`; the
-  two sparse dithers are levels 4 and 5 (§2.1).
+  three sparse dithers are levels 4, 5 and 6 (§2.1). The eighth and the staggered eighth share a hex, `#F0F0F0`, so `token_parity.py` takes a sparse colour's level
+  from the token it names, by path, not from its hex. Thus `chrome` follows `colors.scale.sparse.eighth-diamond` to level 6, and the self-test fails a ref moved to the plain eighth.
 - **A motion token is one symbol holding its delay, the time the code waits** — `kMotionWaitIndicatorDelayMs`, or
   `kMotionStateChangeMs` where the delay is 0; nothing animates, so every duration is 0 ms and every timing
   `steps(1, start)`, and a token that changes either needs its symbol decided first.
@@ -545,13 +659,14 @@ their value on each refresh — the design check reads them (§7).
 | Choice card | min mark + 24, words 14 in, gap 12 | 76, 20, 17 | 74 (`mark` + 2 × `md`; 92 with a `label` name over a one-line detail, 36 + 24 + 2 × `md`), 20, gap 16 | `mark`, `card-inset`, `md` |
 | Roller | — (the person's words: a stepped picker, FolloUp's own) | — | three rows of 32, 48 and 32 (112), its row's share wide, its name centred 12 above, outline 2, open band 6 in and 48 high; a tap reaches 4 beyond | `xl`, `2xl`, `step-gap`, `stroke.hairline`, `xs` |
 | Carousel | — (BYTE-90's carousel slid its cards; FolloUp turns them in place) | — | a card 432 wide filling the height, Skip a link on a 32 px row, the footer's Back and Next 133 wide and 16 apart at its right end | `content`, `card-inset`, `stroke.default`, `md`, `xl` |
-| Icon button | tile 54, glyph 30 (56 %) | 76, 42 | 64 (the hit-area floor, drawn and hit alike), glyph art 40 (62 %) | `target`, `icon` |
-| Glyph beside words | icon 24, gap 9 | 34, 13 | art 40 (ink 18 to 33), 16 of white from its ink to the first letter | `icon`, `md` |
+| Icon button | tile 54, glyph 30 (56 %) | 76, 42 | 64 (the hit-area floor, drawn and hit alike), glyph art 44 (69 %) | `target`, `icon` |
+| Glyph beside words | icon 24, gap 9 | 34, 13 | art 44 (ink 24 to 38 on its longer side, from marks.c), 16 of white from its ink to the first letter | `icon`, `md` |
 | Checkbox, radio | — (the person's words: like the switch) | — | 44, `rounded.md` or full, edge 3 off, dot 16 | `check-size`, `check-dot`, `stroke.default` |
 | Scroll indicator | lane 6 × 176, gap 6, 7 from the glass | 8.5 × 249 | 8 × 248, gap 8, x 467 | `scroll-thumb`, `scroll-length`, `scroll-x`, `sm` |
 | Status block | mark 60, column gap 16, heading 22 over 16 | 85, 23 | mark drawn 85 tall, compiled at most 73 wide, flush left in a slot of 73, 24 from the slot to its words, so every block's words stand at x 121 (`edge` + 73 + `lg`); a block with no mark leaves the slot empty; heading `label` 30 over its description in `body` 30 on 40, `pair-md` apart | `status-mark`, `status-mark-slot`, `lg`, `pair-md` |
 
-  The deck's type sizes — 16, 18, 22 — are `caption` 20, `label` 30, `label` 30: the scale has no 25. Its names are
+  The deck's type sizes — 16, 18, 22 — times 1.416 are 22.7, 25.5 and 31.2 px. They take the scale's nearest: `caption` 26, `caption` 26 and `label` 30
+  (the smallest size on the scale is 26, and it has no 20 or 25). Its names are
   `label_xs` and `label_sm`; its medium and bold are weights 600 and 700.
 - **A name over a detail stands on line boxes.** That covers a toggle row's name over its reason, a status block's heading over
   its line, a home row's title, a detail row and a choice card. `ui::FitLineBox` pads a label above and below by its role's pitch
@@ -565,7 +680,7 @@ their value on each refresh — the design check reads them (§7).
   label code for `label`, `caption` and `caption-loose`, with odd and even spare pixels, dotted and wrapped `[D]`.
 - **A pair's gap is the gap between the two texts' own boxes.** The line boxes above add leading to each text, so a pair is glued
   with `widgets::detail::Glue` (`internal/glue.h`). It takes the leading back as a negative margin, and the column's `pad_row` is
-  then the gap between the font boxes. The dialog's title stands `pair-xl` over its message, and a status block's title `pair-md`
+  then the gap between the font boxes. The dialog's title stands `pair-md` over its message, as a status block's title does
   over its description. `tests/host/section_gaps_lvgl_test.cpp` measures both, the heading's gaps, and the status block's
   words at one x and its marks within `status-mark-slot` `[D]`.
 - **The white between two texts, measured on the host render** `[HOST]`, counts the spare room under the upper text and over the
@@ -620,19 +735,25 @@ their value on each refresh — the design check reads them (§7).
     focus stop there so the page scrolls to it `[HOST]`.
 - **A clone cannot regenerate `art.c`.** `make_art.py` reads the wordmark and the six PNGs from the earlier firmware's folder (`folloup-sticky`),
   which is outside this repo; `marks/art.c` is committed, and a change to the art needs that folder.
-- **The sixteen glyphs are BYTE-90's art at one bit** — the ten below on the 40 px art box, and six more cut to a box each from the
-  same PNGs (`make_marks.py`'s `crop`, no trim, so the three signal glyphs register over one another): the signal in three
-  strengths, 40 × 30 each, cut from their shared ink box (3, 21) to (125, 111) of the 128 canvas; the padlock 19 × 24; a
-  check 28 × 20 for a row's facts line; and the dropdown's chevron 14 × 28. Each equals the approved draft's pixels byte for byte
-  `[D]`. Every stroke is 3 to 4 px (the padlock 2 to 3), none under `spacing.stroke.hairline`. The ten:
-- **The ten glyphs are BYTE-90's art at one bit on the 40 px art box** (`spacing.icon`), made by the same script from
-  `byte90-series3/assets/icons` (a second repository this repo does not hold): an arrow 27 × 26 ink, a cross
-  22 × 22, play 18 × 22, pause 24 × 26, stop 22 × 22, the speaker 32 × 28 and with a slash 33 × 34, a check 26 × 20, the
-  microphone 24 × 33, a refresh 28 × 28 — `Glyph` and `IconAction` in `include/widgets/glyph.h`, and a glyph outside the
+- **BYTE-90's glyphs are its art at one bit** — the ten in `make_marks.py`'s `BYTE90_GLYPHS` on the 44 px art box, and the rest
+  (`BYTE90_ALONE`, `BYTE90_EYES` and the signal) each on a box of its own from the same PNGs. The signal in three strengths is 42 × 32 each, cut on
+  their shared ink box so they register over one another. The padlock is 32 × 40, cut at the 44 px box like the rest. A 40 px glyph on a network row's
+  32 px facts line would clip 4 px a side. So the row draws a 23 × 28 variant, the same art through the same rule at a 31 px art box
+  (`glyph_lock_small`, the approved `network_row_lock_mock1.png`). It stands whole in the line with 2 px above and below, its ink centre
+  "Locked"'s and `spacing.sm` to the word's box, 10 px ink to ink (held by `network_row_lvgl_test.cpp` on the frame).
+  A check is 30 × 22 for a row's facts line, the dropdown's chevron 18 × 34, and the two eyes 42 × 37 on one shared box.
+  They are cut by one rule (`make_marks.py`'s docstring and DESIGN → Components → Icons). An ink pixel is where the area-averaged alpha is 16
+  of 255 or more, the earlier firmware's threshold. Close and Refresh are cut at 112, about half, to bring their 6 px strokes to 4.
+  The Wi-Fi glyphs are cut by the same rule as the rest, from the earlier firmware's 44 px art at the 32 px box for the status bar's four. Every stroke
+  is about 4 px, the cut ones 3 to 6 at the joins and the Wi-Fi arcs up to 6, none under `spacing.stroke.hairline`; a fill is exempt. The ten:
+- **The ten glyphs are BYTE-90's art at one bit on the 44 px art box** (`spacing.icon`), made by the same script from
+  `byte90-series3/assets/icons` (a second repository this repo does not hold). They are: an arrow 31 × 30 ink, a cross
+  24 × 24, play 21 × 26, pause 26 × 30, stop 24 × 24, the speaker 36 × 32 and with a slash 38 × 38, a check 30 × 22, the
+  microphone 28 × 37, a refresh 32 × 30. The types `Glyph` and `IconAction` are in `include/widgets/glyph.h`. A glyph outside the
   closed set of DESIGN → Exceptions → The icon button does not compile as an `IconAction`. Every ink pixel but a few diagonal
   join pixels is in a 2 × 2 block, so no stroke is under `spacing.stroke.hairline` `[D]`. A button's glyph is a child
   image recoloured to its words' colour (`detail::NewMark`), and from the disabled state it takes `text-disabled`, which
-  the button passes down (`LV_OBJ_FLAG_STATE_TRICKLE`); the ink to the first letter is 15 px of white on the host render, the
+  the button passes down (`LV_OBJ_FLAG_STATE_TRICKLE`). The ink to the first letter is 15 px of white on the host render, the
   font's glyph offset taking one of the 16 `[HOST]`. A half button holds 7 characters beside a glyph (28 + 16 + 7 × 18 = 170)
   and `Refresh`, the widest, fits.
 - **A disabled control is one rule built in one place** — `detail::DitherWhenDisabled` (`src/internal/base.cpp`): the face
@@ -655,14 +776,14 @@ their value on each refresh — the design check reads them (§7).
 - **BYTE-90's network row, dialog, dropdown and pager are built from the approved drafts.** Each is built from the repo's own rows
   and buttons, in tokens.
   The **network row** (`widgets::MakeNetworkRow`) is the home row's shell: 80 px, `rounded.lg`, 16 either side and 8 above and
-  below. Its name is `caption`, 344 px wide: the row's 400 inside its padding, less the 40 px signal glyph and a 16 px gap. That
-  holds 28 characters, then three stops. The facts line is `caption`, 24 px high, with `spacing.sm` between a glyph and its word
-  and `spacing.lg` before the second fact. The signal glyph is a 40 × 30 canvas, alone and with no word (DESIGN → Exceptions → The
+  below. Its name is `caption`, 342 px wide: the row's 400 inside its padding, less the 42 px signal glyph and a 16 px gap. That
+  holds 21 characters, then three stops. The facts line is `caption`, 32 px high, with `spacing.sm` between a glyph and its word
+  and `spacing.lg` before the second fact. The signal glyph is a 42 × 32 canvas, alone and with no word (DESIGN → Exceptions → The
   signal glyph without a word), centred on the row's height and floating at the right end. The unlit bars are the strongest glyph
   recoloured `ui::Fill(band)`, the dark dither on the inverted row, under the lit glyph on the same canvas.
   On a V1.0 and a V2.0 the unlit bars read as faint grey strokes, so the 2 px outline is not needed `[SEEN]`.
   The **dialog** (`MakeDialog`) has outline 4, `rounded.md` and `spacing.lg` inside. Its title is `label` and its message `body`.
-  The title stands `pair-xl` (32) over the message between their own boxes, and `group` (24) over the buttons. The two half buttons
+  The title stands `pair-md` (16) over the message between their own boxes, and `group` (24) over the buttons. The two half buttons
   are 180 px wide and `spacing.item` apart, Cancel at the left and the action at the right: Cancel is made first, so it is the first stop
   and a destructive dialog, which opens on Cancel, reaches the action in one step `[HOST]`.
   The **dropdown** (`MakeDropdown`) is a value row with the chevron `spacing.md` after the value, in the text input's frame.
@@ -674,7 +795,7 @@ their value on each refresh — the design check reads them (§7).
   of the label's T, which the draft's clipped label cut `[HOST]`.
   The **horizontal pager** (`MakeHorizontalPager`) is a band 448 × 80 round a strip of 64 px items. A page holds whole items to
   432 px, and the next page starts a full view (448 px) on, so no item peeks at the edge. "1 of 2" stands alone in `caption`,
-  `text-secondary`, 20 px, left-aligned at the strip's left edge and 16 px under the chips, with no page dots. Its host test checks
+  `text-secondary`, 26 px, left-aligned at the strip's left edge and 16 px under the chips, with no page dots. Its host test checks
   the words, their place and that nothing else stands there `[HOST]`. The host renders beside each draft are in the task's
   scratchpad, not the repo.
 - **The roller is built from the pure rules in `roller_rules.h`** (`widgets::MakeRoller`, `MakeNumberRoller`; its behaviour is
@@ -708,8 +829,8 @@ their value on each refresh — the design check reads them (§7).
 - **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel). The card is 432 × 580 on the
   Welcome screen: the content column's width and the rest of its height once the indicator row, which holds Skip, and the footer stand under it. Its words stand 20 px
   in from the card's edge (17 inside the outline). Under it a row `spacing.xl` (32) high holds "2 of 4" in `caption` and the page dots
-  `spacing.md` after. Skip, the ghost link (`widgets::MakeLink`), stands at the row's right end. Its box is as big as the word, 48 × 24, flush
-  with the card's edge at x 408–455, with no padding or edge. It takes `rounded.md`, so its ring is a rounded rectangle and no pill.
+  `spacing.md` after. Skip, the ghost link (`widgets::MakeLink`), stands at the row's right end. Its box is as big as the word, 64 × 32, flush
+  with the card's edge at x 392–455, with no padding or edge. It takes `rounded.md`, so its ring is a rounded rectangle and no pill.
   Its hit area is padded by an `lv_obj_set_ext_click_area` of `LinkReach()`, 20, to 88 × 64, `spacing.target` high. That spans the 32 px
   row plus the content column's `spacing.md` above it (the card's gap) and below it (the column's padding), from the card's lower edge
   to the column's bottom edge. The row's ring reach is widened to `LinkReach()` so the ring is not clipped.
@@ -793,13 +914,13 @@ their value on each refresh — the design check reads them (§7).
   the next refresh. A list's page is `rows_per_page` rows, `spacing.md` apart; a text view's is its `lines` of
   `caption-loose` less one, the last line of a page the first of the next.
 - **A text view's words stand `spacing.sm` inside its view on every side.** The view is `lines` × 30 + 2 × 8 px tall and
-  the full 432 px wide; the band that holds and clips the words is the inside of that, 416 px wide and `lines` lines
-  tall, at an 8 px inset — a band that is the view itself would show a part of the next line in the inset. The band is
+  the full 432 px wide. The band that holds and clips the words is the inside of that, 416 px wide and `lines` lines
+  tall, at an 8 px inset. A band that is the view itself would show a part of the next line in the inset. The band is
   the focus stop and draws the ring `spacing.focus-offset` + 8 px out from its own edge (`ui::RingOutside`'s `inset`), its
-  corners `rounded.lg` less 8, so the ring stands where it would round the view, the focus ring's radius and weight
+  corners `rounded.lg` less 8. So the ring stands where it would round the view, the focus ring's radius and weight
   unchanged: 4 px, or 6 px open for reading. The first glyph is 8 px inside the view, 12 px from the ring's inner edge and
-  16 px from its outer edge when focused (18 open) `[D]`. At 416 px of 12 px characters a line holds 34 characters, and
-  the content's 660 px hold 21 lines of 30 px with the two insets, 20 new lines to a page; the view's box and the ring
+  16 px from its outer edge when focused (18 open) `[D]`. At 416 px of 16 px characters a line holds 26 characters.
+  The content's 660 px hold 16 lines of 40 px with the two insets, 15 new lines to a page. The view's box and the ring
   beside it are brought into view as one (`ui::ShowWhenFocused`'s `show`), and the scroll indicator stands 1 px clear of
   the 6 px ring `[D]`.
 

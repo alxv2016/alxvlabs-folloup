@@ -11,8 +11,8 @@
 namespace design_tokens {
 
 // --- Colours: levels 0 (black) to 3 (white); a partial refresh shows 0 and 1 black, 2 and 3 white ------------------
-// Levels 4 and 5 are no panel level: the two sparse dithers, one black pixel in sixteen and in eight, which only a
-// disabled control's words are drawn in; `ui::Fill` gives their codes (STICKY_DESIGN_TOKENS §2.1, §4).
+// Levels 4 to 6 are no panel level: the three sparse dithers, one black pixel in sixteen, in eight, and in eight staggered —
+// a disabled control's words, elevation 1's offset, and the chrome's fill; `ui::Fill` gives their codes (STICKY_DESIGN_TOKENS §2.1, §4).
 
 inline constexpr uint8_t kColorScalePrimary0 = 0;  // #000000
 inline constexpr uint8_t kColorScalePrimary1 = 1;  // #555555
@@ -20,12 +20,14 @@ inline constexpr uint8_t kColorScalePrimary2 = 2;  // #AAAAAA
 inline constexpr uint8_t kColorScalePrimary3 = 3;  // #FFFFFF
 inline constexpr uint8_t kColorScaleSparseSixteenth = 4;  // #F8F8F8 — one black pixel in sixteen, in linear light
 inline constexpr uint8_t kColorScaleSparseEighth = 5;     // #F0F0F0 — one black pixel in eight, in linear light
+inline constexpr uint8_t kColorScaleSparseEighthDiamond = 6;  // #F0F0F0 — one black pixel in eight, staggered, in linear light
 inline constexpr uint8_t kColorBlack = kColorScalePrimary0;
 inline constexpr uint8_t kColorWhite = kColorScalePrimary3;
 
 inline constexpr uint8_t kColorBackground = kColorWhite;       // #FFFFFF
 inline constexpr uint8_t kColorSurfaceAction = kColorBlack;    // #000000
 inline constexpr uint8_t kColorSurfaceChosen = kColorBlack;    // #000000
+inline constexpr uint8_t kColorSurfacePressed = kColorBlack;   // #000000 — a control a finger holds, touch only
 inline constexpr uint8_t kColorSurfaceOn = kColorBlack;        // #000000
 inline constexpr uint8_t kColorTextPrimary = kColorBlack;      // #000000
 inline constexpr uint8_t kColorTextSecondary = kColorScalePrimary1;  // #555555
@@ -34,10 +36,12 @@ inline constexpr uint8_t kColorOutline = kColorBlack;          // #000000
 inline constexpr uint8_t kColorDivider = kColorScalePrimary1;  // #555555
 inline constexpr uint8_t kColorFocusRing = kColorBlack;        // #000000
 inline constexpr uint8_t kColorBand = kColorScalePrimary2;     // #AAAAAA
+inline constexpr uint8_t kColorChrome = kColorScaleSparseEighthDiamond;  // #F0F0F0 — the device's own surfaces: the status bar and the footer's tiles
 inline constexpr uint8_t kColorShadow1 = kColorScaleSparseEighth;  // #F0F0F0 — level 1's offset: one black pixel in eight
 inline constexpr uint8_t kColorShadow2 = kColorScalePrimary2;      // #AAAAAA — level 2's offset: the light dither
 inline constexpr uint8_t kColorShadow3 = kColorScalePrimary1;      // #555555 — level 3's offset: the dark dither
-inline constexpr uint8_t kColorKeyline = kColorWhite;              // #FFFFFF — the line round an offset's outside
+inline constexpr uint8_t kColorKeyline = kColorWhite;              // #FFFFFF — the line round an offset's outside, and round every word and mark on a dither
+inline constexpr uint8_t kColorBadge = kColorBlack;            // #000000 — a count's box: a figure, never a state
 inline constexpr uint8_t kColorThumb = kColorBlack;            // #000000
 inline constexpr uint8_t kColorThumbOn = kColorWhite;          // #FFFFFF
 inline constexpr uint8_t kColorKnob = kColorWhite;             // #FFFFFF
@@ -53,12 +57,13 @@ struct TypeRole {
 };
 
 // The primitives: the scale, each size a multiple of 10 px so the font's cells — a tenth of the em — fall on whole
-// pixels. Its line is 1.2 em to 40 px, then tapers, each step on the 4 px grid and never under the font's own height:
+// pixels, but the smallest, 26 px, whose cells fall 2 and 3 px wide. Its line is 1.2 em to 40 px, then tapers, each step on the 4 px grid and never under the font's own height:
 // 56 at 50, 64 at 60, 72 at 70, 80 at 80. 100 px and up hold figures only, on the height of their digits
 // (STICKY_DESIGN_TOKENS §3; tests/host/line_floor_lvgl_test.cpp holds the floor).
-inline constexpr TypeRole kTypographyScale20Semibold = {20, 24, 600};
-inline constexpr TypeRole kTypographyScale20Bold = {20, 24, 700};
-inline constexpr TypeRole kTypographyScale30Regular = {30, 36, 400};  // the only regular weight
+inline constexpr TypeRole kTypographyScale26Regular = {26, 32, 400};  // the second regular weight: a supporting line
+inline constexpr TypeRole kTypographyScale26Semibold = {26, 32, 600};
+inline constexpr TypeRole kTypographyScale26Bold = {26, 32, 700};
+inline constexpr TypeRole kTypographyScale30Regular = {30, 36, 400};  // the first regular weight: body
 inline constexpr TypeRole kTypographyScale30Semibold = {30, 36, 600};
 inline constexpr TypeRole kTypographyScale30Bold = {30, 36, 700};
 inline constexpr TypeRole kTypographyScale40Semibold = {40, 48, 600};
@@ -84,9 +89,12 @@ inline constexpr TypeRole kTypographyDisplay = kTypographyScale50Bold;
 inline constexpr TypeRole kTypographyHeadline = kTypographyScale40Bold;
 inline constexpr TypeRole kTypographyBody = {kTypographyScale30Regular.size_px, 40, kTypographyScale30Regular.weight};  // scale-30-regular on 40
 inline constexpr TypeRole kTypographyLabel = kTypographyScale30Bold;
-inline constexpr TypeRole kTypographyCaption = kTypographyScale20Semibold;
-// Caption on a loose line, 1.5 em: a text view's lines, the deck's airy 24 on 16 (DESIGN → Typography → Scale and roles).
-inline constexpr TypeRole kTypographyCaptionLoose = {20, 30, 600};
+inline constexpr TypeRole kTypographyTitle = kTypographyScale30Semibold;
+inline constexpr TypeRole kTypographyCaption = kTypographyScale26Semibold;
+inline constexpr TypeRole kTypographyCaptionStrong = kTypographyScale26Bold;
+inline constexpr TypeRole kTypographyCaptionRegular = kTypographyScale26Regular;
+// Caption on a loose line, 1.5 em of 26 px is 39, rounded to the 4 px grid: a text view's lines (DESIGN → Typography → Scale and roles).
+inline constexpr TypeRole kTypographyCaptionLoose = {26, 40, 600};
 
 // --- Radius -------------------------------------------------------------------------------------------------------
 
@@ -131,7 +139,7 @@ inline constexpr int16_t kSpacingButtonWidth = 212;
 inline constexpr int16_t kSpacingCardInset = 20;
 inline constexpr int16_t kSpacingCheckSize = 44;
 inline constexpr int16_t kSpacingCheckDot = 16;
-inline constexpr int16_t kSpacingIcon = 40;
+inline constexpr int16_t kSpacingIcon = 44;
 inline constexpr int16_t kSpacingMark = 42;
 inline constexpr int16_t kSpacingMarkDot = 26;
 inline constexpr int16_t kSpacingProgress = 12;
@@ -142,6 +150,10 @@ inline constexpr int16_t kSpacingPagePill = 28;
 inline constexpr int16_t kSpacingScrollThumb = 8;
 inline constexpr int16_t kSpacingScrollLength = 248;
 inline constexpr int16_t kSpacingScrollX = 467;
+inline constexpr int16_t kSpacingListRowCompact = 60;  // a menu row: the 72 px pitch less step-gap
+inline constexpr int16_t kSpacingBanner = 74;
+inline constexpr int16_t kSpacingBannerDisc = 58;
+inline constexpr int16_t kSpacingStatusGlyph = kSpacingXl;  // the status bar's glyphs' art box
 inline constexpr int16_t kSpacingStatusMark = 85;
 inline constexpr int16_t kSpacingStatusMarkSlot = 73;  // the widest compiled mark: every block's words stand at one x
 inline constexpr int16_t kSpacingKeyGap = 12;
@@ -149,7 +161,7 @@ inline constexpr int16_t kSpacingKeyGap = 12;
 inline constexpr int16_t kSpacingPairSm = kSpacingSm;   // a row's label over its one line
 inline constexpr int16_t kSpacingPairMd = kSpacingMd;   // a title over a wrapped description; a headline over body
 inline constexpr int16_t kSpacingPairLg = kSpacingLg;   // a display or a hero over body
-inline constexpr int16_t kSpacingPairXl = kSpacingXl;   // a modal's title over its message
+inline constexpr int16_t kSpacingPairXl = kSpacingXl;   // unused: a modal's title over its message is `pair-md`; kept until the person decides
 inline constexpr int16_t kSpacingItem = kSpacingMd;     // row to row, button to button
 inline constexpr int16_t kSpacingGroup = kSpacingLg;    // a dialog's message to its buttons; a group's name under a heading
 inline constexpr int16_t kSpacingSection = kSpacing2xl; // above a section heading
@@ -253,8 +265,9 @@ static_assert(kTouchFlickMovement <= kTouchFlickDistance, "a flick's last moveme
 namespace detail {
 // Every primitive above, kept by hand: a new one joins this list, or the grid check below does not see it.
 inline constexpr TypeRole kScale[] = {
-    kTypographyScale20Semibold,  kTypographyScale20Bold,     kTypographyScale30Regular, kTypographyScale30Semibold,
-    kTypographyScale30Bold,      kTypographyScale40Semibold, kTypographyScale40Bold,    kTypographyScale50Semibold,
+    kTypographyScale26Regular,   kTypographyScale26Semibold, kTypographyScale26Bold,    kTypographyScale30Regular,
+    kTypographyScale30Semibold,  kTypographyScale30Bold,     kTypographyScale40Semibold, kTypographyScale40Bold,
+    kTypographyScale50Semibold,
     kTypographyScale50Bold,      kTypographyScale60Semibold, kTypographyScale60Bold,    kTypographyScale70Semibold,
     kTypographyScale70Bold,      kTypographyScale80Semibold, kTypographyScale80Bold,    kTypographyScale100Semibold,
     kTypographyScale100Bold,     kTypographyScale120Semibold, kTypographyScale120Bold,  kTypographyScale160Semibold,
@@ -264,7 +277,8 @@ constexpr bool ScaleOnGrid()
 {
     for (const TypeRole &r : kScale) {
         // Lines sit on the 4 px grid up to 80 px; figures (100 px and up) sit on their digits' height instead.
-        if (r.size_px % 10 != 0 || (r.size_px <= 80 && r.line_px % 4 != 0)) {
+        // 26 px, the smallest, is the one size off the tens (DESIGN → Typography → Face).
+        if ((r.size_px % 10 != 0 && r.size_px != 26) || (r.size_px <= 80 && r.line_px % 4 != 0)) {
             return false;
         }
     }
@@ -286,7 +300,7 @@ template <size_t N> constexpr bool InBand(const SoundNote (&notes)[N], uint32_t 
 }
 }  // namespace detail
 
-static_assert(detail::ScaleOnGrid(), "every type size is a multiple of 10 px and every line to 80 px a multiple of 4");
+static_assert(detail::ScaleOnGrid(), "every type size is a multiple of 10 px but the smallest, 26, and every line to 80 px a multiple of 4");
 static_assert(detail::InBand(kSoundTick, kSoundTickMaxMs), "the tick is in the buzzer's band and at most tick-max");
 static_assert(detail::InBand(kSoundAtEnd, kSoundMaxMs) && detail::InBand(kSoundError, kSoundMaxMs) &&
                   detail::InBand(kSoundSuccess, kSoundMaxMs) && detail::InBand(kSoundRecordingStart, kSoundMaxMs) &&

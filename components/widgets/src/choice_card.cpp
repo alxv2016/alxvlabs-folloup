@@ -3,6 +3,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/marks.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -117,7 +118,7 @@ lv_obj_t *MakeMark(lv_obj_t *parent, bool many)
 lv_obj_t *MakeChoiceCard(lv_obj_t *parent, const char *text, bool many, const char *supporting)
 {
     lv_obj_t *card = lv_button_create(parent);
-    lv_obj_remove_style_all(card);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(card);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(card, false);
     lv_obj_set_width(card, lv_pct(100));
     lv_obj_set_height(card, LV_SIZE_CONTENT);
@@ -136,15 +137,17 @@ lv_obj_t *MakeChoiceCard(lv_obj_t *parent, const char *text, bool many, const ch
     lv_obj_set_flex_flow(words, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_grow(words, 1);
     lv_obj_set_size(words, 1, LV_SIZE_CONTENT);  // the grow takes the room the mark leaves; the words wrap inside it
+    ui::LetRingOut(words);  // the keyline of a word at the column's edge reaches past it
     if (supporting != nullptr && supporting[0] != '\0') {
-        detail::WrapWords(words, text, ui::Type::kLabel);
-        detail::WrapWords(words, supporting, ui::Type::kCaption);
+        ui::AddKeyline(detail::WrapWords(words, text, ui::Type::kLabel), card);
+        ui::AddKeyline(detail::WrapWords(words, supporting, ui::Type::kCaption), card);
     } else {
-        detail::WrapWords(words, text, ui::Type::kLabel);
+        ui::AddKeyline(detail::WrapWords(words, text, ui::Type::kLabel), card);
     }
     detail::MakeMark(card, many);
     detail::MakeChoice(card, many);
     detail::Focusable(card);
+    detail::StylePressed(card, detail::PressLook::kEdge, false);  // as the radio row's: the mark keeps its own look
     return card;
 }
 

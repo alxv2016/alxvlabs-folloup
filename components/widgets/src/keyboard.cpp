@@ -226,6 +226,7 @@ lv_obj_t *MakeKey(lv_obj_t *row, const KeyboardState *kb, const KeyDef &def, Key
     lv_obj_t *word = lv_label_create(key);
     lv_label_set_text(word, def.label);
     lv_obj_set_style_text_font(word, ui::Font(ui::Type::kLabel), 0);
+    ui::AddKeyline(word, key);  // a character key's word stands on the light dither; a white or black key takes none
     if (!KeyEnabled(def, kb->digits_only)) {
         // A disabled key keeps its size and place, on the one disabled face with no edge and its word `text-disabled`; the walk skips it.
         DitherWhenDisabled(key);
@@ -453,7 +454,7 @@ Keyboard OpenKeyboard(const KeyboardConfig &config)
     kb->digits_only = pad && config.digits_only;
 
     kb->screen = screen;
-    ui::NewStatusBar(screen, kb->title.c_str());
+    ui::NewTitleBar(screen, kb->title.c_str());
     lv_obj_t *slot = BuildBody(kb, pad);
     BuildFooter(kb, pad);
 

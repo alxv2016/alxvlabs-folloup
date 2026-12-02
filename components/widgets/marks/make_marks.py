@@ -1,52 +1,84 @@
 #!/usr/bin/env python3
-"""Regenerates marks.c: the 1-bit marks of the widgets component, from 128 x 128 alpha artwork — a checkbox card's check
-and the status block's check, clock and link-off from the agent deck's (STICKY_DESIGN_TOKENS §9 says what the deck is), and
-the ten glyphs of the buttons, the checkbox and the radio from BYTE-90's icon PNGs, and the six of the Wi-Fi network row and the
-dropdown, cut from the same PNGs to a box of their own (DESIGN → Components → Icons).
+"""Regenerates marks.c: the 1-bit marks of the widgets component — a checkbox card's check and the status block's check, clock
+and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says what the deck is), the glyphs of the buttons, the
+checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
+FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
+status bar's set (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3).
 
-    python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder>
+    python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
-Each is box-averaged to its size, thresholded at half, trimmed to its ink and packed as LVGL's LV_COLOR_FORMAT_A1 (one bit a
-pixel, the most significant bit first), so a mark draws solid on the glass whatever its tint. A glyph's size is the art box
-`spacing.icon`, 40 px, so its ink is 18 to 33 px and no stroke is under `spacing.stroke.hairline`, 2 px. A mark with a `crop`
-is cut from that box of the 128 x 128 art — x0, y0, x1, y1 — and scaled to its width and height without trimming, so the
-three signal glyphs, which share one box, register over one another (the unlit bars drawn under the lit ones). Python's
-standard library only.
+Packed as LVGL's LV_COLOR_FORMAT_A1 (one bit a pixel, the most significant bit first), so a mark draws solid on the glass whatever
+its tint. Python's standard library only.
+
+THE RULE every glyph is cut by — one stroke weight, 4 px, and no stroke under `spacing.stroke.hairline`, 2 px (DESIGN → Components →
+Icons):
+
+  1. A glyph's art box is `spacing.icon`, 44 px, and the footer's glyphs are drawn 1:1 from the earlier firmware's 44 px art. BYTE-90's
+     128 px art is area-averaged to the same 44 px box; the status bar's star and Wi-Fi glyphs, to
+     `spacing.status-glyph`, 32 px.
+     The one other art box is the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line.
+  2. A pixel is ink where the art's alpha, averaged over the pixel's area, is at least 16 of 255 — the earlier firmware's own threshold
+     (generate_epaper_assets_common.py), so an edge keeps its pixel. At that threshold a stroke the art draws 4 px keeps 4 (the old art's
+     weight), and BYTE-90's lands on 4 to 5. Close and Refresh come out at 6, so they are cut at 112 of 255, about half coverage, which
+     takes them back to 4.
+  3. The glyph is trimmed to its ink. A group that must register over one another — the password field's two eyes, the three signal
+     glyphs — is cut on one box, the union of the group's ink.
+  4. The Wi-Fi glyphs are cut like the rest, never redrawn: the status bar's four from the earlier firmware's 44 px Wi-Fi art
+     area-averaged to the 32 px box, and the network row's three signal glyphs from BYTE-90's art at 44 px, on one box.
+  5. A fill — the star, the stop square, the play triangle, the pause bars, the dot of a Wi-Fi glyph — is a shape, not a stroke, and is
+     not held to the weight.
+  6. The agent deck's status marks keep the weight they have (about 8 px of an 85 px art box, the same 9 % of the box) and are box-averaged to half, as before.
 """
+import math
+import re
 import struct
 import sys
 import zlib
 from pathlib import Path
 
-GLYPH = 40  # spacing.icon
-# (C name, art file, size of its box, what it is for, where the art is: "deck" or "byte90"[, crop box, (width, height)])
-SIGNAL_CROP = (3, 21, 125, 111)  # the three signal glyphs' shared ink box in the 128 canvas
-EYE_CROP = (2, 12, 126, 120)     # the two eyes' shared ink box, so the pair registers and the face swaps with no shift
-MARKS = [("check", "check", 38, "the checkbox card's check, about 25 px of ink", "deck"),
-         ("status_check", "check", 85, "the status block's check (spacing.status-mark 85 px of art)", "deck"),
-         ("status_clock", "clock", 85, "the status block's clock", "deck"),
-         ("status_link_off", "link_off", 85, "the status block's link-off", "deck"),
-         ("glyph_arrow_back", "arrow_back", GLYPH, "Back: an arrow pointing left", "byte90"),
-         ("glyph_close", "close", GLYPH, "Close: a cross", "byte90"),
-         ("glyph_play", "play", GLYPH, "Play", "byte90"),
-         ("glyph_pause", "pause", GLYPH, "Pause", "byte90"),
-         ("glyph_stop", "stop", GLYPH, "Stop", "byte90"),
-         ("glyph_speaker_on", "speaker-on", GLYPH, "sound on: the speaker with waves", "byte90"),
-         ("glyph_speaker_off", "speaker-off", GLYPH, "sound off: the speaker with a slash", "byte90"),
-         ("glyph_check", "check", GLYPH, "Save, and a checkbox's check", "byte90"),
-         ("glyph_mic", "mic-on", GLYPH, "Record: the microphone", "byte90"),
-         ("glyph_refresh", "refresh", GLYPH, "Retry: the refresh arrow", "byte90"),
-         ("glyph_signal_weak", "wifi-1bar", None, "a network's signal, weak: the dot", "byte90", SIGNAL_CROP, (40, 30)),
-         ("glyph_signal_fair", "wifi-2bar", None, "a network's signal, fair: the dot and one arc", "byte90", SIGNAL_CROP, (40, 30)),
-         ("glyph_signal_strong", "wifi-3bar", None, "a network's signal, strong: the dot and two arcs; also the unlit bars", "byte90",
-          SIGNAL_CROP, (40, 30)),
-         ("glyph_lock", "lock", None, "a secured network's padlock", "byte90", (19, 4, 109, 119), (19, 24)),
-         ("glyph_fact_check", "check", None, "the connected network's check on its facts line", "byte90", (21, 33, 107, 95), (28, 20)),
-         ("glyph_chevron", "select-chevron", None, "a dropdown's up-and-down chevron", "byte90", (40, 17, 88, 112), (14, 28)),
-         ("glyph_eye_on", "visible-on", None, "a password field's show: the open eye, the action while the text is hidden", "byte90",
-          EYE_CROP, (30, 26)),
-         ("glyph_eye_off", "visible-off", None, "a password field's hide: the slashed eye, the action while the text shows", "byte90",
-          EYE_CROP, (30, 26))]
+ICON = 44    # spacing.icon: the art box of a glyph
+STATUS = 32  # spacing.status-glyph: the status bar's art box
+LOCK_SMALL = 31  # the network row's padlock's art box: it cuts 28 high, even like the words' ink, so 2 px stand above and below it in the 32 px line
+COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
+HALF = 112   # about half coverage, for the two glyphs the old threshold leaves at 6 px
+
+# The agent deck's marks, cut as they were: box-averaged to the size and thresholded at half. (C name, art file, size, what)
+DECK_MARKS = [("check", "check", 38, "the checkbox card's check, about 25 px of ink"),
+              ("status_check", "check", 85, "the status block's check (spacing.status-mark 85 px of art)"),
+              ("status_clock", "clock", 85, "the status block's clock"),
+              ("status_link_off", "link_off", 85, "the status block's link-off")]
+
+# BYTE-90's glyphs at the 44 px art box, trimmed: (C name, art file, threshold, what)
+BYTE90_GLYPHS = [("glyph_arrow_back", "arrow_back", COVER, "Back: an arrow pointing left"),
+                 ("glyph_close", "close", HALF, "Close: a cross"),
+                 ("glyph_play", "play", COVER, "Play"),
+                 ("glyph_pause", "pause", COVER, "Pause"),
+                 ("glyph_stop", "stop", COVER, "Stop"),
+                 ("glyph_speaker_on", "speaker-on", COVER, "sound on: the speaker with waves"),
+                 ("glyph_speaker_off", "speaker-off", COVER, "sound off: the speaker with a slash"),
+                 ("glyph_check", "check", COVER, "Save, and a checkbox's check"),
+                 ("glyph_mic", "mic-on", COVER, "Record: the microphone"),
+                 ("glyph_refresh", "refresh", HALF, "Retry: the refresh arrow")]
+# Cut like the rest but each on a box of its own, trimmed: (C name, art file, art box, what). The padlock is cut at the 44 px art box like every
+# glyph (32 x 40, 4 px in its stroke), as the approved mock 6 cut it; the 32 px facts line of a network row is shorter than that, so its padlock
+# is the same art through the same rule at the 31 px art box, LOCK_SMALL: 23 x 28, which stands whole in the line with 2 px above and below
+# (DESIGN → Components → Icons; the approved network_row_lock_mock1.png).
+BYTE90_ALONE = [("glyph_lock", "lock", ICON, "a secured network's padlock, on the facts line"),
+                ("glyph_lock_small", "lock", LOCK_SMALL, "a secured network's padlock on the 32 px facts line, mock 6's padlock at the 31 px art box"),
+                ("glyph_fact_check", "check", ICON, "the connected network's check on its facts line"),
+                ("glyph_chevron", "select-chevron", ICON, "a dropdown's up-and-down chevron")]
+# The password field's two eyes, one shared box so the face swaps with no shift: (C name, art file, what)
+BYTE90_EYES = [("glyph_eye_on", "visible-on", "a password field's show: the open eye, the action while the text is hidden"),
+               ("glyph_eye_off", "visible-off", "a password field's hide: the slashed eye, the action while the text shows")]
+
+# The earlier firmware's art, 1:1 from its 44 px PNGs: (C name, PNG, what it is for)
+OLD_GLYPHS = [("glyph_settings", "settings", "Settings: the cog, the footer's"),
+              ("glyph_wifi_setup", "wifi_config", "Wi-Fi: the footer's, the signal with a gear"),
+              ("glyph_time", "time", "Time: the clock, the footer's"),
+              ("glyph_sticky", "sticky", "Sticky: the note, the footer's"),
+              ("glyph_home", "home", "Home: the house, the footer's"),
+              ("glyph_mic_slashed", "mic-off", "the mic indicator when recording cannot happen: the slashed microphone"),
+              ("glyph_task_start", "task-start", "the first-capture banner's icon")]
 
 
 def read_alpha(path):
@@ -85,6 +117,7 @@ def read_alpha(path):
 
 
 def one_bit(path, size):
+    """The deck's marks: box-averaged to size x size, thresholded at half, trimmed."""
     w, h, rows = read_alpha(path)
     out = []
     for j in range(size):
@@ -100,69 +133,143 @@ def one_bit(path, size):
                         n += 1
             row.append(1 if n and s / n / 255 >= 0.5 else 0)
         out.append(row)
-    ys = [j for j, r in enumerate(out) if any(r)]
-    xs = [i for i in range(size) if any(r[i] for r in out)]
-    return [r[xs[0]:xs[-1] + 1] for r in out[ys[0]:ys[-1] + 1]]
+    return trim(out)
 
 
-def one_bit_cut(path, crop, width, height):
-    """The `crop` box of the art scaled to width x height and thresholded at half, with no trim."""
-    w, h, rows = read_alpha(path)
-    x0c, y0c, x1c, y1c = crop
-    cw, ch = x1c - x0c, y1c - y0c
+def cut(path, size, thr):
+    """The art area-averaged to size x size (an exact area weighting), ink where the mean alpha is at least `thr` of 255; not trimmed."""
+    w, h, a = read_alpha(path)
     out = []
-    for j in range(height):
-        y0, y1 = y0c + j * ch / height, y0c + (j + 1) * ch / height
+    for j in range(size):
+        ya, yb = j * h / size, (j + 1) * h / size
         row = []
-        for i in range(width):
-            x0, x1 = x0c + i * cw / width, x0c + (i + 1) * cw / width
-            s = n = 0
-            for yy in range(int(y0), max(int(y0) + 1, int(y1 + 0.999))):
-                for xx in range(int(x0), max(int(x0) + 1, int(x1 + 0.999))):
-                    if yy < h and xx < w:
-                        s += rows[yy][xx]
-                        n += 1
-            row.append(1 if n and s / n / 255 >= 0.5 else 0)
+        for i in range(size):
+            xa, xb = i * w / size, (i + 1) * w / size
+            s = area = 0.0
+            for yy in range(int(ya), min(h, int(math.ceil(yb)))):
+                oy = min(yy + 1, yb) - max(yy, ya)
+                if oy <= 0:
+                    continue
+                for xx in range(int(xa), min(w, int(math.ceil(xb)))):
+                    ox = min(xx + 1, xb) - max(xx, xa)
+                    if ox <= 0:
+                        continue
+                    s += a[yy][xx] * ox * oy
+                    area += ox * oy
+            row.append(1 if area and s / area >= thr else 0)
         out.append(row)
     return out
 
 
+def ink_box(g):
+    ys = [j for j, r in enumerate(g) if any(r)]
+    xs = [i for i in range(len(g[0])) if any(r[i] for r in g)]
+    return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
+
+
+def crop(g, box):
+    x0, y0, x1, y1 = box
+    return [r[x0:x1] for r in g[y0:y1]]
+
+
+def trim(g):
+    return crop(g, ink_box(g))
+
+
+def union_box(grids):
+    boxes = [ink_box(g) for g in grids]
+    return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+
+
+# --- The earlier firmware's compiled star ---------------------------------------------------------------------------------------------
+
+
+def old_compiled(folder, symbol):
+    """The grid of `symbol`'s bitmap in the earlier firmware's generated_epaper_icons.cpp, beside its assets folder."""
+    text = (folder.parent.parent / "components/project_assets/generated_epaper_icons.cpp").read_text()
+    m = re.search(rf"const uint8_t {symbol}_data\[\] = \{{(.*?)\}};\s*const EmbeddedImageAsset {symbol} = \{{\s*{symbol}_data,\s*(\d+),\s*(\d+),\s*(\d+)",
+                  text, re.S)
+    data = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{2}", m.group(1))]
+    w, h, stride = int(m.group(2)), int(m.group(3)), int(m.group(4))
+    return [[(data[r * stride + x // 8] >> (7 - x % 8)) & 1 for x in range(w)] for r in range(h)]
+
+
+# --- The set ----------------------------------------------------------------------------------------------------------------------------
+
+
+def all_marks(sources):
+    """Every mark in the order marks.c holds them: (C name, grid, what)."""
+    deck, byte90, old = sources["deck"], sources["byte90"], sources["old"]
+    marks = [(name, one_bit(deck / (art + ".png"), size), what) for name, art, size, what in DECK_MARKS]
+    for name, art, thr, what in BYTE90_GLYPHS:
+        marks.append((name, trim(cut(byte90 / (art + ".png"), ICON, thr)), what))
+    # The three signal glyphs share one canvas so the unlit bars register under the lit ones.
+    signals = [cut(byte90 / f"wifi-{n}bar.png", ICON, COVER) for n in (1, 2, 3)]
+    box = union_box(signals)
+    for (name, what), g in zip((("glyph_signal_weak", "a network's signal, weak: the dot"),
+                                ("glyph_signal_fair", "a network's signal, fair: the dot and one arc"),
+                                ("glyph_signal_strong", "a network's signal, strong: the dot and two arcs; also the unlit bars")), signals):
+        marks.append((name, crop(g, box), what))
+    for name, art, box_size, what in BYTE90_ALONE:
+        marks.append((name, trim(cut(byte90 / (art + ".png"), box_size, COVER)), what))
+    eyes = [cut(byte90 / (art + ".png"), ICON, COVER) for _, art, _ in BYTE90_EYES]
+    box = union_box(eyes)
+    for (name, _, what), g in zip(BYTE90_EYES, eyes):
+        marks.append((name, crop(g, box), what))
+    for name, png, what in OLD_GLYPHS:
+        marks.append((name, trim(cut(old / (png + ".png"), ICON, COVER)), what))
+    marks.append(("glyph_star", trim(old_compiled(old, "kStar")), "Gemini ready, the greeting's star: the earlier firmware's own 36 px pixels"))
+    marks.append(("glyph_status_star", trim(cut(old / "star.png", STATUS, COVER)), "Gemini ready in the status bar"))
+    # The six batteries, 1:1 from the 44 px art on the rows of one shared crop, so a level never shifts up or down; each is trimmed to its own
+    # columns, so the status bar can place every one by its ink and keep the gap to its neighbours 12 px in every state.
+    batteries = [cut(old / f"bat_{i}.png", ICON, COVER) for i in range(1, 7)]
+    y0, y1 = union_box(batteries)[1], union_box(batteries)[3]
+    for i, g in enumerate(batteries, start=1):
+        x0, _, x1, _ = ink_box(g)
+        marks.append((f"glyph_status_battery_{i}", crop(g, (x0, y0, x1, y1)),
+                      "the status bar's battery, " + ("charging" if i == 6 else f"level {i} of 5") + " (rows of one shared crop)"))
+    for name, png, what in (("glyph_status_wifi_off", "wifi_1", "Wi-Fi off"), ("glyph_status_wifi_on", "wifi_2", "Wi-Fi connected"),
+                            ("glyph_status_wifi_lost", "wifi_3", "Wi-Fi not connected"), ("glyph_status_wifi_phone", "wifi_4", "Wi-Fi: phone setup")):
+        marks.append((name, trim(cut(old / (png + ".png"), STATUS, COVER)), "the status bar's " + what))
+    return marks
+
+
+def emit(text, name, g, what):
+    h, w = len(g), len(g[0])
+    stride = (w + 7) // 8
+    data = bytearray()
+    for r in g:
+        for b in range(stride):
+            byte = 0
+            for k in range(8):
+                x = b * 8 + k
+                byte |= (r[x] if x < w else 0) << (7 - k)
+            data.append(byte)
+    text.append(f"// {name}: {what}; {w} x {h}, {len(data)} bytes.")
+    text.append(f"static const uint8_t {name}_map[] = {{")
+    for i in range(0, len(data), 16):
+        text.append("    " + ", ".join(f"0x{v:02X}" for v in data[i:i + 16]) + ",")
+    text.append("};")
+    text.append(f"extern const lv_image_dsc_t widgets_mark_{name};")
+    text.append(f"const lv_image_dsc_t widgets_mark_{name} = {{")
+    text.append(f"    .header = {{.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A1, .flags = 0, .w = {w}, .h = {h},")
+    text.append(f"               .stride = {stride}, .reserved_2 = 0}},")
+    text.append(f"    .data_size = sizeof({name}_map),")
+    text.append(f"    .data = {name}_map,")
+    text.append("    .reserved = NULL,")
+    text.append("    .reserved_2 = NULL,")
+    text.append("};")
+    text.append("")
+    print(f"{name}: {w} x {h}")
+
+
 def main():
-    sources = {"deck": Path(sys.argv[1]), "byte90": Path(sys.argv[2])}
-    text = ["// Generated by make_marks.py from the agent deck's and BYTE-90's 128 x 128 art — see that script. Do not edit by hand.",
+    sources = {"deck": Path(sys.argv[1]), "byte90": Path(sys.argv[2]), "old": Path(sys.argv[3])}
+    text = ["// Generated by make_marks.py from the agent deck's, BYTE-90's and the earlier FolloUp firmware's art — see that script. Do not edit by hand.",
             "// LV_COLOR_FORMAT_A1: one bit a pixel, most significant first, a mark's ink trimmed to its box.", "",
             '#include "lvgl.h"', ""]
-    for name, art, size, what, where, *cut in MARKS:
-        if cut:
-            g = one_bit_cut(sources[where] / (art + ".png"), cut[0], *cut[1])
-        else:
-            g = one_bit(sources[where] / (art + ".png"), size)
-        h, w = len(g), len(g[0])
-        stride = (w + 7) // 8
-        data = bytearray()
-        for r in g:
-            for b in range(stride):
-                byte = 0
-                for k in range(8):
-                    x = b * 8 + k
-                    byte |= (r[x] if x < w else 0) << (7 - k)
-                data.append(byte)
-        text.append(f"// {name}: {what}; {w} x {h}, {len(data)} bytes.")
-        text.append(f"static const uint8_t {name}_map[] = {{")
-        for i in range(0, len(data), 16):
-            text.append("    " + ", ".join(f"0x{v:02X}" for v in data[i:i + 16]) + ",")
-        text.append("};")
-        text.append(f"extern const lv_image_dsc_t widgets_mark_{name};")
-        text.append(f"const lv_image_dsc_t widgets_mark_{name} = {{")
-        text.append(f"    .header = {{.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A1, .flags = 0, .w = {w}, .h = {h},")
-        text.append(f"               .stride = {stride}, .reserved_2 = 0}},")
-        text.append(f"    .data_size = sizeof({name}_map),")
-        text.append(f"    .data = {name}_map,")
-        text.append("    .reserved = NULL,")
-        text.append("    .reserved_2 = NULL,")
-        text.append("};")
-        text.append("")
-        print(f"{name}: {w} x {h}")
+    for name, g, what in all_marks(sources):
+        emit(text, name, g, what)
     (Path(__file__).parent / "marks.c").write_text("\n".join(text))
 
 

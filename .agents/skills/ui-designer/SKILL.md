@@ -81,6 +81,10 @@ change's record by hand (DESIGN_GATES §3), and the same steps apply.
 - **Change a value at gate 2 that the draft fixed** — a different layout is a new draft and a new yes.
 - **Claim how it feels on the target from reading code or a screenshot** — touch, speed, motion and the real screen
   are the person's to judge at gate 3.
+- **Build more than the approved draft draws** — a suggestion in the draft's notes or in the mock-mode report ("redraw the
+  Wi-Fi arcs") is not approved: it goes back to a draft and the person's yes before it is built, and the gate-2 sheet
+  shows 0 px against the draft for every control the draft drew. A departure from the approved draft is fixed in the
+  build to match, or redrawn as a new draft for a yes — never offered to the person as a built yes.
 - **Call an element exempt from contrast unless it is disabled, decorative or a logotype** (the `accessibility`
   skill).
 - **Use a colour, size or duration that is not a token** — or register it as an exception with its reason (the
@@ -142,8 +146,16 @@ Input: a described screen, component or flow. Everything here is written in the 
 3. **Run the checks** — the design and token checks, the accessibility, layout, typography, motion and
    touch checks, the project's build, tests and lint; leave no new hit. In the kit, `V run` runs them.
 4. **Screenshot the built screen** at the draft's sizes, and put it beside the draft in one image,
-   `<screen>_side<n>.png`. Read it: every difference from the draft is either fixed or named.
+   `<screen>_side<n>.png`, with [scripts/side_by_side.py](scripts/side_by_side.py) — the draft (cropped with
+   `path@x,y,w,h`) beside the built frame at 1:1 and 2×, a diff panel, a px table per `--region`, and the spacing
+   overlays from `--spacing`. Prove "0 px against the approved frames" with
+   [scripts/frame_diff.py](scripts/frame_diff.py) — two frames or two folders, PNG or PGM, per file and per region,
+   `--json` for the record. Use these two rather than writing a sheet or diff script of your own. Read the sheet:
+   every difference from the draft is either fixed or named.
 5. **Ask for a review** — in the kit, the judges `V run` names, the `ui-designer` agent in review mode among them.
+   Once every judge has reported, fix all their findings in one pass, with every sheet the fixes need, and ask the
+   person their questions as one set; then the judges look once more, at the delta — never a pass and a round per
+   judge.
 6. **Show the side-by-side and stop.** The gate passes when the checks pass and the person says yes to it, recorded
    against the file. A layout change goes back to gate 1.
 
@@ -184,6 +196,9 @@ python3 .agents/skills/layout/scripts/layout_check.py <files>             # layo
 python3 .agents/skills/typography/scripts/typography_check.py <files>     # typography patterns
 python3 .agents/skills/motion/scripts/motion_check.py <files>             # motion patterns
 python3 .agents/skills/touch-and-gesture/scripts/touch_check.py <files>   # touch patterns
+python3 .agents/skills/ui-designer/scripts/frame_diff.py <approved> <built> --region name=x1,y1,x2,y2  # px differing
+python3 .agents/skills/ui-designer/scripts/side_by_side.py --draft <img@x,y,w,h> --built <frame> --out <sheet>
+python3 .agents/skills/ui-designer/scripts/frame_diff.py --selftest       # each script's own cases (side_by_side too)
 ```
 
 - [ ] Gate 1: a draft the person said yes to, by name, recorded against its file, before the first repo edit — or

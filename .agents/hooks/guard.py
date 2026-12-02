@@ -32,11 +32,15 @@ For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" 
 Files are judged when written through the edit tools, apply_patch, a shell redirect (`>`, `>>`, `tee`) or a
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text, so a
-path built in the script, a script kept in a file, an unknown write call and a `cd` before the write are not
-followed; nor are `touch` and `dd`. A NUL ends a path, as for the shell; the harness paths match ignoring case. A
-heredoc's body is otherwise data, unless it is fed to bash, sh or zsh. A guard that crashes lets the call through
-(both agents treat a hook error as non-blocking) and says why on stderr; `verify.py doctor` runs the self-test. It
-catches accidents, not an agent set on getting round it; the pre-commit hook and the person's review stay behind it.
+path built in the script, a script kept in a file, an unknown write call and a `cd` before an inline script are not
+followed; nor are `touch` and `dd`. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
+resolved where the shell runs it. That is the call's own folder, or where the command's first `cd` left it when `&&`
+joins everything after that cd; anywhere else the place is unknown, and a relative path asks. located_segments and
+cd_target hold the rule; HARNESS §2.5 states it. A path the shell builds asks for an `rm`, and for a write after a cd.
+A NUL ends a path, as for the shell; the harness paths match ignoring case. A heredoc's body is otherwise data,
+unless it is fed to bash, sh or zsh. A guard that crashes lets the call through (both agents treat a hook error as
+non-blocking) and says why on stderr; `verify.py doctor` runs the self-test. It catches accidents, not an agent set
+on getting round it; the pre-commit hook and the person's review stay behind it.
 
 The project's facts — secrets, hosts, gates, generated paths — come from .agents/project.py.
 """
@@ -59,7 +63,8 @@ import project  # noqa: E402 — the project's facts: .agents/project.py
 TEMP_DIRS = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 OPERATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
-WRAPPERS = {"sudo", "command", "exec", "time", "nohup", "env", "xargs", "npx", "bunx", "pipx", "uvx"}
+WRAPPERS = {"sudo", "command", "exec", "time", "nohup", "env", "xargs", "npx", "bunx", "pipx", "uvx", "noglob",
+            "nocorrect"}
 # A runner and its subcommand that run the program after them: `uv run x`, `poetry run x`, `npm exec x`.
 RUNNERS = {("uv", "run"), ("poetry", "run"), ("pipenv", "run"), ("bundle", "exec"), ("npm", "exec"),
            ("pnpm", "exec"), ("yarn", "dlx"), ("pnpm", "dlx"), ("pipx", "run"), ("hatch", "run"), ("pdm", "run")}
@@ -155,13 +160,20 @@ def logical_lines(command: str):
         yield acc
 
 
+# shlex keeps a run of punctuation as one token — `);`, `;(`, `)|` — so a run is split into the shell's operators,
+# longest first, and `(true); rm -rf src` is two commands, not `true` with arguments.
+PUNCT_RUN = re.compile(r"[();<>|&]+")
+SHELL_OPS = re.compile(r"&>>|<<-|&&|\|\||;;|\|&|&>|>>|>\||>&|<<|<&|<>|[();<>|&]")
+
+
 def tokens(line: str) -> list[str]:
     lex = shlex.shlex(line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:
-        return list(lex)
+        toks = list(lex)
     except ValueError:
         return line.split()
+    return [op for t in toks for op in (SHELL_OPS.findall(t) if PUNCT_RUN.fullmatch(t) else [t])]
 
 
 def segments(command: str):
@@ -176,9 +188,21 @@ def segments(command: str):
                 words.append(tok)
 
 
-def unwrap(words: list[str]):
+# The shell's reserved words that can stand before a command: peeled, so `then rm -rf src` is judged as `rm`.
+CONTROL = {"{", "}", "if", "then", "else", "elif", "fi", "while", "until", "do", "done", "esac", "!"}
+# Words that open a body or run a file, where a command's name stands; and commands that move the shell or run words
+# as shell code in it, anywhere in a command (`noglob cd`, `command cd`). After either, where the commands run is
+# unknown.
+BODIES = CONTROL | {"for", "select", "case", "function", "coproc", "repeat", "foreach", "."}
+UNFOLLOWED = {"cd", "chdir", "pushd", "popd", "builtin", "eval", "source", "exec", "trap", "emulate"}
+
+
+def peel(words: list[str]) -> list[str]:
+    """The command's words with control words, wrappers, runners and `VAR=value` prefixes peeled."""
     while words:
-        if len(words) > 1 and (os.path.basename(words[0]), words[1]) in RUNNERS:  # before WRAPPERS: `pipx run x`
+        if words[0] in CONTROL:
+            words = words[1:]
+        elif len(words) > 1 and (os.path.basename(words[0]), words[1]) in RUNNERS:  # before WRAPPERS: `pipx run x`
             words = words[2:]
         elif words[0] == "timeout":  # `timeout [-s SIG] [-k DUR] DUR cmd`
             words = words[1:]
@@ -191,16 +215,80 @@ def unwrap(words: list[str]):
                 words = words[1:]
         else:
             break
-    if not words:
-        return
-    prog = os.path.basename(words[0])
+    return words
+
+
+def shell_script(words: list[str]) -> str | None:
+    """The script a peeled `bash -c "…"` runs, or None for any other command."""
+    if not words or os.path.basename(words[0]) not in ("bash", "sh", "zsh"):
+        return None
     # `-c` alone or in a cluster of short flags: `bash -c`, `bash -lc`, `sh -ec`
     flag = next((i for i, w in enumerate(words[1:-1], 1) if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", w)), None)
-    script = next((w for w in words[flag + 1:] if not w.startswith("-")), None) if flag is not None else None
-    if prog in ("bash", "sh", "zsh") and script is not None:  # the first word after the flags: `bash -c -l "…"`
+    # the first word after the flags: `bash -c -l "…"`
+    return next((w for w in words[flag + 1:] if not w.startswith("-")), None) if flag is not None else None
+
+
+def unwrap(words: list[str]):
+    words = peel(words)
+    if not words:
+        return
+    script = shell_script(words)
+    if script is not None:
         yield from segments(script)
     else:
         yield words
+
+
+def cd_target(words: list[str], here: str, line: str = "") -> str | None:
+    """Where `cd <dir>` leaves the shell when it succeeds, or None when the guard cannot be sure where. Only `cd`,
+    leading `-P` or `-L`, and one literal operand that is absolute, `~` or `~/`-led, or `./`-led, with no `..` in
+    it: a bare name may go through CDPATH, zsh's `cdpath` or CDABLE_VARS; zsh takes two operands (`cd /tmp --`) as
+    `cd old new`, which fails; and `..` lands in different places for a logical and a physical cd. The words have
+    lost their quotes, and bash takes a `~` literally when its word has any (`~"/x"`), so a `~` is home only when
+    `line` has no quote or backslash at all."""
+    args = words[1:]
+    while args[:1] in (["-P"], ["-L"]):
+        args = args[1:]
+    if len(args) != 1 or any(c in args[0] for c in "$`*?[{\x00") or ".." in args[0].split("/") \
+            or not re.match(r"/|~(/|$)|\./", args[0]) or (args[0][:1] == "~" and re.search(r"[\"'\\]", line)):
+        return None
+    return os.path.realpath(os.path.join(here, os.path.expanduser(args[0])))
+
+
+def located_segments(command: str, cwd: str):
+    """Each simple command with the directory it runs in — `cwd`, or where a `cd` left the shell; None where the guard
+    cannot be sure. `bash -c "…"` is judged inside, from where it starts, and moves nothing after it.
+
+    One `cd` is followed: the command's first, when cd_target resolves it and `&&` follows it. The place then holds
+    while every operator after it is `&&`, so if the cd fails nothing after it runs. Any other operator after it — `;`,
+    a new line, `||`, `|`, `&` — leaves the place unknown for the rest of the command. Anywhere, a command that may
+    move the shell or run words as code in it (UNFOLLOWED, any other `cd` among them), a body (BODIES), `(…)` and
+    `$(…)` leave the place unknown for the rest of the command."""
+    here: str | None = os.path.abspath(cwd)
+    first, followed = True, False  # the next command is the command's first; a cd was followed
+    for line in logical_lines(command):
+        words: list[str] = []
+        for tok in tokens(line) + [";"]:
+            if tok not in OPERATORS:
+                words.append(tok)
+                continue
+            peeled = peel(list(words))
+            script = shell_script(peeled)
+            if script is not None:
+                yield from located_segments(script, here) if here else ((w, None) for w in segments(script))
+            elif peeled:
+                yield peeled, here
+            if first and words[:1] == ["cd"]:
+                here = cd_target(words, here, line) if tok == "&&" else None
+                followed = here is not None
+            else:
+                named = words[:len(words) - len(peeled) + 2]  # where a command's name stands: `noglob .`, `! {`
+                if tok in ("(", ")") or (followed and tok != "&&") or any(w in BODIES for w in named) \
+                        or any(os.path.basename(w) in UNFOLLOWED for w in words):
+                    here = None
+            if words or tok in ("(", ")"):
+                first = False
+            words = []
 
 
 def program(words: list[str]) -> tuple[str, list[str]]:
@@ -343,14 +431,37 @@ def check_git(args: list[str], cwd: str) -> tuple[str, str] | None:
     return None
 
 
-def check_rm(args: list[str], cwd: str) -> tuple[str, str] | None:
-    for t in (a for a in args if not a.startswith("-")):
-        if t.startswith(("$TMPDIR", "${TMPDIR")):
+# `$TMPDIR/…`, `${TMPDIR}/…`: the temp dir, which the shell fills in. Not `${TMPDIR:-…}`, whose default may be
+# anywhere.
+TMPDIR_LED = re.compile(r"\$(?:TMPDIR\b|\{TMPDIR\})")
+# `~-` is OLDPWD, `~+` PWD and `~2` a dir-stack entry; `{a,b}` and `{1..3}` expand to several paths.
+SHELL_BUILT = re.compile(r"[$`]|^~[-+0-9]|\{[^}]*(?:,|\.\.)[^}]*\}")
+
+
+def built_path(path: str) -> bool:
+    """A path the shell builds when it runs — a variable, `$(…)`, backticks, `~-` and the like, or a brace list —
+    which the guard cannot resolve. One led by `$TMPDIR`, with nothing built and no `..` after it, is the temp dir and
+    counts as resolved."""
+    if m := TMPDIR_LED.match(path):
+        rest = path[m.end():]
+        return bool(SHELL_BUILT.search(rest)) or ".." in rest.split("/")
+    return bool(SHELL_BUILT.search(path))
+
+
+def check_rm(args: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
+    """`lost`: a `cd` the guard could not follow ran before, so `cwd` is a guess and a relative path asks."""
+    for t in (a.split("\x00")[0] for a in args if not a.startswith("-")):  # a NUL ends a path, as for the shell
+        if built_path(t):
+            return ask("deletes a path the shell builds when it runs ($VAR, $(…), backticks, `~-`, a brace list), "
+                       "which the guard cannot resolve")
+        if TMPDIR_LED.match(t):
             continue
+        if lost and not t.startswith(("/", "~")):
+            return ask("deletes files after a `cd` the guard cannot follow, so it cannot tell where")
         if repo_path(t, cwd) is not None:  # the repo's own files ask, even in a repo cloned under a temp directory
             return ask("deletes files in the repo")
-        if not os.path.join(cwd, t).startswith(TEMP_DIRS) and \
-                not os.path.realpath(os.path.join(cwd, t)).startswith(TEMP_DIRS):
+        # resolved, so `/tmp/x/../../Users` is not a temp path
+        if not os.path.realpath(os.path.join(cwd, os.path.expanduser(t))).startswith(TEMP_DIRS):
             return ask("deletes files outside the temp directories")
     return None
 
@@ -414,7 +525,22 @@ def check_needs_doc(tool: str, args: dict, paths: list[str], cwd: str) -> tuple[
     return None
 
 
-def check_segment(words: list[str], cwd: str) -> tuple[str, str] | None:
+def check_write(path: str, cwd: str, moved: bool, lost: bool = False) -> tuple[str, str] | None:
+    """A shell write to `path` from `cwd`. `moved`: a `cd` left the shell somewhere other than the call's own place,
+    or somewhere unknown, so a path the shell builds when it runs may land anywhere and asks. `lost`: the place is
+    unknown, so a relative path asks."""
+    if moved and built_path(path):
+        return ask("writes, after a `cd`, a path the shell builds when it runs ($VAR, $(…), backticks), which the "
+                   "guard cannot resolve")
+    if lost and not path.startswith(("/", "~")) and not TMPDIR_LED.match(path):
+        return ask("writes a relative path after a `cd` the guard cannot follow, so it cannot tell where")
+    return check_path(path, cwd)
+
+
+def check_segment(words: list[str], cwd: str, lost: bool = False, moved: bool = False) -> tuple[str, str] | None:
+    """One simple command, its paths resolved against `cwd` — where a `cd` before it left the shell. `lost`: the guard
+    cannot be sure where it runs, so `cwd` is the call's own and an `rm` or a write of a relative path asks. `moved`: a
+    cd came first, followed or not, so a write to a path the shell builds asks."""
     prog, args = program(words)
     if names_secret(words, cwd):
         return gate("secret")
@@ -427,16 +553,23 @@ def check_segment(words: list[str], cwd: str) -> tuple[str, str] | None:
     for i, w in enumerate(words):
         target = words[i + 1] if i + 1 < len(words) else None
         if target and (w in REDIRECTS or (prog == "tee" and w == "tee")):
-            if r := check_path(target, cwd):
+            if r := check_write(target, cwd, moved, lost):
                 return r
     plain = [a for a in args if not a.startswith("-")]
     for t in plain if prog == "tee" else plain[-1:] if prog in COPIERS else []:
-        if r := check_path(t, cwd):
+        if r := check_write(t, cwd, moved, lost):
             return r
+    if in_place(prog, args):
+        files = [a for a in args if a and not a.startswith("-")]  # `sed -i ''`: the empty suffix is no file
+        if not any(a in ("-e", "-f") or a.startswith(("--expression", "--file")) for a in args):
+            files = files[1:]  # the script, whose `$` is an anchor, not a variable
+        for a in files:
+            if r := check_write(a, cwd, moved, lost):
+                return r
     if prog == "git":
         return check_git(args, cwd)
     if prog == "rm":
-        return check_rm(args, cwd)
+        return check_rm(args, cwd, lost)
     if prog == "verify.py":
         return check_verify(args)
     return None
@@ -477,17 +610,11 @@ def in_place(prog: str, args: list[str]) -> bool:
 
 
 def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
-    """A file the shell cannot see being written: `sed -i`/`perl -i` on a protected path, or an inline script —
-    `python3 - <<EOF`, `python3 -c`, `node -e` — that names a protected path and writes a file. The script is read as
-    text: the path must appear in quotes, and some write call anywhere in the command. So a script that only reads a
-    protected file but writes another, or prose that names all three, also asks; a path built in the script, a script
-    kept in a file, and a `cd` before the write are not followed."""
-    for words in segments(command):
-        prog, args = program(words)
-        if in_place(prog, args):
-            for a in args:
-                if not a.startswith("-") and (r := check_path(a, cwd)):
-                    return r
+    """A file the shell cannot see being written: an inline script — `python3 - <<EOF`, `python3 -c`, `node -e` — that
+    names a protected path and writes a file. The script is read as text: the path must appear in quotes, and some
+    write call anywhere in the command. So a script that only reads a protected file but writes another, or prose that
+    names all three, also asks; a path built in the script, a script kept in a file, and a `cd` before an inline
+    script's write are not followed. `sed -i` and `perl -i` are check_segment's, where a `cd` left the shell."""
     text = command.replace("\\", "")  # escaped quotes read as quotes
     if INTERPRETER.search(text) and SCRIPT_WRITE.search(text):
         quoted = (p.lstrip("+<>") for _, p in QUOTED.findall(text))  # perl's ">>file" names file
@@ -503,8 +630,10 @@ def strongest(results) -> tuple[str, str] | None:
 
 
 def check_command(command: str, cwd: str) -> tuple[str, str] | None:
-    return strongest([check_segment(words, cwd) for words in segments(command)]
-                     + [check_script_writes(command, cwd)])
+    """Each simple command where it runs — the leading run of cds followed — then the inline scripts, from `cwd`."""
+    start = os.path.realpath(cwd)
+    return strongest([check_segment(words, here or cwd, here is None, here is None or os.path.realpath(here) != start)
+                      for words, here in located_segments(command, cwd)] + [check_script_writes(command, cwd)])
 
 
 # `(.+)` then strip, not `(.+?)\s*$`: the lazy form backtracks quadratically on a padded line, and a guard that
@@ -652,6 +781,7 @@ def answer(result: tuple[str, str] | None, agent: str) -> None:
 
 # --- the self-test: a case for every gate, and the near-misses that must pass -----------------------------------
 
+_R = shlex.quote(str(ROOT))  # the repo, for the cases that cd into it
 CASES = [
     # git: history, hooks, publishing
     ('git commit -m "x"', "ask"),
@@ -676,6 +806,97 @@ CASES = [
     ("rm docs/old.md", "ask"),
     ("rm -rf /private/tmp/claude-501/x/scratchpad/mock", None),
     ("rm -rf $TMPDIR/x", None),
+    # the command's first cd, then `&&`, moves the paths after it: a scratch delete relative to it passes
+    ("cd /private/tmp/claude-501/x/scratchpad/x && rm -rf variants/y", None),
+    ("cd /private/tmp/claude-501/x/scratchpad && rm -rf variants/x", None),
+    ("cd /private/tmp/claude-501/x/scratchpad/a && python3 x.py && rm -rf b", None),
+    ("cd /tmp; rm -rf old/*.png", "ask"),  # after `;` the rm runs even when the cd failed
+    ("cd /tmp\nrm -rf y", "ask"),
+    ("cd /tmp && { rm -rf y; }", None),
+    ("cd /tmp && rm -rf a && cd /tmp/b-not-made-yet && rm -rf c", "ask"),  # only the first cd is followed
+    ("cd /tmp && cd .. && rm -rf x", "ask"),
+    # zsh takes a second operand as `cd old new`, which fails; a quoted operator is a word to the shell
+    ("cd /tmp --; rm -rf src", "ask"),
+    ("cd /tmp -P; rm -rf src", "ask"),
+    ("cd -- /tmp && rm -rf x", "ask"),
+    ("cd /tmp \";\"; rm -rf src", "ask"),
+    ("cd /tmp \"&&\"; rm -rf src", "ask"),
+    ("cd /tmp \\;; rm -rf src", "ask"),
+    ("cd ./link/.. && rm -rf x", "ask"),
+    # paths the shell builds: `~-` is OLDPWD, a brace list several paths, a NUL ends a path
+    ("cd /tmp && rm -rf ~-/src", "ask"),
+    ("cd /tmp && echo x > ~-/build/x", "ask"),
+    (f"cd /tmp && rm -rf {{x,{_R}/src}}", "ask"),
+    (f"cd /tmp && echo x > {{x,{_R}/.agents/project.py}}", "ask"),
+    ("rm -rf /tmp/a\x00b; cat ~/.aws/credentials", "deny"),
+    ("cd /tmp && rm -rf a\x00b", None),
+    ("rm -rf ${TMPDIR:-.}/src", "ask"),  # the default may be anywhere
+    ("noglob rm -rf src", "ask"),
+    ("cd \"~\" && echo x > ../.agents/project.py", "ask"),  # a quoted `~` is a folder named `~`, not home
+    ("cd '~/x' && echo x > ../../.agents/project.py", "ask"),
+    ("cd \\~ && echo x > ../.agents/project.py", "ask"),
+    ("cd ~\"/x\" && echo x > ../../.agents/project.py", "ask"),  # bash: a quote anywhere in the word keeps `~`
+    ("cd ~/\"x\" && echo x > ../../.agents/project.py", "ask"),
+    ("cd ~\\/x && echo x > ../../.agents/project.py", "ask"),
+    ("cd ~\"\" && echo x > ../.agents/project.py", "ask"),
+    # a cd the shell may skip is not followed
+    ("true || cd /tmp; rm -rf src", "ask"),
+    ("false && cd /tmp; rm -rf src", "ask"),
+    ("git status && cd /tmp; rm -rf src", "ask"),
+    ("[ -d x ] && cd /tmp && rm -rf src", "ask"),
+    ("mkdir /nonexist/x && cd /tmp; rm -rf src", "ask"),
+    ("popd && cd /tmp; rm -rf src", "ask"),
+    ("eval false && cd /tmp; rm -rf src", "ask"),
+    (f"cd {_R}/components || cd /tmp; rm -rf src", "ask"),
+    ("cd /tmp && sed -i 's/a$/b/' x.txt", None),  # a sed script's `$` is an anchor
+    ("cd /tmp && echo x > \"$TMPDIR/out.txt\"", None),
+    ("rm -rf $TMPDIR/../x", "ask"),
+    # fail closed: what the guard does not follow leaves the place unknown, and a path the shell builds asks
+    (f"cd /tmp && builtin cd {_R} && rm -rf src", "ask"),
+    (f"cd /tmp && pushd {_R} && rm -rf src", "ask"),
+    (f"cd /tmp && {{ cd {_R}; rm -rf src; }}", "ask"),
+    (f"cd /tmp && if true; then cd {_R}; rm -rf src; fi", "ask"),
+    (f"cd /tmp && eval 'cd {ROOT}' && rm -rf src", "ask"),
+    (f"cd /tmp && chdir {_R}; rm -rf src", "ask"),
+    ("pushd /tmp; cd /tmp/y; popd; rm -rf src", "ask"),
+    (f"cd /tmp && builtin cd {_R} && echo x > .agents/project.py", "ask"),
+    (f"cd /tmp && pushd {_R} && sed -i '' s/a/b/ .agents/project.py", "ask"),
+    ("cd /tmp && echo x > $HOME/repo/.agents/project.py", "ask"),
+    ("cd /tmp && rm -rf $HOME/repo/src", "ask"),
+    ("cd /tmp && rm -rf $(git rev-parse --show-toplevel)/src", "ask"),
+    ("cd /tmp && rm -rf ${REPO}/src", "ask"),
+    (f"cd /tmp\nrm -rf $(echo {_R})/src", "ask"),
+    ("cd /tmp && rm -rf \"$PWD\"/../../x", "ask"),
+    ("cd /tmp && rm -rf `pwd`/../..", "ask"),
+    (f"cd /tmp && cd {_R}/.. && rm -rf *", "ask"),  # the logical parent: `..` off the path as written
+    ("cd /tmp/no-such-dir-guard-test; rm -rf src", "ask"),  # the cd fails, and the rm runs where it started
+    ("cd /tmp/no-such-dir-guard-test && rm -rf a; rm -rf src", "ask"),
+    ("cd /tmp && rm -rf a & rm -rf src", "ask"),  # the backgrounded list ran in a subshell
+    ("if false; then echo; cd /tmp; fi; rm -rf src", "ask"),  # a body that may not run
+    ("f() { cd /tmp; }; rm -rf src", "ask"),  # a function, defined but not called
+    ("echo | cd /tmp && rm -rf src", "ask"),  # the cd ran in the pipe's subshell
+    ("! cd /tmp && rm -rf src", "ask"),  # `!` runs the rm only when the cd failed
+    ("CDPATH=/x cd y && rm -rf src", "ask"),
+    ("if true; then rm -rf src; fi", "ask"),  # a control word is peeled, so the rm is judged
+    ("cd -P /private/tmp/x && rm -f a.png b.png", None),
+    ("cd components && rm -rf foo", "ask"),
+    ("cd /private/tmp/x && rm -rf ../../../Users/x/repo", "ask"),  # out of the temp dirs again
+    ("cd /private/tmp/x && cd \"$D\" && rm -rf y", "ask"),  # a cd it cannot follow: ask, as before
+    ("cd /private/tmp/x && cd $(git rev-parse --show-toplevel) && rm -rf y", "ask"),
+    ("cd - && rm -rf y", "ask"),
+    ("cd && rm -rf y", "ask"),  # home
+    ("cd /private/tmp/x || exit 1; rm -rf y", "ask"),  # where it runs depends on whether the cd failed
+    ("cd /private/tmp/x | rm -rf src", "ask"),  # a cd in a pipe moves only its own subshell
+    ("(cd /private/tmp/x && rm -rf y); rm -rf src", "ask"),  # the subshell's cd ends at its `)`
+    ("(cd /private/tmp/x && rm -rf y)", "ask"),  # `(…)` leaves the place unknown
+    ("bash -c \"cd /private/tmp/x && rm -rf y\"", None),
+    ("bash -c \"cd /private/tmp/x\" && rm -rf src", "ask"),
+    ("cd .agents && echo x > project.py", "ask"),  # a write after a cd lands where the cd left it
+    ("cd .agents/skills/verify-change && sed -i '' 's/a/b/' SKILL.md", "ask"),
+    ("cd /private/tmp/x && echo x > build/y.txt", None),
+    ("cd ~ && cat .aws/credentials", "deny"),  # a credential named relative to the cd
+    ("(true); rm -rf src", "ask"),  # `);` is two operators, not an argument of `true`
+    ("rm -rf /private/tmp/x/../../../Users/x", "ask"),  # resolved before it is called a temp path
     # generated, managed and harness files
     ("echo x > build/x.txt", "ask"),
     ("echo x | tee out/x.txt", "ask"),
@@ -822,6 +1043,21 @@ def self_test() -> int:
         if (got and got[0]) != want:
             bad += 1
             print(f"FAIL  {command!r}: want {want}, got {got and got[0]}")
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = os.path.realpath(tmp)
+        os.makedirs(os.path.join(tmp, "real", "sub"))
+        os.symlink(os.path.join(tmp, "real", "sub"), os.path.join(tmp, "link"))
+        # `link/..` is the link's folder to a logical cd and real/ to a physical one: not followed
+        cd_cases = [(cd_target(["cd", "./link/.."], tmp), None),
+                    (cd_target(["cd", "./link"], tmp), os.path.join(tmp, "real", "sub")),
+                    (check_command(f"cd {tmp}/real && rm -rf old/*.png", str(ROOT)), None),
+                    ((check_command(f"cd {tmp}/real; rm -rf old/*.png", str(ROOT)) or (None,))[0], "ask"),
+                    (check_command(f"cd {tmp}/none && rm -rf old/*.png", str(ROOT)), None)]  # a failed cd runs nothing
+        for n, (got, want) in enumerate(cd_cases):
+            if got != want:
+                bad += 1
+                print(f"FAIL  cd case {n} in {tmp}: want {want}, got {got}")
     for path, want in PATH_CASES:
         got = check_path(path, str(ROOT))
         if (got and got[0]) != want:
@@ -911,7 +1147,6 @@ def self_test() -> int:
             print(f"FAIL  {call['tool_name']} {call['tool_input']}: want {want}, got {got and got[0]}")
     # a file NEEDS_DOC holds, against a docs/ of the test's own, so the repo's docs never change the result
     doc_cases = []
-    import tempfile
     every = [(n, rule, f, pat) for n, rule in enumerate(getattr(project, "NEEDS_DOC", []), 1)
              for f, pat in rule["files"].items()]
     for n, rule, first, pattern in every:  # every file of every rule
@@ -952,7 +1187,7 @@ def self_test() -> int:
                 if got != want:
                     bad += 1
                     print(f"FAIL  NEEDS_DOC rule {n} ({first}) {name}: want {want}, got {got}")
-    total = len(CASES) + len(PATH_CASES) + len(tool_cases) + len(doc_cases)
+    total = len(CASES) + len(cd_cases) + len(PATH_CASES) + len(tool_cases) + len(doc_cases)
     print(f"guard self-test: {total - bad}/{total} cases pass")
     return 1 if bad else 0
 

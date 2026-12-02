@@ -2,6 +2,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -38,7 +39,7 @@ lv_obj_t *MakeSegment(lv_obj_t *parent, const char *const labels[], int count, i
     count = count > kSegmentMax ? kSegmentMax : count;
     for (int i = 0; i < count; ++i) {
         lv_obj_t *item = lv_button_create(segment);
-        lv_obj_remove_style_all(item);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+        lv_obj_remove_style_all(item);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
         lv_obj_set_scrollable(item, false);
         lv_obj_set_height(item, lv_pct(100));
         lv_obj_set_flex_grow(item, 1);
@@ -58,11 +59,13 @@ lv_obj_t *MakeSegment(lv_obj_t *parent, const char *const labels[], int count, i
         lv_obj_t *label = lv_label_create(item);
         lv_label_set_text(label, labels[i]);
         lv_obj_center(label);
+        ui::AddKeyline(label, item);  // an unchosen item's words stand on the track's light dither; the chosen pill takes none
         lv_obj_add_event_cb(item, OnItemClicked, LV_EVENT_CLICKED, nullptr);
         // The ring is round the item and inside the track: the track's inset is the ring's reach, so it ends on the
         // track's edge (the item's radius plus the ring is the track's); black, on the dither, chosen or not.
         ui::RingOutside(item);
         detail::JoinGroup(item);
+        detail::StylePressed(item, detail::PressLook::kEdge);  // the chosen item's black pill says chosen, so a press is a white tab in an edge
     }
     SetSegmentChosen(segment, chosen);
     return segment;

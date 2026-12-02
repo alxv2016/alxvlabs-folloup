@@ -13,12 +13,12 @@
 
 // Bitcount Single at one bit a pixel (fonts/bitcount/make_fonts.sh): C objects, declared outside any namespace.
 extern "C" {
-LV_FONT_DECLARE(bitcount_400_30)
-LV_FONT_DECLARE(bitcount_600_20) LV_FONT_DECLARE(bitcount_600_30) LV_FONT_DECLARE(bitcount_600_40)
+LV_FONT_DECLARE(bitcount_400_26) LV_FONT_DECLARE(bitcount_400_30)
+LV_FONT_DECLARE(bitcount_600_26) LV_FONT_DECLARE(bitcount_600_30) LV_FONT_DECLARE(bitcount_600_40)
 LV_FONT_DECLARE(bitcount_600_50) LV_FONT_DECLARE(bitcount_600_60) LV_FONT_DECLARE(bitcount_600_70)
 LV_FONT_DECLARE(bitcount_600_80) LV_FONT_DECLARE(bitcount_600_100) LV_FONT_DECLARE(bitcount_600_120)
 LV_FONT_DECLARE(bitcount_600_160)
-LV_FONT_DECLARE(bitcount_700_20) LV_FONT_DECLARE(bitcount_700_30) LV_FONT_DECLARE(bitcount_700_40)
+LV_FONT_DECLARE(bitcount_700_26) LV_FONT_DECLARE(bitcount_700_30) LV_FONT_DECLARE(bitcount_700_40)
 LV_FONT_DECLARE(bitcount_700_50) LV_FONT_DECLARE(bitcount_700_60) LV_FONT_DECLARE(bitcount_700_70)
 LV_FONT_DECLARE(bitcount_700_80) LV_FONT_DECLARE(bitcount_700_100) LV_FONT_DECLARE(bitcount_700_120)
 LV_FONT_DECLARE(bitcount_700_160)
@@ -37,10 +37,10 @@ struct Role {
 Role s_roles[] = {
     {dt::kTypographyHero, nullptr},  {dt::kTypographyDisplay, nullptr}, {dt::kTypographyHeadline, nullptr},
     {dt::kTypographyBody, nullptr},  {dt::kTypographyLabel, nullptr},   {dt::kTypographyCaption, nullptr},
-    {dt::kTypographyCaptionLoose, nullptr},
+    {dt::kTypographyCaptionLoose, nullptr}, {dt::kTypographyCaptionStrong, nullptr},
 };
 
-lv_style_t s_screen, s_status_bar, s_divider, s_focus;
+lv_style_t s_screen, s_title_bar, s_divider, s_focus;
 
 struct BitcountFont {
     int16_t size_px;
@@ -48,11 +48,11 @@ struct BitcountFont {
     const lv_font_t *font;
 };
 constexpr BitcountFont kBitcount[] = {
-    {30, 400, &bitcount_400_30},
-    {20, 600, &bitcount_600_20},   {30, 600, &bitcount_600_30},   {40, 600, &bitcount_600_40},
+    {26, 400, &bitcount_400_26},   {30, 400, &bitcount_400_30},
+    {26, 600, &bitcount_600_26},   {30, 600, &bitcount_600_30},   {40, 600, &bitcount_600_40},
     {50, 600, &bitcount_600_50},   {60, 600, &bitcount_600_60},   {70, 600, &bitcount_600_70},
     {80, 600, &bitcount_600_80},   {100, 600, &bitcount_600_100}, {120, 600, &bitcount_600_120},
-    {160, 600, &bitcount_600_160}, {20, 700, &bitcount_700_20},   {30, 700, &bitcount_700_30},
+    {160, 600, &bitcount_600_160}, {26, 700, &bitcount_700_26},   {30, 700, &bitcount_700_30},
     {40, 700, &bitcount_700_40},   {50, 700, &bitcount_700_50},   {60, 700, &bitcount_700_60},
     {70, 700, &bitcount_700_70},   {80, 700, &bitcount_700_80},   {100, 700, &bitcount_700_100},
     {120, 700, &bitcount_700_120}, {160, 700, &bitcount_700_160},
@@ -82,16 +82,16 @@ void BuildStyles()
     lv_style_set_pad_all(&s_screen, 0);
     lv_style_set_border_width(&s_screen, 0);
 
-    lv_style_init(&s_status_bar);
-    lv_style_set_height(&s_status_bar, dt::kSpacingStatusBar);
-    lv_style_set_width(&s_status_bar, lv_pct(100));
-    lv_style_set_pad_hor(&s_status_bar, dt::kSpacingEdge);
-    lv_style_set_bg_color(&s_status_bar, Level(dt::kColorBackground));
-    lv_style_set_bg_opa(&s_status_bar, LV_OPA_COVER);
-    lv_style_set_text_font(&s_status_bar, Font(Type::kLabel));
-    lv_style_set_border_side(&s_status_bar, LV_BORDER_SIDE_BOTTOM);
-    lv_style_set_border_width(&s_status_bar, dt::kSpacingStrokeHairline);
-    lv_style_set_border_color(&s_status_bar, Level(dt::kColorDivider));
+    lv_style_init(&s_title_bar);
+    lv_style_set_height(&s_title_bar, dt::kSpacingStatusBar);
+    lv_style_set_width(&s_title_bar, lv_pct(100));
+    lv_style_set_pad_hor(&s_title_bar, dt::kSpacingEdge);
+    lv_style_set_bg_color(&s_title_bar, Level(dt::kColorBackground));
+    lv_style_set_bg_opa(&s_title_bar, LV_OPA_COVER);
+    lv_style_set_text_font(&s_title_bar, Font(Type::kLabel));
+    lv_style_set_border_side(&s_title_bar, LV_BORDER_SIDE_BOTTOM);
+    lv_style_set_border_width(&s_title_bar, dt::kSpacingStrokeHairline);
+    lv_style_set_border_color(&s_title_bar, Level(dt::kColorDivider));
 
     lv_style_init(&s_divider);
     lv_style_set_height(&s_divider, dt::kSpacingStrokeHairline);
@@ -170,10 +170,10 @@ void StyleScreen(lv_obj_t *screen)
     lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
 }
 
-lv_obj_t *NewStatusBar(lv_obj_t *parent, const char *title)
+lv_obj_t *NewTitleBar(lv_obj_t *parent, const char *title)
 {
     lv_obj_t *bar = lv_obj_create(parent);
-    lv_obj_add_style(bar, &s_status_bar, 0);
+    lv_obj_add_style(bar, &s_title_bar, 0);
     NoScroll(bar);
     lv_obj_t *label = lv_label_create(bar);
     lv_label_set_text(label, title);

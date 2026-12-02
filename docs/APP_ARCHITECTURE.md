@@ -30,19 +30,20 @@ down at the board — never at a feature.**
 | --- | --- | --- |
 | `main/` | `app_main`: the event loop, NVS, then `app_shell::Install()`, each feature's `Install()`, `app_shell::Run()` | `app_shell`, the features listed in `app_features.def` |
 | `main/app_features.def` | One `FEATURE(<component>)` line per feature — its whole wiring | — |
-| `components/app_shell` | Startup order, what stops the boot, the devices and the glass, the home screen as the router's root | `app_hooks`, `board`, `devices`, `lvgl_display`, `router`, `ui` |
-| `components/app_hooks` | The registry: boot steps by phase and what features add to home; sealed before the first read | Nothing of the app's |
+| `components/app_shell` | Startup order, what stops the boot, the devices and the glass, the home screen as the router's root — a styled glass the features build into: it builds no status bar or footer of its own | `app_hooks`, `board`, `devices`, `lvgl_display`, `router`, `ui` |
+| `components/app_hooks` | The registry: boot steps by phase, what features add to home (`OnHomeBuilt`) and what they do each time home is entered (`OnHomeEntered`), and the bench words a feature adds to the serial console (`OnConsoleWord`); sealed before the first read | Nothing of the app's |
 | `components/board_config` | Every pin and size, from STICKY_HARDWARE_SPECS | Nothing of the app's |
 | `components/board` | The bring-up: the power latch, the buses, the panel on either controller, charging, sleep and power-off, in the spec's order | `board_config`, `epaper`, `ssd1677`, `ssd2677` |
 | `components/epaper` | The glass as both controllers present it: the `Panel` interface and the SPI bus they share | ESP-IDF's drivers |
 | `components/ssd1677`, `components/ssd2677` | Each display controller's driver, in Seeed's command sequences — the refreshes are [STICKY_EPAPER_WAVEFORMS](STICKY_EPAPER_WAVEFORMS.md) | `epaper` |
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's six sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `design_tokens` — the sounds' note type is the tokens' |
 | `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
-| `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the status bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
+| `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the title bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
 | `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header (STICKY_DESIGN_TOKENS §6) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model until the logic comes ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md)). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -79,9 +80,10 @@ E1–E5.**
 3. `board::InitDisplay()` with the SHT40's temperature for the SSD2677's waveform — `lvgl_display` reads it again
    about once a minute while the glass is idle, through the source the shell gives it; the board reads the controller's
    ID and creates the `ssd1677` or `ssd2677` driver. Then `lvgl_display::Start()` — LVGL's task, the display, touch
-   and the buttons — then, under the same LVGL lock, `router::Init()` and home as the router's root: the shell's status
-   bar, then each feature's `OnHomeBuilt` builder, drawn as a full refresh (§7). A display that does not come up stops
-   the boot.
+   and the buttons — then, under the same LVGL lock, `router::Init()` and home as the router's root: the shell styles the glass
+   and each feature's `OnHomeBuilt` builder fills it — FolloUp's status bar, content and footer — then the root is entered,
+   which runs each feature's `OnHomeEntered` steps (a new greeting), drawn as a full refresh (§7). A display that does not come up
+   stops the boot.
 4. The `kReady` steps — features start their services and tasks.
 5. The `kLate` steps — the core logs the firmware's name, version and ESP-IDF version.
 
@@ -90,10 +92,12 @@ E1–E5.**
 **A feature is a component with an `Install()` in its own namespace, and one line in `main/app_features.def`; the
 `esp-idf-setup` skill holds the steps.**
 
-- **`components/hw_test` is the shape to copy**: a `CMakeLists.txt` that requires only what the feature uses, and a
-  `<name>.cpp` whose `<name>::Install()` registers with `app_hooks` — here, rows on home through `OnHomeBuilt`.
-- **A screen is a route on the router's stack** (§7), built into the root the router makes — styled by `ui::StyleScreen`
-  — from `ui`'s `NewStatusBar` and the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
+- **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
+  requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
+  content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`).
+- **A screen is a route on the router's stack** (§7), built into the root the router makes, styled by `ui::StyleScreen`. The root takes `ui`'s `NewTitleBar` (the bench screens', white over a hairline) or the kit's `MakeStatusBar` (FolloUp's, the device's state on
+  `chrome`). It holds the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
   values come from `design_tokens.h`, never a literal
   (STICKY_DESIGN_TOKENS §6). Its routes are registered in a `kBoardUp` boot step (§3, §7).
 - **No header unless another component needs one** — and never another feature, which would break E4.
@@ -118,6 +122,11 @@ E1–E5.**
   each `CMakeLists.txt` is ours, naming ESP-IDF 6's requirements, since 6's `driver` component no longer brings
   `esp_driver_gpio` and `esp_driver_spi` with it. The display drivers are the firmware's own (`epaper`, `ssd1677`,
   `ssd2677`), written from Seeed's sequences.
+- **The app image is 996,400 bytes (0xF3430) in a 33,488,896-byte (0x1FF0000) factory partition** — 97 % of it, 32,492,496 bytes, is free
+  `[MEAS]` (`idf.py size` and `build`, 2026-12-02, the host-tested FolloUp build). Flash code is 541,306 bytes and read-only data 359,276. FolloUp's
+  26 px fonts and its art added about 35 KB (34,656 bytes against the base at `8cc0232`). Internal RAM (DIRAM) is 85,564 of 341,760 bytes used, and
+  IRAM is full at 16,384 of 16,384 `[MEAS]`: a new function that must run from IRAM does not fit without moving another out. The one factory app
+  and no OTA are `partitions.csv`'s; two OTA slots would each have the room.
 
 ## 6. Decisions
 
@@ -189,13 +198,24 @@ A screen is entered when it becomes the top one and exited when it stops being t
 
 ### Slide-off
 
-- **Slide-off** (`touch.cpp`): the control a contact pressed is found as LVGL finds it when the contact begins; at the lift,
+- **Slide-off** (`touch.cpp`): the control a contact pressed is found as LVGL finds it when the contact begins. At the lift,
   if no scroll took the contact and the finger is past the control's hit area (`lv_obj_get_click_area`) and `spacing.md`,
   the control hears `LV_EVENT_PRESS_LOST` and `lv_indev_reset` makes LVGL forget the contact, so no `LV_EVENT_RELEASED` and
   no `LV_EVENT_CLICKED` reach it (WCAG 2.5.2). It holds for every `lv_button` and every focus stop — the rows, the keys —
-  and for what `CancelOnSlideOff` opts in (the range slider), marked with `LV_OBJ_FLAG_USER_1`. Decided at the lift, not
+  and for what `CancelOnSlideOff` opts in (the range slider), marked with LVGL's first user flag (`lv_obj_set_user_flag`, bit 0). Decided at the lift, not
   as the finger moves, so a drag a list view's swipe or the page has not yet claimed stays theirs. The root's press lock
   stays: a press keeps its control however far the finger slides.
+
+### The pressed look
+
+- **A control's pressed look is a style on `LV_STATE_PRESSED`, for a touch only** (`touch.cpp`; `widgets/src/internal/pressed.cpp`; DESIGN → Components → States →
+  Pressed). LVGL's class handler sets that state on `LV_EVENT_PRESSED` for a finger and for the keypad's OK alike (`lv_indev.c` sends it for `LV_KEY_ENTER`), so the
+  look must be conditioned on the input. A widget with a pressed look calls `router::PressedLookForTouchOnly(control)` once, which adds the router's one handler
+  for `LV_EVENT_PRESSED`. It runs after the class's own, in the same event and before any frame. It takes `LV_STATE_PRESSED` off again unless the event came from the
+  pointer (`lv_event_get_indev`), the control is not disabled and `router::NoPressedLook` has not marked it. The mark is LVGL's second user flag, bit 1; it is on the footer's tile of the screen the person is on, Home's own
+  Home tile on Home, Sticky until it is built. For a press it lets stand it calls `lvgl_display::NoteTyping()`, so the
+  pressed frame counts toward the twenty partials even with the keyboard open (STICKY_DESIGN_TOKENS §5). The frame is LVGL's own next refresh; the lift waits in the
+  input queue until it lands, so the press acts after it. `tests/host/press_lvgl_test.cpp` drives the pointer, the keypad and a hold through the router's hooks `[HOST]`.
 
 ### Moving focus by hand
 
@@ -210,6 +230,20 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `DeleteHandingFocus(obj, next)` | The same, then deletes `obj` |
 | `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |
 | `CancelOnSlideOff(obj)` | Opts a control that is neither a button nor a focus stop into slide-off (Slide-off, above) |
+| `PressedLookForTouchOnly(obj)` | The one handler that keeps a control's pressed look to a finger (The pressed look, above) |
+| `NoPressedLook(obj)` | Marks a control that is left out of the pressed look — the footer's own tile, Sticky until built — so it draws none |
+
+### The global footer's moves
+
+- **A footer tile is a move across, not down**: Settings, Wi-Fi and Time call `GoToRoute`, which replaces every screen above home, so they
+  never stack; Home calls `PopToRoot`, or, with nothing above home, asks `lvgl_display::RequestFull` — a manual clear of the glass; Sticky
+  opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
+  screen the footer or a row opened, and a detail under it — three deep, the limit four.
+- **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
+  ticks and opens nothing, and Sticky's tile likewise. Settings, Wi-Fi and Time open the hardware test's list, the route `hw`, until step 3
+  of the port builds their screens ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
+- **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
+  its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it without the shell naming it (E1–E5).
 
 ### Going back
 
@@ -264,8 +298,8 @@ The kit; DESIGN → Layout → Regions).
 - **The sound crosses `lvgl_display`**, as the at-end sound does: the router cannot reach `devices` (E1–E5), so it asks
   `PlayCue`, and `app_shell`'s cue player maps `kSuccess` and `kError` to `devices::Play(Word::kSuccess)` and `kError`.
 - **The rules need no LVGL**: `status_rules.h` (`StatusState`) holds the wanted and the drawn line, the ids and the copy cap
-  (`kStatusMaxChars`, 60, counted in characters) and answers each step as draw, blank or nothing, with the sound; `status.cpp`
-  applies it to the band's objects. `tests/host/status_rules_test.cpp` checks the rules and
+  (`kStatusMaxChars`, 54, counted in characters) and answers each step as draw, blank or nothing, with the sound. The file `status.cpp`
+  applies it to the band's objects. The test `tests/host/status_rules_test.cpp` checks the rules and
   `tests/host/status_line_lvgl_test.cpp` the band's layout and the router's behaviour on LVGL's real objects.
 
 ### Routes

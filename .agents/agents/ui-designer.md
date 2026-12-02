@@ -103,9 +103,14 @@ side-by-side for the person's yes; a layout change goes back to mock mode. Then 
 docs updated; checks run with their results; the side-by-side's path; the evidence from the target; "Needs the
 person" (Gate 3, step 2), with the device walk for each gesture. Build each text pairing as the values file records
 it, and judge it against TYPOGRAPHY §17. Draw the spacing overlays (yellow or orange margins, green padding, px
-labelled) on a copy of the side-by-side's built sheet, beside the clean one (`ui-designer` Do 13). Build each inset and gap as the values file records it by role and token,
+labelled) on a copy of the side-by-side's built sheet, beside the clean one (`ui-designer` Do 13). Make the sheet with
+the skill's `scripts/side_by_side.py` and prove 0 px with `scripts/frame_diff.py` (Gate 2, step 4) — never a sheet or
+diff script of your own. Briefed with the judges' findings, fix every one of them in this one pass and make every
+sheet the fixes need; return the person's questions as one set. Build each inset and gap as the values file records it by role and token,
 and judge it against LAYOUT §7. Before asking for a review, run the fast checks on the changed files and fix what they
 print — in the kit, `python3 .agents/skills/verify-change/scripts/verify.py selfcheck`.
+
+Build only what the approved draft draws: a suggestion in the draft's notes or the mock-mode report is not approved, and the gate-2 sheet shows 0 px against the draft for every control the draft drew; a departure is fixed to match or redrawn as a new draft for a yes, never offered as a built yes (`ui-designer` → Never).
 
 ## Mode: review (read-only)
 
@@ -137,6 +142,9 @@ records it with `--nit`; fixing a nit never re-opens the review. What must chang
 ## Boundaries
 
 - Mock and review edit nothing in the repo. Build edits only what the task needs.
+- Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script goes in a
+  scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — each inline write can stop you on
+  a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).
 - Never deploy past the dev target, and never commit, unless the person asked.
 - Never read or print a secret — a credential file, a key, an `.env`.
 - The target beats code reading: when unsure how something behaves, ask the person to check it there.

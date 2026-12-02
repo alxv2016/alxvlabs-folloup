@@ -3,7 +3,7 @@
 // no grey edge between it and its ground, and the one-bit packing then draws exactly the pattern (DESIGN → Components →
 // States → Disabled; STICKY_DESIGN_TOKENS §4). A one-bit Bitcount stroke is the font's solid pixels, so a glyph pixel is the
 // text colour's code itself; an A1 mark recoloured is the same.
-// host-sources: components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_20.c components/widgets/marks/*.c
+// host-sources: components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_26.c components/widgets/marks/*.c
 // Build and run: bash tests/host/run.sh
 
 #include <cstdint>
@@ -18,7 +18,7 @@
 
 extern "C" {
 LV_FONT_DECLARE(bitcount_700_30)
-LV_FONT_DECLARE(bitcount_600_20)
+LV_FONT_DECLARE(bitcount_600_26)
 extern const lv_image_dsc_t widgets_mark_glyph_check;
 extern const lv_image_dsc_t widgets_mark_glyph_speaker_off;
 }
@@ -154,7 +154,7 @@ void TestWords(const char *what, const lv_font_t *font, uint8_t code_level, uint
     Check(t.code_pixels > 300, n + "the words draw ink pixels (" + std::to_string(t.code_pixels) + ")");
     Check(OnlyValues(t, {ground, code}), n + "every pixel is the ground or the code, no grey edge (" +
                                              std::to_string(t.values.size()) + " distinct values)");
-    // The pattern's share: about one black pixel in black_per of the strokes — a stroke of one font cell, 2 px at 20 px,
+    // The pattern's share: about one black pixel in black_per of the strokes — a stroke of one font cell, 2 or 3 px at 26 px,
     // meets the pattern's 4 px period unevenly, so within half of that share either way.
     const double share = static_cast<double>(t.black_code_pixels) / t.code_pixels;
     Check(share > 0.5 / black_per && share < 1.5 / black_per,
@@ -204,9 +204,9 @@ int main()
           "text-disabled is the sixteenth dither and text-disabled-page the eighth");
     // Words on a disabled control's face: the sixteenth on the light dither; a row's name on the page: the eighth on white.
     TestWords("label on the face", &bitcount_700_30, dt::kColorTextDisabled, dt::kColorBand, 16);
-    TestWords("caption on the face", &bitcount_600_20, dt::kColorTextDisabled, dt::kColorBand, 16);
+    TestWords("caption on the face", &bitcount_600_26, dt::kColorTextDisabled, dt::kColorBand, 16);
     TestWords("label on the page", &bitcount_700_30, dt::kColorTextDisabledPage, dt::kColorWhite, 8);
-    TestWords("caption on the page", &bitcount_600_20, dt::kColorTextDisabledPage, dt::kColorWhite, 8);
+    TestWords("caption on the page", &bitcount_600_26, dt::kColorTextDisabledPage, dt::kColorWhite, 8);
     TestMark("check on the face", widgets_mark_glyph_check, dt::kColorTextDisabled);
     TestMark("speaker off on the face", widgets_mark_glyph_speaker_off, dt::kColorTextDisabled);
 

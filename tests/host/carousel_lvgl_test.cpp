@@ -1,11 +1,11 @@
 // Host test of the carousel on LVGL's real objects, groups and input, on the computer with no board: one card at a
 // time, "n of N" and the dot beside it, Back absent on the first card and Next reading "Done" on the last, a swipe left
 // or right turning one card on the lift and the at-end sound past either end, the ring staying on its stop through a
-// turn and handed to Next when Back goes, Skip the link on the indicator's row with its 88 x 64 tap rectangle, the
+// turn and handed to Next when Back goes, Skip the link on the indicator's row with its 96 x 64 tap rectangle, the
 // order Skip, Back, Next, and Skip and Done leaving (STICKY_DESIGN_TOKENS §9).
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -23,12 +23,12 @@ namespace dt = design_tokens;
 namespace {
 // What the tokens give; the literals the draft names are these (STICKY_DESIGN_TOKENS §9).
 constexpr int kSlot = (dt::kSpacingContent - 2 * dt::kSpacingMd) / 3;           // 133, a footer button
-constexpr int kCaptionLine = dt::kTypographyCaption.line_px;                     // 24, Skip's box height
-constexpr int kReach = (dt::kSpacingTarget - kCaptionLine) / 2;                  // 20, Skip's hit area past its box
-constexpr int kOver = (dt::kSpacingXl - kCaptionLine) / 2;                       // 4, the box in its 32 px row
+constexpr int kCaptionLine = dt::kTypographyCaption.line_px;                     // 32, Skip's box height
+constexpr int kReach = (dt::kSpacingTarget - kCaptionLine) / 2;                  // 16, Skip's hit area past its box
+constexpr int kOver = (dt::kSpacingXl - kCaptionLine) / 2;                       // 0, the box fills its 32 px row
 // Golden: "Skip" in `caption` is 48 px wide; a font change moves it, and the draft with it.
-constexpr int kSkipWords = 48;
-constexpr int kHitWidth = kSkipWords + 2 * kReach;                               // 88
+constexpr int kSkipWords = 64;
+constexpr int kHitWidth = kSkipWords + 2 * kReach;                               // 96
 }  // namespace
 
 // What the widgets take from lvgl_display, which is not linked: the focus group, and the few calls the keyboard and the
@@ -299,7 +299,7 @@ bool TapSkips(int x, int y)
     return s_leaves > before;
 }
 
-// Skip's tap rectangle: its box padded the link's reach on every side, 88 wide and spacing.target high; one pixel
+// Skip's tap rectangle: its box padded the link's reach on every side, 96 wide and spacing.target high; one pixel
 // outside it, nothing.
 void TestSkipHit()
 {
@@ -308,7 +308,7 @@ void TestSkipHit()
     lv_obj_get_coords(s_carousel.skip, &skip);
     const int x1 = skip.x1 - kReach, x2 = skip.x2 + kReach, y1 = skip.y1 - kReach, y2 = skip.y2 + kReach;
     Check(x2 - x1 + 1 == kHitWidth && y2 - y1 + 1 == dt::kSpacingTarget,
-          "the tap rectangle is 88 wide and spacing.target high");
+          "the tap rectangle is 96 wide and spacing.target high");
     Check(TapSkips((skip.x1 + skip.x2) / 2, (skip.y1 + skip.y2) / 2), "a tap on the word leaves");
     Check(TapSkips(x1, y1) && TapSkips(x2, y1) && TapSkips(x1, y2) && TapSkips(x2, y2),
           "a tap at each corner of the rectangle leaves");

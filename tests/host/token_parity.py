@@ -21,9 +21,15 @@ ROOT = Path(__file__).resolve().parents[2]
 DESIGN = ROOT / "DESIGN.md"
 HEADER = ROOT / "components/design_tokens/include/design_tokens.h"
 
-# A colour in the header is its level: the four panel greys 0 to 3, and the two sparse dithers 4 and 5 — no panel level,
-# a fill only (STICKY_DESIGN_TOKENS §2.1).
+# A colour in the header is its level: the four panel greys 0 to 3, and the three sparse dithers 4 to 6 — no panel level,
+# a fill only (STICKY_DESIGN_TOKENS §2.1). Two sparse patterns share a hex, since the eighth and the staggered eighth are
+# the same share of black, so a sparse colour's level follows the token it names, by path, not by its hex.
 LEVELS = {"#000000": 0, "#555555": 1, "#AAAAAA": 2, "#FFFFFF": 3, "#F8F8F8": 4, "#F0F0F0": 5}
+SPARSE_LEVELS = {
+    "colors.scale.sparse.sixteenth": 4,
+    "colors.scale.sparse.eighth": 5,
+    "colors.scale.sparse.eighth-diamond": 6,
+}
 
 # The front matter's keys that are no token in the header: the brief's own metadata, and the components, which are
 # compositions of token refs that widgets build — their refs land on tokens this check compares.
@@ -338,6 +344,20 @@ def colour_level(value):
     return LEVELS.get(str(value).upper())
 
 
+def colour_level_of(tree: dict, node, value):
+    """A colour's level: the sparse token a ref chain ends on gives its own level, anything else its hex's."""
+    seen = ()
+    while isinstance(node, Leaf):
+        m = REF.match(node.value)
+        if not m or m.group(1) in seen:
+            break
+        if m.group(1) in SPARSE_LEVELS:
+            return SPARSE_LEVELS[m.group(1)]
+        seen += (m.group(1),)
+        node = lookup(tree, m.group(1))
+    return colour_level(value)
+
+
 def leaves(node, prefix: str):
     """Every leaf under a group, by its dotted path."""
     if isinstance(node, dict):
@@ -362,7 +382,7 @@ def expected(tree: dict, header: Header) -> tuple[list, list]:
         if group == "colors":
             for path, leaf in leaves(node, "colors"):
                 hexv = resolve(tree, leaf)
-                level = colour_level(hexv)
+                level = SPARSE_LEVELS.get(path) or colour_level_of(tree, leaf, hexv)
                 if level is None:
                     problems.append(f"DESIGN.md:{leaf.line} {path} = {hexv}: not one of the panel's levels {LEVELS}")
                     continue
@@ -503,6 +523,8 @@ def self_test() -> int:
                "typography.label", "kTypographyLabel"), "a header primitive changed alone fails the role built on it"),
         (fails(swap(design, 'divider: "{colors.scale.primary.1}"', 'divider: "{colors.scale.primary.2}"'), header,
                "colors.divider", "kColorDivider"), "a colour ref moved to another level fails"),
+        (fails(swap(design, 'chrome: "{colors.scale.sparse.eighth-diamond}"', 'chrome: "{colors.scale.sparse.eighth}"'), header,
+               "colors.chrome", "kColorChrome"), "the chrome moved from the staggered eighth to the plain one fails: the same hex, another level"),
         (fails(design, swap(header, "kColorBand = kColorScalePrimary2;     // #AAAAAA",
                             "kColorBand = kColorScalePrimary2;     // #555555"), "colors.band", "comment"),
          "a colour's stale hex comment fails"),
@@ -532,9 +554,9 @@ def self_test() -> int:
         (promoted(), "a header-only entry a front-matter token now names fails"),
         (fails(design.replace("\nsound:", "\nrefresh:\n  partial-limit: 20\nsound:", 1), header, "refresh",
                "does not know"), "an unknown token group fails"),
-        (fails(swap(design, "  scale-20-bold:\n    fontFamily: Bitcount Single",
-                    "  scale-20-bold:\n    letterSpacing: 1px\n    fontFamily: Bitcount Single"), header,
-               "typography.scale-20-bold", "letterSpacing"), "a type token with a key the struct lacks fails"),
+        (fails(swap(design, "  scale-26-bold:\n    fontFamily: Bitcount Single",
+                    "  scale-26-bold:\n    letterSpacing: 1px\n    fontFamily: Bitcount Single"), header,
+               "typography.scale-26-bold", "letterSpacing"), "a type token with a key the struct lacks fails"),
         (fails(design, swap(header, "inline constexpr uint8_t kNoShadow = 0xFF;\n", ""), "kNoShadow", "not declared"),
          "a deleted kNoShadow fails as a mismatch, not a crash"),
     ]

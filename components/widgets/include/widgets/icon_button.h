@@ -13,8 +13,8 @@ namespace widgets {
 
 // A button `spacing.target` square, drawn and hit alike, the glyph of `action` centred and nothing else, in the focus group
 // with its ring outside it, following `rounded.lg`. The variants as the button's: action black with a white glyph, outline
-// a 3 px edge, tonal the light dither, ghost the glyph alone. No pressed state: the tick and the next frame answer a press
-// (DESIGN → Motion → Press). The caller listens for LV_EVENT_CLICKED. Disabled (lv_obj_add_state(…, LV_STATE_DISABLED)) it is
+// a 3 px edge, tonal the light dither, ghost the glyph alone, chrome the footer's `nav-tile` (the staggered eighth). Under a finger it takes its pressed look, black
+// (the action variant a white face in a 3 px edge), never for OK (DESIGN → Components → States → Pressed). The caller listens for LV_EVENT_CLICKED. Disabled (lv_obj_add_state(…, LV_STATE_DISABLED)) it is
 // the light dither with the glyph `text-disabled`, in every variant alike.
 //
 // There is no screen reader, so a glyph is the button's only name: `action_words` is the action in words — "Play",

@@ -24,10 +24,11 @@ enum class StatusKind : uint8_t { kInfo, kSuccess, kError };
 // Names one line, so a caller retracts only its own. Never 0; 0 is "no line" — what Say returns when nothing was said.
 using StatusId = uint32_t;
 
-// The copy cap: 60 characters at most, so two lines of `caption` at 36 characters a line never fill edge to edge. Past
-// it the line is still drawn — LVGL ends the second line in dots — and the log says so for the developer.
-inline constexpr size_t kStatusMaxChars = 60;
-// The bytes kept of a line's words, a terminator included. 60 characters of ASCII and of the font's two-byte marks (· ° × — U+00B7,
+// The copy cap: 54 characters at most, two lines of `caption` at 27 characters a line (16 px a character in 432 px). Past it the line
+// is still drawn — LVGL ends the second line in dots — and the log says so for the developer. A line of 54 that wraps on a long word can
+// still spill into a third, so copy is written to fit two lines, never to the cap.
+inline constexpr size_t kStatusMaxChars = 54;
+// The bytes kept of a line's words, a terminator included. 54 characters of ASCII and of the font's two-byte marks (· ° × — U+00B7,
 // U+00B0, U+00D7) fit; its three-byte marks (– — ’ • …) fit only 42, and words beyond the bytes are cut at a character's
 // edge, which the log says, as it does for the character cap.
 inline constexpr size_t kStatusBytes = 128;

@@ -14,7 +14,7 @@ namespace rr = detail::roller;
 
 namespace {
 constexpr int32_t kRow = dt::kSpacing2xl;  // the middle row: the value in `label`'s 36 px line
-constexpr int32_t kNear = dt::kSpacingXl;  // a neighbour row: `caption`'s 24 px line with `xs` above and below
+constexpr int32_t kNear = dt::kSpacingXl;  // a neighbour row: `caption`'s 32 px line, which fills it
 constexpr int32_t kTall = kNear + kRow + kNear;  // the roller: 112
 // A tap lands this far beyond the roller's edge, so a neighbour row of 32 px takes a tap across 36. It reaches into the gap above, under
 // the name's `step-gap`, and below, and sideways into the `spacing.sm` between two rollers, where each takes half and none overlaps.

@@ -10,7 +10,7 @@ ValueRow MakeValueRow(lv_obj_t *parent, const char *name, const char *value)
 {
     ValueRow row{};
     row.root = lv_button_create(parent);
-    lv_obj_remove_style_all(row.root);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(row.root);  // touch-exception: no pressed look — a row of a sheet or list view and a field are not in the pressed set (DESIGN → Components → States → Pressed)
     lv_obj_set_scrollable(row.root, false);
     lv_obj_set_size(row.root, lv_pct(100), dt::kSpacingTarget);
     lv_obj_set_flex_flow(row.root, LV_FLEX_FLOW_ROW);

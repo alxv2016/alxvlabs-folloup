@@ -1,0 +1,133 @@
+#include "widgets/status_bar.h"
+
+#include <cstdio>
+
+#include "design_tokens.h"
+#include "internal/base.h"
+#include "internal/marks.h"
+
+namespace widgets {
+namespace dt = design_tokens;
+
+namespace {
+
+// The bar's words are `caption-strong`: the clock and the percentage in bold, as the earlier firmware drew them (DESIGN → Typography).
+constexpr ui::Type kWords = ui::Type::kCaptionStrong;
+
+// The bar's children, in the order they are made.
+enum Part : uint32_t { kClock, kPercent, kBattery, kWifi, kStar };
+
+lv_obj_t *Words(lv_obj_t *bar)
+{
+    const ui::Type role = kWords;
+    lv_obj_t *label = lv_label_create(bar);
+    lv_obj_set_style_text_font(label, ui::Font(role), 0);
+    lv_obj_set_style_text_color(label, ui::Level(dt::kColorTextPrimary), 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(label, LV_SIZE_CONTENT);
+    ui::FitLineBox(label, role);
+    ui::AddKeyline(label, bar);
+    return label;
+}
+
+lv_obj_t *Mark(lv_obj_t *bar)
+{
+    lv_obj_t *image = lv_image_create(bar);
+    lv_obj_set_clickable(image, false);
+    lv_obj_set_style_image_recolor(image, ui::Level(dt::kColorTextPrimary), 0);
+    lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+    ui::AddKeyline(image, bar);
+    return image;
+}
+
+const lv_image_dsc_t *BatteryArt(const DeviceStatus &s)
+{
+    static const lv_image_dsc_t *const kLevels[] = {
+        &widgets_mark_glyph_status_battery_1, &widgets_mark_glyph_status_battery_2, &widgets_mark_glyph_status_battery_3,
+        &widgets_mark_glyph_status_battery_4, &widgets_mark_glyph_status_battery_5};
+    if (s.charging) {
+        return &widgets_mark_glyph_status_battery_6;
+    }
+    const int p = s.battery_percent;
+    // The five levels: 10 or under, 30, 50, 75, above. Unknown is negative, so it is under 10 and takes the empty glyph.
+    return kLevels[p <= 10 ? 0 : p <= 30 ? 1 : p <= 50 ? 2 : p <= 75 ? 3 : 4];
+}
+
+const lv_image_dsc_t *WifiArt(WifiState state)
+{
+    switch (state) {
+    case WifiState::kConnected:    return &widgets_mark_glyph_status_wifi_on;
+    case WifiState::kOff:          return &widgets_mark_glyph_status_wifi_off;
+    case WifiState::kPhoneSetup:   return &widgets_mark_glyph_status_wifi_phone;
+    case WifiState::kNotConnected: break;
+    }
+    return &widgets_mark_glyph_status_wifi_lost;
+}
+
+int32_t Advance(const char *text)
+{
+    lv_point_t size;
+    lv_text_get_size(&size, text, ui::Font(kWords), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
+}  // namespace
+
+lv_obj_t *MakeStatusBar(lv_obj_t *parent)
+{
+    lv_obj_t *bar = detail::Bare(parent);
+    lv_obj_set_size(bar, lv_pct(100), dt::kSpacingStatusBar);
+    lv_obj_set_style_bg_color(bar, ui::Fill(dt::kColorChrome), 0);  // the device's own surface, the staggered eighth (DESIGN → Colors → Roles)
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    Words(bar);   // kClock
+    Words(bar);   // kPercent
+    Mark(bar);    // kBattery
+    Mark(bar);    // kWifi
+    Mark(bar);    // kStar
+    return bar;
+}
+
+void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)
+{
+    const int32_t glass = lv_display_get_horizontal_resolution(lv_obj_get_display(bar));
+    const int32_t line = ui::LineBox(kWords);
+    const int32_t words_y = (dt::kSpacingStatusBar - line) / 2;
+
+    lv_obj_t *clock = lv_obj_get_child(bar, kClock);
+    lv_label_set_text(clock, status.clock != nullptr && status.clock[0] != '\0' ? status.clock : "--:--");
+    lv_obj_set_pos(clock, dt::kSpacingMd, words_y);
+
+    char percent[8];
+    if (status.battery_percent < 0) {
+        std::snprintf(percent, sizeof percent, "--%%");
+    } else {
+        std::snprintf(percent, sizeof percent, "%d%%", status.battery_percent > 100 ? 100 : status.battery_percent);
+    }
+    lv_obj_t *words = lv_obj_get_child(bar, kPercent);
+    lv_label_set_text(words, percent);
+    const int32_t words_w = Advance(percent);
+    const int32_t words_x = glass - dt::kSpacingMd - words_w;
+    lv_obj_set_pos(words, words_x, words_y);
+
+    // Right to left by ink: each glyph's ink right edge `step-gap` before the last one's left, the percentage's first — its drawn ink,
+    // not its advance: a hyphen's first column is 1 px in, and the clipped label draws nothing left of its own box.
+    const lv_area_t words_ink = ui::TextInk(ui::Font(kWords), percent);
+    int32_t right = words_x + (words_ink.x1 > 0 ? words_ink.x1 : 0) - dt::kSpacingStepGap;
+    auto place = [&](Part part, const lv_image_dsc_t *art, bool show) {
+        lv_obj_t *mark = lv_obj_get_child(bar, part);
+        if (!show) {
+            lv_obj_set_hidden(mark, true);
+            return;
+        }
+        lv_obj_set_hidden(mark, false);
+        lv_image_set_src(mark, art);
+        const int32_t w = static_cast<int32_t>(art->header.w), h = static_cast<int32_t>(art->header.h);
+        lv_obj_set_pos(mark, right - w, (dt::kSpacingStatusBar - h) / 2);
+        right -= w + dt::kSpacingStepGap;
+    };
+    place(kBattery, BatteryArt(status), true);
+    place(kWifi, WifiArt(status.wifi), true);
+    place(kStar, &widgets_mark_glyph_status_star, status.gemini_ready);
+}
+
+}  // namespace widgets

@@ -5,7 +5,7 @@
 // only when its screen asks, in one place on every page (DESIGN → Components → The kit, Layout → Paging; STICKY_DESIGN_TOKENS §9).
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -144,12 +144,12 @@ void EndScreen()
     Tick();
 }
 
-// An About screen of nine facts, one with a two-line value: five facts on the first page (76, 112, 76, 76, 76 and the gaps: 480),
-// four on the second (352).
+// An About screen of nine facts, one with a two-line value: five facts on the first page (84, 120, 84, 84, 84 and the gaps: 520),
+// four on the second (384).
 void AboutScreen(widgets::PageWords words)
 {
     NewScreen();
-    s_screen.list = widgets::MakeListView(s_screen.column, 6, 76, widgets::IndicatorCentre::kView, words);
+    s_screen.list = widgets::MakeListView(s_screen.column, 6, 84, widgets::IndicatorCentre::kView, words);
     const char *const kFacts[][2] = {{"Product", "FolloUp"},          {"Firmware", "0.1.0-rc2+g3f9c1ab-dirty"},
                                      {"Built", "2026-11-23 14:02"},    {"Board", "reTerminal Sticky V2.0"},
                                      {"Serial number", "FU-0001-2026"}, {"Wi-Fi address", "7C:DF:A1:12:34:56"},
@@ -166,7 +166,8 @@ void AboutScreen(widgets::PageWords words)
 void StorageScreen()
 {
     NewScreen();
-    s_screen.list = widgets::MakeListView(s_screen.column, 6, dt::kSpacingTarget, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
+    // A row height of 70 makes the band 500 px: six 64 px value rows fill 464 of it, and five 84 px facts, 484, fit with no room for a sixth.
+    s_screen.list = widgets::MakeListView(s_screen.column, 6, 70, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
     for (const char *name : {"Save to", "Keep for", "Delete when full", "Compress", "Language", "Transcribe"}) {
         s_screen.rows.push_back(widgets::MakeValueRow(s_screen.list.root, name, "On").root);
     }
@@ -248,7 +249,7 @@ void TestFactsPageIsOneStopPerPage()
     Check(widgets::ListViewPage(s_screen.list) == 0, "the first page shows");
     Check(HugsRows(page1, s_screen.rows[0], s_screen.rows[4]), "page 1's stop is the box of its facts, first row's top to last row's bottom");
     lv_area_t box = Coords(page1);
-    Check(Wide(box) == dt::kSpacingContent && High(box) == 480, "page 1's box is 432 x 480");
+    Check(Wide(box) == dt::kSpacingContent && High(box) == 520, "page 1's box is 432 x 520");
     Check(Wide(Coords(page2)) == 0 && High(Coords(page2)) == 0, "page 2's stop has no box while page 1 shows: none of it can be in view");
     Check(lv_obj_get_style_radius(page1, LV_PART_MAIN) == dt::kRoundedLg, "the stop's corners are rounded.lg, as a row's");
 
@@ -282,7 +283,7 @@ void TestFactsWalk()
     Check(widgets::ListViewPage(s_screen.list) == 1, "and turns to page 2");
     Check(s_pages_told == 1, "the turn is reported once");
     Check(HugsRows(page2, s_screen.rows[5], s_screen.rows[8]), "page 2's ring hugs its four facts, not the room left below them");
-    Check(High(Coords(page2)) == 352, "page 2's box is 432 x 352");
+    Check(High(Coords(page2)) == 384, "page 2's box is 432 x 384");
     Check(High(Coords(page1)) == 0, "page 1's stop has no box now");
     Check(lv_obj_has_state(page2, LV_STATE_FOCUSED), "page 2's stop is the focused one");
 
@@ -398,7 +399,7 @@ void TestUpdateAgain()
 void TestUpdateWithStopFocused()
 {
     NewScreen();
-    s_screen.list = widgets::MakeListView(s_screen.column, 6, 76, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
+    s_screen.list = widgets::MakeListView(s_screen.column, 6, 84, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
     for (int i = 0; i < 9; ++i) {
         widgets::MakeDetailRow(s_screen.list.root, "Fact", "x");
     }
@@ -412,9 +413,9 @@ void TestUpdateWithStopFocused()
     Check(lv_group_get_obj_count(s_group) == 2, "after the stops are made anew there are still two");
     Check(widgets::ListViewPage(s_screen.list) == 0, "the list is back on its first page");
     Check(lv_obj_get_parent(At(0)) == s_screen.list.frame && lv_obj_get_parent(At(1)) == s_screen.list.frame, "both are the new stops");
-    Check(High(Coords(At(0))) == 536 && High(Coords(At(1))) == 0, "the first stop has page 1's box, the second none");
+    Check(High(Coords(At(0))) == 584 && High(Coords(At(1))) == 0, "the first stop has page 1's box, the second none");
     Down();
-    Check(widgets::ListViewPage(s_screen.list) == 1 && High(Coords(At(1))) == 260, "DOWN walks the new stops");
+    Check(widgets::ListViewPage(s_screen.list) == 1 && High(Coords(At(1))) == 284, "DOWN walks the new stops");
 }
 
 void TestPageWords()
@@ -425,9 +426,9 @@ void TestPageWords()
     const lv_area_t first = Coords(s_screen.list.words);
     const lv_area_t frame = Coords(s_screen.list.frame);
     Check(first.x1 == frame.x1, "the words stand at the rows' left edge");
-    Check(first.y1 == frame.y1 + 6 * 76 + 5 * dt::kSpacingMd + dt::kSpacingMd,
+    Check(first.y1 == frame.y1 + 6 * 84 + 5 * dt::kSpacingMd + dt::kSpacingMd,
           "spacing.md under the view's whole height (the page's six rows), not under the page's rows");
-    Check(High(frame) == 6 * 76 + 5 * dt::kSpacingMd + dt::kSpacingMd + ui::LineBox(ui::Type::kCaption), "the frame holds the view, the gap and the words' line");
+    Check(High(frame) == 6 * 84 + 5 * dt::kSpacingMd + dt::kSpacingMd + ui::LineBox(ui::Type::kCaption), "the frame holds the view, the gap and the words' line");
     Down();
     Check(Words() == "2 of 2", "page 2 says '2 of 2'");
     const lv_area_t second = Coords(s_screen.list.words);
@@ -436,11 +437,11 @@ void TestPageWords()
 
     AboutScreen(widgets::PageWords::kNone);
     Check(s_screen.list.words == nullptr, "not asked for, a list view says no page in words");
-    Check(High(Coords(s_screen.list.frame)) == 6 * 76 + 5 * dt::kSpacingMd, "and the frame is the view's height, as it was");
+    Check(High(Coords(s_screen.list.frame)) == 6 * 84 + 5 * dt::kSpacingMd, "and the frame is the view's height, as it was");
 
     // One page needs none.
     NewScreen();
-    s_screen.list = widgets::MakeListView(s_screen.column, 6, 76, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
+    s_screen.list = widgets::MakeListView(s_screen.column, 6, 84, widgets::IndicatorCentre::kView, widgets::PageWords::kUnder);
     for (const char *name : {"Product", "Board", "ESP-IDF"}) {
         widgets::MakeDetailRow(s_screen.list.root, name, "x");
     }
@@ -448,7 +449,7 @@ void TestPageWords()
     EndScreen();
     Check(widgets::ListViewPages(s_screen.list) == 1 && lv_obj_has_flag(s_screen.list.words, LV_OBJ_FLAG_HIDDEN),
           "a list of one page hides its words even when asked");
-    Check(High(Coords(s_screen.list.frame)) == 6 * 76 + 5 * dt::kSpacingMd, "and keeps the view's height");
+    Check(High(Coords(s_screen.list.frame)) == 6 * 84 + 5 * dt::kSpacingMd, "and keeps the view's height");
     Check(lv_group_get_obj_count(s_group) == 2, "a facts page alone is still one stop: its stop and Back");
 }
 
@@ -476,7 +477,7 @@ void TestMixedList()
     Check(Focused() == stop && widgets::ListViewPage(s_screen.list) == 1, "DOWN from page 1's last row reaches page 2's stop and turns to page 2");
     Check(Words() == "2 of 3", "page 2 says '2 of 3'");
     Check(HugsRows(stop, s_screen.rows[6], s_screen.rows[10]), "the ring hugs page 2's five facts");
-    Check(High(Coords(stop)) == 5 * 76 + 4 * dt::kSpacingMd, "five facts and the gaps between them: 444");
+    Check(High(Coords(stop)) == 5 * 84 + 4 * dt::kSpacingMd, "five facts and the gaps between them: 484");
     Down();
     Check(Focused() == s_screen.rows[12] && widgets::ListViewPage(s_screen.list) == 2, "DOWN from the stop reaches page 3's first value row, and page 3 shows");
     Check(High(Coords(stop)) == 0, "the stop has no box while page 3 shows");

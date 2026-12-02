@@ -58,6 +58,7 @@ void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
 void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void RequestFull() {}
+void NoteTyping() {}
 void PlayCue(Cue) {}  // the status line asks a sound as its news is drawn; these tests do not listen
 }  // namespace lvgl_display
 

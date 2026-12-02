@@ -309,8 +309,8 @@ inline void ToNative(int x, int y, int *nx, int *ny)
 }
 
 // Folds one changed area into the one-bit frame. A level under 2 is black, 2 or more white: L8 under 128
-// (STICKY_DESIGN_TOKENS §2.1); the four fill codes, kDitherDark, kDitherLight and the two sparse ones for a disabled
-// control's words, draw as their dithers, locked to the panel's pixels (STICKY_DESIGN_TOKENS §4).
+// (STICKY_DESIGN_TOKENS §2.1); the fill codes, kDitherDark, kDitherLight and the three sparse ones — a disabled control's
+// words, and the chrome's staggered eighth — draw as their dithers, locked to the panel's pixels (STICKY_DESIGN_TOKENS §4).
 void PackMono(const uint8_t *screen, const lv_area_t &a)
 {
     for (int y = a.y1; y <= a.y2; ++y) {

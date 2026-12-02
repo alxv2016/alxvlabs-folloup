@@ -12,6 +12,7 @@
 #pragma once
 
 #include "widgets/art.h"               // Logo, Illustration, MakeLogo, MakeIllustration, LogoSize, IllustrationSize
+#include "widgets/banner.h"            // MakeBanner, SetBannerWords
 #include "widgets/button.h"            // MakeButton, ButtonVariant
 #include "widgets/carousel.h"          // Carousel, CarouselCard, MakeCarousel, CarouselIndex, ShowCarouselCard
 #include "widgets/checkbox.h"          // MakeCheckbox
@@ -19,6 +20,7 @@
 #include "widgets/chip.h"              // MakeChip
 #include "widgets/choice_card.h"       // MakeChoiceCard, SetChoiceChosen, ChoiceChosen
 #include "widgets/detail_row.h"        // DetailRow, MakeDetailRow, SetDetailRow
+#include "widgets/count_badge.h"      // MakeCountBadge, SetCountBadge
 #include "widgets/dialog.h"            // Dialog, MakeDialog, OpenDialog, CloseDialog
 #include "widgets/dropdown.h"          // Dropdown, MakeDropdown, DropdownSelected, SetDropdownSelected, ChooseDropdown, SetDropdownEnabled, SetDropdownOpener
 #include "widgets/glyph.h"             // Glyph, IconAction
@@ -27,6 +29,8 @@
 #include "widgets/keyboard.h"          // KeyboardKind, KeyboardConfig, OpenKeyboard
 #include "widgets/list_view.h"         // ListView, PageWords, Make/UpdateListView, ListViewPage(s), ListViewSpare
 #include "widgets/list_row.h"          // MakeListRow, SetListRowChosen
+#include "widgets/menu_list.h"        // MakeMenuList, AddMenuRow, SetMenuRowCount
+#include "widgets/nav_footer.h"       // NavItem, MicState, MakeNavFooter, SetNavFooterMic
 #include "widgets/network_row.h"       // NetworkState, MakeNetworkRow, SetNetworkRow
 #include "widgets/page_dots.h"         // MakePageDots, SetPageDot
 #include "widgets/progress_bar.h"      // ProgressBar, MakeProgressBar, SetProgress
@@ -39,6 +43,7 @@
 #include "widgets/section_heading.h"   // MakeSectionHeading
 #include "widgets/select_sheet.h"      // OpenSelectSheet, CloseSelectSheet, SelectSheetOpen, SelectSheetRowsPerPage
 #include "widgets/segment.h"           // MakeSegment, SegmentChosen, SetSegmentChosen, SetSegmentEnabled
+#include "widgets/status_bar.h"        // DeviceStatus, WifiState, MakeStatusBar, SetStatusBar
 #include "widgets/status_block.h"      // MakeStatusBlock, StatusMark
 #include "widgets/status_line.h"       // MakeStatusLine
 #include "widgets/step_bar.h"          // StepBar, StepState, MakeStepBar, SetStep

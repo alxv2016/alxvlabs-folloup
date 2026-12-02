@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "esp_err.h"
+#include "keyline.h"
 #include "line_box.h"
 #include "lvgl.h"
 
@@ -17,28 +18,29 @@ esp_err_t Start();
 
 // --- Fonts and styles from DESIGN.md -------------------------------------------------------------------------------
 
-enum class Type : uint8_t { kHero, kDisplay, kHeadline, kBody, kLabel, kCaption, kCaptionLoose };
+enum class Type : uint8_t { kHero, kDisplay, kHeadline, kBody, kLabel, kCaption, kCaptionLoose, kCaptionStrong };
 const lv_font_t *Font(Type role);
 int16_t LineBox(Type role);
 
-// Bitcount Single at one bit a pixel, compiled by fonts/bitcount/make_fonts.sh at weights 600 and 700, and 30 px at 400: 20 to
-// 80 px in steps of 10 with ASCII and · ° × – — ’ • …, and 100, 120 and 160 px with the space, the hyphen, the figures and the colon only; nullptr for any other
+// Bitcount Single at one bit a pixel, compiled by fonts/bitcount/make_fonts.sh at weights 600 and 700, and 26 and 30 px at 400: 26 px,
+// then 30 to 80 px in steps of 10 with ASCII and · ° × – — ’ • …, and 100, 120 and 160 px with the space, the hyphen, the figures and the colon only; nullptr for any other
 // size or weight. The roles take theirs through Font (STICKY_DESIGN_TOKENS §3).
 const lv_font_t *Bitcount(int16_t size_px, int16_t weight);
 
 // A colour token's level as LVGL's colour: 0 → #000000 … 3 → #FFFFFF.
 lv_color_t Level(uint8_t level);
 // A fill's colour from its level: levels 1 and 2 as their dither codes, so a grey surface survives partial refreshes
-// as a pattern (lvgl_display::kDitherDark, kDitherLight); text and lines take Level (STICKY_DESIGN_TOKENS §4). Levels 4 and 5,
-// the sparse dithers (design_tokens::kColorTextDisabled and kColorTextDisabledPage), are the one text colour drawn as a
-// pattern: a disabled control's words take Fill too, the one-bit font drawing each stroke pixel as the code.
+// as a pattern (lvgl_display::kDitherDark, kDitherLight); text and lines take Level (STICKY_DESIGN_TOKENS §4). Levels 4 to 6,
+// the sparse dithers (design_tokens::kColorTextDisabled and kColorTextDisabledPage, and kColorChrome's staggered eighth, the
+// status bar's and the footer tiles' fill), are fills too, and the first two the one text colour drawn as a pattern: a disabled
+// control's words take Fill, the one-bit font drawing each stroke pixel as the code.
 lv_color_t Fill(uint8_t level);
 
 // The regions and text, built from DESIGN.md's tokens; each returns the object to place. Controls are the kit's, in
 // components/widgets (DESIGN → The kit).
 lv_obj_t *NewScreen();                                         // the glass, no scrolling
 void StyleScreen(lv_obj_t *screen);                            // an empty screen object as NewScreen's glass: a router's root
-lv_obj_t *NewStatusBar(lv_obj_t *parent, const char *title);   // status-bar: caption, 44 px, a hairline below
+lv_obj_t *NewTitleBar(lv_obj_t *parent, const char *title);   // title-bar: the title in label, 44 px, white over a hairline: the keyboard's and the hardware test's
 lv_obj_t *NewLabel(lv_obj_t *parent, Type role, const char *text, bool secondary = false);
 // FitLineBox (line_box.h) with the role's line height token as the line box (STICKY_DESIGN_TOKENS §3, §9).
 void FitLineBox(lv_obj_t *label, Type role);

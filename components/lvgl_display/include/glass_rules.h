@@ -15,18 +15,21 @@ namespace lvgl_display {
 inline constexpr uint8_t kDitherDark = 0x56;   // #555555's fill: one pixel in four white
 inline constexpr uint8_t kDitherLight = 0xAB;  // #AAAAAA's fill: three pixels in four white
 
-// The two sparse dithers a disabled control's words are drawn in, lighter than the light dither: one black pixel in
-// sixteen on the control's face, one in eight on the white page (DESIGN → Components → States → Disabled). They are no
-// panel level — a greyscale refresh reads them, like any code, by its top two bits, as white. Their codes sit mid-range
-// in that band, away from white and from the plain greys, so a rounded edge's blend rarely lands on one.
-inline constexpr uint8_t kDitherSixteenth = 0xC1;  // one pixel in sixteen black: a disabled control's words on its face
-inline constexpr uint8_t kDitherEighth = 0xC2;     // one pixel in eight black: a disabled row's name on the page
+// The three sparse dithers, lighter than the light dither: one black pixel in sixteen on a disabled control's face, one
+// in eight on the white page under a disabled row's name (DESIGN → Components → States → Disabled), and one in eight
+// staggered, the device's own chrome — the status bar's and the footer tiles' fill (DESIGN → Colors → Roles → chrome). They
+// are no panel level — a greyscale refresh reads them, like any code, by its top two bits, as white. Their codes sit
+// mid-range in that band, away from white and from the plain greys, so a rounded edge's blend rarely lands on one.
+inline constexpr uint8_t kDitherSixteenth = 0xC1;       // one pixel in sixteen black: a disabled control's words on its face
+inline constexpr uint8_t kDitherEighth = 0xC2;          // one pixel in eight black: a disabled row's name on the page
+inline constexpr uint8_t kDitherEighthDiamond = 0xC3;   // one pixel in eight black, staggered: the chrome's fill
 
-// The levels of the token header past the panel's four: the two sparse dithers, fills (and so text colours) only.
+// The levels of the token header past the panel's four: the three sparse dithers, fills (and so text colours) only.
 inline constexpr uint8_t kLevelSparseSixteenth = 4;
 inline constexpr uint8_t kLevelSparseEighth = 5;
+inline constexpr uint8_t kLevelSparseEighthDiamond = 6;
 
-// The L8 code a fill of `level` (0 black … 3 white, then the two sparse dithers) is drawn with: levels 1 and 2 as their
+// The L8 code a fill of `level` (0 black … 3 white, then the three sparse dithers) is drawn with: levels 1 and 2 as their
 // dithers.
 constexpr uint8_t FillCode(uint8_t level)
 {
@@ -34,6 +37,7 @@ constexpr uint8_t FillCode(uint8_t level)
            : level == 2                    ? kDitherLight
            : level == kLevelSparseSixteenth ? kDitherSixteenth
            : level == kLevelSparseEighth    ? kDitherEighth
+           : level == kLevelSparseEighthDiamond ? kDitherEighthDiamond
            : level > 3                     ? uint8_t{0xFF}
                                            : static_cast<uint8_t>(level * 0x55);
 }
@@ -55,6 +59,11 @@ constexpr bool OneBitWhite(uint8_t value, int column, int row)
     }
     if (value == kDitherSixteenth) {
         return !((column & 3) == 0 && (row & 3) == 0);  // fifteen in sixteen
+    }
+    if (value == kDitherEighthDiamond) {
+        // Black where the column and row are both even and (column / 2 + row / 2) is even: every other dot of the light
+        // dither's lattice, in a checker, so a staggered diamond with no horizontal ruling — seven in eight.
+        return !((column & 1) == 0 && (row & 1) == 0 && (((column >> 1) + (row >> 1)) & 1) == 0);
     }
     return value >= 128;
 }

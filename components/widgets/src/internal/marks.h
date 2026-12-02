@@ -11,27 +11,51 @@ extern const lv_image_dsc_t widgets_mark_check;            // a checkbox card's 
 extern const lv_image_dsc_t widgets_mark_status_check;     // the status block's marks, 57 x 41, 73 x 73, 73 x 68
 extern const lv_image_dsc_t widgets_mark_status_clock;
 extern const lv_image_dsc_t widgets_mark_status_link_off;
-// The glyphs, at the art box `spacing.icon` (40 px); the ink size is each one's own.
-extern const lv_image_dsc_t widgets_mark_glyph_arrow_back;  // 27 x 26
-extern const lv_image_dsc_t widgets_mark_glyph_close;       // 22 x 22
-extern const lv_image_dsc_t widgets_mark_glyph_play;        // 18 x 22
-extern const lv_image_dsc_t widgets_mark_glyph_pause;       // 24 x 26
-extern const lv_image_dsc_t widgets_mark_glyph_stop;        // 22 x 22
-extern const lv_image_dsc_t widgets_mark_glyph_speaker_on;  // 32 x 28
-extern const lv_image_dsc_t widgets_mark_glyph_speaker_off; // 33 x 34
-extern const lv_image_dsc_t widgets_mark_glyph_check;       // 26 x 20: the checkbox's check, and Save's
-extern const lv_image_dsc_t widgets_mark_glyph_mic;         // 24 x 33
-extern const lv_image_dsc_t widgets_mark_glyph_refresh;     // 28 x 28
-// The Wi-Fi network row's and the dropdown's glyphs, each cut to a box of its own, not trimmed.
-extern const lv_image_dsc_t widgets_mark_glyph_signal_weak;    // 40 x 30, the three signal glyphs share one canvas
-extern const lv_image_dsc_t widgets_mark_glyph_signal_fair;    // 40 x 30
-extern const lv_image_dsc_t widgets_mark_glyph_signal_strong;  // 40 x 30, also the unlit bars under the lit ones
-extern const lv_image_dsc_t widgets_mark_glyph_lock;           // 19 x 24
-extern const lv_image_dsc_t widgets_mark_glyph_fact_check;     // 28 x 20
-extern const lv_image_dsc_t widgets_mark_glyph_chevron;        // 14 x 28
+// The glyphs, at the art box `spacing.icon` (44 px), each cut at one stroke weight, 4 px (make_marks.py); the ink size is each one's own.
+extern const lv_image_dsc_t widgets_mark_glyph_arrow_back;  // 31 x 30
+extern const lv_image_dsc_t widgets_mark_glyph_close;       // 24 x 24
+extern const lv_image_dsc_t widgets_mark_glyph_play;        // 21 x 26
+extern const lv_image_dsc_t widgets_mark_glyph_pause;       // 26 x 30
+extern const lv_image_dsc_t widgets_mark_glyph_stop;        // 24 x 24
+extern const lv_image_dsc_t widgets_mark_glyph_speaker_on;  // 36 x 32
+extern const lv_image_dsc_t widgets_mark_glyph_speaker_off; // 38 x 38
+extern const lv_image_dsc_t widgets_mark_glyph_check;       // 30 x 22: the checkbox's check, and Save's
+extern const lv_image_dsc_t widgets_mark_glyph_mic;         // 28 x 37
+extern const lv_image_dsc_t widgets_mark_glyph_refresh;     // 32 x 30
+// The Wi-Fi network row's and the dropdown's glyphs; the three signal glyphs are cut on one box so they register.
+extern const lv_image_dsc_t widgets_mark_glyph_signal_weak;    // 42 x 32, the three signal glyphs share one canvas
+extern const lv_image_dsc_t widgets_mark_glyph_signal_fair;    // 42 x 32
+extern const lv_image_dsc_t widgets_mark_glyph_signal_strong;  // 42 x 32, also the unlit bars under the lit ones
+extern const lv_image_dsc_t widgets_mark_glyph_lock;           // 32 x 40, cut at the 44 px box like every glyph
+extern const lv_image_dsc_t widgets_mark_glyph_lock_small;     // 23 x 28, the same art at the 31 px box: the network row's, whole in its 32 px facts line
+extern const lv_image_dsc_t widgets_mark_glyph_fact_check;     // 30 x 22
+extern const lv_image_dsc_t widgets_mark_glyph_chevron;        // 18 x 34
 // A password field's eyes, one shared crop so the pair registers: open (show) and slashed (hide).
-extern const lv_image_dsc_t widgets_mark_glyph_eye_on;         // 30 x 26
-extern const lv_image_dsc_t widgets_mark_glyph_eye_off;        // 30 x 26
+extern const lv_image_dsc_t widgets_mark_glyph_eye_on;         // 42 x 37
+extern const lv_image_dsc_t widgets_mark_glyph_eye_off;        // 42 x 37
+// The earlier firmware's art (make_marks.py's third source), 1:1 from its 44 px art, trimmed to ink: the footer's five, the slashed mic,
+// the banner's icon and the star (the earlier firmware's own 36 px pixels).
+extern const lv_image_dsc_t widgets_mark_glyph_settings;       // 38 x 38
+extern const lv_image_dsc_t widgets_mark_glyph_wifi_setup;     // 44 x 32
+extern const lv_image_dsc_t widgets_mark_glyph_time;           // 38 x 38
+extern const lv_image_dsc_t widgets_mark_glyph_sticky;         // 34 x 34
+extern const lv_image_dsc_t widgets_mark_glyph_home;           // 30 x 34
+extern const lv_image_dsc_t widgets_mark_glyph_mic_slashed;    // 37 x 39
+extern const lv_image_dsc_t widgets_mark_glyph_task_start;     // 40 x 34
+extern const lv_image_dsc_t widgets_mark_glyph_star;           // 32 x 32
+// The status bar's set: the star at the 32 px art box (`spacing.status-glyph`), the six batteries 1:1 from the 44 px art on one shared
+// set of rows (each trimmed to its own columns, so the bar places it by its ink), and the four Wi-Fi states cut from the 44 px art at the 32 px box.
+extern const lv_image_dsc_t widgets_mark_glyph_status_star;         // 28 x 28
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_1;    // 42 x 22, empty
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_2;
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_3;
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_4;
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_5;    // full
+extern const lv_image_dsc_t widgets_mark_glyph_status_battery_6;    // 41 x 22, charging
+extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_off;     // 32 x 27
+extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_on;      // 32 x 22
+extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_lost;    // 32 x 22
+extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_phone;   // 28 x 24
 }
 
 namespace widgets::detail {

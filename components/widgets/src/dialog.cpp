@@ -31,12 +31,14 @@ Dialog MakeDialog(lv_obj_t *parent, const char *title, const char *message, cons
     detail::Outline(dialog.box, dt::kSpacingStrokeStrong);
     ui::AddOffset(dialog.box, ui::Elevation::kFloating, ui::OffsetSide::kBottomRight);
 
-    // The title stands `pair-xl` over its message, between their own boxes (a modal's title stands alone); the message stands
+    // The title stands `pair-md` over its message, between their own boxes, as any title over a wrapped description; the message stands
     // `group` over the buttons. The column's pad_row is `item`, so each gap is the pad_row and the margin that makes up the rest.
     lv_obj_t *heading = detail::Words(dialog.box, ui::Type::kLabel, title);
     lv_obj_t *words = detail::Words(dialog.box, ui::Type::kBody, message);
     detail::Glue(heading, words);
-    lv_obj_set_style_margin_top(words, lv_obj_get_style_margin_top(words, LV_PART_MAIN) + dt::kSpacingPairXl - dt::kSpacingItem, 0);
+    // pair-md equals item today, so this adds nothing to the glue's margin; the assert keeps the term from going negative.
+    static_assert(dt::kSpacingPairMd >= dt::kSpacingItem, "the message's extra margin, pair-md less item, is never negative");
+    lv_obj_set_style_margin_top(words, lv_obj_get_style_margin_top(words, LV_PART_MAIN) + dt::kSpacingPairMd - dt::kSpacingItem, 0);
     lv_obj_t *buttons = detail::Bare(dialog.box);
     lv_obj_set_style_margin_top(buttons, dt::kSpacingGroup - dt::kSpacingItem, 0);
     lv_obj_set_size(buttons, lv_pct(100), dt::kSpacingTarget);

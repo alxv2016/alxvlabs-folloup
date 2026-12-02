@@ -60,7 +60,7 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 #   Mobile:  ("ios/*/Views/", "android/app/src/main/res/", "lib/widgets/", "lib/screens/")
 #   ESP-IDF with LVGL: ("components/app_shell/screen_*", "components/ui_*/", "components/<feature>/*_screen.cpp")
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/hw_test/")
+            "components/hw_test/", "components/folloup/")
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check
@@ -310,7 +310,7 @@ CHECKS = {
     # built and run with the computer's own compiler, no board and no ESP-IDF — the build-run-test skill.
     "host": {"run": ["bash", "tests/host/run.sh"],
              "when": ("components/lvgl_display/", "components/ui/", "components/widgets/", "components/design_tokens/",
-                      "DESIGN.md", "tests/host/"), "counts": True},
+                      "components/folloup/", "components/router/", "DESIGN.md", "tests/host/"), "counts": True},
     # The browser release: dist/ against its manifest — each part's size and hash, the Launchpad TOML, both READMEs, no
     # firmware change since its commit; passes while no dist/ exists (APP_ARCHITECTURE §8, the launchpad-dist skill).
     "dist": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--check"],
@@ -334,6 +334,16 @@ GATES = [
     # a screen or two before and after) and approved before the token files change.
     ("a design token or principle", (DESIGN_FILE,) + TOKEN_FILES, ("mock",)),
 ]
+
+# The frames the gated code draws, and the check that draws them: `verify.py approve --kind built` keeps a digest of
+# every file the globs name (each file's path and bytes). While a passing run of that check on the tree as it is
+# draws the same bytes, the built yes stands though the code changed — a refactor, a comment, a rename. Frames that
+# differ, frames no passing run drew on this tree, or none at all: the yes rests on the code (.agents/HARNESS.md §13).
+# Empty: a built yes rests on the code alone.
+#   {"check": "<the check that draws them>", "paths": ("<glob of the frames>",)}
+# Here the host tests draw every screen as the glass shows it: Home, the pressed states and the network rows as PGM
+# (tests/host/home_, press_, network_row_lvgl_test.cpp), each view and ringed stop of the screen audit as PNG.
+BUILT_FRAMES = {"check": "host", "paths": ("build/host/**/*.pgm", "build/host/**/*.png")}
 
 # The quality bar: each judge's quality score, 0–100 from its dimensions in .agents/evals/weights.json, that
 # `verify.py finish` asks for beside its pass — below it, the hand-over waits until the score is raised or the person

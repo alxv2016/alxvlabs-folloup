@@ -2,11 +2,11 @@
 // computer with no board (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §4): a section heading stands `section` 48 over its
 // place whatever gap its parent sets, and keeps `lg` when it is the first in its parent; its words start at `edge`, or `md` in for
 // the rows whose words stand there; a pair's gap is measured between the two texts' own boxes — the font's height, no leading —
-// which `Glue` takes the line boxes' leading out of; the dialog's title stands `pair-xl` over its message and the message `group`
+// which `Glue` takes the line boxes' leading out of; the dialog's title stands `pair-md` over its message and the message `group`
 // over its buttons; a status block's title stands `pair-md` over its description, its words at one x whatever its mark.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh section_gaps
 
 #include <cstdio>
@@ -188,7 +188,7 @@ void TestGlue()
 }
 #endif
 
-// The dialog's title stands `pair-xl`, 32, over its message between their font boxes; the message stands `group`, 24, over the
+// The dialog's title stands `pair-md`, 16, over its message between their font boxes; the message stands `group`, 24, over the
 // buttons, box to box.
 void TestDialog()
 {
@@ -199,7 +199,7 @@ void TestDialog()
     lv_obj_t *title = lv_obj_get_child(dialog.box, 0);
     lv_obj_t *message = lv_obj_get_child(dialog.box, 1);
     lv_obj_t *buttons = lv_obj_get_child(dialog.box, 2);
-    Check(FontBoxGap(title, message) == dt::kSpacingPairXl, "the title stands pair-xl, 32, over its message (font boxes)");
+    Check(FontBoxGap(title, message) == dt::kSpacingPairMd, "the title stands pair-md, 16, over its message (font boxes)");
     Check(Area(buttons).y1 - (Area(message).y2 + 1) == dt::kSpacingGroup, "the message stands group, 24, over the buttons (box to box)");
 }
 

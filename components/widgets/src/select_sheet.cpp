@@ -88,7 +88,7 @@ void OnBoxDelete(lv_event_t *e)
 lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
 {
     lv_obj_t *row = lv_button_create(parent);
-    lv_obj_remove_style_all(row);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(row);  // touch-exception: no pressed look — a row of a sheet or list view and a field are not in the pressed set (DESIGN → Components → States → Pressed)
     lv_obj_set_scrollable(row, false);
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(row, dt::kSpacingTarget, 0);  // the touch floor; a longer option grows the row

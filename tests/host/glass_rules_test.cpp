@@ -45,7 +45,8 @@ void TestDither()
     Check(kDitherDark == 0x55 + 1 && kDitherLight == 0xAA + 1, "each dither code is one step above its plain grey");
 }
 
-// The two sparse dithers of a disabled control's words: one black pixel in eight on the page, in sixteen on a face.
+// The three sparse dithers: a disabled control's words, one black pixel in eight on the page and in sixteen on a face, and the chrome's
+// fill, one in eight staggered.
 void TestSparseDither()
 {
     Check(WhiteInCell(kDitherEighth) == 14, "the eighth dither draws seven pixels in eight white");
@@ -61,7 +62,7 @@ void TestSparseDither()
     bool subset = true;
     for (int row = 0; row < 8; ++row) {
         for (int column = 0; column < 8; ++column) {
-            for (uint8_t sparse : {kDitherEighth, kDitherSixteenth}) {
+            for (uint8_t sparse : {kDitherEighth, kDitherSixteenth, kDitherEighthDiamond}) {
                 if (!OneBitWhite(sparse, column, row) && OneBitWhite(kDitherLight, column, row)) {
                     subset = false;
                 }
@@ -71,9 +72,41 @@ void TestSparseDither()
     Check(subset, "every sparse black pixel is also a light-dither black pixel");
     Check(WhiteInCell(kDitherSixteenth) > WhiteInCell(kDitherEighth) && WhiteInCell(kDitherEighth) > WhiteInCell(kDitherLight),
           "the patterns run lighter: dark, light, eighth, sixteenth");
-    Check(kDitherEighth >= 0xC0 && kDitherSixteenth >= 0xC0, "a greyscale refresh reads both as white (top two bits 3)");
-    Check(kDitherEighth != kDitherSixteenth && kDitherEighth != 0xFF && kDitherSixteenth != 0xFF,
-          "each code is its own, and neither is white");
+    Check(kDitherEighth >= 0xC0 && kDitherSixteenth >= 0xC0 && kDitherEighthDiamond >= 0xC0,
+          "a greyscale refresh reads each as white (top two bits 3)");
+    Check(kDitherEighth != kDitherSixteenth && kDitherEighth != kDitherEighthDiamond && kDitherSixteenth != kDitherEighthDiamond &&
+              kDitherEighthDiamond != 0xFF && kDitherEighth != 0xFF && kDitherSixteenth != 0xFF,
+          "each code is its own, and none is white");
+}
+
+// The chrome's staggered eighth: one black pixel in eight, every other dot of the light dither's lattice in a checker, so no black pixel
+// shares a row or a column with its neighbour at 2 px and the pattern has no ruling (the plain eighth is black along every second row).
+void TestEighthDiamond()
+{
+    Check(WhiteInCell(kDitherEighthDiamond) == 14, "the staggered eighth draws seven pixels in eight white");
+    Check(!OneBitWhite(kDitherEighthDiamond, 0, 0) && !OneBitWhite(kDitherEighthDiamond, 2, 2) && !OneBitWhite(kDitherEighthDiamond, 4, 0) &&
+              OneBitWhite(kDitherEighthDiamond, 2, 0) && OneBitWhite(kDitherEighthDiamond, 0, 2) && OneBitWhite(kDitherEighthDiamond, 1, 1),
+          "its black pixels are at even column and row with column / 2 + row / 2 even");
+    // Staggered: a black pixel's next black on its row is 4 columns on, and the rows between the lattice's own rows are white or hold the
+    // other half of the checker — never a dot directly above or below at 2 px.
+    bool staggered = true;
+    for (int row = 0; row < 8; ++row) {
+        for (int column = 0; column < 8; ++column) {
+            if (!OneBitWhite(kDitherEighthDiamond, column, row) && !OneBitWhite(kDitherEighthDiamond, column, row + 2)) {
+                staggered = false;
+            }
+        }
+    }
+    Check(staggered, "no black pixel has another 2 px straight below it: the dots are staggered");
+    Check(kDitherEighthDiamond != kDitherEighth, "the staggered eighth is its own code, not the plain eighth's");
+    // The same average as the plain eighth over any 4 x 4 cell, in either arrangement of the checker.
+    int offset_white = 0;
+    for (int row = 0; row < 4; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            offset_white += OneBitWhite(kDitherEighthDiamond, column + 2, row) ? 1 : 0;
+        }
+    }
+    Check(offset_white == 14, "a cell moved by 2 px holds the same seven in eight");
 }
 
 void TestThreshold()
@@ -82,7 +115,7 @@ void TestThreshold()
     Check(WhiteInCell(0x55) == 0, "plain dark grey, a text or line, thresholds to black");
     Check(WhiteInCell(0xAA) == 16, "plain light grey, a text or line, thresholds to white");
     Check(WhiteInCell(0xFF) == 16, "white draws white");
-    Check(WhiteInCell(0xC0) == 16 && WhiteInCell(0xC3) == 16, "the codes beside the sparse ones threshold to white");
+    Check(WhiteInCell(0xC0) == 16 && WhiteInCell(0xC4) == 16, "the codes beside the sparse ones threshold to white");
     Check(!OneBitWhite(127, 0, 0) && OneBitWhite(128, 0, 0), "the threshold sits at 128");
 }
 
@@ -94,7 +127,8 @@ void TestFillCode()
     Check(FillCode(3) == 0xFF, "a level 3 fill is white");
     Check(FillCode(kLevelSparseSixteenth) == kDitherSixteenth, "level 4 is the sixteenth dither");
     Check(FillCode(kLevelSparseEighth) == kDitherEighth, "level 5 is the eighth dither");
-    Check(FillCode(9) == 0xFF, "a level past the sparse two is white");
+    Check(FillCode(kLevelSparseEighthDiamond) == kDitherEighthDiamond, "level 6 is the staggered eighth dither");
+    Check(FillCode(9) == 0xFF, "a level past the sparse three is white");
 }
 
 void TestFlashWait()
@@ -182,6 +216,43 @@ void TestPartialCounting()
     Check(pages.fulls == 1 && pages.partials == 0, "the 21st page switch is drawn full");
 }
 
+// The pressed look's frame is a partial like any other and counts toward the twenty (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): a tap that
+// acts is the pressed frame and then the result — two partials on a V2.0 and three on a V1.0, whose change of screen is two — so a full
+// refresh comes after ten such taps on a V2.0 and six on a V1.0, where it was twenty and ten. With the keyboard open the router notes the
+// pressed frame as one that counts (lvgl_display::NoteTyping), so it counts there too.
+void TestPressedFrameCounts()
+{
+    Counter v2;
+    for (int tap = 0; tap < 10; ++tap) {
+        v2.Frame(false);  // the pressed frame
+        v2.Frame(false);  // the result: one partial on a V2.0
+    }
+    Check(v2.fulls == 0 && v2.partials == 20, "ten taps that act are twenty partials on a V2.0: the pressed frame counts");
+    v2.Frame(false);
+    Check(v2.fulls == 1 && v2.partials == 0, "the eleventh tap's pressed frame is the one drawn full");
+
+    Counter v1;
+    for (int tap = 0; tap < 6; ++tap) {
+        v1.Frame(false);     // the pressed frame
+        v1.Frame(false, 2);  // the result: a change of screen is two partials on a V1.0
+    }
+    Check(v1.fulls == 0 && v1.partials == 18, "six taps that act are eighteen partials on a V1.0");
+    v1.Frame(false);
+    v1.Frame(false, 2);
+    Check(v1.fulls == 1 && v1.partials == 0, "the seventh tap's change of screen would pass the twenty, so it is drawn full");
+
+    Counter keyboard;
+    keyboard.counting = PartialCounting::kTypingOnly;
+    keyboard.Frame(true);   // a pressed look on the keyboard's Cancel: the router notes it
+    keyboard.Frame(false);  // its result, like any ring move, counts none
+    Check(keyboard.partials == 1 && keyboard.uncounted == 1, "with the keyboard open the noted pressed frame counts one, its result none");
+
+    Counter cancelled;
+    cancelled.Frame(false);  // slid off: the pressed frame,
+    cancelled.Frame(false);  // and the frame that undraws it
+    Check(cancelled.partials == 2, "a cancelled press is two partials and acts on nothing");
+}
+
 static_assert(PartialsCounted(PartialCounting::kTypingOnly, false, 2) == 0 && !PartialsOverLimit(20, 0, 20),
               "the counting rules are constexpr");
 static_assert(kUncountedPartialLimit == 60 && PartialsOverLimit(60, 1, kUncountedPartialLimit) && !PartialsOverLimit(59, 1, kUncountedPartialLimit),
@@ -194,10 +265,12 @@ int main()
 {
     TestDither();
     TestSparseDither();
+    TestEighthDiamond();
     TestThreshold();
     TestFillCode();
     TestFlashWait();
     TestPartialCounting();
+    TestPressedFrameCounts();
     std::printf("glass_rules: %d of %d checks pass\n", s_checks - s_failures, s_checks);
     return s_failures == 0 ? 0 : 1;
 }

@@ -81,3 +81,6 @@ removal with its GUIDELINES §4.6 reason, "Nothing dropped" when true — for th
 - Never overwrite a doc with `new_doc.py`'s template, and never leave a `<…>` placeholder in a doc you hand over.
 - Never read or print a secret — a credential file, a key, an `.env`; a doc never quotes one.
 - Never commit; the person asks for commits.
+- Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script goes in a
+  scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — each inline write can stop you on
+  a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).

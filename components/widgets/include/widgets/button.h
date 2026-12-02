@@ -10,10 +10,12 @@
 namespace widgets {
 
 // Action: black, the primary, one per screen and last in the Z. Outline: the secondary, Cancel or Back.
-// Tonal: the light dither, the foot's icon buttons, never a screen's second action. Ghost: words alone, a link —
+// Tonal: the light dither, never a screen's second action. Ghost: words alone, a link —
 // boxed to its words by `MakeLink`, or a ghost button's own size by `MakeButton`; a screen holds two boxed buttons at
-// most. A destructive action is the action button: its words carry the danger (DESIGN → Components → The kit).
-enum class ButtonVariant : uint8_t { kAction, kOutline, kTonal, kGhost };
+// most. Chrome: the footer's `nav-tile`, the device's own surface — the staggered eighth, an icon button's face and no
+// other's, with the tonal button's disabled look. A destructive action is the action button: its words carry the danger
+// (DESIGN → Components → The kit).
+enum class ButtonVariant : uint8_t { kAction, kOutline, kTonal, kGhost, kChrome };
 
 // A button `spacing.target` high, `width` wide (0: as wide as its words, the compact button), in the focus group with
 // its ring outside it; the standard one is `spacing.button-width` wide. A `spacing.stroke.default` edge is reserved on
@@ -25,7 +27,9 @@ enum class ButtonVariant : uint8_t { kAction, kOutline, kTonal, kGhost };
 // `glyph` stands before the words: `spacing.icon` of art, its ink then `spacing.md` of white from the first letter, the
 // two centred as one group in the words' colour — white on the action button, black on the others. A half button holds
 // 7 characters beside one and a full-width button 19; a footer third holds none (DESIGN → Components → The kit). The
-// glyphs beside words are Record (kMic), Play, Back, Save (kCheck) and Retry (kRefresh). No button has a pressed state.
+// glyphs beside words are Record (kMic), Play, Back, Save (kCheck) and Retry (kRefresh).
+// Under a finger it takes its pressed look — black, or for the action button a white face in a 3 px edge — and never for OK or a hold
+// (DESIGN → Components → States → Pressed).
 lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant, int32_t width = 0,
                      Glyph glyph = Glyph::kNone);
 
@@ -37,7 +41,7 @@ lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant,
 // (`LetRingOut` with a reach of `LinkReach()`). The caller places the box and listens for LV_EVENT_CLICKED. In the
 // focus group like any button; disabled as any is.
 lv_obj_t *MakeLink(lv_obj_t *parent, const char *label);
-// How far a link's hit area reaches past its box on every side: (`spacing.target` - the caption's line box) / 2, 20 px.
+// How far a link's hit area reaches past its box on every side: (`spacing.target` - the caption's line box) / 2, 16 px.
 // A parent that clips or lets out a ring gives it this much room.
 int32_t LinkReach();
 

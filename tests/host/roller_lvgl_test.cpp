@@ -7,7 +7,7 @@
 // failed set leaves the rollers at what the person chose.
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -202,11 +202,11 @@ void TestFace()
     const lv_obj_t *label_above = lv_obj_get_child(s_screen.hour.root, 1);
     const lv_obj_t *label_value = lv_obj_get_child(s_screen.hour.root, 2);
     const lv_obj_t *label_below = lv_obj_get_child(s_screen.hour.root, 3);
-    Check(lv_obj_get_height(label_above) == 24 && lv_obj_get_height(label_below) == 24, "a neighbour is a caption line, 24 px");
+    Check(lv_obj_get_height(label_above) == 32 && lv_obj_get_height(label_below) == 32, "a neighbour is a caption line, 32 px");
     Check(lv_obj_get_height(label_value) == 36, "the value is a label line, 36 px");
-    const int32_t above_mid = lv_obj_get_y(label_above) + 12;
+    const int32_t above_mid = lv_obj_get_y(label_above) + 16;
     const int32_t value_mid = lv_obj_get_y(label_value) + 18;
-    const int32_t below_mid = lv_obj_get_y(label_below) + 12;
+    const int32_t below_mid = lv_obj_get_y(label_below) + 16;
     Check(above_mid == 16 && value_mid == 56 && below_mid == 96, "the rows' centres are 16, 56 and 96: rows of 32, 48 and 32");
     // The name: centred over the roller, spacing.step-gap above it.
     lv_obj_t *name = lv_obj_get_child(s_screen.hour.frame, 0);

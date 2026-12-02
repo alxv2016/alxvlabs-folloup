@@ -162,8 +162,8 @@ The firmware is in `main/` and `components/`, and the knowledge in `docs/`.
 
 | Path | Contents |
 | --- | --- |
-| [main/](main/) | The entry point and `app_features.def`, the features built in (`hw_test`) |
-| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `hw_test`, and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
+| [main/](main/) | The entry point and `app_features.def`, the features built in (`folloup`, `hw_test`) |
+| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `folloup` (FolloUp's own screens), `hw_test`, and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
 | [tests/host/](tests/host/) | The host tests: the kit's rules and screens on your computer |
 | [tests/bench/](tests/bench/) | The reTerminal Sticky scripts: `flash.py`, `boot_check.py`, `console_word.py`, `screenshot.py`, `boardport.py` (the port) |
 | [docs/](docs/) | The hardware, the e-paper refresh, the design tokens, the app's architecture, the UI kit's plan |
@@ -182,6 +182,7 @@ Each doc below owns one topic of how FolloUp is built; read the one that matches
 | [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the e-paper is refreshed on V1.0 (SSD1677) and V2.0 (SSD2677): the waveforms, the speed presets, their measured times, the panel's safety rules |
 | [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware draws DESIGN.md on the e-paper: each colour role on a full and a partial refresh, fonts, the token header, the refresh policy |
 | [STICKY_UI_KIT_PORT](docs/STICKY_UI_KIT_PORT.md) | The UI components: each one's source, status and decisions |
+| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | FolloUp's own screens on the kit: the port order, each screen's status, how Home is built, the mock model, what is temporary |
 
 ## License
 

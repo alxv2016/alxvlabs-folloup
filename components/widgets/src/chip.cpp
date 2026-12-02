@@ -2,6 +2,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -9,7 +10,7 @@ namespace dt = design_tokens;
 lv_obj_t *MakeChip(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *chip = lv_button_create(parent);
-    lv_obj_remove_style_all(chip);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(chip);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(chip, false);
     lv_obj_set_size(chip, LV_SIZE_CONTENT, dt::kSpacingTarget);
     lv_obj_set_style_radius(chip, dt::kRoundedLg, 0);
@@ -29,7 +30,9 @@ lv_obj_t *MakeChip(lv_obj_t *parent, const char *text)
     lv_obj_t *label = lv_label_create(chip);
     lv_label_set_text(label, text);
     lv_obj_center(label);
+    ui::AddKeyline(label, chip);  // the words on the chip's light dither carry the keyline (DESIGN → Dither)
     detail::Focusable(chip);
+    detail::StylePressed(chip, detail::PressLook::kFill);  // chosen is an edge, never a black face, so black cannot read as chosen
     return chip;
 }
 

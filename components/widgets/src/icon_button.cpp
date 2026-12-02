@@ -5,6 +5,7 @@
 #include "internal/button_face.h"
 #include "internal/icon_button_sized.h"
 #include "internal/marks.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -21,6 +22,11 @@ Glyph GlyphOfAction(IconAction action)
     case IconAction::kStop:      return Glyph::kStop;
     case IconAction::kEyeOpen:   return Glyph::kEyeOpen;
     case IconAction::kEyeSlashed: return Glyph::kEyeSlashed;
+    case IconAction::kSettings:  return Glyph::kSettings;
+    case IconAction::kWifi:      return Glyph::kWifi;
+    case IconAction::kTime:      return Glyph::kTime;
+    case IconAction::kSticky:    return Glyph::kSticky;
+    case IconAction::kHome:      return Glyph::kHome;
     }
     return Glyph::kNone;
 }
@@ -29,7 +35,7 @@ lv_obj_t *MakeIconButtonSized(lv_obj_t *parent, IconAction action, ButtonVariant
                               const char *action_words)
 {
     lv_obj_t *button = lv_button_create(parent);
-    lv_obj_remove_style_all(button);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(button);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(button, false);
     lv_obj_set_size(button, size, size);
     StyleButtonFace(button, variant);
@@ -37,10 +43,13 @@ lv_obj_t *MakeIconButtonSized(lv_obj_t *parent, IconAction action, ButtonVariant
     // The glyph is white on the black action button and black on the others, `text-disabled` when disabled: it takes the
     // states the button passes down.
     const uint8_t ink = variant == ButtonVariant::kAction ? dt::kColorTextOnFill : dt::kColorTextPrimary;
-    lv_obj_add_flag(button, LV_OBJ_FLAG_STATE_TRICKLE);
-    lv_obj_center(NewMark(button, GlyphImage(GlyphOfAction(action)), ink, ink));
+    lv_obj_set_state_trickle(button, true);
+    lv_obj_t *glyph = NewMark(button, GlyphImage(GlyphOfAction(action)), ink, ink);
+    ui::AddKeyline(glyph, button);  // the tonal button's glyph carries the keyline (DESIGN → Dither)
+    lv_obj_center(glyph);
     lv_obj_set_user_data(button, const_cast<char *>(action_words));
     Focusable(button);
+    StylePressed(button, variant == ButtonVariant::kAction ? PressLook::kEdge : PressLook::kFill);  // as a button's (button.cpp)
     return button;
 }
 }  // namespace detail

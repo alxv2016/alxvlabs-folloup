@@ -4,6 +4,7 @@
 #include "internal/base.h"
 #include "internal/button_face.h"
 #include "internal/marks.h"
+#include "internal/pressed.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -31,6 +32,9 @@ void StyleButtonFace(lv_obj_t *button, ButtonVariant variant)
     case ButtonVariant::kTonal:
         lv_obj_set_style_bg_color(button, ui::Fill(dt::kColorBand), 0);  // black words only on the light dither
         break;
+    case ButtonVariant::kChrome:
+        lv_obj_set_style_bg_color(button, ui::Fill(dt::kColorChrome), 0);  // the footer's nav-tile: black glyph only, on the staggered eighth
+        break;
     case ButtonVariant::kGhost:
         lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
         break;
@@ -42,7 +46,7 @@ void StyleButtonFace(lv_obj_t *button, ButtonVariant variant)
 lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant, int32_t width, Glyph glyph)
 {
     lv_obj_t *button = lv_button_create(parent);
-    lv_obj_remove_style_all(button);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(button);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(button, false);
     lv_obj_set_size(button, width > 0 ? width : LV_SIZE_CONTENT, dt::kSpacingTarget);
     detail::StyleButtonFace(button, variant);
@@ -59,12 +63,18 @@ lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant,
         lv_obj_set_flex_flow(button, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(button, dt::kSpacingMd, 0);
-        lv_obj_add_flag(button, LV_OBJ_FLAG_STATE_TRICKLE);
-        lv_obj_move_to_index(detail::NewMark(button, mark, words, words), 0);
+        lv_obj_set_state_trickle(button, true);
+        lv_obj_t *glyph_mark = detail::NewMark(button, mark, words, words);
+        ui::AddKeyline(glyph_mark, button);  // on the light dither (tonal) the glyph carries the keyline, as the words do
+        lv_obj_move_to_index(glyph_mark, 0);
     } else {
         lv_obj_center(text);
     }
+    ui::AddKeyline(text, button);  // the words on the light dither (the tonal button) carry the keyline (DESIGN → Dither)
     detail::Focusable(button);
+    // The pressed look (DESIGN → Components → States → Pressed): the action button's black says the action, so it presses to the edge;
+    // every other variant presses to black. Last, so the glyph is a child by now.
+    detail::StylePressed(button, variant == ButtonVariant::kAction ? detail::PressLook::kEdge : detail::PressLook::kFill);
     return button;
 }
 
@@ -77,7 +87,7 @@ lv_obj_t *MakeLink(lv_obj_t *parent, const char *label)
 {
     const ui::Type type = ui::Type::kCaption;
     lv_obj_t *link = lv_button_create(parent);
-    lv_obj_remove_style_all(link);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(link);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(link, false);
     detail::StyleButtonFace(link, ButtonVariant::kGhost);
     // The box is the words' own: no padding, no reserved edge, `rounded.md` (the radius of an inset item; the button's
@@ -93,6 +103,7 @@ lv_obj_t *MakeLink(lv_obj_t *parent, const char *label)
     // The hit area is `spacing.target` high round the box, drawn by nothing.
     lv_obj_set_ext_click_area(link, LinkReach());
     detail::Focusable(link);
+    detail::StylePressed(link, detail::PressLook::kGhost);  // the words' box grown `spacing.xs` a side, black, drawn only
     return link;
 }
 

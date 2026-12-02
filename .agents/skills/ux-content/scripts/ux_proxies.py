@@ -67,8 +67,8 @@ def room(call: str, arg: int, context: str) -> tuple | None:
         if "kSpacingButtonWidth" in context or "kSpacingContent - dt::kSpacingMd) / 2" in context:
             return 10, "a standard button"
         return 22, "a compact button (at most the content's width)"
-    if call.endswith("NewStatusBar") and arg == 1:
-        return 36, "the status bar's title"
+    if call.endswith(("NewStatusBar", "NewTitleBar")) and arg == 1:
+        return 36, "a title bar's title"
     if call.endswith("MakeListRow"):
         return {1: (22, "a home row's name"), 2: (33, "a home row's line")}.get(arg)
     if call.endswith("MakeNetworkRow") and arg == 1:

@@ -35,10 +35,26 @@ void OnBoot(Phase phase, void (*step)());
 inline constexpr size_t kMaxHomeBuilders = 8;
 void OnHomeBuilt(void (*build)(lv_obj_t *home));
 
+// Home was entered — at boot, and on every return to it — so a feature that shows something on home can refresh it: the root screen's OnEnter
+// calls these, under the LVGL lock. Names no feature.
+inline constexpr size_t kMaxHomeEntered = 4;
+void OnHomeEntered(void (*entered)());
+
+// A bench word a feature adds to the serial console: a line that starts with `word` (then a space or the end) runs `run` with the rest of
+// the line, `nullptr` when there is none. The console that reads the line is whichever feature owns the UART (hw_test today).
+inline constexpr size_t kMaxConsoleWords = 8;
+void OnConsoleWord(const char *word, void (*run)(const char *arg));
+
 // --- The shell's side: called from app_shell::Run() -----------------------------------------------------------
 
 void Seal();
 void RunBoot(Phase phase);
 void BuildHome(lv_obj_t *home);
+void EnterHome();
+// Runs the registered word `line` starts with; false when it starts with none.
+bool RunConsoleWord(const char *line);
+// The registered words, for the console's help: how many, and the word at `index`.
+size_t ConsoleWordCount();
+const char *ConsoleWord(size_t index);
 
 }  // namespace app_hooks

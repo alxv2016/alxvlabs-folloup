@@ -4,7 +4,7 @@
 // DESIGN → Elevation & Depth). The frame is read the way the glass reads it: each L8 pixel through `OneBitWhite` at its column
 // and row, one bit a pixel.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

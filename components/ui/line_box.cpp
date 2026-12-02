@@ -16,4 +16,48 @@ void FitLineBox(lv_obj_t *label, int32_t line_px)
     }
 }
 
+namespace {
+// The next code point of UTF-8 `text` from `*at`, advancing it; a stray byte is taken as it is.
+uint32_t NextLetter(const char *text, uint32_t *at)
+{
+    const uint8_t lead = static_cast<uint8_t>(text[*at]);
+    const uint32_t extra = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
+    uint32_t letter = extra == 0 ? lead : lead & (0x3F >> extra);
+    ++*at;
+    for (uint32_t i = 0; i < extra && text[*at] != '\0'; ++i, ++*at) {
+        letter = (letter << 6) | (static_cast<uint8_t>(text[*at]) & 0x3F);
+    }
+    return letter;
+}
+}  // namespace
+
+lv_area_t TextInk(const lv_font_t *font, const char *text)
+{
+    lv_area_t ink = {0, 0, -1, -1};
+    bool any = false;
+    const int32_t top = lv_font_get_line_height(font) - font->base_line;  // the baseline's depth under the line's top is `top`
+    int32_t pen = 0;
+    uint32_t at = 0;
+    while (text[at] != '\0') {
+        const uint32_t letter = NextLetter(text, &at);
+        lv_font_glyph_dsc_t g;
+        if (lv_font_get_glyph_dsc(font, &g, letter, 0) && g.box_w > 0 && g.box_h > 0) {
+            const int32_t x1 = pen + g.ofs_x;
+            const int32_t y1 = top - g.box_h - g.ofs_y;
+            const lv_area_t box = {x1, y1, x1 + g.box_w - 1, y1 + g.box_h - 1};
+            if (!any) {
+                ink = box;
+                any = true;
+            } else {
+                ink.x1 = LV_MIN(ink.x1, box.x1);
+                ink.y1 = LV_MIN(ink.y1, box.y1);
+                ink.x2 = LV_MAX(ink.x2, box.x2);
+                ink.y2 = LV_MAX(ink.y2, box.y2);
+            }
+        }
+        pen += lv_font_get_glyph_width(font, letter, 0);
+    }
+    return ink;
+}
+
 }  // namespace ui

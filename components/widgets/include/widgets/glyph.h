@@ -6,16 +6,29 @@
 
 #include <cstdint>
 
+#include "lvgl.h"
+
 namespace widgets {
 
 // The glyphs a button may carry beside its words: Record (the microphone), Play, Back (the arrow), Save (the check) and
 // Retry (the refresh) — and the others of the set, which only an icon button takes. kNone is no glyph.
-enum class Glyph : uint8_t { kNone, kBack, kClose, kPlay, kPause, kStop, kSoundOn, kSoundOff, kCheck, kMic, kRefresh, kEyeOpen, kEyeSlashed };
+enum class Glyph : uint8_t {
+    kNone, kBack, kClose, kPlay, kPause, kStop, kSoundOn, kSoundOff, kCheck, kMic, kRefresh, kEyeOpen, kEyeSlashed,
+    // The earlier firmware's, for FolloUp's global footer and Home: the footer's five, the slashed mic (recording cannot
+    // happen), the banner's icon and the Gemini star. Each has one meaning (DESIGN → Components → Icons).
+    kSettings, kWifi, kTime, kSticky, kHome, kMicSlashed, kTaskStart, kStar
+};
 
 // The glyphs an icon button — the one with no word — may be: DESIGN → Exceptions → The icon button's closed set. Sound on
 // and off is the toggle icon button's own pair. A glyph outside the set does not convert, so it does not compile. kClear is
 // Close's one deleting use, the cross inside a text field that empties it; kEyeOpen and kEyeSlashed are a password field's
 // show and hide, each the ACTION a press takes — the open eye while the text is hidden, the slashed eye while it shows.
-enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed };
+// Settings, Wi-Fi, Time, Sticky and Home are the global footer's five (the person's decision): the only icon buttons that name a
+// destination. The mic is not here: it is a status glyph, so it can never become a button.
+enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome };
+
+// A glyph on its own, as an image in `parent`: solid in `text-primary`, trimmed to its ink, not clickable and no stop — the Gemini star beside
+// Home's greeting is one. Its size is the glyph's own ink; the caller places it.
+lv_obj_t *MakeGlyphImage(lv_obj_t *parent, Glyph glyph);
 
 }  // namespace widgets

@@ -94,9 +94,16 @@ flowchart TD
     (HARNESS §12.3). On the prompt after a second miss, write the learned item and record their yes with `decision`.
 15. **Hand over at or above the quality bar** — below it, raise the dimensions the judge names, or ask the person;
     only their words accept the score: `verify.py accept <judge> "<their words>"`.
+16. **One fix pass, one review round.** Wait until every judge asked has reported, then gather every finding from
+    all of them into one list, and brief one agent to fix them all — and to make every gate-2 sheet the fixes need,
+    with the `ui-designer` skill's `frame_diff.py` and `side_by_side.py`. Then run the judges once, on the delta
+    (`verify.py delta <judge>`). What only the person can decide goes to them as one question set, in the same
+    pause, never one question per round.
 
 ### Never
 
+- **Stage fixes across passes and re-judge after each** — a first pass for one judge's findings, a second for
+  another's, each followed by a round of every judge: three rounds where one would do.
 - **Run a check again unchanged after a failure** — change something first, or stop.
 - **Keep going past exit 3** without the person.
 - **Record a review the judge did not give, a yes the person did not say, or a target result nobody saw.**
@@ -119,12 +126,14 @@ flowchart TD
 4. `V selfcheck` — the fast proxies on the changed files, in seconds; fix each `nit:` it prints, then run again.
    Then ask each judge `V run` named, in parallel, with the diff — `V ask <judge>` for each just before briefing it,
    so its review rests on the files it reads; each returns its findings, a Verdict and its Score block. Record each:
-   `V review <judge> pass|blocking --score dim=n,… --note "dim: why; dim: why"` (or `--scores-file`), and each nit a pass raised with `--nit "path:line[-line] words"`. Blocking: fix and go back to
-   step 3. Below the bar: raise what it names, or the person accepts it.
+   `V review <judge> pass|blocking --score dim=n,… --note "dim: why; dim: why"` (or `--scores-file`), and each nit a pass raised with `--nit "path:line[-line] words"`. Blocking or below the bar: once every
+   judge has reported, gather all their findings and fix them in one pass, with every gate-2 sheet the fixes need,
+   ask the person their questions together, then go back to step 3 and re-ask each judge once with its delta (Do 16).
    - Nits fixed after the pass: `V nits-fixed <judge>` re-stamps it when every hunk lies by a nit; refused, or any
      other edit to its files: `V delta <judge>` is the brief, and the judge re-reviews only that delta.
 5. A visible change: show the person the built screen beside the approved mock ([`ui-designer`](../ui-designer/SKILL.md)
-   gate 2); their yes: `V approve <side-by-side> --kind built`.
+   gate 2); their yes: `V approve <side-by-side> --kind built`, after a `V run` on that tree, so the yes keeps the
+   frames' digest and a later edit that draws the same frames keeps it (HARNESS §13).
 6. The change needs the target? The target, below; then `V target --where "<where>" --build "<which build>"
    --health-exit <n>` — every time, a flash or a deploy each (Do 13); a flash or a deploy that failed is no run on
    the target, so record none for it.
@@ -235,8 +244,9 @@ instead of searching the chat for where the task stands.
   the draft comes first: show it, take the yes, and rebuild from its values. Only runs whose gated files differ from
   what they held at `start` count, so a gated change an earlier task left uncommitted does not trip it. This holds the
   task's first draft; a later draft trips "came after its build" when no run after its yes built a change.
-- **`V finish`: "the code changed after the person's yes"** → an edit to a screen after they approved it built → show
-  them again.
+- **`V finish`: "the code changed after the person's yes"** → an edit to a screen after they approved it built, and
+  its frames (`BUILT_FRAMES`) are not byte-identical to those at the yes, or no passing run drew them on this tree →
+  `V run`; if the frames still differ, show them again (HARNESS §13).
 - **`V finish`: "no sign-off from the person on the target"** → it ran there and they have not judged it, or the code
   changed after their yes → run it again, `V target`, show them, and record their words with `V signoff`.
 - **A fix reported as done is not in the files** → it was chained with `&&` after `V review <judge> blocking`, which
@@ -245,8 +255,8 @@ instead of searching the chat for where the task stands.
 - **The guard blocks a command the task needs** → it is a rule from AGENTS.md → ask the person to run or approve it;
   never rephrase the command to get past it.
 - **A harness file was edited and the guard never asked** → a script built the path, a script kept in a file wrote it,
-  or a `cd` came first — the guard follows `sed`/`perl` in place and inline scripts that name the file in quotes and
-  make a known write call, nothing else → edit
+  or a `cd` came before an inline script — the guard follows `sed`/`perl` in place, a leading `cd`, and inline scripts
+  that name the file in quotes and make a known write call, nothing else → edit
   `.agents/hooks/`, `project.py`, `verify-change` and the other harness files with the editor's edit tool, so the
   guard asks the person.
 - **`V run` names no checks** → nothing differs from `HEAD`, or only files no check covers → the change is committed

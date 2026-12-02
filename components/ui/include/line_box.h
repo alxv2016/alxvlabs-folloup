@@ -18,4 +18,11 @@ namespace ui {
 // `text-line-space` of the line box less the font.
 void FitLineBox(lv_obj_t *label, int32_t line_px);
 
+// The box of `text`'s ink — one line, its first row of ink to its last, its first column to its last — read from `font`'s glyph
+// descriptors and given from the line's own top-left, as LVGL draws it: a label with no padding puts a pixel there at that x
+// and y. Blank until a glyph has ink: x2 < x1. A digit's ink is 13 × 18 px in `caption`'s 32 px line, which is why a figure centred
+// by its line box stands off the middle of its box; the count badge and the star beside the greeting are centred by this
+// (TYPOGRAPHY: figures in a box are centred by their ink).
+lv_area_t TextInk(const lv_font_t *font, const char *text);
+
 }  // namespace ui

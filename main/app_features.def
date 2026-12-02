@@ -6,4 +6,5 @@
 // MINIMAL_BUILD then builds nothing only it required (APP_ARCHITECTURE §1, §4).
 //
 // Only lines starting FEATURE( are read, by the preprocessor and by CMake alike.
+FEATURE(folloup)
 FEATURE(hw_test)

@@ -2,7 +2,7 @@
 
 What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` judge. Alignment, white space and visual weight across the screen: shared edges, nothing crowded, nothing floating. Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
-**Measured proxies — built.** The screen audit, `screen_audit.py`: the distinct left edges of start-aligned words on each view (at most 3), and words cut off by their box (none). `verify.py proxies --judge ui-designer` runs them; a value out of its range caps this dimension at 2.
+**Measured proxies — built.** The screen audit, `screen_audit.py`: the distinct left edges of start-aligned words on each view (at most 3), and words cut off by their box (none). A word its view clips — its box not whole inside what an ancestor shows, as a scrolled page's window cuts a heading at its top or foot — is no left edge: what shows of it starts wherever the cut falls (`tests/host/screen_audit_lvgl_test.cpp`, `ClippedByView`, held by its left-edge fixture). So a clipped word is skipped, and a skipped edge is no evidence that it fits: a page that stops scrolling shows its edges again, so judge that word where the page rests with it whole. `verify.py proxies --judge ui-designer` runs them; a value out of its range caps this dimension at 2.
 
 **How to use it.** Find the level the work sits nearest, quote the evidence — a file and line, a screenshot, a measured value — and give 1 or 3 when it sits between two. The person's own examples, under From the person, outrank the ones written here.
 

@@ -181,7 +181,7 @@ TextInput Make(lv_obj_t *parent, const char *placeholder, int32_t width, bool in
 
     // The frame: white, a reserved 3 px edge drawn black, `rounded.xl`; disabled, the light dither with no edge.
     lv_obj_t *frame = lv_button_create(parent);
-    lv_obj_remove_style_all(frame);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(frame);  // touch-exception: no pressed look — a row of a sheet or list view and a field are not in the pressed set (DESIGN → Components → States → Pressed)
     lv_obj_set_scrollable(frame, false);
     lv_obj_set_size(frame, width, dt::kSpacingTarget);
     lv_obj_set_style_radius(frame, dt::kRoundedXl, 0);

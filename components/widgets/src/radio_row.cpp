@@ -2,6 +2,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "internal/pressed.h"
 #include "widgets/choice_card.h"
 
 namespace widgets {
@@ -10,7 +11,7 @@ namespace dt = design_tokens;
 lv_obj_t *MakeRadioRow(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *row = lv_button_create(parent);
-    lv_obj_remove_style_all(row);  // touch-exception: no pressed state (DESIGN → Motion → Press)
+    lv_obj_remove_style_all(row);  // touch-exception: the pressed look is detail::StylePressed below (internal/pressed.cpp), a style on LV_STATE_PRESSED from DESIGN tokens
     lv_obj_set_scrollable(row, false);
     lv_obj_set_width(row, lv_pct(100));
     lv_obj_set_height(row, LV_SIZE_CONTENT);  // `spacing.list-row-height` is a floor: the row grows with its words
@@ -34,10 +35,11 @@ lv_obj_t *MakeRadioRow(lv_obj_t *parent, const char *text)
     lv_obj_set_style_min_height(words, dt::kSpacingListRowHeight - 2 * dt::kSpacingXs, 0);
     lv_obj_set_flex_align(words, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     detail::LetRingOut(words);  // the 1 px a glyph hangs left of its cell is outside the column, and a child is clipped to its parent
-    detail::WrapWords(words, text, ui::Type::kLabel);
+    ui::AddKeyline(detail::WrapWords(words, text, ui::Type::kLabel), row);  // black words on the card's light dither
     detail::MakeMark(row, false);
     detail::MakeChoice(row, false);
     detail::Focusable(row);
+    detail::StylePressed(row, detail::PressLook::kEdge, false);  // the mark keeps its own look: a black face would invert its dot
     return row;
 }
 

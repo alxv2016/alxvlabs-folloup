@@ -1,0 +1,31 @@
+// The status bar: the device's own state on every screen — the clock at the left; at the right, left to right, the Gemini star
+// while Gemini is ready, the Wi-Fi glyph, the battery glyph and its percentage (DESIGN → Layout → Regions). It stands on `chrome`
+// (the staggered eighth) with no title and no rule, and every word and glyph carries the keyline. It is no control: no stop, no press.
+
+#pragma once
+
+#include <cstdint>
+
+#include "lvgl.h"
+
+namespace widgets {
+
+enum class WifiState : uint8_t { kConnected, kNotConnected, kOff, kPhoneSetup };
+
+// What the bar says. Connecting is "not connected" and an unknown battery the empty glyph: no art for either.
+struct DeviceStatus {
+    const char *clock = nullptr;      // "10:42 AM"; nullptr while the clock is not set: "--:--". Copied.
+    WifiState wifi = WifiState::kNotConnected;
+    bool gemini_ready = false;        // the star shows only while ready
+    int battery_percent = -1;         // 0 to 100, or -1 unknown: "--%" and the empty glyph
+    bool charging = false;            // the glyph with its bolt
+};
+
+// A bar `spacing.status-bar` high and as wide as its parent, in the parent's flow, `spacing.md` in at either side. Empty until
+// SetStatusBar.
+lv_obj_t *MakeStatusBar(lv_obj_t *parent);
+// Words and glyphs placed right to left by their ink: the percentage, then the battery, Wi-Fi and star each `spacing.step-gap`
+// from the next ink, each centred on the bar's height. One partial refresh when it changes a screen already drawn.
+void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status);
+
+}  // namespace widgets

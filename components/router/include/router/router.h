@@ -144,6 +144,17 @@ void Hold(lv_obj_t **slot, lv_obj_t *obj);
 // contact a scroll has taken is the scroll's, and never cancelled here.
 void CancelOnSlideOff(lv_obj_t *obj);
 
+// THE PRESSED LOOK, FOR A TOUCH ONLY (DESIGN → Components → States → Pressed). A control's pressed look is a style on LVGL's
+// LV_STATE_PRESSED, and LVGL sets that state for the keypad's OK as well as for a finger (lv_indev.c: the keypad sends LV_EVENT_PRESSED
+// for ENTER), and for the whole of a hold. This is the one handler that keeps it to a finger: on LV_EVENT_PRESSED it clears the state
+// again, in the same pass and before any frame, when the press is not the touch panel's, when the control is disabled, or when
+// NoPressedLook marked it; and for a press it lets stand it notes that the frame it draws counts toward the partial limit
+// (lvgl_display::NoteTyping), keyboard open or not. A widget with a pressed look calls it once, where it styles it.
+void PressedLookForTouchOnly(lv_obj_t *control);
+// Marks a control that is left out of the pressed look — the footer's tile of the screen the person is on, a tile with no screen yet (Sticky) —
+// so it never draws it and its press gets the tick alone. Call it where the control is told it has nowhere to go.
+void NoPressedLook(lv_obj_t *control);
+
 // --- The status line ------------------------------------------------------------------------------------------------
 //
 // News that asks nothing, as plain words in the band a screen reserves under its title (DESIGN → Components → The kit). The

@@ -21,15 +21,17 @@ and the code: find out which is intended before changing either
 | Path | Holds |
 | --- | --- |
 | [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `hw_test` plug in — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
+| [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature: Home now, the rest as each is ported over a mocked model — [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) |
 | [`components/epaper`](components/epaper/), [`ssd1677`](components/ssd1677/), [`ssd2677`](components/ssd2677/) | The display drivers: the panel interface and bus, and each controller — how the glass is refreshed is [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) |
 | [`DESIGN.md`](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: principles, and every token in its front matter — its code side is [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) |
 | `docs/` | The knowledge: rules, reasons, decisions, open items |
 | [`STICKY_assets/`](STICKY_assets/) | Seeed's files for the reTerminal Sticky: the schematic (`schematic/`), the block diagram (`images/`), the 3D model (`drawings/`, kept out of git — STICKY_HARDWARE_SPECS §9 links Seeed's download) — [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) is read from them |
 | `.agents/` | The agent kit: skills, agents, rubrics, hooks, the project settings ([.agents/README.md](.agents/README.md)) |
 
-Every arrow points at `app_hooks` or down at the board — never at a feature: `main` → `app_shell` and the listed
-features; `app_shell` → `app_hooks`, `board`, `devices`, `lvgl_display`, `router`, `ui`; a feature → `app_hooks` and the shared
-components (`router` among them); `widgets` → `router`; `router` → `lvgl_display`; `board` → `board_config` and the display drivers. `esp_idf.py check` fails a break (E1–E5,
+Every arrow points at `app_hooks` or down at the board, never at a feature. Main points at `app_shell` and the listed features. The shell,
+`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `hw_test`) points at `app_hooks`
+and the shared components, `router` among them. The `widgets` component points at `router`, and `router` at `lvgl_display`. The `board` component
+points at `board_config` and the display drivers. The check, `esp_idf.py check`, fails a break (E1–E5,
 [APP_ARCHITECTURE §2](docs/APP_ARCHITECTURE.md#2-rules)).
 
 ---
@@ -61,6 +63,9 @@ components (`router` among them); `widgets` → `router`; `router` → `lvgl_dis
 11. **[README.md](README.md) is FolloUp's product page** — it describes and sells the finished firmware, as the first
     FolloUp README did; never a port in progress and never the agent harness, whose guide is
     [.agents/AGENT_HARNESS.md](.agents/AGENT_HARNESS.md).
+12. **Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script is a
+    scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd`** — each inline write can stop the
+    agent on a permission prompt ([HARNESS §1](.agents/HARNESS.md#1-rules)).
 
 ---
 
@@ -220,6 +225,7 @@ not of the product: the target and the person's sign-off are what show it works.
 | [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware implements DESIGN.md: each role on both refreshes and the contrast proof, fonts, the token header, the refresh policy and feedback, enforcement |
 | [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky board: constraints, firmware facts, pins, buses, power, sleep and wake, bring-up order, traps |
 | [STICKY_UI_KIT_PORT](docs/STICKY_UI_KIT_PORT.md) | The plan for porting the agent deck's and BYTE-90's UI to the e-ink kit: each item's source, target, status (Done, Drafting, Not started, Blocked), dependency and decision, in port order |
+| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | The port of FolloUp's own screens onto the kit with the old logic kept: the rules, the port order, each screen's status, how Home is built, the mock model, what is marked for removal |
 
 Sync rules: a doc changes in the same commit as the code it describes; a heading keeps its number; every doc is listed
 in [README.md](README.md#documentation).

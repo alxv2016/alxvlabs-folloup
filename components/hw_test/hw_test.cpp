@@ -48,7 +48,7 @@ namespace clock_rules = hw_test::clock_rules;
 using ui::Type;
 constexpr const char *kTag = "hw_test";
 
-// Each test screen is a route on the router's stack: home's rows push one, Display pushes its sub-screens over itself, and Back
+// Each test screen is a route on the router's stack: the hardware test's rows push one, Display pushes its sub-screens over itself, and Back
 // pops, focus back on the control that opened the screen (APP_ARCHITECTURE §7). Only the top screen runs a timer.
 lv_timer_t *s_timer = nullptr;  // the top screen's self-update, if it has one
 bool s_bench_running = false;   // a benchmark run is cycling the presets: leaving it puts the default back
@@ -92,7 +92,7 @@ void OnPushRoute(lv_event_t *e)
 lv_obj_t *BeginScreen(lv_obj_t *screen, const char *title, bool news = false)
 {
     ui::StyleScreen(screen);
-    ui::NewStatusBar(screen, title);
+    ui::NewTitleBar(screen, title);
     if (news) {
         widgets::MakeStatusLine(screen);
     }
@@ -175,6 +175,19 @@ lv_obj_t *HalfButton(lv_obj_t *row, const char *label, bool action, lv_event_cb_
     return button;
 }
 
+// A page that holds more than the glass has room for scrolls by pixel under the title bar and above Back, as the type scale and the kit's
+// pages do: a stop comes into view with its ring whole (ui::ShowWhenFocused), and nothing runs under the footer.
+void ScrollsByPixel(lv_obj_t *content)
+{
+    lv_obj_set_scrollable(content, true);
+    lv_obj_set_scroll_dir(content, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
+    // touch-exception: on e-ink a throw or a bounce is a run of partial refreshes, an animation DESIGN.md forbids;
+    // a drag moves the page and stops when it does (DESIGN → Exceptions).
+    lv_obj_set_scroll_momentum(content, false);  // touch-exception: no throw on the glass
+    lv_obj_set_scroll_elastic(content, false);   // touch-exception: no bounce on the glass
+}
+
 // --- The glass ------------------------------------------------------------------------------------------------
 
 lv_obj_t *s_display_stats = nullptr;
@@ -253,6 +266,7 @@ void OnTuning(lv_event_t *)
 void CreateDisplay(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Display");
+    ScrollsByPixel(content);  // the readout is eight lines at 26 px: the controls scroll into view, above Back, not under it
     const lvgl_display::Stats s = lvgl_display::GetStats();
     // The heading and its note are a pair, a headline over body: `pair-md` apart between their font boxes, and the
     // block `group` from the readout under it (DESIGN → Layout → Spacing).
@@ -269,8 +283,8 @@ void CreateDisplay(lv_obj_t *screen, lv_group_t *, void *)
                  s.ssd2677 ? "Matte glass. The ID read answered 0x07."
                            : "Glossy glass. The ID read got no answer.",
                  true);
-    // Six short lines in caption, so the readout, the controls and Back all fit above the footer; the note over them
-    // is two lines of body, which is why the screen has no ghosting box (the Greys page shows the dither).
+    // Six lines of caption, eight on the glass once two wrap at 26 px; the note over them is two lines of body, which is why the screen has
+    // no ghosting box (the Greys page shows the dither). The page scrolls to hold the controls under them.
     s_display_stats = ui::NewLabel(content, Type::kCaption, "");
     FillStats();
 
@@ -366,8 +380,10 @@ void CreateTypeScale(lv_obj_t *screen, lv_group_t *, void *)
         dt::TypeRole tokens;
     };
     static constexpr Primitive kScale[] = {
-        {"scale-20-semibold", dt::kTypographyScale20Semibold},
-        {"scale-20-bold", dt::kTypographyScale20Bold},
+        {"scale-26-regular", dt::kTypographyScale26Regular},
+        {"scale-26-semibold", dt::kTypographyScale26Semibold},
+        {"scale-26-bold", dt::kTypographyScale26Bold},
+        {"scale-30-regular", dt::kTypographyScale30Regular},
         {"scale-30-semibold", dt::kTypographyScale30Semibold},
         {"scale-30-bold", dt::kTypographyScale30Bold},
         {"scale-40-semibold", dt::kTypographyScale40Semibold},
@@ -393,7 +409,9 @@ void CreateTypeScale(lv_obj_t *screen, lv_group_t *, void *)
     };
     static constexpr RoleName kRoles[] = {
         {"hero", dt::kTypographyHero},   {"display", dt::kTypographyDisplay}, {"headline", dt::kTypographyHeadline},
-        {"body", dt::kTypographyBody},   {"label", dt::kTypographyLabel},     {"caption", dt::kTypographyCaption},
+        {"body", dt::kTypographyBody},   {"label", dt::kTypographyLabel},     {"title", dt::kTypographyTitle},
+        {"caption", dt::kTypographyCaption}, {"caption-strong", dt::kTypographyCaptionStrong},
+        {"caption-regular", dt::kTypographyCaptionRegular},
     };
     lv_obj_t *content = BeginScreen(screen, "Type scale");
     lv_obj_set_scrollable(content, true);
@@ -401,8 +419,8 @@ void CreateTypeScale(lv_obj_t *screen, lv_group_t *, void *)
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
     // touch-exception: on e-ink a throw or a bounce is a run of partial refreshes, an animation DESIGN.md forbids;
     // a drag moves the page and stops when it does (DESIGN → Exceptions).
-    lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLL_MOMENTUM);  // touch-exception: no throw on the glass
-    lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLL_ELASTIC);   // touch-exception: no bounce on the glass
+    lv_obj_set_scroll_momentum(content, false);  // touch-exception: no throw on the glass
+    lv_obj_set_scroll_elastic(content, false);   // touch-exception: no bounce on the glass
     ui::NewLabel(content, Type::kCaption, "Bitcount Single, one bit a pixel. 100 px and up holds figures only.", true);
     int16_t last_size = 0;
     for (const Primitive &p : kScale) {
@@ -444,12 +462,12 @@ void CreateTypeScale(lv_obj_t *screen, lv_group_t *, void *)
 // A focused widget comes into view at once with its ring, by the theme's ui::ShowWhenFocused — never LVGL's animated
 // scroll, which the glass would draw frame by frame.
 
-// A slider's name, a `caption` kept spacing.md above its track (the page's gap) so the ring never touches it, and 28 px under
+// A slider's name, a `caption` kept spacing.md above its track (the page's gap) so the ring never touches it, and spacing.xl under
 // the track before it (the page's gap and this margin).
 lv_obj_t *KitName(lv_obj_t *content, const char *name)
 {
     lv_obj_t *label = ui::NewLabel(content, Type::kCaption, name, true);
-    lv_obj_set_style_margin_top(label, dt::kSpacingMd - dt::kSpacingXs, 0);
+    lv_obj_set_style_margin_top(label, dt::kSpacingMd, 0);
     return label;
 }
 
@@ -857,7 +875,7 @@ void KitNetworksAndMenus(lv_obj_t *content)
     widgets::MakeNetworkRow(content, "HomeNet", true, 3, widgets::NetworkState::kConnected);
     widgets::MakeNetworkRow(content, "Office", true, 2, widgets::NetworkState::kConnecting);
     lv_obj_t *networks_words = ui::NewLabel(content, Type::kCaption, "Networks in range", true);
-    lv_obj_set_style_margin_top(networks_words, dt::kSpacingMd - dt::kSpacingXs, 0);
+    lv_obj_set_style_margin_top(networks_words, dt::kSpacingXl, 0);  // nearer the list it names than the rows over it
     const widgets::ListView networks = widgets::MakeListView(content, 3, dt::kSpacingListRowHeight);
     struct Network {
         const char *name;
@@ -983,8 +1001,8 @@ void CreateKit(lv_obj_t *screen, lv_group_t *, void *)
     lv_obj_set_scroll_dir(content, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
     // touch-exception: on e-ink a throw or a bounce is a run of partial refreshes, an animation DESIGN.md forbids.
-    lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLL_MOMENTUM);  // touch-exception: no throw on the glass
-    lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLL_ELASTIC);   // touch-exception: no bounce on the glass
+    lv_obj_set_scroll_momentum(content, false);  // touch-exception: no throw on the glass
+    lv_obj_set_scroll_elastic(content, false);   // touch-exception: no bounce on the glass
 
     KitButtons(content);
     KitSettingRows(content);
@@ -1138,8 +1156,7 @@ void CreateBenchmark(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Refresh benchmark");
     ui::NewLabel(content, Type::kCaption,
-                        "A bar grows and shrinks as fast as the glass can draw it, 30 frames for each speed setting. "
-                        "Watch its edge for ghosting.",
+                        "A bar grows and shrinks as fast as the glass can draw it, 30 frames for each speed setting.",
                         true);
     s_anim_live = Value(content, "Not run yet");
 
@@ -1180,7 +1197,7 @@ void CreateTouch(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Touch");
     if (!lvgl_display::TouchReady()) {
-        Value(content, "The touch panel did not answer. Check the log for the GT911.");
+        Value(content, "The touch panel did not answer.");
         EndScreen(screen);
         return;
     }
@@ -1258,7 +1275,7 @@ void CreateButtons(lv_obj_t *screen, lv_group_t *, void *)
     HalfButton(row, "Tick", true, OnTick);
     HalfButton(row, "Tone", false, OnTone);
     if (!devices::Found().buzzer) {
-        Value(content, "The buzzer did not start. Check the log.");
+        Value(content, "The buzzer did not start.");
     }
     const widgets::ListView sounds = widgets::MakeListView(content, kSoundRowsPerPage, dt::kSpacingTarget);
     for (const devices::sound::NamedSound &named : devices::sound::kSounds) {
@@ -1552,6 +1569,7 @@ void OnPowerOffTimed(lv_event_t *)
 void CreatePower(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "Battery and power");
+    ScrollsByPixel(content);  // the readout and the note are more than the glass holds at 26 px: the note is a stop, so UP and DOWN bring it up
     s_power_label = Value(content, "");
     FillPower();
     lv_obj_t *row = ButtonRow(content);
@@ -1560,7 +1578,8 @@ void CreatePower(lv_obj_t *screen, lv_group_t *, void *)
     HalfButton(row, "Sleep", false, OnSleep);
     HalfButton(row, "Power off", true, OnPowerOff);  // ux-exception: "Off" is unclear
     HalfButton(row, "Off, 60 s", false, OnPowerOffTimed);  // ux-exception: a number with its unit
-    ui::NewLabel(content, Type::kCaption,
+    lv_obj_t *note = NewSpecimen(content);
+    ui::NewLabel(note, Type::kCaption,
                  "On USB, power off restarts the board. On battery it turns off. On battery, "
                  "Off, 60 s turns it on again by itself.",
                  true);
@@ -1644,7 +1663,7 @@ void OnListen(lv_event_t *)
     }
     if (err != ESP_OK) {
         devices::Play(devices::sound::Word::kError);
-        lv_label_set_text_fmt(s_mic_label, "The microphone did not read (%s). Check the log, then try again.",
+        lv_label_set_text_fmt(s_mic_label, "The microphone did not read (%s).",
                               esp_err_to_name(err));
         lv_obj_set_width(s_mic_bar, dt::kSpacingStrokeDefault);  // no level shown that this press did not hear
         return;
@@ -1768,7 +1787,7 @@ void CreateAbout(lv_obj_t *screen, lv_group_t *, void *)
 
 // Lines typed on the console (UART0, the CH343P) run bench commands, so a test can be started and read from a
 // computer (tests/bench/): `bench` opens the refresh benchmark and runs it, its results to the log; `anim` runs its bar
-// without end; `pages [n]` walks the home rows; `stop` ends either; `speed [n]` picks the partial refresh's tuning;
+// without end; `pages [n]` walks the hardware test's rows; `stop` ends either; `speed [n]` picks the partial refresh's tuning;
 // `key up|down|ok|hold [n]` presses a button through the real input path; `shot` sends the one-bit frame on the glass;
 // `sound [name|band]` lists, plays or measures the buzzer's sounds; `help` lists them.
 
@@ -2002,7 +2021,7 @@ void SoundCommand(const char *arg)
     std::printf("sound: no sound \"%s\" (try: sound)\n", arg);
 }
 
-void StartPages(const char *arg);  // the page walk, below the home rows it opens
+void StartPages(const char *arg);  // the page walk, below the hardware test's rows it opens
 std::atomic<bool> s_pages_stop{false};
 std::atomic<bool> s_pages_running{false};  // one walk at a time
 
@@ -2047,8 +2066,12 @@ void ConsoleTask(void *)
             SoundCommand(line[5] == ' ' ? line + 6 : "");
         } else if (std::strcmp(line, "help") == 0) {
             std::printf("commands: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], sound [name|band], shot, "
-                        "help\n");
-        } else if (line[0] != '\0') {
+                        "help");
+            for (size_t i = 0; i < app_hooks::ConsoleWordCount(); ++i) {
+                std::printf(", %s", app_hooks::ConsoleWord(i));  // the words a feature added (app_hooks::OnConsoleWord)
+            }
+            std::printf("\n");
+        } else if (line[0] != '\0' && !app_hooks::RunConsoleWord(line)) {
             ESP_LOGW(kTag, "console: unknown command \"%s\" (try: help)", line);
         }
     }
@@ -2084,32 +2107,6 @@ std::unique_ptr<router::Screen> MicrophoneScreen() { return TestScreen(CreateMic
 std::unique_ptr<router::Screen> AboutScreen() { return TestScreen(CreateAbout); }
 std::unique_ptr<router::Screen> RemindersScreen() { return TestScreen(CreateReminders); }
 
-constexpr router::Route kRoutes[] = {
-    {"hw.display", router::NoParam<DisplayScreen>},
-    {"hw.display.grays", router::NoParam<GraysScreen>},
-    {"hw.display.type-scale", router::NoParam<TypeScaleScreen>},
-    {"hw.display.kit", router::NoParam<KitScreen>},
-    {"hw.benchmark", router::NoParam<BenchmarkScreen>},
-    {"hw.touch", router::NoParam<TouchScreen>},
-    {"hw.buttons", router::NoParam<ButtonsScreen>},
-    {"hw.sensors", router::NoParam<SensorsScreen>},
-    {"hw.clock", router::NoParam<ClockScreenRoute>},
-    {"hw.welcome", router::NoParam<WelcomeScreen>},
-    {"hw.power", router::NoParam<PowerScreen>},
-    {"hw.storage", router::NoParam<StorageScreen>},
-    {"hw.microphone", router::NoParam<MicrophoneScreen>},
-    {"hw.about", router::NoParam<AboutScreen>},
-    {"hw.reminders", router::NoParam<RemindersScreen>},
-};
-
-// A kBoardUp step, before anything is drawn: the routes are reachable by the time home is (APP_ARCHITECTURE §3).
-void AddRoutes()
-{
-    if (router::AddRoutes({kRoutes, sizeof(kRoutes) / sizeof(kRoutes[0])}) != ESP_OK) {
-        ESP_LOGE(kTag, "the test screens' routes were refused: home's rows open nothing");
-    }
-}
-
 struct Entry {
     const char *label;
     const char *supporting;
@@ -2135,28 +2132,60 @@ void OnEntry(lv_event_t *e)
     router::PushRoute(static_cast<const Entry *>(lv_event_get_user_data(e))->route);
 }
 
-// Home's rows: the content column's width, 80 high, 16 apart with no rule between, seven to a page; the rest turn with a
-// swipe or when the focus leaves the page (DESIGN → Layout → Paging).
-constexpr int32_t kHomeRowsPerPage = 7;
+// The hardware test's own list, the screen with the route `hw`: one row per part of the board, the content column's width, 116 high to hold a description of two lines,
+// 16 apart with no rule between, four to a page under the title bar and above Back; the rest turn with a swipe or when the focus leaves the
+// page (DESIGN → Layout → Paging). FolloUp's own Home is the root's content; this list is marked for removal (FOLLOUP_UI_PORT §6).
+constexpr int32_t kRowsPerPage = 4;
 
-void BuildHome(lv_obj_t *home)
+void CreateHardwareTest(lv_obj_t *screen, lv_group_t *, void *)
 {
-    lv_obj_t *column = lv_obj_create(home);
-    lv_obj_remove_style_all(column);
-    lv_obj_set_width(column, lv_pct(100));
-    lv_obj_set_flex_grow(column, 1);
-    lv_obj_set_style_pad_hor(column, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_ver(column, dt::kSpacingMd, 0);
-    lv_obj_set_scrollable(column, false);
+    // A row holds its name and a description of up to two lines of `caption`, so no description ends in dots.
+    const int32_t kEntryRowHeight = 2 * dt::kSpacingSm + ui::LineBox(Type::kLabel) + 2 * ui::LineBox(Type::kCaption);
+    lv_obj_t *column = BeginScreen(screen, "Hardware test");
     ui::LetRingOut(column);
-    const widgets::ListView list = widgets::MakeListView(column, kHomeRowsPerPage, dt::kSpacingListRowHeight, widgets::IndicatorCentre::kGlass);
+    const widgets::ListView list = widgets::MakeListView(column, kRowsPerPage, kEntryRowHeight, widgets::IndicatorCentre::kGlass);
     for (const Entry &entry : kEntries) {
-        widgets::MakeListRow(list.root, entry.label, entry.supporting, OnEntry, const_cast<Entry *>(&entry));
+        lv_obj_t *row = widgets::MakeListRow(list.root, entry.label, entry.supporting, OnEntry, const_cast<Entry *>(&entry));
+        lv_obj_set_height(row, kEntryRowHeight);
+        // The description wraps, a line step of the role's line box, instead of ending in dots.
+        lv_obj_t *description = lv_obj_get_child(row, 1);
+        lv_label_set_long_mode(description, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_height(description, LV_SIZE_CONTENT);
+        lv_obj_set_style_text_line_space(description, ui::LineBox(Type::kCaption) - lv_font_get_line_height(ui::Font(Type::kCaption)), 0);
     }
     widgets::UpdateListView(list);
+    EndScreen(screen);
+}
+std::unique_ptr<router::Screen> HardwareTestScreen() { return TestScreen(CreateHardwareTest); }
+
+constexpr router::Route kRoutes[] = {
+    {"hw", router::NoParam<HardwareTestScreen>},
+    {"hw.display", router::NoParam<DisplayScreen>},
+    {"hw.display.grays", router::NoParam<GraysScreen>},
+    {"hw.display.type-scale", router::NoParam<TypeScaleScreen>},
+    {"hw.display.kit", router::NoParam<KitScreen>},
+    {"hw.benchmark", router::NoParam<BenchmarkScreen>},
+    {"hw.touch", router::NoParam<TouchScreen>},
+    {"hw.buttons", router::NoParam<ButtonsScreen>},
+    {"hw.sensors", router::NoParam<SensorsScreen>},
+    {"hw.clock", router::NoParam<ClockScreenRoute>},
+    {"hw.welcome", router::NoParam<WelcomeScreen>},
+    {"hw.power", router::NoParam<PowerScreen>},
+    {"hw.storage", router::NoParam<StorageScreen>},
+    {"hw.microphone", router::NoParam<MicrophoneScreen>},
+    {"hw.about", router::NoParam<AboutScreen>},
+    {"hw.reminders", router::NoParam<RemindersScreen>},
+};
+
+// A kBoardUp step, before anything is drawn: the routes are reachable by the time home is (APP_ARCHITECTURE §3).
+void AddRoutes()
+{
+    if (router::AddRoutes({kRoutes, sizeof(kRoutes) / sizeof(kRoutes[0])}) != ESP_OK) {
+        ESP_LOGE(kTag, "the test screens' routes were refused: the hardware test opens nothing");
+    }
 }
 
-// The page walk: opens each home row in turn and goes back, a few seconds on each, so a long run of page changes can
+// The page walk: opens each hardware-test route in turn from the root and goes back, a few seconds on each, so a long run of page changes can
 // be watched on the glass for ghosting (STICKY_DESIGN_TOKENS §5). The benchmark's row is left out: it animates.
 constexpr uint32_t kPageDwellMs = 3000;
 
@@ -2208,9 +2237,11 @@ void StartPages(const char *arg)
 
 }  // namespace
 
+// MARKED FOR REMOVAL — FOLLOUP_UI_PORT §6: once every screen in the port order is Done and the person signs off,
+// delete the FEATURE(hw_test) line in main/app_features.def and Settings' Hardware test row — and move the serial console out of this
+// feature first, for FolloUp's bench words (`mock`) ride on it. Until then the footer's Settings, Wi-Fi and Time open this list.
 void Install()
 {
-    app_hooks::OnHomeBuilt(BuildHome);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
     app_hooks::OnBoot(app_hooks::Phase::kReady, NoteStart);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartConsole);

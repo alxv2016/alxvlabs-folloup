@@ -100,3 +100,6 @@ asks the person, and the `show-me` skill draws the diagram or the sketch on thei
   assumption.
 - Never commit, deploy or contact anyone unless the person asked.
 - Never read or print a secret — a credential file, a key, an `.env`.
+- Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script goes in a
+  scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — each inline write can stop you on
+  a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).
