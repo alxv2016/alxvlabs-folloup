@@ -78,13 +78,22 @@ stand behind it.
   `bash -c "…"` opened, each judged by the program it runs and its arguments — so `grep "git push" docs/` or a commit
   message naming one is not blocked.
 - **A heredoc's body is data**, unless it is fed to `bash`, `sh` or `zsh`.
-- **Files are judged when written** through the edit tools, Codex's `apply_patch`, a redirect, `tee`, or a `cp`, `mv`,
-  `ln`, `install` or `rsync` destination, `sed` or `perl` in place on the file (`-i`, `-Ei`, `-i.bak`, `-pi`,
-  `--in-place`), or an inline script — Python, Node, Ruby, Perl, PHP, Deno or Bun, by name, by path or as `$PY` — that
-  names the file in quotes and makes a write call from the guard's list. A script that names a protected file and
-  writes another asks too. A path the script builds, a script kept in a file, a `cd` before an inline script, `touch`
-  and `dd` are not followed. A move's source is not judged, only where it goes, so `mv AGENTS.md ../m` passes. A
-  write through `$PWD` with no cd before it passes too, so `echo x > $PWD/build/n` is not held as a built path.
+- **Files are judged when written** through the edit tools, Codex's `apply_patch`, a redirect (`>`, `>>`, `>|`, `&>`,
+  `&>>`, `<>`, and `>& file`), `tee`, or a `cp`, `mv`, `ln`, `install` or `rsync` destination, `sed` or `perl` in place on
+  the file (`-i`, `-Ei`, `-i.bak`, `-pi`, `--in-place`), `truncate`, or an inline script — Python, Node, Ruby, Perl,
+  PHP, Deno or Bun, by name, by path or as `$PY` — that names the file in quotes and makes a write call from the
+  guard's list. A script that names a protected file and writes another asks too. A redirect is never read as a
+  command's operand, so `mv a /tmp/x 2>&1` has `/tmp/x` as its target.
+- **A move's sources are judged too**, as it takes them away — `mv`, `git mv`, and `rsync` with
+  `--remove-source-files` or `--remove-sent-files`. A protected source asks, and so does one in the repo moved out of
+  it (`mv AGENTS.md ../m`). A link in the repo asks when moved, wherever it goes. `-t` and any prefix of
+  `--target-directory` ask, as the target comes first. `unlink`, `rmdir` and `shred` are judged as an `rm` is.
+- **The guard does not judge these:** a path a script builds, a script kept in a file, a `cd` before an inline script,
+  `touch`, `dd`, `find -delete` and `find -exec`, `gzip`, `bzip2` and `xz` (they replace their source), `zip -m`,
+  `tar --remove-files`, `patch`, `ed`, `ex`, `awk -i inplace`, `git apply`, and a command behind `nice`. Nor does it
+  catch an `rm` or `unlink` of a repo link that points outside the repo, which it judges by the link's target; an
+  abbreviated rsync option such as `--remove-source`; or a file named only by digits before a redirect, as in
+  `mv a 2 > log`, which it reads as `2>`. The pre-commit hook and the person's review stand behind them.
 - **A path is resolved where the shell runs it** — the call's own folder, or where one `cd` left the shell (§2.5).
 - **A NUL in a path ends it**, as it does for the shell, so a path can never crash the guard.
 - **The harness paths are matched ignoring case** — a case-insensitive disk (macOS, Windows) takes `.AGENTS/project.py`
@@ -169,8 +178,8 @@ the call's own folder, or where one `cd` left the shell. `located_segments` and 
   `false && cd /tmp; rm -rf src` ask.
 - **A path the shell builds asks.** That is `$VAR`, `$(…)`, backticks, `~-`, `~+`, `~2` and a brace list such as
   `{a,b}`. An `rm` of one asks unless it is `$TMPDIR/…` with nothing built and no `..` after `$TMPDIR`.
-  `${TMPDIR:-…}` asks, as its default may be anywhere. A write to one asks after a cd that leaves the call's own
-  folder or leaves the place unknown.
+  `${TMPDIR:-…}` asks, as its default may be anywhere. A write to one asks on the same terms, cd or not, so
+  `echo x > $PWD/build/n` asks.
 - **A path is resolved before it is called a temp path**, so `/tmp/x/../../Users` is not one.
 - **A shell function or alias that moves the shell is not seen**, as the guard reads only the command's text. So
   `cd /tmp && myfn && rm -rf src` passes when `myfn` is a function that runs `cd` back into the repo.

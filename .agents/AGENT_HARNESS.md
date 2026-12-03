@@ -1039,7 +1039,7 @@ The guard judges each simple command by its program and arguments, so text that 
 - **Resolve each path where the shell surely runs it** — follow one `cd`, the command's first, to a literal path, and
   only while `&&` joins everything after it, so a cd that fails runs nothing. Anywhere else the place is unknown, and
   a delete or a write of a relative path asks. A path the shell builds asks too. Resolve `..` before calling a path a
-  temp path. The project's guard states its exact rule in its own harness doc.
+  temp path. This project's guard states its exact rule in [HARNESS §2.5](HARNESS.md#25-where-a-command-runs).
   Split a run of shell punctuation, such as `);`, into its operators, or a command after it reads as an argument.
 - **Never let a path crash the guard** — a crash lets the call through, the secret deny with it; a NUL ends a path, as
   it does for the shell.

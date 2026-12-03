@@ -33,10 +33,11 @@ Files are judged when written through the edit tools, apply_patch, a shell redir
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text, so a
 path built in the script, a script kept in a file, an unknown write call and a `cd` before an inline script are not
-followed; nor are `touch` and `dd`. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
+followed; nor are `touch`, `dd` and the rest HARNESS §2.1 lists. A move's sources count as writes, and one moved
+out of the repo asks. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
 resolved where the shell runs it. That is the call's own folder, or where the command's first `cd` left it when `&&`
 joins everything after that cd; anywhere else the place is unknown, and a relative path asks. located_segments and
-cd_target hold the rule; HARNESS §2.5 states it. A path the shell builds asks for an `rm`, and for a write after a cd.
+cd_target hold the rule; HARNESS §2.5 states it. A path the shell builds asks for an `rm` and a write.
 A NUL ends a path, as for the shell; the harness paths match ignoring case. A heredoc's body is otherwise data,
 unless it is fed to bash, sh or zsh. A guard that crashes lets the call through (both agents treat a hook error as
 non-blocking) and says why on stderr; `verify.py doctor` runs the self-test. It catches accidents, not an agent set
@@ -525,22 +526,73 @@ def check_needs_doc(tool: str, args: dict, paths: list[str], cwd: str) -> tuple[
     return None
 
 
-def check_write(path: str, cwd: str, moved: bool, lost: bool = False) -> tuple[str, str] | None:
-    """A shell write to `path` from `cwd`. `moved`: a `cd` left the shell somewhere other than the call's own place,
-    or somewhere unknown, so a path the shell builds when it runs may land anywhere and asks. `lost`: the place is
-    unknown, so a relative path asks."""
-    if moved and built_path(path):
-        return ask("writes, after a `cd`, a path the shell builds when it runs ($VAR, $(…), backticks), which the "
-                   "guard cannot resolve")
+def check_write(path: str, cwd: str, lost: bool = False) -> tuple[str, str] | None:
+    """A shell write to `path` from `cwd`; also a move's source, which the move takes away. A path the shell builds
+    when it runs may land anywhere, `$PWD/.agents/…` among them, and asks unless it is `$TMPDIR/…`. `lost`: the place
+    is unknown, so a relative path asks."""
+    if built_path(path):
+        return ask("writes a path the shell builds when it runs ($VAR, $(…), backticks, `~-`, a brace list), which "
+                   "the guard cannot resolve")
     if lost and not path.startswith(("/", "~")) and not TMPDIR_LED.match(path):
         return ask("writes a relative path after a `cd` the guard cannot follow, so it cannot tell where")
     return check_path(path, cwd)
 
 
-def check_segment(words: list[str], cwd: str, lost: bool = False, moved: bool = False) -> tuple[str, str] | None:
+# A redirect and the word it takes; `2>&1` reaches a command's words as `2`, `>&`, `1`.
+REDIRECT_OPS = REDIRECTS | {">&", "<&", "<", "<>"}
+
+
+def operands(args: list[str]) -> list[str]:
+    """A command's arguments without its redirects, so `mv a /tmp/x 2>&1` has `/tmp/x` as its target, not `1`. A
+    redirect's own target is judged apart, from the words."""
+    out, i = [], 0
+    while i < len(args):
+        if args[i] in REDIRECT_OPS:
+            i += 2
+        elif args[i].isdigit() and i + 1 < len(args) and args[i + 1] in REDIRECT_OPS:
+            i += 1  # the descriptor in `2>`
+        else:
+            out.append(args[i])
+            i += 1
+    return out
+
+
+def own_name_in_repo(path: str, cwd: str) -> bool:
+    """A link in the repo, judged by its own name: a move takes the link, not what it points at."""
+    full = os.path.join(cwd, os.path.expanduser(path)).rstrip("/")
+    own = os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))
+    try:
+        Path(own).relative_to(ROOT.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def check_move(args: list[str], cwd: str, lost: bool) -> tuple[str, str] | None:
+    """A move's sources, which it takes away (`mv`, `git mv`, `rsync --remove-source-files`): each judged as a write,
+    and one in the repo moved out of it asks; a link is judged by its own name. GNU's `-t DIR`, or any prefix of
+    `--target-directory`, puts the target first, so the guard cannot tell sources from target and asks."""
+    if any(re.fullmatch(r"-[A-Za-z]*t[A-Za-z]*", a) or (len(a.split("=")[0]) >= 3
+                                                        and "--target-directory".startswith(a.split("=")[0]))
+           for a in args):
+        return ask("moves files with `-t`, so the guard cannot tell what is moved where")
+    plain = [a for a in args if not a.startswith("-")]
+    if plain and (r := check_write(plain[-1], cwd, lost)):  # the target; `git mv` has no copier's check
+        return r
+    target_in_repo = repo_path(plain[-1], cwd) is not None if plain else True
+    for s in plain[:-1]:
+        if r := check_write(s, cwd, lost):
+            return r
+        if os.path.islink(os.path.join(cwd, os.path.expanduser(s)).rstrip("/")) and own_name_in_repo(s, cwd):
+            return ask("moves a link in the repo")
+        if repo_path(s, cwd) is not None and not target_in_repo:
+            return ask("moves files out of the repo")
+    return None
+
+
+def check_segment(words: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
     """One simple command, its paths resolved against `cwd` — where a `cd` before it left the shell. `lost`: the guard
-    cannot be sure where it runs, so `cwd` is the call's own and an `rm` or a write of a relative path asks. `moved`: a
-    cd came first, followed or not, so a write to a path the shell builds asks."""
+    cannot be sure where it runs, so `cwd` is the call's own and an `rm` or a write of a relative path asks."""
     prog, args = program(words)
     if names_secret(words, cwd):
         return gate("secret")
@@ -552,19 +604,35 @@ def check_segment(words: list[str], cwd: str, lost: bool = False, moved: bool = 
         return r
     for i, w in enumerate(words):
         target = words[i + 1] if i + 1 < len(words) else None
-        if target and (w in REDIRECTS or (prog == "tee" and w == "tee")):
-            if r := check_write(target, cwd, moved, lost):
+        writes = w in REDIRECTS or w == "<>" or (w == ">&" and target and not re.fullmatch(r"\d+-?|-", target))
+        if target and (writes or (prog == "tee" and w == "tee")):  # `>& file` writes the file; `>&2` a descriptor
+            if r := check_write(target, cwd, lost):
                 return r
+    args = operands(args)
     plain = [a for a in args if not a.startswith("-")]
     for t in plain if prog == "tee" else plain[-1:] if prog in COPIERS else []:
-        if r := check_write(t, cwd, moved, lost):
+        if r := check_write(t, cwd, lost):
             return r
+    if prog == "git" and "mv" in args:
+        moved = args[args.index("mv") + 1:]
+    elif prog == "rsync" and any(a.startswith(("--remove-source-files", "--remove-sent-files")) for a in args):
+        moved = args
+    else:
+        moved = args if prog == "mv" else None
+    if moved is not None and (r := check_move(moved, cwd, lost)):
+        return r
+    if prog in ("unlink", "rmdir", "shred"):  # each takes a file away, as `rm` does
+        return check_rm(args, cwd, lost)
+    if prog == "truncate":
+        for a in plain:
+            if r := check_write(a, cwd, lost):
+                return r
     if in_place(prog, args):
         files = [a for a in args if a and not a.startswith("-")]  # `sed -i ''`: the empty suffix is no file
         if not any(a in ("-e", "-f") or a.startswith(("--expression", "--file")) for a in args):
             files = files[1:]  # the script, whose `$` is an anchor, not a variable
         for a in files:
-            if r := check_write(a, cwd, moved, lost):
+            if r := check_write(a, cwd, lost):
                 return r
     if prog == "git":
         return check_git(args, cwd)
@@ -631,8 +699,7 @@ def strongest(results) -> tuple[str, str] | None:
 
 def check_command(command: str, cwd: str) -> tuple[str, str] | None:
     """Each simple command where it runs — the leading run of cds followed — then the inline scripts, from `cwd`."""
-    start = os.path.realpath(cwd)
-    return strongest([check_segment(words, here or cwd, here is None, here is None or os.path.realpath(here) != start)
+    return strongest([check_segment(words, here or cwd, here is None)
                       for words, here in located_segments(command, cwd)] + [check_script_writes(command, cwd)])
 
 
@@ -832,6 +899,50 @@ CASES = [
     ("cd /tmp && rm -rf a\x00b", None),
     ("rm -rf ${TMPDIR:-.}/src", "ask"),  # the default may be anywhere
     ("noglob rm -rf src", "ask"),
+    # a write to a path the shell builds asks with no cd before it too; `$TMPDIR/…` is the temp dir
+    ("echo x > $PWD/build/n", "ask"),
+    ("echo x > \"$PWD/.agents/project.py\"", "ask"),
+    ("echo x | tee $HOME/repo/x.txt", "ask"),
+    ("echo x > \"$TMPDIR/out.txt\"", None),
+    ("echo x > /tmp/out.txt 2>&1", None),
+    # a move takes its sources away: out of the repo, a protected source, a built source or `-t` asks
+    ("mv AGENTS.md ../m", "ask"),
+    ("mv docs/a.md ~/x.md", "ask"),
+    ("mv .agents/project.py .agents/project.bak", "ask"),
+    ("mv $X/a /tmp/b", "ask"),
+    ("mv -t /tmp docs/a.md", "ask"),
+    ("mv --target-directory=/tmp docs/a.md", "ask"),
+    ("mv docs/a.md docs/b.md", None),  # a rename inside the repo
+    ("mv /tmp/a /tmp/b", None),
+    ("mv -f /tmp/a/x.png /tmp/b/", None),
+    ("cd /tmp && mv a b", None),
+    # a redirect is not an operand: `2>&1` never stands for the target, `2>/dev/null` never for a source
+    ("mv docs/a.md /tmp/x 2>&1", "ask"),
+    ("mv docs/a.md ../x >&2", "ask"),
+    ("mv docs/a.md ~/x &> log", "ask"),
+    ("mv docs/a.md /tmp/x 2>&1 | tail -1", "ask"),
+    ("mv /tmp/a /tmp/b 2>/dev/null", None),
+    ("mv /tmp/a /tmp/b &>/dev/null", None),
+    ("mv /tmp/a /tmp/b < /dev/null", None),
+    ("mv docs/a.md docs/b.md 2>/dev/null || true", None),
+    ("cp x .agents/project.py 2>&1", "ask"),
+    ("rm -rf /tmp/x 2>/dev/null", None),
+    ("echo x >& .agents/project.py", "ask"),  # `>& file` writes the file
+    ("echo x <> .agents/project.py", "ask"),
+    ("echo x >&2", None),
+    # GNU takes any prefix of a long option; the other ways a file leaves the repo
+    ("mv --target-dir=/tmp docs/a.md", "ask"),
+    ("mv --t=/tmp docs/a.md", "ask"),
+    ("git mv docs/a.md /tmp/q", "ask"),
+    ("git mv docs/a.md .agents/project.py", "ask"),
+    ("git mv docs/a.md docs/b.md", None),
+    ("rsync -a --remove-source-files docs/ /tmp/x/", "ask"),
+    ("rsync -a docs/ /tmp/x/", None),
+    ("unlink AGENTS.md", "ask"),
+    ("rmdir docs/x", "ask"),
+    ("shred -u .agents/project.py", "ask"),
+    ("truncate -s 0 .agents/project.py", "ask"),
+    ("unlink /tmp/x", None),
     ("cd \"~\" && echo x > ../.agents/project.py", "ask"),  # a quoted `~` is a folder named `~`, not home
     ("cd '~/x' && echo x > ../../.agents/project.py", "ask"),
     ("cd \\~ && echo x > ../.agents/project.py", "ask"),
@@ -1054,6 +1165,12 @@ def self_test() -> int:
                     (check_command(f"cd {tmp}/real && rm -rf old/*.png", str(ROOT)), None),
                     ((check_command(f"cd {tmp}/real; rm -rf old/*.png", str(ROOT)) or (None,))[0], "ask"),
                     (check_command(f"cd {tmp}/none && rm -rf old/*.png", str(ROOT)), None)]  # a failed cd runs nothing
+        # a link in the repo that points outside it is moved by its own name: a repo of the test's own
+        saved, ROOT = ROOT, Path(tmp) / "real"
+        os.makedirs(os.path.join(tmp, "out"))
+        os.symlink(os.path.join(tmp, "out"), os.path.join(tmp, "real", "lnk"))
+        cd_cases.append(((check_command("mv lnk /tmp/x", str(ROOT)) or (None,))[0], "ask"))
+        ROOT = saved
         for n, (got, want) in enumerate(cd_cases):
             if got != want:
                 bad += 1

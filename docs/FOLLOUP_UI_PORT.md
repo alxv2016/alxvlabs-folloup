@@ -1,7 +1,7 @@
 # FolloUp — UI Port
 
 > **STATUS: IN PROGRESS.** Home is built on the kit with mocked data, from the approved mock 6 (the 26 px type scale, a black focused row, the
-> icons re-cut, the larger battery), approved as built and signed off on a V1.0 board; the screens after it are mocked and approved and not
+> icons re-cut, the larger battery), approved as built and signed off on a V1.0 board at run 128; the screens after it are mocked and approved and not
 > built, and four of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
@@ -72,7 +72,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 
 | Screen | Route | Reached from | Status |
 | --- | --- | --- | --- |
-| Home | root | boot; the footer's Home | Built from mock 6, approved as built, signed off on V1.0; V2.0 not run |
+| Home | root | boot; the footer's Home | Built from mock 6, approved as built, signed off on V1.0 at run 128; V2.0 not run |
 | Follow-ups | `followups` | Home's first row | Mock approved |
 | Sticky | overlay, no route | the footer's Sticky | Mock approved |
 | Summary | `summary` | Home's second row | Mock approved |

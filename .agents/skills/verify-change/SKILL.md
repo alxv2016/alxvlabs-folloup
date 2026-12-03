@@ -232,6 +232,10 @@ instead of searching the chat for where the task stands.
 
 ## Traps
 
+- **A review is capped by "app image growth" on a change that touches no firmware** → the size baseline in
+  `.cache/harness/proxies/baseline/` predates the last commit, so committed work counts as this change's growth →
+  after each commit, `python3 .agents/skills/verify-change/scripts/code_proxies.py --save-baseline --build-dir build`
+  from HEAD's build (HARNESS §13).
 - **`V finish`: "the tree changed after the last run"** → an edit after the last `V run`, even a doc fix → run again;
   "reviewed an older version of its files" → a file that judge reads changed since its pass, past comments and
   whitespace → the edits fixed its nits: `V nits-fixed <judge>`; else give that judge, only that one, `V delta
