@@ -213,7 +213,7 @@ A screen is entered when it becomes the top one and exited when it stops being t
   look must be conditioned on the input. A widget with a pressed look calls `router::PressedLookForTouchOnly(control)` once, which adds the router's one handler
   for `LV_EVENT_PRESSED`. It runs after the class's own, in the same event and before any frame. It takes `LV_STATE_PRESSED` off again unless the event came from the
   pointer (`lv_event_get_indev`), the control is not disabled and `router::NoPressedLook` has not marked it. The mark is LVGL's second user flag, bit 1; it is on the footer's tile of the screen the person is on, Home's own
-  Home tile on Home, Sticky until it is built. For a press it lets stand it calls `lvgl_display::NoteTyping()`, so the
+  Home tile on Home. For a press it lets stand it calls `lvgl_display::NoteTyping()`, so the
   pressed frame counts toward the twenty partials even with the keyboard open (STICKY_DESIGN_TOKENS §5). The frame is LVGL's own next refresh; the lift waits in the
   input queue until it lands, so the press acts after it. `tests/host/press_lvgl_test.cpp` drives the pointer, the keypad and a hold through the router's hooks `[HOST]`.
 
@@ -231,7 +231,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |
 | `CancelOnSlideOff(obj)` | Opts a control that is neither a button nor a focus stop into slide-off (Slide-off, above) |
 | `PressedLookForTouchOnly(obj)` | The one handler that keeps a control's pressed look to a finger (The pressed look, above) |
-| `NoPressedLook(obj)` | Marks a control that is left out of the pressed look — the footer's own tile, Sticky until built — so it draws none |
+| `NoPressedLook(obj)` | Marks a control that is left out of the pressed look — the footer's own tile, and any tile whose screen is not built — so it draws none |
 
 ### The global footer's moves
 
@@ -240,7 +240,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
   screen the footer or a row opened, and a detail under it — three deep, the limit four.
 - **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
-  ticks and opens nothing, and Sticky's tile likewise. Settings, Wi-Fi and Time open the hardware test's list, the route `hw`, until step 3
+  ticks and opens nothing. Sticky's tile opens its overlay. Settings, Wi-Fi and Time open the hardware test's list, the route `hw`, until step 3
   of the port builds their screens ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
 - **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
   its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it without the shell naming it (E1–E5).

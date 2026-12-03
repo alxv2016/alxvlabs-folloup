@@ -66,7 +66,8 @@ change's record by hand (DESIGN_GATES §3), and the same steps apply.
 11. **Draft copy as copy** — the words in place in the draft, written to the `ux-content` skill's rules (its
     `ux-content-writer` agent writes and reviews them); a change to meaning is the person's.
 12. **Ask the open questions with concrete outcomes** (`show-me` → Making a mock); never guess a behaviour the
-    target can show.
+    target can show, and never put a rule the project already states (DESIGN.md, AGENTS.md, a doc) as a question —
+    apply it in the draft and name it in the values file.
 13. **Draw spacing overlays on every mock, built sheet and review specimen**, on a copy beside the clean frame
     (`show-me` → Making a mock; DESIGN_GATES §4).
 

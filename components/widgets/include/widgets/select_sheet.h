@@ -25,6 +25,20 @@ void OpenSelectSheet(Dropdown *dropdown);
 void CloseSelectSheet();
 bool SelectSheetOpen();
 
+// The actions sheet: the select sheet for the actions a row offers, with no field under it and no option chosen — a title naming the row,
+// an option for each action in `label` (no check, no inversion), and Cancel alone in the foot. It stands as high as its options need, at
+// most four rows, and takes focus on the first option. OK on an option closes the sheet and reports its index; Cancel, or holding nothing,
+// closes it with nothing reported; focus goes back to the row that opened it, ringed if it was. One sheet at a time.
+using ActionPicked = void (*)(int index, void *user);
+struct ActionsSheet {
+    const char *title;                // the row's name: copied
+    const char *const *options;       // each action's words: copied
+    int count;
+    ActionPicked picked;              // runs under the lock, after the sheet has closed and focus is back
+    void *user;
+};
+void OpenActionsSheet(const ActionsSheet &sheet);
+
 // How many rows a page holds for a field whose bottom edge is at `field_bottom` on a glass `glass_height` tall: four when the sheet
 // of four rows leaves the field clear — its bottom, the ring's 8, 8 of white and the offset's 6 above the sheet's top — otherwise
 // three (never fewer: two would turn pages too often; a field below three rows' reach is covered, and the title names it).

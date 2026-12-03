@@ -2,6 +2,7 @@
 
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "sticky.h"
 
 namespace folloup {
 namespace {
@@ -30,12 +31,17 @@ void OnHome(lv_event_t *)
     }
 }
 
-// Sticky opens nothing until its screen is built: a tile that ticks.
+// Sticky opens its overlay over the screen the footer is on (FOLLOUP_UI_PORT §8).
+void OnSticky(lv_event_t *)
+{
+    sticky::Open();
+}
+
 constexpr NavItem kItems[widgets::kNavItems] = {
     {IconAction::kSettings, "Settings", OpenSettingsStandIn, nullptr},
     {IconAction::kWifi, "Wi-Fi", OpenSettingsStandIn, nullptr},
     {IconAction::kTime, "Time", OpenSettingsStandIn, nullptr},
-    {IconAction::kSticky, "Sticky", nullptr, nullptr},
+    {IconAction::kSticky, "Sticky", OnSticky, nullptr},
     {IconAction::kHome, "Home", OnHome, nullptr},
 };
 

@@ -41,7 +41,7 @@ lv_obj_t *MakeNavFooter(lv_obj_t *parent, const NavItem (&items)[kNavItems], int
         if (static_cast<int>(i) != here && items[i].on_click != nullptr) {
             lv_obj_add_event_cb(tile, items[i].on_click, LV_EVENT_CLICKED, items[i].user);
         } else {
-            router::NoPressedLook(tile);  // the screen the person is on, or a tile with no screen yet (Sticky): the tick alone (DESIGN → Components → States → Pressed)
+            router::NoPressedLook(tile);  // the screen the person is on, or a tile with no screen yet: the tick alone (DESIGN → Components → States → Pressed)
         }
     }
     SetNavFooterMic(footer, MicState::kReady);

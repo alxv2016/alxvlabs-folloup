@@ -6,7 +6,7 @@
 // and writes the event order of a tap — touch, pressed frame, act — to build/host/press/order.txt.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh press
 
 #include <algorithm>
@@ -301,7 +301,7 @@ public:
             {IconAction::kSettings, "Settings", OnClick, nullptr},
             {IconAction::kWifi, "Wi-Fi", OnClick, nullptr},
             {IconAction::kTime, "Time", OnClick, nullptr},
-            {IconAction::kSticky, "Sticky", nullptr, nullptr},  // not built yet
+            {IconAction::kSticky, "Sticky", nullptr, nullptr},  // no screen: a stop that only ticks
             {IconAction::kHome, "Home", OnClick, nullptr},
         };
         // The footer's click handlers share one counter each: pass their own index through the items' user pointers.
@@ -697,7 +697,7 @@ void TestControls()
     s_specs.clear();
     s_next = 0;
     s_a = Push<PageA>();
-    // The footer's tiles that do something: Wi-Fi, Time, Home (Settings is the screen the person is on, Sticky has no screen).
+    // The footer's tiles that do something: Wi-Fi, Time, Home (Settings is the screen the person is on, a tile with no screen is left out).
     // Tile indices as the footer's click counters were handed out: the menu row took 0, so the tiles are 1..5.
     s_specs.push_back({"footer tile, Wi-Fi", s_a->s_tiles[1], 2});
     s_specs.push_back({"footer tile, Time", s_a->s_tiles[2], 3});
@@ -711,7 +711,7 @@ void TestControls()
     }
     // The left-out ones on page A.
     TestNoLook("the footer's tile of the screen the person is on (Settings)", s_a->s_tiles[0], true);
-    TestNoLook("the footer's Sticky tile, until its screen is built", s_a->s_tiles[3], true);
+    TestNoLook("a footer tile with no screen yet", s_a->s_tiles[3], true);
     TestPressedNoAction("a menu row with no screen yet", s_a->s_none_row);
     TestNoLook("the footer's mic", Child(s_a->s_footer, 0), false);
     TestNoLook("a disabled tonal button", s_a->s_disabled, true, s_a->s_disabled_idx);

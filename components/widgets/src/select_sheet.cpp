@@ -32,7 +32,9 @@ int32_t WordsWidth()
 }
 
 struct Sheet {
-    Dropdown *dropdown;
+    Dropdown *dropdown;  // the field this sheet chooses for; nullptr for an actions sheet
+    ActionPicked picked;  // an actions sheet's answer
+    void *user;
     lv_obj_t *catcher;  // a touch above the sheet lands here and nowhere else
     lv_obj_t *box;
     router::Overlay overlay;  // the sheet on the router's overlay stack: its group, and focus back to the field
@@ -49,13 +51,17 @@ void Close(int choose)
     }
     s_open = nullptr;
     Dropdown *dropdown = s->dropdown;
+    const ActionPicked picked = s->picked;
+    void *const user = s->user;
     lv_obj_t *catcher = s->catcher;
     lv_obj_t *box = s->box;  // its delete event frees `s`
     router::CloseOverlay(&s->overlay);
     lv_obj_delete(box);
     lv_obj_delete(catcher);
-    if (choose >= 0) {
+    if (choose >= 0 && dropdown != nullptr) {
         ChooseDropdown(dropdown, choose);
+    } else if (choose >= 0 && picked != nullptr) {
+        picked(choose, user);
     }
 }
 
@@ -135,43 +141,22 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
 }
 }  // namespace
 
-void OpenSelectSheet(Dropdown *dropdown)
+namespace {
+// A touch above the sheet is eaten: the tick the input task sounds, and nothing else — no tap lands on the page behind, and a
+// drag does not move it.
+void MakeCatcher(Sheet *s, lv_obj_t *screen)
 {
-    if (s_open != nullptr || dropdown->count <= 0) {
-        return;
-    }
-    const int selected = dropdown->selected >= 0 && dropdown->selected < dropdown->count ? dropdown->selected : 0;  // opens on the chosen row, or the first
-    lv_obj_t *screen = lv_screen_active();
-    const int32_t glass = lv_display_get_vertical_resolution(lv_obj_get_display(screen));
-    lv_area_t field;
-    lv_obj_get_coords(dropdown->field, &field);
-    const int per = detail::sheet::RowsPerPage(field.y2 + 1, glass);
-    // A list of fewer options than a page draws only its rows, and the sheet stands that much shorter.
-    const int rows = dropdown->count < per ? (dropdown->count < 2 ? 2 : dropdown->count) : per;
-    const int32_t height = detail::sheet::Height(rows);
-    const int32_t top = glass - height;
-
-    Sheet *s = new Sheet{};
-    s->dropdown = dropdown;
-    // On the overlay stack before a row is made: its rows and Cancel join the sheet's own group, and nothing behind the sheet
-    // is reachable by the buttons.
-    s->overlay.dismiss = CloseAsCancel;
-    s->overlay.user = s;
-    if (router::OpenOverlay(&s->overlay) == nullptr) {
-        delete s;
-        return;
-    }
-    s_open = s;
-
-    // A touch above the sheet is eaten: the tick the input task sounds, and nothing else — no tap lands on the page behind, and a
-    // drag does not move it.
     s->catcher = detail::Bare(screen);
     lv_obj_add_flag(s->catcher, LV_OBJ_FLAG_FLOATING);
     lv_obj_add_flag(s->catcher, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(s->catcher, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_set_size(s->catcher, lv_pct(100), lv_pct(100));
     lv_obj_set_pos(s->catcher, 0, 0);
+}
 
+// The sheet's box, hanging off the glass: `height` tall from `top`, its outline and its offset on the top edge.
+void MakeBox(Sheet *s, lv_obj_t *screen, int32_t height, int32_t top)
+{
     s->box = detail::Bare(screen);
     lv_obj_add_flag(s->box, LV_OBJ_FLAG_FLOATING);
     lv_obj_add_flag(s->box, LV_OBJ_FLAG_CLICKABLE);  // the sheet's own white is not "above" it
@@ -185,8 +170,11 @@ void OpenSelectSheet(Dropdown *dropdown)
     ui::AddOffset(s->box, ui::Elevation::kAnchored, ui::OffsetSide::kTop);
     detail::LetRingOut(s->box);
     lv_obj_add_event_cb(s->box, OnBoxDelete, LV_EVENT_DELETE, s);
+}
 
-    // Inside the outline: the title, the rows, the foot.
+// Inside the outline, the column that holds the title, the rows and the foot.
+lv_obj_t *MakeColumn(Sheet *s, lv_obj_t *screen, int32_t height)
+{
     lv_obj_t *column = detail::Bare(s->box);
     lv_obj_set_size(column, lv_obj_get_width(screen), height - dt::kSpacingStrokeStrong);
     lv_obj_set_pos(column, 0, 0);
@@ -195,27 +183,83 @@ void OpenSelectSheet(Dropdown *dropdown)
     lv_obj_set_style_pad_top(column, dt::kSpacingMd, 0);
     lv_obj_set_style_pad_row(column, dt::kSpacingMd, 0);
     detail::LetRingOut(column);
-    lv_obj_t *title = detail::Line(column, ui::Type::kLabel, dropdown->name.c_str(), false);
-    lv_obj_set_width(title, lv_pct(100));
+    return column;
+}
 
-    const ListView view = MakeListView(column, rows, dt::kSpacingTarget);
-    std::vector<lv_obj_t *> option_rows;
-    for (int i = 0; i < dropdown->count; ++i) {
-        option_rows.push_back(MakeRow(view.root, dropdown->options[i], i == dropdown->selected));  // no row is the chosen one when none is
-    }
-    UpdateListView(view);
-
+// The foot: Cancel alone, in the foot's centre.
+void MakeFoot(lv_obj_t *column)
+{
     lv_obj_t *foot = detail::Bare(column);
     lv_obj_set_size(foot, lv_pct(100), dt::kSpacingFooter);
     lv_obj_set_flex_flow(foot, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Cancel alone, in the foot's centre
+    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     detail::LetRingOut(foot);
     constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
     lv_obj_t *cancel = MakeButton(foot, "Cancel", ButtonVariant::kOutline, kHalf);
     lv_obj_add_event_cb(cancel, OnCancelClicked, LV_EVENT_CLICKED, nullptr);
+}
+
+// The sheet for `options`, the first `count` of them; `chosen` is the one drawn chosen (-1: none), `field_bottom` the bottom edge of the field it
+// covers nothing of (0: none), and its answer goes to `dropdown`, or to `picked` when there is none.
+void Open(const char *name, const char *const *options, int count, int chosen, int32_t field_bottom, Dropdown *dropdown, ActionPicked picked,
+          void *user)
+{
+    if (s_open != nullptr || count <= 0) {
+        return;
+    }
+    const int selected = chosen >= 0 && chosen < count ? chosen : 0;  // opens on the chosen row, or the first
+    lv_obj_t *screen = lv_screen_active();
+    const int32_t glass = lv_display_get_vertical_resolution(lv_obj_get_display(screen));
+    const int per = detail::sheet::RowsPerPage(field_bottom, glass);
+    // A list of fewer options than a page draws only its rows, and the sheet stands that much shorter.
+    const int rows = count < per ? (count < 2 ? 2 : count) : per;
+    const int32_t height = detail::sheet::Height(rows);
+
+    Sheet *s = new Sheet{};
+    s->dropdown = dropdown;
+    s->picked = picked;
+    s->user = user;
+    // On the overlay stack before a row is made: its rows and Cancel join the sheet's own group, and nothing behind the sheet
+    // is reachable by the buttons.
+    s->overlay.dismiss = CloseAsCancel;
+    s->overlay.user = s;
+    if (router::OpenOverlay(&s->overlay) == nullptr) {
+        delete s;
+        return;
+    }
+    s_open = s;
+    MakeCatcher(s, screen);
+    MakeBox(s, screen, height, glass - height);
+    lv_obj_t *column = MakeColumn(s, screen, height);
+    lv_obj_t *title = detail::Line(column, ui::Type::kLabel, name, false);
+    lv_obj_set_width(title, lv_pct(100));
+
+    const ListView view = MakeListView(column, rows, dt::kSpacingTarget);
+    std::vector<lv_obj_t *> option_rows;
+    for (int i = 0; i < count; ++i) {
+        option_rows.push_back(MakeRow(view.root, options[i], i == chosen));  // no row is the chosen one when none is
+    }
+    UpdateListView(view);
+    MakeFoot(column);
 
     // Focus opens on the chosen row, turning to its page (the list view's own rule), the ring shown.
     router::Focus(option_rows[static_cast<size_t>(selected)]);  // ringed when the buttons opened it
+}
+}  // namespace
+
+void OpenSelectSheet(Dropdown *dropdown)
+{
+    if (dropdown->count <= 0) {
+        return;
+    }
+    lv_area_t field;
+    lv_obj_get_coords(dropdown->field, &field);
+    Open(dropdown->name.c_str(), dropdown->options, dropdown->count, dropdown->selected, field.y2 + 1, dropdown, nullptr, nullptr);
+}
+
+void OpenActionsSheet(const ActionsSheet &sheet)
+{
+    Open(sheet.title, sheet.options, sheet.count, -1, 0, nullptr, sheet.picked, sheet.user);
 }
 
 void CloseSelectSheet()

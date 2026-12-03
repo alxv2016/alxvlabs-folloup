@@ -209,7 +209,7 @@ rounded:
   md: 8px
   lg: 12px  # the deck's base radius: buttons, chips, rows, cards, a text view's ring, a range slider's track (its fill's `md` and the 4 px of track around it)
   xl: 16px  # a segment's track: its items' `md` and the 8 px of track around them; a text input's frame: its square icon button 16 px in
-  2xl: 32px  # a bottom sheet's top corners
+  2xl: 32px  # a bottom sheet's top corners and the Sticky card's
   full: 9999px
 spacing:
   xs: 4px
@@ -436,25 +436,37 @@ components:
   pressed-edge:  # a control a finger holds, P-edge (action button, toggle icon button, segment item, radio row, choice card): a white face inside a `spacing.stroke.default` edge in `outline`, drawn inside the box
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
-  sticky:
+  sticky:  # the Sticky overlay's card: white, its edge the light dither, floating (Components → Sticky)
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
-    typography: "{typography.display}"
+    typography: "{typography.title}"
+    rounded: "{rounded.2xl}"
+    padding: "{spacing.card-inset}"
+  tag:  # a black box with white words, in `caption` centred by their ink: a recording's kind on a row, a day's header on the timeline (Components → Tag)
+    backgroundColor: "{colors.surface-chosen}"
+    textColor: "{colors.text-on-fill}"
+    typography: "{typography.caption}"
     rounded: "{rounded.sm}"
-    padding: "{spacing.lg}"
-  tag:
-    backgroundColor: "{colors.background}"
-    textColor: "{colors.text-primary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
+    height: "{spacing.xl}"
     padding: "{spacing.sm}"
-  timeline-chip:  # a rounded box, never a pill; chosen is a black edge of `spacing.stroke.strong`, the fill unchanged
-    backgroundColor: "{colors.band}"
+  timeline-row:  # a recording on the timeline: white, `rounded.md`, `spacing.sm` to the ink on every side (Exceptions → The timeline's row)
+    backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.lg}"
-    height: "{spacing.target}"
-    padding: "{spacing.lg}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.md}"
+    padding: "{spacing.sm}"
+  timeline-rail:  # the line down a day's rows: the light dither, `spacing.stroke.hairline` wide (Exceptions → The timeline's rail)
+    backgroundColor: "{colors.band}"
+    width: "{spacing.stroke.hairline}"
+  check-mark:  # a completed follow-up's box, the checkbox's look at `spacing.lg`: it tells a state and takes no input
+    backgroundColor: "{colors.band}"
+    rounded: "{rounded.sm}"
+    size: "{spacing.lg}"
+  check-mark-on:  # black with a white 16 x 12 check
+    backgroundColor: "{colors.surface-on}"
+    textColor: "{colors.thumb-on}"
+    rounded: "{rounded.sm}"
+    size: "{spacing.lg}"
   toggle:
     backgroundColor: "{colors.band}"
     textColor: "{colors.text-primary}"
@@ -907,9 +919,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
 | `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a status block's description |
 | `label` | `scale-30-bold` | 30 px, 9.2 pt | A title bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text — `body`'s size, in bold |
-| `title` | `scale-30-semibold` | 30 px, 9.2 pt | A heading or a small chip's words: `label`'s size one weight lighter, so it reads between `body` and `label`. No FolloUp screen sets it yet |
+| `title` | `scale-30-semibold` | 30 px, 9.2 pt | A heading or a small chip's words: `label`'s size one weight lighter, so it reads between `body` and `label`; a card's words read at length — the Sticky's, Vibe check's |
 | `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, the date line, the tracker's words, a count badge's digits, a field's placeholder, a Wi-Fi network's name and its facts, the status band's news — the smallest words on the glass, 16 px a character |
-| `caption-strong` | `scale-26-bold` | 26 px, 8 pt | `caption`'s size, bold: the status bar's clock and percentage; a name one size under `label` over a line in `caption` |
+| `caption-strong` | `scale-26-bold` | 26 px, 8 pt | `caption`'s size, bold: the status bar's clock and percentage; a name one size under `label` over a line in `caption`; a card's date over its counter |
 | `caption-regular` | `scale-26-regular` | 26 px, 8 pt | `caption`'s size at `body`'s weight: a supporting line under `body` or `title` words. No FolloUp screen sets it yet |
 | `caption-loose` | `scale-26-semibold` on a 40 px line | 26 px, 8 pt | A text view's lines: `caption` on a line 1.5 em apart (39 px), rounded to the 4 px grid, easy to follow back |
 
@@ -952,7 +964,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   slashed microphone only when recording cannot happen (no SD card). Welcome's carousel footer holds Back and the action button side
   by side at its right end, `spacing.md` apart, the action button last at the right edge; with Back absent, the action button stays
   where it stands. A bottom sheet covers the footer, and its own foot,
-  Cancel, stands in the footer's place. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
+  Cancel, stands in the footer's place; so does an overlay that covers it, the Sticky's card, whose foot is Close, Previous and Next. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
 
 ### Spacing
 
@@ -1285,12 +1297,58 @@ serves, reached and used by the keys and by touch.
 - **List row** — a title and a supporting line in `spacing.list-row-height`, 80 px, `rounded.lg`: `spacing.sm` above
   and below, `spacing.md` either side, `spacing.md` from the next row and no rule between; a one-line row is
   `spacing.target`, 64 px. The ring and the gap separate rows.
-- **Timeline** — date chips, then the chosen date's recordings as list rows.
+- **Timeline** (`timeline-row`, `timeline-rail`) — one list of recordings grouped by day, newest first, under a screen's title (Follow-ups): a day's
+  header, a rail down its rows, and its rows. It is walked recording by recording across every day and turned by page, as a list view is: the
+  focus leaving the last row on the glass turns the page and the next page's first row takes the ring; a swipe up or down turns one. A day that
+  runs onto the next page is headed again with its header and "continued" beside it, and the rail stands on every day but the timeline's last. A
+  page holds the whole rows that fit the 530 px window under the title — four at 26 px — and the band is cut to its last row, so the next
+  page's first never shows. Day headers, the rail and the counter are no stops.
+  - **A row** is `rounded.md` and 79 px high — `spacing.sm` to the ink on every side: the record line, `spacing.xs`, one line of words — and 414 wide,
+    its ring 8 px clear of the rail. Rows are `spacing.step-gap` apart. It carries the checkbox's mark at `spacing.lg` (Checkbox mark, below),
+    then the record line, then one line of the transcript cut with LVGL's three full stops; "Transcribing…" or "No transcript" stands in its place.
+    The row has no pressed look: a vertical drag that starts on it is the page's swipe. A tap on it is OK on it. It opens the actions sheet.
+  - **The record line** is `spacing.xl` high, on `caption`. It holds a glyph for what the recording holds (a transcript or audio only), the time,
+    a 4 px dot, its length, the pin every follow-up carries and a tag for its kind. The glyph and the pin are centred by their body on the digits. On a row the pin
+    stands by its ink `spacing.xs` before the tag, since the line has no room to spare ("10:42 AM · 10 s" and "To-do" leave 5 px); on the Sticky
+    card, whose line is wider, the pin has a 32 px box of its own. The two approved drafts also round the half pixel the tag's words leave over opposite ways —
+    left on a row and on a day's header, right on the card (`TagRound`) — so a tag's words stand a pixel apart between the two. A recording is 10 s at most, so a length is "1 s" to "10 s".
+  - **The counter** is a band `spacing.xl` high across the rows, `spacing.step-gap` under the page, in the light dither with a `keyline` rule on top.
+    Its words are `caption` with the keyline, `spacing.step-gap` in, black on the dither at 21 : 1 at the stroke.
+    "3 of 12" counts the recording the focus is on, or the page's first, out of every recording, completed ones included.
+  - **Empty** is the empty state, no header, no rail and no counter; **no card** is the same with the slashed mic.
+- **Tag** (`tag`) — a recording's kind (To-do, Idea, Note) at the right of its line, and a day's name above its rows: a black box `surface-chosen`,
+  `rounded.sm`, `spacing.xl` high, as wide as its words and `spacing.sm` either side, its words in `caption` and `text-on-fill` centred by their
+  ink. It says one thing and is no stop and takes no press. It is the black label the chosen inversion makes, drawn as a tag; it never means chosen.
+- **Checkbox mark** (`check-mark`) — the checkbox's look at `spacing.lg`, `rounded.sm`, that tells a state and takes no input: off is the light dither
+  inside a `spacing.stroke.default` outline, on is black with a white 16 × 12 check, 4 px clear left and right and 6 above and below. It has no ring,
+  no stop and no hit area; a completed follow-up's is on, and the row keeps its place and is never greyed. The way to change it is the row's own
+  action (Mark complete, Mark incomplete).
+- **Empty state** — one mark and one line of words in `caption`, `spacing.step-gap` apart, centred in the room a list or a card leaves: what is
+  empty, said as what is true — "No follow-ups yet", "No SD card" — and never how to fill it (Accessibility). It is no control. The follow-up
+  pages' mark is the pin at a 64 px art box (Exceptions → The empty-state pin).
+- **Actions sheet** — the select sheet for the actions a row offers, with no field under it and no option chosen.
+  - The row's name is its title ("Today, 9:15 AM"). Each action is an option in `label`, with no check and no inversion. Cancel stands alone in the foot.
+  - A follow-up's actions are Open, Mark complete (Mark incomplete on a completed one) and Delete. Delete asks first, in a dialog that opens on Cancel.
+  - It opens with focus on the first option. On close, focus goes back to the row, ringed if the row had a ring.
 - **Chip, segment** — a chip is a rounded box `rounded.lg` as wide as its words, on the light dither, chosen with a
   black edge of `spacing.stroke.strong` and the fill unchanged — the deck's chip, never a pill; a segment is up to four
   choices on one light-dither track `spacing.target` high, `spacing.sm` round the items and between them, the chosen
   item a black pill behind its white word; every item is a focus stop.
-- **Sticky** — one follow-up as a card: its tag and its words in `display` or `body`.
+- **Sticky** (`sticky`) — one follow-up at a time as a card, an overlay over whichever screen's footer Sticky tile opens it, with its own focus group while it is open.
+  - **The card** is a floating surface: `background`, `rounded.2xl`, and an edge in the light dither (`band`) 2 px wide, the one edge drawn in a
+    dither (Exceptions → The Sticky's card). It takes elevation 3's offset and keyline.
+  - **Its place:** `spacing.md` from the glass's sides, under the status bar (which stays showing), and the same from the glass's foot.
+  - **Inside**, `spacing.card-inset` (20) all round, from the top: the day (`caption-strong`) at the left, with the counter ("2 of 5", `caption`)
+    at the right from two follow-ups; `spacing.step-gap` under it, the record line; then the words; then the foot.
+  - **The words** are a text view of thirteen whole lines of `title`, the lines `spacing.sm` inside it, with 28 px spare over the foot. A lane
+    stands inside its right edge when the words run past a page.
+  - **Reading:** OK opens the words for reading. UP and DOWN or a swipe turn a page, and the last line of one page is the first of the next.
+  - **The foot:** Close at the left (tonal), and Previous (tonal) and Next (the black action) at the right, `spacing.step-gap` apart. Previous
+    and Next wrap, from 5 of 5 to 1 of 5. With one follow-up they are absent.
+  - **The walk** is the words, Close, Previous, Next. Opening puts the focus on the words, and Close gives it back to the footer's Sticky tile.
+  - **None, or no SD card,** is the empty page, the pin and one line, with Close alone.
+  - **Behind it:** the page behind is out of the walk and shows no ring, and a touch outside the card is eaten. Nothing times out, and the
+    device does not sleep while it is open. A toast raised while it is up is the toast's own.
 - **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
   in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control, on a row
@@ -1401,6 +1459,11 @@ serves, reached and used by the keys and by touch.
   - **FolloUp's own, from the earlier firmware's art** cut the same way: Settings (a cog), Wi-Fi (the signal with a gear), Time (a clock),
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
+  - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
+    a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at 44 px (24 × 38).
+    The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
+    without a word on a follow-up). The empty pages' pin is cut at a 64 px art box, 42 × 56 (Exceptions → The empty-state pin). The 24 px checkbox
+    mark's check is BYTE-90's, box-averaged to 16 × 12 (`glyph_check_s16`).
   - **The status bar's set:** the Gemini star and the four Wi-Fi glyphs — connected, not connected, off and phone setup (32 × 22, 32 × 22, 32 × 27 and 28 × 24).
     The star and the Wi-Fi glyphs are cut from the earlier firmware's 44 px art at `spacing.status-glyph` (32 px) of art. The battery has five levels — 10 % or under, 30, 50, 75 and above —
     and charging, 1:1 from the 44 px art, 42 × 22. Each means one thing; the network row's signal glyph is another.
@@ -1439,27 +1502,23 @@ serves, reached and used by the keys and by touch.
   row chosen again sends nothing (a radio never unchooses itself), and the programmatic set sends nothing. A many-choice
   card is a group of one and sends it on each flip. Moving the focus never chooses. A choice that is the screen's one task
   applies at once: the screen stays, its status line says what is set, and there is no Save. Choosing another is the undo.
-- **List view, text view, scroll indicator** — rows or `caption-loose` text taller than their band, no box (the ring
-  alone shows a text view, and its words stand `spacing.sm` inside the view on every side, so the first glyph is 12 px
-  from the ring's inner edge and a page never shows a part of the line beside it), turn a
-  page, never scroll by pixel: a list's band holds whole rows `spacing.md` apart and turns when the focus leaves it, a text
-  view's when OK has opened it for reading and UP or DOWN is pressed, the last line of one page the first of the next;
-  a swipe up or down turns one page in either, and the page behind does not move. A page with no row that takes focus — a
-  page of detail rows or plain text — is **one stop**: the ring, as every control's, round the page's rows from the first
-  row's top to the last row's bottom, in the screen's focus order beside the real rows. UP or DOWN leaving it turns the
-  page as leaving a row does; OK on it ticks and does nothing; it is no mode and takes no press and no touch. A page that
-  holds a row that takes focus has no stop of its own, and its facts show with it. The page in words ("1 of 2", `caption`,
-  `text-secondary`, at the rows' left edge, `spacing.md` under the view's whole height so it stands in one place on every
-  page) shows when a list view has more than one page and its screen asks for it, as the horizontal pager's does. The
-  scroll indicator is the deck's lane:
-  `spacing.scroll-thumb` wide and `spacing.scroll-length` long at most, `spacing.scroll-x` from the glass's left, of
-  separate round-capped pieces — a short track piece in the light dither, `spacing.sm` of white, a black thumb
-  (`surface-on`) for the view's share (never under a dot; the first page at the top end and the last at the bottom end,
-  every page between a gap and a dot of track in from them — in proportion for a short list, spread evenly once the
-  steps would be under that, so every page turn moves it), `spacing.sm` of white, the rest of the track — hidden when
-  everything fits. It is centred on the glass's height, the
-  same on every page, for a view that fills the content (Home's list), and on the view itself for one inside a page that
-  holds more things (the kit page's), where the glass's middle is not the view's.
+- **List view, text view, scroll indicator** — rows or text taller than their band, no box, that turn a page and never scroll by pixel.
+  - **A list view's band** holds whole rows `spacing.md` apart and turns when the focus leaves it.
+  - **A text view** is `caption-loose` text, or a role and a width a screen gives it: the Sticky's is `title`, 408 wide, thirteen lines.
+    - The ring alone shows it. Its words stand `spacing.sm` inside the view on every side, so the first glyph is 12 px from the ring's inner edge and a page never shows a part of the line beside it.
+    - It turns when OK has opened it for reading and UP or DOWN is pressed, the last line of one page the first of the next.
+  - **A swipe up or down** turns one page in either, and the page behind does not move.
+  - **A page with no row that takes focus** — a page of detail rows or plain text — is **one stop**.
+    - The ring, as every control's, stands round the page's rows from the first row's top to the last row's bottom, in the screen's focus order beside the real rows.
+    - UP or DOWN leaving it turns the page as leaving a row does; OK on it ticks and does nothing; it is no mode and takes no press and no touch.
+    - A page that holds a row that takes focus has no stop of its own, and its facts show with it.
+  - **The page in words** ("1 of 2", `caption`, `text-secondary`, at the rows' left edge, `spacing.md` under the view's whole height, so it stands in one place on every page) shows when a list view has more than one page and its screen asks for it, as the horizontal pager's does.
+  - **The scroll indicator** is the deck's lane, `spacing.scroll-thumb` wide and `spacing.scroll-length` long at most, `spacing.scroll-x` from the glass's left, of separate round-capped pieces.
+    - Pieces: a short track piece in the light dither, `spacing.sm` of white, a black thumb (`surface-on`), `spacing.sm` of white, the rest of the track. It is hidden when everything fits.
+    - The thumb is the view's share, never under a dot. The first page stands at the top end and the last at the bottom end; every page between stands a gap and a dot of track in from them — in proportion for a short list, spread evenly once the steps would be under that, so every page turn moves it.
+    - The share is of whole pages, the last one completed, in a list view and in a text view. The Sticky's text view is the one exception: its thumb is the view's share of the text's own lines, as the approved Sticky draws it.
+    - It is centred on the glass's height, the same on every page, for a view that fills the content (Home's list), and on the view itself for one inside a page that holds more things (the kit page's), where the glass's middle is not the view's.
+    - The Sticky's lane stands inside its view, 4 px in from its right edge and 8 clear of the ring, and takes 12 px from the words beside it while the text runs to more than a page.
 - **Range slider** — a light-dither track `spacing.slider-height` high with a black fill inset `spacing.xs`, a white
   knob bar at the fill's end and the value in `caption` beside the knob, right-aligned in the fill, white on it and
   black on the track when the fill is too short ("60%", "Off" at the bottom); its name in `caption` above it. OK
@@ -1517,7 +1576,7 @@ serves, reached and used by the keys and by touch.
     state back.
   - **No pressed look** on a keyboard's key (typing is the most frequent press and would cost a frame a character), a list view's or select
     sheet's row or a Wi-Fi network row (a vertical drag that starts on one is the page's swipe), or the mic (a status). Nor on the footer's tile of the
-    screen the person is on (including Home on Home, whose full refresh is its answer), nor on Sticky until its screen exists, nor on a disabled control or a locked screen's. A menu row whose screen is not
+    screen the person is on (including Home on Home, whose full refresh is its answer), nor on a disabled control or a locked screen's. A menu row whose screen is not
     built yet is pressed-looked like any row: its press ticks and the look lifts to rest, nothing opening. A pressed look is never the only sign of anything: the tick and the result
     say it too (WCAG 1.4.1). Pressed against focused: a focused control is the ring, outside; pressed is the fill or the edge, inside.
 - **Disabled** — one step lighter than the ground, with no outline: the control keeps its size and its place, its face
@@ -1753,7 +1812,10 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
     the state is also in words beside it (Components → Toggle);
   - Settings, Wi-Fi, Time, Sticky and Home — the global footer's five `nav-tile`s, each naming a destination by its glyph alone (the
     person's decision, 2026-11-29): a cog, the signal with a gear, a clock, a note and a house, one meaning each, never anywhere but
-    the footer (Exceptions → The global footer's tiles). The mic beside them is no icon button (Exceptions → Status glyphs without a word).
+    the footer (Exceptions → The global footer's tiles). The mic beside them is no icon button (Exceptions → Status glyphs without a word);
+  - Previous and Next, two chevrons, the Sticky card's foot (the approved Sticky draft): they step through its follow-ups and wrap, one meaning each,
+    never anywhere but the Sticky. Next is the black action, Previous tonal; they stand `spacing.step-gap`, 12 px, apart with their rings 4 px clear
+    (Exceptions → The Sticky's card).
 
   An icon button inside a field is the one drawn smaller than its hit area, against "drawn and hit alike": a 64 px button
   and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn `spacing.xl`
@@ -1932,12 +1994,75 @@ A menu's rows have a dotted rule between them.
 
 ### The port's side margin
 
-Home's content stands `spacing.md`, 16 px, from the glass's sides, not `edge`, 24.
+Home's content stands `spacing.md`, 16 px, from the glass's sides, not `edge`, 24; so do Follow-ups' and the Sticky card's.
 
 - **What:** the content column of Home is 448 px wide, against Layout → Spacing's "the screen's side margins are `edge`".
 - **Why:** it is the earlier firmware's own margin, which the five rows, the tracker, the banner and the footer's tiles are drawn to
-  (the person, 2026-11-29: the old structure is the structure). Settings keeps 24 (the person, 2026-11-30).
-- **Where it stops:** Home; the next port screen decides whether `edge` changes to 16 as its own token change.
+  (the person, 2026-11-29: the old structure is the structure). Settings keeps 24 (the person, 2026-11-30). Follow-ups' title and day headers
+  stand at 16 with Home's, and the Sticky card stands 16 from the glass's sides (the approved drafts).
+- **Where it stops:** Home, Follow-ups and the Sticky card; the next port screen decides whether `edge` changes to 16 as its own token change.
+
+### The empty-state pin
+
+The pin on the empty Follow-ups page and the empty Sticky page is cut at a 64 px art box.
+
+- **What:** the pin glyph at a 64 px art box, 42 × 56 of ink, with strokes about 6 px.
+  - The box is against the glyph boxes the kit has: `spacing.icon`, 44; `spacing.status-glyph`, 32; the padlock's 31.
+  - The strokes are against Components → Icons' "one stroke weight, 4 px" (the person, 2026-12-01).
+  - `make_marks.py` cuts it as its own box, `PIN_EMPTY`, as it cuts the padlock's `LOCK_SMALL`.
+- **Why:** the person chose the larger pin for both empty states (2026-11-29, asked again 2026-12-02): an empty page has one mark and one line, and a
+  44 px pin reads small beside them. It is a decorative mark, no control, and carries no meaning the line beside it does not, so the weight is no
+  contrast or target matter.
+- **Where it stops:** the pin on an empty page, and nowhere else. To-dos' approved empty state draws its task-start mark at 64 too, so the
+  exception is for the empty-state mark, and each glyph is named here before it is cut.
+
+### The timeline's rail
+
+A day's rows stand beside a rail in the light dither.
+
+- **What:** a line `spacing.stroke.hairline` wide in `band`, against Colors' "lines are never dithered".
+- **Why:** the approved timeline (the person, 2026-11-29) draws the rail as a quiet thread that groups a day's rows without the weight of a black
+  rule; it shares the dithered row divider's exception. It is decorative and carries no meaning: the day's header and the rows' order say it.
+  None stands on the timeline's last day.
+- **Where it stops:** the timeline's rail, and nowhere else.
+
+### The timeline's row
+
+A recording's row is `rounded.md`, 79 px high, and 12 px from the next, beside the kit's `rounded.lg` rows.
+
+- **What:**
+  - `timeline-row` is at `rounded.md` (its ring 16 outside, 12 inside), against `list-row`'s `rounded.lg` and the kit's 20 and 16.
+  - It keeps `spacing.sm` to the ink on every side, so it is 79 px high — 8, the record line's 32, `spacing.xs`, the words' ink to its descenders, 8 —
+    against `list-row-height`'s 80.
+  - Rows stand `spacing.step-gap` apart, against `item`'s 16.
+  - The day header is black, neither the kit's chip nor a stop.
+  - The transcript's one line is cut at 22 characters.
+- **Why:** the approved timeline (the person, 2026-11-29) draws it so: four rows and two headers fit a page, the ring clears the rail by 8, and the
+  rows read as one thread. The row is 79 high because the transcript's line is 32 and its ink runs 27 down to the descenders: 8 + 32 + 4 + 27 + 8.
+- **Where it stops:** the timeline's rows and headers; the kit's other rows keep `rounded.lg`, and whether they move to `md` is the person's (open).
+
+### Glyphs without a word on a follow-up
+
+The record line's transcript and audio glyphs carry meaning, and the pin carries none, with no word beside them.
+
+- **What:** a glyph with no word beside it, against Components → Icons' "a meaningful icon always has its word beside it".
+- **Why:** the line holds a time, a length and a tag, and a word for the glyph would crowd it. The row's name says it (the transcript glyph "Transcript",
+  the audio glyph "Audio only"), and the line below is "Transcribing…" or "No transcript" where there is no transcript, so the glyph is never the
+  only sign. The pin is decorative: every row is a follow-up.
+- **Where it stops:** the record line on a timeline row and on the Sticky card, and nowhere else.
+
+### The Sticky's card
+
+The Sticky overlay is a floating card with an edge in a dither and a foot of two icon buttons 12 px apart.
+
+- **What:**
+  - The card's edge is `band` at `spacing.stroke.hairline`, against Colors' "band, never an edge".
+  - Previous and Next stand `spacing.step-gap`, 12 px, apart, against `item`'s 16 between stops. The rings, 4 px wide and 4 px out, stay 4 px clear.
+  - The words' box stands 48 over the foot: the card's inset and 28 spare, the 13th line the last whole one.
+  - The words' box stands `spacing.step-gap` under the record line, under the 16 to 24 a group asks.
+- **Why:** the person approved the card's light-dither edge, over elevation 3's offset and keyline (the approved Sticky draft, mock 5); two buttons and Close
+  need the card's 408 px with the words' room; the 28 px spare is what a 30 px line costs when a whole line must fit.
+- **Where it stops:** the Sticky card.
 
 ## Open items
 

@@ -13,9 +13,7 @@ namespace {
 
 int32_t Advance(const lv_font_t *font, const char *text)
 {
-    lv_point_t size;
-    lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return size.x;
+    return ui::TextWidth(font, text);
 }
 
 }  // namespace

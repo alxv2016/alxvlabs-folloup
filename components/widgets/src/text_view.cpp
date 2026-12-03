@@ -15,6 +15,10 @@ struct State {
     lv_obj_t *label;
     int32_t lines;  // whole lines in the band
     int32_t line;   // a line box, px
+    int32_t full_w;  // the words' width with no lane beside them
+    int32_t lane_room;  // what a lane inside the view takes from it while there is more than one page
+    bool lane_by_lines;  // the thumb's length is the view's share of `text_lines`, not of the pages' whole lines
+    int32_t text_lines;  // the text's own lines
     int page;
     int pages;
 };
@@ -35,7 +39,7 @@ void ShowPage(lv_obj_t *band, int page, bool tell)
     State *s = Of(band);
     page = std::clamp(page, 0, s->pages - 1);
     lv_obj_scroll_to_y(band, page * Step(s) * s->line, LV_ANIM_OFF);
-    const int32_t whole = ((s->pages - 1) * Step(s) + s->lines) * s->line;
+    const int32_t whole = s->lane_by_lines ? s->text_lines * s->line : ((s->pages - 1) * Step(s) + s->lines) * s->line;
     UpdateScrollIndicator(s->indicator, page, s->pages, s->lines * s->line, whole);
     const bool changed = page != s->page;
     s->page = page;
@@ -49,9 +53,18 @@ void ShowPage(lv_obj_t *band, int page, bool tell)
 void Repage(lv_obj_t *band)
 {
     State *s = Of(band);
-    lv_obj_update_layout(band);
-    const int32_t space = lv_obj_get_style_text_line_space(s->label, LV_PART_MAIN);
-    const int32_t text = std::max<int32_t>(1, (lv_obj_get_height(s->label) + space + s->line / 2) / s->line);
+    const auto count = [&]() {
+        lv_obj_update_layout(band);
+        const int32_t space = lv_obj_get_style_text_line_space(s->label, LV_PART_MAIN);
+        return std::max<int32_t>(1, (lv_obj_get_height(s->label) + space + s->line / 2) / s->line);
+    };
+    lv_obj_set_width(s->label, s->full_w);
+    int32_t text = count();
+    if (s->lane_room > 0 && text > s->lines) {  // a lane inside the view takes its room from the words, and they wrap again
+        lv_obj_set_width(s->label, s->full_w - s->lane_room);
+        text = count();
+    }
+    s->text_lines = text;
     s->pages = text <= s->lines ? 1 : static_cast<int>((text - 1 + Step(s) - 1) / Step(s));
     const int32_t whole = ((s->pages - 1) * Step(s) + s->lines) * s->line;
     lv_obj_set_style_pad_bottom(band, whole - lv_obj_get_height(s->label), 0);
@@ -96,14 +109,21 @@ void OnDelete(lv_event_t *e)
 
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text)
 {
+    return MakeTextView(parent, lines, text, TextViewSpec{});
+}
+
+TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const TextViewSpec &spec)
+{
     constexpr int32_t kInset = dt::kSpacingSm;  // the words stand this far inside the view, on every side the ring is
     TextView view{};
-    const int32_t line = ui::LineBox(ui::Type::kCaptionLoose);
+    const ui::Type role = spec.role == TextRole::kTitle ? ui::Type::kTitle : ui::Type::kCaptionLoose;
+    const int32_t width = spec.width > 0 ? spec.width : dt::kSpacingContent;
+    const int32_t line = ui::LineBox(role);
     // The view is the box the ring belongs to: whole lines and an inset above and below them. It has no box drawn, so the
     // ring alone shows it.
     const int32_t height = lines * line + 2 * kInset;
     view.frame = detail::Bare(parent);
-    lv_obj_set_size(view.frame, lv_pct(100), height);
+    lv_obj_set_size(view.frame, spec.width > 0 ? spec.width : lv_pct(100), height);
     detail::LetRingOut(view.frame);
     // The band is the words' room: the lines' whole height and the view's width less the inset, so a page turn never shows
     // a part of the line before or after it. It is the focus stop and draws the ring, kInset further out than its own edge,
@@ -111,14 +131,17 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text)
     // `rounded.lg` (no box: its corners shape its ring).
     view.root = lv_obj_create(view.frame);
     lv_obj_remove_style_all(view.root);
-    lv_obj_set_size(view.root, dt::kSpacingContent - 2 * kInset, lines * line);
+    lv_obj_set_size(view.root, width - 2 * kInset, lines * line);
     lv_obj_set_pos(view.root, kInset, kInset);
     lv_obj_set_style_radius(view.root, dt::kRoundedLg - kInset, 0);
     lv_obj_remove_flag(view.root, LV_OBJ_FLAG_SCROLL_WITH_ARROW);  // OnKey turns the pages; LVGL's arrow scroll would add a second
-    view.label = ui::NewLabel(view.root, ui::Type::kCaptionLoose, text);
+    view.label = ui::NewLabel(view.root, role, text);
+    if (spec.centre_lines) {
+        ui::FitLineBox(view.label, role);
+    }
     detail::ClaimSwipe(view.root, TurnPage);
-    view.indicator = MakeScrollIndicator(view.frame, height);
-    lv_obj_set_user_data(view.root, new State{view.indicator, view.label, lines, line, 0, 1});
+    view.indicator = MakeScrollIndicator(view.frame, height, IndicatorCentre::kView, spec.lane_beyond);
+    lv_obj_set_user_data(view.root, new State{view.indicator, view.label, lines, line, width - 2 * kInset, spec.lane_room, spec.lane_by_lines, 1, 0, 1});
     lv_obj_add_event_cb(view.root, OnDelete, LV_EVENT_DELETE, nullptr);
     lv_obj_add_event_cb(view.root, OnKey, LV_EVENT_KEY, nullptr);
     detail::ToggleEditingOnKeyClick(view.root);

@@ -12,6 +12,10 @@ namespace widgets {
 // A row with a click handler joins the focus group and is brought into view when focused; one without it (`on_click` null) is
 // the shell of a composite, which joins the group itself. `on_click` runs on LV_EVENT_CLICKED with `user_data`.
 lv_obj_t *MakeListRow(lv_obj_t *parent, const char *label, const char *supporting, lv_event_cb_t on_click, void *user_data);
+// The row's shell alone, for a composite that draws its own contents — the timeline's follow-up row: a box `width` by `height` at `radius`,
+// full white, no padding and no layout, its ring outside it following the radius, a focus stop brought into view when focused, and no
+// pressed look. `on_click` runs on LV_EVENT_CLICKED (OK or a tap) with `user_data`; the caller adds the contents.
+lv_obj_t *MakeListRowShell(lv_obj_t *parent, int32_t width, int32_t height, int32_t radius, lv_event_cb_t on_click, void *user_data);
 // list-row-chosen: the row inverted, `surface-chosen` with its words `text-on-fill` — never the focus, which is the ring.
 void SetListRowChosen(lv_obj_t *row, bool chosen);
 

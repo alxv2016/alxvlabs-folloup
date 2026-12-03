@@ -16,7 +16,11 @@ enum class Glyph : uint8_t {
     kNone, kBack, kClose, kPlay, kPause, kStop, kSoundOn, kSoundOff, kCheck, kMic, kRefresh, kEyeOpen, kEyeSlashed,
     // The earlier firmware's, for FolloUp's global footer and Home: the footer's five, the slashed mic (recording cannot
     // happen), the banner's icon and the Gemini star. Each has one meaning (DESIGN → Components → Icons).
-    kSettings, kWifi, kTime, kSticky, kHome, kMicSlashed, kTaskStart, kStar
+    kSettings, kWifi, kTime, kSticky, kHome, kMicSlashed, kTaskStart, kStar,
+    // A follow-up's, the earlier firmware's: the row's and the Sticky's header line — a recording with a transcript, with audio only, the
+    // pin every follow-up carries — the empty pages' pin at a 64 px art box (DESIGN → Exceptions → The empty-state pin), and the 24 px
+    // checkbox mark's 16 x 12 check. The Sticky's Previous and Next are the chevrons.
+    kTranscript, kAudio, kPin, kPinEmpty, kCheckS16, kChevronLeft, kChevronRight
 };
 
 // The glyphs an icon button — the one with no word — may be: DESIGN → Exceptions → The icon button's closed set. Sound on
@@ -24,8 +28,8 @@ enum class Glyph : uint8_t {
 // Close's one deleting use, the cross inside a text field that empties it; kEyeOpen and kEyeSlashed are a password field's
 // show and hide, each the ACTION a press takes — the open eye while the text is hidden, the slashed eye while it shows.
 // Settings, Wi-Fi, Time, Sticky and Home are the global footer's five (the person's decision): the only icon buttons that name a
-// destination. The mic is not here: it is a status glyph, so it can never become a button.
-enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome };
+// destination. Previous and Next, the chevrons, are the Sticky overlay's foot: they step through its follow-ups, and carry no word. The mic is not here: it is a status glyph, so it can never become a button.
+enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome, kPrev, kNext };
 
 // A glyph on its own, as an image in `parent`: solid in `text-primary`, trimmed to its ink, not clickable and no stop — the Gemini star beside
 // Home's greeting is one. Its size is the glyph's own ink; the caller places it.

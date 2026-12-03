@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <climits>
 #include <cstdint>
 
 #include "lvgl.h"
@@ -23,11 +24,16 @@ struct ScrollIndicator {
 // What the lane is centred on: the host's own height, or the glass's.
 enum class IndicatorCentre : uint8_t { kView, kGlass };
 
+// The lane at `spacing.scroll-x`, in the content column's right margin: the default of MakeScrollIndicator's `beyond`.
+inline constexpr int32_t kLaneAtScrollX = INT32_MIN;
+
 // A lane `spacing.scroll-thumb` wide in `host`'s right margin, its x `spacing.scroll-x` on the glass, `spacing.scroll-length`
-// long at most. Centred on the host's height `band_height` for a view in a page (`kView`), or on the glass's height, the same
-// on every page, for a view that fills the content (`kGlass`: Home). `host` is a full-width object in the content column;
-// it lets its children out (`LetRingOut`), and this widens its reach to the lane, which LVGL would otherwise clip.
-ScrollIndicator MakeScrollIndicator(lv_obj_t *host, int32_t band_height, IndicatorCentre centre = IndicatorCentre::kView);
+// long at most. A lane inside its host — a card's — gives `beyond`, how far its right edge stands past the host's (negative inside).
+// Centred on the host's height `band_height` for a view in a page (`kView`), or on the glass's height, the same on every page, for a view
+// that fills the content (`kGlass`: Home). `host` is a full-width object in the content column; it lets its children out (`LetRingOut`),
+// and this widens its reach to the lane, which LVGL would otherwise clip.
+ScrollIndicator MakeScrollIndicator(lv_obj_t *host, int32_t band_height, IndicatorCentre centre = IndicatorCentre::kView,
+                                    int32_t beyond = kLaneAtScrollX);
 // Where the view stands: page `page` (0-based) of `pages`, the view `view` tall and the content `content` tall, in the same
 // unit — they give the thumb's length, `page` and `pages` its place. Both views are paged (a page turn is all they do),
 // so the place is a page's, not a pixel's. Content that fits its view, or a single page, hides the indicator.

@@ -3,7 +3,8 @@
 and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says what the deck is), the glyphs of the buttons, the
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
-status bar's set (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3).
+status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
+checkbox mark's 16 x 12 check (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -16,7 +17,9 @@ Icons):
   1. A glyph's art box is `spacing.icon`, 44 px, and the footer's glyphs are drawn 1:1 from the earlier firmware's 44 px art. BYTE-90's
      128 px art is area-averaged to the same 44 px box; the status bar's star and Wi-Fi glyphs, to
      `spacing.status-glyph`, 32 px.
-     The one other art box is the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line.
+     The other art boxes are the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line; the follow-up
+     row's and the Sticky's transcript, audio and pin glyphs, at `STATUS`, 32 px, so they stand whole on the 32 px header line; and the
+     empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin).
   2. A pixel is ink where the art's alpha, averaged over the pixel's area, is at least 16 of 255 — the earlier firmware's own threshold
      (generate_epaper_assets_common.py), so an edge keeps its pixel. At that threshold a stroke the art draws 4 px keeps 4 (the old art's
      weight), and BYTE-90's lands on 4 to 5. Close and Refresh come out at 6, so they are cut at 112 of 255, about half coverage, which
@@ -39,6 +42,8 @@ from pathlib import Path
 ICON = 44    # spacing.icon: the art box of a glyph
 STATUS = 32  # spacing.status-glyph: the status bar's art box
 LOCK_SMALL = 31  # the network row's padlock's art box: it cuts 28 high, even like the words' ink, so 2 px stand above and below it in the 32 px line
+PIN_EMPTY = 64  # the empty pages' pin's art box (Follow-ups and the Sticky): 42 x 56 of ink, its strokes about 6 px — an exception to the 4 px weight
+CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
 COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
 HALF = 112   # about half coverage, for the two glyphs the old threshold leaves at 6 px
 
@@ -78,7 +83,14 @@ OLD_GLYPHS = [("glyph_settings", "settings", "Settings: the cog, the footer's"),
               ("glyph_sticky", "sticky", "Sticky: the note, the footer's"),
               ("glyph_home", "home", "Home: the house, the footer's"),
               ("glyph_mic_slashed", "mic-off", "the mic indicator when recording cannot happen: the slashed microphone"),
-              ("glyph_task_start", "task-start", "the first-capture banner's icon")]
+              ("glyph_task_start", "task-start", "the first-capture banner's icon"),
+              ("glyph_chevron_left", "chevron-left", "Previous: the Sticky's, a chevron pointing left"),
+              ("glyph_chevron_right", "chevron-right", "Next: the Sticky's, a chevron pointing right")]
+# The earlier firmware's art for a follow-up, each cut like the rest on a box of its own: (C name, PNG, art box, what)
+OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a transcript, on the 32 px header line"),
+                  ("glyph_audio", "audio", STATUS, "a follow-up with audio only, on the 32 px header line"),
+                  ("glyph_pin", "pin", STATUS, "a follow-up's pin, on the 32 px header line"),
+                  ("glyph_pin_empty", "pin", PIN_EMPTY, "the empty pages' pin at a 64 px art box")]
 
 
 def read_alpha(path):
@@ -161,6 +173,28 @@ def cut(path, size, thr):
     return out
 
 
+def one_bit_cut(path, crop, width, height):
+    """The `crop` box of the art scaled to width x height by box average and thresholded at half, with no trim: the 24 px checkbox's check."""
+    w, h, rows = read_alpha(path)
+    x0c, y0c, x1c, y1c = crop
+    cw, ch = x1c - x0c, y1c - y0c
+    out = []
+    for j in range(height):
+        y0, y1 = y0c + j * ch / height, y0c + (j + 1) * ch / height
+        row = []
+        for i in range(width):
+            x0, x1 = x0c + i * cw / width, x0c + (i + 1) * cw / width
+            s = n = 0
+            for yy in range(int(y0), max(int(y0) + 1, int(y1 + 0.999))):
+                for xx in range(int(x0), max(int(x0) + 1, int(x1 + 0.999))):
+                    if yy < h and xx < w:
+                        s += rows[yy][xx]
+                        n += 1
+            row.append(1 if n and s / n / 255 >= 0.5 else 0)
+        out.append(row)
+    return out
+
+
 def ink_box(g):
     ys = [j for j, r in enumerate(g) if any(r)]
     xs = [i for i in range(len(g[0])) if any(r[i] for r in g)]
@@ -218,6 +252,9 @@ def all_marks(sources):
         marks.append((name, crop(g, box), what))
     for name, png, what in OLD_GLYPHS:
         marks.append((name, trim(cut(old / (png + ".png"), ICON, COVER)), what))
+    for name, png, box_size, what in OLD_ROW_GLYPHS:
+        marks.append((name, trim(cut(old / (png + ".png"), box_size, COVER)), what))
+    marks.append(("glyph_check_s16", one_bit_cut(byte90 / "check.png", CHECK_CROP, 16, 12), "the 24 px checkbox's check, 16 x 12: BYTE-90's check, box-averaged"))
     marks.append(("glyph_star", trim(old_compiled(old, "kStar")), "Gemini ready, the greeting's star: the earlier firmware's own 36 px pixels"))
     marks.append(("glyph_status_star", trim(cut(old / "star.png", STATUS, COVER)), "Gemini ready in the status bar"))
     # The six batteries, 1:1 from the 44 px art on the rows of one shared crop, so a level never shifts up or down; each is trimmed to its own

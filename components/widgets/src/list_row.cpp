@@ -75,6 +75,23 @@ lv_obj_t *MakeListRow(lv_obj_t *parent, const char *label, const char *supportin
     return row;
 }
 
+lv_obj_t *MakeListRowShell(lv_obj_t *parent, int32_t width, int32_t height, int32_t radius, lv_event_cb_t on_click, void *user_data)
+{
+    BuildStyles();
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_add_style(row, &s_row, 0);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_set_size(row, width, height);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_radius(row, radius, 0);
+    ui::RingOutside(row);
+    ui::ShowWhenFocused(row);
+    lv_obj_set_clickable(row, true);
+    lv_obj_add_event_cb(row, on_click, LV_EVENT_CLICKED, user_data);
+    lv_group_add_obj(lvgl_display::Group(), row);
+    return row;
+}
+
 void SetListRowChosen(lv_obj_t *row, bool chosen)
 {
     lv_obj_set_state(row, LV_STATE_CHECKED, chosen);

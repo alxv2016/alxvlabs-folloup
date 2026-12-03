@@ -48,26 +48,6 @@ lv_obj_t *Plain(lv_obj_t *parent)
     return obj;
 }
 
-// One line in `role`, its box the role's line box, as wide as its words.
-lv_obj_t *Words(lv_obj_t *parent, ui::Type role, const char *text)
-{
-    lv_obj_t *label = lv_label_create(parent);
-    lv_label_set_text(label, text);
-    lv_obj_set_style_text_font(label, ui::Font(role), 0);
-    lv_obj_set_style_text_color(label, ui::Level(dt::kColorTextPrimary), 0);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_CLIP);
-    lv_obj_set_width(label, LV_SIZE_CONTENT);
-    ui::FitLineBox(label, role);
-    return label;
-}
-
-int32_t Advance(ui::Type role, const char *text)
-{
-    lv_point_t size;
-    lv_text_get_size(&size, text, ui::Font(role), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return size.x;
-}
-
 int32_t ContentWidth(lv_obj_t *obj)
 {
     return lv_display_get_horizontal_resolution(lv_obj_get_display(obj)) - 2 * dt::kSpacingMd;
@@ -121,7 +101,7 @@ void SetDate(const HomeData &data)
     lv_label_set_text(s.weekday, data.weekday);
     lv_label_set_text(s.date, data.date);
     const int32_t line = ui::LineBox(ui::Type::kCaption);
-    const int32_t rule_x = Advance(ui::Type::kCaption, data.weekday) + dt::kSpacingSm;
+    const int32_t rule_x = ui::TextWidth(ui::Type::kCaption, data.weekday) + dt::kSpacingSm;
     lv_obj_set_pos(s.rule, rule_x, (line - dt::kSpacingStrokeHairline) / 2);
     lv_obj_set_pos(s.date, rule_x + dt::kSpacingLg + dt::kSpacingSm, 0);
 }
@@ -204,6 +184,39 @@ void Apply(const HomeData &data, const widgets::DeviceStatus &status)
     }
 }
 
+namespace {
+
+// The date line: one row, the weekday and the date with a rule between, or the words that say it is not set.
+void MakeDateRow(lv_obj_t *content)
+{
+    lv_obj_t *date_row = Plain(content);
+    lv_obj_set_size(date_row, lv_pct(100), ui::LineBox(ui::Type::kCaption));
+    s.weekday = ui::NewLine(date_row, ui::Type::kCaption, "");
+    s.rule = Plain(date_row);
+    lv_obj_set_size(s.rule, dt::kSpacingLg, dt::kSpacingStrokeHairline);
+    lv_obj_set_style_bg_color(s.rule, ui::Level(dt::kColorTextPrimary), 0);
+    lv_obj_set_style_bg_opa(s.rule, LV_OPA_COVER, 0);
+    s.date = ui::NewLine(date_row, ui::Type::kCaption, "");
+    s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, "Date not set");
+}
+
+// The tracker, or the banner in its place.
+void MakeMiddle(lv_obj_t *content, int32_t w)
+{
+    s.middle = Plain(content);
+    lv_obj_set_size(s.middle, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_margin_top(s.middle, dt::kSpacing2xl, 0);
+    s.tracker = Plain(s.middle);
+    lv_obj_set_size(s.tracker, lv_pct(100), dt::kSpacingProgress + dt::kSpacingXs + ui::LineBox(ui::Type::kCaption));
+    s.progress = widgets::MakeProgressBar(s.tracker, w);
+    s.tracker_label = ui::NewLine(s.tracker, ui::Type::kCaption, "To-dos");
+    lv_obj_set_pos(s.tracker_label, 0, dt::kSpacingProgress + dt::kSpacingXs);
+    s.tracker_count = ui::NewLine(s.tracker, ui::Type::kCaption, "");
+    s.banner = widgets::MakeBanner(s.middle, w, "");
+}
+
+}  // namespace
+
 void Build(lv_obj_t *root)
 {
     s = Parts{};
@@ -220,16 +233,7 @@ void Build(lv_obj_t *root)
     lv_obj_set_style_pad_hor(content, dt::kSpacingMd, 0);  // token-exception: 16, not `edge` (DESIGN → Exceptions → The port's side margin)
     lv_obj_set_style_pad_top(content, dt::kSpacingXl, 0);
 
-    // The date line: one row, the weekday and the date with a rule between, or the words that say it is not set.
-    lv_obj_t *date_row = Plain(content);
-    lv_obj_set_size(date_row, lv_pct(100), ui::LineBox(ui::Type::kCaption));
-    s.weekday = Words(date_row, ui::Type::kCaption, "");
-    s.rule = Plain(date_row);
-    lv_obj_set_size(s.rule, dt::kSpacingLg, dt::kSpacingStrokeHairline);
-    lv_obj_set_style_bg_color(s.rule, ui::Level(dt::kColorTextPrimary), 0);
-    lv_obj_set_style_bg_opa(s.rule, LV_OPA_COVER, 0);
-    s.date = Words(date_row, ui::Type::kCaption, "");
-    s.date_unset = Words(date_row, ui::Type::kCaption, "Date not set");
+    MakeDateRow(content);
 
     // The greeting in `headline`, wrapped short of the star; one line or two.
     s.greeting_box = Plain(content);
@@ -239,17 +243,7 @@ void Build(lv_obj_t *root)
     ui::FitLineBox(s.greeting, ui::Type::kHeadline);
     s.star = widgets::MakeGlyphImage(s.greeting_box, widgets::Glyph::kStar);
 
-    // The tracker, or the banner in its place.
-    s.middle = Plain(content);
-    lv_obj_set_size(s.middle, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_margin_top(s.middle, dt::kSpacing2xl, 0);
-    s.tracker = Plain(s.middle);
-    lv_obj_set_size(s.tracker, lv_pct(100), dt::kSpacingProgress + dt::kSpacingXs + ui::LineBox(ui::Type::kCaption));
-    s.progress = widgets::MakeProgressBar(s.tracker, w);
-    s.tracker_label = Words(s.tracker, ui::Type::kCaption, "To-dos");
-    lv_obj_set_pos(s.tracker_label, 0, dt::kSpacingProgress + dt::kSpacingXs);
-    s.tracker_count = Words(s.tracker, ui::Type::kCaption, "");
-    s.banner = widgets::MakeBanner(s.middle, w, "");
+    MakeMiddle(content, w);
 
     // The five rows.
     lv_obj_t *list = widgets::MakeMenuList(content);

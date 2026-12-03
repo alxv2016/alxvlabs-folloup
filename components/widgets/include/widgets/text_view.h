@@ -11,6 +11,20 @@
 
 namespace widgets {
 
+// The type a view's lines are set in: `caption-loose` (the default, 26 px on a 40 px line) or `title` (30 px semibold on a 36 px line, a
+// card's words read at length: the Sticky's).
+enum class TextRole : uint8_t { kCaptionLoose, kTitle };
+
+// How a view differs from the default, a full-width one of `caption-loose` with its lane in the margin.
+struct TextViewSpec {
+    TextRole role = TextRole::kCaptionLoose;
+    int32_t width = 0;                      // the view's width; 0 is `spacing.content`
+    int32_t lane_room = 0;                  // taken from the words' width while the view has more than one page: room for a lane inside it
+    int32_t lane_beyond = kLaneAtScrollX;   // where the lane stands (MakeScrollIndicator's `beyond`)
+    bool centre_lines = false;              // each line centred in its line box (ui::FitLineBox), as a card's words are; the default sits at the top
+    bool lane_by_lines = false;             // the thumb is the view's share of the text's own lines; the default's, of whole pages
+};
+
 struct TextView {
     lv_obj_t *frame;  // the object the screen places: full width, the lines and their inset tall
     lv_obj_t *root;   // the band the words scroll in, inset in the frame; a focus stop; sends LV_EVENT_VALUE_CHANGED when the page changes
@@ -18,11 +32,13 @@ struct TextView {
     ScrollIndicator indicator;
 };
 
-// A view of `lines` whole lines of `caption` on a 30 px line, full width, its words `spacing.sm` inside it on every side — the
-// view is `lines` × 30 + 16 px tall and a line is 34 characters wide, the band that holds the words (`root`) inside the view
+// A view of `lines` whole lines of `caption-loose` on a 40 px line, full width, its words `spacing.sm` inside it on every side — the
+// view is `lines` × 40 + 16 px tall and a line is 26 characters wide, the band that holds the words (`root`) inside the view
 // — and `rounded.lg` round its ring: the ring is 4 px focused and 6 px while it is open for reading. Its parents let the
 // ring out (`LetRingOut`).
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text);
+// The same view as `spec` says: its role, width and lane. The Sticky's words are `title` 408 wide, 13 lines, the lane 4 px inside its edge.
+TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const TextViewSpec &spec);
 void SetTextView(const TextView &view, const char *text);  // back to the first page
 int TextViewPage(const TextView &view);   // 0-based
 int TextViewPages(const TextView &view);

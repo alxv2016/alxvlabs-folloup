@@ -29,6 +29,13 @@ const lv_image_dsc_t *GlyphImage(Glyph glyph)
     case Glyph::kMicSlashed:  return &widgets_mark_glyph_mic_slashed;
     case Glyph::kTaskStart:   return &widgets_mark_glyph_task_start;
     case Glyph::kStar:        return &widgets_mark_glyph_star;
+    case Glyph::kTranscript:  return &widgets_mark_glyph_transcript;
+    case Glyph::kAudio:       return &widgets_mark_glyph_audio;
+    case Glyph::kPin:         return &widgets_mark_glyph_pin;
+    case Glyph::kPinEmpty:    return &widgets_mark_glyph_pin_empty;
+    case Glyph::kCheckS16:    return &widgets_mark_glyph_check_s16;
+    case Glyph::kChevronLeft:  return &widgets_mark_glyph_chevron_left;
+    case Glyph::kChevronRight: return &widgets_mark_glyph_chevron_right;
     case Glyph::kNone:     break;
     }
     return nullptr;

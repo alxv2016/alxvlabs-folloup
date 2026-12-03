@@ -25,4 +25,8 @@ void FitLineBox(lv_obj_t *label, int32_t line_px);
 // (TYPOGRAPHY: figures in a box are centred by their ink).
 lv_area_t TextInk(const lv_font_t *font, const char *text);
 
+// The width of `text` set on one line in `font`, in px: the pen's advance, not the ink's. The one measure every widget that places a box by its
+// words takes.
+int32_t TextWidth(const lv_font_t *font, const char *text);
+
 }  // namespace ui

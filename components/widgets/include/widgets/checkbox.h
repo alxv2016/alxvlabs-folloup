@@ -13,4 +13,10 @@ namespace widgets {
 // check `text-disabled`. Its parents let the ring out (`LetRingOut`). Its state needs no words: the check is the state.
 lv_obj_t *MakeCheckbox(lv_obj_t *parent);
 
+// The checkbox's look as a mark that tells a state and takes no input — a completed follow-up's ticked box on the timeline: `spacing.lg` 24
+// square, `rounded.sm`, the light dither inside a `spacing.stroke.default` outline when off; when on, black with a white 16 x 12 check, 4 px
+// clear left and right and 6 above and below. No ring, no stop, no hit area: the way to change it is the row's own action. The caller places it.
+lv_obj_t *MakeCheckMark(lv_obj_t *parent, bool checked);
+void SetCheckMark(lv_obj_t *mark, bool checked);
+
 }  // namespace widgets

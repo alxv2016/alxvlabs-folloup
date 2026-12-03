@@ -151,7 +151,7 @@ void CancelOnSlideOff(lv_obj_t *obj);
 // NoPressedLook marked it; and for a press it lets stand it notes that the frame it draws counts toward the partial limit
 // (lvgl_display::NoteTyping), keyboard open or not. A widget with a pressed look calls it once, where it styles it.
 void PressedLookForTouchOnly(lv_obj_t *control);
-// Marks a control that is left out of the pressed look — the footer's tile of the screen the person is on, a tile with no screen yet (Sticky) —
+// Marks a control that is left out of the pressed look — the footer's tile of the screen the person is on, a tile with no screen yet —
 // so it never draws it and its press gets the tick alone. Call it where the control is told it has nowhere to go.
 void NoPressedLook(lv_obj_t *control);
 

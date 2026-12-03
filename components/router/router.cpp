@@ -249,7 +249,11 @@ void Pop()
 
 void PopToRoot()
 {
-    if (!s_ready || s_depth < 2) {
+    if (!s_ready) {
+        return;
+    }
+    if (s_depth < 2) {
+        DismissOverlays();  // at the root there is nothing to pop, but an overlay still goes, as router.h says
         return;
     }
     detail::StatusLeaving();

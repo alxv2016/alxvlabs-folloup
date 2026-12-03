@@ -38,6 +38,7 @@ Role s_roles[] = {
     {dt::kTypographyHero, nullptr},  {dt::kTypographyDisplay, nullptr}, {dt::kTypographyHeadline, nullptr},
     {dt::kTypographyBody, nullptr},  {dt::kTypographyLabel, nullptr},   {dt::kTypographyCaption, nullptr},
     {dt::kTypographyCaptionLoose, nullptr}, {dt::kTypographyCaptionStrong, nullptr},
+    {dt::kTypographyTitle, nullptr},
 };
 
 lv_style_t s_screen, s_title_bar, s_divider, s_focus;
@@ -191,6 +192,23 @@ lv_obj_t *NewLabel(lv_obj_t *parent, Type role, const char *text, bool secondary
     lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(label, lv_pct(100));
     return label;
+}
+
+lv_obj_t *NewLine(lv_obj_t *parent, Type role, const char *text)
+{
+    lv_obj_t *label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, Font(role), 0);
+    lv_obj_set_style_text_color(label, Level(dt::kColorTextPrimary), 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(label, LV_SIZE_CONTENT);
+    FitLineBox(label, role);
+    return label;
+}
+
+int32_t TextWidth(Type role, const char *text)
+{
+    return TextWidth(Font(role), text);
 }
 
 // The role's line height token as the line box (STICKY_DESIGN_TOKENS §3, §9).

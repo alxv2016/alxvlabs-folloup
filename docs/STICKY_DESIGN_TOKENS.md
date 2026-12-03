@@ -42,6 +42,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 | 10 | [Paging and the swipe](#10-paging-and-the-swipe) | How a list view, a text view and a horizontal pager turn a page: the pages, the swipe's thresholds and window, the lift, the ends and who owns a drag |
 | 11 | [The keyboard](#11-the-keyboard) | The pages and keys, the key-by-key walk, how a press types, the typing-only partial count, and what the field component will take over |
 | 12 | [The select sheet](#12-the-select-sheet) | The bottom sheet a dropdown opens: its height, how many rows a page, and the overlay that takes and gives back focus |
+| 13 | [The follow-up glyphs and the timeline](#13-the-follow-up-glyphs-and-the-timeline) | The glyph boxes Follow-ups and the Sticky add, the record line's centring, the timeline's pages and the actions sheet in code |
 
 ---
 
@@ -202,10 +203,15 @@ their value on each refresh — the design check reads them (§7).
   108 at 160 (one line only, so no leading is seen). They are `kTypographyScale30Semibold` and its
   siblings in `design_tokens.h`. The 400s are `kTypographyScale30Regular` and `kTypographyScale26Regular`, with the same glyph range as the
   other sizes (`bitcount_400_30.c`, `bitcount_400_26.c`). The 20 px fonts and tokens are gone: nothing draws under 26.
-- **A role is one primitive** — `hero` `scale-60-bold`, `display` `scale-50-bold`, `headline` `scale-40-bold`, `body`
-  `scale-30-regular` on a 40 px line, `label` `scale-30-bold`, `caption` `scale-26-semibold`, `caption-strong` `scale-26-bold` (the status bar's clock and
-  percentage, `ui::Type::kCaptionStrong`). Two roles no FolloUp screen sets yet are `title` `scale-30-semibold` and `caption-regular`
-  `scale-26-regular` (in the header and the font table, not in `ui::Type`: a screen that sets one adds its entry). In the header, `kTypographyBody` is
+- **A role is one primitive:**
+  - `hero` `scale-60-bold`, `display` `scale-50-bold` and `headline` `scale-40-bold`.
+  - `body` `scale-30-regular` on a 40 px line, and `label` `scale-30-bold`.
+  - `caption` `scale-26-semibold`, and `caption-strong` `scale-26-bold`, the status bar's clock and percentage (`ui::Type::kCaptionStrong`).
+  - `title` `scale-30-semibold` is `ui::Type::kTitle`, which the Sticky sets for a card's words on a 36 px line.
+  - `caption-regular` `scale-26-regular` is in the header and the font table but not in `ui::Type`, since no FolloUp screen sets it yet. A screen
+    that sets it adds its entry.
+
+  In the header, `kTypographyBody` is
   `kTypographyScale30Regular`'s size and weight on a 40 px line. Google's linter allows no group under `typography`, so DESIGN.md
   writes each role's values out with its primitive named beside it.
   A Wi-Fi network's name and the status band's news are `caption`, and a choice card's name is `label`.
@@ -479,7 +485,7 @@ their value on each refresh — the design check reads them (§7).
   that frame counts there too, as the person asked, though the ring moves round it count none. On a V1.0 with a scan preset chosen a small frame is drawn by scans and counts
   neither count (below), as every small frame does. The look is for a touch only, and the keypad's OK sets `LV_STATE_PRESSED` too (`lv_indev.c`, `LV_KEY_ENTER`). The same handler clears
   it again, in the same event and before any frame, for any press that is not the touch panel's, a disabled control and one marked `router::NoPressedLook`
-  `[HOST]`. Keys, list-view and sheet rows and the mic have no pressed style at all; the footer's tile of the screen the person is on (Home's own tile on Home too) and Sticky until it is built are marked. A Home row whose screen is not built is pressed-looked like any row:
+  `[HOST]`. Keys, list-view and sheet rows and the mic have no pressed style at all; the footer's tile of the screen the person is on (Home's own tile on Home too) and any tile with no screen are marked; the Sticky's has its overlay, so it is pressed-looked like the others. A Home row whose screen is not built is pressed-looked like any row:
   its press ticks, the look lifts to rest and nothing opens (the person's decision, 2026-12-01: menu items show a tap). Ghosting of a pressed block on the glass, and the frame's latency there, are the person's to see (DESIGN → Open items).
 - **Input during a refresh is kept** (DESIGN → Motion → Press) — a task of its own, above LVGL's, reads UP, DOWN, OK
   and the touch panel every 10 ms, ticks on each press, and queues each press and release.
@@ -1149,3 +1155,32 @@ their value on each refresh — the design check reads them (§7).
 - **The kit page** shows a dropdown of three options, one of eight whose last option is two lines, and a disabled one; opening
   the sheet and walking it is a gate 3 look for the scrolled page behind and the partial refreshes.
 
+---
+
+## 13. The follow-up glyphs and the timeline
+
+- **The glyphs are the earlier firmware's art through the one rule** (`make_marks.py`: area-averaged, ink at 16 of 255, trimmed).
+  - The record line's transcript is 28 × 27, audio 26 × 18 and pin 21 × 28, at a 32 px art box (`spacing.status-glyph`, as the padlock's 31), so they stand whole on
+    the 32 px line.
+  - The Sticky's Previous and Next chevrons are 24 × 38 at the 44 px box.
+  - The empty pages' pin is 42 × 56 at a **64 px art box** (`PIN_EMPTY`, DESIGN → Exceptions → The empty-state pin). Its strokes run about 6 px, 8 along the axes.
+- The 24 px checkbox mark's check, `glyph_check_s16`, is 16 × 12 from BYTE-90's check by box average at half (`one_bit_cut`), 4 px clear left and
+  right and 6 above and below in the box. The mocks' own cuts are byte for byte the compiled ones.
+- **The record line centres its glyph and pin by their body on the digits' ink**: the rows whose ink spans half the glyph's width, put on `RecordLineDigitsCentre2()`, the
+  doubled centre of the digits' ink in the 32 px line (the checkbox mark and the dot stand on it too). On a row the pin is placed by its ink `xs` before the tag, since the
+  widest line, "10:42 AM · 10 s" with "To-do", leaves 5 px; on the card it has a 32 px box. The tag's words are centred by their ink with the odd pixel above, and left on
+  a row and right on the card, as the two approved drafts have it (`TagRound`).
+- **The timeline's pages are a sheet of one 530 px page each** (`kTimelineBand`), the window scrolled to a page and the lane's thumb on it (`UpdateScrollIndicator`),
+  so no page shows a part of the next. A page is the whole rows and headers that fit, 79 px rows on a 91 pitch, a header and its gap 44, a header never alone at a
+  page's foot (four rows a page for twelve recordings over four days; five under one header for 999). The rows join the focus group at the place the timeline held, whenever
+  the data changes (`PlaceRows`, a swap at a time as the list view's stops); the focus handed from an old row to its new one keeps its ring (`router::DeleteHandingFocus`).
+  The 999 of 999 counter fits its band (held by `followups_lvgl_test.cpp`).
+- **The actions sheet is the select sheet with no field**. `OpenActionsSheet` shares `OpenSelectSheet`'s sheet: its height for the options it has
+  (three: 408, top 392), its overlay and its Cancel. No option is chosen. Its answer is the option's index, reported after the sheet has closed
+  and focus is back on the row.
+- **The text view takes a role and a width** (`TextViewSpec`). The default is the hardware test's, `caption-loose` across the content, unchanged.
+  - The Sticky's is `title` on a 36 px line, 408 wide and 13 lines high, with `FitLineBox` on each line.
+  - Its words run in 392, or 380 while the view has pages, so the lane stands inside it.
+  - Its thumb is the view's share of the text's own lines (`lane_by_lines`).
+- **Two measures are the theme's** (`components/ui`): `ui::TextWidth(font or role, text)` is a text's advance on one line, the width every box placed by its words takes, and
+  `ui::NewLine(parent, role, text)` is one line in `text-primary`, clipped, as wide as its words, on the role's line box.

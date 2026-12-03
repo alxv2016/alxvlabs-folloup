@@ -32,12 +32,14 @@ constexpr int32_t kBeyondHost = dt::kSpacingScrollX + kStroke - (dt::kSpacingEdg
 // host's right edge by more than a focus ring reaches, so the host's reach is the lane's.
 void LaneReachCb(lv_event_t *e)
 {
-    lv_event_set_ext_draw_size(e, kBeyondHost);
+    const int32_t beyond = static_cast<int32_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    lv_event_set_ext_draw_size(e, beyond > 0 ? beyond : 0);
 }
 }  // namespace
 
-ScrollIndicator MakeScrollIndicator(lv_obj_t *host, int32_t band_height, IndicatorCentre centre)
+ScrollIndicator MakeScrollIndicator(lv_obj_t *host, int32_t band_height, IndicatorCentre centre, int32_t beyond_host)
 {
+    const int32_t beyond = beyond_host == kLaneAtScrollX ? kBeyondHost : beyond_host;
     ScrollIndicator indicator{};
     indicator.length = std::min<int32_t>(dt::kSpacingScrollLength, band_height);
     indicator.lane = detail::Bare(host);
@@ -50,8 +52,8 @@ ScrollIndicator MakeScrollIndicator(lv_obj_t *host, int32_t band_height, Indicat
         lv_obj_get_coords(host, &at);
         top = (lv_display_get_vertical_resolution(lv_obj_get_display(host)) - indicator.length) / 2 - at.y1;
     }
-    lv_obj_align(indicator.lane, LV_ALIGN_TOP_RIGHT, kBeyondHost, top);
-    lv_obj_add_event_cb(host, LaneReachCb, LV_EVENT_REFR_EXT_DRAW_SIZE, nullptr);
+    lv_obj_align(indicator.lane, LV_ALIGN_TOP_RIGHT, beyond, top);
+    lv_obj_add_event_cb(host, LaneReachCb, LV_EVENT_REFR_EXT_DRAW_SIZE, reinterpret_cast<void *>(static_cast<intptr_t>(beyond)));
     lv_obj_refresh_ext_draw_size(host);
     indicator.before = detail::Pill(indicator.lane);
     indicator.after = detail::Pill(indicator.lane);

@@ -3,11 +3,11 @@
 // states (B1 to B5), the focus ring on a row and a tile — each drawn as the glass draws it, partial and full, to build/host/home/*.pgm for
 // the gate-2 sheet beside the approved mock — and what must hold of them: the blocks stand where the approved mock 6 puts them, the focus
 // walk is the five rows then the five tiles and nothing else, the footer's moves (a row opens its screen only once it is built; Settings,
-// Wi-Fi and Time replace the screens above Home; Home pops, or on Home asks for a full refresh; Sticky opens nothing yet; the tile of
+// Wi-Fi and Time replace the screens above Home; Home pops, or on Home asks for a full refresh; Sticky opens its overlay; the tile of
 // the screen you are on only ticks), no ink on a grey has grey within 2 px of it, the status bar's gaps are 12 by ink, the badge digits
 // are centred by their ink, and the banner shows nothing off its dither (DESIGN → Elevation & Depth → Dither). The widgets' own rules are
 // widget_parts_lvgl_test.cpp's and the keyline's keyline_lvgl_test.cpp's.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh home
 
 #include <algorithm>
@@ -26,6 +26,7 @@
 #include "../../components/folloup/greeting_rules.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/sticky.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -488,11 +489,14 @@ void TestMoves()
     click(Child(s_page_footer, 2));  // Wi-Fi, on the page that is up
     Check(router::Depth() == 2, "a footer destination replaces the screen above Home, so the stack stays two deep");
     Check(s_pages_built == built + 1, "and builds the destination afresh");
-    // Home pops everything above the root; the Sticky tile opens nothing yet.
+    // Home pops everything above the root; the Sticky tile opens the overlay over the screen, which is no screen of its own.
     click(Child(s_page_footer, 5));
     Check(router::Depth() == 1, "Home pops to the root");
     click(Tile(3));
-    Check(router::Depth() == 1, "Sticky opens nothing until it is built");
+    Check(router::Depth() == 1 && folloup::sticky::IsOpen() && router::OverlayOpen(), "Sticky opens its overlay, and no screen is stacked for it");
+    folloup::sticky::Close();
+    Settle();
+    Check(!router::OverlayOpen(), "and Close closes it");
     const int before = s_full_requests;
     click(Tile(4));
     Check(router::Depth() == 1 && s_full_requests == before + 1,
@@ -546,66 +550,79 @@ void TestStatusBar()
 // the odd pixel on the left) — 18 and 17 px for a single digit's 13 px of ink in 48, 10 and 9 for 29 px in 48 and 45 in 64 — and the focused
 // badge's 2 px border does not move them (a child is laid out inside its parent's border). The box's four corners are the row's, so the ink is
 // found inside the stadium inset by 3 px at rest and 5 focused.
+struct Badge {
+    folloup::Variant v;
+    size_t row;
+    const char *count;
+    int ink_w;
+};
+
+// A focused badge's border and face, by pixel.
+void CheckFocusedBadgeEdges(const Frame &f, const Box &box, const std::string &what)
+{
+    // The face is white from 2 px inside the box's edge (the border is black, which the black row swallows), the border's own 2 px
+    // black all round: look at the middle of each side, clear of the corners' curve.
+    const int mx = (box.x1 + box.x2) / 2, my = (box.y1 + box.y2) / 2;
+    bool border = true, face_edge = true;
+    for (int d = 0; d < 2; ++d) {
+        border = border && At(f.partial, box.x1 + d, my) == 0 && At(f.partial, box.x2 - d, my) == 0 && At(f.partial, mx, box.y1 + d) == 0 &&
+                 At(f.partial, mx, box.y2 - d) == 0;
+    }
+    // The face is a pill itself, the box less the border, radius 14: white at the middle of each end and each side, black at its corner.
+    face_edge = At(f.partial, box.x1 + 2, my) == 255 && At(f.partial, box.x2 - 2, my) == 255 && At(f.partial, mx, box.y1 + 2) == 255 &&
+                At(f.partial, mx, box.y2 - 2) == 255 && At(f.partial, box.x1 + 2, box.y1 + 2) == 0 &&
+                At(f.partial, box.x2 - 2, box.y2 - 2) == 0;
+    Check(border, what + ": the box's 2 px border is black all round");
+    Check(face_edge, what + ": the white face is a pill starting 2 px inside the box's edge");
+}
+
+// One badge, at rest or on a focused row.
+void CheckBadge(const Badge &b, bool focused)
+{
+    Show(b.v);
+    lv_obj_t *row = folloup::home::Row(b.row);
+    const Frame f = focused ? DrawRinged(row) : Draw();
+    lv_obj_t *badge = Child(row, 1);
+    const Box box = Coords(badge);
+    // At rest the digits are white on the black pill; focused they are black on the white face the pill leaves inside its border.
+    const Box ink = focused ? PillBounds(f, box, 0, 5) : PillBounds(f, box, 255, 3);
+    const std::string what = std::string("badge \"") + b.count + "\"" + (focused ? " on a focused row" : " at rest");
+    Check(ink.W() == b.ink_w && ink.H() == 18, what + ": the digits' ink is " + N(b.ink_w) + " x 18 (" + N(ink.W()) + " x " + N(ink.H()) + ")");
+    const int left = ink.x1 - box.x1, right = box.x2 - ink.x2;
+    Check(left - right >= 0 && left - right <= 1 && ink.y1 - box.y1 == 7 && box.y2 - ink.y2 == 7,
+          what + ": the ink is centred by ink — left and right within a pixel, 7 px from the top and the bottom (" + N(left) + ", " + N(right) + ", " +
+              N(ink.y1 - box.y1) + ", " + N(box.y2 - ink.y2) + ")");
+    Check(box.H() == dt::kSpacingXl && box.W() >= dt::kSpacing2xl, what + ": the box is 32 high and 48 wide at least (" + N(box.W()) + "x" + N(box.H()) + ")");
+    Check(box.W() > box.H() && box.W() == std::max<int>(dt::kSpacing2xl, 16 * static_cast<int>(std::strlen(b.count)) + 2 * dt::kSpacingSm),
+          what + ": a pill, wider than high at every count: 48 for one and two digits, 64 for three (" + N(box.W()) + ")");
+    // A pill, not a box: the corner pixel is the row's own (white at rest, black on the focused row), the middle of each end is the badge's,
+    // and the cap's first row starts 12 px in — a 16 px radius, as a one-bit circle steps it.
+    const int my0 = (box.y1 + box.y2) / 2;
+    const uint8_t row_ground = focused ? 0 : 255;
+    Check(At(f.partial, box.x1, box.y1) == row_ground && At(f.partial, box.x2, box.y1) == row_ground &&
+              At(f.partial, box.x1, box.y2) == row_ground && At(f.partial, box.x2, box.y2) == row_ground,
+          what + ": the box's four corners are the row's, a pill's");
+    if (!focused) {
+        Check(At(f.partial, box.x1, my0) == 0 && At(f.partial, box.x2, my0) == 0, what + ": the middle of each end is the badge's black");
+        Check(At(f.partial, box.x1 + 11, box.y1) == 255 && At(f.partial, box.x1 + 12, box.y1) == 0 &&
+                  At(f.partial, box.x2 - 11, box.y1) == 255 && At(f.partial, box.x2 - 12, box.y1) == 0,
+              what + ": the cap's top row starts 12 px in, a 16 px radius");
+    }
+    Check(box.x2 == 447, what + ": the box ends at the row's padding, `step-gap` 12 in from the row's end");
+    if (focused) {
+        CheckFocusedBadgeEdges(f, box, what);
+    } else {
+        Check(left >= 4 && right >= 4, what + ": the digits stand clear of the box's edge");
+    }
+}
+
 void TestBadges()
 {
-    struct Badge {
-        folloup::Variant v;
-        size_t row;
-        const char *count;
-        int ink_w;
-    };
     const Badge badges[] = {{folloup::Variant::kP1, 0, "3", 13},   {folloup::Variant::kP1, 3, "12", 29},  {folloup::Variant::kP1, 4, "5", 13},
                             {folloup::Variant::kP3, 0, "99", 29}, {folloup::Variant::kP3, 3, "128", 45}, {folloup::Variant::kP3, 4, "128", 45}};
     for (const Badge &b : badges) {
         for (const bool focused : {false, true}) {
-            Show(b.v);
-            lv_obj_t *row = folloup::home::Row(b.row);
-            const Frame f = focused ? DrawRinged(row) : Draw();
-            lv_obj_t *badge = Child(row, 1);
-            const Box box = Coords(badge);
-            // At rest the digits are white on the black pill; focused they are black on the white face the pill leaves inside its border.
-            const Box ink = focused ? PillBounds(f, box, 0, 5) : PillBounds(f, box, 255, 3);
-            const std::string what = std::string("badge \"") + b.count + "\"" + (focused ? " on a focused row" : " at rest");
-            Check(ink.W() == b.ink_w && ink.H() == 18, what + ": the digits' ink is " + N(b.ink_w) + " x 18 (" + N(ink.W()) + " x " + N(ink.H()) + ")");
-            const int left = ink.x1 - box.x1, right = box.x2 - ink.x2;
-            Check(left - right >= 0 && left - right <= 1 && ink.y1 - box.y1 == 7 && box.y2 - ink.y2 == 7,
-                  what + ": the ink is centred by ink — left and right within a pixel, 7 px from the top and the bottom (" + N(left) + ", " + N(right) + ", " +
-                      N(ink.y1 - box.y1) + ", " + N(box.y2 - ink.y2) + ")");
-            Check(box.H() == dt::kSpacingXl && box.W() >= dt::kSpacing2xl, what + ": the box is 32 high and 48 wide at least (" + N(box.W()) + "x" + N(box.H()) + ")");
-            Check(box.W() > box.H() && box.W() == std::max<int>(dt::kSpacing2xl, 16 * static_cast<int>(std::strlen(b.count)) + 2 * dt::kSpacingSm),
-                  what + ": a pill, wider than high at every count: 48 for one and two digits, 64 for three (" + N(box.W()) + ")");
-            // A pill, not a box: the corner pixel is the row's own (white at rest, black on the focused row), the middle of each end is the badge's,
-            // and the cap's first row starts 12 px in — a 16 px radius, as a one-bit circle steps it.
-            const int my0 = (box.y1 + box.y2) / 2;
-            const uint8_t row_ground = focused ? 0 : 255;
-            Check(At(f.partial, box.x1, box.y1) == row_ground && At(f.partial, box.x2, box.y1) == row_ground &&
-                      At(f.partial, box.x1, box.y2) == row_ground && At(f.partial, box.x2, box.y2) == row_ground,
-                  what + ": the box's four corners are the row's, a pill's");
-            if (!focused) {
-                Check(At(f.partial, box.x1, my0) == 0 && At(f.partial, box.x2, my0) == 0, what + ": the middle of each end is the badge's black");
-                Check(At(f.partial, box.x1 + 11, box.y1) == 255 && At(f.partial, box.x1 + 12, box.y1) == 0 &&
-                          At(f.partial, box.x2 - 11, box.y1) == 255 && At(f.partial, box.x2 - 12, box.y1) == 0,
-                      what + ": the cap's top row starts 12 px in, a 16 px radius");
-            }
-            Check(box.x2 == 447, what + ": the box ends at the row's padding, `step-gap` 12 in from the row's end");
-            if (focused) {
-                // The face is white from 2 px inside the box's edge (the border is black, which the black row swallows), the border's own 2 px
-                // black all round: look at the middle of each side, clear of the corners' curve.
-                const int mx = (box.x1 + box.x2) / 2, my = (box.y1 + box.y2) / 2;
-                bool border = true, face_edge = true;
-                for (int d = 0; d < 2; ++d) {
-                    border = border && At(f.partial, box.x1 + d, my) == 0 && At(f.partial, box.x2 - d, my) == 0 && At(f.partial, mx, box.y1 + d) == 0 &&
-                             At(f.partial, mx, box.y2 - d) == 0;
-                }
-                // The face is a pill itself, the box less the border, radius 14: white at the middle of each end and each side, black at its corner.
-                face_edge = At(f.partial, box.x1 + 2, my) == 255 && At(f.partial, box.x2 - 2, my) == 255 && At(f.partial, mx, box.y1 + 2) == 255 &&
-                            At(f.partial, mx, box.y2 - 2) == 255 && At(f.partial, box.x1 + 2, box.y1 + 2) == 0 &&
-                            At(f.partial, box.x2 - 2, box.y2 - 2) == 0;
-                Check(border, what + ": the box's 2 px border is black all round");
-                Check(face_edge, what + ": the white face is a pill starting 2 px inside the box's edge");
-            } else {
-                Check(left >= 4 && right >= 4, what + ": the digits stand clear of the box's edge");
-            }
+            CheckBadge(b, focused);
         }
     }
 }

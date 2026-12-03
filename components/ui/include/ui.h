@@ -18,7 +18,7 @@ esp_err_t Start();
 
 // --- Fonts and styles from DESIGN.md -------------------------------------------------------------------------------
 
-enum class Type : uint8_t { kHero, kDisplay, kHeadline, kBody, kLabel, kCaption, kCaptionLoose, kCaptionStrong };
+enum class Type : uint8_t { kHero, kDisplay, kHeadline, kBody, kLabel, kCaption, kCaptionLoose, kCaptionStrong, kTitle };
 const lv_font_t *Font(Type role);
 int16_t LineBox(Type role);
 
@@ -42,6 +42,10 @@ lv_obj_t *NewScreen();                                         // the glass, no 
 void StyleScreen(lv_obj_t *screen);                            // an empty screen object as NewScreen's glass: a router's root
 lv_obj_t *NewTitleBar(lv_obj_t *parent, const char *title);   // title-bar: the title in label, 44 px, white over a hairline: the keyboard's and the hardware test's
 lv_obj_t *NewLabel(lv_obj_t *parent, Type role, const char *text, bool secondary = false);
+// One line of `text` in `role`: `text-primary`, as wide as its words, clipped, its box the role's line box. A label that stands where its place says.
+lv_obj_t *NewLine(lv_obj_t *parent, Type role, const char *text);
+// TextWidth (line_box.h) in the role's font.
+int32_t TextWidth(Type role, const char *text);
 // FitLineBox (line_box.h) with the role's line height token as the line box (STICKY_DESIGN_TOKENS §3, §9).
 void FitLineBox(lv_obj_t *label, Type role);
 lv_obj_t *NewDivider(lv_obj_t *parent);

@@ -66,9 +66,7 @@ const lv_image_dsc_t *WifiArt(WifiState state)
 
 int32_t Advance(const char *text)
 {
-    lv_point_t size;
-    lv_text_get_size(&size, text, ui::Font(kWords), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return size.x;
+    return ui::TextWidth(ui::Font(kWords), text);
 }
 
 }  // namespace
