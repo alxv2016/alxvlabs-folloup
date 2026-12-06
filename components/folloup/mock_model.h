@@ -48,7 +48,8 @@ struct FollowupItem {
     const char *words;         // the transcript, whole; the screen cuts it (body == kTranscript)
     bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
     FollowupBody body;
-    bool checked;              // completed (the earlier firmware's `follow_up_completed`): the box ticked, the row kept in its place, as a completed to-do
+    bool checked;              // the box ticked, the row kept in its place: Follow-ups' completed (the earlier firmware's `follow_up_completed`), To-dos' done (its `completed`); Notes has no box
+    bool pinned = false;       // Notes' and To-dos' rows only (FOLLOUP_UI_PORT §11, §12): the recording is also a follow-up, so its pin shows; every Follow-ups row is one and Follow-ups ignores it
 };
 
 struct FollowupDay {
@@ -237,5 +238,71 @@ void SeedIdeas(uint32_t seed);
 // back (kTranscript, with the mock's transcript). False for an unknown id.
 void SetIdeasLink(bool wifi, bool gemini);
 bool SetIdeaAudioOnly(const char *recording_id, bool audio_only);
+
+// --- Notes (FOLLOUP_UI_PORT §11) ---------------------------------------------------------------------------------------------------------
+
+// A note's write answers as an idea's does: done, refused for no reason the logic knows, or refused because the card is gone.
+using NoteWrite = IdeaWrite;
+
+// Notes is Follow-ups' list of recordings by day, newest first, of the kinds Note and Idea, with `pinned` on those that are also follow-ups (the earlier firmware's
+// flag on any recording), and the transcription of one note that has none, in the request Vibe check's transcription uses.
+struct NotesData {
+    FollowupsData list;
+    TranscribeRequest transcribe;
+};
+
+// N1 populated (eleven over four days); N2 one left; N3 long words; N4 an audio-only note first; N5 the audio-only note transcribing (the wait toast); N6 none; N7 no
+// card; N8 the extremes (the widest header line, the other year's day); N9 Delete refused; N10 Follow up and Remove follow-up refused; N11 Make it a to-do
+// refused; N12 the card gone, every write refused for it.
+enum class NotesVariant : uint8_t { kN1, kN2, kN3, kN4, kN5, kN6, kN7, kN8, kN9, kN10, kN11, kN12 };
+
+// Notes reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so a
+// recording deleted, flagged or moved to the to-dos, and a transcript that arrives, show in it.
+const NotesData &Notes();
+void Use(NotesVariant variant);
+// The writes the screen makes. SetNoteFollowUp (Follow up, Remove follow-up): the pin is set or cleared and the kind kept; the note stays in Notes. DeleteNote: the
+// recording goes, and its day with it when it was the day's last. MakeNoteATodo: the recording's kind becomes To-do, so it leaves Notes (the one write that changes a kind).
+// Each answers kFailed for an unknown id, and a variant may refuse (N9 to N12), changing nothing.
+NoteWrite SetNoteFollowUp(const char *recording_id, bool pinned);
+NoteWrite DeleteNote(const char *recording_id);
+NoteWrite MakeNoteATodo(const char *recording_id);
+// The transcription in flight lands: on success the note has its transcript. False when none is in flight. MarkNotesTold: the screen has shown the outcome of the
+// current generation as a toast, once for each outcome, whatever the screen's rebuilds.
+bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
+void MarkNotesTold();
+
+// --- To-dos (FOLLOUP_UI_PORT §12) ----------------------------------------------------------------------------------------------------------
+//
+// To-dos is Follow-ups' list of recordings by day, newest first, of the kind To-do (the earlier firmware's `RecordingTag::kTask`, `todos_page_coordinator.cpp`), with
+// `checked` the to-do's own done flag (`metadata.completed`, never Follow-ups' `follow_up_completed`) and `pinned` the follow-up flag, and the transcription of one to-do that has
+// none, in the request Notes' and Vibe check's use. The mock keeps no `follow_up_completed`: To-dos draws only the pin, and the earlier firmware clears that flag when the pin is set or cleared.
+
+// A to-do's write answers as a note's does: done, refused for no reason the logic knows, or refused because the card is gone.
+using TodoWrite = IdeaWrite;
+
+struct TodosData {
+    FollowupsData list;
+    TranscribeRequest transcribe;
+};
+
+// D1 populated (nine over three days, three done, two follow-ups, one audio-only); D2 one left; D3 long words; D4 audio-only to-dos first; D5 the audio-only to-do transcribing (the
+// wait toast); D6 none; D7 no card; D8 the extremes (the widest header line, a done follow-up, "Transcribing…", the other year's day); D9 Delete refused; D10 Follow up and
+// Remove follow-up refused; D11 Mark complete and Mark incomplete refused; D12 the card gone, every write refused for it.
+enum class TodosVariant : uint8_t { kD1, kD2, kD3, kD4, kD5, kD6, kD7, kD8, kD9, kD10, kD11, kD12 };
+
+// To-dos reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so a to-do
+// completed, flagged or deleted, and a transcript that arrives, show in it.
+const TodosData &Todos();
+void Use(TodosVariant variant);
+// The writes the screen makes. SetTodoFollowUp (Follow up, Remove follow-up): the pin is set or cleared and the to-do keeps its place. SetTodoCompleted (Mark complete, Mark
+// incomplete): `checked` is the box, and the to-do keeps its place. DeleteTodo: the recording goes, and its day with it when it was the day's last. Each answers kFailed for
+// an unknown id, and a variant may refuse (D9 to D12), changing nothing.
+TodoWrite SetTodoFollowUp(const char *recording_id, bool pinned);
+TodoWrite SetTodoCompleted(const char *recording_id, bool completed);
+TodoWrite DeleteTodo(const char *recording_id);
+// The transcription in flight lands: on success the to-do has its transcript. False when none is in flight. MarkTodosTold: the screen has shown the outcome of the
+// current generation as a toast, once for each outcome, whatever the screen's rebuilds.
+bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
+void MarkTodosTold();
 
 }  // namespace folloup

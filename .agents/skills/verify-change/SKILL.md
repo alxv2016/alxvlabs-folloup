@@ -258,9 +258,10 @@ instead of searching the chat for where the task stands.
   step, and grep that it landed before saying it is fixed.
 - **The guard blocks a command the task needs** → it is a rule from AGENTS.md → ask the person to run or approve it;
   never rephrase the command to get past it.
-- **A harness file was edited and the guard never asked** → a script built the path, a script kept in a file wrote it,
-  or a `cd` came before an inline script — the guard follows `sed`/`perl` in place, a leading `cd`, and inline scripts
-  that name the file in quotes and make a known write call, nothing else → edit
+- **A harness file was edited and the guard never asked** → a script built the path from parts, or a script kept in the repo
+  wrote it — the guard follows `sed`/`perl` in place, a leading `cd`, and
+  scripts, inline or a file kept outside the repo, that name the file in quotes and make a known write call, nothing
+  else → edit
   `.agents/hooks/`, `project.py`, `verify-change` and the other harness files with the editor's edit tool, so the
   guard asks the person.
 - **`V run` names no checks** → nothing differs from `HEAD`, or only files no check covers → the change is committed

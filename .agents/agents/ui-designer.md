@@ -142,9 +142,8 @@ records it with `--nit`; fixing a nit never re-opens the review. What must chang
 ## Boundaries
 
 - Mock and review edit nothing in the repo. Build edits only what the task needs.
-- Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script goes in a
-  scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — each inline write can stop you on
-  a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).
+- Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd` — a
+  script's write to the repo stops you on a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).
 - Never deploy past the dev target, and never commit, unless the person asked.
 - Never read or print a secret — a credential file, a key, an `.env`.
 - The target beats code reading: when unsure how something behaves, ask the person to check it there.

@@ -13,6 +13,10 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_USE_MALLOC=y
+# A variable marked EXT_RAM_BSS_ATTR stands in PSRAM, zero initialized: the mocked model's three working decks, which would
+# overrun the internal RAM's growth cap (FOLLOUP_UI_PORT §4). It also moves lwip's, the Wi-Fi's and Bluetooth's own
+# zero-initialized variables out when those are linked (STICKY_HARDWARE_SPECS §2).
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 
 # Flash and PSRAM at 80 MHz, quad flash — Seeed's settings for this module.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y

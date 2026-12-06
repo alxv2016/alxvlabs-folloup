@@ -31,9 +31,12 @@ For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" 
 
 Files are judged when written through the edit tools, apply_patch, a shell redirect (`>`, `>>`, `tee`) or a
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
-interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text, so a
-path built in the script, a script kept in a file, an unknown write call and a `cd` before an inline script are not
-followed; nor are `touch`, `dd` and the rest HARNESS §2.1 lists. A move's sources count as writes, and one moved
+interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text. A
+script, inline or a file kept outside the repo that the command runs, that writes a file of the repo's own asks: repo
+files change through the edit tools (HARNESS §1 Do 6); a script's relative path resolves where a followed `cd` left
+the shell, and asks after one it cannot follow. A path built from parts in the script, a script in the repo and an
+unknown write call are not followed; nor are `touch`, `dd` and the rest
+HARNESS §2.1 lists. A move's sources count as writes, and one moved
 out of the repo asks. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
 resolved where the shell runs it. That is the call's own folder, or where the command's first `cd` left it when `&&`
 joins everything after that cd; anywhere else the place is unknown, and a relative path asks. located_segments and
@@ -655,8 +658,8 @@ def check_verify(args: list[str]) -> tuple[str, str] | None:
 # An interpreter by name, with or without a path in front (`.venv/bin/python`, `/usr/bin/env node`), inside `$(…)` or
 # backticks, or as a variable (`$PY`); followed by a space, a quote, `;`, `)`, a backtick or the end, so
 # `node_modules/` and `nodes.txt` do not count.
-INTERPRETER = re.compile(r"(?:^|[^\w.-])(?:python[0-9.]*|ipython|node|tsx|ts-node|ruby|perl|php|deno|bun)"
-                         r"(?=[\s\"';)`]|$)|\$\{?PY(?:THON)?\}?", re.M)
+INTERPRETERS = r"python[0-9.]*|ipython|node|tsx|ts-node|ruby|perl|php|deno|bun"
+INTERPRETER = re.compile(rf"(?:^|[^\w.-])(?:{INTERPRETERS})(?=[\s\"';)`]|$)|\$\{{?PY(?:THON)?\}}?", re.M)
 SCRIPT_WRITE = re.compile(
     r"open\([^)]{0,200}?['\"](?:[wax]|r\+)[+tb]*['\"]"                       # Python open(…, 'w' | 'a' | 'x' | 'r+')
     r"|\.write_(?:text|bytes)\(|\.touch\(|\bos\.(?:remove|unlink|rename|replace|truncate|chmod|symlink|makedirs|mkdir"
@@ -677,18 +680,122 @@ def in_place(prog: str, args: list[str]) -> bool:
                for a in args if a.startswith("-"))
 
 
+def quoted_paths(text: str) -> list[str]:
+    """The quoted, path-like words in a script's text, once each; perl's `">>file"` names file."""
+    quoted = (p.lstrip("+<>") for _, p in QUOTED.findall(text))
+    return list(dict.fromkeys(p for p in quoted if "." in p or "/" in p))
+
+
+# `p = '…'`, `p: str = '…'`, `const p = '…'`, `my $p = '…'` — a name bound to a path the script may write later.
+ASSIGN = re.compile(r"^[ \t]*(?:(?:const|let|var|my|our)[ \t]+)?\$?(\w+)[ \t]*(?::[^=\n]*)?=(?!=)(.*)$", re.M)
+# The name holds the path itself — `'x'`, `Path('x')`, `Path.home() / 'x'` aside — not what a call made of it, such as
+# `open('x').read()`'s text.
+BOUND_PATH = re.compile(r"""[ \t]*(?:[\w.]+\([ \t]*)?(['"])[^'"\n]+\1[ \t]*\)?[ \t]*;?[ \t]*(?:#.*)?$""")
+INTERPRETER_NAME = re.compile(rf"{INTERPRETERS}|\$\{{?PY(?:THON)?\}}?")
+# The flags before a script that take the next word as their value: `python3 -W error x.py`, `node -r ts-node x.js`.
+VALUE_FLAGS = {"-W", "-X", "-r", "--require", "--import", "--loader"}
+SCRIPT_CAP = 1 << 20  # a script file's first MiB is read; a guard that outlasts the hook lets the call through
+
+
+def written_paths(text: str) -> list[str]:
+    """The paths a script's text writes, read as text: a quoted path in the lines of a write call, or bound to a name
+    those lines use (`p='x'` … `open(p,'w')`). A path built from parts (`ROOT / "docs"`) is a name's parts, not a
+    path, so a script that only reads the repo and writes the scratchpad passes."""
+    spans, taken = [], 0  # the text before `taken` is in a span already
+    for m in SCRIPT_WRITE.finditer(text):  # each line once: a long line of many writes stays linear
+        if m.start() < taken:
+            continue
+        start = text.rfind("\n", taken, m.start()) + 1 or taken
+        end = text.find("\n", m.end())
+        taken = end + 1 if end >= 0 else len(text)
+        spans.append(text[start:taken])
+    if not spans:
+        return []
+    names = set(re.findall(r"\w+", "\n".join(spans)))
+    found = [p for s in spans for p in quoted_paths(s)]
+    found += [p for m in ASSIGN.finditer(text) if m.group(1) in names and BOUND_PATH.match(m.group(2))
+              for p in quoted_paths(m.group(2))]
+    return list(dict.fromkeys(found))
+
+
+def interpreter_places(command: str, cwd: str) -> list[str | None]:
+    """Where each interpreter the command runs starts — `cwd`, or where a followed `cd` left the shell; None where the
+    guard cannot be sure — so a script's relative paths resolve where the script itself will (`cd x && python3 - <<EOF`)."""
+    places = [here for words, here in located_segments(command, cwd)
+              if INTERPRETER_NAME.fullmatch(os.path.basename(words[0]))]
+    return list(dict.fromkeys(places)) or [os.path.abspath(cwd)]
+
+
+def script_files(command: str, cwd: str) -> list[tuple[str, str | None]]:
+    """The text of each script file kept outside the repo that the command runs by path (`python3 /tmp/x/fix.py`), with
+    where it runs. A script in the repo is the repo's own code, reviewed with it; `-c`, `-e` and `-m` run no file."""
+    texts = []
+    for words, here in located_segments(command, cwd):
+        if not INTERPRETER_NAME.fullmatch(os.path.basename(words[0])):
+            continue
+        args, first, i = words[1:], None, 0
+        while i < len(args):
+            if args[i] in ("-c", "-e", "-m", "--eval"):
+                break  # runs no file
+            if not args[i].startswith("-"):
+                first = args[i]
+                break
+            i += 2 if args[i] in VALUE_FLAGS else 1
+        if first is None:
+            continue
+        full = os.path.realpath(os.path.join(here or cwd, os.path.expanduser(first.split("\x00")[0])))
+        if repo_path(full, cwd) is not None:
+            continue
+        try:  # an unreadable script, which the shell cannot run either, never crashes the guard
+            with open(full, encoding="utf-8", errors="replace") as f:
+                texts.append((f.read(SCRIPT_CAP), here))
+        except (OSError, ValueError):
+            continue
+    return texts
+
+
+def source_write(path: str, cwd: str) -> tuple[str, str] | None:
+    """A script's write to a file of the repo's own — not a build's or a tool's output (GENERATED), nor the repo's
+    root alone — asks: repo files change through the Edit and Write tools, which the guard judges one by one
+    (HARNESS §1 Do 6)."""
+    if not path.startswith(("/", "~")):  # relative: a part of a built path (`OUT / 'a.json'`) unless it is there
+        full = os.path.join(cwd, path.split("\x00")[0])
+        if not (os.path.exists(full) or ("/" in path.rstrip("/") and os.path.isdir(os.path.dirname(full)))):
+            return None
+    rel = repo_path(path, cwd)
+    if rel is None or rel == "." or project.matches(rel, project.GENERATED):
+        return None
+    if r := check_path(path, cwd):
+        return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
+    return ask(f"a script writes {rel}, a file of the repo: change it with the Edit or Write tool, which the guard "
+               "checks, never a script — a script writes only the scratchpad and the build's output (HARNESS §1 "
+               "Do 6)")
+
+
 def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
-    """A file the shell cannot see being written: an inline script — `python3 - <<EOF`, `python3 -c`, `node -e` — that
-    names a protected path and writes a file. The script is read as text: the path must appear in quotes, and some
-    write call anywhere in the command. So a script that only reads a protected file but writes another, or prose that
-    names all three, also asks; a path built in the script, a script kept in a file, and a `cd` before an inline
-    script's write are not followed. `sed -i` and `perl -i` are check_segment's, where a `cd` left the shell."""
+    """A file the shell cannot see being written. An inline script — `python3 - <<EOF`, `python3 -c`, `node -e`, a
+    heredoc that writes a script the same command runs — that names a protected path and writes a file asks: the path
+    must appear in quotes, and some write call anywhere in the command, so a script that only reads a protected file
+    but writes another, or prose that names all three, also asks. Then the inline script and each script file kept
+    outside the repo that the command runs: a file of the repo it writes (written_paths) asks (source_write), its
+    relative paths resolved where the script runs — after a followed `cd` — and asking where that is unknown. A path
+    built from parts and a script in the repo are not followed. `sed -i` and `perl -i` are check_segment's."""
     text = command.replace("\\", "")  # escaped quotes read as quotes
-    if INTERPRETER.search(text) and SCRIPT_WRITE.search(text):
-        quoted = (p.lstrip("+<>") for _, p in QUOTED.findall(text))  # perl's ">>file" names file
-        for path in dict.fromkeys(p for p in quoted if "." in p or "/" in p):  # unique, path-like
-            if r := check_path(path, cwd):
-                return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
+    inline = bool(INTERPRETER.search(text) and SCRIPT_WRITE.search(text))
+    places = interpreter_places(command, cwd) if inline else []
+    if inline:
+        for path in quoted_paths(text):
+            for place in places:
+                if r := check_path(path, place or cwd):
+                    return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
+    for body, here_list in ([(text, places)] if inline else []) + [(b, [h]) for b, h in script_files(command, cwd)]:
+        for path in written_paths(body):
+            for place in here_list:
+                if place is None and not path.startswith(("/", "~")):
+                    return ask(f"a script writes `{path}` after a `cd` the guard cannot follow, so it cannot tell "
+                               "where: change repo files with the Edit or Write tool (HARNESS §1 Do 6)")
+                if r := source_write(path, place or cwd):
+                    return r
     return None
 
 
@@ -1022,7 +1129,20 @@ CASES = [
     ("python3 - <<'EOF'\nfrom pathlib import Path\nPath(\".agents/hooks/guard.py\").write_text('x')\nEOF", "ask"),
     ("python3 -c \"open('build/out.txt','w').write('x')\"", "ask"),
     ("node -e \"require('fs').writeFileSync('.codex/config.toml','x')\"", "ask"),
-    ("python3 - <<'EOF'\np='DESIGN.md'\nopen(p,'w').write(open(p).read())\nEOF", None),
+    # a script writing a file of the repo's own asks; one that reads the repo and writes elsewhere passes (Do 6)
+    ("python3 - <<'EOF'\np='DESIGN.md'\nopen(p,'w').write(open(p).read())\nEOF", "ask"),
+    ("python3 -c \"open('docs/APP_ARCHITECTURE.md','w').write('x')\"", "ask"),
+    ("cat > /private/tmp/x/s.py <<'EOF'\np='DESIGN.md'\nopen(p,'w').write('x')\nEOF\npython3 /private/tmp/x/s.py",
+     "ask"),
+    ("python3 - <<'EOF'\nd=open('DESIGN.md').read()\nopen('/private/tmp/x/out.txt','w').write(d)\nEOF", None),
+    ("python3 - <<'EOF'\nfrom pathlib import Path\nOUT = Path('/private/tmp/x')\n(OUT / 'a.json').write_text('x')\n"
+     "EOF", None),
+    ("python3 /private/tmp/x/no-such-script.py", None),
+    # an inline script's relative path resolves where a followed `cd` left the shell; after one it cannot follow, it asks
+    (f"cd {_R}/components/folloup && python3 - <<'EOF'\np='CMakeLists.txt'\nt=open(p).read()\nopen(p,'w').write(t)\nEOF",
+     "ask"),
+    (f"cd {_R}/docs; python3 - <<'EOF'\np='NEW.md'\nopen(p,'w').write('x')\nEOF", "ask"),
+    ("cd /private/tmp/x && python3 - <<'EOF'\np='out.txt'\nopen(p,'w').write('x')\nEOF", None),
     ("python3 -c \"print(open('.agents/project.py').read())\"", None),
     ("python3 .agents/skills/verify-change/scripts/verify.py run", None),
     # verify.py: the person's words ask; the loop's own commands pass
@@ -1155,6 +1275,7 @@ def self_test() -> int:
             bad += 1
             print(f"FAIL  {command!r}: want {want}, got {got and got[0]}")
     import tempfile
+    import time
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
         os.makedirs(os.path.join(tmp, "real", "sub"))
@@ -1304,7 +1425,43 @@ def self_test() -> int:
                 if got != want:
                     bad += 1
                     print(f"FAIL  NEEDS_DOC rule {n} ({first}) {name}: want {want}, got {got}")
-    total = len(CASES) + len(cd_cases) + len(PATH_CASES) + len(tool_cases) + len(doc_cases)
+    # a script file kept outside the repo is read when a command runs it by path (HARNESS §1 Do 6)
+    file_cases = []
+    with tempfile.TemporaryDirectory() as tmp:
+        sheet = (f'from pathlib import Path\nROOT = Path("{ROOT}")\nOUT = ROOT / ".cache/mocks/built"\n'
+                 'TOOL = ROOT / ".agents/skills/ui-designer/scripts/side_by_side.py"\n'
+                 'for line in open(ROOT / "AGENTS.md"): pass\n(OUT / "a.json").write_text("x")\n')
+        scripts = {
+            "edit.py": (f"p='{ROOT}/AGENTS.md'\ns=open(p).read()\nopen(p,'w').write(s)\n", "ask"),
+            "doc.py": ("from pathlib import Path\nPath('docs/X_NEW.md').write_text('x')\n", "ask"),
+            "harness.py": ("open('.agents/project.py','w').write('x')\n", "ask"),
+            "fs.js": ("const p = 'AGENTS.md'\nrequire('fs').writeFileSync(p, 'x')\n", "ask"),
+            "sheet.py": (sheet, None),
+            "scratch.py": (f"d=open('{ROOT}/AGENTS.md').read()\nopen('{tmp}/out.txt','w').write(d)\n", None),
+            "reads.py": (f"print(open('{ROOT}/AGENTS.md').read())\n", None),
+            "cache.py": (f"open('{ROOT}/.cache/x.json','w').write('x')\n", None),  # GENERATED: the build's output
+            # one line of many writes, then a repo write: read in one pass, so it answers well inside the hook's time
+            "long.py": ("from pathlib import Path\nf = Path('/private/tmp/x')\n" + "f.touch();" * 20000
+                        + f"\nopen('{ROOT}/AGENTS.md','w')\n", "ask"),
+            "locked.py": (f"open('{ROOT}/AGENTS.md','w')\n", None),  # unreadable: skipped, never a crash
+        }
+        for name, (body, want) in scripts.items():
+            Path(tmp, name).write_text(body)
+            run = "node" if name.endswith(".js") else "python3"
+            file_cases.append((f"{run} {tmp}/{name}", want))
+        os.chmod(Path(tmp, "locked.py"), 0)
+        file_cases += [(f"cd {shlex.quote(tmp)} && python3 edit.py", "ask"), (f"python3 -I {tmp}/edit.py", "ask"),
+                       (f"python3 -W error {tmp}/edit.py", "ask"), (f"python3 -c 'print(1)' {tmp}/edit.py", None),
+                       (f"python3 {tmp}", None)]  # a folder, not a script
+        for command, want in file_cases:
+            began = time.monotonic()
+            got = check_command(command, str(ROOT))
+            slow = time.monotonic() - began > 2
+            if (got and got[0]) != want or slow:
+                bad += 1
+                print(f"FAIL  script file {command[:80]!r}: want {want}, got {got}{', too slow' if slow else ''}")
+        os.chmod(Path(tmp, "locked.py"), 0o600)
+    total = len(CASES) + len(cd_cases) + len(PATH_CASES) + len(tool_cases) + len(doc_cases) + len(file_cases)
     print(f"guard self-test: {total - bad}/{total} cases pass")
     return 1 if bad else 0
 

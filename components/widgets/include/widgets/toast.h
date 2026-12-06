@@ -29,6 +29,9 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
 // `gone` is called after a press, or the focus leaving the control that raised it, takes an outcome away, so a screen can show again what that outcome
 // replaced (Vibe check's wait). It is not called when a screen replaces or clears a toast itself. nullptr: none.
 void SetToastGone(void (*gone)());
+// A screen's own way to let go of `gone`: clears the callback only while it is still `gone`. The router deletes a retired screen late, after the next screen has set
+// its own, and that late delete must not take the new screen's callback away.
+void ClearToastGone(void (*gone)());
 // Takes the toast away, drawn in one partial refresh; a screen calls it when it changes what a toast was about. Nothing when none is up.
 void ClearToast();
 bool ToastShowing();

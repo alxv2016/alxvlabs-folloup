@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -17,12 +17,15 @@
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/notes.h"
 #include "../../components/folloup/sticky.h"
+#include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "ui.h"
+#include "widgets/toast.h"
 #include "widgets/widgets.h"
 
 namespace folloup {
@@ -38,6 +41,7 @@ uint32_t s_ms = 0;
 int s_full_requests = 0;
 int s_locks = 0, s_unlocks = 0;
 bool s_lock_fails = false;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 }  // namespace
 
 namespace lvgl_display {
@@ -53,7 +57,7 @@ void ClearGroup()
     lv_group_set_editing(s_bound, false);
     lv_group_remove_all_objs(s_bound);
 }
-void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
@@ -88,6 +92,16 @@ void Settle()
         lv_timer_handler();
     }
     lv_obj_update_layout(lv_screen_active());
+}
+
+// A button goes down and up, as the router's key read sees it: the press observer runs, as a person's press does.
+void KeyDown()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &down);
+    s_key_hook(s_keys, &up);
 }
 
 // What the word did: the data Home now holds, by the field each variant sets differently.
@@ -260,6 +274,369 @@ void TestVibeWords()
     Check(app_hooks::RunConsoleWord("mock v14") && router::Depth() == 2, "v14 is not a variant: nothing changes");
 }
 
+// How many recordings a list holds across its days.
+int Total(const folloup::FollowupsData &data)
+{
+    int total = 0;
+    for (int d = 0; d < data.day_count; ++d) {
+        total += data.days[d].count;
+    }
+    return total;
+}
+
+// A list as one string: the card, each day's label and each recording's id and the flags a write changes, so two lists are equal only when nothing moved.
+std::string DeckOf(const folloup::FollowupsData &data)
+{
+    std::string out = data.card ? "card;" : "nocard;";
+    for (int d = 0; d < data.day_count; ++d) {
+        out += std::string(data.days[d].label) + ":";
+        for (int i = 0; i < data.days[d].count; ++i) {
+            const folloup::FollowupItem &it = data.days[d].items[i];
+            out += std::string(it.recording_id) + (it.pinned ? "P" : "p") + (it.checked ? "C" : "c") + (it.audio_only ? "A" : "a") + std::to_string(static_cast<int>(it.body)) +
+                   ",";
+        }
+        out += ";";
+    }
+    return out;
+}
+
+// The route `notes` and the words for Notes: `mock n1` to `n12` build the screen afresh in that variant, `ntok|ntfail|ntlimit` land the outcome of the transcription a
+// note waits on (N5), and `mock n` alone is still Home's no-card variant; each takes the lock once.
+void TestNotesWords()
+{
+    std::printf("the route `notes` and the words n1 to n12, ntok, ntfail and ntlimit\n");
+    Check(router::FindRoute("notes") != nullptr, "the boot step registers the `notes` route");
+    using W = folloup::NoteWrite;
+    struct Variant {
+        const char *line;
+        int rows;
+        bool card;
+        W delete_answer, follow_answer, todo_answer;  // what each write answers to a recording that is there
+    };
+    const Variant variants[] = {
+        {"mock n1", 11, true, W::kDone, W::kDone, W::kDone},     {"mock n2", 1, true, W::kDone, W::kDone, W::kDone},
+        {"mock n3", 11, true, W::kDone, W::kDone, W::kDone},     {"mock n4", 3, true, W::kDone, W::kDone, W::kDone},
+        {"mock n5", 11, true, W::kDone, W::kDone, W::kDone},     {"mock n6", 0, true, W::kDone, W::kDone, W::kDone},
+        {"mock n7", 0, false, W::kDone, W::kDone, W::kDone},     {"mock n8", 4, true, W::kDone, W::kDone, W::kDone},
+        {"mock n9", 11, true, W::kFailed, W::kDone, W::kDone},   {"mock n10", 11, true, W::kDone, W::kFailed, W::kDone},
+        {"mock n11", 11, true, W::kDone, W::kDone, W::kFailed},  {"mock n12", 11, true, W::kNoCard, W::kNoCard, W::kNoCard}};
+    for (const Variant &v : variants) {
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(v.line), std::string(v.line) + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::notes::Root() != nullptr, std::string(v.line) + ": Notes is on top of Home");
+        const folloup::NotesData &d = folloup::Notes();
+        Check(Total(d.list) == v.rows && d.list.card == v.card, std::string(v.line) + ": the model holds that variant");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, std::string(v.line) + ": the lock is taken once and given back");
+        // The variants that refuse a write answer as the row says; a refused write changes nothing. The writes the variant allows are left alone here, as each changes
+        // the working copy (the next variant loads it afresh).
+        if (v.delete_answer != W::kDone || v.follow_answer != W::kDone || v.todo_answer != W::kDone) {
+            const std::string before = DeckOf(d.list);
+            if (v.delete_answer != W::kDone) {
+                Check(folloup::DeleteNote("note-01") == v.delete_answer, std::string(v.line) + ": Delete answers as the variant says");
+            }
+            if (v.follow_answer != W::kDone) {
+                Check(folloup::SetNoteFollowUp("note-01", true) == v.follow_answer, std::string(v.line) + ": Follow up answers as the variant says");
+            }
+            if (v.todo_answer != W::kDone) {
+                Check(folloup::MakeNoteATodo("note-01") == v.todo_answer, std::string(v.line) + ": Make it a to-do answers as the variant says");
+            }
+            Check(DeckOf(folloup::Notes().list) == before, std::string(v.line) + ": a refused write changes nothing");
+        }
+    }
+}
+
+// A number out of range, or not written in plain digits, is no variant: nothing is built and the lock is never taken.
+void TestNotesRefused()
+{
+    Check(app_hooks::RunConsoleWord("mock n1"), "mock n1: runs");
+    Settle();
+    const std::string deck = DeckOf(folloup::Notes().list);
+    const int locks = s_locks;
+    for (const char *line : {"mock n0", "mock n13", "mock n99", "mock n01", "mock n1x", "mock n-1"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 2 && folloup::notes::Root() != nullptr && DeckOf(folloup::Notes().list) == deck, std::string("\"") + line + "\": Notes is as it was");
+    }
+    Check(s_locks == locks, "an unknown Notes variant does not take the lock");
+}
+
+// The outcome of the transcription a note waits on lands once, and only for Notes' request.
+void TestNotesOutcomes()
+{
+    struct Outcome {
+        const char *line;
+        folloup::TranscribePhase phase;
+        folloup::TranscribeFailure failure;
+    };
+    const Outcome outcomes[] = {{"mock ntok", folloup::TranscribePhase::kSucceeded, folloup::TranscribeFailure::kGeneric},
+                                {"mock ntfail", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kGeneric},
+                                {"mock ntlimit", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kLimit}};
+    for (const Outcome &o : outcomes) {
+        Check(app_hooks::RunConsoleWord("mock n5"), "mock n5: runs");
+        Settle();
+        Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kStarted, std::string(o.line) + ": N5 holds a transcription in flight");
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(o.line), std::string(o.line) + ": a registered word runs");
+        Settle();
+        const folloup::TranscribeRequest &t = folloup::Notes().transcribe;
+        Check(t.phase == o.phase && (o.phase != folloup::TranscribePhase::kFailed || t.failure == o.failure), std::string(o.line) + ": the outcome lands");
+        Check(s_locks == before + 1, std::string(o.line) + ": the lock is taken once");
+        // It has landed: a second word finds nothing in flight and changes nothing.
+        const uint32_t generation = t.generation;
+        Check(app_hooks::RunConsoleWord("mock ntfail") && folloup::Notes().transcribe.phase == o.phase && folloup::Notes().transcribe.generation == generation,
+              std::string(o.line) + ": a word after the outcome changes nothing");
+    }
+    // With no note being transcribed (N1) the words change nothing, and Vibe check's `tok` does not land Notes' request.
+    Check(app_hooks::RunConsoleWord("mock n1"), "mock n1 again: runs");
+    Settle();
+    const uint32_t generation = folloup::Notes().transcribe.generation;
+    for (const char *line : {"mock ntok", "mock ntfail", "mock ntlimit"}) {
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(line) && s_locks == before + 1, std::string(line) + ": with no note being transcribed it runs");
+        Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kIdle && folloup::Notes().transcribe.generation == generation &&
+                  !widgets::ToastShowing(),
+              std::string(line) + ": with no note being transcribed nothing changes and no toast shows");
+    }
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5 for `tok`: runs");
+    Settle();
+    Check(app_hooks::RunConsoleWord("mock tok") && folloup::Notes().transcribe.phase == folloup::TranscribePhase::kStarted, "`tok` does not land Notes' transcription");
+}
+
+// `mock n` alone is Home's no-card variant, as ever: Home is the root again and Notes is gone.
+void TestNotesBareWord()
+{
+    Check(app_hooks::RunConsoleWord("mock n"), "mock n: runs");
+    Settle();
+    Check(router::Depth() == 1 && folloup::Home().banner == folloup::Banner::kNoCard && folloup::notes::Root() == nullptr,
+          "mock n alone is still Home's no-card variant, not Notes");
+}
+
+// The route `todos` and the words for To-dos: `mock d1` to `d12` build the screen afresh in that variant, `dtok|dtfail|dtlimit` land the outcome of the transcription a to-do
+// waits on (D5), and `mock d` alone is no word; each takes the lock once.
+void TestTodosWords()
+{
+    std::printf("the route `todos` and the words d1 to d12, dtok, dtfail and dtlimit\n");
+    Check(router::FindRoute("todos") != nullptr, "the boot step registers the `todos` route");
+    using W = folloup::TodoWrite;
+    struct Variant {
+        const char *line;
+        int rows;
+        bool card;
+        W delete_answer, follow_answer, complete_answer;  // what each write answers to a recording that is there
+    };
+    const Variant variants[] = {
+        {"mock d1", 9, true, W::kDone, W::kDone, W::kDone},     {"mock d2", 1, true, W::kDone, W::kDone, W::kDone},
+        {"mock d3", 9, true, W::kDone, W::kDone, W::kDone},     {"mock d4", 3, true, W::kDone, W::kDone, W::kDone},
+        {"mock d5", 9, true, W::kDone, W::kDone, W::kDone},     {"mock d6", 0, true, W::kDone, W::kDone, W::kDone},
+        {"mock d7", 0, false, W::kDone, W::kDone, W::kDone},    {"mock d8", 4, true, W::kDone, W::kDone, W::kDone},
+        {"mock d9", 9, true, W::kFailed, W::kDone, W::kDone},   {"mock d10", 9, true, W::kDone, W::kFailed, W::kDone},
+        {"mock d11", 9, true, W::kDone, W::kDone, W::kFailed},  {"mock d12", 9, true, W::kNoCard, W::kNoCard, W::kNoCard}};
+    for (const Variant &v : variants) {
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(v.line), std::string(v.line) + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::todos::Root() != nullptr, std::string(v.line) + ": To-dos is on top of Home");
+        const folloup::TodosData &d = folloup::Todos();
+        Check(Total(d.list) == v.rows && d.list.card == v.card, std::string(v.line) + ": the model holds that variant");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, std::string(v.line) + ": the lock is taken once and given back");
+        // The variants that refuse a write answer as the row says; a refused write changes nothing. The writes the variant allows are left alone here, as each changes
+        // the working copy (the next variant loads it afresh).
+        if (v.delete_answer != W::kDone || v.follow_answer != W::kDone || v.complete_answer != W::kDone) {
+            const std::string before = DeckOf(d.list);
+            if (v.delete_answer != W::kDone) {
+                Check(folloup::DeleteTodo("todo-01") == v.delete_answer, std::string(v.line) + ": Delete answers as the variant says");
+            }
+            if (v.follow_answer != W::kDone) {
+                Check(folloup::SetTodoFollowUp("todo-01", true) == v.follow_answer, std::string(v.line) + ": Follow up answers as the variant says");
+            }
+            if (v.complete_answer != W::kDone) {
+                Check(folloup::SetTodoCompleted("todo-01", true) == v.complete_answer, std::string(v.line) + ": Mark complete answers as the variant says");
+            }
+            Check(DeckOf(folloup::Todos().list) == before, std::string(v.line) + ": a refused write changes nothing");
+        }
+        // An unknown recording is refused in every variant, for no reason the logic knows.
+        Check(folloup::SetTodoCompleted("no-such", true) == W::kFailed && folloup::SetTodoFollowUp("no-such", true) == W::kFailed && folloup::DeleteTodo("no-such") == W::kFailed,
+              std::string(v.line) + ": a write on an unknown recording answers kFailed");
+    }
+}
+
+// A number out of range, or not written in plain digits, is no variant: nothing is built and the lock is never taken.
+void TestTodosRefused()
+{
+    Check(app_hooks::RunConsoleWord("mock d1"), "mock d1: runs");
+    Settle();
+    const std::string deck = DeckOf(folloup::Todos().list);
+    const int locks = s_locks;
+    for (const char *line : {"mock d0", "mock d13", "mock d99", "mock d01", "mock d1x", "mock d-1", "mock d", "mock dt", "mock dok"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 2 && folloup::todos::Root() != nullptr && DeckOf(folloup::Todos().list) == deck, std::string("\"") + line + "\": To-dos is as it was");
+    }
+    Check(s_locks == locks, "an unknown To-dos variant does not take the lock");
+}
+
+// The outcome of the transcription a to-do waits on lands once, and only for To-dos' request.
+void TestTodosOutcomes()
+{
+    struct Outcome {
+        const char *line;
+        folloup::TranscribePhase phase;
+        folloup::TranscribeFailure failure;
+    };
+    const Outcome outcomes[] = {{"mock dtok", folloup::TranscribePhase::kSucceeded, folloup::TranscribeFailure::kGeneric},
+                                {"mock dtfail", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kGeneric},
+                                {"mock dtlimit", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kLimit}};
+    for (const Outcome &o : outcomes) {
+        Check(app_hooks::RunConsoleWord("mock d5"), "mock d5: runs");
+        Settle();
+        Check(folloup::Todos().transcribe.phase == folloup::TranscribePhase::kStarted, std::string(o.line) + ": D5 holds a transcription in flight");
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(o.line), std::string(o.line) + ": a registered word runs");
+        Settle();
+        const folloup::TranscribeRequest &t = folloup::Todos().transcribe;
+        Check(t.phase == o.phase && (o.phase != folloup::TranscribePhase::kFailed || t.failure == o.failure), std::string(o.line) + ": the outcome lands");
+        Check(s_locks == before + 1, std::string(o.line) + ": the lock is taken once");
+        // It has landed: a second word finds nothing in flight and changes nothing.
+        const uint32_t generation = t.generation;
+        Check(app_hooks::RunConsoleWord("mock dtfail") && folloup::Todos().transcribe.phase == o.phase && folloup::Todos().transcribe.generation == generation,
+              std::string(o.line) + ": a word after the outcome changes nothing");
+    }
+    // With no to-do being transcribed (D1) the words change nothing, and the other screens' words do not land To-dos' request.
+    Check(app_hooks::RunConsoleWord("mock d1"), "mock d1 again: runs");
+    Settle();
+    const uint32_t generation = folloup::Todos().transcribe.generation;
+    for (const char *line : {"mock dtok", "mock dtfail", "mock dtlimit"}) {
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(line) && s_locks == before + 1, std::string(line) + ": with no to-do being transcribed it runs");
+        Check(folloup::Todos().transcribe.phase == folloup::TranscribePhase::kIdle && folloup::Todos().transcribe.generation == generation && !widgets::ToastShowing(),
+              std::string(line) + ": with no to-do being transcribed nothing changes and no toast shows");
+    }
+    Check(app_hooks::RunConsoleWord("mock d5"), "mock d5 for `tok` and `ntok`: runs");
+    Settle();
+    Check(app_hooks::RunConsoleWord("mock tok") && folloup::Todos().transcribe.phase == folloup::TranscribePhase::kStarted, "`tok` does not land To-dos' transcription");
+    Check(app_hooks::RunConsoleWord("mock ntok") && folloup::Todos().transcribe.phase == folloup::TranscribePhase::kStarted, "`ntok` does not land To-dos' transcription");
+    // And To-dos' word does not land Notes': each screen's request is its own.
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5: runs");
+    Settle();
+    Check(app_hooks::RunConsoleWord("mock dtok") && folloup::Notes().transcribe.phase == folloup::TranscribePhase::kStarted, "`dtok` does not land Notes' transcription");
+}
+
+// The toast's `gone` callback is the screen's own: a retired screen is deleted late, after the next one has set its callback, and its delete must not take the new
+// one's away. Each screen's wait comes back at a press after an outcome replaced it.
+void TestToastGoneAcrossScreens()
+{
+    std::printf("a retired screen's late delete keeps the next screen's toast callback\n");
+    constexpr int32_t kLowest = 700;
+    const auto wait_returns = [](lv_obj_t *root, const std::string &who) {
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string("Transcribing\xE2\x80\xA6"), who + ": the wait shows");
+        widgets::ShowToast(root, widgets::ToastKind::kError, "Try again.", kLowest);
+        Check(lv_label_get_text(widgets::ToastNow().words) == std::string("Try again."), who + ": an outcome replaces the wait");
+        KeyDown();
+        Settle();
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string("Transcribing\xE2\x80\xA6"),
+              who + ": at the press the wait comes back while the transcription runs");
+    };
+
+    // Vibe check, then Notes, as `mock n5` does it from Vibe check: PopToRoot, PushRoute, then the router's deferred free of Vibe check.
+    Check(app_hooks::RunConsoleWord("mock v5"), "mock v5: runs");
+    Settle();
+    Check(folloup::vibe::PartsNow().root != nullptr, "Vibe check is up");
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5 from Vibe check: runs");
+    Settle();
+    Check(folloup::vibe::PartsNow().root == nullptr && folloup::notes::Root() != nullptr, "Vibe check was freed late and Notes is up");
+    wait_returns(folloup::notes::Root(), "Notes after Vibe check");
+
+    // The reverse: Notes, then Vibe check.
+    Check(app_hooks::RunConsoleWord("mock v5"), "mock v5 from Notes: runs");
+    Settle();
+    Check(folloup::notes::Root() == nullptr && folloup::vibe::PartsNow().root != nullptr, "Notes was freed late and Vibe check is up");
+    wait_returns(folloup::vibe::PartsNow().root, "Vibe check after Notes");
+
+    // To-dos after Notes, after Vibe check, and the reverses: each screen's late delete leaves the next one's callback, and a to-do's wait comes back.
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5: runs");
+    Settle();
+    Check(app_hooks::RunConsoleWord("mock d5"), "mock d5 from Notes: runs");
+    Settle();
+    Check(folloup::notes::Root() == nullptr && folloup::todos::Root() != nullptr, "Notes was freed late and To-dos is up");
+    wait_returns(folloup::todos::Root(), "To-dos after Notes");
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5 from To-dos: runs");
+    Settle();
+    Check(folloup::todos::Root() == nullptr && folloup::notes::Root() != nullptr, "To-dos was freed late and Notes is up");
+    wait_returns(folloup::notes::Root(), "Notes after To-dos");
+    Check(app_hooks::RunConsoleWord("mock v5"), "mock v5 from Notes: runs");
+    Settle();
+    Check(app_hooks::RunConsoleWord("mock d5"), "mock d5 from Vibe check: runs");
+    Settle();
+    Check(folloup::vibe::PartsNow().root == nullptr && folloup::todos::Root() != nullptr, "Vibe check was freed late and To-dos is up");
+    wait_returns(folloup::todos::Root(), "To-dos after Vibe check");
+    Check(app_hooks::RunConsoleWord("mock v5"), "mock v5 from To-dos: runs");
+    Settle();
+    Check(folloup::todos::Root() == nullptr && folloup::vibe::PartsNow().root != nullptr, "To-dos was freed late and Vibe check is up");
+    wait_returns(folloup::vibe::PartsNow().root, "Vibe check after To-dos");
+}
+
+// Notes' deck and Follow-ups' are two: a write on one leaves the other as it was, and building one screen again does not reload the other.
+void TestDeckIsolation()
+{
+    std::printf("Notes' writes and Follow-ups' leave each other's list alone\n");
+    Check(app_hooks::RunConsoleWord("mock f1"), "mock f1: runs");
+    Settle();
+    const std::string follow_before = DeckOf(folloup::Followups());
+    Check(app_hooks::RunConsoleWord("mock n1"), "mock n1: runs");
+    Settle();
+    Check(DeckOf(folloup::Followups()) == follow_before, "building Notes leaves Follow-ups' list as it was");
+    const std::string notes_before = DeckOf(folloup::Notes().list);
+
+    // Notes writes: a follow-up, a delete and a to-do.
+    Check(folloup::SetNoteFollowUp("note-01", true) == folloup::NoteWrite::kDone, "Notes: Follow up is done");
+    Check(folloup::DeleteNote("note-02") == folloup::NoteWrite::kDone, "Notes: Delete is done");
+    Check(folloup::MakeNoteATodo("note-04") == folloup::NoteWrite::kDone, "Notes: Make it a to-do is done");
+    const std::string notes_after = DeckOf(folloup::Notes().list);
+    Check(notes_after != notes_before, "the writes changed Notes' list");
+    Check(DeckOf(folloup::Followups()) == follow_before, "Notes' writes leave Follow-ups' list unchanged");
+
+    // Follow-ups built again, and its own writes.
+    Check(app_hooks::RunConsoleWord("mock f1"), "mock f1 again: runs");
+    Settle();
+    Check(DeckOf(folloup::Followups()) == follow_before, "mock f1 reloads Follow-ups' list");
+    Check(DeckOf(folloup::Notes().list) == notes_after, "mock f1 after Notes' writes leaves Notes' list as it was");
+    const folloup::FollowupItem &first = folloup::Followups().days[0].items[0];
+    const std::string id_first = first.recording_id;
+    const std::string id_second = folloup::Followups().days[0].items[1].recording_id;
+    Check(folloup::SetFollowupCompleted(id_first.c_str(), !first.checked), "Follow-ups: Mark complete is done");
+    Check(folloup::DeleteFollowup(id_second.c_str()), "Follow-ups: Delete is done");
+    Check(DeckOf(folloup::Followups()) != follow_before, "the writes changed Follow-ups' list");
+    Check(DeckOf(folloup::Notes().list) == notes_after, "Follow-ups' writes leave Notes' list unchanged");
+
+    // To-dos' deck is a third: its writes leave Follow-ups' and Notes' alone, theirs leave it alone, and building one screen again does not reload another.
+    const std::string follow_now = DeckOf(folloup::Followups());
+    Check(app_hooks::RunConsoleWord("mock d1"), "mock d1: runs");
+    Settle();
+    Check(DeckOf(folloup::Followups()) == follow_now && DeckOf(folloup::Notes().list) == notes_after, "building To-dos leaves Follow-ups' and Notes' lists as they were");
+    const std::string todos_before = DeckOf(folloup::Todos().list);
+    Check(folloup::SetTodoFollowUp("todo-01", true) == folloup::TodoWrite::kDone, "To-dos: Follow up is done");
+    Check(folloup::SetTodoCompleted("todo-02", true) == folloup::TodoWrite::kDone, "To-dos: Mark complete is done");
+    Check(folloup::DeleteTodo("todo-04") == folloup::TodoWrite::kDone, "To-dos: Delete is done");
+    const std::string todos_after = DeckOf(folloup::Todos().list);
+    Check(todos_after != todos_before, "the writes changed To-dos' list");
+    Check(DeckOf(folloup::Followups()) == follow_now && DeckOf(folloup::Notes().list) == notes_after, "To-dos' writes leave Follow-ups' and Notes' lists unchanged");
+    // A to-do's done flag is its own: Follow-ups' completion of a recording does not set it, nor does completing a to-do set Follow-ups'.
+    Check(app_hooks::RunConsoleWord("mock f1"), "mock f1 once more: runs");
+    Settle();
+    Check(DeckOf(folloup::Todos().list) == todos_after, "mock f1 leaves To-dos' list as it was");
+    const folloup::FollowupItem &f_first = folloup::Followups().days[0].items[0];
+    Check(folloup::SetFollowupCompleted(f_first.recording_id, !f_first.checked), "Follow-ups: Mark complete is done once more");
+    Check(DeckOf(folloup::Todos().list) == todos_after, "Follow-ups' writes leave To-dos' list unchanged");
+    Check(app_hooks::RunConsoleWord("mock n1"), "mock n1 once more: runs");
+    Settle();
+    Check(folloup::SetNoteFollowUp("note-01", true) == folloup::NoteWrite::kDone && folloup::DeleteNote("note-05") == folloup::NoteWrite::kDone, "Notes: two writes are done once more");
+    Check(DeckOf(folloup::Todos().list) == todos_after, "Notes' writes leave To-dos' list unchanged");
+    Check(app_hooks::RunConsoleWord("mock d1"), "mock d1 again: runs");
+    Settle();
+    Check(DeckOf(folloup::Todos().list) == todos_before, "mock d1 reloads To-dos' list");
+}
+
 }  // namespace
 
 int main()
@@ -293,6 +670,15 @@ int main()
     TestWords();
     TestFollowupsAndSticky();
     TestVibeWords();
+    TestNotesWords();
+    TestNotesRefused();
+    TestNotesOutcomes();
+    TestNotesBareWord();
+    TestTodosWords();
+    TestTodosRefused();
+    TestTodosOutcomes();
+    TestToastGoneAcrossScreens();
+    TestDeckIsolation();
     std::printf("folloup: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

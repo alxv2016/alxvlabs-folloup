@@ -49,11 +49,12 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
    copy, the built screen (§9); their sign-off on the target with `verify.py signoff`.
 5. **Keep a lesson in the repo** — `verify.py finding`, routed to a check, a rubric, a guard rule, a skill or a doc;
    an agent's own memory is one person's on one machine.
-6. **Change files with the Edit and Write tools, never an inline `python3 -`/`-c` write; a longer script is a
-   scratchpad file run as `python3 <file>`; never `rm` a path relative to a `cd` — name the absolute path.** This is
-   the rule's one home: AGENTS.md and every agent that edits link here. Why: the guard reads an inline script only as
-   text, and a path after a `cd` it cannot follow as unknown, so each stops the agent on the person's permission
-   prompt; the time those prompts cost is measured in the finding in `.agents/evals/judgements.jsonl`.
+6. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`.** A
+   script, inline or a scratchpad file run as `python3 <file>`, reads the repo and writes only the scratchpad and the
+   build's output. An `rm` names the absolute path. This is the rule's one home: AGENTS.md and every agent that edits
+   link here. Why: the guard judges each edit tool's write but reads a script only as text. So a script's write to
+   the repo asks the person (§2.1), as does a path after a `cd` the guard cannot follow. The time those prompts cost
+   is measured in the finding in `.agents/evals/judgements.jsonl`.
 
 ### Never
 
@@ -84,12 +85,18 @@ stand behind it.
   PHP, Deno or Bun, by name, by path or as `$PY` — that names the file in quotes and makes a write call from the
   guard's list. A script that names a protected file and writes another asks too. A redirect is never read as a
   command's operand, so `mv a /tmp/x 2>&1` has `/tmp/x` as its target.
+- **A script that writes a file of the repo's own asks** (§1 Do 6) — inline, or a file outside the repo run by path
+  (`python3 <scratchpad>/fix.py`), whose first MiB the guard reads. It counts a quoted path on a write call's line, or
+  bound to a name that line uses (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell and asking
+  after one it cannot follow (§2.5). GENERATED output such as `.cache/` passes. Not read:
+  `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
+  a new root file named by a relative path.
 - **A move's sources are judged too**, as it takes them away — `mv`, `git mv`, and `rsync` with
   `--remove-source-files` or `--remove-sent-files`. A protected source asks, and so does one in the repo moved out of
   it (`mv AGENTS.md ../m`). A link in the repo asks when moved, wherever it goes. `-t` and any prefix of
   `--target-directory` ask, as the target comes first. `unlink`, `rmdir` and `shred` are judged as an `rm` is.
-- **The guard does not judge these:** a path a script builds, a script kept in a file, a `cd` before an inline script,
-  `touch`, `dd`, `find -delete` and `find -exec`, `gzip`, `bzip2` and `xz` (they replace their source), `zip -m`,
+- **The guard does not judge these:** a path a script builds from parts, a script kept in the repo, `touch`, `dd`,
+  `find -delete` and `find -exec`, `gzip`, `bzip2` and `xz` (they replace their source), `zip -m`,
   `tar --remove-files`, `patch`, `ed`, `ex`, `awk -i inplace`, `git apply`, and a command behind `nice`. Nor does it
   catch an `rm` or `unlink` of a repo link that points outside the repo, which it judges by the link's target; an
   abbreviated rsync option such as `--remove-source`; or a file named only by digits before a redirect, as in

@@ -2,6 +2,14 @@
 
 #include <cstring>
 
+// The working decks stand in PSRAM, not internal RAM (FOLLOUP_UI_PORT §4): EXT_RAM_BSS_ATTR with CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY. The host has no esp_attr.h and the
+// decks stay where the compiler puts them.
+#if __has_include("esp_attr.h")
+#include "esp_attr.h"
+#else
+#define EXT_RAM_BSS_ATTR
+#endif
+
 namespace folloup {
 namespace {
 
@@ -85,42 +93,82 @@ constexpr FollowupItem kExtremeOld[] = {
      .audio_only = false, .body = B::kTranscript, .checked = false}};
 constexpr FollowupDay kF4Days[] = {{"Today", kExtremeToday, 3}, {"Wed 26 Nov 2025", kExtremeOld, 1}};
 
-// The working copy of the variant on show: what Followups() returns, and what a completed or deleted recording changes. Sixteen recordings over six days
-// are the most the mock holds (F1 has twelve); the ported logic has no such bound, and the timeline's cost per row is FOLLOUP_UI_PORT §7's.
+// A working copy of a variant's list: what Followups() or Notes() returns, and what a recording completed, flagged or deleted changes. Sixteen recordings over six days
+// are the most the mock holds (F1 has twelve, N1 eleven); the ported logic has no such bound, and the timeline's cost per row is FOLLOUP_UI_PORT §7's. Follow-ups,
+// Notes and To-dos each keep one, and the one set of steps below serves all three. A deck is all zeros until Load() fills it, which a PSRAM variable must be (it is zero initialized,
+// never given a value at start), so `data.days` is set by Load() and the screens read a deck only after Use() has loaded it.
 constexpr int kMaxItems = 16, kMaxDays = 6;
-FollowupItem s_items[kMaxItems];
-FollowupDay s_days[kMaxDays];
-FollowupsData s_followups = {true, s_days, 0};
+struct Deck {
+    FollowupItem items[kMaxItems]{};
+    FollowupDay days[kMaxDays]{};
+    FollowupsData data{};
+
+    // Points each day at its recordings in the working copy, which stand one day after another.
+    void Relink()
+    {
+        int at = 0;
+        for (int d = 0; d < data.day_count; ++d) {
+            days[d].items = &items[at];
+            at += days[d].count;
+        }
+    }
+
+    // Loads a variant's table, a constexpr one and never the working copy, into the working copy.
+    void Load(const FollowupDay *src, int day_count)
+    {
+        std::memset(items, 0, sizeof items);
+        std::memset(days, 0, sizeof days);
+        int n = 0, d = 0;
+        for (int i = 0; i < day_count && d < kMaxDays; ++i) {
+            const int first = n;
+            for (int k = 0; k < src[i].count && n < kMaxItems; ++k) {
+                items[n++] = src[i].items[k];
+            }
+            if (n > first) {
+                days[d++] = {src[i].label, nullptr, n - first};
+            }
+        }
+        data.days = days;
+        data.day_count = d;
+        Relink();
+    }
+
+    // The recording `id` in the working copy, or nullptr.
+    FollowupItem *Find(const char *id)
+    {
+        for (FollowupItem &item : items) {
+            if (item.recording_id != nullptr && std::strcmp(item.recording_id, id) == 0) {
+                return &item;
+            }
+        }
+        return nullptr;
+    }
+
+    // The recording goes, and its day with it when it was the day's last; the rest stand one place nearer. False when no recording has the id.
+    bool Remove(const char *id)
+    {
+        FollowupItem *gone = Find(id);
+        if (gone == nullptr) {
+            return false;
+        }
+        const FollowupDay &last_day = days[data.day_count - 1];
+        const int last = static_cast<int>(last_day.items - items) + last_day.count - 1;
+        int d = 0;
+        for (int first = 0; first + days[d].count <= gone - items; ++d) {
+            first += days[d].count;
+        }
+        std::memmove(gone, gone + 1, sizeof(FollowupItem) * static_cast<size_t>(last - (gone - items)));
+        std::memset(&items[last], 0, sizeof(FollowupItem));
+        if (--days[d].count == 0) {
+            std::memmove(&days[d], &days[d + 1], sizeof(FollowupDay) * static_cast<size_t>(data.day_count - d - 1));
+            std::memset(&days[--data.day_count], 0, sizeof(FollowupDay));
+        }
+        Relink();
+        return true;
+    }
+};
+EXT_RAM_BSS_ATTR Deck s_followups;
 bool s_followups_loaded = false;
-
-// Points each day at its recordings in the working copy, which stand one day after another.
-void Relink()
-{
-    int at = 0;
-    for (int d = 0; d < s_followups.day_count; ++d) {
-        s_days[d].items = &s_items[at];
-        at += s_days[d].count;
-    }
-}
-
-// Loads a variant's table, a constexpr one and never the working copy, into the working copy.
-void Load(const FollowupDay *days, int day_count)
-{
-    std::memset(s_items, 0, sizeof s_items);
-    std::memset(s_days, 0, sizeof s_days);
-    int n = 0, d = 0;
-    for (int i = 0; i < day_count && d < kMaxDays; ++i) {
-        const int first = n;
-        for (int k = 0; k < days[i].count && n < kMaxItems; ++k) {
-            s_items[n++] = days[i].items[k];
-        }
-        if (n > first) {
-            s_days[d++] = {days[i].label, nullptr, n - first};
-        }
-    }
-    s_followups.day_count = d;
-    Relink();
-}
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
 
@@ -371,6 +419,190 @@ void RemoveIdea(int at)
     }
 }
 
+// --- Notes ------------------------------------------------------------------------------------------------------------------------------
+
+// N1: the approved draw's eleven notes over four days, as Follow-ups' F1 has twelve: the Notes timeline's rows are the kinds Note and Idea, a follow-up among them
+// pinned. Placeholders of the draw's words; each duration is 1 to 10 s.
+constexpr const char *kNoteTranscribed = "Order the compost and the cedar boards before the weekend.";
+constexpr const char *kNoteLong =
+    "Ideas for the garden: raised beds by the fence, a compost bin behind the shed, a bench under the apple tree, and a path of flat stones to the gate.";
+// Each by field name, in the struct's order, as Follow-ups' rows are.
+constexpr FollowupItem kNoteToday[] = {
+    {.recording_id = "note-01", .time = "9:30 AM", .duration = "2 s", .tag = "Note", .words = "Ideas for the garden: raised beds by the fence",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "note-02", .time = "8:40 AM", .duration = "4 s", .tag = "Idea", .words = "A shared list for the team offsite",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "note-03", .time = "8:02 AM", .duration = "3 s", .tag = "Note", .words = "",
+     .audio_only = true, .body = B::kNone, .checked = false, .pinned = false}};
+constexpr FollowupItem kNoteSat28[] = {
+    {.recording_id = "note-04", .time = "6:30 PM", .duration = "1 s", .tag = "Note", .words = "Notes from the call with the landlord",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "note-05", .time = "4:10 PM", .duration = "3 s", .tag = "Idea", .words = "A podcast about old maps",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "note-06", .time = "11:05 AM", .duration = "9 s", .tag = "Note", .words = "Water the plants on the balcony",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "note-07", .time = "9:20 AM", .duration = "4 s", .tag = "Idea", .words = "Book the venue before the price goes up",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false}};
+constexpr FollowupItem kNoteThu26[] = {
+    {.recording_id = "note-08", .time = "5:45 PM", .duration = "2 s", .tag = "Note", .words = "Renew the parking permit online",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "note-09", .time = "1:15 PM", .duration = "8 s", .tag = "Note", .words = "",
+     .audio_only = true, .body = B::kNone, .checked = false, .pinned = false}};
+constexpr FollowupItem kNoteTue24[] = {
+    {.recording_id = "note-10", .time = "7:50 PM", .duration = "1 s", .tag = "Idea", .words = "A reading corner by the window",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "note-11", .time = "3:30 PM", .duration = "3 s", .tag = "Note", .words = "Send the signed lease back to Priya",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false}};
+constexpr FollowupDay kN1Days[] = {{"Today", kNoteToday, 3}, {"Sat 28 Nov", kNoteSat28, 4}, {"Thu 26 Nov", kNoteThu26, 2}, {"Tue 24 Nov", kNoteTue24, 2}};
+constexpr FollowupDay kN2Days[] = {{"Today", kNoteToday, 1}};
+// N4: two audio-only notes first, the second still with no transcript to come.
+constexpr FollowupItem kNoteAudio[] = {kNoteToday[2],
+                                       {.recording_id = "note-12", .time = "7:15 AM", .duration = "5 s", .tag = "Note", .words = "",
+                                        .audio_only = true, .body = B::kNone, .checked = false, .pinned = true},
+                                       kNoteToday[0]};
+constexpr FollowupDay kN4Days[] = {{"Today", kNoteAudio, 3}};
+// N8: the widest header line (an 8-character time, "10 s", the pin and "Note"), "Transcribing…", a day of another year.
+constexpr FollowupItem kNoteExtremeToday[] = {
+    {.recording_id = "note-41", .time = "10:42 AM", .duration = "10 s", .tag = "Note", .words = "Ideas for the garden: raised beds by the fence",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "note-42", .time = "12:00 PM", .duration = "10 s", .tag = "Idea", .words = "A shared list for the team offsite",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "note-43", .time = "11:30 AM", .duration = "10 s", .tag = "Note", .words = "",
+     .audio_only = true, .body = B::kTranscribing, .checked = false, .pinned = false}};
+constexpr FollowupItem kNoteExtremeOld[] = {
+    {.recording_id = "note-44", .time = "11:30 AM", .duration = "7 s", .tag = "Idea", .words = "A reading corner by the window",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false}};
+constexpr FollowupDay kN8Days[] = {{"Today", kNoteExtremeToday, 3}, {"Wed 26 Nov 2025", kNoteExtremeOld, 1}};
+
+// How a row differs from N1's list: N3's first note has long words, N5's audio-only note (the third of Today) is being transcribed, the request started (generation 1).
+enum class NoteTweak : uint8_t { kNone, kLongFirst, kTranscribing };
+// One row for each variant, kept small: a row names only what differs from N1. Each field by name: the results are the same type and a positional list could swap them.
+struct NotesRow {
+    const FollowupDay *days = kN1Days;
+    int8_t day_count = 4;
+    bool card = true;
+    NoteWrite delete_result = NoteWrite::kDone, follow_result = NoteWrite::kDone, todo_result = NoteWrite::kDone;
+    NoteTweak tweak = NoteTweak::kNone;
+    Bar bar = Bar::kB1;
+};
+constexpr NotesRow kNotesRows[] = {
+    /* N1  populated         */ {},
+    /* N2  one left          */ {.days = kN2Days, .day_count = 1},
+    /* N3  long words        */ {.tweak = NoteTweak::kLongFirst},
+    /* N4  audio only first  */ {.days = kN4Days, .day_count = 1},
+    /* N5  transcribing      */ {.tweak = NoteTweak::kTranscribing},
+    /* N6  none              */ {.days = nullptr, .day_count = 0},
+    /* N7  no card           */ {.days = nullptr, .day_count = 0, .card = false},
+    /* N8  the extremes      */ {.days = kN8Days, .day_count = 2, .bar = Bar::kB5},
+    /* N9  Delete refused    */ {.delete_result = NoteWrite::kFailed},
+    /* N10 Follow up refused */ {.follow_result = NoteWrite::kFailed},
+    /* N11 Make it a to-do refused */ {.todo_result = NoteWrite::kFailed},
+    /* N12 the card gone     */ {.delete_result = NoteWrite::kNoCard, .follow_result = NoteWrite::kNoCard, .todo_result = NoteWrite::kNoCard},
+};
+static_assert(sizeof(kNotesRows) / sizeof(kNotesRows[0]) == static_cast<size_t>(NotesVariant::kN12) + 1, "one row for each Notes variant");
+
+EXT_RAM_BSS_ATTR Deck s_notes_deck;
+NotesData s_notes;  // zero until Use() fills it, which Notes() and every write call first
+NoteWrite s_note_delete = NoteWrite::kDone, s_note_follow = NoteWrite::kDone, s_note_todo = NoteWrite::kDone;
+bool s_notes_loaded = false;
+
+// A write on the recording `id`: its answer when the variant refuses it, else the recording in the working copy for the caller to change.
+NoteWrite NoteAnswer(const char *id, NoteWrite refusal, FollowupItem *&item)
+{
+    (void)Notes();
+    item = s_notes_deck.Find(id);
+    return item == nullptr ? NoteWrite::kFailed : refusal;
+}
+
+// --- To-dos -----------------------------------------------------------------------------------------------------------------------------
+
+// D1: the approved draw's nine to-dos over three days (its second page has the continued day), as Notes' N1 has eleven notes: each is the kind To-do, a follow-up among them pinned and
+// a done one checked. Placeholders of the draw's words; each duration is 1 to 10 s. Each by field name, in the struct's order, as Notes' rows are.
+constexpr const char *kTodoTranscribed = "Order the compost and the cedar boards before the weekend.";
+constexpr const char *kTodoLong =
+    "Send Maya the revised budget by Friday, with the cost of the new boards, the delivery date and the two quotes she asked for last week.";
+constexpr FollowupItem kTodoToday[] = {
+    {.recording_id = "todo-01", .time = "9:15 AM", .duration = "8 s", .tag = "To-do", .words = "Send Maya the revised budget by Friday",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "todo-02", .time = "8:40 AM", .duration = "4 s", .tag = "To-do", .words = "Call the bank about the card limit",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "todo-03", .time = "8:02 AM", .duration = "10 s", .tag = "To-do", .words = "Ask Sam for the design files",
+     .audio_only = false, .body = B::kTranscript, .checked = true, .pinned = false}};
+constexpr FollowupItem kTodoSat28[] = {
+    {.recording_id = "todo-04", .time = "6:30 PM", .duration = "6 s", .tag = "To-do", .words = "",
+     .audio_only = true, .body = B::kNone, .checked = false, .pinned = false},
+    {.recording_id = "todo-05", .time = "4:10 PM", .duration = "2 s", .tag = "To-do", .words = "Renew the parking permit online",
+     .audio_only = false, .body = B::kTranscript, .checked = true, .pinned = false},
+    {.recording_id = "todo-06", .time = "11:05 AM", .duration = "9 s", .tag = "To-do", .words = "Water the plants on the balcony",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "todo-07", .time = "9:20 AM", .duration = "4 s", .tag = "To-do", .words = "Book the venue before the price goes up",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true}};
+constexpr FollowupItem kTodoThu26[] = {
+    {.recording_id = "todo-08", .time = "5:45 PM", .duration = "2 s", .tag = "To-do", .words = "Pick up the dry cleaning on Thursday",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = false},
+    {.recording_id = "todo-09", .time = "1:15 PM", .duration = "8 s", .tag = "To-do", .words = "Send the signed lease back to Priya",
+     .audio_only = false, .body = B::kTranscript, .checked = true, .pinned = false}};
+constexpr FollowupDay kD1Days[] = {{"Today", kTodoToday, 3}, {"Sat 28 Nov", kTodoSat28, 4}, {"Thu 26 Nov", kTodoThu26, 2}};
+constexpr FollowupDay kD2Days[] = {{"Today", kTodoToday, 1}};
+// D4: two audio-only to-dos first, the second a follow-up with no transcript to come.
+constexpr FollowupItem kTodoAudio[] = {kTodoSat28[0],
+                                       {.recording_id = "todo-10", .time = "7:15 AM", .duration = "5 s", .tag = "To-do", .words = "",
+                                        .audio_only = true, .body = B::kNone, .checked = false, .pinned = true},
+                                       kTodoToday[0]};
+constexpr FollowupDay kD4Days[] = {{"Today", kTodoAudio, 3}};
+// D8: the widest header line (an 8-character time, "10 s", the pin and "To-do"), a done follow-up, "Transcribing…", a day of another year.
+constexpr FollowupItem kTodoExtremeToday[] = {
+    {.recording_id = "todo-41", .time = "10:42 AM", .duration = "10 s", .tag = "To-do", .words = "Send Maya the revised budget by Friday",
+     .audio_only = false, .body = B::kTranscript, .checked = false, .pinned = true},
+    {.recording_id = "todo-42", .time = "12:00 PM", .duration = "10 s", .tag = "To-do", .words = "Call the bank about the card limit",
+     .audio_only = false, .body = B::kTranscript, .checked = true, .pinned = true},
+    {.recording_id = "todo-43", .time = "11:30 AM", .duration = "10 s", .tag = "To-do", .words = "",
+     .audio_only = true, .body = B::kTranscribing, .checked = false, .pinned = false}};
+constexpr FollowupItem kTodoExtremeOld[] = {
+    {.recording_id = "todo-44", .time = "11:30 AM", .duration = "7 s", .tag = "To-do", .words = "Pick up the dry cleaning on Thursday",
+     .audio_only = false, .body = B::kTranscript, .checked = true, .pinned = false}};
+constexpr FollowupDay kD8Days[] = {{"Today", kTodoExtremeToday, 3}, {"Wed 26 Nov 2025", kTodoExtremeOld, 1}};
+
+// How a row differs from D1's list: D3's first to-do has long words, D5's audio-only to-do (the fourth in the walk, the first of Sat 28 Nov) is being transcribed, the request started (generation 1).
+enum class TodoTweak : uint8_t { kNone, kLongFirst, kTranscribing };
+// One row for each variant, kept small: a row names only what differs from D1. Each field by name: the results are the same type and a positional list could swap them.
+struct TodosRow {
+    const FollowupDay *days = kD1Days;
+    int8_t day_count = 3;
+    bool card = true;
+    TodoWrite delete_result = TodoWrite::kDone, follow_result = TodoWrite::kDone, complete_result = TodoWrite::kDone;
+    TodoTweak tweak = TodoTweak::kNone;
+    Bar bar = Bar::kB1;
+};
+constexpr TodosRow kTodosRows[] = {
+    /* D1  populated          */ {},
+    /* D2  one left           */ {.days = kD2Days, .day_count = 1},
+    /* D3  long words         */ {.tweak = TodoTweak::kLongFirst},
+    /* D4  audio only first   */ {.days = kD4Days, .day_count = 1},
+    /* D5  transcribing       */ {.tweak = TodoTweak::kTranscribing},
+    /* D6  none               */ {.days = nullptr, .day_count = 0},
+    /* D7  no card            */ {.days = nullptr, .day_count = 0, .card = false},
+    /* D8  the extremes       */ {.days = kD8Days, .day_count = 2, .bar = Bar::kB5},
+    /* D9  Delete refused     */ {.delete_result = TodoWrite::kFailed},
+    /* D10 Follow up refused  */ {.follow_result = TodoWrite::kFailed},
+    /* D11 Mark complete refused */ {.complete_result = TodoWrite::kFailed},
+    /* D12 the card gone      */ {.delete_result = TodoWrite::kNoCard, .follow_result = TodoWrite::kNoCard, .complete_result = TodoWrite::kNoCard},
+};
+static_assert(sizeof(kTodosRows) / sizeof(kTodosRows[0]) == static_cast<size_t>(TodosVariant::kD12) + 1, "one row for each To-dos variant");
+
+EXT_RAM_BSS_ATTR Deck s_todos_deck;
+TodosData s_todos;  // zero until Use() fills it, which Todos() and every write call first
+TodoWrite s_todo_delete = TodoWrite::kDone, s_todo_follow = TodoWrite::kDone, s_todo_complete = TodoWrite::kDone;
+bool s_todos_loaded = false;
+
+// A write on the recording `id`: its answer when the variant refuses it, else the recording in the working copy for the caller to change.
+TodoWrite TodoAnswer(const char *id, TodoWrite refusal, FollowupItem *&item)
+{
+    (void)Todos();
+    item = s_todos_deck.Find(id);
+    return item == nullptr ? TodoWrite::kFailed : refusal;
+}
+
 }  // namespace
 
 const HomeData &Home()
@@ -401,7 +633,7 @@ const FollowupsData &Followups()
     if (!s_followups_loaded) {
         Use(FollowupsVariant::kF1);  // F1 until a variant is chosen, as Home's is P1
     }
-    return s_followups;
+    return s_followups.data;
 }
 
 void Use(FollowupsVariant variant)
@@ -415,43 +647,24 @@ void Use(FollowupsVariant variant)
     const auto &row = kVariants[static_cast<size_t>(variant)];
     s_followups_loaded = true;
     s_status = &kB1;
-    s_followups.card = row.card;
-    Load(row.days, row.day_count);
+    s_followups.data.card = row.card;
+    s_followups.Load(row.days, row.day_count);
 }
 
 bool SetFollowupCompleted(const char *recording_id, bool completed)
 {
     (void)Followups();
-    for (int i = 0; i < kMaxItems; ++i) {
-        if (s_items[i].recording_id != nullptr && std::strcmp(s_items[i].recording_id, recording_id) == 0) {
-            s_items[i].checked = completed;
-            return true;
-        }
+    FollowupItem *item = s_followups.Find(recording_id);
+    if (item != nullptr) {
+        item->checked = completed;
     }
-    return false;
+    return item != nullptr;
 }
 
 bool DeleteFollowup(const char *recording_id)
 {
     (void)Followups();
-    for (int d = 0; d < s_followups.day_count; ++d) {
-        for (int k = 0; k < s_days[d].count; ++k) {
-            if (std::strcmp(s_days[d].items[k].recording_id, recording_id) != 0) {
-                continue;
-            }
-            FollowupItem *gone = &s_items[s_days[d].items - s_items + k];
-            const int last = static_cast<int>(s_days[s_followups.day_count - 1].items - s_items) + s_days[s_followups.day_count - 1].count - 1;
-            std::memmove(gone, gone + 1, sizeof(FollowupItem) * static_cast<size_t>(last - (gone - s_items)));  // the rest stand one place nearer
-            std::memset(&s_items[last], 0, sizeof(FollowupItem));
-            if (--s_days[d].count == 0) {  // the day's last recording takes the day with it
-                std::memmove(&s_days[d], &s_days[d + 1], sizeof(FollowupDay) * static_cast<size_t>(s_followups.day_count - d - 1));
-                std::memset(&s_days[--s_followups.day_count], 0, sizeof(FollowupDay));
-            }
-            Relink();
-            return true;
-        }
-    }
-    return false;
+    return s_followups.Remove(recording_id);
 }
 
 const StickyData &Sticky()
@@ -648,6 +861,176 @@ bool SetIdeaAudioOnly(const char *recording_id, bool audio_only)
     }
     SetTranscript(s_deck[at], !audio_only);
     return true;
+}
+
+const NotesData &Notes()
+{
+    if (!s_notes_loaded) {
+        Use(NotesVariant::kN1);  // N1 until a variant is chosen, as Home's is P1
+    }
+    s_notes.list = s_notes_deck.data;  // a recording gone takes its day's count with it
+    return s_notes;
+}
+
+void Use(NotesVariant variant)
+{
+    const NotesRow &row = kNotesRows[static_cast<size_t>(variant)];
+    s_notes_loaded = true;
+    s_status = kBars[static_cast<size_t>(row.bar)];
+    s_notes_deck.data.card = row.card;
+    s_notes_deck.Load(row.days, row.day_count);
+    s_notes = {s_notes_deck.data, kNoRequest};
+    if (row.tweak == NoteTweak::kLongFirst) {
+        s_notes_deck.items[0].words = kNoteLong;
+    } else if (row.tweak == NoteTweak::kTranscribing) {
+        s_notes_deck.items[2].body = B::kTranscribing;
+        s_notes.transcribe = {TranscribePhase::kStarted, s_notes_deck.items[2].recording_id, TranscribeFailure::kGeneric, 1, false};
+    }
+    s_note_delete = row.delete_result;
+    s_note_follow = row.follow_result;
+    s_note_todo = row.todo_result;
+}
+
+NoteWrite SetNoteFollowUp(const char *recording_id, bool pinned)
+{
+    FollowupItem *item = nullptr;
+    const NoteWrite answer = NoteAnswer(recording_id, s_note_follow, item);
+    if (answer == NoteWrite::kDone) {
+        item->pinned = pinned;
+    }
+    return answer;
+}
+
+NoteWrite DeleteNote(const char *recording_id)
+{
+    FollowupItem *item = nullptr;
+    const NoteWrite answer = NoteAnswer(recording_id, s_note_delete, item);
+    if (answer == NoteWrite::kDone) {
+        s_notes_deck.Remove(recording_id);
+    }
+    return answer;
+}
+
+NoteWrite MakeNoteATodo(const char *recording_id)
+{
+    FollowupItem *item = nullptr;
+    const NoteWrite answer = NoteAnswer(recording_id, s_note_todo, item);
+    if (answer == NoteWrite::kDone) {
+        s_notes_deck.Remove(recording_id);  // its kind is now To-do, so it is no note: Notes lists the kinds Note and Idea
+    }
+    return answer;
+}
+
+bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure)
+{
+    (void)Notes();
+    TranscribeRequest &req = s_notes.transcribe;
+    if (req.phase != TranscribePhase::kStarted) {
+        return false;
+    }
+    // A note deleted, or made a to-do, while it was transcribed is no longer in the deck: there is no row to give its words to, so only the request lands. The screen
+    // still tells the outcome as news and shows nothing else.
+    if (FollowupItem *item = s_notes_deck.Find(req.recording_id); item != nullptr) {
+        item->audio_only = !succeeded;
+        item->body = succeeded ? B::kTranscript : B::kNone;
+        item->words = succeeded ? kNoteTranscribed : "";
+    }
+    req.phase = succeeded ? TranscribePhase::kSucceeded : TranscribePhase::kFailed;
+    req.failure = succeeded ? TranscribeFailure::kGeneric : failure;
+    ++req.generation;
+    req.told = false;
+    return true;
+}
+
+void MarkNotesTold()
+{
+    (void)Notes();
+    s_notes.transcribe.told = true;
+}
+
+const TodosData &Todos()
+{
+    if (!s_todos_loaded) {
+        Use(TodosVariant::kD1);  // D1 until a variant is chosen, as Home's is P1
+    }
+    s_todos.list = s_todos_deck.data;  // a recording gone takes its day's count with it
+    return s_todos;
+}
+
+void Use(TodosVariant variant)
+{
+    const TodosRow &row = kTodosRows[static_cast<size_t>(variant)];
+    s_todos_loaded = true;
+    s_status = kBars[static_cast<size_t>(row.bar)];
+    s_todos_deck.data.card = row.card;
+    s_todos_deck.Load(row.days, row.day_count);
+    s_todos = {s_todos_deck.data, kNoRequest};
+    if (row.tweak == TodoTweak::kLongFirst) {
+        s_todos_deck.items[0].words = kTodoLong;
+    } else if (row.tweak == TodoTweak::kTranscribing) {
+        s_todos_deck.items[3].body = B::kTranscribing;
+        s_todos.transcribe = {TranscribePhase::kStarted, s_todos_deck.items[3].recording_id, TranscribeFailure::kGeneric, 1, false};
+    }
+    s_todo_delete = row.delete_result;
+    s_todo_follow = row.follow_result;
+    s_todo_complete = row.complete_result;
+}
+
+TodoWrite SetTodoFollowUp(const char *recording_id, bool pinned)
+{
+    FollowupItem *item = nullptr;
+    const TodoWrite answer = TodoAnswer(recording_id, s_todo_follow, item);
+    if (answer == TodoWrite::kDone) {
+        item->pinned = pinned;
+    }
+    return answer;
+}
+
+TodoWrite SetTodoCompleted(const char *recording_id, bool completed)
+{
+    FollowupItem *item = nullptr;
+    const TodoWrite answer = TodoAnswer(recording_id, s_todo_complete, item);
+    if (answer == TodoWrite::kDone) {
+        item->checked = completed;
+    }
+    return answer;
+}
+
+TodoWrite DeleteTodo(const char *recording_id)
+{
+    FollowupItem *item = nullptr;
+    const TodoWrite answer = TodoAnswer(recording_id, s_todo_delete, item);
+    if (answer == TodoWrite::kDone) {
+        s_todos_deck.Remove(recording_id);
+    }
+    return answer;
+}
+
+bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure)
+{
+    (void)Todos();
+    TranscribeRequest &req = s_todos.transcribe;
+    if (req.phase != TranscribePhase::kStarted) {
+        return false;
+    }
+    // A to-do deleted while it was transcribed is no longer in the deck: there is no row to give its words to, so only the request lands. The screen still tells the
+    // outcome as news and shows nothing else.
+    if (FollowupItem *item = s_todos_deck.Find(req.recording_id); item != nullptr) {
+        item->audio_only = !succeeded;
+        item->body = succeeded ? B::kTranscript : B::kNone;
+        item->words = succeeded ? kTodoTranscribed : "";
+    }
+    req.phase = succeeded ? TranscribePhase::kSucceeded : TranscribePhase::kFailed;
+    req.failure = succeeded ? TranscribeFailure::kGeneric : failure;
+    ++req.generation;
+    req.told = false;
+    return true;
+}
+
+void MarkTodosTold()
+{
+    (void)Todos();
+    s_todos.transcribe.told = true;
 }
 
 void UseStatus(Bar bar)

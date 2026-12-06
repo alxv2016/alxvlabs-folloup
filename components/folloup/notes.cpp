@@ -1,0 +1,118 @@
+#include "notes.h"
+
+#include "news.h"
+#include "router/router.h"
+#include "timeline_page.h"
+#include "words.h"
+
+namespace folloup::notes {
+
+namespace {
+
+// The words only Notes says (notes_todos_strings1, its Notes column); the ones the screens share are words.h's. A curly apostrophe is \xE2\x80\x99.
+constexpr const char *kTitle = "Notes";
+constexpr const char *kNoNotes = "No notes yet";
+constexpr const char *kFollowUp = "Follow up";
+constexpr const char *kRemoveFollowUp = "Remove follow-up";
+constexpr const char *kMakeTodo = "Make it a to-do";
+constexpr const char *kDeleteTitle = "Delete this note?";
+constexpr const char *kNoteDeleted = "Note deleted";
+constexpr const char *kDeleteFailed = "Couldn\xE2\x80\x99t delete the note. Try again.";
+constexpr const char *kMoved = "Moved to to-dos";
+constexpr const char *kMoveFailed = "Couldn\xE2\x80\x99t make it a to-do. Try again.";
+
+// The screen's parts and the acting recording: the shared RecordingsPage (timeline_page.h), with the steps it shares with To-dos.
+RecordingsPage s;
+
+// A write's answer as news. Refused, an error says why — for no reason the logic knows, or for the card gone — and the screen is as it was; done, the screen shows the list as it
+// now is, on the recording that stands where the acted-on one did (`leaves`: the recording is gone from the list) and says so.
+void TellWrite(NoteWrite answer, bool leaves, const char *done, const char *failed, const char *no_card)
+{
+    if (!AnswerWrite(s, answer, failed, no_card)) {
+        return;
+    }
+    const NotesData &data = Notes();
+    Apply(data, Status(), FocusAfter(s, data.list, leaves));
+    TellDone(s, done);
+}
+
+// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again.
+void OnToastGone()
+{
+    TellWaitAgain(s.root, kFooterToastLowest, Notes().transcribe);
+}
+
+// Delete was answered: the recording goes if the model takes it.
+void OnDeleted(bool accepted, void *)
+{
+    if (accepted && s.root != nullptr) {
+        TellWrite(DeleteNote(s.acting.c_str()), true, kNoteDeleted, kDeleteFailed, words::kDeleteNoCard);
+    }
+}
+
+// Follow up sets the pin and Remove follow-up clears it; the recording keeps its kind and its place (`[P]` 2026-11-30).
+void TogglePin()
+{
+    const FollowupItem *item = ActingItem(s, Notes().list, s.acting_pinned ? words::kRemoveFailed : words::kFollowFailed);
+    if (item == nullptr) {
+        return;
+    }
+    const bool want = !item->pinned;
+    TellWrite(SetNoteFollowUp(s.acting.c_str(), want), false, want ? words::kFollowed : words::kRemoved, want ? words::kFollowFailed : words::kRemoveFailed,
+              want ? words::kFollowNoCard : words::kNothingChanged);
+}
+
+void OnPicked(int index, void *)
+{
+    if (s.root == nullptr) {
+        return;
+    }
+    if (index == 0) {
+        OpenActingDetails(s);
+    } else if (index == 1) {
+        TogglePin();
+    } else if (index == 2) {
+        TellWrite(MakeNoteATodo(s.acting.c_str()), true, kMoved, kMoveFailed, words::kNothingChanged);
+    } else if (index == 3) {
+        OpenDeleteDialog(kDeleteTitle, OnDeleted);
+    }
+}
+
+// OK or a tap on a recording: its actions.
+void OnOpen(int day, int item, void *)
+{
+    const FollowupsData &data = Notes().list;
+    const FollowupItem *it = BeginActing(s, data, day, item);
+    if (it == nullptr) {
+        return;
+    }
+    const char *options[4] = {words::kOpen, it->pinned ? kRemoveFollowUp : kFollowUp, kMakeTodo, words::kDelete};
+    OpenRecordingActions(data, day, *it, options, OnPicked);
+}
+
+void Create(lv_obj_t *root, lv_group_t *, void *)
+{
+    // A note has no box.
+    CreateRecordingsPage(s, root, kTitle, true, OnOpen, widgets::Glyph::kIdeaEmpty, kNoNotes, OnToastGone);
+    Apply(Notes(), Status());
+    FocusFirstRow(s);
+}
+
+}  // namespace
+
+std::unique_ptr<router::Screen> Make()
+{
+    return router::MakeScreen(Create);
+}
+
+void Apply(const NotesData &data, const widgets::DeviceStatus &status, int focus)
+{
+    ApplyRecordingsPage(s, data.list, data.transcribe, status, focus, kNoNotes, MarkNotesTold);
+}
+
+lv_obj_t *Root() { return s.root; }
+lv_obj_t *Footer() { return s.footer; }
+const widgets::Timeline *TimelineParts() { return s.root != nullptr ? &s.timeline : nullptr; }
+lv_obj_t *EmptyState() { return s.empty; }
+
+}  // namespace folloup::notes

@@ -24,7 +24,9 @@ enum class Glyph : uint8_t {
     // Summary's empty view's star at a 64 px art box (DESIGN → Exceptions → The empty-state pin): a decorative mark, as the pin is.
     kStarEmpty,
     // Vibe check's: the Delete bin on its foot, and the empty panel's bulb at a 64 px art box (decorative, as the pin and the star are).
-    kDelete, kIdeaEmpty
+    kDelete, kIdeaEmpty,
+    // To-dos' empty page's task mark at a 64 px art box (decorative, as the pin, the star and the bulb are).
+    kTaskEmpty
 };
 
 // The glyphs an icon button — the one with no word — may be: DESIGN → Exceptions → The icon button's closed set. Sound on

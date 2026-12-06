@@ -4,7 +4,9 @@
 > icons re-cut, the larger battery), approved as built and signed off on a V1.0 board at run 128. Follow-ups and the Sticky overlay are built over the
 > mocked model from the approved mocks 8 and 10 and drawn on the host 0 px against every frame of both (§8); their built yes and the glass wait for the
 > person. Summary and the kit's Toast are built over the mocked model from their approved mocks and the person's rulings, and approved as built (§9); the glass waits. Vibe check is built
-> over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10); its built yes and the glass wait for the person. The screens after
+> over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10), and approved as built; the glass waits. Notes is built over the
+> mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
+> model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. The screens after
 > them are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
@@ -43,6 +45,8 @@ the port, and where the temporary pieces are.
 | 8 | [How Follow-ups and the Sticky are built](#8-how-follow-ups-and-the-sticky-are-built) | The parts and files, the timeline, the actions, the Sticky card, the model's data and its variants |
 | 9 | [How Summary and the Toast are built](#9-how-summary-and-the-toast-are-built) | Summary's parts and walk, the Toast's box and life, and what the 26 px scale forced against the approved previews |
 | 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, the mock variants, and what the 26 px scale forced |
+| 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, the mock variants, and what the 26 px scale forced |
+| 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, the mock variants, and what the 26 px scale forced |
 
 ---
 
@@ -84,8 +88,8 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Summary | `summary` | Home's second row | Built from summary mock 3 (mock 2 with the lane inside the ring) on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
 | Toast | kit component, no route | any screen that gets news; Summary's first | Built from toast mock 1 on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
 | Vibe check | `vibe-check` | Home's third row | Built from mock 8 on the host at the 26 px scale, with the person's answers (§5, §10); approved as built 2026-12-06; the glass waits |
-| Notes | `notes` | Home's fourth row | Mock approved |
-| To-dos | `todos` | Home's fifth row | Mock approved |
+| Notes | `notes` | Home's fourth row | Built from mock 1 on the host at the 26 px scale, with the approved words (§5, §11); approved as built 2026-12-06; the glass waits |
+| To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; the glass waits |
 | Details | `details`, item id | an item in a list | Mock approved |
 | Record | overlay, no route | holding OK | Mock approved |
 | Settings, Wi-Fi, Time | `settings`, `settings.wifi`, `settings.time` | the footer | Mock approved |
@@ -134,7 +138,7 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary` and `vibe-check` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes` and `todos` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -144,6 +148,11 @@ flowchart TD
 | `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10) |
 | `summary.cpp`, `summary.h` | The Summary screen (§9) |
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
+| `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
+| `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
+| `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
+| `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
+| `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
 | `greetings.h`, `greeting_rules.h` | The list of greetings and the line count that skips a long one |
 
 The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`, `MakeBanner` and `MakeNavFooter`; the keyline across the kit is
@@ -166,7 +175,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The clock is static** until the logic's RTC read lands; the minute tick DESIGN names (`motion.clock-tick`) arrives with it, and its refresh
   cost is measured then (`[R]`).
 - **The bench word `mock p1|p2|p3|e|n`** shows a variant on the glass through `app_hooks::OnConsoleWord`, under the LVGL lock; B5, the widest bar, is drawn by
-  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), and Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
+  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10), Notes' `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11), and To-dos' `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
+- **The three working decks stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece. In internal RAM they grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06); in PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck is zero until `Use()` loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
 - **A battery whose level is unknown** is the empty glyph and "--%", and Wi-Fi connecting is "not connected": the old's art has neither (`[R]`).
 - **The glyphs** are the earlier firmware's 44 px art 1:1 (the footer's five, the mic, the banner's icon, the battery 42 × 22), its own 36 px
   star by the greeting, the status star and the Wi-Fi at the 32 px box. The Wi-Fi is cut like the rest, as mock 6 drew it. The script `make_marks.py` documents the rule.
@@ -231,6 +241,23 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | When an outcome toast of Delete or Follow up replaced the wait and goes at the next press, and the transcription still runs, "Transcribing…" shows again | `[P]` 2026-12-06 | The person's answer, "Show the wait again (Recommended)": a busy Transcribe always has its reason on screen. The ring over a wait stays as built (§10) |
 | Vibe check's "No transcript" and "Transcribing…" are the lighter `body`, 30 px regular, under the transcript's `title` | `[R]` | The approved draw sets "Audio only note" lighter than the transcript; `body` is the role a weight under `title` at the 26 px scale (DESIGN → Components → Vibe check) |
 | Vibe check's Delete deletes the idea its dialog asked about, by id | `[R]` | The earlier firmware removes by id, not by "the current idea" |
+| Notes follows the earlier firmware's logic. A follow-up is a pin on any recording, which keeps its kind: Follow up and Remove follow-up set and clear it. Make it a to-do alone changes a kind, and the note leaves Notes for To-dos | `[P]` 2026-11-30 | The person's ruling, over the older idea that Follow up turns a note into a to-do. Follow-ups' Mark complete and Mark incomplete (2026-12-02) do not apply: Notes has no done state (§11) |
+| Notes is built from mock 1 as approved, its words `notes_todos_strings1.md`'s Notes column. The recovered `notes_mock1.png` stands for the approved mock, and `notes_mock2` is withdrawn | `[P]` 2026-11-30, 2026-12-06 | The person: "let's not make it bold and semibold instead but otherwise I approve the mocks", "yes in all words table", "let's building these approved screens as how they were approved" |
+| A note's row has no checkbox; the record line and the words stand at the row's 8 px inset | `[R]` | The approved draw (§11), which the person approved as a whole |
+| Notes' empty state reads "No notes yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose Note.", "Insert one to see your notes.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Follow-ups and Vibe check (`[P]` 2026-12-06). The person's yes on the words came before that rule was applied |
+| Notes lists the recordings of the kinds Note and Idea, a follow-up among them with its pin | `[R]` | The approved draw's tags show Note and Idea rows; a to-do is not drawn there |
+| Notes tells a transcription as the kit's Toast: a wait, "Transcript saved" or an error. An outcome that replaced the wait goes at the next press, and the wait shows again | `[R]` | The draw shows the wait toast on an audio-only note, and the words give the outcomes. Notes has no Transcribe action, so the request is the logic's. The return of the wait is Vibe check's rule (`[P]` 2026-12-06) |
+| While a toast covers Notes' focused note its ring is off and the focus stays; the next press takes an outcome away and shows the ring again | `[R]` | Vibe check's rule (`[P]` 2026-12-06), through the shared `ShowNews` |
+| Notes offers no Transcribe and no retry: its sheet keeps the four approved options, and a failed transcription's retry stays with the ported logic | `[P]` 2026-12-06 | The person's answer, "No, as approved (Recommended)" (§11) |
+| To-dos is built from mock 2 (mock 1 with the 16 × 12 done check) over the approved words, `notes_todos_strings1.md`'s To-dos column. The recovered `todos_mock2.jpg` and `todos_mock1.png` stand for the approved mocks | `[P]` 2026-11-30, 2026-12-06 | The person: "Looks good approve" on mock 1, "new checkmark looks good I approve mock" on mock 2, "yes in all words table", and "let's building these approved screens as how they were approved" |
+| To-dos' actions sheet reads "Mark complete" and "Mark incomplete", and its toasts "Marked complete" and "Marked incomplete" and the errors "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again." | `[P]` 2026-12-06 | The person's "Match Follow-ups (Recommended)", over the table's "Mark done" and "Mark not done". The errors follow the table's own pattern "Couldn’t <action>. Try again.", and the person approved them with the built screen: "Yes, approve To-dos" |
+| With the card gone, Mark complete and Mark incomplete tell "No SD card, so nothing changed. Insert one and try again." | `[R]` | The table's rule: "Couldn’t <action>: no SD card. Insert one and try again." where it fits 60 characters; "mark complete" makes it 61 and "mark incomplete" 63, so the 57-character fallback stands |
+| A to-do's done and a follow-up's completion are two acts and two flags: To-dos' Mark complete sets the to-do's `completed`, Follow-ups' sets `follow_up_completed`, and neither touches the other | `[R]` | The table's question 1, read from the Follow-ups ruling of 2026-12-02 above (`[P]`): the earlier firmware keeps them apart (`todos_page_runtime.cpp`, `follow_up_page_runtime.cpp`) |
+| To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave the done flag as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`). It also clears `follow_up_completed` when the pin flips; the mock holds no such flag, because To-dos draws only the pin (§12) |
+| A done to-do keeps its place in the list and is never greyed; the box ticks in place at Mark complete, as Follow-ups' does | `[R]` | The approved draw, and Follow-ups' ruling of 2026-12-02 |
+| To-dos' empty state reads "No to-dos yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose To-do.", "Insert one to see your to-dos.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Notes and Follow-ups, whose rows stand above |
+| To-dos' empty mark is the task mark at a 64 px art box, 59 × 50 of ink, a new cut from the earlier firmware's art | `[R]` | The approved draw's empty page shows it at that size; DESIGN → Exceptions → The empty-state pin names it ahead of its cut |
+| To-dos tells a transcription as Notes does: the kit's Toast with a wait, "Transcript saved" or an error; an outcome that replaced the wait goes at the next press and the wait returns; the ring is off a to-do a toast covers | `[R]` | The draw shows the wait toast on an audio-only to-do. To-dos has no Transcribe action, so the request is the logic's, as on Notes (`[P]` 2026-12-06) |
 | The mock variants are shown on the board with the `mock` console word | `[R]` | Through `app_hooks`, so the shell names nothing |
 | `lvgl_display::SetBackHandler` keeps its name | `[R]` | Record reshapes it into a start and a release |
 
@@ -251,6 +278,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   `FinishSummary`, `MarkSummaryTold` and `SetSummaryLink`, and the `mock ok|fail|limit|queue` words that land a request's outcome, go the same way: `summary_service` starts the request and tells its outcome.
   Vibe check's go too: `Ideas()`, `IdeaAt`, `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe`, `FinishTranscribe`, `MarkTranscribeTold` and `SeedIdeas`, and the words `mock v1..v13` and `tok|tfail|tlimit`; the
   ported logic deletes the recording, flags it, picks the next idea and starts the transcription itself, and `vibe.cpp` calls whatever replaces them.
+  Notes' go too: `Notes()`, `SetNoteFollowUp`, `DeleteNote`, `MakeNoteATodo`, `FinishNoteTranscription` and `MarkNotesTold`, and the words `mock n1..n12` and `ntok|ntfail|ntlimit`.
+  To-dos' go too: `Todos()`, `SetTodoFollowUp`, `SetTodoCompleted`, `DeleteTodo`, `FinishTodoTranscription` and `MarkTodosTold`, and the words `mock d1..d12` and `dtok|dtfail|dtlimit`.
 
 ---
 
@@ -282,6 +311,11 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
 | Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
 | Vibe check's pressed looks on the glass: the kit's pressed looks apply to its four foot buttons, and the host draws no finger-held frame of them | Open | A look at the glass on a V1.0 and a V2.0 |
+| Notes' ring off a note under a toast, the wait coming back, and the transcription as a background request are not drawn. They are built from Vibe check's rules and the approved words | Open, the person looks | The person's look at the built sheets and on the glass |
+| Open on a note does nothing until the `details` route exists | Open | Details being built |
+| To-dos' ring off a to-do under a toast, the wait coming back, the transcription as a background request, and the done check's look on the glass are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
+| Open on a to-do does nothing until the `details` route exists | Open | Details being built |
+| Home's To-dos badge and tracker count the recordings the logic gives, and To-dos' done flag feeds "2 of 5 done"; the mock model keeps each apart | Open | The ported logic |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 
 ---
@@ -292,6 +326,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 
 ### Follow-ups
 
+- **The timeline page is shared with Notes** (`timeline_page.cpp`, §11): the window, its pages, the empty pages and the Delete dialog below are one copy.
 - **The screen** (`followups.cpp`) is the status bar, the title "Follow-ups" in `headline`, the timeline's window, the counter, the lane and the global footer. The footer is `MakeFooter(root, Here::kNone)`, with the mic slashed when there is no card.
 - **Its data** is `folloup::Followups()` and `Status()` and nothing else.
 - **Its route** is `followups`, registered in a `kBoardUp` step. Home's first row opens it.
@@ -387,7 +422,13 @@ None in the glass.
 
 ### The Toast
 
-- **The widget** (`widgets/toast.h`, `toast_rules.h`): `ShowToast(screen, kind, words, lowest_top)`, `ClearToast()`, `ToastShowing()` and `SetToastGone(gone)`, which tells a screen that an outcome went at a press or when the focus left the control that raised it (§10). Its rules have no LVGL and the computer tests them alone (`toast_rules_test.cpp`).
+**The Toast is a kit widget that tells a screen's news, a wait or an outcome, over what is under it.**
+
+- **The widget** (`widgets/toast.h`, `toast_rules.h`):
+  - `ShowToast(screen, kind, words, lowest_top)` draws one; `ClearToast()` takes it away; `ToastShowing()` says whether one stands.
+  - `SetToastGone(gone)` tells a screen that an outcome went at a press, or when the focus left the control that raised it (§10).
+  - `ClearToastGone(gone)` clears that callback only while it is still `gone`. The router deletes a retired screen late, and its delete must not take the next screen's callback.
+  - Its rules have no LVGL, and the computer tests them alone (`toast_rules_test.cpp`).
 - **The box** is a child of the screen, floating out of its flow, so a screen change takes it. It is 448 wide at x 16, 64 high on one line, 96 on two and 128 on three (2 × 16 + 3 × 32). Its foot stands `lg` 24 above the screen's lowest controls (Summary's button top, the footer's tile top on Home), so the box and its offset clear those controls' rings and it grows upward. White, `stroke.strong` outline, `rounded.md`, `elevation.1`'s offset down and right. Its 32 px mark is centred by ink on the first line's capitals; its words are 376 wide in `caption`, wrapped to three lines, never ended by dots (`[P]` 2026-12-06). A fourth line would get its room and a log line; no approved string takes one (the host test sets 33 of them, below).
 - **What it covers** (`[P]` 2026-12-06): whatever is under it. A wait covers what is under it until its outcome, and an outcome covers it until the next press. On Summary it stands over the view's last lines and, with three lines, up to y 488; the layout is unchanged. It is registered as DESIGN → Exceptions → The toast covers what is under it, against the rule that a ring is never covered (WCAG 2.4.11).
 - **Its life:** a wait stays until its outcome replaces it, in place. An outcome stays until the next press or touch, which does its own job as well, or until the screen changes. No timer. The same kind and words again redraw nothing and still sound. A toast raised by a control's press (`raised_by`: Summarize's cause toast) stands through that control's next key-down, so OK's second press, whose job says the same news again, draws nothing: one draw in all, where leaving at the key-down and returning at the release would be two refreshes and a blink (`router::LastInputWasKeys` tells a button from a finger). The focus moving off the control, or a finger, takes it away at once; a button on any other control takes it away at the key-down. `ToastDraws()` counts boxes for the test.
@@ -441,7 +482,7 @@ None in the glass.
 - **Refresh** puts another idea in the panel, one of the rest and never the one showing; with one idea it does nothing and stays enabled, as the earlier firmware's did (§7).
 - **Follow up** flags the idea with the pin and keeps its kind (`[P]` 2026-11-30: only "Make it a to-do" changes a kind, and it is not on this draft). The toast says "Added to follow-ups", and the idea leaves the deck; another stands in its place. A refusal is "Couldn’t add it to follow-ups. Try again." or the no-SD-card sentence.
 - **Transcribe** (an audio-only idea) starts a request, and the model's `told` count keeps news told once, as Summary's does (§9). The wait toast "Transcribing…" shows while it runs, then "Transcript saved" (the idea shows its words and the foot becomes the transcript's), "Couldn’t transcribe. Try again." or the Gemini-limit sentence, which takes three lines. An outcome that lands while the screen is away is told once, when it is next built; a screen built again shows it quietly.
-- **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, its ring is taken off it (`router::ClearRing`, when the ring's box and the toast's meet) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
+- **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, `ShowNews` (`news.cpp`, shared with Notes, §11) takes its ring off it (`router::ClearRing`, when the ring's box and the toast's meet) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
 - **The empty panel** keeps the whole panel (`[P]` 2026-11-30). It holds the bulb at a 64 px art box (`kIdeaEmpty`, 38 × 56, DESIGN → Exceptions → Vibe check's empty bulb), then `step-gap` 12 and one `caption-loose` line, centred in the panel. The line is "No ideas to check", or "No SD card" with no card (`words::kNoCard`).
 
 ### Mock variants
@@ -470,3 +511,132 @@ None in the glass.
 
 - A disabled Transcribe with its reason (a transcription running, no Wi-Fi, no Gemini), the cause under "No transcript" and "No transcript" in the lighter `body`, the ring off under a toast, and a finger-held frame of each foot button (§7). The first four are built from the approved words' build notes and the person's rulings (§5).
 - **New to the kit:** the four `IconAction`s, the glyphs `kDelete` and `kIdeaEmpty`, and `card.cpp`, shared with the Sticky; each is registered in DESIGN (Components → Vibe check, Exceptions → Vibe check's empty bulb).
+
+---
+
+## 11. How Notes is built
+
+**Notes is a routed screen on Follow-ups' timeline, built from Notes mock 1 as approved over the mock model, at the 26 px type scale (§5).** Its words are `notes_todos_strings1.md`'s Notes column, approved. Both files are kept outside the repo, with the person's approvals in the harness's record, and §5 holds every rule the build takes from them. Only the mock's preview survives (`notes_mock1.png`, about 220 px a panel), so the built frames are judged beside panels cut from it and scaled. The diff is the preview's blur, the scale and the words. Every state is drawn on the host from the real code, partial and full (`tests/host/notes_lvgl_test.cpp`; frames in `build/host/notes/`).
+
+### The screen
+
+- **`notes.cpp`** is the status bar, the title "Notes" in `headline`, the timeline's window, the counter and the global footer. Its route is `notes`, registered with the others; Home's fourth row opens it. Its data is `folloup::Notes()` and `Status()` and nothing else.
+- **`timeline_page.cpp`** holds what Follow-ups, Notes and To-dos share (§12): the window `lg` under the title with the empty page in its place, the model's days into the timeline, where a recording stands across every day, and the Delete dialog. Follow-ups calls it too, and its 12 frames are unchanged.
+- **The rows** are `widgets::Timeline` with `TimelineConfig::no_checkbox`. The record line and the words stand at the row's `sm` 8 inset where the box stood, so the line is 32 px wider: the box's 24 and the `sm` 8 beside it. The transcript glyph's ink stands on the words' edge, 8 px in, as the draw has it; a row with no box sets the glyph at the line's left, not centred in its 32 px box. A row that is a follow-up shows the pin before its tag (`FollowupItem::pinned`, which Follow-ups ignores).
+- **The counter** reads "1 of 11" as the screen opens, from the timeline. **The walk** is every note across every day, then the footer's five tiles; the screen opens on its first note with no ring.
+- **The empty page** is the bulb at a 64 px art box (`kIdeaEmpty`) and "No notes yet", or "No SD card" with the mic slashed (§5).
+
+### The actions
+
+- **OK or a tap** opens the actions sheet, titled "Today, 9:15 AM": Open, Follow up (Remove follow-up on a follow-up), Make it a to-do, Delete, and Cancel.
+  - Open pushes `details` once it exists.
+  - Follow up and Remove follow-up set and clear the pin in place. The note keeps its kind, its place and its count.
+  - Make it a to-do takes the note out of Notes, and the focus lands on the recording that took its place.
+  - Delete opens the dialog "Delete this note?" on Cancel. Accepted, the note goes, and its day too when it held only that note.
+- **The toasts** are the kit's (§9), shown through `ShowNews`: a done in the words of `notes_todos_strings1.md` §6, a refusal as the error for "no reason the logic knows" or, with the card gone, as the no-SD-card sentence. A refusal changes nothing.
+  - The foot stands `lg` 24 over the footer's tiles, y 696, so a one-line toast stands at y 632.
+  - A toast of three lines reaches page 1's last note. Its ring is then off and the focus stays, and the next press shows the ring and presses nothing (`[R]`, §5).
+- **The transcription** of an audio-only note is the logic's request, not an action here. A failed one has no retry on Notes: the sheet has no Transcribe action, as the approved draw shows, so a retry belongs to the ported logic (§5). The wait toast "Transcribing…" shows while it runs, the note's line says the same, and an outcome replaces it once ("Transcript saved", an error, Gemini's limit). A screen built again shows it quietly, and an outcome that replaced the wait goes at the next press and the wait returns (`[R]`).
+
+### The data the mock model adds
+
+| Data | Holds | Variants |
+| --- | --- | --- |
+| `NotesData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is Notes' own), and a `TranscribeRequest` | N1 eleven over four days, three pages, two follow-ups, two audio-only; N2 one left; N3 long words; N4 audio-only notes first; N5 the audio-only note transcribing (the wait toast); N6 none; N7 no card; N8 the extremes (the widest header line, "Transcribing…", another year's day); N9 Delete refused; N10 Follow up and Remove follow-up refused; N11 Make it a to-do refused; N12 the card gone, every write refused for it |
+
+- **The bench word** `mock n1` to `mock n12` shows a variant; `mock ntok|ntfail|ntlimit` lands the transcription's outcome in N5. `mock n` alone is still Home's no-card variant.
+- **The writes** `SetNoteFollowUp`, `DeleteNote` and `MakeNoteATodo` answer `kDone`, `kFailed` or `kNoCard` and show in the working copy; `mock n1` again puts it back. The model keeps Follow-ups', Home's and To-dos' data apart, so a pinned or moved note changes none of them.
+- **Follow-ups, Notes and To-dos share one `Deck` type** in the model (load, relink, find, remove), each with its own instance, so they cannot drift in shape (§12).
+- **The logic must give later:** the recordings of the kinds Note and Idea, newest first, each with its follow-up flag, the transcript state and the transcription's states, and the card's presence; Home's Notes badge counts the same recordings.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
+
+- **Four rows a page, not five.** A row is 79 px at 26 px type, so page 1 holds three of Today's and one of Sat 28 Nov, and the days break differently from the draw. Three pages, as the draw has.
+- **The counter reads "1 of 11",** not "1/11 Notes", as the approved words give it.
+- **The record line reads "9:30 AM · 2 s",** with no leading zero and a length of 1 to 10 s (§5), where the draw has "09:30 AM · 2m" and "45s". Words are cut to one line of 22 characters or so, not 32.
+- **The words are the approved table's,** where the draw's placeholders differ:
+  - Open for "View details", and Make it a to-do for "Turn into a to-do";
+  - "The recording goes for good." for "Its recording and words go too.";
+  - "Transcribing…" for "Transcribing note", and "No transcript" for "Audio only note";
+  - "No notes yet" for "No notes available".
+- **The mic is plain,** not slashed, while the card is in (§5).
+- **The toast is the kit's,** 448 wide at x 16, its foot over the footer's tiles, not a bar the width of the rows in the counter's place; it covers the counter.
+- **The draw's "Close" row and its old sheet** are not built; the sheet's foot is Cancel alone.
+
+### Not drawn by the approved draft
+
+- No SD card, one note left, long words, audio-only notes first, the widest header line, another year's day.
+- The Follow up, Remove follow-up and Make it a to-do toasts; each refusal's toast, the three-line ones included.
+- The transcription's outcomes, and the wait coming back.
+- A toast covering the focused note, its ring off.
+- **New to the kit:** `TimelineConfig::no_checkbox`; Notes reuses `kIdeaEmpty` and the Toast. Each is registered in DESIGN (Components → Notes, Timeline).
+
+---
+
+## 12. How To-dos is built
+
+**To-dos is a routed screen on Follow-ups' timeline, built from To-dos mock 2 over the mock model, at the 26 px type scale (§5).** Mock 2 is mock 1 with the done check cut to 16 × 12 inside the 24 px box; the person approved both. The words are `notes_todos_strings1.md`'s To-dos column with the person's ruling of 2026-12-06 (§5). Both files are kept outside the repo, with the approvals in the harness's record. Only the previews survive, so the built frames are judged beside panels cut from them and scaled. Every state is drawn on the host from the real code, partial and full (`tests/host/todos_lvgl_test.cpp`; frames in `build/host/todos/`).
+
+### The screen
+
+- **`todos.cpp`** is the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer. Its route is `todos`, registered with the others; Home's fifth row opens it. Its data is `folloup::Todos()` and `Status()` and nothing else.
+- **`timeline_page.cpp`** is the one Follow-ups and Notes use. To-dos calls it with the box, as Follow-ups does, and with the pin where a to-do is a follow-up. The box needs no kit change: `MakeCheckMark` draws the 16 × 12 check, 4 px clear left and right and 6 above and below.
+- **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place and is never greyed. The tag reads "To-do" on every row.
+- **The counter** reads the focused to-do's place among all of them, "1 of 9" as the screen opens; it does not count done to-dos. **The walk** is every to-do across every day, then the footer's five tiles; the screen opens on its first to-do with no ring.
+- **The empty page** is the task mark at a 64 px art box (`kTaskEmpty`, 59 × 50) and "No to-dos yet", or "No SD card" with the mic slashed (§5).
+
+### The actions
+
+- **OK or a tap** opens the actions sheet, titled "Today, 9:15 AM": Open, Follow up (Remove follow-up on a follow-up), Mark complete (Mark incomplete on a done to-do), Delete, and Cancel.
+  - Open pushes `details` once it exists.
+  - Follow up and Remove follow-up set and clear the pin. The to-do keeps its kind, its place and its done flag.
+  - Mark complete and Mark incomplete set and clear the to-do's own done flag (`completed`). The box ticks in place, the same row object, with nothing else moving. Follow-ups' completion is another flag (§5).
+  - A write on a to-do gone from the model while its sheet is open is refused in the picked option's own error words, as on Notes; the card is in, so the no-card sentence would be untrue (`[R]`).
+  - Delete opens the dialog "Delete this to-do?" on Cancel. Accepted, the to-do goes, its day too when it held only that to-do, and the focus lands on the to-do that took its place.
+- **The toasts and the transcription** are Notes' (§11): the kit's Toast through `ShowNews`, where it stands, the ring off a covered to-do, and an audio-only to-do's transcription as the logic's request. A done is told in the words below. A refusal is the error for "no reason the logic knows", or with the card gone the no-SD-card sentence, and changes nothing.
+
+| Source | Words |
+| --- | --- |
+| The table | "To-dos"; "No to-dos yet" (second line left out, §5); "Open"; "Follow up"; "Remove follow-up"; "Delete"; "Delete this to-do?"; "The recording goes for good."; "To-do deleted"; "Couldn’t delete the to-do. Try again."; "Added to follow-ups"; "Removed from follow-ups"; "Couldn’t add it to follow-ups. Try again."; "Couldn’t remove it from follow-ups. Try again."; "Couldn’t delete: no SD card. Insert one and try again."; "Couldn’t add it: no SD card. Insert one and try again."; "No SD card, so nothing changed. Insert one and try again." for Remove follow-up; the transcription's words |
+| The ruling of 2026-12-06 | "Mark complete"; "Mark incomplete"; "Marked complete"; "Marked incomplete" |
+| Derived, by the table's pattern | "Couldn’t mark complete. Try again."; "Couldn’t mark incomplete. Try again."; "No SD card, so nothing changed. Insert one and try again." for both, since the pattern's own sentence runs 61 and 63 characters |
+
+### The data the mock model adds
+
+| Data | Holds | Variants |
+| --- | --- | --- |
+| `TodosData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is the follow-up flag and `checked` the to-do's done flag), and a `TranscribeRequest` | D1 nine over three days, three pages, two follow-ups, three done, one audio-only; D2 one left; D3 long words; D4 audio-only to-dos first; D5 the audio-only to-do transcribing (the wait toast); D6 none; D7 no card; D8 the extremes (the widest header line, a done follow-up, "Transcribing…", another year's day); D9 Delete refused; D10 Follow up and Remove follow-up refused; D11 Mark complete and Mark incomplete refused; D12 the card gone, every write refused for it |
+
+- **The bench word** `mock d1` to `mock d12` shows a variant; `mock dtok|dtfail|dtlimit` lands the transcription's outcome in D5. The letter `d` stands for to-Dos: `f`, `s`, `u`, `v` and `n` are taken, and `t` would read like `tok`.
+- **The writes** `SetTodoFollowUp`, `SetTodoCompleted` and `DeleteTodo` answer `kDone`, `kFailed` or `kNoCard` and show in the working copy; `mock d1` again puts it back. The model keeps Follow-ups', Notes', Home's and To-dos' data apart, so a done, pinned or deleted to-do changes none of them.
+- **Follow-ups, Notes and To-dos share one `Deck` type** in the model, each with its own instance, so the three cannot drift in shape and never share data.
+- **The logic must give later:** the recordings of the kind To-do, newest first, each with `follow_up` and `completed`, the transcript state and the transcription's states, and the card's presence. Home's To-dos badge and tracker count the same recordings. The earlier firmware also clears `follow_up_completed` when the pin flips; the mock holds no such flag.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
+
+- **Four rows a page, not five.** A row is 79 px at 26 px type, so page 1 holds Today's three and the first of Sat 28 Nov, page 2 the rest of that day headed again with "continued" and the first of Thu 26 Nov, and page 3 the last. Three pages, where the draw has two.
+- **The counter reads "1 of 9",** not "1/9 To-dos", as the approved words give it.
+- **The record line reads "9:15 AM · 8 s",** with no leading zero and a length of 1 to 10 s (§5), where the draw has "09:15 AM · 3m". Words are cut to one line of 22 characters or so, and the box takes 32 px of the line, so some are cut sooner than the draw's.
+- **The words are the table's** where the draw's placeholders differ, as on Notes (§11):
+  - Open for "View details";
+  - "Mark complete" and "Mark incomplete" for "Complete" and "Mark incomplete" (the ruling);
+  - "The recording goes for good." for "Its recording and words go too.";
+  - "Marked complete" for "To-do done";
+  - "Transcribing…" for "Transcribing to-do", and "No transcript" for "Audio only to-do";
+  - "No to-dos yet" for "No to-dos available";
+  - the sheet's title "Today, 9:15 AM" for "To-do".
+- **The mic and the toast are as on Notes** (§11): the mic plain while the card is in, and the kit's toast covering the counter.
+- **The shared controls match the other lists to 0 px:** the status bar, the footer and the sheet's foot lie on Follow-ups' and Notes' frames with no pixel apart (the UI review, 2026-12-06).
+- **The draw's "Close" row and its old sheet** are not built; the sheet's foot is Cancel alone. The empty page's second line is left out (§5).
+
+### Not drawn by the approved draft
+
+- No SD card, one to-do left, long words, audio-only to-dos first, the widest header line, a done follow-up, another year's day, the last page.
+- The Follow up, Remove follow-up and Mark incomplete toasts; each refusal's toast, the three-line ones included.
+- The transcription's outcomes, and the wait coming back.
+- A toast covering the focused to-do, its ring off.
+- **New to the kit:** the glyph `kTaskEmpty` and its cut `glyph_task_empty` in `make_marks.py`; the done check, `TimelineConfig` and the Toast are the kit's already. Registered in DESIGN (Components → To-dos, Exceptions → To-dos' empty task mark).

@@ -4,7 +4,7 @@ and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says 
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
-checkbox mark's 16 x 12 check, and Vibe check's bin and empty bulb (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10).
+checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, and To-dos' empty mark (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -19,8 +19,8 @@ Icons):
      `spacing.status-glyph`, 32 px.
      The other art boxes are the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line; the follow-up
      row's and the Sticky's transcript, audio and pin glyphs, at `STATUS`, 32 px, so they stand whole on the 32 px header line; and the
-     empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin), which Summary's empty view's star and Vibe check's
-     empty panel's bulb share.
+     empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin), which Summary's empty view's star, Vibe check's
+     empty panel's bulb and To-dos' empty page's task mark share.
   2. A pixel is ink where the art's alpha, averaged over the pixel's area, is at least 16 of 255 — the earlier firmware's own threshold
      (generate_epaper_assets_common.py), so an edge keeps its pixel. At that threshold a stroke the art draws 4 px keeps 4 (the old art's
      weight), and BYTE-90's lands on 4 to 5. Close and Refresh come out at 6, so they are cut at 112 of 255, about half coverage, which
@@ -94,7 +94,8 @@ OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a
                   ("glyph_pin", "pin", STATUS, "a follow-up's pin, on the 32 px header line"),
                   ("glyph_pin_empty", "pin", PIN_EMPTY, "the empty pages' pin at a 64 px art box"),
                   ("glyph_star_empty", "star", PIN_EMPTY, "Summary's empty view's star at a 64 px art box"),
-                  ("glyph_idea_empty", "idea", PIN_EMPTY, "Vibe check's empty panel's bulb at a 64 px art box")]
+                  ("glyph_idea_empty", "idea", PIN_EMPTY, "Vibe check's empty panel's bulb at a 64 px art box"),
+                  ("glyph_task_empty", "task-start", PIN_EMPTY, "To-dos' empty page's mark at a 64 px art box")]
 
 
 def read_alpha(path):

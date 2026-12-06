@@ -1314,6 +1314,7 @@ serves, reached and used by the keys and by touch.
     its ring 8 px clear of the rail. Rows are `spacing.step-gap` apart. It carries the checkbox's mark at `spacing.lg` (Checkbox mark, below),
     then the record line, then one line of the transcript cut with LVGL's three full stops; "Transcribing…" or "No transcript" stands in its place.
     The row has no pressed look: a vertical drag that starts on it is the page's swipe. A tap on it is OK on it. It opens the actions sheet.
+    **Notes' row has no box:** the record line and the words stand at the row's `spacing.sm` inset, where the box stood, and the line is that much wider. To-dos' rows have the box: ticked when the to-do is done.
   - **The record line** is `spacing.xl` high, on `caption`. It holds a glyph for what the recording holds (a transcript or audio only), the time,
     a 4 px dot, its length, the pin every follow-up carries and a tag for its kind. The glyph and the pin are centred by their body on the digits. On a row the pin
     stands by its ink `spacing.xs` before the tag, since the line has no room to spare ("10:42 AM · 10 s" and "To-do" leave 5 px); on the Sticky
@@ -1336,6 +1337,8 @@ serves, reached and used by the keys and by touch.
 - **Actions sheet** — the select sheet for the actions a row offers, with no field under it and no option chosen.
   - The row's name is its title ("Today, 9:15 AM"). Each action is an option in `label`, with no check and no inversion. Cancel stands alone in the foot.
   - A follow-up's actions are Open, Mark complete (Mark incomplete on a completed one) and Delete. Delete asks first, in a dialog that opens on Cancel.
+  - A note's actions are Open, Follow up (Remove follow-up on one that is a follow-up), Make it a to-do and Delete (Components → Notes).
+  - A to-do's actions are Open, Follow up (Remove follow-up), Mark complete (Mark incomplete on a done one) and Delete (Components → To-dos).
   - It opens with focus on the first option. On close, focus goes back to the row, ringed if the row had a ring.
 - **Chip, segment** — a chip is a rounded box `rounded.lg` as wide as its words, on the light dither, chosen with a
   black edge of `spacing.stroke.strong` and the fill unchanged — the deck's chip, never a pill; a segment is up to four
@@ -1377,6 +1380,23 @@ serves, reached and used by the keys and by touch.
   - **News** is the toast (Components → The kit → Toast): a wait while a transcription runs, then its outcome, and the outcome of Delete and Follow up. It covers the foot, and what
     becomes of the ring under it is Exceptions → The toast covers what is under it. When an outcome replaces the wait, Components → States → Busy says what follows.
   - **None, or no SD card,** is the whole panel kept, with the bulb (Exceptions → Vibe check's empty bulb) and one line, and the toast, if there is one, at its foot.
+- **Notes** (`notes`) — every note and idea, a routed screen on the timeline: the status bar, the title "Notes" in `headline`, the timeline's window, the counter and the global footer.
+  - **The list** is the Timeline (above) with no checkbox on its rows. A row that is also a follow-up shows the pin before its tag; the pin says it is one, and the recording keeps its kind.
+    The counter reads "1 of 11" as it opens, with no word after it. The focus opens on the first note with no ring, and the walk is every note, then the footer's five tiles.
+  - **The actions** (OK or a tap on a note) are the actions sheet, titled "Today, 9:15 AM": Open, Follow up or Remove follow-up, Make it a to-do, Delete, and Cancel in the foot.
+    Follow up sets the pin and Remove follow-up clears it; the note stays in Notes. Make it a to-do is the one action that changes a kind: the note leaves Notes. Delete asks first ("Delete this note?", opening on Cancel).
+  - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "Note deleted", "Added to follow-ups", "Removed from follow-ups", "Moved to to-dos", a refusal's error, and a transcription's wait, done or error.
+    While a toast covers the focused note its ring is off and the focus stays; the next press takes an outcome away and shows the ring again (Exceptions → The toast covers what is under it).
+  - **Empty** is the empty state with the bulb (Exceptions → Vibe check's empty bulb) and "No notes yet"; **no card** is "No SD card" with the slashed mic.
+- **To-dos** (`todos`) — every to-do, a routed screen on the timeline: the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer.
+  - **The list** is the Timeline (above) with the checkbox's mark on its rows: off is the light dither in its outline, done is black with the white 16 × 12 check, and a done to-do keeps its place and is never greyed.
+    A row that is also a follow-up shows the pin before its tag. The counter reads the focused to-do's place, "1 of 9" as it opens, with no word after it; it does not count done to-dos. The focus opens on the first to-do with no ring, and the walk is every to-do, then the footer's five tiles.
+    A to-do's done flag is its own: it is not Follow-ups' completion, which is another flag on the recording.
+  - **The actions** (OK or a tap on a to-do) are the actions sheet, titled "Today, 9:15 AM": Open, Follow up or Remove follow-up, Mark complete or Mark incomplete, Delete, and Cancel in the foot.
+    Follow up sets the pin and Remove follow-up clears it. Mark complete ticks the box and Mark incomplete unticks it, in place. Neither changes a kind or a place. Delete asks first ("Delete this to-do?", opening on Cancel).
+  - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "To-do deleted", "Added to follow-ups", "Removed from follow-ups", "Marked complete", "Marked incomplete", a refusal's error, and a transcription's wait, done or error.
+    While a toast covers the focused to-do its ring is off and the focus stays; the next press takes an outcome away and shows the ring again (Exceptions → The toast covers what is under it).
+  - **Empty** is the empty state with the task mark (Exceptions → To-dos' empty task mark) and "No to-dos yet"; **no card** is "No SD card" with the slashed mic.
 - **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
   in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control, on a row
@@ -2081,7 +2101,7 @@ The pin on the empty Follow-ups page and the empty Sticky page is cut at a 64 px
   44 px pin reads small beside them. It is a decorative mark, no control, and carries no meaning the line beside it does not, so the weight is no
   contrast or target matter.
 - **Where it stops:** the pin on an empty page, and nowhere else. To-dos' approved empty state draws its task-start mark at 64 too, so the
-  exception is for the empty-state mark, and each glyph is named here before it is cut.
+  exception is for the empty-state mark, and each glyph is named here before it is cut (To-dos' is below).
 
 ### The timeline's rail
 
@@ -2174,7 +2194,18 @@ Vibe check's empty panel draws the idea's bulb at a 64 px art box, 38 × 56 of i
   `make_marks.py` cuts it from the earlier firmware's idea art at `PIN_EMPTY`.
 - **Why:** the earlier firmware's empty Vibe check page drew the bulb over its line, and the approved draft keeps it. The line says what is empty, so the bulb carries no meaning
   of its own and no contrast or target matter.
-- **Where it stops:** Vibe check's empty panel.
+- **Where it stops:** Vibe check's empty panel and Notes' empty state.
+
+### To-dos' empty task mark
+
+To-dos' empty page draws the task mark, a circle with a check and a plus, at a 64 px art box, 59 × 50 of ink, over its one line.
+
+- **What:** the mark as its own cut, `glyph_task_empty`, for a decorative empty-state mark, as the empty pin, Summary's star and Vibe check's bulb are (Exceptions → The empty-state pin);
+  `make_marks.py` cuts it from the earlier firmware's `task-start` art at `PIN_EMPTY`. The 44 px `glyph_task_start` on the first-capture banner is another glyph.
+  - The strokes are about 6 px (the most common run across the mark in `d6_empty_full`), against Components → Icons' "one stroke weight, 4 px", as the empty pin's are. The mark is decorative.
+- **Why:** the earlier firmware's empty To-dos page drew this mark over its line, and the approved draft keeps it at 64. The line says what is empty, so the mark carries no meaning
+  of its own and no contrast or target matter.
+- **Where it stops:** To-dos' empty page.
 
 ### Vibe check's half-line gap
 

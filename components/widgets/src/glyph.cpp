@@ -36,6 +36,7 @@ const lv_image_dsc_t *GlyphImage(Glyph glyph)
     case Glyph::kStarEmpty:   return &widgets_mark_glyph_star_empty;
     case Glyph::kDelete:      return &widgets_mark_glyph_delete;
     case Glyph::kIdeaEmpty:   return &widgets_mark_glyph_idea_empty;
+    case Glyph::kTaskEmpty:   return &widgets_mark_glyph_task_empty;
     case Glyph::kCheckS16:    return &widgets_mark_glyph_check_s16;
     case Glyph::kChevronLeft:  return &widgets_mark_glyph_chevron_left;
     case Glyph::kChevronRight: return &widgets_mark_glyph_chevron_right;

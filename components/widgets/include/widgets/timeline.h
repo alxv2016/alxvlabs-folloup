@@ -34,6 +34,8 @@ struct TimelineDay {
 
 struct TimelineConfig {
     const char *continued_word;  // beside a day's header on the page it runs onto: "continued"
+    // Notes' rows (FOLLOUP_UI_PORT §11): no box, so the record line and the words stand at the row's inset where the box stood. Every row's `checked` is then ignored.
+    bool no_checkbox;
 };
 
 struct Timeline {

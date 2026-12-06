@@ -146,6 +146,11 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **Flash and PSRAM modes** are `CONFIG_ESPTOOLPY_FLASHMODE_QIO`, `CONFIG_ESPTOOLPY_FLASHFREQ_80M`,
   `CONFIG_SPIRAM_MODE_OCT` and `CONFIG_SPIRAM_SPEED_80M` in `sdkconfig.defaults` — the file to edit; `sdkconfig` is
   generated.
+- **A zero-initialized variable marked `EXT_RAM_BSS_ATTR` stands in PSRAM** (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in
+  `sdkconfig.defaults`), which keeps a large buffer out of the scarce internal RAM. Read it never from an interrupt or while a flash
+  write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
+  variables there when those are linked (ESP-IDF 6.1.1, `esp_psram/Kconfig.spiram.common`), so check the Wi-Fi port's
+  latency when it lands. The mocked model's decks use it (FOLLOUP_UI_PORT §4).
 - **The ESP32-S3 has no 32 kHz crystal** — GPIO15 and GPIO16, its `XTAL_32K` pins, drive the panel's CS and D/C; the
   PCF8563 keeps time on its own crystal `[SCH]`.
 

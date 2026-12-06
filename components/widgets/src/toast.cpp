@@ -200,6 +200,13 @@ void SetToastGone(void (*gone)())
     s_gone = gone;
 }
 
+void ClearToastGone(void (*gone)())
+{
+    if (s_gone == gone) {
+        s_gone = nullptr;
+    }
+}
+
 void ClearToast()
 {
     if (s_state.Retract().draw == ToastDraw::kRemove) {

@@ -1,0 +1,138 @@
+#include "todos.h"
+
+#include "news.h"
+#include "router/router.h"
+#include "timeline_page.h"
+#include "words.h"
+
+namespace folloup::todos {
+
+namespace {
+
+// The words only To-dos says (notes_todos_strings1, its To-dos column, with the person's ruling of 2026-12-06 — FOLLOUP_UI_PORT §5): the sheet and the toasts say complete where
+// Follow-ups does; the ones the screens share are words.h's. A curly apostrophe is \xE2\x80\x99.
+constexpr const char *kTitle = "To-dos";
+constexpr const char *kNoTodos = "No to-dos yet";
+constexpr const char *kFollowUp = "Follow up";
+constexpr const char *kRemoveFollowUp = "Remove follow-up";
+constexpr const char *kMarkComplete = "Mark complete";
+constexpr const char *kMarkIncomplete = "Mark incomplete";
+constexpr const char *kDeleteTitle = "Delete this to-do?";
+constexpr const char *kTodoDeleted = "To-do deleted";
+constexpr const char *kDeleteFailed = "Couldn\xE2\x80\x99t delete the to-do. Try again.";
+constexpr const char *kCompleted = "Marked complete";
+constexpr const char *kCompleteFailed = "Couldn\xE2\x80\x99t mark complete. Try again.";
+constexpr const char *kIncompleted = "Marked incomplete";
+constexpr const char *kIncompleteFailed = "Couldn\xE2\x80\x99t mark incomplete. Try again.";
+
+// The screen's parts and the acting to-do: the shared RecordingsPage (timeline_page.h), with the steps it shares with Notes.
+RecordingsPage s;
+
+// A write that changes the list's rows, answered as Notes' are (AnswerWrite): refused, an error and the screen as it was; done, the screen shows the list as it now is, on the
+// to-do that stands where the acted-on one did (`leaves`: the to-do is gone from the list) and says so.
+void TellWrite(TodoWrite answer, bool leaves, const char *done, const char *failed, const char *no_card)
+{
+    if (!AnswerWrite(s, answer, failed, no_card)) {
+        return;
+    }
+    const TodosData &data = Todos();
+    Apply(data, Status(), FocusAfter(s, data.list, leaves));
+    TellDone(s, done);
+}
+
+// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again.
+void OnToastGone()
+{
+    TellWaitAgain(s.root, kFooterToastLowest, Todos().transcribe);
+}
+
+// Delete was answered: the recording goes if the model takes it.
+void OnDeleted(bool accepted, void *)
+{
+    if (accepted && s.root != nullptr) {
+        TellWrite(DeleteTodo(s.acting.c_str()), true, kTodoDeleted, kDeleteFailed, words::kDeleteNoCard);
+    }
+}
+
+// Follow up sets the pin and Remove follow-up clears it; the to-do keeps its kind and its place, and its done flag is its own (the earlier firmware's
+// `SetEntryFollowUpState`, which also clears `follow_up_completed`, a flag only Follow-ups shows).
+void TogglePin()
+{
+    const FollowupItem *item = ActingItem(s, Todos().list, s.acting_pinned ? words::kRemoveFailed : words::kFollowFailed);
+    if (item == nullptr) {
+        return;
+    }
+    const bool want = !item->pinned;
+    TellWrite(SetTodoFollowUp(s.acting.c_str(), want), false, want ? words::kFollowed : words::kRemoved, want ? words::kFollowFailed : words::kRemoveFailed,
+              want ? words::kFollowNoCard : words::kNothingChanged);
+}
+
+// Mark complete sets the to-do's done flag and Mark incomplete clears it; the box follows in place, as Follow-ups' does, and nothing else moves. A refusal for the card gone says that nothing changed:
+// the pattern's own "Couldn’t mark complete: no SD card. …" runs to 61 characters and "mark incomplete" to 63, past the 60 a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
+void ToggleDone()
+{
+    const FollowupItem *item = ActingItem(s, Todos().list, s.acting_checked ? kIncompleteFailed : kCompleteFailed);
+    if (item == nullptr) {
+        return;
+    }
+    const bool want = !item->checked;
+    if (AnswerWrite(s, SetTodoCompleted(s.acting.c_str(), want), want ? kCompleteFailed : kIncompleteFailed, words::kNothingChanged)) {
+        widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
+        TellDone(s, want ? kCompleted : kIncompleted);
+    }
+}
+
+void OnPicked(int index, void *)
+{
+    if (s.root == nullptr) {
+        return;
+    }
+    if (index == 0) {
+        OpenActingDetails(s);
+    } else if (index == 1) {
+        TogglePin();
+    } else if (index == 2) {
+        ToggleDone();
+    } else if (index == 3) {
+        OpenDeleteDialog(kDeleteTitle, OnDeleted);
+    }
+}
+
+// OK or a tap on a to-do: its actions.
+void OnOpen(int day, int item, void *)
+{
+    const FollowupsData &data = Todos().list;
+    const FollowupItem *it = BeginActing(s, data, day, item);
+    if (it == nullptr) {
+        return;
+    }
+    const char *options[4] = {words::kOpen, it->pinned ? kRemoveFollowUp : kFollowUp, it->checked ? kMarkIncomplete : kMarkComplete, words::kDelete};
+    OpenRecordingActions(data, day, *it, options, OnPicked);
+}
+
+void Create(lv_obj_t *root, lv_group_t *, void *)
+{
+    // A to-do has its box, as a follow-up does.
+    CreateRecordingsPage(s, root, kTitle, false, OnOpen, widgets::Glyph::kTaskEmpty, kNoTodos, OnToastGone);
+    Apply(Todos(), Status());
+    FocusFirstRow(s);
+}
+
+}  // namespace
+
+std::unique_ptr<router::Screen> Make()
+{
+    return router::MakeScreen(Create);
+}
+
+void Apply(const TodosData &data, const widgets::DeviceStatus &status, int focus)
+{
+    ApplyRecordingsPage(s, data.list, data.transcribe, status, focus, kNoTodos, MarkTodosTold);
+}
+
+lv_obj_t *Root() { return s.root; }
+lv_obj_t *Footer() { return s.footer; }
+const widgets::Timeline *TimelineParts() { return s.root != nullptr ? &s.timeline : nullptr; }
+lv_obj_t *EmptyState() { return s.empty; }
+
+}  // namespace folloup::todos

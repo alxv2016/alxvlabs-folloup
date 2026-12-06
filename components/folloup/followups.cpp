@@ -7,6 +7,7 @@
 #include "design_tokens.h"
 #include "footer.h"
 #include "router/router.h"
+#include "timeline_page.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 #include "words.h"
@@ -18,16 +19,9 @@ namespace {
 
 // The words only Follow-ups says (followups_strings3); the ones the Sticky shares are words.h's.
 constexpr const char *kTitle = "Follow-ups";
-constexpr const char *kContinued = "continued";
-constexpr const char *kOpen = "Open";
 constexpr const char *kMarkComplete = "Mark complete";
 constexpr const char *kMarkIncomplete = "Mark incomplete";
-constexpr const char *kDelete = "Delete";
 constexpr const char *kDeleteTitle = "Delete follow-up?";
-constexpr const char *kDeleteMessage = "The recording goes for good.";
-
-// The timeline's window stands `lg` under the title (60 + 48 = 108).
-constexpr int32_t kBandTop = dt::kSpacingStatusBar + dt::kSpacingMd + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
 
 struct Parts {
     lv_obj_t *root = nullptr;
@@ -41,25 +35,6 @@ struct Parts {
 };
 Parts s;
 
-const char *BodyWords(const FollowupItem &item)
-{
-    switch (item.body) {
-    case FollowupBody::kTranscript:   return item.words;
-    case FollowupBody::kTranscribing: return words::kTranscribing;
-    case FollowupBody::kNone:         break;
-    }
-    return words::kNoTranscript;
-}
-
-int AcrossDays(const FollowupsData &data, int day, int item)
-{
-    int at = item;
-    for (int d = 0; d < day && d < data.day_count; ++d) {
-        at += data.days[d].count;
-    }
-    return at;
-}
-
 // Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and a toast would say so.
 void OnDeleted(bool accepted, void *)
 {
@@ -71,10 +46,7 @@ void OnDeleted(bool accepted, void *)
         return;
     }
     const FollowupsData &data = Followups();
-    int total = 0;
-    for (int d = 0; d < data.day_count; ++d) {
-        total += data.days[d].count;
-    }
+    const int total = TotalRows(data);
     Apply(data, Status(), total > 0 ? (s.acting_at < total ? s.acting_at : total - 1) : -1);
 }
 
@@ -118,13 +90,7 @@ void OnPicked(int index, void *)
     } else if (index == 1) {
         ToggleCompleted();
     } else if (index == 2) {
-        widgets::DialogConfig dialog{};
-        dialog.title = kDeleteTitle;
-        dialog.message = kDeleteMessage;
-        dialog.action = kDelete;
-        dialog.destructive = true;  // opens on Cancel
-        dialog.done = OnDeleted;
-        widgets::OpenDialog(dialog);
+        OpenDeleteDialog(kDeleteTitle, OnDeleted);
     }
 }
 
@@ -139,7 +105,7 @@ void OnOpen(int day, int item, void *)
     s.acting = it.recording_id;
     s.acting_at = AcrossDays(data, day, item);
     const std::string title = std::string(data.days[day].label) + ", " + it.time;
-    const char *options[3] = {kOpen, it.checked ? kMarkIncomplete : kMarkComplete, kDelete};
+    const char *options[3] = {words::kOpen, it.checked ? kMarkIncomplete : kMarkComplete, words::kDelete};
     widgets::ActionsSheet sheet{};
     sheet.title = title.c_str();
     sheet.options = options;
@@ -167,16 +133,9 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     MakeTitle(root, kTitle);
 
     // The timeline, or in its place the empty state: both in the window under the title.
-    const int32_t glass = lv_display_get_horizontal_resolution(lv_obj_get_display(root));
-    widgets::TimelineConfig config{};
-    config.continued_word = kContinued;
-    s.timeline = widgets::MakeTimeline(root, config);
-    lv_obj_add_flag(s.timeline.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.timeline.frame, 0, kBandTop);
-    widgets::SetTimelineOpener(s.timeline, OnOpen, nullptr);
-    s.empty = widgets::MakeEmptyState(root, glass, widgets::kTimelineBand, widgets::Glyph::kPinEmpty, words::kNoFollowups);
-    lv_obj_add_flag(s.empty, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.empty, 0, kBandTop);
+    const TimelinePage page = MakeTimelinePage(root, false, OnOpen, widgets::Glyph::kPinEmpty, words::kNoFollowups);
+    s.timeline = page.timeline;
+    s.empty = page.empty;
 
     // The footer at the glass's foot: nothing is its own tile, so all five act.
     s.footer = MakeFooterAtFoot(root);
@@ -201,33 +160,7 @@ void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int f
         return;
     }
     widgets::SetStatusBar(s.bar, status);
-    // The timeline's days from the model's: the arrays are built for the call and the timeline keeps nothing of them.
-    std::vector<widgets::TimelineItem> items;
-    std::vector<widgets::TimelineDay> days;
-    int total = 0;
-    for (int d = 0; d < data.day_count; ++d) {
-        total += data.days[d].count;
-    }
-    items.reserve(static_cast<size_t>(total));
-    int first = 0;
-    for (int d = 0; data.card && d < data.day_count; ++d) {
-        for (int i = 0; i < data.days[d].count; ++i) {
-            const FollowupItem &it = data.days[d].items[i];
-            items.push_back({it.audio_only, it.time, it.duration, it.tag, true, it.checked, BodyWords(it)});
-        }
-        days.push_back({data.days[d].label, items.data() + first, data.days[d].count});
-        first += data.days[d].count;
-    }
-    const bool any = !days.empty();
-    widgets::SetTimeline(s.timeline, days.data(), static_cast<int>(days.size()), any ? focus : -1);
-    if (any) {
-        lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(s.timeline.frame, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        widgets::SetEmptyStateWords(s.empty, data.card ? words::kNoFollowups : words::kNoCard);
-        lv_obj_remove_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s.timeline.frame, LV_OBJ_FLAG_HIDDEN);
-    }
+    ShowTimelinePage({s.timeline, s.empty}, data, focus, true, words::kNoFollowups);
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
 }

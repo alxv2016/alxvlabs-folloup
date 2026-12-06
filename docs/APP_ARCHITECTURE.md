@@ -95,7 +95,12 @@ E1–E5.**
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
   content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
-  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky overlay (`sticky.cpp`) and the card it shares with Vibe check (`card.cpp`), the request button Summary and Vibe check share (`request_button.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`).
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky
+  overlay (`sticky.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`). The parts two screens share are one copy each:
+  - the card, the Sticky's and Vibe check's (`card.cpp`);
+  - the request button, Summary's and Vibe check's (`request_button.cpp`);
+  - the timeline page, Follow-ups', Notes' and To-dos', with Notes' and To-dos' one screen skeleton (`timeline_page.cpp`);
+  - the toast helper, Vibe check's, Notes' and To-dos', with their transcription news (`news.cpp`).
 - **A screen is a route on the router's stack** (§7), built into the root the router makes, styled by `ui::StyleScreen`. The root takes `ui`'s `NewTitleBar` (the bench screens', white over a hairline) or the kit's `MakeStatusBar` (FolloUp's, the device's state on
   `chrome`). It holds the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
   values come from `design_tokens.h`, never a literal
@@ -170,6 +175,9 @@ A screen is entered when it becomes the top one and exited when it stops being t
   heap's free bytes and its largest block, and a push past four is refused. A popped or replaced screen's objects outlive it
   until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call (the bench's page walk), holds the old
   screens and the new one together for that moment.
+- **A large static goes to PSRAM, not internal RAM** — `EXT_RAM_BSS_ATTR`, zero initialized, never read from an interrupt
+  ([STICKY_HARDWARE_SPECS §2](STICKY_HARDWARE_SPECS.md#2-firmware-facts)); the code check caps internal RAM's growth at 1,024 bytes
+  a change. The mocked model's decks are the first (FOLLOUP_UI_PORT §4).
 - **Every root is press-locked** (`lv_obj_set_press_lock`): LVGL sets the flag on every object with a parent, and a screen has
   none, so a press that began on the background would otherwise be handed to whatever the finger slides over.
 

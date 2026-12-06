@@ -8,9 +8,11 @@
 #include "home.h"
 #include "lvgl_display.h"
 #include "mock_model.h"
+#include "notes.h"
 #include "router/router.h"
 #include "sticky.h"
 #include "summary.h"
+#include "todos.h"
 #include "vibe.h"
 
 namespace folloup {
@@ -18,11 +20,13 @@ namespace {
 
 constexpr const char *kTag = "folloup";
 
-// Follow-ups, Summary and Vibe check are routes, `followups`, `summary` and `vibe-check`, which Home's first three rows open once they are registered
+// Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered
 // (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
-                                     {"vibe-check", router::NoParam<vibe::Make>}};
+                                     {"vibe-check", router::NoParam<vibe::Make>},
+                                     {"notes", router::NoParam<notes::Make>},
+                                     {"todos", router::NoParam<todos::Make>}};
 
 void AddRoutes()
 {
@@ -130,16 +134,57 @@ void RunTranscribeOutcome(int index)
     }
 }
 
+void RunNotes(int value)
+{
+    Use(static_cast<NotesVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("notes");
+}
+// `ntok`, `ntfail` and `ntlimit` land the outcome of the transcription a note is waiting on (N5), as `tok`, `tfail` and `tlimit` do for Vibe check's.
+void RunNoteTranscriptionOutcome(int index)
+{
+    const TranscribeOutcome &outcome = kTranscribeOutcomes[index];
+    if (FinishNoteTranscription(outcome.succeeded, outcome.failure)) {
+        notes::Apply(Notes(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no note is being transcribed (try mock n5)");
+    }
+}
+constexpr Word kNoteOutcomeWords[] = {{"ntok", 0}, {"ntfail", 1}, {"ntlimit", 2}};
+
+void RunTodos(int value)
+{
+    Use(static_cast<TodosVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("todos");
+}
+// `dtok`, `dtfail` and `dtlimit` land the outcome of the transcription a to-do is waiting on (D5), as `ntok`, `ntfail` and `ntlimit` do for Notes'.
+void RunTodoTranscriptionOutcome(int index)
+{
+    const TranscribeOutcome &outcome = kTranscribeOutcomes[index];
+    if (FinishTodoTranscription(outcome.succeeded, outcome.failure)) {
+        todos::Apply(Todos(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no to-do is being transcribed (try mock d5)");
+    }
+}
+constexpr Word kTodoOutcomeWords[] = {{"dtok", 0}, {"dtfail", 1}, {"dtlimit", 2}};
+
 template <size_t N>
 constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 {
     return {.words = words, .count = N, .run = run};
 }
-constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome)};
+constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome),
+                                   Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
-                                  {'v', V(IdeasVariant::kV13) + 1, RunIdeas}};
+                                  {'v', V(IdeasVariant::kV13) + 1, RunIdeas},
+                                  {'n', V(NotesVariant::kN12) + 1, RunNotes},
+                                  {'d', V(TodosVariant::kD12) + 1, RunTodos}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -168,10 +213,11 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit`: shows Home, Follow-ups, the Sticky, Summary or
-// Vibe check in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`, `limit` and `queue` land the outcome of the request
-// Summary's button started, and `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started. Goes with the mock model when the logic is
-// ported (FOLLOUP_UI_PORT §4).
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes or To-dos in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`,
+// `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
+// `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, and `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5. Goes with the mock model when the
+// logic is ported (FOLLOUP_UI_PORT §4).
 void ConsoleMock(const char *arg)
 {
     for (const Numbered &family : kNumbered) {
@@ -188,7 +234,8 @@ void ConsoleMock(const char *arg)
             }
         }
     }
-    ESP_LOGW(kTag, "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit)",
+    ESP_LOGW(kTag,
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit)",
              arg != nullptr ? arg : "");
 }
 

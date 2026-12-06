@@ -4,6 +4,7 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "news.h"
 #include "request_button.h"
 #include "router/router.h"
 #include "ui.h"
@@ -20,18 +21,19 @@ namespace {
 constexpr const char *kTitle = "Vibe check";
 constexpr const char *kNoIdeas = "No ideas to check";
 constexpr const char *kDeleteTitle = "Delete this idea?";
-constexpr const char *kDeleteMessage = "The recording goes for good.";
 constexpr const char *kDeleteAction = "Delete";
 constexpr const char *kIdeaDeleted = "Idea deleted";
 constexpr const char *kDeleteFailed = "Couldn\xE2\x80\x99t delete the idea. Try again.";
-constexpr const char *kDeleteNoCard = "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.";
-constexpr const char *kFollowed = "Added to follow-ups";
-constexpr const char *kFollowFailed = "Couldn\xE2\x80\x99t add it to follow-ups. Try again.";
-constexpr const char *kFollowNoCard = "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.";
-constexpr const char *kTranscribingToast = "Transcribing\xE2\x80\xA6";
-constexpr const char *kTranscriptSaved = "Transcript saved";
-constexpr const char *kTranscribeFailed = "Couldn\xE2\x80\x99t transcribe. Try again.";
-constexpr const char *kTranscribeLimit = "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later.";
+// The news every screen tells the same way is words.h's.
+using words::kDeleteMessage;
+using words::kDeleteNoCard;
+using words::kFollowed;
+using words::kFollowFailed;
+using words::kFollowNoCard;
+using words::kTranscribeFailed;
+using words::kTranscribeLimit;
+using words::kTranscribing;
+using words::kTranscriptSaved;
 // The cause under "No transcript", half a line below it, while Transcribe cannot work: its linked reason (the approved strings' words box table).
 constexpr const char *kNeedsGemini = "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.";
 constexpr const char *kNeedsWifi = "To transcribe it, connect to Wi-Fi.";
@@ -49,8 +51,6 @@ constexpr int32_t kWordsLines = 9;
 constexpr int32_t kStep = dt::kSpacingTarget + dt::kSpacingStepGap;  // a foot button and the gap to the next
 // A toast stands in the foot's place, as the approved draft has it: its foot on the card's inner foot, so its own `lg` over `lowest_top` puts that here.
 constexpr int32_t kToastLowest = kCardY + kCardH - card::kInset + dt::kSpacingLg;
-// How far a focused control's ring reaches beyond its box at its widest, `focus-offset` and the ring open for reading.
-constexpr int32_t kRingReach = dt::kSpacingFocusOffset + dt::kSpacingStrokeEdit;
 
 struct State {
     lv_obj_t *root = nullptr;
@@ -140,22 +140,8 @@ void LinkReason(const IdeasData &data)
 // toast covers the focused control, which keeps the focus; the next press takes the toast away and shows the ring again (FOLLOUP_UI_PORT §10).
 void Toast(widgets::ToastKind kind, const char *words)
 {
-    widgets::ShowToast(s.root, kind, words, kToastLowest);
+    ShowNews(s.root, kind, words, kToastLowest);
     LinkReason(Ideas());  // the toast it replaced took its words, and Transcribe's reason with them
-    const widgets::ToastParts toast = widgets::ToastNow();
-    lv_obj_t *focused = lv_group_get_focused(lv_obj_get_group(s.refresh));
-    if (toast.box == nullptr || focused == nullptr) {
-        return;
-    }
-    lv_obj_update_layout(s.root);
-    lv_area_t under{}, ring{};
-    lv_obj_get_coords(toast.box, &under);
-    lv_obj_get_coords(focused, &ring);
-    const bool overlaps = ring.x1 - kRingReach <= under.x2 && ring.x2 + kRingReach >= under.x1 && ring.y1 - kRingReach <= under.y2 &&
-                          ring.y2 + kRingReach >= under.y1;
-    if (overlaps) {
-        router::ClearRing();
-    }
 }
 
 // The transcription's news as the Toast: a wait, a done or an error in the words the string table gives, told once for each change of generation.
@@ -165,7 +151,7 @@ void Tell(const TranscribeRequest &request)
     case TranscribePhase::kIdle:
         break;
     case TranscribePhase::kStarted:
-        Toast(widgets::ToastKind::kWait, kTranscribingToast);
+        Toast(widgets::ToastKind::kWait, kTranscribing);
         break;
     case TranscribePhase::kSucceeded:
         Toast(widgets::ToastKind::kDone, kTranscriptSaved);
@@ -367,14 +353,14 @@ void OnTranscribe(lv_event_t *)
 void OnToastGone()
 {
     if (s.root != nullptr && Busy(Ideas())) {
-        Toast(widgets::ToastKind::kWait, kTranscribingToast);
+        Toast(widgets::ToastKind::kWait, kTranscribing);
     }
 }
 
 void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.root) {
-        widgets::SetToastGone(nullptr);
+        widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
         s = State{};
     }
 }

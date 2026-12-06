@@ -57,6 +57,7 @@ struct State {
     std::vector<RowInfo> rows;
     int page, pages;
     int32_t row_h, pitch;
+    bool no_checkbox;
 };
 
 State *Of(lv_obj_t *band)
@@ -249,21 +250,28 @@ void PlaceRows(State *s)
 // a toggle reaches it without counting children.
 lv_obj_t *MakeRow(State *s, lv_obj_t *sheet, const TimelineItem &item, int32_t y, size_t index, lv_obj_t **mark_out)
 {
-    const int32_t line_w = kRowW - kInset - (kInset + dt::kSpacingLg + dt::kSpacingSm);
+    // The record line after the mark and `sm`, to the row's inset on the right; with no mark it starts at the inset.
+    const int32_t hx = s->no_checkbox ? kInset : kInset + dt::kSpacingLg + dt::kSpacingSm;
+    const int32_t line_w = kRowW - kInset - hx;
     lv_obj_t *row = MakeListRowShell(sheet, kRowW, s->row_h, dt::kRoundedMd, OnRowClicked, s);
     lv_obj_set_pos(row, kRowX, y);
     lv_obj_set_user_data(row, reinterpret_cast<void *>(index));
     lv_obj_add_event_cb(row, OnRowFocused, LV_EVENT_FOCUSED, s);
     ui::ShowWhenFocused(row, s->frame);
     // The mark stands on the digits' line, no stop and no touch of its own.
-    lv_obj_t *mark = MakeCheckMark(row, item.checked);
-    lv_obj_set_pos(mark, kInset, (2 * kInset + RecordLineDigitsCentre2() - dt::kSpacingLg) / 2);
+    lv_obj_t *mark = nullptr;
+    if (!s->no_checkbox) {
+        mark = MakeCheckMark(row, item.checked);
+        lv_obj_set_pos(mark, kInset, (2 * kInset + RecordLineDigitsCentre2() - dt::kSpacingLg) / 2);
+    }
     *mark_out = mark;
-    // The record line after the mark and `sm`, to the row's inset on the right.
-    const int32_t hx = kInset + dt::kSpacingLg + dt::kSpacingSm;
     const RecordLine line = MakeRecordLine(row, line_w, RecordLineLook::kRow);
     lv_obj_set_pos(line.root, hx, kInset);
     SetRecordLine(line, {item.audio_only, item.time, item.duration, item.tag, item.pinned});
+    if (s->no_checkbox) {
+        // The glyph's ink stands on the words' edge: the line centres it in its 32 px box, 2 px in, which a checkbox's row wants and a boxless row does not.
+        lv_obj_set_x(line.glyph, 0);
+    }
     // The words, one line `xs` under the record line, cut with LVGL's dots.
     lv_obj_t *words = ui::NewLine(row, ui::Type::kCaption, item.words);
     lv_label_set_long_mode(words, LV_LABEL_LONG_MODE_DOTS);
@@ -288,6 +296,7 @@ Timeline MakeTimeline(lv_obj_t *parent, const TimelineConfig &config)
     s->pages = 1;
     s->row_h = RowHeight();
     s->pitch = s->row_h + dt::kSpacingStepGap;
+    s->no_checkbox = config.no_checkbox;
 
     timeline.frame = detail::Bare(parent);
     lv_obj_set_size(timeline.frame, lv_display_get_horizontal_resolution(lv_obj_get_display(parent)), kCounterY + dt::kSpacingXl);
@@ -421,7 +430,7 @@ void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_coun
 void SetTimelineChecked(const Timeline &timeline, int index, bool checked)
 {
     State *s = Of(timeline.band);
-    if (index < 0 || static_cast<size_t>(index) >= s->rows.size()) {
+    if (index < 0 || static_cast<size_t>(index) >= s->rows.size() || s->rows[static_cast<size_t>(index)].mark == nullptr) {
         return;
     }
     SetCheckMark(s->rows[static_cast<size_t>(index)].mark, checked);
