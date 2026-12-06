@@ -13,7 +13,7 @@ namespace widgets {
 
 // The type a view's lines are set in: `caption-loose` (the default, 26 px on a 40 px line) or `title` (30 px semibold on a 36 px line, a
 // card's words read at length: the Sticky's).
-enum class TextRole : uint8_t { kCaptionLoose, kTitle };
+enum class TextRole : uint8_t { kCaptionLoose, kTitle, kBody };
 
 // How a view differs from the default, a full-width one of `caption-loose` with its lane in the margin.
 struct TextViewSpec {
@@ -23,6 +23,10 @@ struct TextViewSpec {
     int32_t lane_beyond = kLaneAtScrollX;   // where the lane stands (MakeScrollIndicator's `beyond`)
     bool centre_lines = false;              // each line centred in its line box (ui::FitLineBox), as a card's words are; the default sits at the top
     bool lane_by_lines = false;             // the thumb is the view's share of the text's own lines; the default's, of whole pages
+    // Room under the last whole line, inside the view and its ring, which stays blank: a screen that stands the view a set distance over what is under
+    // it takes up what the whole lines leave there (Summary's 28 px). A page is still `lines` whole lines; the next page's first line never shows in
+    // it, because a strip of the page's `background` covers that room — so the view must stand on `background`.
+    int32_t spare_below = 0;
 };
 
 struct TextView {
@@ -40,6 +44,9 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text);
 // The same view as `spec` says: its role, width and lane. The Sticky's words are `title` 408 wide, 13 lines, the lane 4 px inside its edge.
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const TextViewSpec &spec);
 void SetTextView(const TextView &view, const char *text);  // back to the first page
+// Puts the words in another role, for words whose weight changes with what they say (Vibe check's "No transcript" in `body`, a weight under the transcript's
+// `title`). The pages stay the view's own, counted on the line it was made with, so a role of another line box is for a few lines that fit the one page.
+void SetTextViewRole(const TextView &view, TextRole role);
 int TextViewPage(const TextView &view);   // 0-based
 int TextViewPages(const TextView &view);
 

@@ -127,6 +127,12 @@ void Focus(lv_obj_t *obj);
 void Ring(lv_obj_t *obj);
 // Takes the ring off the focused control of the bound group, which goes on naming it; not while a control is open for editing.
 void ClearRing();
+// A press, noticed: `seen` runs when a button goes down and when a finger lands, as the read hooks see them — before LVGL acts on the read, and
+// whether or not the press goes on to do anything (the first press with no ring, which only shows it, counts). For what leaves on the next
+// press; it never decides what the press does. One observer; nullptr stops it.
+void SetPressObserver(void (*seen)());
+// Whether the press the observer is being told of came from the buttons (true) or a finger (false): the last input given, noted before the observer runs.
+bool LastInputWasKeys();
 // Hides or shows `obj`. Hiding it when the focused control is `obj` or inside it hands focus to `next` first — ringed only if
 // the focused control was — or, with no `next`, takes the ring and the focus state off it, its group still naming it. Showing
 // moves nothing.

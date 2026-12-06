@@ -1,0 +1,408 @@
+// Host test of the kit's Toast (components/widgets/src/toast.cpp) on LVGL's real objects, the real fonts, the real widgets and the real router, on the
+// computer with no board: the toast over Home — a wait, a done, a one-line, a two-line and a three-line error — each drawn as the glass draws it, partial and
+// full, to build/host/toast/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the box `md` in from the glass's sides, its foot
+// `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop and no touch of its own,
+// a new one replacing the one showing, the same news again drawing nothing and sounding again, an outcome leaving on the next button or touch and a wait
+// staying, a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// Build and run: bash tests/host/run.sh toast_lvgl
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <sys/stat.h>
+
+#include "app_hooks.h"
+#include "design_tokens.h"
+#include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/footer.h"
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/widgets/include/widgets/toast.h"
+#include "line_box.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "router/router.h"
+#include "ui.h"
+#include "widgets/widgets.h"
+
+namespace dt = design_tokens;
+
+// --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+
+namespace {
+lv_indev_t *s_keys = nullptr;
+lv_group_t *s_bound = nullptr;
+uint32_t s_ms = 0;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+int s_success = 0, s_error = 0;
+}  // namespace
+
+namespace lvgl_display {
+lv_group_t *Group() { return s_bound; }
+void SetGroup(lv_group_t *group)
+{
+    s_bound = group;
+    lv_indev_set_group(s_keys, group);
+    lv_group_set_default(group);
+}
+void ClearGroup()
+{
+    lv_group_set_editing(s_bound, false);
+    lv_group_remove_all_objs(s_bound);
+}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
+void SetPartialCounting(PartialCounting) {}
+void NoteTyping() {}
+void RequestFull() {}
+void PlayCue(Cue cue)
+{
+    s_success += cue == Cue::kSuccess;
+    s_error += cue == Cue::kError;
+}
+}  // namespace lvgl_display
+
+namespace {
+
+constexpr int kW = 480, kH = 800;
+uint8_t s_l8[kW * kH];
+int s_failures = 0, s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+std::string N(int v) { return std::to_string(v); }
+
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+uint32_t Ticks() { return s_ms; }
+
+void Settle()
+{
+    for (int i = 0; i < 8; ++i) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+void SavePgm(const std::string &path, bool partial)
+{
+    if (FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P5\n%d %d\n255\n", kW, kH);
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const uint8_t v = s_l8[y * kW + x];
+                uint8_t out;
+                if (partial) {
+                    out = lvgl_display::OneBitWhite(v, kH - 1 - y, x) ? 255 : 0;
+                } else {
+                    const uint8_t level = v >> 6;
+                    out = level == 0 ? 0 : level == 1 ? 0x55 : level == 2 ? 0xAA : 0xFF;
+                }
+                std::fputc(out, f);
+            }
+        }
+        std::fclose(f);
+    }
+}
+
+struct Box {
+    int x1, y1, x2, y2;
+    int W() const { return x2 - x1 + 1; }
+    int H() const { return y2 - y1 + 1; }
+};
+
+Box Coords(lv_obj_t *o)
+{
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return {a.x1, a.y1, a.x2, a.y2};
+}
+
+FILE *s_geo = nullptr;
+
+void SaveFrame(const std::string &name)
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(nullptr);
+    SavePgm("build/host/toast/" + name + "_partial.pgm", true);
+    SavePgm("build/host/toast/" + name + "_full.pgm", false);
+    if (s_geo != nullptr) {
+        std::string json = "{\"name\":\"" + name + "\"";
+        const widgets::ToastParts t = widgets::ToastNow();
+        const auto box = [&](const char *key, lv_obj_t *o) {
+            if (o != nullptr) {
+                const Box b = Coords(o);
+                json += std::string(",\"") + key + "\":[" + N(b.x1) + "," + N(b.y1) + "," + N(b.x2) + "," + N(b.y2) + "]";
+            }
+        };
+        box("toast", t.box);
+        box("toast_mark", t.mark);
+        box("toast_words", t.words);
+        box("footer", folloup::home::Footer());
+        json += "}\n";
+        std::fputs(json.c_str(), s_geo);
+        std::fflush(s_geo);
+    }
+}
+
+void KeyDown()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &down);
+    s_key_hook(s_keys, &up);
+}
+
+void TouchDown()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_touch_hook(s_keys, &down);
+    s_touch_hook(s_keys, &up);
+}
+
+// Home, built afresh; the toast's foot is the tiles' top, as a screen with a footer gives it.
+int HomeFoot()
+{
+    folloup::Use(folloup::Variant::kP1);
+    router::PopToRoot();
+    Settle();
+    return Coords(widgets::NavFooterTile(folloup::home::Footer(), 0)).y1;
+}
+
+void Show(widgets::ToastKind kind, const char *words, int foot)
+{
+    widgets::ShowToast(lv_screen_active(), kind, words, foot);
+    Settle();
+}
+
+// --- The checks ----------------------------------------------------------------------------------------------------------------------
+
+void TestBox()
+{
+    const int foot = HomeFoot();
+    lv_group_t *g = lvgl_display::Group();
+    const uint32_t stops = lv_group_get_obj_count(g);
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(widgets::ToastShowing(), "a toast is up");
+    const widgets::ToastParts t = widgets::ToastNow();
+    const Box box = Coords(t.box);
+    Check(box.x1 == 16 && box.W() == 448, "the box is 448 wide, `md` in from the glass's sides (" + N(box.x1) + ", " + N(box.W()) + ")");
+    Check(box.H() == 64, "one line is 64 high (" + N(box.H()) + ")");
+    Check(box.y2 + 1 == foot - 24, "its foot is `lg` 24 above the lowest controls (" + N(box.y2 + 1) + " against " + N(foot) + ")");
+    Check(lv_obj_get_parent(t.box) == lv_screen_active(), "the box is a child of the screen, so the screen takes it when it goes");
+    Check(lv_obj_has_flag(t.box, LV_OBJ_FLAG_FLOATING), "it floats: out of the screen's flow");
+    Check(!lv_obj_has_flag(t.box, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(t.box) == nullptr && lv_group_get_obj_count(g) == stops,
+          "the box is no stop and takes no touch: the group is as it was");
+    const Box words = Coords(t.words);
+    Check(words.x1 == box.x1 + 4 + 12 + 32 + 8 && words.W() == 376 - 0, "the words stand after the padding, the 32 px mark and `sm` 8, 376 wide (" + N(words.x1 - box.x1) + ", " + N(words.W()) + ")");
+    const Box mark = Coords(t.mark);
+    Check(mark.x1 >= box.x1 + 12 && mark.x2 <= box.x1 + 12 + 32 + 4, "the mark stands in its 32 px slot");
+    // The mark's middle is the middle of the words' first line's capitals.
+    const lv_area_t cap = ui::TextInk(ui::Font(ui::Type::kCaption), "H");
+    const int spare = ui::LineBox(ui::Type::kCaption) - lv_font_get_line_height(ui::Font(ui::Type::kCaption));
+    const double cap_mid = words.y1 + (spare + 1) / 2 + (cap.y1 + cap.y2 + 1) / 2.0;
+    const double mark_mid = (mark.y1 + mark.y2 + 1) / 2.0;
+    Check(std::abs(cap_mid - mark_mid) <= 1.0, "the mark is centred on the first line's capitals (" + std::to_string(mark_mid) + " against " + std::to_string(cap_mid) + ")");
+    SaveFrame("home_wait");
+    // Two lines: 96, its foot where it was, its top higher.
+    Show(widgets::ToastKind::kError, "Saved, no transcript. Open it to try again.", foot);
+    const Box two = Coords(widgets::ToastNow().box);
+    Check(widgets::ToastLinesFor("Saved, no transcript. Open it to try again.") == 2, "that sentence takes two lines");
+    Check(two.H() == 96 && two.y2 + 1 == foot - 24, "two lines are 96 high on the same foot (" + N(two.H()) + ")");
+    SaveFrame("home_error2");
+    // Three lines: the box grows to 128 on the same foot, and nothing is cut with dots (the person, 2026-12-06).
+    const char *limit = "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.";
+    Show(widgets::ToastKind::kError, limit, foot);
+    Check(widgets::ToastLinesFor(limit) == 3, "Gemini's limit sentence is three lines at 26 px");
+    const Box three = Coords(widgets::ToastNow().box);
+    Check(three.H() == 128 && three.y2 + 1 == foot - 24, "three lines are 128 high on the same foot, 2 x 16 + 3 x 32 (" + N(three.H()) + ")");
+    Check(lv_label_get_long_mode(widgets::ToastNow().words) == LV_LABEL_LONG_MODE_WRAP, "the words wrap and are never ended by dots");
+    Check(Coords(widgets::ToastNow().words).H() == 96, "the label holds all three lines (" + N(Coords(widgets::ToastNow().words).H()) + ")");
+    SaveFrame("home_error3");
+    widgets::ClearToast();
+    Settle();
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "ClearToast takes it away");
+}
+
+void TestLife()
+{
+    const int foot = HomeFoot();
+    s_success = s_error = 0;
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    KeyDown();
+    TouchDown();
+    Settle();
+    Check(widgets::ToastShowing(), "a button or a touch leaves a wait");
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    Check(s_success == 1 && s_error == 0, "a done sounds success once");
+    lv_obj_t *box = widgets::ToastNow().box;
+    SaveFrame("home_done");
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    Check(widgets::ToastNow().box == box && s_success == 2, "the same news again draws nothing and sounds again");
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "a button takes a done away");
+    Show(widgets::ToastKind::kError, "Couldn\xE2\x80\x99t record. Try again.", foot);
+    Check(s_error == 1, "an error sounds error once");
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing(), "a touch takes an error away");
+    // The outcome replaces the wait in its place.
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    const Box wait = Coords(widgets::ToastNow().box);
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    const Box done = Coords(widgets::ToastNow().box);
+    Check(wait.x1 == done.x1 && wait.y1 == done.y1 && wait.x2 == done.x2 && wait.y2 == done.y2, "the outcome stands in the wait's place");
+    // A screen's change takes it with it: Summary's tests push and pop the screens (summary_lvgl_test.cpp).
+    widgets::ClearToast();
+    Settle();
+}
+
+int s_gone_calls = 0;
+void OnGone() { ++s_gone_calls; }
+
+// SetToastGone's contract: called once when a press, a finger or the focus leaving the raiser takes an outcome away; never when a toast replaces it, ClearToast
+// takes it, the screen is deleted, or the toast is a wait that a press leaves standing.
+void TestGoneTold(int foot)
+{
+    // A button takes an outcome away: told once.
+    s_gone_calls = 0;
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    Check(s_gone_calls == 0, "raising an outcome does not tell the screen");
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 1, "a button taking an outcome away tells the screen once (" + N(s_gone_calls) + ")");
+    KeyDown();
+    Settle();
+    Check(s_gone_calls == 1, "a button with no toast up tells it nothing more (" + N(s_gone_calls) + ")");
+
+    // A finger landing takes an outcome away: told once.
+    s_gone_calls = 0;
+    Show(widgets::ToastKind::kError, "Couldn\xE2\x80\x99t record. Try again.", foot);
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 1, "a finger landing taking an outcome away tells the screen once (" + N(s_gone_calls) + ")");
+
+    // The focus leaving the control that raised it takes the outcome away: told once.
+    s_gone_calls = 0;
+    lv_group_t *g = lvgl_display::Group();
+    lv_obj_t *raiser = widgets::NavFooterTile(folloup::home::Footer(), 0);
+    lv_obj_t *other = widgets::NavFooterTile(folloup::home::Footer(), 1);
+    lv_group_focus_obj(raiser);
+    Check(lv_group_get_focused(g) == raiser, "the raiser holds the focus");
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);
+    Settle();
+    Check(widgets::ToastShowing() && s_gone_calls == 0, "a toast raised by a control stands, and the screen is not told");
+    lv_group_focus_obj(other);
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 1, "the focus leaving the raiser takes the outcome away and tells the screen once (" + N(s_gone_calls) + ")");
+}
+
+void TestGoneNotTold(int foot)
+{
+    // Not told: a new toast replaces the outcome, ClearToast takes it, the screen is deleted.
+    s_gone_calls = 0;
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    Show(widgets::ToastKind::kError, "Couldn\xE2\x80\x99t record. Try again.", foot);
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(widgets::ToastShowing() && s_gone_calls == 0, "a new toast replacing the outcome does not tell the screen (" + N(s_gone_calls) + ")");
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    widgets::ClearToast();
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 0, "ClearToast does not tell the screen (" + N(s_gone_calls) + ")");
+    lv_obj_t *other_screen = lv_obj_create(nullptr);
+    widgets::ShowToast(other_screen, widgets::ToastKind::kDone, "Transcript saved", foot);
+    Check(widgets::ToastNow().box != nullptr && lv_obj_get_parent(widgets::ToastNow().box) == other_screen, "a toast stands on a screen of its own");
+    lv_obj_delete(other_screen);
+    Settle();
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr && s_gone_calls == 0, "the screen deleted takes its toast and does not tell the screen (" + N(s_gone_calls) + ")");
+
+    // Not told: a wait stays through a button and a finger.
+    s_gone_calls = 0;
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    KeyDown();
+    TouchDown();
+    Settle();
+    Check(widgets::ToastShowing() && s_gone_calls == 0, "a wait left standing by a button and a finger does not tell the screen (" + N(s_gone_calls) + ")");
+    widgets::ClearToast();
+    Settle();
+}
+
+void TestGone()
+{
+    const int foot = HomeFoot();
+    widgets::SetToastGone(OnGone);
+    TestGoneTold(foot);
+    TestGoneNotTold(foot);
+    widgets::SetToastGone(nullptr);
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    s_gone_calls = 0;
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 0, "with the callback cleared a press takes the outcome away and nothing is called");
+}
+
+}  // namespace
+
+int main()
+{
+    lv_init();
+    constexpr size_t kPool = 60 * 1024, kPools = 128;
+    alignas(16) static uint8_t heap[kPool * kPools];
+    for (size_t i = 0; i < kPools; ++i) {
+        if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
+            std::printf("toast test: LVGL took no more memory\n");
+            return 1;
+        }
+    }
+    lv_tick_set_cb(Ticks);
+    lv_display_t *display = lv_display_create(kW, kH);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    lv_display_set_buffers(display, s_l8, nullptr, sizeof s_l8, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, Flush);
+    lv_display_set_theme(display, nullptr);
+    s_keys = lv_indev_create();
+    lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    s_bound = lv_group_create();
+    lv_group_set_default(s_bound);
+    lv_indev_set_group(s_keys, s_bound);
+    if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
+        std::printf("toast test: ui or the router did not start\n");
+        return 1;
+    }
+    app_hooks::OnHomeBuilt(folloup::home::Build);
+    app_hooks::OnHomeEntered(folloup::home::Enter);
+    app_hooks::Seal();
+    if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
+        std::printf("toast test: home did not build\n");
+        return 1;
+    }
+    Settle();
+    mkdir("build/host/toast", 0755);
+    s_geo = std::fopen("build/host/toast/geometry.jsonl", "w");
+
+    TestBox();
+    TestLife();
+    TestGone();
+    if (s_geo != nullptr) {
+        std::fclose(s_geo);
+    }
+    std::printf("toast test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

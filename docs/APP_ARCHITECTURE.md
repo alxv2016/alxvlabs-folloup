@@ -95,7 +95,7 @@ E1–E5.**
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
   content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
-  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`).
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky overlay (`sticky.cpp`) and the card it shares with Vibe check (`card.cpp`), the request button Summary and Vibe check share (`request_button.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`).
 - **A screen is a route on the router's stack** (§7), built into the root the router makes, styled by `ui::StyleScreen`. The root takes `ui`'s `NewTitleBar` (the bench screens', white over a hairline) or the kit's `MakeStatusBar` (FolloUp's, the device's state on
   `chrome`). It holds the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
   values come from `design_tokens.h`, never a literal
@@ -226,6 +226,8 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `Focus(obj)` | Moves the place to `obj`; ringed when the buttons are the input being read, or with none being read were the last given — the sheet's chosen row, the dialog's first button, the keyboard's first key |
 | `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
 | `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
+| `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)) |
+| `LastInputWasKeys()` | Whether the press an observer is told of came from the buttons or a finger — how the toast tells a button on the control that raised it from any other press |
 | `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
 | `DeleteHandingFocus(obj, next)` | The same, then deletes `obj` |
 | `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |

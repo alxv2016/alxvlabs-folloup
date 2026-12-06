@@ -45,12 +45,15 @@ extern const lv_image_dsc_t widgets_mark_glyph_task_start;     // 40 x 34
 extern const lv_image_dsc_t widgets_mark_glyph_star;           // 32 x 32
 extern const lv_image_dsc_t widgets_mark_glyph_chevron_left;   // 24 x 38, the Sticky's Previous
 extern const lv_image_dsc_t widgets_mark_glyph_chevron_right;  // 24 x 38, the Sticky's Next
+extern const lv_image_dsc_t widgets_mark_glyph_delete;         // 30 x 34, Vibe check's Delete: the bin
 // A follow-up's, cut at the 32 px art box so they stand whole on the 32 px header line, the empty pages' pin at a 64 px box, and the 24 px
 // checkbox's check, BYTE-90's box-averaged to 16 x 12.
 extern const lv_image_dsc_t widgets_mark_glyph_transcript;     // 28 x 27
 extern const lv_image_dsc_t widgets_mark_glyph_audio;          // 26 x 18
 extern const lv_image_dsc_t widgets_mark_glyph_pin;            // 21 x 28
 extern const lv_image_dsc_t widgets_mark_glyph_pin_empty;      // 42 x 56
+extern const lv_image_dsc_t widgets_mark_glyph_star_empty;     // 56 x 56, Summary's empty view's star at the 64 px art box
+extern const lv_image_dsc_t widgets_mark_glyph_idea_empty;     // 38 x 56, Vibe check's empty panel's bulb at the 64 px art box
 extern const lv_image_dsc_t widgets_mark_glyph_check_s16;      // 16 x 12
 // The status bar's set: the star at the 32 px art box (`spacing.status-glyph`), the six batteries 1:1 from the 44 px art on one shared
 // set of rows (each trimmed to its own columns, so the bar places it by its ink), and the four Wi-Fi states cut from the 44 px art at the 32 px box.

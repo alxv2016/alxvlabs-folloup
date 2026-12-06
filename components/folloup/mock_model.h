@@ -11,14 +11,15 @@ namespace folloup {
 // The banner that takes the tracker's place.
 enum class Banner : uint8_t { kNone, kFirstCapture, kNoCard };
 
+// The pointers first and the small fields together after them, so the data is 24 bytes and not 40.
 struct HomeData {
-    bool date_set;         // false: the date line says it is not set
     const char *weekday;   // "Sunday"
     const char *date;      // "Nov 29, 2026"
-    int todos_done, todos_total;  // the tracker; a total of 0 says there are none yet
-    int followups, notes, todos;  // the rows' counts; -1 shows none
+    int16_t todos_done, todos_total;  // the tracker; a total of 0 says there are none yet
+    int16_t followups, notes, todos;  // the rows' counts; -1 shows none
+    int8_t greeting;       // an index into kGreetings the data forces (a two-line one for a test), or -1: Home picks one
+    bool date_set;         // false: the date line says it is not set
     Banner banner;         // the first capture, or no card: the tracker gives way
-    int greeting;          // an index into kGreetings the data forces (a two-line one for a test), or -1: Home picks one
 };
 
 // The variants the glass is shown in: P1 populated, P2 partial (no to-dos yet), P3 the extremes (the date unset, 12 of 128 done,
@@ -38,14 +39,15 @@ void UseStatus(Bar bar);
 // What a recording's line under its header says: its transcript, that it is being transcribed, or that it has none.
 enum class FollowupBody : uint8_t { kTranscript, kTranscribing, kNone };
 
+// The pointers first and the small fields together after them, so an item is 24 bytes and not 32.
 struct FollowupItem {
     const char *recording_id;  // for Open, Mark complete and Delete; never drawn
-    bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
     const char *time;          // the caller formats it in the person's 12 or 24-hour setting: "9:15 AM"
     const char *duration;      // "1 s" to "10 s": a recording runs 10 s at most (the earlier firmware's `kMaxRecordingMs`)
     const char *tag;           // the recording's kind: "To-do", "Idea", "Note"
-    FollowupBody body;
     const char *words;         // the transcript, whole; the screen cuts it (body == kTranscript)
+    bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
+    FollowupBody body;
     bool checked;              // completed (the earlier firmware's `follow_up_completed`): the box ticked, the row kept in its place, as a completed to-do
 };
 
@@ -106,5 +108,134 @@ inline const StickyItem &StickyAt(const StickyData &data, int index)
 enum class StickyVariant : uint8_t { kS1, kS2, kS3, kS4, kS5, kS6 };
 const StickyData &Sticky();
 void Use(StickyVariant variant);
+
+// --- Summary (FOLLOUP_UI_PORT §9) ----------------------------------------------------------------------------------------------------
+
+// The two summaries the screen holds, one a segment each (the earlier firmware's `summary_service::SummaryKind`).
+enum class SummaryKind : uint8_t { kNotes, kTodos };
+// Where a summary request stands (the earlier firmware's `RequestPhase`), and why one failed: for no reason the logic knows, because Gemini's limit is
+// reached, or because the request was never queued (the earlier firmware's "Unable to queue summary request").
+enum class SummaryPhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+enum class SummaryFailure : uint8_t { kGeneric, kLimit, kNotStarted };
+
+struct SummaryText {
+    const char *text;  // the summary, whole; nullptr when there is none yet (the earlier firmware's `available`)
+    int sources;       // how many notes or to-dos feed it: -1 when the logic does not know, and 0 says there is nothing to summarize
+};
+
+struct SummaryRequest {
+    SummaryPhase phase;
+    SummaryKind kind;         // which summary the request is for
+    SummaryFailure failure;   // when the phase is kFailed
+    uint32_t generation;      // bumps at each start and each outcome (`request_generation`): a screen shows the news once a change
+    bool told;                // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+};
+
+struct SummaryData {
+    bool card;     // the SD card is in: summaries are kept on it
+    bool wifi;     // Wi-Fi is connected
+    bool gemini;   // Gemini is set up and ready (`gemini_service` runtime ready): a summary can be asked for
+    SummaryText notes, todos;
+    SummaryRequest request;
+};
+
+// U1 populated, the notes' summary of four pages at 26 px; U2 one page each; U3 empty; U4 no Gemini; U5 no card; U6 waiting, a request for the notes' started; U7 done,
+// the notes' new summary in; U8 failed; U9 the extremes (the widest status bar, the longest summaries, the widest failure); U10 no Wi-Fi; U11 nothing to
+// summarize (no notes and no to-dos to feed one); U12 a summary showing and Wi-Fi lost, U13 a summary showing and Gemini lost, U14 a summary showing and nothing
+// to feed one (Summarize stays enabled and a press shows the cause as an error toast).
+enum class SummaryVariant : uint8_t { kU1, kU2, kU3, kU4, kU5, kU6, kU7, kU8, kU9, kU10, kU11, kU12, kU13, kU14 };
+
+// Summary reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so
+// a request's start and its outcome show in it.
+const SummaryData &Summary();
+void Use(SummaryVariant variant);
+// The two writes the screen and the bench make. RequestSummary: the request starts (phase kStarted, the generation up one); false when it cannot, as the
+// earlier firmware's `RequestSummary`: no Wi-Fi or Gemini, or a request in flight. FinishSummary: the outcome of the request in flight lands — on success
+// the kind's summary is replaced by a new one — and false when none is in flight.
+bool RequestSummary(SummaryKind kind);
+bool FinishSummary(bool succeeded, SummaryFailure failure = SummaryFailure::kGeneric);
+// The screen has shown the outcome of the current generation as a toast (`told`): once for each outcome, whatever the screen's rebuilds. SetSummaryLink: Wi-Fi
+// or Gemini comes or goes, as the bench does it while a request is in flight.
+void MarkSummaryTold();
+void SetSummaryLink(bool wifi, bool gemini);
+
+// --- Vibe check (FOLLOUP_UI_PORT §10) -------------------------------------------------------------------------------------------------
+
+// What the box under an idea's header line says: its transcript, "Transcribing…" while one is made, or "No transcript". An idea with no transcript is
+// audio only — the audio glyph and a Transcribe action (the earlier firmware's `has_transcript`).
+enum class IdeaWords : uint8_t { kTranscript, kPending, kNone };
+
+struct IdeaItem {
+    const char *recording_id;  // for Delete, Follow up and Transcribe; never drawn
+    const char *date;          // "Today", "Yesterday", "Sat 28 Nov", "Wed 26 Nov 2025": the caller decides what today is
+    const char *time;          // "4:20 PM", or "16:20" on the 24-hour setting
+    const char *duration;      // "1 s" to "10 s": a recording is 10 s at most (the earlier firmware's `kMaxRecordingMs`)
+    IdeaWords words_state;
+    const char *words;         // the transcript, trimmed; used when words_state is kTranscript
+};
+
+// What a write the screen makes answers: done, refused for no reason the logic knows (the earlier firmware's `DeleteRecording` or `MarkRecordingFollowUp`
+// returning false), or refused because the card is gone.
+enum class IdeaWrite : uint8_t { kDone, kFailed, kNoCard };
+
+// Where a transcription stands (the earlier firmware's `BeginArchivedTranscription` and its pipeline's outcome), and why one failed: for no reason the logic
+// knows, or because Gemini's limit is reached.
+enum class TranscribePhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+enum class TranscribeFailure : uint8_t { kGeneric, kLimit };
+
+struct TranscribeRequest {
+    TranscribePhase phase;
+    const char *recording_id;    // the idea it is for; nullptr when idle
+    TranscribeFailure failure;   // when the phase is kFailed
+    uint32_t generation;         // bumps at each start and each outcome: a screen shows the news once a change
+    bool told;                   // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+};
+
+// The deck the screen draws from: the ideas still to be checked — recordings of the kind Idea that are not a follow-up (the earlier firmware's
+// `IsIdeaCandidate`) — one on show, and how many the session began with. The counter is `count` of `initial`.
+struct IdeasData {
+    bool card;                 // false: the empty page says "No SD card"
+    const IdeaItem *items;
+    int count;                 // ideas in the deck; 0 shows the empty page
+    int shown;                 // the one on show, 0-based; -1 with none
+    int initial;               // how many the session began with (the earlier firmware's `initial_idea_count_`); it only grows
+    bool repeat;               // `items` is one idea that stands for all `count` of them (V8), so they cost no memory
+    bool wifi;                 // Wi-Fi is connected: a transcription can be asked for
+    bool gemini;               // Gemini is set up and ready: a transcription can be asked for
+    TranscribeRequest transcribe;
+};
+inline const IdeaItem &IdeaAt(const IdeasData &data, int index)
+{
+    return data.items[data.repeat ? 0 : index];
+}
+
+// V1 six ideas of nine ("6 of 9"); V2 one left, the counter hidden; V3 the first a long idea that pages; V4 an audio-only idea on show; V5 the same while a
+// transcription runs (the wait toast); V6 none, the empty panel; V7 no card; V8 the extremes (99 of 99, the widest date, time and length); V9 Delete refused;
+// V10 Follow up refused; V11 the card gone from the idea on show, every write refused for it; V12 an audio-only idea on show and no Gemini; V13 the same
+// and no Wi-Fi (Transcribe disabled, the box saying why).
+enum class IdeasVariant : uint8_t { kV1, kV2, kV3, kV4, kV5, kV6, kV7, kV8, kV9, kV10, kV11, kV12, kV13 };
+
+// Vibe check reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant,
+// so a deleted, followed-up or transcribed idea shows in it.
+const IdeasData &Ideas();
+void Use(IdeasVariant variant);
+// The writes the screen makes. ShowAnotherIdea (Refresh): a different idea on show, at random from the rest; false with fewer than two. DeleteIdea: the
+// recording goes and the idea with it, and another is picked at random. FollowUpIdea: the recording is flagged a follow-up and keeps its kind, and it leaves the
+// deck. Both answer kFailed for an unknown id, and a variant may refuse them (V9 to V11), changing nothing.
+bool ShowAnotherIdea();
+IdeaWrite DeleteIdea(const char *recording_id);
+IdeaWrite FollowUpIdea(const char *recording_id);
+// StartTranscribe: the idea's words become "Transcribing…" and the request starts; false for an unknown idea, one that has its transcript, no Wi-Fi or Gemini,
+// or a request already in flight (the earlier firmware's guard). FinishTranscribe: the outcome lands — on success the transcript is in — and false when none is in flight.
+bool StartTranscribe(const char *recording_id);
+bool FinishTranscribe(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
+// The screen has shown the outcome of the current generation as a toast: once for each outcome, whatever the screen's rebuilds.
+void MarkTranscribeTold();
+// The random picks run on a seed, so a test sees the same ones each run; the ported logic draws from the hardware's own random source.
+void SeedIdeas(uint32_t seed);
+// For a test: Wi-Fi or Gemini comes or goes while a request is in flight; and an idea's transcript goes (it is audio only, kNone) or comes
+// back (kTranscript, with the mock's transcript). False for an unknown id.
+void SetIdeasLink(bool wifi, bool gemini);
+bool SetIdeaAudioOnly(const char *recording_id, bool audio_only);
 
 }  // namespace folloup

@@ -73,6 +73,11 @@ void Check(bool ok, const char *what)
     }
 }
 
+void Check(bool ok, const std::string &what)
+{
+    Check(ok, what.c_str());
+}
+
 void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
 {
     lv_display_flush_ready(display);
@@ -365,6 +370,54 @@ void TestEditInAnOverlay()
     Wait(10);
 }
 
+// A text view with no spare (`spare_below` 0, every screen but Summary's: the Sticky's, hw_test's, this page's) keeps the height, the padding and the
+// pages it had before the spare existed, and draws no strip; the same view given a spare is taller by exactly that and has the one strip more.
+void TestTextViewSpare()
+{
+    constexpr int32_t kLines = 3, kLine = 40, kSpare = 28;
+    const char *words =
+        "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty "
+        "twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight.";
+    const widgets::TextView plain = s_page.text;
+    widgets::TextViewSpec spec{};
+    spec.spare_below = kSpare;
+    const widgets::TextView spared = widgets::MakeTextView(lv_obj_get_parent(plain.frame), kLines, words, spec);
+    lv_obj_update_layout(s_page.root);
+    const int pages = widgets::TextViewPages(plain);
+    const int32_t step = kLines - 1;
+    Check(pages >= 3 && widgets::TextViewPages(spared) == pages, "both views run to the same pages (" + std::to_string(pages) + ")");
+
+    const lv_area_t f = Coords(plain.frame);
+    const lv_area_t r = Coords(plain.root);
+    Check(f.y2 - f.y1 + 1 == kLines * kLine + 16, "with no spare the view is lines x 40 + 16 tall, as before (" + std::to_string(f.y2 - f.y1 + 1) + ")");
+    Check(lv_obj_get_height(plain.root) == kLines * kLine, "with no spare the band holds the whole lines and no more (" + std::to_string(lv_obj_get_height(plain.root)) + ")");
+    const int32_t whole = ((pages - 1) * step + kLines) * kLine;
+    Check(lv_obj_get_style_pad_bottom(plain.root, LV_PART_MAIN) == whole - lv_obj_get_height(plain.label),
+          "with no spare the band's bottom padding completes the last page and nothing more (" + std::to_string(lv_obj_get_style_pad_bottom(plain.root, LV_PART_MAIN)) +
+              ")");
+    Check(r.y1 - f.y1 == dt::kSpacingSm, "the band stands `sm` inside the view");
+
+    const lv_area_t fs = Coords(spared.frame);
+    Check(fs.y2 - fs.y1 + 1 == kLines * kLine + 16 + kSpare, "given a spare the view is taller by exactly it (" + std::to_string(fs.y2 - fs.y1 + 1) + ")");
+    Check(lv_obj_get_height(spared.root) == kLines * kLine + kSpare, "and its band holds the spare under the whole lines");
+    Check(lv_obj_get_style_pad_bottom(spared.root, LV_PART_MAIN) == lv_obj_get_style_pad_bottom(plain.root, LV_PART_MAIN) + kSpare,
+          "and its bottom padding is the plain view's and the spare, so the last page scrolls as far");
+    Check(lv_obj_get_child_count(spared.frame) == lv_obj_get_child_count(plain.frame) + 1, "and it has the one strip more: a view with no spare draws none (" +
+                                                                                              std::to_string(lv_obj_get_child_count(plain.frame)) + " and " +
+                                                                                              std::to_string(lv_obj_get_child_count(spared.frame)) + " children)");
+
+    // On the last page both views stand on the same whole steps.
+    for (const widgets::TextView &v : {plain, spared}) {
+        OpenEdit(v.root);
+        for (int i = 0; i < pages - 1; ++i) {
+            Press(LV_KEY_DOWN);
+        }
+        Check(lv_obj_get_scroll_y(v.root) == (pages - 1) * step * kLine, "a view's last page is scrolled whole steps (" + std::to_string(lv_obj_get_scroll_y(v.root)) + ")");
+        Press(LV_KEY_ENTER);
+    }
+    lv_obj_delete(spared.frame);
+}
+
 }  // namespace
 
 int main()
@@ -397,6 +450,7 @@ int main()
     TestListViewSwipeStays();
     TestEditKeeps();
     TestAtEnd();
+    TestTextViewSpare();  // before the overlay's test, which leaves the page behind
     TestEditInAnOverlay();
     std::printf("slide-off and edit keep on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

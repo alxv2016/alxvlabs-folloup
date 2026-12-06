@@ -55,7 +55,8 @@ and Python 3.9+. In the agent-harness kit, the `ui-designer` skill applies these
    LVGL, every control in a group bound to the input (WCAG 2.1.1, 2.1.2; ACCESSIBILITY §5).
 5. **Keep focus in reading order, always visible, never hidden by a sticky header or a toast** — the view order is the
    visual order (web: no positive tabindex; LVGL: the order added to the group, the ring on both `LV_STATE_FOCUSED`
-   and `LV_STATE_FOCUS_KEY`) (WCAG 2.4.3, 2.4.7, 2.4.11; ACCESSIBILITY §5; FOCUS §7).
+   and `LV_STATE_FOCUS_KEY`) (WCAG 2.4.3, 2.4.7, 2.4.11; ACCESSIBILITY §5; FOCUS §7). The one way out is an exception
+   the project's design doc registers with its reason, its scope and when the cover ends, accepted by the person.
 6. **Give every control a name a screen reader says, containing its visible label** — an icon-only button named for
    its action; inputs keep a visible label, not only a placeholder; with no screen reader, the visible label is the
    name (WCAG 4.1.2, 2.5.3, 3.3.2; ACCESSIBILITY §4, §9, §14).

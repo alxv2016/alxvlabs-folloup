@@ -4,7 +4,7 @@ and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says 
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
-checkbox mark's 16 x 12 check (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8).
+checkbox mark's 16 x 12 check, and Vibe check's bin and empty bulb (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -19,7 +19,8 @@ Icons):
      `spacing.status-glyph`, 32 px.
      The other art boxes are the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line; the follow-up
      row's and the Sticky's transcript, audio and pin glyphs, at `STATUS`, 32 px, so they stand whole on the 32 px header line; and the
-     empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin).
+     empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin), which Summary's empty view's star and Vibe check's
+     empty panel's bulb share.
   2. A pixel is ink where the art's alpha, averaged over the pixel's area, is at least 16 of 255 — the earlier firmware's own threshold
      (generate_epaper_assets_common.py), so an edge keeps its pixel. At that threshold a stroke the art draws 4 px keeps 4 (the old art's
      weight), and BYTE-90's lands on 4 to 5. Close and Refresh come out at 6, so they are cut at 112 of 255, about half coverage, which
@@ -85,12 +86,15 @@ OLD_GLYPHS = [("glyph_settings", "settings", "Settings: the cog, the footer's"),
               ("glyph_mic_slashed", "mic-off", "the mic indicator when recording cannot happen: the slashed microphone"),
               ("glyph_task_start", "task-start", "the first-capture banner's icon"),
               ("glyph_chevron_left", "chevron-left", "Previous: the Sticky's, a chevron pointing left"),
-              ("glyph_chevron_right", "chevron-right", "Next: the Sticky's, a chevron pointing right")]
+              ("glyph_chevron_right", "chevron-right", "Next: the Sticky's, a chevron pointing right"),
+              ("glyph_delete", "delete", "Delete: Vibe check's foot, the bin")]
 # The earlier firmware's art for a follow-up, each cut like the rest on a box of its own: (C name, PNG, art box, what)
 OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a transcript, on the 32 px header line"),
                   ("glyph_audio", "audio", STATUS, "a follow-up with audio only, on the 32 px header line"),
                   ("glyph_pin", "pin", STATUS, "a follow-up's pin, on the 32 px header line"),
-                  ("glyph_pin_empty", "pin", PIN_EMPTY, "the empty pages' pin at a 64 px art box")]
+                  ("glyph_pin_empty", "pin", PIN_EMPTY, "the empty pages' pin at a 64 px art box"),
+                  ("glyph_star_empty", "star", PIN_EMPTY, "Summary's empty view's star at a 64 px art box"),
+                  ("glyph_idea_empty", "idea", PIN_EMPTY, "Vibe check's empty panel's bulb at a 64 px art box")]
 
 
 def read_alpha(path):

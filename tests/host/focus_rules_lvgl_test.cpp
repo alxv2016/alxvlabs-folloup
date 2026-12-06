@@ -386,6 +386,32 @@ void TestHelpers()
     Check(held == nullptr, "a slot let go of is not written when its old object goes");
 }
 
+int s_seen = 0;
+void Seen() { ++s_seen; }
+
+// The press observer (a toast's outcome leaves on the next press): it runs once as a button goes down — the first press with no ring, which only shows
+// it, included, and not again while the button is held — and once as a finger lands; releases and a stopped observer run nothing.
+void TestPressObserver()
+{
+    router::SetPressObserver(Seen);
+    router::ClearRing();
+    s_seen = 0;
+    KeyDown(LV_KEY_NEXT);
+    Check(s_seen == 1, "a button going down is seen, though with no ring it only shows the ring");
+    KeyDown(LV_KEY_NEXT);  // still held
+    Check(s_seen == 1, "a button held is seen once");
+    KeyUp(LV_KEY_NEXT);
+    Check(s_seen == 1, "a release is not a press");
+    Press(LV_KEY_NEXT);
+    Check(s_seen == 2, "the next press is seen");
+    Tap(s_page.buttons[0]);
+    Check(s_seen == 3, "a finger landing is seen");
+    router::SetPressObserver(nullptr);
+    Press(LV_KEY_NEXT);
+    Tap(s_page.buttons[0]);
+    Check(s_seen == 3, "a stopped observer is not called");
+}
+
 }  // namespace
 
 int main()
@@ -418,6 +444,7 @@ int main()
     TestAcrossPop();
     TestAcrossOverlay();
     TestHelpers();
+    TestPressObserver();
     std::printf("focus rules on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

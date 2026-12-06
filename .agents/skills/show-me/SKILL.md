@@ -54,7 +54,9 @@ needs the person's yes is the `ui-designer` skill's gates' to say; when a flow n
 7. **Make a mock as the target shows it** (Making a mock, below) — at its real size, in its real tokens and fonts,
    every state that changes the layout, a values file beside it, and the spacing overlays on a copy.
 8. **Keep every picture outside the tracked tree** — the session's scratchpad, or `build/` where it is ignored. A
-   diagram's or sketch's footer says "Explains; approves nothing."
+   diagram's or sketch's footer says "Explains; approves nothing." **A mock the person approves is copied, with its
+   values file and sources, to an ignored folder that outlives the session, such as `.cache/mocks/<screen>/`** — the
+   system empties a temp scratchpad within days, and the build reads the approved draft later.
 9. **Place each picture next to the short text it supports**, keeping only the steps, calls, files, states and
    elements the question needs.
 

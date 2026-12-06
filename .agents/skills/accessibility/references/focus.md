@@ -215,7 +215,8 @@ anything pinned; focus moved by a touch scrolls nothing.**
   what is already on it, and scrolling a half-visible tapped row drags the content out from under the finger.
 - **Scroll to a margin, not to the edge**, so the control's neighbour shows where the walk goes next.
 - **Nothing pinned covers a focused control** (WCAG 2.4.11): a sticky header, a footer, a toast, a floating button.
-  The margin is measured from the edge of the area the pinned things leave clear.
+  The margin is measured from the edge of the area the pinned things leave clear. The one way out is an exception the
+  project's design doc registers with its reason, its scope and when the cover ends, accepted by the person.
 - **Focus set by code scrolls only when it acts for a key or a detent.**
 - **Web:** browsers scroll a focused element into view; `scroll-padding` on the scroller keeps it clear of a sticky
   header, `scroll-margin` on the element sets the margin, and `focus({ preventScroll: true })` keeps script focus from

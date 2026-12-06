@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "card.h"
 #include "design_tokens.h"
 #include "router/router.h"
 #include "ui.h"
@@ -13,19 +14,15 @@ namespace dt = design_tokens;
 
 namespace {
 
-// The card: 16 from the glass's sides and under the bar, down to 16 from its foot, `rounded.2xl`, one inset all round. Coordinates below are
+// The card: 16 from the glass's sides and under the bar, down to 16 from its foot, `rounded.2xl`, one inset all round (card.h). Coordinates below are
 // the card's own, its top-left corner the origin.
 constexpr int32_t kCardX = dt::kSpacingMd;
 constexpr int32_t kCardY = dt::kSpacingStatusBar + dt::kSpacingMd;
-constexpr int32_t kCardW = 448;  // the glass less `md` either side
 constexpr int32_t kCardH = 724;  // under the bar's `md` to `md` from the glass's foot
-constexpr int32_t kInset = dt::kSpacingCardInset;
-constexpr int32_t kInnerW = kCardW - 2 * kInset;       // 408
-constexpr int32_t kFootY = kCardH - kInset - dt::kSpacingTarget;  // the buttons' top
-constexpr int32_t kWordsLines = 13;                    // whole lines of `title` that fit between the header line and the foot
-// The words' lane stands inside the view's right edge: 4 px in, 8 clear of the ring, and takes 12 px from the words beside it.
-constexpr int32_t kLaneBeyond = -dt::kSpacingXs;
-constexpr int32_t kLaneRoom = dt::kSpacingScrollThumb + dt::kSpacingXs;
+constexpr int32_t kInset = card::kInset;
+constexpr int32_t kInnerW = card::kInnerW;                // 408
+constexpr int32_t kFootY = card::FootY(kCardH);           // the buttons' top
+constexpr int32_t kWordsLines = 13;                       // whole lines of `title` that fit between the header line and the foot
 
 struct Card {
     router::Overlay overlay;
@@ -34,8 +31,7 @@ struct Card {
     lv_obj_t *inner;
     const StickyData *data;
     int index;
-    lv_obj_t *date, *counter;
-    widgets::RecordLine line;
+    card::Header header;
     widgets::TextView words;
     lv_obj_t *empty, *close, *previous, *next;
     bool has_words;
@@ -62,30 +58,20 @@ const char *WordsOf(const StickyItem &item)
     return words::kNoTranscript;
 }
 
-// A plain container: no style, no scrolling, no touch.
-lv_obj_t *Plain(lv_obj_t *parent)
-{
-    lv_obj_t *obj = lv_obj_create(parent);
-    lv_obj_remove_style_all(obj);
-    lv_obj_set_scrollable(obj, false);
-    lv_obj_set_clickable(obj, false);
-    return obj;
-}
-
 // The follow-up at `index`: the day, the counter, the record line and the words, in place.
 void Show(Card *c, int index)
 {
     const StickyData &data = *c->data;
     c->index = index;
     const StickyItem &item = StickyAt(data, index);
-    lv_label_set_text(c->date, item.date);
-    if (c->counter != nullptr) {
+    lv_label_set_text(c->header.date, item.date);
+    if (c->header.counter != nullptr) {
         char counter[24];
         std::snprintf(counter, sizeof counter, "%d of %d", index + 1, data.count);
-        lv_label_set_text(c->counter, counter);
-        lv_obj_set_x(c->counter, kInset + kInnerW - ui::TextWidth(ui::Type::kCaption, counter));
+        card::SetCounter(c->header, counter);
     }
-    widgets::SetRecordLine(c->line, {!item.transcript_glyph, item.time, item.duration, TagWords(item.tag), true});
+    widgets::SetRecordLine(c->header.line,
+                           {.audio_only = !item.transcript_glyph, .time = item.time, .duration = item.duration, .tag = TagWords(item.tag), .pinned = true});
     widgets::SetTextView(c->words, WordsOf(item));
 }
 
@@ -133,30 +119,17 @@ void MakeCatcher(Card *c, lv_obj_t *screen)
     lv_obj_set_pos(c->catcher, 0, 0);
 }
 
-// The floating surface: white, its edge the light dither at 2 px, `rounded.2xl`, standing off the page by elevation 3's offset; and inside its edge
-// a container every part is placed in from the card's own corner, which the border puts `hairline` outside the content's.
+// The floating surface: the shared card, standing off the page by elevation 3's offset, and a touch on it is not "outside" it.
 void MakeCard(Card *c, lv_obj_t *screen)
 {
-    c->card = lv_obj_create(screen);
-    lv_obj_remove_style_all(c->card);
+    const card::Surface surface = card::MakeSurface(screen, kCardX, kCardY, kCardH);
+    c->card = surface.card;
+    c->inner = surface.inner;
     lv_obj_add_flag(c->card, LV_OBJ_FLAG_FLOATING);
-    lv_obj_add_flag(c->card, LV_OBJ_FLAG_CLICKABLE);  // the card's own white is not "outside" it
+    lv_obj_add_flag(c->card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(c->card, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_set_scrollable(c->card, false);
-    lv_obj_set_pos(c->card, kCardX, kCardY);
-    lv_obj_set_size(c->card, kCardW, kCardH);
-    lv_obj_set_style_radius(c->card, dt::kRounded2xl, 0);
-    lv_obj_set_style_bg_color(c->card, ui::Level(dt::kColorBackground), 0);
-    lv_obj_set_style_bg_opa(c->card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(c->card, dt::kSpacingStrokeHairline, 0);
-    lv_obj_set_style_border_color(c->card, ui::Fill(dt::kColorBand), 0);
-    lv_obj_set_style_border_opa(c->card, LV_OPA_COVER, 0);
-    lv_obj_add_flag(c->card, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     ui::AddOffset(c->card, ui::Elevation::kFloating, ui::OffsetSide::kBottomRight);
     lv_obj_add_event_cb(c->card, OnCardDelete, LV_EVENT_DELETE, c);
-    c->inner = Plain(c->card);
-    lv_obj_set_pos(c->inner, -dt::kSpacingStrokeHairline, -dt::kSpacingStrokeHairline);
-    lv_obj_set_size(c->inner, kCardW, kCardH);
 }
 
 // The day at the left and, from two follow-ups, the counter at the right, on one line; the record line `step-gap` under it, then the words
@@ -170,24 +143,8 @@ void MakeHeader(Card *c)
         lv_obj_set_pos(c->empty, kInset, kInset);
         return;
     }
-    c->date = ui::NewLine(c->inner, ui::Type::kCaptionStrong, "");
-    lv_obj_set_pos(c->date, kInset, kInset);
-    if (data.count > 1) {
-        c->counter = ui::NewLine(c->inner, ui::Type::kCaption, "");
-        lv_obj_set_pos(c->counter, kInset, kInset);
-    }
-    const int32_t line_y = kInset + ui::LineBox(ui::Type::kCaptionStrong) + dt::kSpacingStepGap;
-    c->line = widgets::MakeRecordLine(c->inner, kInnerW, widgets::RecordLineLook::kCard);
-    lv_obj_set_pos(c->line.root, kInset, line_y);
-    widgets::TextViewSpec spec{};
-    spec.role = widgets::TextRole::kTitle;
-    spec.width = kInnerW;
-    spec.lane_room = kLaneRoom;
-    spec.lane_beyond = kLaneBeyond;
-    spec.centre_lines = true;
-    spec.lane_by_lines = true;
-    c->words = widgets::MakeTextView(c->inner, kWordsLines, "", spec);
-    lv_obj_set_pos(c->words.frame, kInset, line_y + dt::kSpacingXl + dt::kSpacingStepGap);
+    c->header = card::MakeHeader(c->inner, data.count > 1);
+    c->words = card::MakeWords(c->inner, c->header, kWordsLines, 0);
     c->has_words = true;
 }
 
@@ -282,9 +239,9 @@ Parts PartsOpen()
     Parts parts{};
     if (const Card *c = s_open; c != nullptr) {
         parts.card = c->card;
-        parts.date = c->date;
-        parts.counter = c->counter;
-        parts.line = c->line;
+        parts.date = c->header.date;
+        parts.counter = c->header.counter;
+        parts.line = c->header.line;
         parts.words = c->words;
         parts.empty = c->empty;
         parts.close = c->close;

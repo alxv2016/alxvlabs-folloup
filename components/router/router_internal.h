@@ -13,6 +13,9 @@ Screen *TopScreen();
 // focus.cpp: the buttons' read hook, the no-ring press.
 void KeyReadHook(lv_indev_t *indev, lv_indev_data_t *data);
 
+// focus.cpp: a button went down or a finger landed: tells the press observer (router::SetPressObserver).
+void PressSeen();
+
 // touch.cpp: the touch panel's read hook, and which input was given last — a button press (true) or a touch.
 void TouchReadHook(lv_indev_t *indev, lv_indev_data_t *data);
 void NoteKeyInput(bool keys);

@@ -1,0 +1,1052 @@
+// Host test of Summary (components/folloup/summary.cpp) and the Toast it tells its news with, on LVGL's real objects, the real fonts, the real widgets and the
+// real router, on the computer with no board: every state the approved drafts draw — Notes and To-dos, a long summary open for reading, the wait, the done
+// and the failed toasts, no Gemini, no Wi-Fi, no card, empty, nothing to summarize, the extremes — each drawn as the glass draws it, partial and full, to
+// build/host/summary/*.pgm for the gate-2 sheet beside the approved previews, and what must hold of them: the column, the view's nine lines of
+// `caption-loose` and the pages they page into, the walk (the segment's two choices, the view only with a summary, Summarize, the footer's five), the
+// empty line for each cause in its order and Summarize disabled with that line as its reason, the request a press starts, its busy label with Summarize
+// disabled, the wait toast its reason and the ring leaving and returning, a summary showing with Wi-Fi or Gemini gone (U12, U13: Summarize enabled, a
+// press shows the cause as an error toast), the approved toast strings' lines (three at most), the Toast's
+// life (a wait stays, an outcome leaves on the next press or touch, a screen change takes it, the same news told once) and its sounds (FOLLOUP_UI_PORT §9).
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// Build and run: bash tests/host/run.sh summary_lvgl
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+#include "app_hooks.h"
+#include "design_tokens.h"
+#include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/footer.h"
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/sticky.h"
+#include "../../components/folloup/summary.h"
+#include "../../components/widgets/include/widgets/toast.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "router/router.h"
+#include "ui.h"
+#include "widgets/widgets.h"
+
+namespace dt = design_tokens;
+
+// --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+
+namespace {
+lv_indev_t *s_keys = nullptr;
+lv_group_t *s_bound = nullptr;
+uint32_t s_ms = 0;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+int s_success = 0, s_error = 0, s_at_end = 0;
+int s_flushes = 0;  // the glass's refreshes: a frame is flushed only when something changed
+}  // namespace
+
+namespace lvgl_display {
+lv_group_t *Group() { return s_bound; }
+void SetGroup(lv_group_t *group)
+{
+    s_bound = group;
+    lv_indev_set_group(s_keys, group);
+    lv_group_set_default(group);
+}
+void ClearGroup()
+{
+    lv_group_set_editing(s_bound, false);
+    lv_group_remove_all_objs(s_bound);
+}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
+void SetPartialCounting(PartialCounting) {}
+void NoteTyping() {}
+void RequestFull() {}
+void PlayCue(Cue cue)
+{
+    s_success += cue == Cue::kSuccess;
+    s_error += cue == Cue::kError;
+    s_at_end += cue == Cue::kAtEnd;
+}
+}  // namespace lvgl_display
+
+namespace {
+
+constexpr int kW = 480, kH = 800;
+uint8_t s_l8[kW * kH];
+int s_failures = 0, s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+std::string N(int v) { return std::to_string(v); }
+
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
+{
+    if (lv_display_flush_is_last(display)) {
+        ++s_flushes;
+    }
+    lv_display_flush_ready(display);
+}
+uint32_t Ticks() { return s_ms; }
+
+void Settle()
+{
+    for (int i = 0; i < 8; ++i) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+// --- The frame as the glass draws it: one bit with its dither (partial), and the four greys (full) ----------------------------------
+
+void SavePgm(const std::string &path, bool partial)
+{
+    if (FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P5\n%d %d\n255\n", kW, kH);
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const uint8_t v = s_l8[y * kW + x];
+                uint8_t out;
+                if (partial) {
+                    out = lvgl_display::OneBitWhite(v, kH - 1 - y, x) ? 255 : 0;
+                } else {
+                    const uint8_t level = v >> 6;
+                    out = level == 0 ? 0 : level == 1 ? 0x55 : level == 2 ? 0xAA : 0xFF;
+                }
+                std::fputc(out, f);
+            }
+        }
+        std::fclose(f);
+    }
+}
+
+FILE *s_geo = nullptr;
+
+struct Box {
+    int x1, y1, x2, y2;
+    int W() const { return x2 - x1 + 1; }
+    int H() const { return y2 - y1 + 1; }
+};
+
+Box Coords(lv_obj_t *o)
+{
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return {a.x1, a.y1, a.x2, a.y2};
+}
+
+lv_obj_t *Child(lv_obj_t *o, uint32_t i) { return lv_obj_get_child(o, static_cast<int32_t>(i)); }
+
+// Where the screen's blocks stand, one JSON line a frame, for the gate-2 sheet's spacing overlays.
+void SaveBoxes(const std::string &name)
+{
+    if (s_geo == nullptr) {
+        return;
+    }
+    std::string json = "{\"name\":\"" + name + "\"";
+    const auto box = [&](const std::string &key, lv_obj_t *o) {
+        if (o == nullptr) {
+            return;
+        }
+        for (lv_obj_t *up = o; up != nullptr; up = lv_obj_get_parent(up)) {
+            if (lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN)) {
+                return;
+            }
+        }
+        const Box b = Coords(o);
+        json += ",\"" + key + "\":[" + N(b.x1) + "," + N(b.y1) + "," + N(b.x2) + "," + N(b.y2) + "]";
+    };
+    lv_obj_t *root = folloup::summary::Root();
+    if (root != nullptr) {
+        box("bar", Child(root, 0));
+        box("title", Child(root, 1));
+        box("segment", folloup::summary::Segment());
+        if (const widgets::TextView *v = folloup::summary::View()) {
+            box("view", v->frame);
+            box("view_root", v->root);
+            box("lane", v->indicator.lane);
+            box("lane_thumb", v->indicator.thumb);
+        }
+        box("empty", folloup::summary::Empty());
+        if (lv_obj_t *e = folloup::summary::Empty()) {
+            box("empty_star", Child(e, 0));
+            box("empty_words", Child(e, 1));
+        }
+        box("button", folloup::summary::Button());
+        box("footer", folloup::summary::Footer());
+        const widgets::ToastParts t = widgets::ToastNow();
+        box("toast", t.box);
+        box("toast_mark", t.mark);
+        box("toast_words", t.words);
+    }
+    json += "}\n";
+    std::fputs(json.c_str(), s_geo);
+    std::fflush(s_geo);
+}
+
+void SaveFrame(const std::string &name)
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(nullptr);
+    SavePgm("build/host/summary/" + name + "_partial.pgm", true);
+    SavePgm("build/host/summary/" + name + "_full.pgm", false);
+    SaveBoxes(name);
+}
+
+// --- Helpers ---------------------------------------------------------------------------------------------------------------------------
+
+// Summary in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
+void Open(folloup::SummaryVariant variant)
+{
+    folloup::sticky::Close();
+    folloup::Use(variant);
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("summary");
+    Settle();
+}
+
+lv_obj_t *Item(int i) { return Child(folloup::summary::Segment(), static_cast<uint32_t>(i)); }
+lv_obj_t *Tile(size_t k) { return widgets::NavFooterTile(folloup::summary::Footer(), k); }
+const widgets::TextView &View() { return *folloup::summary::View(); }
+lv_obj_t *Button() { return folloup::summary::Button(); }
+
+std::string TextOf(lv_obj_t *label) { return lv_label_get_text(label); }
+std::string ButtonWords() { return TextOf(Child(Button(), 0)); }
+std::string ViewWords() { return TextOf(View().label); }
+std::string EmptyWords() { return TextOf(folloup::summary::EmptyWords()); }
+
+bool Hidden(lv_obj_t *o) { return lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN); }
+
+void Click(lv_obj_t *obj)
+{
+    lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
+    Settle();
+}
+
+// The focus and the ring as a press of UP or DOWN shows them.
+void Ring(lv_obj_t *obj)
+{
+    lv_group_focus_obj(obj);
+    lv_obj_add_state(obj, LV_STATE_FOCUS_KEY);
+    Settle();
+}
+
+void Unring(lv_obj_t *obj) { lv_obj_remove_state(obj, LV_STATE_FOCUS_KEY); }
+
+// The view open for reading, on page `page`: the ring 6 px, UP and DOWN turn.
+void Read(int page)
+{
+    Ring(View().root);
+    lv_obj_add_state(View().root, LV_STATE_EDITED);
+    for (int p = 0; p < page; ++p) {
+        uint32_t key = LV_KEY_DOWN;
+        lv_obj_send_event(View().root, LV_EVENT_KEY, &key);
+    }
+    Settle();
+}
+
+void Close()
+{
+    lv_obj_remove_state(View().root, LV_STATE_EDITED);
+    Unring(View().root);
+}
+
+// A button goes down, and a finger lands: the two reads the router's hooks see, as the shell feeds them. KeyEdge is one edge of a button alone, for a press
+// whose job comes after its key-down, as OK's click does at the release.
+void KeyEdge(bool down)
+{
+    lv_indev_data_t data{};
+    data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &data);
+}
+
+void KeyDown()
+{
+    KeyEdge(true);
+    KeyEdge(false);
+}
+
+void TouchDown()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_touch_hook(s_keys, &down);
+    s_touch_hook(s_keys, &up);
+}
+
+void CueCounts(int &ok, int &bad)
+{
+    ok = s_success;
+    bad = s_error;
+}
+
+constexpr int kViewY = 220, kViewH = 404, kButtonY = 640;  // the view ends `md` 16 over Summarize: nine lines, `sm` round them and 28 spare under the last
+
+// --- The checks ----------------------------------------------------------------------------------------------------------------------
+
+// The column and the blocks: the title 16 under the bar, the segment 24 under it, the view 24 under that, the button on the footer's room.
+void TestLayout()
+{
+    Open(folloup::SummaryVariant::kU1);
+    lv_obj_t *root = folloup::summary::Root();
+    Check(root != nullptr, "the route `summary` builds the screen");
+    const Box title = Coords(Child(root, 1));
+    Check(title.x1 == 16 && title.y1 == 60 && title.H() == 48, "the title stands at (16, 60), 48 high (" + N(title.x1) + ", " + N(title.y1) + ", " + N(title.H()) + ")");
+    Check(TextOf(Child(root, 1)) == "Summaries", "the title is Summaries, Home's row word");
+    const Box seg = Coords(folloup::summary::Segment());
+    Check(seg.x1 == 16 && seg.y1 == 132 && seg.W() == 448 && seg.H() == 64,
+          "the segment is 448 by 64 at (16, 132) (" + N(seg.x1) + ", " + N(seg.y1) + ", " + N(seg.W()) + " by " + N(seg.H()) + ")");
+    Check(TextOf(Child(Item(0), 0)) == "Notes" && TextOf(Child(Item(1), 0)) == "To-dos", "the segment's words are Notes and To-dos");
+    const Box view = Coords(View().frame);
+    Check(view.x1 == 16 && view.y1 == kViewY && view.W() == 448 && view.H() == kViewH,
+          "the view is 448 by 404 at (16, 220): nine lines of 40, `sm` round them and 28 spare under the last (" + N(view.x1) + ", " + N(view.y1) + ", " + N(view.W()) +
+              " by " + N(view.H()) + ")");
+    Check(view.y1 - seg.y2 - 1 == 24, "the view stands `lg` 24 under the segment");
+    const Box band = Coords(View().root);
+    Check(band.H() == 9 * 40 + 28 && band.y1 == view.y1 + 8, "the band that draws the ring holds nine lines and the spare (" + N(band.H()) + ")");
+    Check(view.y2 - band.y2 == 8, "the view's ring, 8 px out from the band, reaches the view's foot (" + N(view.y2 - band.y2) + ")");
+    const Box btn = Coords(Button());
+    Check(btn.x1 == 16 && btn.y1 == kButtonY && btn.W() == 448 && btn.H() == 64,
+          "Summarize is 448 by 64 at (16, 640) (" + N(btn.x1) + ", " + N(btn.y1) + ", " + N(btn.W()) + " by " + N(btn.H()) + ")");
+    Check(btn.y1 - view.y2 - 1 == 16, "the view stands `md` 16 over Summarize, as the approved draft has it (" + N(btn.y1 - view.y2 - 1) + ")");
+    Check(btn.y2 + 1 <= Coords(folloup::summary::Footer()).y1, "Summarize ends where the footer begins or above");
+    Check(ButtonWords() == "Summarize" && !lv_obj_has_state(Button(), LV_STATE_DISABLED), "Summarize is enabled with its one word");
+    Check(Hidden(folloup::summary::Empty()) && !Hidden(View().frame), "with a summary the view shows and the empty block does not");
+    Check(!widgets::ToastShowing(), "no request, no toast");
+}
+
+// The 28 px under the last whole line, drawn: white on every page, so the next page's line never shows its top there.
+bool SpareBlank()
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    const Box band = Coords(View().root);
+    for (int y = band.y1 + 9 * 40; y <= band.y2; ++y) {
+        for (int x = band.x1; x <= band.x2; ++x) {
+            if (s_l8[y * kW + x] != 255) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void CheckLastPage(const std::string &name, const std::string &frame);
+
+// The summary pages: whole pages of nine whole lines, the last line of one the first of the next, the lane inside the ring.
+void TestPages()
+{
+    Open(folloup::SummaryVariant::kU1);
+    Check(SpareBlank(), "the spare under the first page's last line is blank");
+    const int pages = widgets::TextViewPages(View());
+    std::printf("summary test: U1's notes run to %d pages at 26 px (nine lines, 26 characters a line)\n", pages);
+    Check(pages >= 3, "a long summary pages: U1's notes run to " + N(pages) + " pages");
+    Check(widgets::TextViewPage(View()) == 0, "it opens on page 1");
+    Check(View().indicator.lane != nullptr && !Hidden(View().indicator.lane), "a view of more than a page shows its lane");
+    const Box lane = Coords(View().indicator.lane);
+    const Box frame = Coords(View().frame);
+    Check(lane.x2 <= frame.x2 - 4 && lane.x1 > frame.x2 - 20, "the lane stands inside the ring's right edge (" + N(lane.x1) + " to " + N(lane.x2) + " of " + N(frame.x2) + ")");
+    Read(1);
+    Check(widgets::TextViewPage(View()) == 1, "DOWN while reading turns to page 2");
+    Check(SpareBlank(), "and the spare under page 2's last line is blank: still nine whole lines a page");
+    Check(lv_obj_has_state(View().root, LV_STATE_EDITED), "the view is open for reading");
+    CheckLastPage("U1's notes", "u1_lastpage");
+    Close();
+    Open(folloup::SummaryVariant::kU2);
+    Check(widgets::TextViewPages(View()) == 1, "a short summary is one page (" + N(widgets::TextViewPages(View())) + ")");
+    Check(Hidden(View().indicator.lane), "and shows no lane");
+    Open(folloup::SummaryVariant::kU9);
+    std::printf("summary test: U9's notes run to %d pages and its to-dos to ", widgets::TextViewPages(View()));
+    Click(Item(1));
+    std::printf("%d\n", widgets::TextViewPages(View()));
+    Check(widgets::TextViewPages(View()) >= 2, "the extreme to-dos page too");
+    CheckLastPage("U9's to-dos", "u9_todos_lastpage");
+}
+
+// The last page of the open summary: the band scrolled to (pages - 1) whole steps, its first line at the band's top and its last line above the
+// strip that covers the spare, with the spare blank. A spare left out of the band's padding leaves the last page 28 px short.
+void CheckLastPage(const std::string &name, const std::string &frame)
+{
+    constexpr int kLine = 40, kStep = 8;  // nine whole lines a page, the last the next page's first
+    Read(0);
+    for (int p = widgets::TextViewPage(View()); p > 0; --p) {  // back to page 1
+        uint32_t key = LV_KEY_UP;
+        lv_obj_send_event(View().root, LV_EVENT_KEY, &key);
+    }
+    Settle();
+    Close();
+    const int pages = widgets::TextViewPages(View());
+    const Box band = Coords(View().root);
+    const int first_top = Coords(View().label).y1;
+    Check(pages >= 2, name + " has pages to turn (" + N(pages) + ")");
+    Check(first_top == band.y1, name + "'s first line stands at the band's top on page 1 (" + N(first_top - band.y1) + ")");
+    Read(pages - 1);
+    Check(widgets::TextViewPage(View()) == pages - 1, name + " turns to its last page (" + N(widgets::TextViewPage(View())) + ")");
+    const int scroll = static_cast<int>(lv_obj_get_scroll_y(View().root));
+    Check(scroll == (pages - 1) * kStep * kLine, name + "'s band is scrolled " + N((pages - 1) * kStep * kLine) + " px on its last page (" + N(scroll) + ")");
+    const Box label = Coords(View().label);
+    Check(label.y1 + (pages - 1) * kStep * kLine == first_top, name + "'s last page begins on a whole line: the label has moved whole steps (" + N(label.y1) + ")");
+    const int strip_top = band.y1 + 9 * kLine;
+    Check(label.y2 < strip_top, name + "'s last line ends above the strip over the spare (" + N(label.y2) + " < " + N(strip_top) + ")");
+    widgets::ClearToast();  // U9 opens on a failure's toast, which covers the spare by design (DESIGN → Exceptions); the view alone is what is judged
+    Settle();
+    Check(SpareBlank(), name + "'s spare is blank on its last page");
+    SaveFrame(frame);
+    Close();
+}
+
+// The walk: the segment's two choices, the view only while it holds a summary, Summarize, the footer's five.
+void TestWalk()
+{
+    Open(folloup::SummaryVariant::kU1);
+    lv_group_t *g = lvgl_display::Group();
+    Check(lv_group_get_obj_count(g) == 9, "nine stops: two choices, the view, Summarize and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(g))) + ")");
+    lv_obj_t *want[9] = {Item(0), Item(1), View().root, Button(), Tile(0), Tile(1), Tile(2), Tile(3), Tile(4)};
+    for (uint32_t i = 0; i < lv_group_get_obj_count(g) && i < 9; ++i) {
+        Check(lv_group_get_obj_by_index(g, i) == want[i], "stop " + N(static_cast<int>(i)) + " is in order");
+    }
+    Check(lv_group_get_focused(g) == Item(0) && !lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY), "it opens on Notes with no ring");
+    // With no summary the view is no stop: DOWN from To-dos lands on Summarize.
+    Open(folloup::SummaryVariant::kU3);
+    g = lvgl_display::Group();
+    lv_group_focus_obj(Item(1));
+    lv_group_focus_next(g);
+    Check(lv_group_get_focused(g) == Button(), "with no summary, DOWN from To-dos goes to Summarize and skips the view");
+    lv_group_focus_next(g);
+    Check(lv_group_get_focused(g) == Tile(0), "then to the footer's first tile");
+    // A disabled Summarize is never reached.
+    Open(folloup::SummaryVariant::kU4);
+    g = lvgl_display::Group();
+    lv_group_focus_obj(Item(1));
+    lv_group_focus_next(g);
+    Check(lv_group_get_focused(g) == Tile(0), "with Summarize disabled, DOWN from To-dos goes to the footer's first tile");
+}
+
+// Each cause's line, in its order, and Summarize disabled for the three that block it, the line its reason.
+void TestEmpty()
+{
+    struct Row {
+        folloup::SummaryVariant variant;
+        const char *notes;
+        const char *todos;
+        bool disabled;
+        const char *name;
+    };
+    const Row rows[] = {
+        {folloup::SummaryVariant::kU3, "No summary of your notes yet", "No summary of your to-dos yet", false, "u3 empty"},
+        {folloup::SummaryVariant::kU4, "Summaries need Gemini. Add its key on the FolloUp setup page.", nullptr, true, "u4 no Gemini"},
+        {folloup::SummaryVariant::kU5, "No SD card", nullptr, false, "u5 no card"},
+        {folloup::SummaryVariant::kU10, "Summaries need Wi-Fi. Connect to a network to get one.", nullptr, true, "u10 no Wi-Fi"},
+        {folloup::SummaryVariant::kU11, "No notes to summarize yet", "No to-dos to summarize yet", true, "u11 nothing to summarize"},
+    };
+    for (const Row &row : rows) {
+        Open(row.variant);
+        Check(!Hidden(folloup::summary::Empty()) && Hidden(View().frame), std::string(row.name) + ": the empty block shows and the view does not");
+        Check(EmptyWords() == row.notes, std::string(row.name) + ": the line reads \"" + row.notes + "\" (" + EmptyWords() + ")");
+        Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) == row.disabled, std::string(row.name) + ": Summarize " + (row.disabled ? "is" : "is not") + " disabled");
+        Check(widgets::DisabledReason(Button()) == (row.disabled ? folloup::summary::EmptyWords() : nullptr),
+              std::string(row.name) + ": the disabled button's reason is the view's line");
+        if (row.todos != nullptr) {
+            Click(Item(1));
+            Check(EmptyWords() == row.todos, std::string(row.name) + ": on To-dos it reads \"" + row.todos + "\" (" + EmptyWords() + ")");
+        }
+        // The star over the line, the stack centred in the view, each part centred across it.
+        lv_obj_t *e = folloup::summary::Empty();
+        const Box star = Coords(Child(e, 0)), words = Coords(Child(e, 1)), view = Coords(e);
+        Check(star.W() == 56 && star.H() == 56, std::string(row.name) + ": the star is 56 square, cut at a 64 px art box (" + N(star.W()) + " by " + N(star.H()) + ")");
+        Check(words.y1 - star.y2 - 1 == 12, std::string(row.name) + ": the line stands `step-gap` 12 under the star (" + N(words.y1 - star.y2 - 1) + ")");
+        const int stack_top = star.y1 - view.y1, stack_bottom = view.y2 - words.y2;
+        Check(std::abs(stack_top - stack_bottom) <= 2, std::string(row.name) + ": the stack is centred in the view (" + N(stack_top) + " over, " + N(stack_bottom) + " under)");
+        Check(std::abs((star.x1 + star.x2) - (view.x1 + view.x2)) <= 1, std::string(row.name) + ": the star is centred across the view");
+        Check(words.W() <= 416 && words.x1 >= view.x1 + 16, std::string(row.name) + ": the line stays inside the view less `md` either side (" + N(words.W()) + ")");
+        Check(words.H() % dt::kTypographyCaptionLoose.line_px == 0 && lv_obj_get_style_text_font(Child(e, 1), LV_PART_MAIN) ==ui::Font(ui::Type::kCaptionLoose),
+              std::string(row.name) + ": the line is `caption-loose`, in whole 40 px lines, as the word table says (" + N(words.H()) + ")");
+    }
+    // The mic is slashed with no card, and the bar says Gemini is not ready with no star.
+    Open(folloup::SummaryVariant::kU5);
+    Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(Child(Child(folloup::summary::Footer(), 0), 0)))->header.w == 37, "no card: the mic is the slashed one");
+}
+
+// Notes and To-dos: the other kind's summary stands in the view, in place.
+void TestSegment()
+{
+    Open(folloup::SummaryVariant::kU1);
+    const std::string notes = ViewWords();
+    Check(notes.rfind("You planned the team offsite", 0) == 0, "Notes' summary stands first");
+    Click(Item(1));
+    Check(folloup::summary::Kind() == folloup::SummaryKind::kTodos, "choosing To-dos says so");
+    Check(ViewWords().rfind("Five things are open", 0) == 0 && ViewWords() != notes, "To-dos' summary stands in the view");
+    Check(widgets::TextViewPage(View()) == 0, "and the view is back on its first page");
+    Click(Item(0));
+    Check(ViewWords() == notes, "Notes again puts Notes' back");
+}
+
+// A press starts the request: the wait toast, the busy label; the outcome replaces the wait; the next press leaves it.
+void TestRequest()
+{
+    Open(folloup::SummaryVariant::kU1);
+    int ok0, bad0;
+    CueCounts(ok0, bad0);
+    Ring(Button());
+    Click(Button());
+    Check(folloup::Summary().request.phase == folloup::SummaryPhase::kStarted, "Summarize starts the request");
+    Check(ButtonWords() == "Summarizing\xE2\x80\xA6", "the button says Summarizing\xE2\x80\xA6 while busy (" + ButtonWords() + ")");
+    Check(lv_obj_has_state(Button(), LV_STATE_DISABLED), "busy is disabled: Summarize is greyed while a summary is being made");
+    Check(lvgl_display::Group() != nullptr && lv_group_get_focused(lvgl_display::Group()) == Item(0) && lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY) &&
+              !lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY),
+          "the ring moves off the busy button to the segment's chosen half");
+    Check(widgets::ToastShowing() && widgets::ToastNow().box != nullptr, "the wait shows as a toast");
+    Check(widgets::DisabledReason(Button()) == widgets::ToastNow().words, "the wait toast's words are the busy button's linked reason");
+    Check(TextOf(widgets::ToastNow().words) == "Summarizing your notes\xE2\x80\xA6", "the wait says Summarizing your notes\xE2\x80\xA6");
+    int ok1, bad1;
+    CueCounts(ok1, bad1);
+    Check(ok1 == ok0 && bad1 == bad0, "a wait is silent");
+    const uint32_t generation = folloup::Summary().request.generation;
+    Click(Button());
+    Check(folloup::Summary().request.generation == generation, "a second press while busy asks nothing");
+    // A press or a touch does not take a wait away.
+    KeyDown();
+    TouchDown();
+    Settle();
+    Check(widgets::ToastShowing(), "a press or a touch leaves a wait where it is");
+    // The toast is no stop and takes no press: it covers content and never a control.
+    const Box toast = Coords(widgets::ToastNow().box);
+    Check(toast.y2 + 1 == kButtonY - 24 && toast.x1 == 16 && toast.W() == 448, "the toast's foot is `lg` 24 above Summarize, `md` in from the glass's sides (" + N(toast.y2 + 1) + ")");
+    Check(toast.y1 >= kViewY, "it covers the view's last lines, never the segment (" + N(toast.y1) + ")");
+    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr && !lv_obj_has_flag(widgets::ToastNow().box, LV_OBJ_FLAG_CLICKABLE), "the toast is no stop and takes no touch");
+    SaveFrame("u1_wait");
+    // The outcome replaces the wait, and sounds as its words are drawn.
+    Check(folloup::FinishSummary(true), "the request finishes");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(TextOf(widgets::ToastNow().words) == "Notes summarized", "the done says Notes summarized");
+    Check(ButtonWords() == "Summarize", "the button says Summarize again");
+    Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && widgets::DisabledReason(Button()) == nullptr, "the request ended: Summarize is enabled again, with no reason linked");
+    Check(ViewWords().rfind("You planned the team offsite and the budget", 0) == 0, "the new summary is in the view");
+    int ok2, bad2;
+    CueCounts(ok2, bad2);
+    Check(ok2 == ok1 + 1 && bad2 == bad1, "the done sounds `sound.success` once");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    CueCounts(ok2, bad2);
+    Check(ok2 == ok1 + 1, "the same news told again sounds nothing: once for each change of generation");
+    SaveFrame("u1_done");
+    // The next press leaves it, and does its own job: here a segment's choice.
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "the next press takes an outcome away");
+}
+
+// A failure's error stays until a touch, sounds once and leaves the old summary where it was.
+void TestRequestFailure()
+{
+    int ok2, bad2;
+    CueCounts(ok2, bad2);
+    Check(folloup::RequestSummary(folloup::SummaryKind::kTodos), "a request for the to-dos starts");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Check(TextOf(widgets::ToastNow().words) == "Summarizing your to-dos\xE2\x80\xA6", "the wait names the to-dos");
+    Check(folloup::FinishSummary(false), "it fails");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(TextOf(widgets::ToastNow().words) == "Couldn\xE2\x80\x99t summarize your to-dos. Try again.", "the failure says Couldn\xE2\x80\x99t summarize your to-dos. Try again.");
+    int ok3, bad3;
+    CueCounts(ok3, bad3);
+    Check(bad3 == bad2 + 1, "the failure sounds `sound.error` once");
+    SaveFrame("u1_failed");
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing(), "a touch takes an error away");
+    // The old summary stays when a request fails.
+    Check(ViewWords().rfind("You planned the team offsite and the budget", 0) == 0, "a failure leaves the summary as it was");
+}
+
+// A wait is disabled, and the ring comes back only to a person who has not moved it: moved on, it stays where they put it; never ringed on Summarize, it is
+// never put there.
+void TestBusyRing()
+{
+    // The ring was on Summarize when the press started: it goes to the segment's half, and when the request ends, in success or failure, it comes back.
+    for (const bool succeeded : {true, false}) {
+        Open(folloup::SummaryVariant::kU1);
+        Ring(Button());
+        Click(Button());
+        Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
+              std::string("the ring waits on Notes while it is busy (") + (succeeded ? "success" : "failure") + ")");
+        Check(folloup::FinishSummary(succeeded), "the request finishes");
+        folloup::summary::Apply(folloup::Summary(), folloup::Status());
+        Settle();
+        Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Button() &&
+                  lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY) && !lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
+              std::string("the ring returns to Summarize when the request ends (") + (succeeded ? "success" : "failure") + ")");
+    }
+    // A touch drops the ring: with none showing when the request ends, none is put back.
+    Open(folloup::SummaryVariant::kU1);
+    Ring(Button());
+    Click(Button());
+    TouchDown();
+    Check(!lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY), "a touch drops the ring");
+    Check(folloup::FinishSummary(true), "the request finishes");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(lv_group_get_focused(lvgl_display::Group()) == Item(0) && !lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY), "a ring a touch dropped is not put back");
+    // The person moved the ring on while it was busy: it stays where they put it.
+    Open(folloup::SummaryVariant::kU1);
+    Ring(Button());
+    Click(Button());
+    lv_group_focus_obj(Tile(0));
+    lv_obj_add_state(Tile(0), LV_STATE_FOCUS_KEY);
+    Check(folloup::FinishSummary(true), "the request finishes");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED), "Summarize is enabled again");
+    Check(lv_group_get_focused(lvgl_display::Group()) == Tile(0), "the person moved the ring to the footer: it stays there");
+    // A press by touch had no ring on Summarize: the place moves off the disabled button and nothing comes back.
+    Open(folloup::SummaryVariant::kU1);
+    lv_group_focus_obj(Button());
+    Unring(Button());
+    Click(Button());
+    Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0), "a press with no ring parks the place on the segment");
+    Check(folloup::FinishSummary(false), "it fails");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0),
+          "the failure enables Summarize and, with no ring on it at the start, leaves the place on the segment");
+    SaveFrame("u1_failed_after_busy");
+}
+
+// Busy, then a failure with Wi-Fi lost: Summarize stays disabled, the ring waits on the segment, and it is let go: when Wi-Fi comes back and Summarize is
+// enabled again, no ring returns to it, since only a request's end brings the ring back.
+void TestBusyThenCause()
+{
+    Open(folloup::SummaryVariant::kU3);
+    Ring(Button());
+    Click(Button());
+    Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
+          "no summary yet: busy, the ring waits on Notes");
+    folloup::SetSummaryLink(false, true);
+    Check(folloup::FinishSummary(false), "the request fails and Wi-Fi is lost");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0), "Summarize stays disabled for the cause, the ring on Notes");
+    folloup::SetSummaryLink(true, true);
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && !lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY),
+          "Wi-Fi back enables Summarize and gives the ring nothing: it returns only when a request ends");
+}
+
+// With a summary showing and Wi-Fi or Gemini gone, Summarize stays enabled and a press shows the cause as an error toast in the view's own line for it
+// (the person, 2026-12-06); it asks nothing of the model, and the next press takes the toast away.
+void TestCauseToast()
+{
+    struct Row {
+        folloup::SummaryVariant variant;
+        const char *words;  // on Notes
+        const char *todos;  // on To-dos
+        const char *name;
+        const char *frame;
+    };
+    const Row rows[] = {
+        {folloup::SummaryVariant::kU12, "Summaries need Wi-Fi. Connect to a network to get one.", "Summaries need Wi-Fi. Connect to a network to get one.",
+         "u12 summary showing, Wi-Fi lost", "u12_press"},
+        {folloup::SummaryVariant::kU13, "Summaries need Gemini. Add its key on the FolloUp setup page.", "Summaries need Gemini. Add its key on the FolloUp setup page.",
+         "u13 summary showing, Gemini lost", "u13_press"},
+        {folloup::SummaryVariant::kU14, "No notes to summarize yet", "No to-dos to summarize yet", "u14 summary showing, nothing to feed it", "u14_press"},
+    };
+    for (const Row &row : rows) {
+        Open(row.variant);
+        const std::string name = row.name;
+        Check(!Hidden(View().frame) && Hidden(folloup::summary::Empty()), name + ": the summary shows");
+        Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && ButtonWords() == "Summarize" && widgets::DisabledReason(Button()) == nullptr,
+              name + ": Summarize stays enabled, with no reason linked");
+        Check(!widgets::ToastShowing(), name + ": nothing is told until Summarize is pressed");
+        int ok0, bad0;
+        CueCounts(ok0, bad0);
+        const uint32_t generation = folloup::Summary().request.generation;
+        Ring(Button());
+        Click(Button());
+        Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == row.words, name + ": a press shows the view's own line for the cause as a toast (" +
+                                                                                              (widgets::ToastShowing() ? TextOf(widgets::ToastNow().words) : "none") + ")");
+        int ok1, bad1;
+        CueCounts(ok1, bad1);
+        Check(bad1 == bad0 + 1 && ok1 == ok0, name + ": it is an error, so it sounds `sound.error` once");
+        Check(folloup::Summary().request.generation == generation && folloup::Summary().request.phase == folloup::SummaryPhase::kIdle,
+              name + ": no request is made");
+        Check(lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY) && !lv_obj_has_state(Button(), LV_STATE_DISABLED), name + ": the ring stays on Summarize");
+        const widgets::ToastParts t = widgets::ToastNow();
+        std::printf("summary test: %s: the toast takes %d line(s), %d px high\n", row.name, widgets::ToastLinesFor(row.words), Coords(t.box).H());
+        Check(Coords(t.box).y2 + 1 == kButtonY - 24 && Coords(t.box).H() == 32 + 32 * widgets::ToastLinesFor(row.words),
+              name + ": its foot stands `lg` above Summarize and its height holds every line, never cut");
+        SaveFrame(row.frame);
+        Click(Item(1));
+        Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED), name + ": on To-dos Summarize stays enabled too");
+        Click(Button());
+        Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == row.todos, name + ": and its press says the To-dos' cause (" + TextOf(widgets::ToastNow().words) + ")");
+    }
+}
+
+// A second OK on Summarize while its cause toast stands: the key-down leaves the toast where it is, the press's own job says the same news again, and nothing
+// is drawn — no refresh, no blink; the toast leaves when the focus moves off Summarize or a finger lands.
+void TestPressAgain()
+{
+    Open(folloup::SummaryVariant::kU12);
+    Ring(Button());
+    Click(Button());
+    Settle();
+    lv_obj_t *box = widgets::ToastNow().box;
+    const int draws = widgets::ToastDraws(), flushes = s_flushes, bad0 = s_error;
+    KeyEdge(true);  // OK goes down: the toast stands
+    Settle();       // the glass has its frame between the key-down and the release
+    Check(widgets::ToastShowing() && widgets::ToastNow().box == box && s_flushes == flushes, "a key-down on Summarize leaves its cause toast standing and refreshes nothing");
+    KeyEdge(false);
+    Click(Button());  // OK's job at the release: the same news again
+    Settle();
+    Check(widgets::ToastDraws() == draws && widgets::ToastNow().box == box, "the same news again builds no new box: one draw in all");
+    Check(s_flushes == flushes, "and the glass refreshes none for the second OK (" + N(s_flushes - flushes) + ")");
+    Check(s_error == bad0 + 1, "the second OK still sounds `sound.error`, so a press hears its outcome");
+    // UP: the focus moves off Summarize in the press's own work, and the toast goes with it.
+    KeyEdge(true);
+    lv_group_focus_prev(lvgl_display::Group());
+    Settle();
+    KeyEdge(false);
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "UP moves the focus off Summarize and takes the toast away at once");
+    // A finger takes it away, wherever it lands.
+    lv_group_focus_obj(Button());
+    Click(Button());
+    Check(widgets::ToastShowing(), "Summarize pressed again shows it");
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing(), "a finger takes it away");
+    // A button elsewhere: the toast raised by Summarize is not kept for a press on another control.
+    lv_group_focus_obj(Button());
+    Click(Button());
+    lv_group_focus_obj(Item(0));
+    Check(!widgets::ToastShowing(), "the focus on another control takes it away");
+}
+
+// The wait stays while the segment changes; a screen change takes any toast with it.
+void TestToastLife()
+{
+    Open(folloup::SummaryVariant::kU6);
+    Check(widgets::ToastShowing(), "U6 opens with its wait showing");
+    Check(ButtonWords() == "Summarizing\xE2\x80\xA6", "and the button busy");
+    Click(Item(1));
+    Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == "Summarizing your notes\xE2\x80\xA6", "the wait stays when the segment changes: the request is for the notes");
+    Click(Button());
+    Check(folloup::Summary().request.generation == 1, "Summarize while busy does nothing on To-dos either");
+    router::PopToRoot();
+    Settle();
+    Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "the screen changing takes the toast with it");
+}
+
+// An outcome is told once: the screen built again, after Home, shows it quietly with no toast and no sound; a wait shows whenever the screen is built while it
+// lasts; the outcome of a new request is told once again (FOLLOUP_UI_PORT §9).
+void TestToldOnce()
+{
+    for (const auto variant : {folloup::SummaryVariant::kU7, folloup::SummaryVariant::kU8}) {
+        const bool done = variant == folloup::SummaryVariant::kU7;
+        const std::string name = done ? "the done" : "the failure";
+        int ok0 = s_success, bad0 = s_error;
+        Open(variant);
+        Check(widgets::ToastShowing() && folloup::Summary().request.told, name + " shows the first time the screen is built, and the model says it was told");
+        Check(s_success - ok0 == (done ? 1 : 0) && s_error - bad0 == (done ? 0 : 1), name + " sounds once");
+        ok0 = s_success, bad0 = s_error;
+        router::PopToRoot();
+        Settle();
+        router::PushRoute("summary");
+        Settle();
+        Check(folloup::summary::Root() != nullptr && !widgets::ToastShowing() && widgets::ToastNow().box == nullptr, name + ": the screen built again shows no toast");
+        Check(s_success == ok0 && s_error == bad0, name + ": and sounds nothing");
+        Check(ViewWords().rfind(done ? "You planned the team offsite and the budget" : "You planned the team offsite", 0) == 0, name + ": the screen itself shows what it holds");
+    }
+    // A wait shows whenever the screen is built while it lasts, and is silent.
+    Open(folloup::SummaryVariant::kU6);
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("summary");
+    Settle();
+    Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == "Summarizing your notes\xE2\x80\xA6", "a wait shows again when the screen is built while it lasts");
+    // Its outcome lands while Home is up: untold, it is told once when the screen is next built, and not again.
+    router::PopToRoot();
+    Settle();
+    Check(folloup::FinishSummary(false), "the request fails while Home is showing");
+    int bad0 = s_error;
+    router::PushRoute("summary");
+    Settle();
+    Check(widgets::ToastShowing() && s_error == bad0 + 1, "an outcome that landed while away is told once when the screen is built");
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("summary");
+    Settle();
+    Check(!widgets::ToastShowing() && s_error == bad0 + 1, "and not again");
+    // A new request is a new generation: its outcome is told.
+    Check(folloup::RequestSummary(folloup::SummaryKind::kNotes) && folloup::FinishSummary(true), "a new request starts and ends");
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == "Notes summarized", "the new outcome is told");
+}
+
+// The sentences the approved tables give as toasts, as the toast sets them at 26 px: how many lines each takes of the three it is drawn for. Summary's own
+// (the string table's second table) and the two cause lines it shows as toasts, then every other approved toast long enough to wrap (the recording and other screens' tables, the Follow-ups,
+// Notes and To-dos, Vibe check and Time tables). One that needs a fourth line is listed, never cut.
+void TestWordsFit()
+{
+    Open(folloup::SummaryVariant::kU1);
+    const char *summary[] = {"Summarizing your notes\xE2\x80\xA6",
+                             "Summarizing your to-dos\xE2\x80\xA6",
+                             "Notes summarized",
+                             "To-dos summarized",
+                             "Couldn\xE2\x80\x99t summarize your notes. Try again.",
+                             "Couldn\xE2\x80\x99t summarize your to-dos. Try again.",
+                             "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.",
+                             "Couldn\xE2\x80\x99t start the summary. Try again.",
+                             "Summaries need Wi-Fi. Connect to a network to get one.",
+                             "Summaries need Gemini. Add its key on the FolloUp setup page.",
+                             "No notes to summarize yet",
+                             "No to-dos to summarize yet"};
+    const char *others[] = {"Recording too short to keep. Hold AI longer.",
+                            "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer.",
+                            "Saved, no transcript. Gemini\xE2\x80\x99s at its limit; try later.",
+                            "Saved, no transcript. Open it to try again.",
+                            "Couldn\xE2\x80\x99t save the recording. Check the SD card.",
+                            "Couldn\xE2\x80\x99t record. Try again.",
+                            "Couldn\xE2\x80\x99t delete the idea. Try again.",
+                            "Couldn\xE2\x80\x99t delete the recording. Try again.",
+                            "Couldn\xE2\x80\x99t delete the to-do. Try again.",
+                            "Couldn\xE2\x80\x99t add it to follow-ups. Try again.",
+                            "Couldn\xE2\x80\x99t remove it from follow-ups. Try again.",
+                            "Couldn\xE2\x80\x99t save the time. Try again.",
+                            "Couldn\xE2\x80\x99t sync the time. Try again.",
+                            "Couldn\xE2\x80\x99t transcribe. Try again.",
+                            "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later.",
+                            "Couldn\xE2\x80\x99t mark done. Try again.",
+                            "Couldn\xE2\x80\x99t mark not done. Try again.",
+                            "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.",
+                            "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.",
+                            "Couldn\xE2\x80\x99t mark done: no SD card. Insert one and try again.",
+                            "No SD card, so nothing changed. Insert one and try again."};
+    int fours = 0;
+    for (const char *words : summary) {
+        const int lines = widgets::ToastLinesFor(words);
+        std::printf("summary test: toast \"%s\" takes %d line(s) of the three\n", words, lines);
+        Check(lines >= 1 && lines <= widgets::kToastMaxLines, std::string("Summary's \"") + words + "\" fits the three lines (" + N(lines) + ")");
+    }
+    for (const char *words : others) {
+        const int lines = widgets::ToastLinesFor(words);
+        std::printf("summary test: toast \"%s\" takes %d line(s) of the three\n", words, lines);
+        if (lines > widgets::kToastMaxLines) {
+            ++fours;
+            std::printf("summary test: NEEDS %d LINES: \"%s\"\n", lines, words);
+        }
+    }
+    Check(widgets::ToastLinesFor(summary[0]) == 1 && widgets::ToastLinesFor(summary[2]) == 1, "the waits and dones are one line");
+    Check(widgets::ToastLinesFor(summary[4]) <= 2 && widgets::ToastLinesFor(summary[5]) <= 2 && widgets::ToastLinesFor(summary[7]) <= 2, "the failures fit two lines");
+    Check(widgets::ToastLinesFor(summary[6]) == 3, "Gemini's limit sentence takes three lines, 128 px");
+    Check(fours == 0, N(fours) + " approved toast(s) outside Summary need more than three lines");
+}
+
+// Every state the drafts draw, to build/host/summary for the gate-2 sheet, in five groups: the summary read, the empty views, the request, the extremes and
+// the causes, and the errors' words.
+void SaveReading()
+{
+    Open(folloup::SummaryVariant::kU1);
+    Ring(Item(0));
+    SaveFrame("u1_notes");
+    Unring(Item(0));
+    Ring(View().root);  // the view's own ring, 4 px, reaching 16 px over Summarize
+    SaveFrame("u1_view_ring");
+    Unring(View().root);
+    Click(Item(1));
+    Ring(Item(1));
+    SaveFrame("u1_todos");
+    Unring(Item(1));
+    Click(Item(0));
+    Read(0);
+    SaveFrame("u1_read1");
+    Close();
+    Read(1);
+    SaveFrame("u1_read2");
+    Close();
+    Open(folloup::SummaryVariant::kU2);
+    Ring(Item(0));
+    SaveFrame("u2_notes");
+}
+
+void SaveEmpty()
+{
+    Open(folloup::SummaryVariant::kU3);
+    Ring(Button());
+    SaveFrame("u3_empty");
+    Open(folloup::SummaryVariant::kU4);
+    Ring(Item(0));
+    SaveFrame("u4_nogemini");
+    Open(folloup::SummaryVariant::kU5);
+    Ring(Button());
+    SaveFrame("u5_nocard");
+}
+
+void SaveRequest()
+{
+    // Busy, Summarize is disabled and never ringed: the ring waits on the segment's chosen half.
+    Open(folloup::SummaryVariant::kU6);
+    Ring(Item(0));
+    SaveFrame("u6_wait");
+    Open(folloup::SummaryVariant::kU7);
+    Ring(Button());
+    SaveFrame("u7_done");
+    Open(folloup::SummaryVariant::kU8);
+    Ring(Button());
+    SaveFrame("u8_failed");
+}
+
+void SaveExtremes()
+{
+    Open(folloup::SummaryVariant::kU9);
+    Ring(Button());
+    SaveFrame("u9_extremes");
+    Click(Item(1));
+    SaveFrame("u9_todos");
+    Read(0);
+    SaveFrame("u9_read");
+    Close();
+    Open(folloup::SummaryVariant::kU10);
+    Ring(Item(0));
+    SaveFrame("u10_nowifi");
+    Open(folloup::SummaryVariant::kU11);
+    Ring(Item(0));
+    SaveFrame("u11_nothing");
+    // A summary showing, and the cause gone: Summarize stays enabled, ringed (the press's toast is TestCauseToast's frame).
+    Open(folloup::SummaryVariant::kU12);
+    Ring(Button());
+    SaveFrame("u12_nowifi_summary");
+    Open(folloup::SummaryVariant::kU13);
+    Ring(Button());
+    SaveFrame("u13_nogemini_summary");
+    Open(folloup::SummaryVariant::kU14);
+    Ring(Button());
+    SaveFrame("u14_nosource_summary");
+}
+
+void SaveErrors()
+{
+    // The two other errors' words, over the same screen; the limit's takes three lines.
+    Open(folloup::SummaryVariant::kU1);
+    Ring(Button());
+    Click(Button());
+    folloup::FinishSummary(false, folloup::SummaryFailure::kLimit);
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    SaveFrame("u1_limit");
+    Open(folloup::SummaryVariant::kU1);
+    Ring(Button());
+    Click(Button());
+    folloup::FinishSummary(false, folloup::SummaryFailure::kNotStarted);
+    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    Settle();
+    SaveFrame("u1_notstarted");
+    Open(folloup::SummaryVariant::kU1);
+}
+
+void SaveStates()
+{
+    SaveReading();
+    SaveEmpty();
+    SaveRequest();
+    SaveExtremes();
+    SaveErrors();
+}
+
+// Home's second row opens the screen.
+void TestHomeRow()
+{
+    folloup::Use(folloup::Variant::kP1);
+    router::PopToRoot();
+    Settle();
+    Check(router::FindRoute("summary") != nullptr, "the route `summary` is registered");
+    Click(folloup::home::Row(1));
+    Check(router::Depth() == 2 && folloup::summary::Root() != nullptr, "Home's Summaries row opens Summary");
+    router::PopToRoot();
+    Settle();
+}
+
+void RunChecks()
+{
+    TestHomeRow();
+    TestLayout();
+    TestPages();
+    TestWalk();
+    TestEmpty();
+    TestSegment();
+    TestRequest();
+    TestRequestFailure();
+    TestBusyRing();
+    TestBusyThenCause();
+    TestCauseToast();
+    TestPressAgain();
+    TestToastLife();
+    TestToldOnce();
+    TestWordsFit();
+    SaveStates();
+}
+
+}  // namespace
+
+int main()
+{
+    lv_init();
+    constexpr size_t kPool = 60 * 1024, kPools = 128;
+    alignas(16) static uint8_t heap[kPool * kPools];
+    for (size_t i = 0; i < kPools; ++i) {
+        if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
+            std::printf("summary test: LVGL took no more memory\n");
+            return 1;
+        }
+    }
+    lv_tick_set_cb(Ticks);
+    lv_display_t *display = lv_display_create(kW, kH);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    lv_display_set_buffers(display, s_l8, nullptr, sizeof s_l8, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, Flush);
+    lv_display_set_theme(display, nullptr);
+    s_keys = lv_indev_create();
+    lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    s_bound = lv_group_create();
+    lv_group_set_default(s_bound);
+    lv_indev_set_group(s_keys, s_bound);
+    if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
+        std::printf("summary test: ui or the router did not start\n");
+        return 1;
+    }
+    app_hooks::OnHomeBuilt(folloup::home::Build);
+    app_hooks::OnHomeEntered(folloup::home::Enter);
+    app_hooks::Seal();
+    if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
+        std::printf("summary test: home did not build\n");
+        return 1;
+    }
+    static const router::Route kRoutes[] = {{"summary", router::NoParam<folloup::summary::Make>}};
+    router::AddRoutes({kRoutes, 1});
+    Settle();
+    mkdir("build/host/summary", 0755);
+    s_geo = std::fopen("build/host/summary/geometry.jsonl", "w");
+
+    RunChecks();
+    if (s_geo != nullptr) {
+        std::fclose(s_geo);
+    }
+    std::printf("summary test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

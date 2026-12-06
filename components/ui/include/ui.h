@@ -48,6 +48,10 @@ lv_obj_t *NewLine(lv_obj_t *parent, Type role, const char *text);
 int32_t TextWidth(Type role, const char *text);
 // FitLineBox (line_box.h) with the role's line height token as the line box (STICKY_DESIGN_TOKENS §3, §9).
 void FitLineBox(lv_obj_t *label, Type role);
+// Puts a label made by NewLabel in another `role`: its font, the line space that steps a block by the role's line box, and the line box's padding — the
+// label is as NewLabel(role) then FitLineBox(label, role) would have made it (NewLabel alone fits no line box). For words whose weight changes with what
+// they say.
+void SetLabelRole(lv_obj_t *label, Type role);
 lv_obj_t *NewDivider(lv_obj_t *parent);
 // The one focus ring, for every control: outside the object, spacing.focus-offset clear of its edge and following its
 // corners, black — for a control with spacing.md of room round it, whose containers let it out

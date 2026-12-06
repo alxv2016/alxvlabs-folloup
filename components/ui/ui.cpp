@@ -217,6 +217,16 @@ void FitLineBox(lv_obj_t *label, Type role)
     FitLineBox(label, static_cast<int32_t>(LineBox(role)));
 }
 
+// The label as NewLabel(role) then FitLineBox(label, role) would have made it: the font and line space, the old line box's padding cleared and the new one fitted.
+void SetLabelRole(lv_obj_t *label, Type role)
+{
+    lv_obj_set_style_text_font(label, Font(role), 0);
+    lv_obj_set_style_text_line_space(label, LineSpace(role), 0);
+    lv_obj_set_style_pad_top(label, 0, 0);
+    lv_obj_set_style_pad_bottom(label, 0, 0);
+    FitLineBox(label, role);
+}
+
 lv_obj_t *NewDivider(lv_obj_t *parent)
 {
     lv_obj_t *divider = lv_obj_create(parent);

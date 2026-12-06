@@ -230,7 +230,7 @@ spacing:
   toggle-thumb-width: 52px
   slider-height: 52px
   button-width: 212px  # the standard button; a compact one is as wide as its words
-  card-inset: 20px  # a choice card's and radio row's words in from the edge
+  card-inset: 20px  # a choice card's and radio row's words in from the edge; the Sticky's and Vibe check's panel inset
   check-size: 44px  # a checkbox's and a radio's control: the toggle's height
   check-dot: 16px  # a radio's dot on its black disc
   icon: 44px  # the art box of a glyph, its ink up to 44 px and no stroke under `stroke.hairline`; the footer's glyphs are drawn at it 1:1
@@ -437,6 +437,12 @@ components:
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
   sticky:  # the Sticky overlay's card: white, its edge the light dither, floating (Components → Sticky)
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.title}"
+    rounded: "{rounded.2xl}"
+    padding: "{spacing.card-inset}"
+  vibe-check:  # Vibe check's panel: the Sticky's card on the page, flat — its light-dither edge and no offset (Components → Vibe check)
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     typography: "{typography.title}"
@@ -1017,7 +1023,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | Level | Surface | Offset's dither | Black share |
 | --- | --- | --- | --- |
 | `elevation.0` flat | everything on the page: rows, cards, buttons, fields, chips | none; the `spacing.stroke.default` outline where the control has one | — |
-| `elevation.1` raised | reserved: the first surface that floats over the page without taking it over — a popover or a menu; none exists yet | `shadow-1`, the eighth | 12.5 % |
+| `elevation.1` raised | the surface that floats over the page without taking it over — the toast (Components → The kit → Toast); a popover or a menu would stand here too | `shadow-1`, the eighth | 12.5 % |
 | `elevation.2` anchored | the select list's bottom sheet, and any surface anchored to the glass's edge | `shadow-2`, the light dither | 25 % |
 | `elevation.3` floating | the dialog, and any surface that interrupts | `shadow-3`, the dark dither | 75 % |
 
@@ -1128,7 +1134,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   `motion.password-reveal`, once per character (Exceptions → A password's last character).
 - **A covered screen stops updating itself** — while a sheet, a dialog or the keyboard stands over it, its own updates wait,
   and when it is uncovered it reads again at once.
-- **Nothing leaves on a timer** — a message stays until the next change of screen or its caller retracts it. One exception: a masked field's last
+- **Nothing leaves on a timer** — a message stays until the next change of screen or its caller retracts it; a toast's outcome is retracted by the
+  next button or touch (Components → The kit → Toast). One exception: a masked field's last
   typed character (Exceptions → A password's last character, `motion.password-reveal`).
 
 ### Sound
@@ -1349,6 +1356,27 @@ serves, reached and used by the keys and by touch.
   - **None, or no SD card,** is the empty page, the pin and one line, with Close alone.
   - **Behind it:** the page behind is out of the walk and shows no ring, and a touch outside the card is eaten. Nothing times out, and the
     device does not sleep while it is open. A toast raised while it is up is the toast's own.
+- **Vibe check** (`vibe-check`) — one idea at a time, a routed screen on the Sticky's template: the status bar, the title in `headline`, the panel, the global footer.
+  - **The panel** is the Sticky's card, `spacing.md` in from the glass's sides, `spacing.lg` under the title and ending at the footer, flat on the page: the same `band` edge, 2 px, and
+    `rounded.2xl`, with no offset and no keyline (the person, 2026-11-30). It is no stop.
+  - **Inside**, `spacing.card-inset` all round, from the top: the date (`caption-strong`) at the left and the counter ("6 of 9", `caption`) at the right from two ideas; `spacing.step-gap` under it, the record
+    line; then the words; then the foot.
+  - **The words** are a text view of nine whole lines of `title`, 408 wide, the lines `spacing.sm` inside it, with 20 px spare under the last line: it ends `spacing.card-inset` over the foot. A page
+    is the nine, and the last line of one is the first of the next. OK opens it for reading, UP and DOWN or a swipe turn the page.
+    The words that say there is no transcript ("No transcript", "Transcribing…") are the lighter `body`, 30 px regular, a weight under the transcript's `title`, as the approved draw sets
+    its "Audio only note" under the transcript; they stand on `body`'s 40 px line, a few lines on the one page. With no Wi-Fi or Gemini the cause stands under "No transcript"
+    as a block of its own, in the same type and the words' width, half of `body`'s line, 20 px, below it (Exceptions → Vibe check's half-line gap).
+  - **The foot** is `spacing.target` high, `spacing.card-inset` under the words' box and the card's side and bottom padding alike. Delete stands at the left, in a group of its own (tonal).
+    At the right stand Refresh (tonal) and Follow up, the black action, when there is a transcript; with an audio-only idea, Refresh, Follow up (tonal) and Transcribe (the black action, last). The buttons stand `spacing.step-gap` apart, their rings 4 px clear.
+    A press on Delete asks first, in a dialog that opens on Cancel, and deletes the idea it asked about, by its id. Follow up flags the idea with the pin and keeps its kind. Refresh shows another idea,
+    and with one idea does nothing and stays enabled, as the earlier firmware's did. Transcribe sends the recording to Gemini.
+    Transcribe is disabled while a transcription runs, the toast showing its linked reason (Components → States → Busy). It is disabled too with no Wi-Fi or Gemini; the box
+    says why under "No transcript", after the half-line gap — "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page." — and those words are its linked reason.
+  - **The walk** is the words, Delete, Refresh, Follow up, Transcribe when there is one and it is enabled, then the footer's five; it opens on Refresh, on Transcribe for an audio-only idea, on Follow up
+    when Transcribe is disabled, or on the footer's first tile when nothing is left.
+  - **News** is the toast (Components → The kit → Toast): a wait while a transcription runs, then its outcome, and the outcome of Delete and Follow up. It covers the foot, and what
+    becomes of the ring under it is Exceptions → The toast covers what is under it. When an outcome replaces the wait, Components → States → Busy says what follows.
+  - **None, or no SD card,** is the whole panel kept, with the bulb (Exceptions → Vibe check's empty bulb) and one line, and the toast, if there is one, at its foot.
 - **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
   in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control, on a row
@@ -1459,6 +1487,7 @@ serves, reached and used by the keys and by touch.
   - **FolloUp's own, from the earlier firmware's art** cut the same way: Settings (a cog), Wi-Fi (the signal with a gear), Time (a clock),
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
+  - **Vibe check's:** the bin (30 × 34) and the empty-state bulb (38 × 56 of ink in a 64 px art box), cut from the earlier firmware's art; its foot's other three are glyphs the kit already has.
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
     a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at 44 px (24 × 38).
     The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
@@ -1485,6 +1514,31 @@ serves, reached and used by the keys and by touch.
   covers a control. The newest replaces the one showing in one partial refresh. The same words again redraw nothing but still sound
   their kind, so a press always hears its outcome. It leaves at the next change of screen or when its caller retracts it, never
   on a timer. News that arrives while a dialog, sheet or the keyboard is open is held, then drawn and sounded when it closes.
+- **Toast** — news that a screen without a band gets, as a white card that floats over the page.
+  - **The card** is `elevation.1`: the `spacing.stroke.strong` outline, `rounded.md`, and the eighth's offset 6 px down and right with its 2 px keyline.
+  - **Inside it** is `spacing.md` of room all round, a 32 px mark (`spacing.xl`), `spacing.sm`, then the words in `caption`. They wrap in what is left of the width
+    (376 px, about 23 characters a line at the 26 px scale) to three lines, and the card grows to hold them. Nothing is cut and no line ends in dots (the person,
+    2026-12-06). No approved string takes a fourth line; one that did would still get its room, and the log would say so.
+  - **Its size and place:** 448 wide, `spacing.md` in from the glass's sides, 64 high on one line, 96 on two and 128 on three (2 × `spacing.md` and the lines at
+    32 px). Its foot stands `spacing.lg` above the screen's lowest controls (Summary's button, the footer's tiles on Home), so the card and its offset clear
+    those controls' rings and it grows upward from there.
+  - **What it covers:** whatever is under it, content and controls, with their rings. A wait covers what is under it until its outcome replaces it, and an
+    outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
+    stands over the view's last lines (Exceptions → The toast covers what is under it).
+  - **Kinds:** a wait (the transcribe mark), a done (the check) and an error (the cross; Exceptions → The toast's error mark). The mark is centred on the first
+    line's capitals. Done sounds `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
+  - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
+    and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30). Nothing times out, so no refresh happens without a press
+    behind it. The same kind and words again draw nothing and still sound. It is no stop, takes no press and no focus.
+  - **A press on the control that raised it** — Summarize's cause toast, raised by pressing Summarize — leaves it standing through the key-down. OK's job comes
+    at the release and says the same news again, which draws nothing and sounds again: one draw for the toast and no refresh for the second OK, where taking it
+    away at the key-down and drawing it again at the release would refresh twice and blink. Chosen: the toast leaves, in the press's own work, when the focus moves
+    off that control (UP, DOWN) or a finger lands; a button on any other control takes it away at the key-down as before.
+  - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
+    lasts (FOLLOUP_UI_PORT §9).
+  - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, kept by Settings'
+    screens and the hardware test; a screen that gets news uses one or the other, never both. Summary and the screens ported after it use the toast.
+  - **Cost:** showing or hiding it is one partial refresh of its box.
 - **Wait indicator** — still words and a segmented progress bar, stepping no faster than every 5 s.
 - **Progress bar, step bar, page dots** — round-capped pieces `spacing.progress` high (the one that runs out first
   `spacing.progress-lead`): a black fill from the left, `spacing.sm` of white, the rest of the track in the light dither;
@@ -1504,7 +1558,10 @@ serves, reached and used by the keys and by touch.
   applies at once: the screen stays, its status line says what is set, and there is no Save. Choosing another is the undo.
 - **List view, text view, scroll indicator** — rows or text taller than their band, no box, that turn a page and never scroll by pixel.
   - **A list view's band** holds whole rows `spacing.md` apart and turns when the focus leaves it.
-  - **A text view** is `caption-loose` text, or a role and a width a screen gives it: the Sticky's is `title`, 408 wide, thirteen lines.
+  - **A text view** is `caption-loose` text, or a role and a width a screen gives it: the Sticky's is `title`, 408 wide, thirteen lines; Vibe check's is `title`, 408 wide, nine lines with 20 px spare under the last. Summary's is
+    `caption-loose`, 448 wide, nine lines and `spacing.sm` round them (376 px) in a view 404 px high. It ends `spacing.md` over Summarize, as the approved draft has
+    it. The 28 px the whole lines leave stay inside it, blank, under the last line, with its ring reaching to the foot. A page is still nine whole lines, the next
+    page's first line never showing in the spare. The lane stands 4 px inside its right edge as the Sticky's does, with no box.
     - The ring alone shows it. Its words stand `spacing.sm` inside the view on every side, so the first glyph is 12 px from the ring's inner edge and a page never shows a part of the line beside it.
     - It turns when OK has opened it for reading and UP or DOWN is pressed, the last line of one page the first of the next.
   - **A swipe up or down** turns one page in either, and the page behind does not move.
@@ -1590,7 +1647,13 @@ serves, reached and used by the keys and by touch.
   alone — so the reason says why, in words, solid `caption` in `text-secondary` under the control, `spacing.xs` below
   a row's name. Where the words cannot stand under it, a line the screen already shows says why and is linked to the
   control (the keyboard's count line, for its action). Prefer explaining over disabling.
-- **Busy** — the label says what it is doing.
+- **Busy** — the label says what it is doing. A button whose request is in flight is disabled while it waits and reads "Summarizing…", its words greyed
+  as Disabled says; the wait's toast is its reason, linked to it. The ring leaves it for the segment's chosen half, as a disabled control's does, and comes back
+  only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
+  the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while a transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
+  When that outcome goes at the next press and the transcription still runs, the wait shows again, so a busy Transcribe always has a toast on screen as its reason (the person, 2026-12-06).
+  The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
+  "No transcript", a half line below it, its linked reason.
 - **Done** — in words ("Done"), never a grey.
 
 ## Do's and Don'ts
@@ -1698,10 +1761,11 @@ serves, reached and used by the keys and by touch.
 - **Every outcome in words, and the ones Motion → Sound lists in sound too** — a success, a failure, a wait and a
   recording's start and stop each have words on the glass, and so has a status line's news, in the band a screen that
   can get it reserves. Sounding today: every press's tick; the end of a list, text view, pager and slider; a recording's
-  start and stop and its failure; and a status line's success and failure — reading the card's, on the bench. A wait's sound
+  start and stop and its failure; and a status line's or a toast's success and failure — reading the card's, on the bench. A wait's sound
   is an open item, and the product's own outcomes — a capture saved, a sync — have none until they exist.
 - **The status line is a fixed band under the title, not near the focused control** — it keeps a ring from being covered
-  (WCAG 2.4.11), and what a control did is also in place.
+  (WCAG 2.4.11), and what a control did is also in place. The toast does not: it covers what is under it until its outcome or the next press, rings
+  included (Exceptions → The toast covers what is under it).
 - **A page of facts has a stop, so the keys reach every page** — WCAG 2.1.1; the ring is the ordinary one, black on
   white at 21 : 1, round the page, never covered by the status band above or the footer below (2.4.7, 2.4.11).
 - **Contrast** — DESIGN → Colors → Contrast floors, on both refreshes.
@@ -1723,7 +1787,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | --- | --- | --- |
 | WCAG 1.1.1 Non-text content | Partially supports | Icons and marks have visible words or are conventional; no programmatic or spoken alternative exists on a closed device |
 | 1.3.1 Info and relationships | Partially supports | Structure is shown by titles, groups, the ring and the chosen inversion; it is not exposed programmatically and there is no audio |
-| 2.4.2, 2.4.3, 2.4.6, 2.4.7, 2.4.11 | Supports | A title on every screen, one focus order, descriptive labels, a ring on every stop never covered by a pinned bar (ACCESSIBILITY §5, FOCUS §6) |
+| 2.4.2, 2.4.3, 2.4.6, 2.4.7, 2.4.11 | Supports, with one declared exception | A title on every screen, one focus order, descriptive labels, a ring on every stop never covered by a pinned bar (ACCESSIBILITY §5, FOCUS §6); the toast alone covers what is under it, until its outcome or the next press (Exceptions → The toast covers what is under it) |
 | 1.3.3 Sensory characteristics | Supports | Keys are named ("UP", "OK"), never by their position or shape |
 | 2.5.1, 2.5.2, 2.5.7, 2.5.8 Pointer inputs and target size | Supports | Every gesture has a key alternative; a touch target is at least `spacing.target` |
 | 3.3.1 Error identification | Partially supports | An error is said in words on the glass; there is no spoken form (EN 301 549 5.1.3.15) |
@@ -1815,7 +1879,10 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
     the footer (Exceptions → The global footer's tiles). The mic beside them is no icon button (Exceptions → Status glyphs without a word);
   - Previous and Next, two chevrons, the Sticky card's foot (the approved Sticky draft): they step through its follow-ups and wrap, one meaning each,
     never anywhere but the Sticky. Next is the black action, Previous tonal; they stand `spacing.step-gap`, 12 px, apart with their rings 4 px clear
-    (Exceptions → The Sticky's card).
+    (Exceptions → The Sticky's card);
+  - Delete (a bin), Refresh (the refresh glyph), Follow up (a check) and Transcribe (the Gemini star), Vibe check's foot (the approved Vibe check draft): one meaning each, never anywhere but
+    Vibe check. Delete never acts alone: it opens the dialog that asks first. Delete and Refresh are tonal; Follow up is the black action, or tonal beside Transcribe, the black action
+    of an audio-only idea. They stand `spacing.step-gap` apart (Components → Vibe check).
 
   An icon button inside a field is the one drawn smaller than its hit area, against "drawn and hit alike": a 64 px button
   and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn `spacing.xl`
@@ -2063,6 +2130,61 @@ The Sticky overlay is a floating card with an edge in a dither and a foot of two
 - **Why:** the person approved the card's light-dither edge, over elevation 3's offset and keyline (the approved Sticky draft, mock 5); two buttons and Close
   need the card's 408 px with the words' room; the 28 px spare is what a 30 px line costs when a whole line must fit.
 - **Where it stops:** the Sticky card.
+
+### The toast's error mark
+
+An error toast carries the cross, against Components → Icons' one meaning for each glyph (the cross is Close).
+
+- **What:** the cross at its 24 px size beside the error's words, in the 32 px mark slot. The check marks a done and the transcribe glyph a wait, each
+  their own meaning there.
+- **Why:** the person chose it (2026-11-30): the earlier firmware's error toast had the cross, and a mark apart from the check says at arm's length that
+  it went wrong. It has its words beside it, takes no focus and no press, so it cannot be read as Close.
+- **Where it stops:** the error toast. The cross as a control stays Close.
+
+### The toast covers what is under it
+
+The toast floats over the page and covers whatever stands under it — content, controls and their rings — until its outcome replaces it or the next press takes it away.
+
+- **What:** a focusable control, or part of its ring, can be hidden by the toast while it stands, against the kit's rule that a ring is never covered by anything
+  pinned (Accessibility; WCAG 2.2's 2.4.11). On Summary the toast stands over the view's last lines and its ring's lower edge, 26 px type and nine lines
+  with no room spared for it. On Vibe check it stands over the foot's buttons. While it covers the focused control, that screen takes the ring off it and keeps
+  the focus (the person, 2026-12-06). An outcome goes at the next press, so no ring peeks out above it; a wait stays, and a press shows the ring over it. On
+  Home it stands over the rows above the footer. The toast's foot stands `spacing.lg` above the lowest controls, so those stay clear, and the layout does not
+  move for it.
+- **Why:** the person accepted it (2026-12-06) rather than move the layout or shorten the approved words. The news is transient and nothing times out: a wait ends
+  with its outcome, an outcome ends at the next press, which is also the press that moves focus, so an outcome never hides a ring past the person's next act
+  (on Summary a wait can, until its outcome lands). The toast takes no focus and no press, so the walk is unchanged, and its words are whole on the glass.
+- **Where it stops:** the toast, on every screen that uses it. The status line, a band, still never covers a control or a ring.
+
+### Summary's empty star
+
+Summary's empty view draws the Gemini star at a 64 px art box, 56 × 56 of ink, over its one line.
+
+- **What:** the star as its own cut, `glyph_star_empty`, for a decorative empty-state mark, as the empty pin is (Exceptions → The empty-state pin);
+  `make_marks.py` cuts it from the earlier firmware's star at `PIN_EMPTY`.
+- **Why:** the earlier firmware's empty Summarize page drew the star over "Summarize your thoughts", and the approved draft keeps it. The line says
+  what is empty, so the star carries no meaning of its own and no contrast or target matter.
+- **Where it stops:** Summary's empty view. The 44 px star beside Home's greeting is another glyph.
+
+### Vibe check's empty bulb
+
+Vibe check's empty panel draws the idea's bulb at a 64 px art box, 38 × 56 of ink, over its one line.
+
+- **What:** the bulb as its own cut, `glyph_idea_empty`, for a decorative empty-state mark, as the empty pin and Summary's star are (Exceptions → The empty-state pin);
+  `make_marks.py` cuts it from the earlier firmware's idea art at `PIN_EMPTY`.
+- **Why:** the earlier firmware's empty Vibe check page drew the bulb over its line, and the approved draft keeps it. The line says what is empty, so the bulb carries no meaning
+  of its own and no contrast or target matter.
+- **Where it stops:** Vibe check's empty panel.
+
+### Vibe check's half-line gap
+
+Vibe check's cause stands half of `body`'s line below "No transcript", 20 px today, a gap taken from the type and not from the spacing scale.
+
+- **What:** a gap derived from a line box (`ui::LineBox` of `body`, halved), against the rule that every gap is a spacing token. It follows `body`'s line if
+  the type changes.
+- **Why:** the person chose it (2026-12-06) so the status and its reason read as two blocks in one type. A paragraph break in running text is measured in
+  lines, and half a line sets it apart from the cause's own line spacing.
+- **Where it stops:** the cause under "No transcript" on Vibe check. Any other gap stays a spacing token.
 
 ## Open items
 

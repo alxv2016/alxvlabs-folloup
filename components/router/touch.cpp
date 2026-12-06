@@ -113,6 +113,15 @@ bool KeysWereLast()
     return s_keys_last;
 }
 
+}  // namespace detail
+
+bool LastInputWasKeys()
+{
+    return detail::KeysWereLast();
+}
+
+namespace detail {
+
 // Every read of the touch panel, before LVGL acts: a contact that begins drops the ring, before LVGL's click focus moves the
 // place to what it landed on — which a finger's focus never rings; a lift off the control it pressed presses nothing.
 void TouchReadHook(lv_indev_t *indev, lv_indev_data_t *data)
@@ -120,6 +129,7 @@ void TouchReadHook(lv_indev_t *indev, lv_indev_data_t *data)
     const bool down = data->state == LV_INDEV_STATE_PRESSED;
     if (down && !s_touch_down) {
         NoteKeyInput(false);
+        PressSeen();
         ClearRing();
         Hold(&s_pressed, PressedAt(data->point));
     } else if (!down && s_touch_down) {

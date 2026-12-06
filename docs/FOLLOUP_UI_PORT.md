@@ -3,7 +3,9 @@
 > **STATUS: IN PROGRESS.** Home is built on the kit with mocked data, from the approved mock 6 (the 26 px type scale, a black focused row, the
 > icons re-cut, the larger battery), approved as built and signed off on a V1.0 board at run 128. Follow-ups and the Sticky overlay are built over the
 > mocked model from the approved mocks 8 and 10 and drawn on the host 0 px against every frame of both (§8); their built yes and the glass wait for the
-> person. The screens after them are mocked and approved and not built, and four of their mocks the 26 px scale breaks (§7).
+> person. Summary and the kit's Toast are built over the mocked model from their approved mocks and the person's rulings, and approved as built (§9); the glass waits. Vibe check is built
+> over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10); its built yes and the glass wait for the person. The screens after
+> them are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -39,6 +41,8 @@ the port, and where the temporary pieces are.
 | 6 | [Marked for removal](#6-marked-for-removal) | The hardware test, the footer's stand-in routes, the mock word |
 | 7 | [Open items](#7-open-items) | What only the glass or the logic can settle |
 | 8 | [How Follow-ups and the Sticky are built](#8-how-follow-ups-and-the-sticky-are-built) | The parts and files, the timeline, the actions, the Sticky card, the model's data and its variants |
+| 9 | [How Summary and the Toast are built](#9-how-summary-and-the-toast-are-built) | Summary's parts and walk, the Toast's box and life, and what the 26 px scale forced against the approved previews |
+| 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, the mock variants, and what the 26 px scale forced |
 
 ---
 
@@ -77,8 +81,9 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Home | root | boot; the footer's Home | Built from mock 6, approved as built, signed off on V1.0 at run 128; V2.0 not run |
 | Follow-ups | `followups` | Home's first row | Built from mock 8 on the host, 0 px against its 12 frames on both refreshes; the built yes and the glass wait (§8) |
 | Sticky | overlay, no route | the footer's Sticky | Built from mock 10 on the host, 0 px against its 42 frames on both refreshes; the built yes and the glass wait (§8) |
-| Summary | `summary` | Home's second row | Mock approved |
-| Vibe check | `vibe-check` | Home's third row | Mock approved |
+| Summary | `summary` | Home's second row | Built from summary mock 3 (mock 2 with the lane inside the ring) on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
+| Toast | kit component, no route | any screen that gets news; Summary's first | Built from toast mock 1 on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
+| Vibe check | `vibe-check` | Home's third row | Built from mock 8 on the host at the 26 px scale, with the person's answers (§5, §10); approved as built 2026-12-06; the glass waits |
 | Notes | `notes` | Home's fourth row | Mock approved |
 | To-dos | `todos` | Home's fifth row | Mock approved |
 | Details | `details`, item id | an item in a list | Mock approved |
@@ -129,12 +134,16 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups` route and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary` and `vibe-check` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
-| `footer.cpp`, `footer.h` | The one footer table and its moves |
+| `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share |
+| `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
 | `mock_model.cpp`, `mock_model.h` | The mock model (§4, §8) |
 | `followups.cpp`, `followups.h` | The Follow-ups screen and its actions (§8) |
 | `sticky.cpp`, `sticky.h` | The Sticky overlay (§8) |
+| `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10) |
+| `summary.cpp`, `summary.h` | The Summary screen (§9) |
+| `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `greetings.h`, `greeting_rules.h` | The list of greetings and the line count that skips a long one |
 
 The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`, `MakeBanner` and `MakeNavFooter`; the keyline across the kit is
@@ -157,7 +166,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The clock is static** until the logic's RTC read lands; the minute tick DESIGN names (`motion.clock-tick`) arrives with it, and its refresh
   cost is measured then (`[R]`).
 - **The bench word `mock p1|p2|p3|e|n`** shows a variant on the glass through `app_hooks::OnConsoleWord`, under the LVGL lock; B5, the widest bar, is drawn by
-  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8).
+  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), and Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **A battery whose level is unknown** is the empty glyph and "--%", and Wi-Fi connecting is "not connected": the old's art has neither (`[R]`).
 - **The glyphs** are the earlier firmware's 44 px art 1:1 (the footer's five, the mic, the banner's icon, the battery 42 × 22), its own 36 px
   star by the greeting, the status star and the Wi-Fi at the 32 px box. The Wi-Fi is cut like the rest, as mock 6 drew it. The script `make_marks.py` documents the rule.
@@ -204,6 +213,24 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | An empty page names what is empty and nothing else: "No follow-ups yet", "No SD card" | `[R]` | The repo's rule leaves no instruction on any screen but Welcome; the approved strings' second lines ("Choose Follow up on a note or to-do…", "Insert one…") say how to fill the page, so they are left out |
 | A recording is 1 to 10 s, and a duration reads "1 s" to "10 s" | `[R]` | The earlier firmware caps a recording at 10 s (`recording_service.cpp`, `kMaxRecordingMs` = 10000) |
 | The Sticky's words are `title`, thirteen lines, over the existing `title` role; Previous and Next are chevrons, 12 px apart | `[P]` the answers to Sticky mock 9 | No `reading` role; the pair is DESIGN → Exceptions → The Sticky's card |
+| Summarize is disabled while a summary is being made, reading "Summarizing…"; the wait toast is its reason and the ring returns to it when the request ends | `[P]` 2026-12-06 | The person's answer, over the draft's ring on a busy button (§9) |
+| With a summary showing and Wi-Fi or Gemini gone, Summarize stays enabled and a press shows the cause as an error toast, in the view's own line for it | `[P]` 2026-12-06 | The view has no room for a line while it shows the summary, so a press shows the cause (§9) |
+| Summary's spare 28 px goes inside the text view, which ends `md` 16 over Summarize; an outcome toast is told once, and a screen built again shows it quietly; the "nothing to summarize" cause stays a toast with a summary showing | `[P]` 2026-12-06 | The person's rulings on the build (§9) |
+| The toast covers what is under it: a wait until its outcome, an outcome until the next press; the layout does not move | `[P]` 2026-12-06 | DESIGN → Exceptions → The toast covers what is under it (§9) |
+| The toast is three lines, 128 px, rather than the approved strings shortened to 46 characters; nothing is cut with dots | `[P]` 2026-12-06 | Closes the 60-character rule; the longest approved strings take three lines, none four (§9) |
+| Vibe check follows the Sticky's template: the panel, the date and counter row, the header line, the words in a box that pages, the actions in the foot; the foot is Delete in a group of its own at the left, then Refresh, Follow up and Transcribe (black, last) with an audio-only idea | `[P]` 2026-11-30 | The person's answers to Vibe check's draft (§10) |
+| Vibe check's panel date is Bitcount 20 bold (a DESIGN role); the counter reads "6 of 9"; the panel is flat, with the light-dither edge, 2 px, and no offset; the card's corner is concentric with the foot's buttons; the gap above the foot's buttons equals the card's side and bottom padding; its words are `title` | `[P]` 2026-11-30 | The person's answers; the date's size is the 26 px scale's `caption-strong` at the 2026-12-01 ruling (§10) |
+| Vibe check's empty state keeps the whole panel, with the toast at its foot | `[P]` 2026-11-30 | The person's answer (§10) |
+| Vibe check's Follow up flags the idea with a pin and keeps its kind; only "Make it a to-do" changes a kind | `[P]` 2026-11-30 | The person: "old app's model we should not be changing the logic"; a flagged idea leaves the deck, as the earlier firmware's (`vibe_check_page_coordinator.cpp` shows only ideas with no follow-up); "Make it a to-do" is not on this draft |
+| Vibe check's empty panel reads "No ideas to check" alone; the instruction line "Hold AI to record one, then choose Idea." stays out, as on Follow-ups | `[P]` 2026-12-06 | The repo's rule leaves no instruction on any screen but Welcome |
+| While a toast covers Vibe check's focused control, its ring is off it and the focus stays; the next press takes the toast away and shows the ring again | `[P]` 2026-12-06 | No ring peeks above an outcome's toast. A wait stays through a press, so the ring shows over it, kept as built (`[P]` 2026-12-06: "Keep as built"; DESIGN → Exceptions → The toast covers what is under it, §10) |
+| Vibe check's Refresh with one idea left does nothing and stays enabled | `[P]` 2026-12-06 | The earlier firmware's logic |
+| Vibe check's counter is hidden under two ideas; its entry focus (Refresh, Transcribe on an audio-only idea) and walk (the words, Delete, Refresh, Follow up, Transcribe) and its date in `caption-strong` are settled | `[R]` 2026-12-06 | They follow the approved words' first section, the draft's rings and the 2026-12-01 scale; the `ui-designer` judge confirms each |
+| Vibe check's Transcribe is disabled in the kit's disabled face while a transcription runs (the wait toast its linked reason, the focus waiting on Follow up and going back when it ends) and with no Wi-Fi or Gemini (the cause under "No transcript", "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page.", its linked reason) | `[R]` | The approved words' build notes: "keep it in place, disabled" and "prefer it busy or disabled while the box says Transcribing…"; Summarize's rule (§9) |
+| With no Wi-Fi or Gemini, a half-line gap, about 20 px, stands between "No transcript" and its cause line, in the same type; only the V12 and V13 frames change | `[P]` 2026-12-06 | The person's answer, "Half-line gap (Recommended)": the two lines read as two thoughts. The gap is half of `body`'s 40 px line, so it follows the type (§10) |
+| When an outcome toast of Delete or Follow up replaced the wait and goes at the next press, and the transcription still runs, "Transcribing…" shows again | `[P]` 2026-12-06 | The person's answer, "Show the wait again (Recommended)": a busy Transcribe always has its reason on screen. The ring over a wait stays as built (§10) |
+| Vibe check's "No transcript" and "Transcribing…" are the lighter `body`, 30 px regular, under the transcript's `title` | `[R]` | The approved draw sets "Audio only note" lighter than the transcript; `body` is the role a weight under `title` at the 26 px scale (DESIGN → Components → Vibe check) |
+| Vibe check's Delete deletes the idea its dialog asked about, by id | `[R]` | The earlier firmware removes by id, not by "the current idea" |
 | The mock variants are shown on the board with the `mock` console word | `[R]` | Through `app_hooks`, so the shell names nothing |
 | `lvgl_display::SetBackHandler` keeps its name | `[R]` | Record reshapes it into a start and a release |
 
@@ -220,7 +247,10 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   (`app_hooks::OnConsoleWord`), and the bench scripts in `tests/bench/` read it.
 - **`hw_test`'s `Install()` carries a comment citing this section**, a marker the pre-commit hook leaves alone (`DEBUG-TEMP` it is not).
 - **The `mock` word and `mock_model` go with the logic** — the model's two writes, `SetFollowupCompleted` and `DeleteFollowup`, with them: the ported logic
-  sets `follow_up_completed` and deletes the recording itself, and `followups.cpp` calls whatever replaces them.
+  sets `follow_up_completed` and deletes the recording itself, and `followups.cpp` calls whatever replaces them. Summary's two, `RequestSummary` and
+  `FinishSummary`, `MarkSummaryTold` and `SetSummaryLink`, and the `mock ok|fail|limit|queue` words that land a request's outcome, go the same way: `summary_service` starts the request and tells its outcome.
+  Vibe check's go too: `Ideas()`, `IdeaAt`, `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe`, `FinishTranscribe`, `MarkTranscribeTold` and `SeedIdeas`, and the words `mock v1..v13` and `tok|tfail|tlimit`; the
+  ported logic deletes the recording, flags it, picks the next idea and starts the transcription itself, and `vibe.cpp` calls whatever replaces them.
 
 ---
 
@@ -239,8 +269,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Welcome card 4's label, "Off: hold OK + UP" beside its art: 272 px at 26 px in the 210 the approved mock gave it | Open, mock approved | Settle when Welcome is built: wrap to two lines, or move the art 62 px |
 | Details' header line (glyph, time, duration, pin, a 64 px tag): about 440 px of words at 26 px in 432 once the time reads "Today, 8:12 AM" with a duration | Open, mock approved | Settle when Details is built: drop the duration or move the tag |
-| The toast's 60-character rule: about 22 characters a line at 26 px, 44 in two lines | Open, mock approved | Settle when the toast is built: the copy cap becomes the status line's 54, or less for a toast |
-| Summary's text view at 26 px: about 9 lines a page, and its mock asked for `caption-loose` or `body` | Open, mock approved | Settle when Summary is built: `body` (24 characters a line) is the nearer |
+| Summarize with no SD card: enabled; the view says "No SD card" when there is no summary. Whether a request may start without the card (summaries auto-save to it) is the ported logic's | Open | The ported summary service |
+| The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-content-writer`, or the hardware test going (§6) |
 | Whether the 26 px digits read as ragged on the glass (cells of 2 and 3 px), against `label` 30 px with even cells | Open | A look at the glass on a V1.0 and a V2.0 |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6) | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
@@ -249,6 +279,9 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | Open on a recording does nothing until the `details` route exists, as a Home row with no screen | Open | Details being built |
 | The toast and error words tied to the option's old name — "Follow-up completed" and "Couldn't complete the follow-up", and the failure for Mark incomplete — are the `ux-content-writer`'s to bring in line with "Mark complete" and "Mark incomplete" | Pending, the `ux-content-writer` | Its pass over the toasts' copy; the toasts are the toasts' own mock, not drawn here |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
+| Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
+| Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
+| Vibe check's pressed looks on the glass: the kit's pressed looks apply to its four foot buttons, and the host draws no finger-held frame of them | Open | A look at the glass on a V1.0 and a V2.0 |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 
 ---
@@ -274,7 +307,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Mark complete and Mark incomplete flip the recording's `checked` in the mock model, and the row's box follows in place. Nothing is rebuilt and nothing moves.
   - Delete opens the dialog on Cancel. Accepted, it takes the recording, and its day if no other recording is left in it, and the focus lands on the recording that took its place.
   - A completed follow-up is never removed or greyed.
-  - If the model refuses a change, the screen keeps its state. The spot for a toast is marked `TOAST` in `followups.cpp`; the words are pending (§7).
+  - If the model refuses a change, the screen keeps its state. The spot for a toast is marked `TOAST` in `followups.cpp`; the Toast itself is built (§9), and the words are pending (§7).
 - **The empty pages** are `widgets::MakeEmptyState`: the pin at a 64 px art box and one line, `step-gap` 12 apart.
 
 ### The Sticky
@@ -320,3 +353,120 @@ None in the glass.
 - `mock s*` opens the overlay on the screen on top and does not pop to Home.
 - The model's types are `StickyWords` and `StickyTag`, not the notes' `Words` and `Tag`, which Home's own `Words` would hide.
 - Mark complete, Mark incomplete and Delete change the mock model, a behaviour no frame draws.
+
+---
+
+## 9. How Summary and the Toast are built
+
+**Summary is a routed screen and the Toast a kit component, built from Summary mock 3 (mock 2, `summary_mock2.jpg`, with the text view's lane inside the ring) and Toast mock 1 (`toast_mock1.jpg`) over the mock model, at the 26 px type scale (§5).** Every state is drawn on the host from the real code, partial and full (`tests/host/summary_lvgl_test.cpp`, `toast_lvgl_test.cpp`; frames in `build/host/summary/` and `build/host/toast/`). The words are `toast_and_summary_strings1.md`, approved. Only the previews of the approved drafts survive (157 px and 342 px panels), so the built sheets are beside those and the diff is the previews' blur and the type scale, never a claim of 0 px.
+
+### Summary
+
+- **The screen** (`summary.cpp`): the status bar, the title "Summaries" in `headline` (Home's row word), the segment, the view, Summarize and the global footer. The column is the glass less `md` either side, 448.
+  - **y:** title 60; segment 132 (`lg` under the title), 64 high; view 220 (`lg` under it), 404 high: nine whole lines of `caption-loose` (40 px), `sm` round them and 28 px spare, blank, under the last line. Its ring reaches the foot, `md` 16 over Summarize, as the approved draft has it (`[P]` 2026-12-06). Summarize 640, 64 high, standing on the footer's room (800 − 96 − 64).
+  - **Its route** is `summary`, registered with `followups`; Home's second row opens it. Its data is `folloup::Summary()` and `Status()`.
+- **The walk:** Notes, To-dos, the view (only while it holds a summary), Summarize (only while it is enabled), then the footer's five.
+- **The segment** switches the kind in place: the other kind's summary stands in the view, back on its first page. The toast and the button speak of the request, whichever kind is showing.
+- **The view** is `MakeTextView` at `caption-loose`, 448 wide, no box, its lane 4 px inside the ring and 12 px off the words (the Sticky's spec). OK opens it for reading and UP and DOWN turn whole pages, the last line of one the first of the next.
+- **With no summary** the view gives way to the empty block: the star at a 64 px art box (`kStarEmpty`, DESIGN → Exceptions → Summary's empty star), `step-gap` 12, and one `caption-loose` line, wrapped and centred as a stack in the view. The role is the word table's for the view's empty states. The line is the cause, in this order: no Wi-Fi, no Gemini, nothing to summarize (a source count of 0), no card, none yet.
+#### Summarize and the request
+
+- **Summarize** is `MakeButton`, the action, 448 wide. It is disabled for the first three causes while no summary shows, with the view's line linked as its reason (`LinkDisabledReason`); it is enabled for "No SD card" and "none yet".
+  - **While a summary is being made** it is disabled too, and reads "Summarizing…", greyed and unreachable (`[P]` 2026-12-06; the drawn ring on a busy button is not built). The wait toast's words are its linked reason. The ring leaves it for the segment's chosen half, as a disabled control's does, and when the request ends in success or failure it is enabled again. The ring returns to it only if the ring is on Summarize at the press and still rests on the segment's half, shown, at the outcome.
+  - **With a summary showing and Wi-Fi or Gemini gone** (or no notes or to-dos to feed it) it stays enabled, and a press shows the cause as an error toast in the view's own line for it, word for word: "Summaries need Wi-Fi. Connect to a network to get one." and "Summaries need Gemini. Add its key on the FolloUp setup page." (`[P]` 2026-12-06). The press asks the model nothing. These two lines are the view's reason lines; the `ux-content-writer`'s read of them as toasts is open (§7).
+- **The request:** a press calls `RequestSummary(kind)` and applies the model: the wait toast and the busy label. The outcome (`FinishSummary`, or the `mock ok|fail|limit|queue` words) replaces the wait with its done or error toast, the busy label goes, and on success the kind's new summary stands in the view. A failure leaves the old summary in the view. News is told once for each `request.generation`, and an outcome once in all (`[P]` 2026-12-06). The model's `told` (`MarkSummaryTold`) outlives the screen, so reopening Summary after Home shows the outcome quietly, with no toast and no sound. A wait shows whenever the screen is built while it lasts. An outcome that lands while the screen is away is told once, when it is next built. `told` and `SetSummaryLink` (Wi-Fi or Gemini going while a request is in flight) are the model's, and go with it (§6).
+- **The earlier firmware's logic kept:** Notes and To-dos, the empty line's two causes, `RequestSummary` refusing with no change in flight or uninitialized, a failed queue as its own failure, toasts once per generation, summaries saved to the SD card (the logic's, not drawn). Changed by the person: the press without Gemini is no longer a no-op with a summary showing (it shows the cause), and Summarize is disabled while a request is in flight.
+#### Mock variants
+
+- **The bench word** (`mock u1` to `mock u14`):
+  - U1 populated: the notes' summary runs four pages. U2 one page each.
+  - U3 empty. U4 no Gemini, the bar with no star. U5 no card. U10 no Wi-Fi. U11 nothing to summarize.
+  - U6 waiting. U7 done, with a new summary. U8 failed.
+  - U9 the extremes: the widest bar, the longest summaries at eight and four pages, and Gemini's-limit failure.
+  - U12 a summary showing and Wi-Fi lost. U13 a summary showing and Gemini lost. U14 a summary showing and no notes or to-dos to feed one: Summarize enabled, and a press shows the cause as an error toast; the nothing-to-summarize cause stays a toast too (`[P]` 2026-12-06).
+
+### The Toast
+
+- **The widget** (`widgets/toast.h`, `toast_rules.h`): `ShowToast(screen, kind, words, lowest_top)`, `ClearToast()`, `ToastShowing()` and `SetToastGone(gone)`, which tells a screen that an outcome went at a press or when the focus left the control that raised it (§10). Its rules have no LVGL and the computer tests them alone (`toast_rules_test.cpp`).
+- **The box** is a child of the screen, floating out of its flow, so a screen change takes it. It is 448 wide at x 16, 64 high on one line, 96 on two and 128 on three (2 × 16 + 3 × 32). Its foot stands `lg` 24 above the screen's lowest controls (Summary's button top, the footer's tile top on Home), so the box and its offset clear those controls' rings and it grows upward. White, `stroke.strong` outline, `rounded.md`, `elevation.1`'s offset down and right. Its 32 px mark is centred by ink on the first line's capitals; its words are 376 wide in `caption`, wrapped to three lines, never ended by dots (`[P]` 2026-12-06). A fourth line would get its room and a log line; no approved string takes one (the host test sets 33 of them, below).
+- **What it covers** (`[P]` 2026-12-06): whatever is under it. A wait covers what is under it until its outcome, and an outcome covers it until the next press. On Summary it stands over the view's last lines and, with three lines, up to y 488; the layout is unchanged. It is registered as DESIGN → Exceptions → The toast covers what is under it, against the rule that a ring is never covered (WCAG 2.4.11).
+- **Its life:** a wait stays until its outcome replaces it, in place. An outcome stays until the next press or touch, which does its own job as well, or until the screen changes. No timer. The same kind and words again redraw nothing and still sound. A toast raised by a control's press (`raised_by`: Summarize's cause toast) stands through that control's next key-down, so OK's second press, whose job says the same news again, draws nothing: one draw in all, where leaving at the key-down and returning at the release would be two refreshes and a blink (`router::LastInputWasKeys` tells a button from a finger). The focus moving off the control, or a finger, takes it away at once; a button on any other control takes it away at the key-down. `ToastDraws()` counts boxes for the test.
+- **The press** is seen through `router::SetPressObserver`, a hook on the router's two read hooks that runs at a button's down edge (the first press with no ring, which only shows it, included) and a finger's landing, before LVGL acts. The router decides nothing by it; the Toast removes an outcome in the same pass, then tells the screen through `SetToastGone`.
+- **Sound:** done `sound.success`, error `sound.error`, a wait none, as the words are drawn (`lvgl_display::PlayCue`).
+- **Against the status line:** `MakeStatusLine` is unchanged; the screens that use the band keep it, and a screen uses one or the other (DESIGN → Components → The kit → Toast).
+- **Words** are the string table's; the table's header records the life rules, US spelling and curly apostrophes.
+
+### Differences from the approved previews
+
+**The 26 px scale (§5) changes sizes, never roles or tokens:** each difference below keeps its role and token.
+
+- **The toast is 64, 96 and 128 high, not 64 and 80,** at `caption`'s 32 px line (the draft's 20 px had 24); it takes about 23 characters a line, not 31, and its words are 376 wide as drawn. "Summarizing your to-dos…" and the three-failure sentences take two lines; "Couldn’t summarize: Gemini’s at its limit. Try later." takes three, 128 px, and nothing is cut. The 60-character rule is closed (`[P]` 2026-12-06): the person allows three lines rather than shortening the approved strings. Measured on the host (`summary_lvgl_test.cpp`, 33 approved toast strings), the longest take three lines: the three Gemini-limit sentences, the four no-SD-card lines, "No speech heard, so it wasn’t kept. Speak closer.", "Couldn’t save the recording. Check the SD card." and the two cause lines Summary shows as toasts. None takes four.
+- **The view holds nine lines a page, not twelve,** and stands 16 px over Summarize as approved. The view starts at y 220 and the button at 640, so the approved 16 px over the button leaves 404. That holds nine whole 40 px lines with the view's 16 px inside (376), not ten (416). The 28 px left over sit inside the view under the last line, blank, and its ring reaches them (`[P]` 2026-12-06; `TextViewSpec::spare_below`, a strip of the page's background keeps the next line out of them). A page is 26 characters a line, not 34.
+- **The empty line takes two lines** where the draw has one, and the star's 56 px ink stands in a 64 px art box.
+- **The segment says "To-dos"** and the title "Summaries", as the approved word table gives them, where the approved draw reads "Todos" and "Summarize".
+
+### Not drawn by the approved draft
+
+- **The press observer** in the router (`SetPressObserver`) and the `kStarEmpty` glyph are new to the kit; the toast needs the first, the empty view the second.
+- **Open items** the build raised are in §7: the no-card request and the empty line's wrap. A summary showing with no Wi-Fi or Gemini, and the Gemini-limit sentence, are the person's rulings of 2026-12-06 (above).
+
+---
+
+## 10. How Vibe check is built
+
+**Vibe check is a routed screen on the Sticky's template, built from Vibe check mock 8 over the mock model, at the 26 px type scale (§5).** Mock 8 is approved as `vibe_mock8.png` and kept as the recovered preview `vibe_mock8.jpg`; mock 6 draws the toast, the empty panel and the rings on Delete and Follow up. Its words are `vibe_strings1.md`, approved. Every state is drawn on the host from the real code, partial and full (`tests/host/vibe_lvgl_test.cpp`; frames in `build/host/vibe/`). Only the previews survive, so the built frames are judged beside those previews. The diff is the previews' blur, the scale and the placeholder words, never a claim of 0 px.
+
+### The screen
+
+- **`vibe.cpp`** is the status bar, the title "Vibe check" in `headline` (y 60), the panel and the global footer. Its route is `vibe-check`, registered with `followups` and `summary`; Home's third row opens it. Its data is `folloup::Ideas()` and `Status()` and nothing else.
+- **The panel** is `card::MakeSurface` (`card.cpp`), the surface the Sticky is built on, shared so the two cannot drift: white, `rounded.2xl`, the light-dither edge 2 px, `OVERFLOW_VISIBLE` with an inner container. The Sticky adds its elevation 3 offset and its touch catcher; Vibe check adds neither, so it is flat (`[P]` 2026-11-30). It stands at (16, 132), 448 by 572, ending at the footer's top, y 704. The Sticky is built on the same card, and `sticky_lvgl_test` (72 checks) holds its frames.
+- **Inside**, from the top: the date `caption-strong` at (36, 152) and the counter `caption`, right-aligned at the 20 px inset, from two ideas. The record line stands at y 196 (`step-gap` 12 under the date's line): the transcript or audio glyph, time, a dot, duration and the tag "Idea" at the right. The words' box is at y 240, 408 by 360, then 20 px of `card-inset`. The foot is at y 620, 64 high, with 20 px to the card's foot.
+- **The words** are `MakeTextView` at `title`, 408 wide: nine whole lines of 36 px, `sm` 8 inside (340) and 20 spare under the last line, so the view ends `card-inset` over the foot and its ring reaches the foot's gap. A page is nine lines and the last line of one is the first of the next, the lane 4 px inside the right edge. The long idea (V3) runs two pages, and the last page begins on a whole line (`TestPages`).
+- **The date** is the draft's role at 26 px bold, `caption-strong`; the counter reads "6 of 9" and is hidden when one idea is left (`[R]` 2026-12-06, §5).
+- **The words that say there is no transcript** — "No transcript" and "Transcribing…" — are the lighter `body`, 30 px regular, where the transcript is `title`, 30 px semibold (`SetTextViewRole`, `ui::SetLabelRole`). The approved draw sets its "Audio only note" lighter than the transcript at the same size, and `body` is the role a weight under `title`. It stands on `body`'s 40 px line, not `title`'s 36, so the few lines it takes (at most five) keep to the one page.
+
+### The foot
+
+- **Delete** stands alone at the left (x 36), tonal, in a group of its own; **Refresh**, **Follow up** and **Transcribe** stand at the right, `step-gap` 12 apart (rings 4 px clear). With a transcript: Refresh (x 304, tonal) and Follow up (x 380, the black action). With an audio-only idea: Refresh (x 228), Follow up (x 304, tonal) and Transcribe (x 380, the black action, last). The gap above the foot's buttons is the card's side and bottom padding, 20.
+- **The buttons** are `widgets::MakeIconButton` with four new `IconAction`s (`kDelete`, `kRefresh`, `kFollowUp`, `kTranscribe`): the bin is new (`glyph_delete`, 30 × 34) and the rest are the kit's refresh, check and star (DESIGN → Exceptions → The icon button). Their names are the glyphs alone; the toasts and the dialog say what happened.
+- **The walk** is the words, Delete, Refresh, Follow up, Transcribe (audio-only only, and only while it is enabled), then the footer's five, wrapping. The hidden button and the disabled one are out of the group, and the ring moves as the foot changes. It opens on Refresh, on Transcribe for an audio-only idea, on Follow up beside it while Transcribe is disabled, and on the footer's first tile when nothing is left (`[R]` 2026-12-06, §5).
+- **Transcribe is disabled** in the kit's disabled face while a transcription runs, and with no Wi-Fi or no Gemini (`CauseOf`: Wi-Fi first, as Summary's causes run). Its linked reason (`LinkDisabledReason`) is the toast showing while one runs: the wait's, or a Delete or Follow up outcome that replaces it. Otherwise it is the cause, "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page." (`vibe_strings1.md` §2).
+- **The cause** is a label of its own (`s.reason`), not a second line of the words: the same `body` type and width, standing half of `body`'s 40 px line, 20 px, under the "No transcript" line (`[P]` 2026-12-06, §5). Only V12 and V13 show it. The words box holds "No transcript" alone.
+- **The wait comes back.** An outcome that replaced the wait goes at the next press. If the transcription still runs, `OnToastGone` shows "Transcribing…" again; the toast calls it when an outcome goes (`widgets::SetToastGone`). A busy Transcribe has a toast on screen as its reason throughout: the outcome until the press, then the wait (`[P]` 2026-12-06, §5). A request that ended meanwhile leaves no wait to show.
+- **The focus never rests on Transcribe.** A press that starts a request moves it to Follow up beside it; when the request ends, if the person has not moved it, it goes back to Transcribe. A Transcribe disabled for a cause gets no focus when the cause clears (`ShowTranscribe`, which is `SetButtonOff` in `request_button.cpp`, shared with Summary's Summarize; §9). The model refuses to start with no Wi-Fi or Gemini and while one runs (`StartTranscribe`).
+
+### The actions
+
+- **Delete** opens the dialog "Delete this idea?" / "The recording goes for good." on Cancel, carrying the id of the idea it asks about. Delete takes that idea by id, whichever is on show when the answer comes, as the earlier firmware removes by id. The next one stands in its place and the toast says "Idea deleted". With none left the empty panel stands, the toast at its foot. A refusal says "Couldn’t delete the idea. Try again." (the idea stays) or, with no card, the no-SD-card sentence.
+- **Refresh** puts another idea in the panel, one of the rest and never the one showing; with one idea it does nothing and stays enabled, as the earlier firmware's did (§7).
+- **Follow up** flags the idea with the pin and keeps its kind (`[P]` 2026-11-30: only "Make it a to-do" changes a kind, and it is not on this draft). The toast says "Added to follow-ups", and the idea leaves the deck; another stands in its place. A refusal is "Couldn’t add it to follow-ups. Try again." or the no-SD-card sentence.
+- **Transcribe** (an audio-only idea) starts a request, and the model's `told` count keeps news told once, as Summary's does (§9). The wait toast "Transcribing…" shows while it runs, then "Transcript saved" (the idea shows its words and the foot becomes the transcript's), "Couldn’t transcribe. Try again." or the Gemini-limit sentence, which takes three lines. An outcome that lands while the screen is away is told once, when it is next built; a screen built again shows it quietly.
+- **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, its ring is taken off it (`router::ClearRing`, when the ring's box and the toast's meet) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
+- **The empty panel** keeps the whole panel (`[P]` 2026-11-30). It holds the bulb at a 64 px art box (`kIdeaEmpty`, 38 × 56, DESIGN → Exceptions → Vibe check's empty bulb), then `step-gap` 12 and one `caption-loose` line, centred in the panel. The line is "No ideas to check", or "No SD card" with no card (`words::kNoCard`).
+
+### Mock variants
+
+- **The bench word** `mock v1` to `mock v13`:
+  - V1 six of nine; V2 one left (no counter); V3 a long idea that pages; V4 an audio-only idea showing; V5 transcribing (the wait toast, Transcribe disabled); V6 empty; V7 no card.
+  - V8 the extremes (99 of 99, "Wed 26 Nov 2025", "10:42 AM", "10 s").
+  - V9 Delete refused; V10 Follow up refused; V11 the card gone, so both refuse with no card.
+  - V12 an audio-only idea and no Gemini, the bar with no star; V13 the same and no Wi-Fi: Transcribe disabled, the cause under "No transcript" saying why.
+  - `mock tok|tfail|tlimit` lands a transcription's outcome: success, a failure, Gemini's limit.
+- **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `mock_model.h`, with `card`, `count`, `shown`, `initial`, `repeat`, `wifi`, `gemini` and the `transcribe` request. Durations are 1 to 10 s (§5).
+- **The writes** `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe` and `FinishTranscribe` return what the model decided (`kDone`, `kFailed`, `kNoCard`) and show in the working copy; `mock v1` again puts it back. Follow up does not touch Follow-ups' or Home's mock data, which are separate.
+- **The logic must give later:** the recordings of the Idea kind, the next idea's pick, and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
+
+- **Nine whole lines a page, not ten.** The date and counter stand on a 32 px line, not 24, so the words' box starts at y 240. A 36 px `title` line leaves nine whole lines in 360 with `sm` round them and 20 spare, ending `card-inset` over the foot.
+- **The toast is the kit's**, 448 wide at x 16 and covering the card's edge, not the draw's 408-wide bar inside the card; the longest strings take three lines, 128 px.
+- **The date, counter and record line are 26 px.** The record line's duration reads "4 s" where the draw has "4m" and "12s" (a recording is 1 to 10 s, §5). The draw's placeholders "Mon Jan 3", "04:20 PM" and "Audio only note" read "Today", "4:20 PM" and "No transcript", as the approved words give them.
+- **The empty panel has one line,** not two (§5).
+- **The no-transcript words are `body`, 30 px regular on a 40 px line,** where the draw's lighter "Audio only note" shares the transcript's size and line; the weight is the draw's, the line 4 px taller than `title`'s 36.
+
+### Not drawn by the approved draft
+
+- A disabled Transcribe with its reason (a transcription running, no Wi-Fi, no Gemini), the cause under "No transcript" and "No transcript" in the lighter `body`, the ring off under a toast, and a finger-held frame of each foot button (§7). The first four are built from the approved words' build notes and the person's rulings (§5).
+- **New to the kit:** the four `IconAction`s, the glyphs `kDelete` and `kIdeaEmpty`, and `card.cpp`, shared with the Sticky; each is registered in DESIGN (Components → Vibe check, Exceptions → Vibe check's empty bulb).

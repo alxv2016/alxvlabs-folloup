@@ -29,6 +29,10 @@ Glyph GlyphOfAction(IconAction action)
     case IconAction::kHome:      return Glyph::kHome;
     case IconAction::kPrev:      return Glyph::kChevronLeft;
     case IconAction::kNext:      return Glyph::kChevronRight;
+    case IconAction::kDelete:    return Glyph::kDelete;
+    case IconAction::kRefresh:   return Glyph::kRefresh;
+    case IconAction::kFollowUp:  return Glyph::kCheck;
+    case IconAction::kTranscribe: return Glyph::kStar;
     }
     return Glyph::kNone;
 }

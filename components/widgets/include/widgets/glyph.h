@@ -20,7 +20,11 @@ enum class Glyph : uint8_t {
     // A follow-up's, the earlier firmware's: the row's and the Sticky's header line — a recording with a transcript, with audio only, the
     // pin every follow-up carries — the empty pages' pin at a 64 px art box (DESIGN → Exceptions → The empty-state pin), and the 24 px
     // checkbox mark's 16 x 12 check. The Sticky's Previous and Next are the chevrons.
-    kTranscript, kAudio, kPin, kPinEmpty, kCheckS16, kChevronLeft, kChevronRight
+    kTranscript, kAudio, kPin, kPinEmpty, kCheckS16, kChevronLeft, kChevronRight,
+    // Summary's empty view's star at a 64 px art box (DESIGN → Exceptions → The empty-state pin): a decorative mark, as the pin is.
+    kStarEmpty,
+    // Vibe check's: the Delete bin on its foot, and the empty panel's bulb at a 64 px art box (decorative, as the pin and the star are).
+    kDelete, kIdeaEmpty
 };
 
 // The glyphs an icon button — the one with no word — may be: DESIGN → Exceptions → The icon button's closed set. Sound on
@@ -29,7 +33,9 @@ enum class Glyph : uint8_t {
 // show and hide, each the ACTION a press takes — the open eye while the text is hidden, the slashed eye while it shows.
 // Settings, Wi-Fi, Time, Sticky and Home are the global footer's five (the person's decision): the only icon buttons that name a
 // destination. Previous and Next, the chevrons, are the Sticky overlay's foot: they step through its follow-ups, and carry no word. The mic is not here: it is a status glyph, so it can never become a button.
-enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome, kPrev, kNext };
+// Delete (the bin), Refresh (another idea), Follow up (the check) and Transcribe (the star) are Vibe check's foot, each an action there and never anywhere else.
+enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome, kPrev, kNext,
+                                  kDelete, kRefresh, kFollowUp, kTranscribe };
 
 // A glyph on its own, as an image in `parent`: solid in `text-primary`, trimmed to its ink, not clickable and no stop — the Gemini star beside
 // Home's greeting is one. Its size is the glyph's own ink; the caller places it.

@@ -164,9 +164,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.bar = widgets::MakeStatusBar(root);
 
     // The title `md` under the bar, in the port's side margin.
-    lv_obj_t *title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
-    lv_obj_add_flag(title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(title, dt::kSpacingMd, dt::kSpacingStatusBar + dt::kSpacingMd);
+    MakeTitle(root, kTitle);
 
     // The timeline, or in its place the empty state: both in the window under the title.
     const int32_t glass = lv_display_get_horizontal_resolution(lv_obj_get_display(root));
@@ -181,13 +179,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_set_pos(s.empty, 0, kBandTop);
 
     // The footer at the glass's foot: nothing is its own tile, so all five act.
-    lv_obj_t *spacer = lv_obj_create(root);  // takes the room between the bar and the footer, and no touch
-    lv_obj_remove_style_all(spacer);
-    lv_obj_set_scrollable(spacer, false);
-    lv_obj_set_clickable(spacer, false);
-    lv_obj_set_width(spacer, lv_pct(100));
-    lv_obj_set_flex_grow(spacer, 1);
-    s.footer = MakeFooter(root, Here::kNone);
+    s.footer = MakeFooterAtFoot(root);
 
     Apply(Followups(), Status());
     // The screen opens on its first recording, with no ring: the footer was made before the rows were placed ahead of it, so the group named a tile.

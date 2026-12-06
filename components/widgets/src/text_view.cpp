@@ -19,6 +19,7 @@ struct State {
     int32_t lane_room;  // what a lane inside the view takes from it while there is more than one page
     bool lane_by_lines;  // the thumb's length is the view's share of `text_lines`, not of the pages' whole lines
     int32_t text_lines;  // the text's own lines
+    int32_t spare;  // blank room under the band's last whole line, inside the view
     int page;
     int pages;
 };
@@ -67,7 +68,7 @@ void Repage(lv_obj_t *band)
     s->text_lines = text;
     s->pages = text <= s->lines ? 1 : static_cast<int>((text - 1 + Step(s) - 1) / Step(s));
     const int32_t whole = ((s->pages - 1) * Step(s) + s->lines) * s->line;
-    lv_obj_set_style_pad_bottom(band, whole - lv_obj_get_height(s->label), 0);
+    lv_obj_set_style_pad_bottom(band, whole + s->spare - lv_obj_get_height(s->label), 0);  // the last page scrolls to the same place with the spare under it
     s->page = 0;
     ShowPage(band, 0, false);
 }
@@ -105,6 +106,16 @@ void OnDelete(lv_event_t *e)
 {
     delete Of(lv_event_get_target_obj(e));
 }
+
+ui::Type TypeOf(TextRole role)
+{
+    switch (role) {
+    case TextRole::kTitle: return ui::Type::kTitle;
+    case TextRole::kBody:  return ui::Type::kBody;
+    case TextRole::kCaptionLoose: break;
+    }
+    return ui::Type::kCaptionLoose;
+}
 }  // namespace
 
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text)
@@ -116,12 +127,13 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
 {
     constexpr int32_t kInset = dt::kSpacingSm;  // the words stand this far inside the view, on every side the ring is
     TextView view{};
-    const ui::Type role = spec.role == TextRole::kTitle ? ui::Type::kTitle : ui::Type::kCaptionLoose;
+    const ui::Type role = TypeOf(spec.role);
     const int32_t width = spec.width > 0 ? spec.width : dt::kSpacingContent;
     const int32_t line = ui::LineBox(role);
     // The view is the box the ring belongs to: whole lines and an inset above and below them. It has no box drawn, so the
     // ring alone shows it.
-    const int32_t height = lines * line + 2 * kInset;
+    const int32_t spare = std::max<int32_t>(0, spec.spare_below);
+    const int32_t height = lines * line + 2 * kInset + spare;
     view.frame = detail::Bare(parent);
     lv_obj_set_size(view.frame, spec.width > 0 ? spec.width : lv_pct(100), height);
     detail::LetRingOut(view.frame);
@@ -131,7 +143,7 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
     // `rounded.lg` (no box: its corners shape its ring).
     view.root = lv_obj_create(view.frame);
     lv_obj_remove_style_all(view.root);
-    lv_obj_set_size(view.root, width - 2 * kInset, lines * line);
+    lv_obj_set_size(view.root, width - 2 * kInset, lines * line + spare);
     lv_obj_set_pos(view.root, kInset, kInset);
     lv_obj_set_style_radius(view.root, dt::kRoundedLg - kInset, 0);
     lv_obj_remove_flag(view.root, LV_OBJ_FLAG_SCROLL_WITH_ARROW);  // OnKey turns the pages; LVGL's arrow scroll would add a second
@@ -140,8 +152,28 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
         ui::FitLineBox(view.label, role);
     }
     detail::ClaimSwipe(view.root, TurnPage);
+    if (spare > 0) {  // the band shows `spare` more than its whole lines: a strip of the page's background keeps the next line out of it
+        lv_obj_t *strip = detail::Bare(view.frame);
+        lv_obj_set_size(strip, width - 2 * kInset, spare);
+        lv_obj_set_pos(strip, kInset, kInset + lines * line);
+        lv_obj_set_style_bg_opa(strip, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(strip, ui::Level(dt::kColorBackground), 0);
+        lv_obj_remove_flag(strip, LV_OBJ_FLAG_CLICKABLE);
+    }
     view.indicator = MakeScrollIndicator(view.frame, height, IndicatorCentre::kView, spec.lane_beyond);
-    lv_obj_set_user_data(view.root, new State{view.indicator, view.label, lines, line, width - 2 * kInset, spec.lane_room, spec.lane_by_lines, 1, 0, 1});
+    State *state = new State{};  // each field by name: a positional list let `spare` and `page` swap once
+    state->indicator = view.indicator;
+    state->label = view.label;
+    state->lines = lines;
+    state->line = line;
+    state->full_w = width - 2 * kInset;
+    state->lane_room = spec.lane_room;
+    state->lane_by_lines = spec.lane_by_lines;
+    state->text_lines = 1;
+    state->spare = spare;
+    state->page = 0;
+    state->pages = 1;
+    lv_obj_set_user_data(view.root, state);
     lv_obj_add_event_cb(view.root, OnDelete, LV_EVENT_DELETE, nullptr);
     lv_obj_add_event_cb(view.root, OnKey, LV_EVENT_KEY, nullptr);
     detail::ToggleEditingOnKeyClick(view.root);
@@ -155,6 +187,12 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
 void SetTextView(const TextView &view, const char *text)
 {
     lv_label_set_text(view.label, text);
+    Repage(view.root);
+}
+
+void SetTextViewRole(const TextView &view, TextRole role)
+{
+    ui::SetLabelRole(view.label, TypeOf(role));
     Repage(view.root);
 }
 

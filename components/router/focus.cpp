@@ -9,6 +9,7 @@
 namespace router {
 namespace {
 
+void (*s_press_observer)() = nullptr;
 bool s_key_held = false;      // a button is down, as the last key read reported it
 bool s_key_consumed = false;  // the press now held only rang: LVGL is told it is up until it comes up
 
@@ -109,6 +110,13 @@ void OnHeldDelete(lv_event_t *e)
 
 namespace detail {
 
+void PressSeen()
+{
+    if (s_press_observer != nullptr) {
+        s_press_observer();
+    }
+}
+
 // Every read of the buttons, after lvgl_display's keypad read has filled it and before LVGL acts. With no ring on the glass,
 // the first press of UP, DOWN or OK — not while a control is open for editing, whose keys they are — shows the ring and
 // presses nothing: LVGL is told the button is up until it comes up (DESIGN → Focus and input; BYTE-90's ConsumeUnringedPress).
@@ -119,6 +127,7 @@ void KeyReadHook(lv_indev_t *, lv_indev_data_t *data)
     const bool down = data->state == LV_INDEV_STATE_PRESSED;
     if (down && !s_key_held) {
         NoteKeyInput(true);
+        PressSeen();
         lv_obj_update_layout(lv_screen_active());  // a screen just pushed is laid out before what is in view is read
         lv_group_t *group = lvgl_display::Group();
         if (group != nullptr && !lv_group_get_editing(group) && !RingShowing(group)) {
@@ -136,6 +145,11 @@ void KeyReadHook(lv_indev_t *, lv_indev_data_t *data)
 }
 
 }  // namespace detail
+
+void SetPressObserver(void (*seen)())
+{
+    s_press_observer = seen;
+}
 
 void Focus(lv_obj_t *obj)
 {

@@ -4,16 +4,26 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include "lvgl.h"
 #include "widgets/nav_footer.h"
 
 namespace folloup {
+
+// The glass's height, which the footer stands at the foot of and the screens above it are measured from.
+inline constexpr int32_t kGlassH = 800;
 
 // The tile of the screen a footer is on: pressing it only ticks. Home's own footer has none — Home pressed on Home is a manual clear of the
 // glass, a full refresh.
 enum class Here : int { kNone = -1, kSettings, kWifi, kTime, kSticky, kHome };
 
 lv_obj_t *MakeFooter(lv_obj_t *screen, Here here);
+// The footer of a screen whose own controls are placed by hand and which is no tile's: a spacer that takes the room between the bar and the footer, and no touch,
+// then `MakeFooter(screen, Here::kNone)`. Follow-ups, Summary and Vibe check call it last.
+lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen);
+// A screen's title in `headline`, `md` in from the glass's side and `md` under the status bar, out of the layout. Follow-ups, Summary and Vibe check call it.
+lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words);
 // The mic's state on the footer that screen built.
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state);
 

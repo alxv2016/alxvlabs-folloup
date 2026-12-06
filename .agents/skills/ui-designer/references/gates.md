@@ -89,7 +89,8 @@ is visible.**
 ## 4. The draft
 
 **A draft is a mock made with the `show-me` skill → Making a mock.** It lives in a scratch folder, at the target's
-real sizes, in the project's real tokens and type, never as a change to the product. That skill holds how a mock is
+real sizes, in the project's real tokens and type, never as a change to the product. An approved draft is kept past
+the session (`show-me` rule 8). That skill holds how a mock is
 drawn on each platform, its states, its values file and its overlays. This section holds what the gate asks of it.
 
 - **The values file is the gate's record** — the build reads it unchanged (§5); a value the draft did not fix is not
@@ -108,6 +109,10 @@ drawn on each platform, its states, its values file and its overlays. This secti
 
 - **The values file is the build's input** — no value from memory, no value the draft did not fix.
 - **A layout that must differ is a new draft and a new yes**, never a quiet change during the build.
+- **An approval answer that conflicts with the approved draw is a question for the person**, listed with the
+  side-by-side — never settled by following either one.
+- **Every side-by-side is drawn from the current frames before the yes is asked** — a review round that changes a frame
+  makes every sheet drawn before it stale, and no spacing overlay is drawn under a layer that covers it.
 - **The design brief changes in the same change** — a new component's row, a new contrast pair, an exception with its
   reason.
 - **The side-by-side** — a screenshot of the built screen at the draft's sizes, in one image with the draft; read it,

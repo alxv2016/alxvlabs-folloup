@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -18,6 +18,7 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/sticky.h"
+#include "../../components/folloup/vibe.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -209,6 +210,56 @@ void TestFollowupsAndSticky()
     Check(app_hooks::RunConsoleWord("mock f9") && router::Depth() == 2, "an unknown variant changes nothing");
 }
 
+// The route `vibe-check` and the words for Vibe check: `mock v1` to `v13` build the screen afresh in that variant and `tok|tfail|tlimit` land a transcription's
+// outcome; each takes the lock once.
+void TestVibeWords()
+{
+    std::printf("the route `vibe-check` and the words v1 to v13, tok, tfail and tlimit\n");
+    Check(router::FindRoute("vibe-check") != nullptr, "the boot step registers the `vibe-check` route");
+    struct Idea {
+        const char *line;
+        int count;
+        bool card, wifi, gemini;
+    };
+    const Idea ideas[] = {{"mock v1", 6, true, true, true},  {"mock v2", 1, true, true, true},  {"mock v3", 6, true, true, true},  {"mock v4", 6, true, true, true},
+                          {"mock v5", 6, true, true, true},  {"mock v6", 0, true, true, true},  {"mock v7", 0, false, true, true}, {"mock v8", 99, true, true, true},
+                          {"mock v9", 6, true, true, true},  {"mock v10", 6, true, true, true}, {"mock v11", 6, true, true, true}, {"mock v12", 6, true, true, false},
+                          {"mock v13", 6, true, false, true}};
+    for (const Idea &v : ideas) {
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(v.line), std::string(v.line) + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::vibe::PartsNow().root != nullptr, std::string(v.line) + ": Vibe check is on top of Home");
+        const folloup::IdeasData &d = folloup::Ideas();
+        Check(d.count == v.count && d.card == v.card && d.wifi == v.wifi && d.gemini == v.gemini, std::string(v.line) + ": the model holds that variant");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, std::string(v.line) + ": the lock is taken once and given back");
+    }
+    Check(app_hooks::RunConsoleWord("mock v5"), "mock v5: runs");
+    Settle();
+    Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted, "V5 holds a transcription in flight");
+    struct Outcome {
+        const char *line;
+        folloup::TranscribePhase phase;
+        folloup::TranscribeFailure failure;
+    };
+    const Outcome outcomes[] = {{"mock tok", folloup::TranscribePhase::kSucceeded, folloup::TranscribeFailure::kGeneric},
+                                {"mock tfail", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kGeneric},
+                                {"mock tlimit", folloup::TranscribePhase::kFailed, folloup::TranscribeFailure::kLimit}};
+    for (const Outcome &o : outcomes) {
+        Check(app_hooks::RunConsoleWord("mock v5"), "mock v5 again: runs");
+        Settle();
+        const int locks = s_locks;
+        Check(app_hooks::RunConsoleWord(o.line), std::string(o.line) + ": a registered word runs");
+        Settle();
+        Check(folloup::Ideas().transcribe.phase == o.phase && (o.phase != folloup::TranscribePhase::kFailed || folloup::Ideas().transcribe.failure == o.failure),
+              std::string(o.line) + ": the outcome lands");
+        Check(s_locks == locks + 1, std::string(o.line) + ": the lock is taken once");
+    }
+    Check(app_hooks::RunConsoleWord("mock tok") && folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kFailed,
+          "an outcome with no transcription in flight changes nothing");
+    Check(app_hooks::RunConsoleWord("mock v14") && router::Depth() == 2, "v14 is not a variant: nothing changes");
+}
+
 }  // namespace
 
 int main()
@@ -241,6 +292,7 @@ int main()
     TestInstall();
     TestWords();
     TestFollowupsAndSticky();
+    TestVibeWords();
     std::printf("folloup: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

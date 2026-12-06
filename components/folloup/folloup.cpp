@@ -10,15 +10,19 @@
 #include "mock_model.h"
 #include "router/router.h"
 #include "sticky.h"
+#include "summary.h"
+#include "vibe.h"
 
 namespace folloup {
 namespace {
 
 constexpr const char *kTag = "folloup";
 
-// Follow-ups is a route, `followups`, which Home's first row opens once it is registered (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything
-// is drawn: the route is reachable by the time Home is (APP_ARCHITECTURE §3).
-constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>}};
+// Follow-ups, Summary and Vibe check are routes, `followups`, `summary` and `vibe-check`, which Home's first three rows open once they are registered
+// (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
+constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
+                                     {"summary", router::NoParam<summary::Make>},
+                                     {"vibe-check", router::NoParam<vibe::Make>}};
 
 void AddRoutes()
 {
@@ -27,78 +31,165 @@ void AddRoutes()
     }
 }
 
-struct HomeWord {
-    const char *word;
-    Variant variant;
-};
-constexpr HomeWord kHomeWords[] = {{"p1", Variant::kP1}, {"p2", Variant::kP2}, {"p3", Variant::kP3}, {"e", Variant::kE}, {"n", Variant::kN}};
-struct FollowWord {
-    const char *word;
-    FollowupsVariant variant;
-};
-constexpr FollowWord kFollowWords[] = {{"f1", FollowupsVariant::kF1}, {"f2", FollowupsVariant::kF2}, {"f3", FollowupsVariant::kF3},
-                                       {"f4", FollowupsVariant::kF4}};
-struct NoteWord {
-    const char *word;
-    StickyVariant variant;
-};
-constexpr NoteWord kNoteWords[] = {{"s1", StickyVariant::kS1}, {"s2", StickyVariant::kS2}, {"s3", StickyVariant::kS3},
-                                   {"s4", StickyVariant::kS4}, {"s5", StickyVariant::kS5}, {"s6", StickyVariant::kS6}};
+// --- The bench word `mock` ---------------------------------------------------------------------------------------------------------------
+//
+// The words for every screen, of two kinds. A numbered word is a family's letter and a variant's number from 1 (`f2`, `u14`), the number less one the variant of
+// the family's enum; a named word is one of a table's (Home's variants, and the outcomes of the requests a button started), its value the variant or an index into
+// the family's outcome table. Each kind has a runner, and a word is run under the display's lock.
 
-bool Is(const char *arg, const char *word)
+struct Numbered {
+    char letter;
+    int count;
+    void (*run)(int value);
+};
+struct Word {
+    const char *word;
+    int value;
+};
+struct Family {
+    const Word *words;
+    size_t count;
+    void (*run)(int value);
+};
+template <typename E>
+constexpr int V(E variant)
 {
-    return arg != nullptr && std::strcmp(arg, word) == 0;
+    return static_cast<int>(variant);
 }
 
-// Runs `show` under the display's lock; when the lock is not taken it logs that and shows nothing.
-template <typename Show>
-void Locked(const char *word, Show show)
+constexpr Word kHomeWords[] = {{"p1", V(Variant::kP1)}, {"p2", V(Variant::kP2)}, {"p3", V(Variant::kP3)}, {"e", V(Variant::kE)}, {"n", V(Variant::kN)}};
+
+// The words that land the outcome of a request a button started, as the logic will: `ok`, `fail`, `limit` (Gemini's) and, for Summary, `queue` (never queued).
+struct SummaryOutcome {
+    bool succeeded;
+    SummaryFailure failure;
+};
+constexpr SummaryOutcome kSummaryOutcomes[] = {{true, SummaryFailure::kGeneric},
+                                               {false, SummaryFailure::kGeneric},
+                                               {false, SummaryFailure::kLimit},
+                                               {false, SummaryFailure::kNotStarted}};
+constexpr Word kSummaryOutcomeWords[] = {{"ok", 0}, {"fail", 1}, {"limit", 2}, {"queue", 3}};
+struct TranscribeOutcome {
+    bool succeeded;
+    TranscribeFailure failure;
+};
+constexpr TranscribeOutcome kTranscribeOutcomes[] = {{true, TranscribeFailure::kGeneric}, {false, TranscribeFailure::kGeneric}, {false, TranscribeFailure::kLimit}};
+constexpr Word kTranscribeOutcomeWords[] = {{"tok", 0}, {"tfail", 1}, {"tlimit", 2}};
+
+// A card up belongs to the screen it stands on, so each runner closes it; a routed screen is built afresh from its variant.
+void RunHome(int value)
+{
+    Use(static_cast<Variant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    home::Apply(Home(), Status());
+}
+void RunFollowups(int value)
+{
+    Use(static_cast<FollowupsVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("followups");
+}
+void RunSticky(int value)
+{
+    sticky::Close();
+    Use(static_cast<StickyVariant>(value));
+    sticky::Open();
+}
+void RunSummary(int value)
+{
+    Use(static_cast<SummaryVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("summary");
+}
+void RunSummaryOutcome(int index)
+{
+    const SummaryOutcome &outcome = kSummaryOutcomes[index];
+    if (FinishSummary(outcome.succeeded, outcome.failure)) {
+        summary::Apply(Summary(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no summary request is in flight (press Summarize, or mock u6)");
+    }
+}
+void RunIdeas(int value)
+{
+    Use(static_cast<IdeasVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("vibe-check");
+}
+void RunTranscribeOutcome(int index)
+{
+    const TranscribeOutcome &outcome = kTranscribeOutcomes[index];
+    if (FinishTranscribe(outcome.succeeded, outcome.failure)) {
+        vibe::Apply(Ideas(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no transcription is in flight (press Transcribe, or mock v5)");
+    }
+}
+
+template <size_t N>
+constexpr Family Of(const Word (&words)[N], void (*run)(int value))
+{
+    return {.words = words, .count = N, .run = run};
+}
+constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome)};
+constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
+                                  {'s', V(StickyVariant::kS6) + 1, RunSticky},
+                                  {'u', V(SummaryVariant::kU14) + 1, RunSummary},
+                                  {'v', V(IdeasVariant::kV13) + 1, RunIdeas}};
+
+// The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
+int NumberOf(const char *arg, char letter, int count)
+{
+    if (arg == nullptr || arg[0] != letter || arg[1] < '1' || arg[1] > '9') {
+        return -1;
+    }
+    int number = 0;
+    for (const char *digit = arg + 1; *digit != '\0'; ++digit) {
+        if (*digit < '0' || *digit > '9' || number > count) {
+            return -1;
+        }
+        number = number * 10 + (*digit - '0');
+    }
+    return number <= count ? number - 1 : -1;
+}
+
+// Runs a word's runner under the display's lock; when the lock is not taken it logs that and shows nothing.
+void Locked(const char *word, void (*run)(int value), int value)
 {
     if (!lvgl_display::Lock()) {
         ESP_LOGW(kTag, "mock: the display's lock was not taken; %s not shown", word);
         return;
     }
-    show();
+    run(value);
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6`: shows Home, Follow-ups or the Sticky in one of the mock model's variants, so the
-// glass can be photographed in each. Goes with the mock model when the logic is ported (FOLLOUP_UI_PORT §4).
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit`: shows Home, Follow-ups, the Sticky, Summary or
+// Vibe check in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`, `limit` and `queue` land the outcome of the request
+// Summary's button started, and `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started. Goes with the mock model when the logic is
+// ported (FOLLOUP_UI_PORT §4).
 void ConsoleMock(const char *arg)
 {
-    for (const HomeWord &h : kHomeWords) {
-        if (Is(arg, h.word)) {
-            Locked(h.word, [&] {
-                Use(h.variant);
-                sticky::Close();  // a card up belongs to the screen it stands on
-                router::PopToRoot();
-                home::Apply(Home(), Status());
-            });
+    for (const Numbered &family : kNumbered) {
+        if (const int variant = NumberOf(arg, family.letter, family.count); variant >= 0) {
+            Locked(arg, family.run, variant);
             return;
         }
     }
-    for (const FollowWord &f : kFollowWords) {
-        if (Is(arg, f.word)) {
-            Locked(f.word, [&] {
-                Use(f.variant);
-                sticky::Close();
-                router::PopToRoot();  // Follow-ups is built afresh from the variant
-                router::PushRoute("followups");
-            });
-            return;
+    for (const Family &family : kFamilies) {
+        for (size_t i = 0; i < family.count; ++i) {
+            if (arg != nullptr && std::strcmp(arg, family.words[i].word) == 0) {
+                Locked(arg, family.run, family.words[i].value);
+                return;
+            }
         }
     }
-    for (const NoteWord &n : kNoteWords) {
-        if (Is(arg, n.word)) {
-            Locked(n.word, [&] {
-                sticky::Close();
-                Use(n.variant);
-                sticky::Open();
-            });
-            return;
-        }
-    }
-    ESP_LOGW(kTag, "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6)", arg != nullptr ? arg : "");
+    ESP_LOGW(kTag, "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit)",
+             arg != nullptr ? arg : "");
 }
 
 }  // namespace

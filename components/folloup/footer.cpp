@@ -1,8 +1,10 @@
 #include "footer.h"
 
+#include "design_tokens.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "sticky.h"
+#include "ui.h"
 
 namespace folloup {
 namespace {
@@ -50,6 +52,25 @@ constexpr NavItem kItems[widgets::kNavItems] = {
 lv_obj_t *MakeFooter(lv_obj_t *screen, Here here)
 {
     return widgets::MakeNavFooter(screen, kItems, static_cast<int>(here));
+}
+
+lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words)
+{
+    lv_obj_t *title = ui::NewLine(screen, ui::Type::kHeadline, words);
+    lv_obj_add_flag(title, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(title, design_tokens::kSpacingMd, design_tokens::kSpacingStatusBar + design_tokens::kSpacingMd);
+    return title;
+}
+
+lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen)
+{
+    lv_obj_t *spacer = lv_obj_create(screen);
+    lv_obj_remove_style_all(spacer);
+    lv_obj_set_scrollable(spacer, false);
+    lv_obj_set_clickable(spacer, false);
+    lv_obj_set_width(spacer, lv_pct(100));
+    lv_obj_set_flex_grow(spacer, 1);
+    return MakeFooter(screen, Here::kNone);
 }
 
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state)
