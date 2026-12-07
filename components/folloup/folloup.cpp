@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "app_hooks.h"
+#include "details.h"
 #include "esp_log.h"
 #include "followups.h"
 #include "home.h"
@@ -20,13 +21,15 @@ namespace {
 
 constexpr const char *kTag = "folloup";
 
-// Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered
-// (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
+// Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
+// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are
+// reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
                                      {"vibe-check", router::NoParam<vibe::Make>},
                                      {"notes", router::NoParam<notes::Make>},
-                                     {"todos", router::NoParam<todos::Make>}};
+                                     {"todos", router::NoParam<todos::Make>},
+                                     {"details", details::Make}};
 
 void AddRoutes()
 {
@@ -172,19 +175,42 @@ void RunTodoTranscriptionOutcome(int index)
 }
 constexpr Word kTodoOutcomeWords[] = {{"dtok", 0}, {"dtfail", 1}, {"dtlimit", 2}};
 
+// `mock i1`..`i8` open Details on the variant's own recording, over Home.
+void RunDetails(int value)
+{
+    const DetailsVariant variant = static_cast<DetailsVariant>(value);
+    Use(variant);
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("details", Details().item.recording_id);
+}
+// `itok`, `itfail` and `itlimit` land the outcome of the transcription Details started (press Transcribe on I3, or open I4), as `tok` does for Vibe check's.
+void RunDetailsOutcome(int index)
+{
+    const TranscribeOutcome &outcome = kTranscribeOutcomes[index];
+    if (FinishDetailsTranscription(outcome.succeeded, outcome.failure)) {
+        details::Apply(Details(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no recording is being transcribed (press Transcribe, or mock i4)");
+    }
+}
+constexpr Word kDetailsOutcomeWords[] = {{"itok", 0}, {"itfail", 1}, {"itlimit", 2}};
+
 template <size_t N>
 constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 {
     return {.words = words, .count = N, .run = run};
 }
 constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome),
-                                   Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome)};
+                                   Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome),
+                                   Of(kDetailsOutcomeWords, RunDetailsOutcome)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
                                   {'v', V(IdeasVariant::kV13) + 1, RunIdeas},
                                   {'n', V(NotesVariant::kN12) + 1, RunNotes},
-                                  {'d', V(TodosVariant::kD12) + 1, RunTodos}};
+                                  {'d', V(TodosVariant::kD12) + 1, RunTodos},
+                                  {'i', V(DetailsVariant::kI8) + 1, RunDetails}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -213,11 +239,11 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit`:
-// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes or To-dos in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`,
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos or Details in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`,
 // `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
-// `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, and `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5. Goes with the mock model when the
-// logic is ported (FOLLOUP_UI_PORT §4).
+// `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5, and `itok`, `itfail` and `itlimit` that of the
+// one Details shows in i4 or starts from i3. Goes with the mock model when the logic is ported (FOLLOUP_UI_PORT §4).
 void ConsoleMock(const char *arg)
 {
     for (const Numbered &family : kNumbered) {
@@ -235,7 +261,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit)",
              arg != nullptr ? arg : "");
 }
 

@@ -1397,6 +1397,20 @@ serves, reached and used by the keys and by touch.
   - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "To-do deleted", "Added to follow-ups", "Removed from follow-ups", "Marked complete", "Marked incomplete", a refusal's error, and a transcription's wait, done or error.
     While a toast covers the focused to-do its ring is off and the focus stays; the next press takes an outcome away and shows the ring again (Exceptions → The toast covers what is under it).
   - **Empty** is the empty state with the task mark (Exceptions → To-dos' empty task mark) and "No to-dos yet"; **no card** is "No SD card" with the slashed mic.
+- **Details** (`details`, with a recording's id) — one recording, a routed screen with no card: the status bar, the title, the header line, the words, the foot and the global footer.
+  Open on Follow-ups, Notes and To-dos reaches it, and Back returns to that list.
+  - **The title** is the recording's day in the day-header form, "Today" or "Sat 28 Nov" or "Wed 26 Nov 2025", in `headline`, `spacing.md` under the status bar; with no date it reads "Details".
+  - **The header line** is the record line `spacing.md` under the title: the transcript or audio glyph, the time, the length, the pin for a follow-up, and the recording's kind as the black tag at the right end. With no time it reads "Time not set".
+  - **The words** are the text view in the `title` role, `spacing.step-gap` under the line, 448 wide with no outline, twelve whole lines a page, `spacing.sm` inside, the lane inside the ring.
+    OK opens reading mode, UP and DOWN turn its pages and OK closes it. Back stands `spacing.lg` under the words, on the footer's room.
+  - **Audio only** has the Gemini star over "No transcript yet" in `caption` in the words' place (Exceptions → Summary's empty star). Back and Transcribe stand beside each other, 216 wide each, `spacing.md` apart: Back the outline, Transcribe the black action, last.
+    Transcribe sends the recording to Gemini once at a time; it is disabled while the request runs, the toast showing its linked reason (Components → States → Busy), and while Gemini is not ready,
+    when the box says "Transcribing needs Gemini. Check its key on the FolloUp setup page." and those words are its linked reason, never a toast.
+  - **The walk** is the words, Back, Transcribe when it can work, then the footer's five; it opens on the words, on Transcribe for audio only, or on Back while Transcribe is disabled.
+  - **News** is the toast (Components → The kit → Toast): the wait "Transcribing…", then "Transcript saved" or its error, over the foot, its foot on Back's.
+    What becomes of the ring under it is Exceptions → The toast covers what is under it. A transcript that arrives fills the page in place, with Back alone; the focus goes to the words, the ring on them, when it was on the words, Back or Transcribe, and a footer tile keeps its focus.
+    One transcription runs at a time, so Transcribe is disabled while another recording is being transcribed, and its linked reason is the box's line, "Another recording is being transcribed. Try again when it’s done."; Details shows a wait or an outcome only for the recording on show.
+    When Back returns, the list applies its rows again, so its row shows the transcript at once and a running wait shows on the list again.
 - **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
   in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control, on a row
@@ -2178,13 +2192,13 @@ The toast floats over the page and covers whatever stands under it — content, 
 
 ### Summary's empty star
 
-Summary's empty view draws the Gemini star at a 64 px art box, 56 × 56 of ink, over its one line.
+Summary's empty view and Details' empty block draw the Gemini star at a 64 px art box, 56 × 56 of ink, over their one line.
 
 - **What:** the star as its own cut, `glyph_star_empty`, for a decorative empty-state mark, as the empty pin is (Exceptions → The empty-state pin);
   `make_marks.py` cuts it from the earlier firmware's star at `PIN_EMPTY`.
 - **Why:** the earlier firmware's empty Summarize page drew the star over "Summarize your thoughts", and the approved draft keeps it. The line says
   what is empty, so the star carries no meaning of its own and no contrast or target matter.
-- **Where it stops:** Summary's empty view. The 44 px star beside Home's greeting is another glyph.
+- **Where it stops:** Summary's empty view and Details' empty block. The 44 px star beside Home's greeting is another glyph.
 
 ### Vibe check's empty bulb
 

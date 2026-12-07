@@ -90,6 +90,15 @@ void OnOpen(int day, int item, void *)
     OpenRecordingActions(data, day, *it, options, OnPicked);
 }
 
+// Notes is on top again after Details was popped: its rows follow the model (a transcript Details saved shows at once), its toast callback is armed again, and the wait of a
+// transcription that still runs shows again. The first entry is the build's own.
+void OnEnter(void *)
+{
+    if (ReturnedTo(s)) {
+        Apply(Notes(), Status());
+    }
+}
+
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     // A note has no box.
@@ -102,7 +111,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create);
+    return router::MakeScreen(Create, OnEnter);
 }
 
 void Apply(const NotesData &data, const widgets::DeviceStatus &status, int focus)

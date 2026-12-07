@@ -6,8 +6,9 @@
 > person. Summary and the kit's Toast are built over the mocked model from their approved mocks and the person's rulings, and approved as built (§9); the glass waits. Vibe check is built
 > over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10), and approved as built; the glass waits. Notes is built over the
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
-> model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. The screens after
-> them are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
+> model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
+> model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. The screens after
+> it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -47,6 +48,7 @@ the port, and where the temporary pieces are.
 | 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, the mock variants, and what the 26 px scale forced |
 | 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, the mock variants, and what the 26 px scale forced |
 | 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, the mock variants, and what the 26 px scale forced |
+| 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -90,7 +92,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Vibe check | `vibe-check` | Home's third row | Built from mock 8 on the host at the 26 px scale, with the person's answers (§5, §10); approved as built 2026-12-06; the glass waits |
 | Notes | `notes` | Home's fourth row | Built from mock 1 on the host at the 26 px scale, with the approved words (§5, §11); approved as built 2026-12-06; the glass waits |
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; the glass waits |
-| Details | `details`, item id | an item in a list | Mock approved |
+| Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; the glass waits |
 | Record | overlay, no route | holding OK | Mock approved |
 | Settings, Wi-Fi, Time | `settings`, `settings.wifi`, `settings.time` | the footer | Mock approved |
 | Welcome | `welcome` | first run | Mock approved |
@@ -99,7 +101,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 flowchart TD
   home["Home: the root"]
   home -->|a row, once its route exists| list["Follow-ups, Summary, Vibe check, Notes, To-dos"]
-  list --> details["Details"]
+  list -->|Open| details["Details"]
   home -->|Settings, Wi-Fi, Time: GoTo| hw["hw: the hardware test, until step 3"]
   home -->|Sticky| sticky["the Sticky overlay, over any screen"]
   list -->|Home: PopToRoot| home
@@ -138,15 +140,17 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes` and `todos` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos` and `details` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
 | `mock_model.cpp`, `mock_model.h` | The mock model (§4, §8) |
 | `followups.cpp`, `followups.h` | The Follow-ups screen and its actions (§8) |
 | `sticky.cpp`, `sticky.h` | The Sticky overlay (§8) |
-| `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10) |
+| `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10); and `kLaneRoom` and `kLaneBeyond`, the text view's lane, which Summary and Details use too |
+| `empty_block.cpp`, `empty_block.h` | `MakeEmptyBlock` and `SetEmptyBlockWords`: a glyph over a centred line, the pair centred in a box, which Summary's empty page and Details' "No transcript yet" share (§9, §13) |
 | `summary.cpp`, `summary.h` | The Summary screen (§9) |
+| `details.cpp`, `details.h` | The Details screen (§13) |
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
@@ -175,8 +179,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The clock is static** until the logic's RTC read lands; the minute tick DESIGN names (`motion.clock-tick`) arrives with it, and its refresh
   cost is measured then (`[R]`).
 - **The bench word `mock p1|p2|p3|e|n`** shows a variant on the glass through `app_hooks::OnConsoleWord`, under the LVGL lock; B5, the widest bar, is drawn by
-  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10), Notes' `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11), and To-dos' `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
-- **The three working decks stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece. In internal RAM they grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06); in PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck is zero until `Use()` loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
+  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10), Notes' `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11), To-dos' `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12), and Details' `mock i1..i8` and `mock itok|itfail|itlimit` (§13). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
+- **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
 - **A battery whose level is unknown** is the empty glyph and "--%", and Wi-Fi connecting is "not connected": the old's art has neither (`[R]`).
 - **The glyphs** are the earlier firmware's 44 px art 1:1 (the footer's five, the mic, the banner's icon, the battery 42 × 22), its own 36 px
   star by the greeting, the status star and the Wi-Fi at the 32 px box. The Wi-Fi is cut like the rest, as mock 6 drew it. The script `make_marks.py` documents the rule.
@@ -258,6 +262,16 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | To-dos' empty state reads "No to-dos yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose To-do.", "Insert one to see your to-dos.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Notes and Follow-ups, whose rows stand above |
 | To-dos' empty mark is the task mark at a 64 px art box, 59 × 50 of ink, a new cut from the earlier firmware's art | `[R]` | The approved draw's empty page shows it at that size; DESIGN → Exceptions → The empty-state pin names it ahead of its cut |
 | To-dos tells a transcription as Notes does: the kit's Toast with a wait, "Transcript saved" or an error; an outcome that replaced the wait goes at the next press and the wait returns; the ring is off a to-do a toast covers | `[R]` | The draw shows the wait toast on an audio-only to-do. To-dos has no Transcribe action, so the request is the logic's, as on Notes (`[P]` 2026-12-06) |
+| Details is built from mock 3 (mock 2 without the card, the date as the title) over the approved words, `settings_record_details_strings1.md` §3 with `settings_record_details_strings2.md` over it. The recovered `details_mock3.jpg` stands for the approved mock | `[P]` 2026-12-06 | The person: "let's building these approved screens as how they were approved" |
+| Details' title is the day-header form, "Details" with no date, and Details has no Complete follow-up | `[R]` | `settings_record_details_strings2.md`, table 2's two rules |
+| Details' black tag stands at the right end of the header line for every recording, as approved mock 3 draws it | `[P]` 2026-12-06 | The person: "Back on the header line (Recommended)" (§13) |
+| The no-Gemini reason line is the same on both screens: Details reads "Transcribing needs Gemini. Check its key on the FolloUp setup page." and Summary "Summaries need Gemini. Check its key on the FolloUp setup page." Summary's layout does not change | `[P]` 2026-12-06 | The person's ruling; the line is table 2's one general line (§9, §13) |
+| Open on a recording in Follow-ups, Notes or To-dos pushes `details` with the recording's id; Back pops to that list | `[R]` | The earlier firmware's Details, opened from a list's item and returning to its page; the router's stack is the way back (APP_ARCHITECTURE §7) |
+| Details tells its one transcription as the kit's Toast, and Transcribe is disabled while it runs and while Gemini is not ready, each with its reason. The request is the recording's: Notes' and To-dos' own where the list has one, so it survives Back and a new Open | `[R]` | Vibe check's Transcribe (§10); the earlier firmware's guard refuses a second request and a request with no Gemini, and keeps one request for the archive (§13) |
+| One transcription runs at a time across Notes, To-dos and Details' own request, and Details tells a wait or an outcome only for the recording on show | `[R]` | The earlier firmware keeps one request in flight for the archive. Another recording's news is none of the recording on show (§13) |
+| Transcribe, while another recording is being transcribed, is disabled and the empty block reads "Another recording is being transcribed. Try again when it’s done.", its linked reason and never a toast | `[P]` 2026-12-06 | The person: "A (Recommended)", the `ux-content-writer`'s option A over the table, which has no line for it (§13) |
+| When Details pops, Follow-ups, Notes and To-dos apply their rows again and arm their toast callback again, so a transcript made on Details shows in its row at once and a running wait comes back | `[P]` 2026-12-06 | The person: "Refresh on return (Recommended)" (§8, §11, §12, §13) |
+| When a transcript arrives on Details, the focus moves to the words with the ring on them, only if it is on the words, Back or Transcribe; a footer tile keeps its focus | `[P]` 2026-12-06 | The person: "Ring on the words (Recommended)", then "Only from Details' own (Recommended)"; approved mock 3 draws the ring there (§13) |
 | The mock variants are shown on the board with the `mock` console word | `[R]` | Through `app_hooks`, so the shell names nothing |
 | `lvgl_display::SetBackHandler` keeps its name | `[R]` | Record reshapes it into a start and a release |
 
@@ -280,6 +294,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   ported logic deletes the recording, flags it, picks the next idea and starts the transcription itself, and `vibe.cpp` calls whatever replaces them.
   Notes' go too: `Notes()`, `SetNoteFollowUp`, `DeleteNote`, `MakeNoteATodo`, `FinishNoteTranscription` and `MarkNotesTold`, and the words `mock n1..n12` and `ntok|ntfail|ntlimit`.
   To-dos' go too: `Todos()`, `SetTodoFollowUp`, `SetTodoCompleted`, `DeleteTodo`, `FinishTodoTranscription` and `MarkTodosTold`, and the words `mock d1..d12` and `dtok|dtfail|dtlimit`.
+  Details' go too: `Details()`, `OpenDetails`, `StartDetailsTranscription`, `FinishDetailsTranscription`, `MarkDetailsTold` and `SetDetailsGemini`, and the words `mock i1..i8` and `itok|itfail|itlimit`; the ported logic loads the recording by its id and starts the transcription itself.
 
 ---
 
@@ -297,7 +312,6 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | The clock's tick: a full refresh about every twenty minutes on a still screen | Open | The RTC read and an hour of ticks on both boards |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Welcome card 4's label, "Off: hold OK + UP" beside its art: 272 px at 26 px in the 210 the approved mock gave it | Open, mock approved | Settle when Welcome is built: wrap to two lines, or move the art 62 px |
-| Details' header line (glyph, time, duration, pin, a 64 px tag): about 440 px of words at 26 px in 432 once the time reads "Today, 8:12 AM" with a duration | Open, mock approved | Settle when Details is built: drop the duration or move the tag |
 | Summarize with no SD card: enabled; the view says "No SD card" when there is no summary. Whether a request may start without the card (summaries auto-save to it) is the ported logic's | Open | The ported summary service |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-content-writer`, or the hardware test going (§6) |
@@ -305,16 +319,16 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6) | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
 | The record line's times have no leading zero, so the dot and the length move 16 px between "9:15 AM" and "10:42 AM"; the 26 px digits' ragged cells | Open | A look at the glass |
 | Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The ported logic sets the bound: past about 100 rows the timeline must build only the pages near the one shown |
-| Open on a recording does nothing until the `details` route exists, as a Home row with no screen | Open | Details being built |
 | The toast and error words tied to the option's old name — "Follow-up completed" and "Couldn't complete the follow-up", and the failure for Mark incomplete — are the `ux-content-writer`'s to bring in line with "Mark complete" and "Mark incomplete" | Pending, the `ux-content-writer` | Its pass over the toasts' copy; the toasts are the toasts' own mock, not drawn here |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
 | Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
 | Vibe check's pressed looks on the glass: the kit's pressed looks apply to its four foot buttons, and the host draws no finger-held frame of them | Open | A look at the glass on a V1.0 and a V2.0 |
 | Notes' ring off a note under a toast, the wait coming back, and the transcription as a background request are not drawn. They are built from Vibe check's rules and the approved words | Open, the person looks | The person's look at the built sheets and on the glass |
-| Open on a note does nothing until the `details` route exists | Open | Details being built |
 | To-dos' ring off a to-do under a toast, the wait coming back, the transcription as a background request, and the done check's look on the glass are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
-| Open on a to-do does nothing until the `details` route exists | Open | Details being built |
+| Details' ring off Back under a toast is built from Vibe check's rule and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets and on the glass |
+| Transcribe on Details while a list's request holds an untold outcome for another recording replaces that outcome, so its toast is never told; the deck keeps the transcript. `OpenDetails` keeps an untold outcome, `StartDetailsTranscription` does not: the mock holds one request a list (§13) | Open | The ported logic: an outcome is an event on its own request |
+| Vibe check's own request stands outside the one-at-a-time guard of Notes, To-dos and Details (§13); the earlier firmware's `request_in_flight` is one guard for all | Open | The ported logic: one transcription service and one guard |
 | Home's To-dos badge and tracker count the recordings the logic gives, and To-dos' done flag feeds "2 of 5 done"; the mock model keeps each apart | Open | The ported logic |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 
@@ -330,6 +344,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The screen** (`followups.cpp`) is the status bar, the title "Follow-ups" in `headline`, the timeline's window, the counter, the lane and the global footer. The footer is `MakeFooter(root, Here::kNone)`, with the mic slashed when there is no card.
 - **Its data** is `folloup::Followups()` and `Status()` and nothing else.
 - **Its route** is `followups`, registered in a `kBoardUp` step. Home's first row opens it.
+- **On return from Details** Follow-ups applies its rows again, the focus staying on the recording it was on (§5, §11).
 - **The window** stands `lg` 24 under the title, 530 tall, from y 132.
 - **The timeline** is `widgets::Timeline` (DESIGN → Components → Timeline).
   - Days are laid out into pages of whole rows, built once into a sheet one page tall each, and shown by scrolling the window to a page, never by pixel.
@@ -338,7 +353,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **Its parts** are `MakeTag`, `MakeRecordLine`, `MakeCheckMark`, `MakeListRowShell` and `MakeScrollIndicator`.
 - **The actions** are `OpenActionsSheet`: the select sheet with no field and no option chosen.
   - OK or a tap on a row opens it, titled "Today, 9:15 AM".
-  - Open pushes the `details` route once it exists.
+  - Open pushes the `details` route with the recording's id (§13).
   - Mark complete and Mark incomplete flip the recording's `checked` in the mock model, and the row's box follows in place. Nothing is rebuilt and nothing moves.
   - Delete opens the dialog on Cancel. Accepted, it takes the recording, and its day if no other recording is left in it, and the focus lands on the recording that took its place.
   - A completed follow-up is never removed or greyed.
@@ -408,7 +423,7 @@ None in the glass.
 
 - **Summarize** is `MakeButton`, the action, 448 wide. It is disabled for the first three causes while no summary shows, with the view's line linked as its reason (`LinkDisabledReason`); it is enabled for "No SD card" and "none yet".
   - **While a summary is being made** it is disabled too, and reads "Summarizing…", greyed and unreachable (`[P]` 2026-12-06; the drawn ring on a busy button is not built). The wait toast's words are its linked reason. The ring leaves it for the segment's chosen half, as a disabled control's does, and when the request ends in success or failure it is enabled again. The ring returns to it only if the ring is on Summarize at the press and still rests on the segment's half, shown, at the outcome.
-  - **With a summary showing and Wi-Fi or Gemini gone** (or no notes or to-dos to feed it) it stays enabled, and a press shows the cause as an error toast in the view's own line for it, word for word: "Summaries need Wi-Fi. Connect to a network to get one." and "Summaries need Gemini. Add its key on the FolloUp setup page." (`[P]` 2026-12-06). The press asks the model nothing. These two lines are the view's reason lines; the `ux-content-writer`'s read of them as toasts is open (§7).
+  - **With a summary showing and Wi-Fi or Gemini gone** (or no notes or to-dos to feed it) it stays enabled, and a press shows the cause as an error toast in the view's own line for it, word for word: "Summaries need Wi-Fi. Connect to a network to get one." and "Summaries need Gemini. Check its key on the FolloUp setup page." (`[P]` 2026-12-06, the table 2 line, §5). The press asks the model nothing. These two lines are the view's reason lines; the `ux-content-writer`'s read of them as toasts is open (§7).
 - **The request:** a press calls `RequestSummary(kind)` and applies the model: the wait toast and the busy label. The outcome (`FinishSummary`, or the `mock ok|fail|limit|queue` words) replaces the wait with its done or error toast, the busy label goes, and on success the kind's new summary stands in the view. A failure leaves the old summary in the view. News is told once for each `request.generation`, and an outcome once in all (`[P]` 2026-12-06). The model's `told` (`MarkSummaryTold`) outlives the screen, so reopening Summary after Home shows the outcome quietly, with no toast and no sound. A wait shows whenever the screen is built while it lasts. An outcome that lands while the screen is away is told once, when it is next built. `told` and `SetSummaryLink` (Wi-Fi or Gemini going while a request is in flight) are the model's, and go with it (§6).
 - **The earlier firmware's logic kept:** Notes and To-dos, the empty line's two causes, `RequestSummary` refusing with no change in flight or uninitialized, a failed queue as its own failure, toasts once per generation, summaries saved to the SD card (the logic's, not drawn). Changed by the person: the press without Gemini is no longer a no-op with a summary showing (it shows the cause), and Summarize is disabled while a request is in flight.
 #### Mock variants
@@ -525,11 +540,12 @@ None in the glass.
 - **The rows** are `widgets::Timeline` with `TimelineConfig::no_checkbox`. The record line and the words stand at the row's `sm` 8 inset where the box stood, so the line is 32 px wider: the box's 24 and the `sm` 8 beside it. The transcript glyph's ink stands on the words' edge, 8 px in, as the draw has it; a row with no box sets the glyph at the line's left, not centred in its 32 px box. A row that is a follow-up shows the pin before its tag (`FollowupItem::pinned`, which Follow-ups ignores).
 - **The counter** reads "1 of 11" as the screen opens, from the timeline. **The walk** is every note across every day, then the footer's five tiles; the screen opens on its first note with no ring.
 - **The empty page** is the bulb at a 64 px art box (`kIdeaEmpty`) and "No notes yet", or "No SD card" with the mic slashed (§5).
+- **On return from Details** `OnEnter` calls `ReturnedTo`, which arms the screen's toast callback again and lets the page tell its request once more; the screen then applies its rows, so a transcript made on Details shows in its row and a running wait shows again (`[P]`, §5). An outcome Details told is told, and the list says nothing more.
 
 ### The actions
 
 - **OK or a tap** opens the actions sheet, titled "Today, 9:15 AM": Open, Follow up (Remove follow-up on a follow-up), Make it a to-do, Delete, and Cancel.
-  - Open pushes `details` once it exists.
+  - Open pushes `details` with the recording's id (§13).
   - Follow up and Remove follow-up set and clear the pin in place. The note keeps its kind, its place and its count.
   - Make it a to-do takes the note out of Notes, and the focus lands on the recording that took its place.
   - Delete opens the dialog "Delete this note?" on Cancel. Accepted, the note goes, and its day too when it held only that note.
@@ -586,11 +602,12 @@ None in the glass.
 - **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place and is never greyed. The tag reads "To-do" on every row.
 - **The counter** reads the focused to-do's place among all of them, "1 of 9" as the screen opens; it does not count done to-dos. **The walk** is every to-do across every day, then the footer's five tiles; the screen opens on its first to-do with no ring.
 - **The empty page** is the task mark at a 64 px art box (`kTaskEmpty`, 59 × 50) and "No to-dos yet", or "No SD card" with the mic slashed (§5).
+- **On return from Details** To-dos does as Notes does (§11): `OnEnter` calls `ReturnedTo` and applies its rows.
 
 ### The actions
 
 - **OK or a tap** opens the actions sheet, titled "Today, 9:15 AM": Open, Follow up (Remove follow-up on a follow-up), Mark complete (Mark incomplete on a done to-do), Delete, and Cancel.
-  - Open pushes `details` once it exists.
+  - Open pushes `details` with the recording's id (§13).
   - Follow up and Remove follow-up set and clear the pin. The to-do keeps its kind, its place and its done flag.
   - Mark complete and Mark incomplete set and clear the to-do's own done flag (`completed`). The box ticks in place, the same row object, with nothing else moving. Follow-ups' completion is another flag (§5).
   - A write on a to-do gone from the model while its sheet is open is refused in the picked option's own error words, as on Notes; the card is in, so the no-card sentence would be untrue (`[R]`).
@@ -640,3 +657,69 @@ None in the glass.
 - The transcription's outcomes, and the wait coming back.
 - A toast covering the focused to-do, its ring off.
 - **New to the kit:** the glyph `kTaskEmpty` and its cut `glyph_task_empty` in `make_marks.py`; the done check, `TimelineConfig` and the Toast are the kit's already. Registered in DESIGN (Components → To-dos, Exceptions → To-dos' empty task mark).
+
+---
+
+## 13. How Details is built
+
+**Details is a routed screen with no card, built from Details mock 3 (mock 2 without the card, the date as the title) over the mock model, at the 26 px type scale (§5).** Its words are `settings_record_details_strings1.md` §3 with `settings_record_details_strings2.md` over it, and the person's rulings of 2026-12-06 stand in it (§5). Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/details_lvgl_test.cpp`; frames in `build/host/details/`).
+
+### The screen
+
+- **`details.cpp`** is the status bar, the title, the header line, the words or the empty block, the foot and the global footer. Its route is `details`, registered with the others, and it takes a recording's id. Open on Follow-ups, Notes and To-dos pushes it; the route builds nothing for an id the model does not hold. Its data is `folloup::Details()` and `Status()` and nothing else.
+- **The column** is Home's `md` 16 side margin, 448 wide. From the top, the title stands `md` under the status bar (y 60, `headline`, 48 px) and the header line `md` under it (y 124, 32 px).
+  The words stand `step-gap` 12 under the line (y 168), 448 tall. Back stands `lg` 24 under the words (y 640), on the footer's room.
+- **The title** is the recording's day in the day-header form, "Today", "Yesterday", "Sat 28 Nov", "Wed 26 Nov 2025", and "Details" with no date.
+- **The header line** is the kit's record line: the glyph (transcript or audio only), the time, a dot, the length, the pin for a follow-up, and the recording's kind, Note, To-do or Idea, as the black tag at the right end, flush with the column. The pin stands `xs` before the tag. With no time the line reads "Time not set".
+- **The words** are the kit's text view in reading mode, in the `title` role: no outline and no card, twelve whole lines a page, `sm` 8 inside, the lane inside the ring. Reading mode is the kit's and the Sticky's. The ring is the only line round the words.
+- **Audio only** puts the empty block in the words' place: the star at 56 px over "No transcript yet" in `caption`, the pair centred in the box, `step-gap` between them. Back and Transcribe stand beside each other, 216 wide each, `md` 16 apart; Back is the outline and Transcribe the black action, last.
+- **The walk** is the words, Back, Back beside Transcribe, Transcribe, and the five tiles. Two of the three foot controls are always hidden, and the walk skips them. A transcript opens on the words with no ring; audio only opens on Transcribe, or on Back while Transcribe is disabled.
+
+### The request and its news
+
+- **The request is the recording's, not the screen's.** A recording opened from Notes or To-dos shares that list's request, so a transcription that runs survives Back and a new Open, an outcome is told once whichever screen is built first, and the list's deck shows the recording transcribing and then transcribed. Follow-ups has no request, so its recordings and a variant's have Details' own, which an Open keeps.
+- **Transcribe** starts that request, through `StartDetailsTranscription`, one at a time. The wait is the kit's Toast, "Transcribing…", over the foot, its own foot on Back's, shown through `TellTranscription`; the outcome replaces it, "Transcript saved" or an error, told once for each request. A saved transcript fills the page in place: the words, the glyph and Back alone. The focus moves to the words, ringed, when it was on the words, Back or Transcribe, and stays on a footer tile the person had moved to (`[P]`, §5). A failure leaves Transcribe enabled again with the focus on it.
+- **Details tells the recording on show.** A wait or an outcome shows only when the request is for that recording. One request runs at a time across Notes, To-dos and Details' own, so while another recording's runs, under any owner, Transcribe is disabled and the empty block reads "Another recording is being transcribed. Try again when it’s done.", its linked reason, with no toast; when that request ends Transcribe is enabled and Details says nothing. The line takes three lines of `caption` (`details_lvgl_test.cpp`, `TestOneRequestAcrossOwners`).
+- **While the request runs**, Transcribe is disabled in the kit's disabled face, the toast its linked reason; the focus waits on Back, and the ring is off it while the toast covers it. A press that takes an outcome away shows the ring again and presses nothing, as on Vibe check (§10). Details owns the toast's gone callback while it is on top and clears it when it goes, so the list under it never tells its news on Details' screen. The callback shows the wait again if an outcome replaced it while the request still runs, which nothing in Details does today.
+- **With Gemini not ready**, Transcribe is disabled and the empty block says why in table 2's line, linked as its reason, never a toast. The line stands where "No transcript yet" does, and the focus gets no way back to Transcribe when the cause clears.
+- **Back** pops the router to the list that opened Details. The saved transcript is in the deck the recording came from, and the list applies its rows when Details pops, so its row shows it at once. A request still running shows its wait on the list again, and an outcome Details told is not told twice (§8, §11, §12).
+- **A deck row that says "Transcribing…" while its request is over** starts a new request when Details opens it, and its wait is news. An outcome already told never shows the wait again, and an outcome not yet told is never taken over: the screen that tells it comes first.
+
+| Source | Words |
+| --- | --- |
+| The table | "Details" for no date; "Time not set"; "No transcript yet"; "Back"; "Transcribe"; "Transcribing…"; "Transcript saved"; "Couldn’t transcribe. Try again."; "Couldn’t transcribe: Gemini’s at its limit. Try later." |
+| Table 2 | "Transcribing needs Gemini. Check its key on the FolloUp setup page." |
+| The ruling of 2026-12-06 | "Another recording is being transcribed. Try again when it’s done." (§5) |
+| Derived | The time and the length in the record line's form, "4:20 PM · 4 s" (§5), where the table gives "4 min" |
+
+### The data the mock model adds
+
+| Data | Holds | Variants |
+| --- | --- | --- |
+| `DetailsData`: `DetailsItem`, `gemini` and a `TranscribeRequest` | the recording's id, day label, time, length, tag, words, whether it has a transcript and whether it is a follow-up; whether Gemini is ready; the request | I1 a short transcript; I2 a long one, three pages of twelve lines; I3 audio only; I4 audio only and transcribing, the wait toast; I5 audio only with no Gemini; I6 a follow-up, its pin in the line; I7 no date and no time; I8 the extremes, the widest title, line and tag |
+
+- **The bench word** `mock i1` to `mock i8` shows a variant over Home; `mock itok|itfail|itlimit` lands the transcription's outcome in I3 or I4. The letter `i` stands for Details: `f`, `s`, `u`, `v`, `n` and `d` are taken.
+- **Open** finds the recording by id in the decks already built, so Details shows the row the person chose. A recording Details finds in a deck gets its day label as the title, and a follow-up's pin where it came from Follow-ups. A recording still being transcribed that no list request holds starts Details' own.
+- **The model's one `DetailsData` stands in PSRAM** with the decks, zero until a variant or an Open fills it (§4).
+- **The logic must give later:** the recording by its id, with its day, time, length, kind, follow-up flag, transcript and the transcription's states, and whether Gemini is ready. A list reads the recording again when it is shown, and when Details pops.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
+
+- **The title is the day-header form,** "Today", where the draw has "Mon Jan 3"; table 2 asks for the form.
+- **The header line reads "4:20 PM · 4 s",** with no leading zero and a length of 1 to 10 s (§5), where the draw has "04:20 PM·4m".
+- **The empty line is the table's "No transcript yet",** with no full stop, and in `caption` at 26 px; the draw has "No transcript yet." in a smaller size. The star is 56 px of ink in its 64 px art box (DESIGN → Exceptions → Summary's empty star).
+- **The no-Gemini line is table 2's,** three lines of `caption` in the empty block, where the draw has "Connect to Gemini to transcribe." on one.
+- **The reading ring and the words lie on the draw to the pixel:** page 1 and the pinned idea's words are 0 px against the approved frames.
+- **The mic is plain,** where the draw's frames slash it: the model's card is in (§5).
+- **The ring on Back's panel** draws a thin outline round the words that the build does not: the ring is the only line round them, and it is on Back there.
+- **The toast is the kit's,** 448 wide at x 16, its foot on Back's, covering the foot, 8 px lower than the lists' toasts, as the draw has it.
+
+### Not drawn by the approved draft
+
+- Another year's date with the widest tag and a pin; no date and no time; a transcription already running when Details opens, and Back and Open again while it runs.
+- The last reading page; Gemini at its limit; Open from To-dos on an audio-only to-do.
+- The ring off Back under a toast.
+- Transcribe disabled while another recording is being transcribed, with its three-line reason (`details_side2_g_other_busy`).
+- **New to the kit:** `MakeEmptyBlock` and `SetEmptyBlockWords` in `empty_block.cpp`, and `card::kLaneRoom` and `card::kLaneBeyond`, shared with Summary (§9). Registered in DESIGN (Components → Details).

@@ -28,6 +28,8 @@ TimelinePage MakeTimelinePage(lv_obj_t *root, bool no_checkbox, widgets::Timelin
 void ShowTimelinePage(const TimelinePage &page, const FollowupsData &data, int focus, bool every_row_pinned, const char *empty_words);
 // Where item `item` of day `day` stands across every day, the walk's index.
 int AcrossDays(const FollowupsData &data, int day, int item);
+// The recording the focus is on across every day, the walk's index; -1 when the focus is on none of the timeline's rows.
+int FocusedRow(const widgets::Timeline &timeline);
 // How many recordings the days hold.
 int TotalRows(const FollowupsData &data);
 // The Delete dialog, opening on Cancel: `title` and "The recording goes for good."; `done` runs under the lock with whether Delete was chosen.
@@ -48,6 +50,7 @@ struct RecordingsPage {
     bool acting_pinned = false;   // its pin and its box as the sheet showed them, so a write on a recording gone since
     bool acting_checked = false;  // is refused in the words of the option that was picked
 
+    bool entered = false;          // the router has entered the screen once; an entry after that is a return from the screen that covered it
     bool generation_seen = false;  // this screen has looked at the request's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     void (*toast_gone)() = nullptr;  // the screen's own, set while it stands
@@ -59,6 +62,10 @@ void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *titl
                           void (*toast_gone)());
 // The screen opens on its first recording, with no ring: the footer was made before the rows were placed ahead of it, so the group named a tile.
 void FocusFirstRow(const RecordingsPage &page);
+// The router entered the screen. False for the first entry, after the build. True for a return from the screen that covered it (Details, popped): the screen's toast callback is armed
+// again, the one that screen set having been cleared with it, and its `generation` forgotten, so the wait of a transcription that still runs shows again and an outcome nobody has told
+// is told; the caller applies the model's list next, `focus` -1 (FOLLOUP_UI_PORT §5, §11).
+bool ReturnedTo(RecordingsPage &page);
 // Shows `list` on the page: the status bar, the recording `focus` across every day (-1: where the focus is now, so a transcript that arrives changes its row in place and
 // moves nothing), the mic, which says what is true — with no card recording cannot happen — and, once for each `generation` of `transcribe`, its news (TellTranscription;
 // `mark_told` is the model's). Nothing before the screen is built.
@@ -70,7 +77,7 @@ void PageNews(const RecordingsPage &page, widgets::ToastKind kind, const char *w
 const FollowupItem *BeginActing(RecordingsPage &page, const FollowupsData &data, int day, int item);
 // The actions sheet, titled "<the day's label>, <the time>", with the four `options`; `picked` is told the index.
 void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem &item, const char *const *options, void (*picked)(int index, void *user));
-// Open: the recording's details, once that screen is built; until then a stop that ticks and opens nothing (FOLLOUP_UI_PORT §1).
+// Open: the recording's details, the route `details` with its id (FOLLOUP_UI_PORT §13). A build that registered no such route, a host test of one list alone, ticks and opens nothing.
 void OpenActingDetails(const RecordingsPage &page);
 // The acting recording in `data`. Gone from the list, it answers as a refusal for no reason the logic knows, in the picked option's `failed` words, and returns nullptr, so
 // every write is answered.

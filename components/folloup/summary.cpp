@@ -2,6 +2,7 @@
 
 #include "card.h"
 #include "design_tokens.h"
+#include "empty_block.h"
 #include "footer.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -24,7 +25,7 @@ constexpr const char *kSummarizing = "Summarizing\xE2\x80\xA6";
 constexpr const char *kNoSummary[2] = {"No summary of your notes yet", "No summary of your to-dos yet"};
 constexpr const char *kNothing[2] = {"No notes to summarize yet", "No to-dos to summarize yet"};
 constexpr const char *kNeedWifi = "Summaries need Wi-Fi. Connect to a network to get one.";
-constexpr const char *kNeedGemini = "Summaries need Gemini. Add its key on the FolloUp setup page.";
+constexpr const char *kNeedGemini = "Summaries need Gemini. Check its key on the FolloUp setup page.";
 constexpr const char *kWaiting[2] = {"Summarizing your notes\xE2\x80\xA6", "Summarizing your to-dos\xE2\x80\xA6"};
 constexpr const char *kDone[2] = {"Notes summarized", "To-dos summarized"};
 constexpr const char *kFailed[2] = {"Couldn\xE2\x80\x99t summarize your notes. Try again.", "Couldn\xE2\x80\x99t summarize your to-dos. Try again."};
@@ -48,17 +49,15 @@ constexpr int32_t kViewSpare = kViewH - kLinesH;
 // The empty block stands where the words did, not in the spare.
 constexpr int32_t kEmptyH = kLinesH;
 // The words' lane stands inside the view's right edge: 4 px in, 8 clear of the ring, and takes 12 px from the words beside it (as the Sticky's).
-constexpr int32_t kLaneBeyond = -dt::kSpacingXs;
-constexpr int32_t kLaneRoom = dt::kSpacingScrollThumb + dt::kSpacingXs;
-// The empty block's line wraps in the view's width less `md` either side.
-constexpr int32_t kEmptyWordsW = kColumnW - 2 * dt::kSpacingMd;
+constexpr int32_t kLaneBeyond = card::kLaneBeyond;
+constexpr int32_t kLaneRoom = card::kLaneRoom;
 
 struct Parts {
     lv_obj_t *root = nullptr;
     lv_obj_t *bar = nullptr;
     lv_obj_t *segment = nullptr;
     widgets::TextView view{};
-    lv_obj_t *empty = nullptr, *star = nullptr, *empty_words = nullptr;
+    lv_obj_t *empty = nullptr, *empty_words = nullptr;  // the empty block (empty_block.h) and its line
     lv_obj_t *button = nullptr;
     lv_obj_t *footer = nullptr;
     SummaryKind kind = SummaryKind::kNotes;
@@ -122,18 +121,6 @@ bool Busy(const SummaryData &data)
     return data.request.phase == SummaryPhase::kStarted;
 }
 
-void StandEmpty(const char *words)
-{
-    lv_label_set_text(s.empty_words, words);
-    lv_obj_update_layout(s.empty);
-    const int32_t star_h = lv_obj_get_height(s.star);
-    const int32_t words_h = lv_obj_get_height(s.empty_words);
-    const int32_t stack = star_h + dt::kSpacingStepGap + words_h;
-    const int32_t top = (kEmptyH - stack) / 2;
-    lv_obj_set_pos(s.star, (kColumnW - static_cast<int32_t>(lv_obj_get_width(s.star))) / 2, top);
-    lv_obj_set_pos(s.empty_words, (kColumnW - kEmptyWordsW) / 2, top + star_h + dt::kSpacingStepGap);
-}
-
 // The view for the segment's kind: its summary, or the line that says why there is none.
 void ShowKind(const SummaryData &data)
 {
@@ -144,7 +131,7 @@ void ShowKind(const SummaryData &data)
         router::SetHiddenHandingFocus(s.view.frame, false, nullptr);
         lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
     } else {
-        StandEmpty(reason);
+        SetEmptyBlockWords(s.empty, reason);
         // Focus on the view goes to Summarize, or to the segment's chosen half when Summarize is disabled and never focused.
         const bool off = Busy(data) || Blocked(data, s.kind);
         router::SetHiddenHandingFocus(s.view.frame, true, off ? lv_obj_get_child(s.segment, static_cast<int32_t>(At(s.kind))) : s.button);
@@ -284,12 +271,8 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.view = widgets::MakeTextView(root, kViewLines, "", spec);
     lv_obj_add_flag(s.view.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.view.frame, kColumnX, kViewY);
-    s.empty = Host(root, kColumnX, kViewY, kColumnW, kEmptyH);
-    s.star = widgets::MakeGlyphImage(s.empty, widgets::Glyph::kStarEmpty);
-    s.empty_words = ui::NewLabel(s.empty, ui::Type::kCaptionLoose, "");
-    ui::FitLineBox(s.empty_words, ui::Type::kCaptionLoose);
-    lv_obj_set_width(s.empty_words, kEmptyWordsW);
-    lv_obj_set_style_text_align(s.empty_words, LV_TEXT_ALIGN_CENTER, 0);
+    s.empty = MakeEmptyBlock(root, kColumnX, kViewY, kColumnW, kEmptyH, widgets::Glyph::kStarEmpty, ui::Type::kCaptionLoose);
+    s.empty_words = EmptyBlockWords(s.empty);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 
     // The one call to action, last of the screen's controls: the footer's five follow it.

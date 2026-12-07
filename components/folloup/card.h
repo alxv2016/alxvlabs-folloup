@@ -18,6 +18,10 @@ inline constexpr int32_t kW = 448;  // the glass less `md` either side
 inline constexpr int32_t kInset = design_tokens::kSpacingCardInset;
 inline constexpr int32_t kInnerW = kW - 2 * kInset;  // 408
 inline constexpr int32_t kFootH = design_tokens::kSpacingTarget;
+// A text view's lane inside its right edge, as the Sticky has it: 4 px in from the edge, and 12 px (the thumb and 4) taken from the words beside it. Vibe check, Summary and
+// Details put theirs the same way (the TextViewSpec's `lane_beyond` and `lane_room`).
+inline constexpr int32_t kLaneBeyond = -design_tokens::kSpacingXs;
+inline constexpr int32_t kLaneRoom = design_tokens::kSpacingScrollThumb + design_tokens::kSpacingXs;
 
 // A plain container: no style, no scrolling, no touch.
 lv_obj_t *Plain(lv_obj_t *parent);

@@ -158,6 +158,31 @@ void FocusFirstRow(const RecordingsPage &page)
     }
 }
 
+bool ReturnedTo(RecordingsPage &page)
+{
+    if (page.root == nullptr) {
+        return false;
+    }
+    if (!page.entered) {
+        page.entered = true;
+        return false;
+    }
+    widgets::SetToastGone(page.toast_gone);
+    page.generation_seen = false;
+    return true;
+}
+
+int FocusedRow(const widgets::Timeline &timeline)
+{
+    lv_group_t *group = lvgl_display::Group();
+    for (int i = 0; group != nullptr && i < widgets::TimelineRows(timeline); ++i) {
+        if (widgets::TimelineRow(timeline, i) == lv_group_get_focused(group)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const TranscribeRequest &transcribe, const widgets::DeviceStatus &status, int focus,
                          const char *empty_words, void (*mark_told)())
 {
@@ -165,9 +190,8 @@ void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const 
         return;
     }
     widgets::SetStatusBar(page.bar, status);
-    lv_group_t *group = lvgl_display::Group();
-    for (int i = 0; focus < 0 && group != nullptr && i < widgets::TimelineRows(page.timeline); ++i) {
-        focus = widgets::TimelineRow(page.timeline, i) == lv_group_get_focused(group) ? i : focus;
+    if (focus < 0) {
+        focus = FocusedRow(page.timeline);
     }
     ShowTimelinePage({page.timeline, page.empty}, list, focus, false, empty_words);
     SetFooterMic(page.footer, list.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);

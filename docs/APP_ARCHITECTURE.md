@@ -95,12 +95,13 @@ E1–E5.**
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
   content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
-  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `details.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky
   overlay (`sticky.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`). The parts two screens share are one copy each:
-  - the card, the Sticky's and Vibe check's (`card.cpp`);
+  - the card, the Sticky's and Vibe check's (`card.cpp`), and the text view's lane room that Summary and Details share with them (`card.h`);
+  - the empty block, Summary's and Details' glyph over a centred line (`empty_block.cpp`);
   - the request button, Summary's and Vibe check's (`request_button.cpp`);
-  - the timeline page, Follow-ups', Notes' and To-dos', with Notes' and To-dos' one screen skeleton (`timeline_page.cpp`);
-  - the toast helper, Vibe check's, Notes' and To-dos', with their transcription news (`news.cpp`).
+  - the timeline page, Follow-ups', Notes' and To-dos', with Notes' and To-dos' one screen skeleton (`timeline_page.cpp`), and what each list does when `enter` runs again after Details pops (`ReturnedTo`, `FocusedRow`): it applies its rows to the model, so a pop needs no router hook of its own (§7);
+  - the toast helper, Vibe check's, Notes', To-dos' and Details', with their transcription news (`news.cpp`).
 - **A screen is a route on the router's stack** (§7), built into the root the router makes, styled by `ui::StyleScreen`. The root takes `ui`'s `NewTitleBar` (the bench screens', white over a hairline) or the kit's `MakeStatusBar` (FolloUp's, the device's state on
   `chrome`). It holds the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
   values come from `design_tokens.h`, never a literal

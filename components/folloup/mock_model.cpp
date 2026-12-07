@@ -144,6 +144,17 @@ struct Deck {
         return nullptr;
     }
 
+    // A transcription of the recording `id` lands: its `words` and the transcript glyph when it succeeded, audio only with no words when it did not. A recording gone from the deck, deleted
+    // or moved while it was transcribed, has no row to give them to.
+    void LandTranscript(const char *id, bool succeeded, const char *words)
+    {
+        if (FollowupItem *item = Find(id); item != nullptr) {
+            item->audio_only = !succeeded;
+            item->body = succeeded ? B::kTranscript : B::kNone;
+            item->words = succeeded ? words : "";
+        }
+    }
+
     // The recording goes, and its day with it when it was the day's last; the rest stand one place nearer. False when no recording has the id.
     bool Remove(const char *id)
     {
@@ -603,6 +614,82 @@ TodoWrite TodoAnswer(const char *id, TodoWrite refusal, FollowupItem *&item)
     return item == nullptr ? TodoWrite::kFailed : refusal;
 }
 
+// --- Details ----------------------------------------------------------------------------------------------------------------------------
+
+// The approved draw's words for the short transcript, and its long one, which pages (the Sticky's long idea, read in the Details view's twelve lines).
+constexpr const char *kDetailsShort = "Send Maya the revised budget by Friday, with the finance team copied in before the review.";
+constexpr const char *kDetailsLong =
+    "A shared list for the team offsite, so everyone can add what they want to bring and we stop doubling up on snacks. Ask Priya whether the "
+    "venue has a fridge we can use, and whether we can get in the night before to set up the tables. Remind everyone about the parking: the lot "
+    "by the lake fills by nine, so car pools from the office leave at eight. Bring the spare extension leads from the cupboard, the speaker, and "
+    "the printed maps for the walk in the afternoon. Last year the walk ran long, so plan the lunch for one and keep the talks short.";
+
+// Each by field name, in the struct's order. Every duration is 1 to 10 s.
+constexpr DetailsItem kDetailShort = {.recording_id = "detail-01", .date = "Today", .time = "4:20 PM", .duration = "4 s", .tag = "Idea", .words = kDetailsShort,
+                                      .has_transcript = true, .pinned = false};
+constexpr DetailsItem kDetailLong = {.recording_id = "detail-02", .date = "Today", .time = "4:20 PM", .duration = "9 s", .tag = "Idea", .words = kDetailsLong,
+                                     .has_transcript = true, .pinned = false};
+constexpr DetailsItem kDetailAudio = {.recording_id = "detail-03", .date = "Today", .time = "4:20 PM", .duration = "8 s", .tag = "Idea", .words = "",
+                                      .has_transcript = false, .pinned = false};
+constexpr DetailsItem kDetailPinned = {.recording_id = "detail-04", .date = "Today", .time = "4:20 PM", .duration = "4 s", .tag = "Idea", .words = kDetailsShort,
+                                       .has_transcript = true, .pinned = true};
+constexpr DetailsItem kDetailUndated = {.recording_id = "detail-05", .date = nullptr, .time = nullptr, .duration = "6 s", .tag = "Note", .words = kDetailsShort,
+                                        .has_transcript = true, .pinned = false};
+// I8: the widest title ("Wed 26 Nov 2025", 15 characters), the widest line (an 8-character time, "10 s", the pin) and the widest tag, "To-do".
+constexpr DetailsItem kDetailExtreme = {.recording_id = "detail-06", .date = "Wed 26 Nov 2025", .time = "10:42 AM", .duration = "10 s", .tag = "To-do", .words = kDetailsShort,
+                                        .has_transcript = true, .pinned = true};
+
+// One row for each variant, kept small: the recording, whether Gemini is ready, whether a transcription of it is running (the request started, generation 1) and the bar.
+struct DetailsRow {
+    const DetailsItem *item;
+    bool gemini = true;
+    bool transcribing = false;
+    Bar bar = Bar::kB1;
+};
+constexpr DetailsRow kDetailsRows[] = {
+    /* I1 a transcript      */ {.item = &kDetailShort},
+    /* I2 a long transcript */ {.item = &kDetailLong},
+    /* I3 audio only        */ {.item = &kDetailAudio},
+    /* I4 transcribing      */ {.item = &kDetailAudio, .transcribing = true},
+    /* I5 no Gemini         */ {.item = &kDetailAudio, .gemini = false, .bar = kBarB6},
+    /* I6 a follow-up       */ {.item = &kDetailPinned},
+    /* I7 no date, no time  */ {.item = &kDetailUndated},
+    /* I8 the extremes      */ {.item = &kDetailExtreme, .bar = Bar::kB5},
+};
+static_assert(sizeof(kDetailsRows) / sizeof(kDetailsRows[0]) == static_cast<size_t>(DetailsVariant::kI8) + 1, "one row for each Details variant");
+
+EXT_RAM_BSS_ATTR DetailsData s_details;  // zero until Use() or OpenDetails() fills it
+EXT_RAM_BSS_ATTR TranscribeRequest s_details_own;  // the request of a recording no list holds a request for: Follow-ups' and a variant's; it outlives an Open
+bool s_details_loaded = false;
+bool s_details_variant = false;      // the recording on show is a variant's own, which no deck holds
+Deck *s_details_deck = nullptr;      // the deck an Open found the recording in, to give it its transcript too
+
+// The recording `id` in a deck that was built, and the day it stands in; nullptr when none holds it. A deck never built was never opened from, and loading it would change the bar.
+const FollowupItem *FindInDecks(const char *id, Deck *&deck, const char *&day)
+{
+    struct Source {
+        Deck *deck;
+        bool loaded;
+    };
+    const Source sources[] = {{&s_followups, s_followups_loaded}, {&s_notes_deck, s_notes_loaded}, {&s_todos_deck, s_todos_loaded}};
+    for (const Source &source : sources) {
+        if (!source.loaded) {
+            continue;
+        }
+        for (int d = 0; d < source.deck->data.day_count; ++d) {
+            for (int i = 0; i < source.deck->days[d].count; ++i) {
+                const FollowupItem &item = source.deck->days[d].items[i];
+                if (item.recording_id != nullptr && std::strcmp(item.recording_id, id) == 0) {
+                    deck = source.deck;
+                    day = source.deck->days[d].label;
+                    return &item;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 const HomeData &Home()
@@ -928,13 +1015,8 @@ bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure)
     if (req.phase != TranscribePhase::kStarted) {
         return false;
     }
-    // A note deleted, or made a to-do, while it was transcribed is no longer in the deck: there is no row to give its words to, so only the request lands. The screen
-    // still tells the outcome as news and shows nothing else.
-    if (FollowupItem *item = s_notes_deck.Find(req.recording_id); item != nullptr) {
-        item->audio_only = !succeeded;
-        item->body = succeeded ? B::kTranscript : B::kNone;
-        item->words = succeeded ? kNoteTranscribed : "";
-    }
+    // A note deleted, or made a to-do, while it was transcribed has no row to give its words to, so only the request lands. The screen still tells the outcome as news.
+    s_notes_deck.LandTranscript(req.recording_id, succeeded, kNoteTranscribed);
     req.phase = succeeded ? TranscribePhase::kSucceeded : TranscribePhase::kFailed;
     req.failure = succeeded ? TranscribeFailure::kGeneric : failure;
     ++req.generation;
@@ -1013,13 +1095,8 @@ bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure)
     if (req.phase != TranscribePhase::kStarted) {
         return false;
     }
-    // A to-do deleted while it was transcribed is no longer in the deck: there is no row to give its words to, so only the request lands. The screen still tells the
-    // outcome as news and shows nothing else.
-    if (FollowupItem *item = s_todos_deck.Find(req.recording_id); item != nullptr) {
-        item->audio_only = !succeeded;
-        item->body = succeeded ? B::kTranscript : B::kNone;
-        item->words = succeeded ? kTodoTranscribed : "";
-    }
+    // A to-do deleted while it was transcribed has no row to give its words to, so only the request lands. The screen still tells the outcome as news.
+    s_todos_deck.LandTranscript(req.recording_id, succeeded, kTodoTranscribed);
     req.phase = succeeded ? TranscribePhase::kSucceeded : TranscribePhase::kFailed;
     req.failure = succeeded ? TranscribeFailure::kGeneric : failure;
     ++req.generation;
@@ -1031,6 +1108,176 @@ void MarkTodosTold()
 {
     (void)Todos();
     s_todos.transcribe.told = true;
+}
+
+namespace {
+
+// The request the recording on show belongs to: the request of the deck it was opened from, which Notes and To-dos keep, so the list and Details tell and follow one request;
+// Follow-ups' deck and a variant's own recording have no list request, and Details keeps its own.
+TranscribeRequest &RequestOfDetails()
+{
+    if (s_details_deck == &s_notes_deck) {
+        (void)Notes();  // loads Notes' working copy if it is not (a deck is only found once built, so this changes nothing), so `s_notes` is the one the list reads
+        return s_notes.transcribe;
+    }
+    if (s_details_deck == &s_todos_deck) {
+        (void)Todos();  // as above for To-dos
+        return s_todos.transcribe;
+    }
+    return s_details_own;
+}
+
+// The request that is running now, whichever owner holds it: Notes', To-dos' or Details' own. The archive has one request in flight (the earlier firmware's `request_in_flight`), so
+// a request started under one owner holds Transcribe back under the others. A deck never loaded holds no request.
+const TranscribeRequest *RunningRequest()
+{
+    if (s_notes_loaded && s_notes.transcribe.phase == TranscribePhase::kStarted) {
+        return &s_notes.transcribe;
+    }
+    if (s_todos_loaded && s_todos.transcribe.phase == TranscribePhase::kStarted) {
+        return &s_todos.transcribe;
+    }
+    return s_details_own.phase == TranscribePhase::kStarted ? &s_details_own : nullptr;
+}
+
+// An outcome that has ended a request and not yet been shown: the next screen built tells it, so a new request must not take its place.
+bool UntoldOutcome(const TranscribeRequest &req)
+{
+    return (req.phase == TranscribePhase::kSucceeded || req.phase == TranscribePhase::kFailed) && !req.told;
+}
+
+// The working copy as its owners have it: the recording from the deck it was opened from, and the request as this recording's. One request runs at a time, whichever recording and
+// owner it is for, so a request for another recording is no news here: it leaves the request idle and says only that Transcribe has to wait.
+void SyncDetails()
+{
+    if (s_details_deck != nullptr) {
+        if (const FollowupItem *found = s_details_deck->Find(s_details.item.recording_id); found != nullptr) {
+            s_details.item.has_transcript = found->body == B::kTranscript;
+            s_details.item.words = s_details.item.has_transcript ? found->words : "";
+        }
+    }
+    const TranscribeRequest &owner = RequestOfDetails();
+    const bool mine = owner.recording_id != nullptr && std::strcmp(owner.recording_id, s_details.item.recording_id) == 0;
+    s_details.transcribe = mine ? owner : kNoRequest;
+    const TranscribeRequest *running = RunningRequest();
+    s_details.other_busy = running != nullptr && std::strcmp(running->recording_id, s_details.item.recording_id) != 0;
+}
+
+}  // namespace
+
+const DetailsData &Details()
+{
+    if (!s_details_loaded) {
+        Use(DetailsVariant::kI1);  // I1 until a variant or an Open is chosen, as Home's is P1
+    }
+    SyncDetails();
+    return s_details;
+}
+
+void Use(DetailsVariant variant)
+{
+    const DetailsRow &row = kDetailsRows[static_cast<size_t>(variant)];
+    s_details_loaded = true;
+    s_details_variant = true;
+    s_details_deck = nullptr;
+    s_status = kBars[static_cast<size_t>(row.bar)];
+    s_details = {*row.item, row.gemini, kNoRequest, false};
+    s_details_own = row.transcribing ? TR{TranscribePhase::kStarted, row.item->recording_id, TranscribeFailure::kGeneric, 1, false} : kNoRequest;
+    SyncDetails();
+}
+
+bool OpenDetails(const char *recording_id)
+{
+    if (recording_id == nullptr) {
+        return false;
+    }
+    if (s_details_loaded && s_details_variant && std::strcmp(s_details.item.recording_id, recording_id) == 0) {
+        return true;  // the variant's own recording, as the variant has it
+    }
+    Deck *deck = nullptr;
+    const char *day = nullptr;
+    const FollowupItem *found = FindInDecks(recording_id, deck, day);
+    if (found == nullptr) {
+        return false;
+    }
+    const bool transcript = found->body == B::kTranscript;
+    // Every recording in Follow-ups' list is a follow-up (the list holds the flag's recordings), whatever its row's `pinned`, which only Notes' and To-dos' rows set.
+    const bool pinned = found->pinned || deck == &s_followups;
+    // Details' own request outlives an Open, so a recording whose transcription runs is still being transcribed when Details is opened again; a variant's does not outlive the variant.
+    if (s_details_variant) {
+        s_details_own = kNoRequest;
+    }
+    s_details_loaded = true;
+    s_details_variant = false;
+    s_details_deck = deck;
+    s_details = {{found->recording_id, day, found->time, found->duration, found->tag, transcript ? found->words : "", transcript, pinned}, true, kNoRequest, false};
+    // A row that says it is being transcribed, with no request running anywhere, is a transcription Details has not been told of: it starts a request of its own, a new generation whose
+    // wait is news. An outcome told before stays told: it belongs to the request that ended, and only a running request shows a wait. An outcome not yet told is never taken
+    // over: the screen that tells it comes first.
+    TranscribeRequest &req = RequestOfDetails();
+    if (found->body == B::kTranscribing && RunningRequest() == nullptr && !UntoldOutcome(req)) {
+        req = {TranscribePhase::kStarted, found->recording_id, TranscribeFailure::kGeneric, req.generation + 1, false};
+    }
+    SyncDetails();
+    return true;
+}
+
+bool StartDetailsTranscription()
+{
+    (void)Details();
+    TranscribeRequest &req = RequestOfDetails();
+    if (s_details.item.has_transcript || !s_details.gemini || RunningRequest() != nullptr) {
+        return false;
+    }
+    req = {TranscribePhase::kStarted, s_details.item.recording_id, TranscribeFailure::kGeneric, req.generation + 1, false};
+    // The list the recording came from shows it transcribing.
+    if (FollowupItem *item = s_details_deck != nullptr ? s_details_deck->Find(req.recording_id) : nullptr; item != nullptr) {
+        item->body = B::kTranscribing;
+    }
+    SyncDetails();
+    return true;
+}
+
+bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure)
+{
+    (void)Details();
+    // A list's request lands as the list lands it, with the transcript in its deck; Follow-ups' deck and a variant have Details' own.
+    if (s_details_deck == &s_notes_deck) {
+        return FinishNoteTranscription(succeeded, failure);
+    }
+    if (s_details_deck == &s_todos_deck) {
+        return FinishTodoTranscription(succeeded, failure);
+    }
+    TranscribeRequest &req = s_details_own;
+    if (req.phase != TranscribePhase::kStarted) {
+        return false;
+    }
+    if (s_details_deck != nullptr) {
+        s_details_deck->LandTranscript(req.recording_id, succeeded, kDetailsShort);
+    }
+    if (succeeded && std::strcmp(req.recording_id, s_details.item.recording_id) == 0) {
+        s_details.item.has_transcript = true;
+        s_details.item.words = kDetailsShort;
+    }
+    req.phase = succeeded ? TranscribePhase::kSucceeded : TranscribePhase::kFailed;
+    req.failure = succeeded ? TranscribeFailure::kGeneric : failure;
+    ++req.generation;
+    req.told = false;
+    SyncDetails();
+    return true;
+}
+
+void MarkDetailsTold()
+{
+    (void)Details();
+    RequestOfDetails().told = true;
+    SyncDetails();
+}
+
+void SetDetailsGemini(bool ready)
+{
+    (void)Details();
+    s_details.gemini = ready;
 }
 
 void UseStatus(Bar bar)

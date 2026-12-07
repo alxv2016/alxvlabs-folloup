@@ -7,7 +7,7 @@
 // disabled, the wait toast its reason and the ring leaving and returning, a summary showing with Wi-Fi or Gemini gone (U12, U13: Summarize enabled, a
 // press shows the cause as an error toast), the approved toast strings' lines (three at most), the Toast's
 // life (a wait stays, an outcome leaves on the next press or touch, a screen change takes it, the same news told once) and its sounds (FOLLOUP_UI_PORT §9).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh summary_lvgl
 
 #include <cstdint>
@@ -448,7 +448,7 @@ void TestEmpty()
     };
     const Row rows[] = {
         {folloup::SummaryVariant::kU3, "No summary of your notes yet", "No summary of your to-dos yet", false, "u3 empty"},
-        {folloup::SummaryVariant::kU4, "Summaries need Gemini. Add its key on the FolloUp setup page.", nullptr, true, "u4 no Gemini"},
+        {folloup::SummaryVariant::kU4, "Summaries need Gemini. Check its key on the FolloUp setup page.", nullptr, true, "u4 no Gemini"},
         {folloup::SummaryVariant::kU5, "No SD card", nullptr, false, "u5 no card"},
         {folloup::SummaryVariant::kU10, "Summaries need Wi-Fi. Connect to a network to get one.", nullptr, true, "u10 no Wi-Fi"},
         {folloup::SummaryVariant::kU11, "No notes to summarize yet", "No to-dos to summarize yet", true, "u11 nothing to summarize"},
@@ -661,7 +661,7 @@ void TestCauseToast()
     const Row rows[] = {
         {folloup::SummaryVariant::kU12, "Summaries need Wi-Fi. Connect to a network to get one.", "Summaries need Wi-Fi. Connect to a network to get one.",
          "u12 summary showing, Wi-Fi lost", "u12_press"},
-        {folloup::SummaryVariant::kU13, "Summaries need Gemini. Add its key on the FolloUp setup page.", "Summaries need Gemini. Add its key on the FolloUp setup page.",
+        {folloup::SummaryVariant::kU13, "Summaries need Gemini. Check its key on the FolloUp setup page.", "Summaries need Gemini. Check its key on the FolloUp setup page.",
          "u13 summary showing, Gemini lost", "u13_press"},
         {folloup::SummaryVariant::kU14, "No notes to summarize yet", "No to-dos to summarize yet", "u14 summary showing, nothing to feed it", "u14_press"},
     };
@@ -813,7 +813,7 @@ void TestWordsFit()
                              "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.",
                              "Couldn\xE2\x80\x99t start the summary. Try again.",
                              "Summaries need Wi-Fi. Connect to a network to get one.",
-                             "Summaries need Gemini. Add its key on the FolloUp setup page.",
+                             "Summaries need Gemini. Check its key on the FolloUp setup page.",
                              "No notes to summarize yet",
                              "No to-dos to summarize yet"};
     const char *others[] = {"Recording too short to keep. Hold AI longer.",

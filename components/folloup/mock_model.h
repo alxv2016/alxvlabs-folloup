@@ -305,4 +305,52 @@ TodoWrite DeleteTodo(const char *recording_id);
 bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkTodosTold();
 
+// --- Details (FOLLOUP_UI_PORT §13) ---------------------------------------------------------------------------------------------------------
+//
+// Details is one recording, opened from Follow-ups', Notes' or To-dos' Open: the date as the title, its header line, the transcript or the empty block, Back and, for audio only,
+// Transcribe. The earlier firmware's `DetailsPageCoordinator` reads the recording by id from the archive; here the id is looked up in the deck it was opened from.
+
+struct DetailsItem {
+    const char *recording_id;
+    const char *date;      // the title, as a day's label: "Today", "Yesterday", "Sat 28 Nov", "Wed 26 Nov 2025"; nullptr: the recording has no date, and the title reads "Details"
+    const char *time;      // "4:20 PM", or "16:20" on the 24-hour setting; nullptr: the recording has no time, and the line reads "Time not set"
+    const char *duration;  // "1 s" to "10 s": a recording is 10 s at most
+    const char *tag;       // the recording's kind: "To-do", "Idea", "Note"
+    const char *words;     // the transcript, trimmed; used when `has_transcript`
+    bool has_transcript;   // false: audio only (the earlier firmware's `has_transcript` and a non-empty transcript), with a Transcribe button
+    bool pinned;           // a follow-up (the earlier firmware's `follow_up`)
+};
+
+struct DetailsData {
+    DetailsItem item;
+    bool gemini;                 // Gemini is set up and ready (the transcription service's `runtime.ready` and a key): a transcription can be asked for
+    // The request, when it is this recording's (idle otherwise, so a wait or an outcome is news only for the recording on show). It is the request of the list the recording was
+    // opened from (Notes' or To-dos'), shared with it; Follow-ups' recordings and a variant's have Details' own.
+    TranscribeRequest transcribe;
+    bool other_busy;             // a request for another recording runs: one runs at a time, so Transcribe waits (the earlier firmware's `request_in_flight`)
+};
+
+// I1 a transcript; I2 a long transcript, three pages; I3 audio only; I4 audio only while a transcription runs (the wait toast); I5 audio only and no Gemini (Transcribe disabled, the
+// line saying why); I6 a follow-up; I7 no date and no time; I8 the extremes (another year's day, the widest time and length, a follow-up, "To-do").
+enum class DetailsVariant : uint8_t { kI1, kI2, kI3, kI4, kI5, kI6, kI7, kI8 };
+
+// Details reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy, so a transcript that arrives shows in it.
+// I1 until a variant or an Open is chosen.
+const DetailsData &Details();
+void Use(DetailsVariant variant);
+// Open: the recording `recording_id` as the deck that holds it has it (Follow-ups', Notes' or To-dos', whichever was built), its date the label of the day it stands in; Gemini is
+// ready, and a recording that is being transcribed there is being transcribed here. The recording of the variant on show stays as the variant has it. False, and nothing changes, when no
+// deck holds the id.
+bool OpenDetails(const char *recording_id);
+// Transcribe: the request starts (the generation up one) and the deck it was opened from shows the recording transcribing; false for a recording with its transcript, no Gemini, or a
+// request already in flight (the earlier firmware's guard, `BeginArchivedTranscription` and `transcription_service` `request_in_flight`). The request is the list's own where the list has
+// one (Notes', To-dos'), so a transcription that runs survives Back and a new Open, and the list follows it. FinishDetailsTranscription: the outcome lands — on success the recording and
+// the deck it was opened from have its transcript — and false when none is in flight. MarkDetailsTold: the screen has shown the outcome of the current generation as a toast, once for
+// each outcome, whatever the screen's rebuilds and whichever screen of the request showed it.
+bool StartDetailsTranscription();
+bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
+void MarkDetailsTold();
+// For a test and the bench: Gemini comes or goes.
+void SetDetailsGemini(bool ready);
+
 }  // namespace folloup

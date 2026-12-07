@@ -32,6 +32,7 @@ struct Parts {
     // The recording whose actions are open: its id, copied whole, and where it stands across every day.
     std::string acting;
     int acting_at = -1;
+    bool entered = false;  // the router has entered the screen once; an entry after that is a return from Details
 };
 Parts s;
 
@@ -83,7 +84,8 @@ void OnPicked(int index, void *)
         return;
     }
     if (index == 0) {
-        // Open: the recording's details, once that screen is built; until then a stop that ticks and opens nothing (FOLLOUP_UI_PORT §1).
+        // Open: the recording's details, the route `details` with the recording's id (FOLLOUP_UI_PORT §13). A build that registered no such route, a host test of this
+        // screen alone, ticks and opens nothing.
         if (router::FindRoute("details") != nullptr) {
             router::PushRoute("details", s.acting.c_str());
         }
@@ -121,6 +123,19 @@ void OnRootDelete(lv_event_t *e)
     }
 }
 
+// Follow-ups is on top again after Details was popped: its rows follow the model, the focus staying on the recording it was on. The first entry is the build's own.
+void OnEnter(void *)
+{
+    if (s.root == nullptr) {
+        return;
+    }
+    if (!s.entered) {
+        s.entered = true;
+        return;
+    }
+    Apply(Followups(), Status(), FocusedRow(s.timeline));
+}
+
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     s = Parts{};
@@ -151,7 +166,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create);
+    return router::MakeScreen(Create, OnEnter);
 }
 
 void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int focus)

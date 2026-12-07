@@ -5,12 +5,6 @@
 namespace folloup::card {
 namespace dt = design_tokens;
 
-namespace {
-// The words' lane stands inside the view's right edge: 4 px in, 8 clear of the ring, and takes 12 px from the words beside it.
-constexpr int32_t kLaneBeyond = -dt::kSpacingXs;
-constexpr int32_t kLaneRoom = dt::kSpacingScrollThumb + dt::kSpacingXs;
-}  // namespace
-
 lv_obj_t *Plain(lv_obj_t *parent)
 {
     lv_obj_t *obj = lv_obj_create(parent);
