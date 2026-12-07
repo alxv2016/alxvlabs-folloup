@@ -12,6 +12,7 @@
 #include "notes.h"
 #include "record.h"
 #include "router/router.h"
+#include "settings.h"
 #include "sticky.h"
 #include "summary.h"
 #include "todos.h"
@@ -23,14 +24,15 @@ namespace {
 constexpr const char *kTag = "folloup";
 
 // Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
-// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are
-// reachable by the time Home is (APP_ARCHITECTURE §3).
+// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings` is the footer's Settings tile's (FOLLOUP_UI_PORT §2). A kBoardUp step,
+// before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
                                      {"vibe-check", router::NoParam<vibe::Make>},
                                      {"notes", router::NoParam<notes::Make>},
                                      {"todos", router::NoParam<todos::Make>},
-                                     {"details", details::Make}};
+                                     {"details", details::Make},
+                                     {"settings", router::NoParam<settings::Make>}};
 
 void AddRoutes()
 {
@@ -232,6 +234,36 @@ void RunRecordTranscription(int index)
 constexpr Word kRecordSaveWords[] = {{"rok", 0}, {"rfail", 1}};
 constexpr Word kRecordTranscriptionWords[] = {{"rtok", 0}, {"rtfail", 1}, {"rtlimit", 2}};
 
+// `mock g1`..`g7` open Settings in the variant's state over Home: the Format SD dialog (g6) is the screen's own, opened after it is built.
+void RunSettings(int value)
+{
+    const SettingsVariant variant = static_cast<SettingsVariant>(value);
+    Use(variant);
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("settings");
+    if (variant == SettingsVariant::kG6) {
+        settings::OpenFormatDialog();
+    }
+}
+// `gok`, `gfail` and `gnocard` land the outcome of the format Format SD started (press it and confirm, or mock g5): done, failed for no reason the logic knows, or failed because the card was taken out.
+struct FormatOutcome {
+    bool succeeded;
+    FormatFailure failure;
+};
+constexpr FormatOutcome kFormatOutcomes[] = {{true, FormatFailure::kGeneric}, {false, FormatFailure::kGeneric}, {false, FormatFailure::kNoCard}};
+constexpr Word kFormatOutcomeWords[] = {{"gok", 0}, {"gfail", 1}, {"gnocard", 2}};
+void RunFormatOutcome(int index)
+{
+    const FormatOutcome &outcome = kFormatOutcomes[index];
+    if (FinishFormat(outcome.succeeded, outcome.failure)) {
+        const SettingsData &data = Settings();
+        settings::Apply(data, Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no SD card is being formatted (press Format SD and confirm, or mock g5)");
+    }
+}
+
 template <size_t N>
 constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 {
@@ -240,7 +272,7 @@ constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome),
                                    Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome),
                                    Of(kDetailsOutcomeWords, RunDetailsOutcome), Of(kRecordSaveWords, RunRecordSave),
-                                   Of(kRecordTranscriptionWords, RunRecordTranscription)};
+                                   Of(kRecordTranscriptionWords, RunRecordTranscription), Of(kFormatOutcomeWords, RunFormatOutcome)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
@@ -248,7 +280,8 @@ constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowu
                                   {'n', V(NotesVariant::kN12) + 1, RunNotes},
                                   {'d', V(TodosVariant::kD12) + 1, RunTodos},
                                   {'i', V(DetailsVariant::kI8) + 1, RunDetails},
-                                  {'r', V(RecordVariant::kR12) + 1, RunRecord}};
+                                  {'r', V(RecordVariant::kR12) + 1, RunRecord},
+                                  {'g', V(SettingsVariant::kG7) + 1, RunSettings}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -277,8 +310,9 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit`:
-// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details or Record in one of the mock model's variants, so the glass can be photographed in each; `rok` and `rfail` land
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record or Settings in one of the mock model's variants, so the glass can be photographed in each; `gok`, `gfail` and `gnocard` land
+// the outcome of the format Settings' Format SD started (press it and confirm, or g5); `rok` and `rfail` land
 // the write of a recording being saved and `rtok`, `rtfail` and `rtlimit` the transcription after it; `ok`, `fail`,
 // `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
 // `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5, and `itok`, `itfail` and `itlimit` that of the
@@ -300,7 +334,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard)",
              arg != nullptr ? arg : "");
 }
 

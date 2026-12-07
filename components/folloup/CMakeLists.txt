@@ -18,5 +18,6 @@ idf_component_register(SRCS "folloup.cpp"
                             "vibe.cpp"
                             "request_button.cpp"
                             "record.cpp"
+                            "settings.cpp"
                             "mock_model.cpp"
                        PRIV_REQUIRES app_hooks router widgets ui design_tokens lvgl_display esp_hw_support lvgl__lvgl log)

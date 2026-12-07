@@ -241,6 +241,10 @@ python3 .agents/skills/ui-designer/scripts/frame_diff.py --selftest       # each
 - **A key legend creeps into a mock** → the existing component draws one, or a doc says it stays "until Help ships",
   and the draft copies the code → draw what the rule says, not what the code does: no legend, and flag the code's
   legend as a defect.
+- **A ported screen gains items the old screen never had** → a draft or brief for another purpose (a demo page, a
+  bench tool) was folded into the port, and the build followed the draft → a port holds the old screen's items and
+  nothing more; read the old screen's code for its list of items before the build, and show any addition from
+  another brief to the person as an addition, never folded in.
 - **A screenshot looks right and the screen feels wrong** → a still cannot show timing, scroll or touch → gate 3.
 - **The yes is only in the chat** → nobody can check it against the file later → record it with the file's hash
   (DESIGN_GATES §3).

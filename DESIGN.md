@@ -1526,6 +1526,8 @@ serves, reached and used by the keys and by touch.
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
   - **Vibe check's:** the bin (30 × 34) and the empty-state bulb (38 × 56 of ink in a 64 px art box), cut from the earlier firmware's art; its foot's other three are glyphs the kit already has.
+  - **Settings':** the SD card, cut from the earlier firmware's 40 px art at a 40 px art box with the half threshold (112 of 255), 26 × 34 of ink (`glyph_sd_card`). It stands centred in the
+    `spacing.icon` 44 px box beside the storage bar, with the words "SD card" under the bar (FOLLOUP_UI_PORT §15).
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
     a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at 44 px (24 × 38).
     The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
@@ -1856,7 +1858,7 @@ A value off these tokens is argued here — what, where and why — before a scr
   - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
     its step, the footer's Back.
   - **The title bar and its own Back footer:** its screens stand on a white `title-bar` and keep their Back in a footer of their own,
-    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Settings, Wi-Fi and Time
+    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Wi-Fi and Time
     open its list until their screens are built (docs/FOLLOUP_UI_PORT.md → Marked for removal).
   - **A test's absolute grey levels:** the words on each grey band.
   - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,

@@ -55,6 +55,7 @@ extern const lv_image_dsc_t widgets_mark_glyph_pin_empty;      // 42 x 56
 extern const lv_image_dsc_t widgets_mark_glyph_star_empty;     // 56 x 56, Summary's empty view's star at the 64 px art box
 extern const lv_image_dsc_t widgets_mark_glyph_idea_empty;     // 38 x 56, Vibe check's empty panel's bulb at the 64 px art box
 extern const lv_image_dsc_t widgets_mark_glyph_task_empty;     // 59 x 50, To-dos' empty page's task mark at the 64 px art box
+extern const lv_image_dsc_t widgets_mark_glyph_sd_card;        // 26 x 34, Settings' storage status: the SD card at the 40 px art box
 extern const lv_image_dsc_t widgets_mark_glyph_check_s16;      // 16 x 12
 // The status bar's set: the star at the 32 px art box (`spacing.status-glyph`), the six batteries 1:1 from the 44 px art on one shared
 // set of rows (each trimmed to its own columns, so the bar places it by its ink), and the four Wi-Fi states cut from the 44 px art at the 32 px box.

@@ -245,6 +245,7 @@ std::unique_ptr<router::Screen> MakePage(const char *) { return std::make_unique
 std::unique_ptr<router::Screen> MakeHere(const char *) { return std::make_unique<Page>(folloup::Here::kSettings); }
 constexpr router::Route kHwRoute[] = {{"hw", MakePage}, {"hw.here", MakeHere}};
 constexpr router::Route kNotesRoute[] = {{"notes", MakePage}};
+constexpr router::Route kSettingsRoute[] = {{"settings", MakePage}};
 
 // The pixels of a box, for the ink checks.
 uint8_t At(const std::vector<uint8_t> &px, int x, int y) { return px[y * kW + x]; }
@@ -453,6 +454,8 @@ void TestMenuRowHit()
     }
 }
 
+void TestMovesAboveHome();
+
 // The footer's moves, and a row's.
 void TestMoves()
 {
@@ -474,15 +477,31 @@ void TestMoves()
     Settle();
     click(folloup::home::Row(0));
     Check(router::Depth() == 1, "Follow-ups still opens nothing: its route is not registered");
-    // Settings, Wi-Fi and Time open the hardware test's list until their screens are built; here a stand-in route "hw".
+    // Wi-Fi and Time open the hardware test's list until their screens are built; here a stand-in route "hw". Settings has its own screen, the route "settings" (FOLLOUP_UI_PORT §15).
     click(Tile(0));
-    Check(router::Depth() == 1, "Settings opens nothing while no hardware test route exists");
+    Check(router::Depth() == 1, "Settings opens nothing while its route is not registered");
     router::AddRoutes({kHwRoute, 2});
     click(Tile(0));
-    Check(router::Depth() == 2, "Settings opens the hardware test's list (temporary)");
-    click(Tile(0));
+    Check(router::Depth() == 1, "and the hardware test's route does not stand in for it any more");
+    click(Tile(1));
+    Check(router::Depth() == 2, "Wi-Fi opens the hardware test's list (temporary)");
     router::PopToRoot();
     Settle();
+    router::AddRoutes({kSettingsRoute, 1});
+    click(Tile(0));
+    Check(router::Depth() == 2, "Settings opens its screen once the route is registered");
+    router::PopToRoot();
+    Settle();
+    TestMovesAboveHome();
+}
+
+// The footer's destinations replace the screens above Home, Home pops them, Sticky opens its overlay and a tile on its own screen only ticks.
+void TestMovesAboveHome()
+{
+    const auto click = [](lv_obj_t *stop) {
+        lv_obj_send_event(stop, LV_EVENT_CLICKED, nullptr);
+        Settle();
+    };
     // Settings, Wi-Fi and Time replace the screens above Home: they never stack.
     click(Tile(0));
     const int built = s_pages_built;

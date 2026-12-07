@@ -4,7 +4,7 @@ and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says 
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
-checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, and To-dos' empty mark (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10).
+checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, To-dos' empty mark, and Settings' SD card (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10, §15).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -43,6 +43,7 @@ from pathlib import Path
 ICON = 44    # spacing.icon: the art box of a glyph
 STATUS = 32  # spacing.status-glyph: the status bar's art box
 LOCK_SMALL = 31  # the network row's padlock's art box: it cuts 28 high, even like the words' ink, so 2 px stand above and below it in the 32 px line
+SD_CARD = 40  # Settings' SD card glyph's art box: 26 x 34 of ink, as the approved mock cut it
 PIN_EMPTY = 64  # the empty pages' pin's art box (Follow-ups and the Sticky): 42 x 56 of ink, its strokes about 6 px — an exception to the 4 px weight
 CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
 COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
@@ -96,6 +97,9 @@ OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a
                   ("glyph_star_empty", "star", PIN_EMPTY, "Summary's empty view's star at a 64 px art box"),
                   ("glyph_idea_empty", "idea", PIN_EMPTY, "Vibe check's empty panel's bulb at a 64 px art box"),
                   ("glyph_task_empty", "task-start", PIN_EMPTY, "To-dos' empty page's mark at a 64 px art box")]
+# The earlier firmware's SD card art, cut like Close and Refresh, whose art strokes run 6 px: at about half coverage, so Settings' storage status has the approved
+# mock's 26 x 34 of ink in a 40 px art box (FOLLOUP_UI_PORT §15).
+OLD_HALF_GLYPHS = [("glyph_sd_card", "sd_card", SD_CARD, "Settings' storage status: the SD card, at the 40 px art box")]
 
 
 def read_alpha(path):
@@ -259,6 +263,8 @@ def all_marks(sources):
         marks.append((name, trim(cut(old / (png + ".png"), ICON, COVER)), what))
     for name, png, box_size, what in OLD_ROW_GLYPHS:
         marks.append((name, trim(cut(old / (png + ".png"), box_size, COVER)), what))
+    for name, png, box_size, what in OLD_HALF_GLYPHS:
+        marks.append((name, trim(cut(old / (png + ".png"), box_size, HALF)), what))
     marks.append(("glyph_check_s16", one_bit_cut(byte90 / "check.png", CHECK_CROP, 16, 12), "the 24 px checkbox's check, 16 x 12: BYTE-90's check, box-averaged"))
     marks.append(("glyph_star", trim(old_compiled(old, "kStar")), "Gemini ready, the greeting's star: the earlier firmware's own 36 px pixels"))
     marks.append(("glyph_status_star", trim(cut(old / "star.png", STATUS, COVER)), "Gemini ready in the status bar"))

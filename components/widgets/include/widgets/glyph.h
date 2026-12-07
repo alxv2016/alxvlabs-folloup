@@ -26,7 +26,9 @@ enum class Glyph : uint8_t {
     // Vibe check's: the Delete bin on its foot, and the empty panel's bulb at a 64 px art box (decorative, as the pin and the star are).
     kDelete, kIdeaEmpty,
     // To-dos' empty page's task mark at a 64 px art box (decorative, as the pin, the star and the bulb are).
-    kTaskEmpty
+    kTaskEmpty,
+    // Settings' storage status: the SD card at a 40 px art box (26 x 34 of ink), the status's glyph beside the bar. A decorative mark with its words beside it.
+    kSdCard
 };
 
 // The glyphs an icon button — the one with no word — may be: DESIGN → Exceptions → The icon button's closed set. Sound on

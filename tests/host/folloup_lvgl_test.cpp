@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -19,6 +19,7 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/notes.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
@@ -582,6 +583,58 @@ void TestDetailsWords()
     Check(app_hooks::RunConsoleWord("mock itok") && folloup::Todos().transcribe.phase == folloup::TranscribePhase::kStarted, "`itok` does not land To-dos' transcription");
 }
 
+// The route `settings` and the words for Settings: `mock g1` to `g7` open it on the variant over Home, `gok|gfail|gnocard` land the outcome of the format G5 holds in flight, and a number
+// out of range is no variant; each word takes the lock once and a refused one never.
+void TestSettingsWords()
+{
+    std::printf("the route `settings` and the words g1 to g7, gok, gfail and gnocard\n");
+    Check(router::FindRoute("settings") != nullptr, "the boot step registers the `settings` route");
+    for (int n = 1; n <= 7; ++n) {
+        const std::string line = "mock g" + std::to_string(n);
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(line.c_str()), line + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::settings::Root() != nullptr, line + ": Settings is on top of Home");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, line + ": the lock is taken once and given back");
+    }
+    Check(app_hooks::RunConsoleWord("mock g6") && widgets::DialogOpen(), "mock g6 opens Format SD card? over the page");
+    widgets::CloseDialog();
+    const int locks = s_locks;
+    for (const char *line : {"mock g0", "mock g8", "mock g9", "mock g10", "mock g99", "mock g01", "mock g1x", "mock g-1", "mock g", "mock go", "mock gx"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 2 && folloup::settings::Root() != nullptr, std::string("\"") + line + "\": Settings is as it was");
+    }
+    Check(s_locks == locks, "an unknown Settings variant does not take the lock");
+
+    struct Outcome {
+        const char *line;
+        bool succeeded;
+        folloup::FormatFailure failure;
+    };
+    const Outcome outcomes[] = {{"mock gok", true, folloup::FormatFailure::kGeneric}, {"mock gfail", false, folloup::FormatFailure::kGeneric}, {"mock gnocard", false, folloup::FormatFailure::kNoCard}};
+    for (const Outcome &o : outcomes) {
+        Check(app_hooks::RunConsoleWord("mock g5"), "mock g5: runs");
+        Settle();
+        Check(folloup::Settings().format.phase == folloup::FormatPhase::kStarted, std::string(o.line) + ": G5 holds a format in flight");
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(o.line), std::string(o.line) + ": a registered word runs");
+        Settle();
+        const folloup::FormatRequest &f = folloup::Settings().format;
+        Check(f.phase == (o.succeeded ? folloup::FormatPhase::kSucceeded : folloup::FormatPhase::kFailed) && (o.succeeded || f.failure == o.failure), std::string(o.line) + ": the outcome lands");
+        Check(folloup::settings::PartsNow().format != nullptr && f.told, std::string(o.line) + ": the screen told it, once");
+        Check(s_locks == before + 1, std::string(o.line) + ": the lock is taken once");
+        const uint32_t generation = f.generation;
+        Check(app_hooks::RunConsoleWord("mock gfail") && folloup::Settings().format.generation == generation, std::string(o.line) + ": a word after the outcome changes nothing");
+    }
+    // Another screen's words do not land Settings' format.
+    Check(app_hooks::RunConsoleWord("mock g5"), "mock g5 for the other words: runs");
+    Settle();
+    for (const char *line : {"mock tok", "mock ntok", "mock dtok", "mock itok"}) {
+        Check(app_hooks::RunConsoleWord(line) && folloup::Settings().format.phase == folloup::FormatPhase::kStarted, std::string("`") + line + "` does not land Settings' format");
+    }
+}
+
 // The toast's `gone` callback is the screen's own: a retired screen is deleted late, after the next one has set its callback, and its delete must not take the new
 // one's away. Each screen's wait comes back at a press after an outcome replaced it.
 void TestToastGoneAcrossScreens()
@@ -760,6 +813,7 @@ int main()
     TestTodosRefused();
     TestTodosOutcomes();
     TestDetailsWords();
+    TestSettingsWords();
     TestToastGoneAcrossScreens();
     TestToastGoneDetails();
     TestDeckIsolation();

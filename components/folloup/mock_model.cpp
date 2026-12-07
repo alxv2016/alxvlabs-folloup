@@ -1527,6 +1527,133 @@ RecordTag LastSavedTag()
     return s_last_tag;
 }
 
+// --- Settings ---------------------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The access point's network, the prefix "Followup" (`CONFIG_FOLLOWUP_WIFI_AP_PREFIX`), a hyphen and the last three bytes of the board's MAC in upper case, and the setup page's address
+// without "http://" (the earlier firmware's `wifi_service.cpp`, `ap_url`).
+constexpr const char *kApName = "Followup-A1B2C3";
+constexpr const char *kApAddress = "192.168.4.1";
+constexpr const char *kFreeRoomy = "28.4 GB free";
+constexpr const char *kFreeEmptied = "32.0 GB free";  // a formatted card is all free: the card of G1, 28.4 GB free at 12 %, is about 32.3 GB
+constexpr const char *kFreeNearlyFull = "512.0 MB free";
+
+// One row for each variant, in the enum's order: the toggles, the card, the format in flight (its generation is 1 while it runs) and, for the dialog, nothing more: that
+// state is the screen's own.
+struct SettingsRow {
+    bool wifi = true, access_point = false, card = true;
+    const char *free_words = kFreeRoomy;
+    int8_t used_percent = 12;
+    FormatPhase phase = FormatPhase::kIdle;
+    uint8_t generation = 0;
+};
+constexpr SettingsRow kSettingsRows[] = {
+    /* G1 at rest            */ {},
+    /* G2 Wi-Fi off          */ {.wifi = false},
+    /* G3 access point on    */ {.access_point = true},
+    /* G4 no card            */ {.card = false, .free_words = nullptr, .used_percent = 0},
+    /* G5 formatting         */ {.phase = FormatPhase::kStarted, .generation = 1},
+    /* G6 Format SD asked    */ {},
+    /* G7 the extremes       */ {.access_point = true, .free_words = kFreeNearlyFull, .used_percent = 96},
+};
+static_assert(sizeof(kSettingsRows) / sizeof(kSettingsRows[0]) == static_cast<size_t>(SettingsVariant::kG7) + 1, "one row for each Settings variant");
+
+SettingsData s_settings;  // zero until Use() fills it, which Settings() and every write call first
+bool s_settings_loaded = false;
+// The bar's own: the Wi-Fi glyph says the access point (phone setup), Wi-Fi on or Wi-Fi off, and the star shows while Wi-Fi is on (Gemini needs it). The rest is B1's.
+DeviceStatus s_settings_bar = {"10:42 AM", WifiState::kConnected, true, 82, false};
+
+void SyncSettingsBar()
+{
+    s_settings_bar.wifi = s_settings.access_point ? WifiState::kPhoneSetup : s_settings.wifi ? WifiState::kConnected : WifiState::kOff;
+    s_settings_bar.gemini_ready = s_settings.wifi;
+    s_status = &s_settings_bar;
+}
+
+}  // namespace
+
+const SettingsData &Settings()
+{
+    if (!s_settings_loaded) {
+        Use(SettingsVariant::kG1);  // G1 until a variant is chosen, as Home's is P1
+    }
+    return s_settings;
+}
+
+void Use(SettingsVariant variant)
+{
+    const SettingsRow &row = kSettingsRows[static_cast<size_t>(variant)];
+    s_settings_loaded = true;
+    s_settings = {row.wifi,
+                  row.access_point,
+                  kApName,
+                  kApAddress,
+                  row.card,
+                  row.free_words,
+                  row.used_percent,
+                  {row.phase, FormatFailure::kGeneric, row.generation, false}};
+    SyncSettingsBar();
+}
+
+void SetWifi(bool on)
+{
+    (void)Settings();
+    s_settings.wifi = on;
+    if (!on) {
+        s_settings.access_point = false;  // `StopWifiNow` ends the access point with the station
+    }
+    SyncSettingsBar();
+}
+
+void SetAccessPoint(bool on)
+{
+    (void)Settings();
+    s_settings.access_point = on;
+    if (on) {
+        s_settings.wifi = true;  // `SetAccessPointEnabled(true)` sets `s_wifi_enabled`
+    }
+    SyncSettingsBar();
+}
+
+bool StartFormat()
+{
+    (void)Settings();
+    if (!s_settings.card || s_settings.format.phase == FormatPhase::kStarted) {
+        return false;
+    }
+    s_settings.format = {FormatPhase::kStarted, FormatFailure::kGeneric, s_settings.format.generation + 1, false};
+    return true;
+}
+
+bool FinishFormat(bool succeeded, FormatFailure failure)
+{
+    (void)Settings();
+    FormatRequest &req = s_settings.format;
+    if (req.phase != FormatPhase::kStarted) {
+        return false;
+    }
+    req.phase = succeeded ? FormatPhase::kSucceeded : FormatPhase::kFailed;
+    req.failure = succeeded ? FormatFailure::kGeneric : failure;
+    ++req.generation;
+    req.told = false;
+    if (succeeded) {
+        s_settings.free_words = kFreeEmptied;
+        s_settings.used_percent = 1;
+    } else if (failure == FormatFailure::kNoCard) {
+        s_settings.card = false;
+        s_settings.free_words = nullptr;
+        s_settings.used_percent = 0;
+    }
+    return true;
+}
+
+void MarkFormatTold()
+{
+    (void)Settings();
+    s_settings.format.told = true;
+}
+
 void UseStatus(Bar bar)
 {
     s_status = kBars[static_cast<size_t>(bar)];

@@ -1,0 +1,386 @@
+#include "settings.h"
+
+#include <cstdint>
+#include <cstdio>
+
+#include "card.h"
+#include "design_tokens.h"
+#include "footer.h"
+#include "news.h"
+#include "request_button.h"
+#include "router/router.h"
+#include "ui.h"
+#include "widgets/toast.h"
+#include "widgets/widgets.h"
+#include "words.h"
+
+namespace folloup::settings {
+namespace dt = design_tokens;
+
+namespace {
+
+// The words only Settings says: `settings_record_details_strings1.md` section 1 with `settings_record_details_strings2.md` over it (FOLLOUP_UI_PORT §5, §15). A curly apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
+constexpr const char *kTitle = "Settings";
+constexpr const char *kNetwork = "Network";
+constexpr const char *kStorage = "Storage";
+constexpr const char *kWifi = "Wi-Fi";
+constexpr const char *kAccessPoint = "Access point";
+constexpr const char *kOn = "On";    // the toggle row's own state words (widgets/toggle_row.cpp)
+constexpr const char *kOff = "Off";
+constexpr const char *kSdCard = "SD card";
+constexpr const char *kNoCardStatus = "No card";  // a Settings-only string: "No SD card" beside "SD card" would say it twice
+constexpr const char *kFormatSd = "Format SD";
+constexpr const char *kFormatting = "Formatting\xE2\x80\xA6";
+constexpr const char *kSetupGuide = "Setup guide";
+constexpr const char *kFormatTitle = "Format SD card?";
+constexpr const char *kFormatMessage = "Everything on the card goes for good.";
+constexpr const char *kFormat = "Format";
+constexpr const char *kFormatWait = "Formatting SD card\xE2\x80\xA6";
+constexpr const char *kFormatDone = "SD card formatted";
+constexpr const char *kFormatFailed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
+constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again.";
+constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
+
+// The column is Settings' own, `edge` 24 in from the glass's sides, 432 wide (the person, 2026-11-30); the status bar and the footer stand as Home's. The title stands `md` under the bar at the column's
+// x, and the page under it runs to the footer's top. Everything below is placed from the page's own top.
+constexpr int32_t kColumnX = dt::kSpacingEdge;
+constexpr int32_t kColumnW = dt::kSpacingContent;
+constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kPageW = kColumnW + 2 * kColumnX;
+constexpr int32_t kPageY = kTitleY + dt::kTypographyHeadline.line_px;
+constexpr int32_t kPageH = kGlassH - dt::kSpacingFooter - kPageY;
+constexpr int32_t kCaptionLine = dt::kTypographyCaption.line_px;
+constexpr int32_t kRowH = dt::kSpacingTarget;
+// A section heading stands `lg` under what is above it (the earlier firmware's 24 between sections and under the title, the approved draft's) and its rows straight under it.
+constexpr int32_t kHeadingBlock = dt::kSpacingLg + kCaptionLine;
+// Network: the Wi-Fi row, the Access point row under it, and while the access point is on its description, its own block `pair-md` under the name's line box (the person: "this description
+// should sit below the toggle row"), two lines of `caption`.
+constexpr int32_t kWifiY = kHeadingBlock;
+constexpr int32_t kApY = kWifiY + kRowH;
+constexpr int32_t kDescY = kApY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
+constexpr int32_t kDescH = 2 * kCaptionLine;
+// Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
+// line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
+constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
+constexpr int32_t kBarX = dt::kSpacingIcon + dt::kSpacingXs;
+
+static_assert(kPageY == 108 && kPageH == 596, "the page stands from the title's foot to the footer's top");
+static_assert(kDescY == 186 && kCaptionLine == 32, "the description stands under the name's line box in the 26 px scale");
+
+struct State {
+    Parts p;
+    bool active = false;           // Settings is the screen on top: a screen that another covers tells no news, and tells it when it is back (`Enter`)
+    bool generation_seen = false;  // this screen has looked at the format's `generation` (the model's `told` is another thing: the outcome was shown)
+    uint32_t generation = 0;
+    lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
+    lv_obj_t *storage = nullptr;   // the Storage heading's holder
+    lv_obj_t *status = nullptr;    // the SD card's status: the glyph, the bar and its two words
+    char description[64] = {};
+};
+State s;
+
+bool Busy(const SettingsData &data)
+{
+    return data.format.phase == FormatPhase::kStarted;
+}
+
+void OnRootDelete(lv_event_t *e)
+{
+    if (lv_event_get_target_obj(e) == s.p.root) {
+        s = State{};
+    }
+}
+
+// A plain container placed by hand, letting its children's rings out when `rings`.
+lv_obj_t *Host(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, bool rings)
+{
+    lv_obj_t *obj = card::Plain(parent);
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(obj, x, y);
+    lv_obj_set_size(obj, w, h);
+    if (rings) {
+        ui::LetRingOut(obj);
+    }
+    return obj;
+}
+
+// A section heading in a holder of its own, so it is the first in it and stands `lg` under the holder's top (widgets/section_heading.h).
+lv_obj_t *Heading(lv_obj_t *page, const char *words, widgets::HeadingX x, int32_t y)
+{
+    lv_obj_t *holder = Host(page, kColumnX, y, kColumnW, kHeadingBlock, false);
+    widgets::MakeSectionHeading(holder, words, x);
+    return holder;
+}
+
+// --- What a press does -----------------------------------------------------------------------------------------------------------------------
+
+// A toggle flipped by OK or a touch: the model takes it, as the earlier firmware's `wifi_service` does, and the screen follows the model (the coupling of the two toggles shows).
+void OnWifiToggled(lv_event_t *e)
+{
+    if (s.p.root != nullptr) {
+        SetWifi(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+void OnAccessPointToggled(lv_event_t *e)
+{
+    if (s.p.root != nullptr) {
+        SetAccessPoint(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+void OnFormatAnswered(bool accepted, void *)
+{
+    if (accepted && s.p.root != nullptr && StartFormat()) {
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+// Format SD with no card says so, as the earlier firmware's button stays enabled and answers it (`page_input_runtime.cpp`); with one, it asks first and opens on Cancel.
+void OnFormat(lv_event_t *)
+{
+    if (s.p.root == nullptr || Busy(Settings())) {
+        return;
+    }
+    if (!Settings().card) {
+        widgets::ShowToast(s.p.root, widgets::ToastKind::kError, kFormatNoCard, kFooterToastLowest, s.p.format);  // raised by Format SD: a second OK says it again and draws nothing
+        return;
+    }
+    OpenFormatDialog();
+}
+
+// Setup guide opens the walkthrough, Welcome, once that route is registered; until then it is a stop that ticks and opens nothing (FOLLOUP_UI_PORT §1, §5).
+void OnSetupGuide(lv_event_t *)
+{
+    if (router::FindRoute("welcome") != nullptr) {
+        router::PushRoute("welcome");
+    }
+}
+
+// --- What the model shows ---------------------------------------------------------------------------------------------------------------------
+
+void SetToggle(const widgets::ToggleRow &row, bool on)
+{
+    lv_obj_set_state(row.toggle, LV_STATE_CHECKED, on);
+    lv_label_set_text(row.state, on ? kOn : kOff);
+}
+
+// The Access point's description and everything under it: the description is its own block under the row while the access point is on, and Storage and its buttons follow it up and down.
+void Layout(const SettingsData &data)
+{
+    int32_t y = kApY + kRowH;
+    if (data.access_point) {
+        std::snprintf(s.description, sizeof s.description, "Join %s,\nthen open %s", data.ap_name, data.ap_address);
+        lv_label_set_text(s.p.description, s.description);
+        lv_obj_set_y(s.p.description, kDescY);
+        lv_obj_remove_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
+        y = kDescY + kDescH;
+    } else {
+        lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_set_y(s.storage, y);
+    y += kHeadingBlock + dt::kSpacingStepGap;
+    lv_obj_set_y(s.status, y);
+    y += kStatusH + dt::kSpacingMd;
+    lv_obj_set_y(s.p.format, y);
+    y += kRowH + dt::kSpacingStepGap;
+    lv_obj_set_y(s.p.setup_guide, y);
+}
+
+void ShowStorage(const SettingsData &data)
+{
+    widgets::SetProgress(s.p.sd_bar, data.card ? data.used_percent : 0);
+    lv_label_set_text(s.p.sd_free, data.card ? data.free_words : kNoCardStatus);
+    lv_obj_align(s.p.sd_free, LV_ALIGN_TOP_RIGHT, 0, dt::kSpacingProgress + dt::kSpacingXs);
+}
+
+// Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", the wait toast its linked reason; the ring waits on Setup guide beside it and goes back when the format
+// ends if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §15).
+void ShowFormatButton(const SettingsData &data)
+{
+    lv_label_set_text(lv_obj_get_child(s.p.format, 0), Busy(data) ? kFormatting : kFormatSd);
+    SetButtonOff(s.p.format, Busy(data), Busy(data), s.p.setup_guide, s.parked, /*park_unringed=*/false);
+}
+
+// Why Format SD is disabled, said in words the screen already shows and linked to it: the wait toast. Called after the toast is told, so the wait's words exist.
+void LinkReason(const SettingsData &data)
+{
+    widgets::LinkDisabledReason(s.p.format, Busy(data) ? widgets::ToastNow().words : nullptr);
+}
+
+// The format's news as the Toast, once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen built again after that
+// shows nothing and sounds nothing (as Summary's, FOLLOUP_UI_PORT §9). The model keeps `told`, so it outlives the screen.
+void TellFormat(const FormatRequest &request)
+{
+    const bool outcome = request.phase == FormatPhase::kSucceeded || request.phase == FormatPhase::kFailed;
+    if (outcome && request.told) {
+        return;
+    }
+    switch (request.phase) {
+    case FormatPhase::kIdle:
+        break;
+    case FormatPhase::kStarted:
+        ShowNews(s.p.root, widgets::ToastKind::kWait, kFormatWait, kFooterToastLowest);
+        break;
+    case FormatPhase::kSucceeded:
+        ShowNews(s.p.root, widgets::ToastKind::kDone, kFormatDone, kFooterToastLowest);
+        break;
+    case FormatPhase::kFailed:
+        ShowNews(s.p.root, widgets::ToastKind::kError, request.failure == FormatFailure::kNoCard ? kFormatGone : kFormatFailed, kFooterToastLowest);
+        break;
+    }
+    if (outcome) {
+        MarkFormatTold();
+    }
+}
+
+lv_obj_t *Button(lv_obj_t *page, const char *words, widgets::ButtonVariant variant, lv_event_cb_t on_click)
+{
+    lv_obj_t *button = widgets::MakeButton(page, words, variant, kColumnW);
+    lv_obj_add_flag(button, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_x(button, kColumnX);
+    lv_obj_add_event_cb(button, on_click, LV_EVENT_CLICKED, nullptr);
+    return button;
+}
+
+void BuildPage(lv_obj_t *page)
+{
+    s.p.h_network = Heading(page, kNetwork, widgets::HeadingX::kEdge, 0);
+
+    // The Wi-Fi row and the Access point row, each a toggle row 64 tall; the ring is round the toggle alone.
+    lv_obj_t *wifi_host = Host(page, kColumnX, kWifiY, kColumnW, kRowH, true);
+    s.p.wifi = widgets::MakeToggleRow(wifi_host, kWifi, true);
+    lv_obj_add_event_cb(s.p.wifi.toggle, OnWifiToggled, LV_EVENT_VALUE_CHANGED, nullptr);
+    // The earlier firmware's rule between the two rows, as Home's: a hairline in the light dither, `xs` in from either side, over the rows' shared edge.
+    s.p.rule = Host(page, kColumnX + dt::kSpacingXs, kApY - 1, kColumnW - 2 * dt::kSpacingXs, dt::kSpacingStrokeHairline, false);
+    lv_obj_set_style_bg_color(s.p.rule, ui::Fill(dt::kColorBand), 0);
+    lv_obj_set_style_bg_opa(s.p.rule, LV_OPA_COVER, 0);
+    lv_obj_t *ap_host = Host(page, kColumnX, kApY, kColumnW, kRowH, true);
+    s.p.access_point = widgets::MakeToggleRow(ap_host, kAccessPoint, false);
+    lv_obj_add_event_cb(s.p.access_point.toggle, OnAccessPointToggled, LV_EVENT_VALUE_CHANGED, nullptr);
+
+    // The access point's network and address: its own block under the row, `caption` in the name's x, shown only while the access point is on.
+    s.p.description = ui::NewLabel(page, ui::Type::kCaption, "");
+    ui::FitLineBox(s.p.description, ui::Type::kCaption);
+    lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.description, kColumnX, kDescY);
+    lv_obj_set_width(s.p.description, kColumnW);
+    lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
+
+    // Storage: the heading, the SD card's status, then Format SD and Setup guide. Their places are Layout's.
+    s.storage = Heading(page, kStorage, widgets::HeadingX::kEdge, 0);
+    s.p.h_storage = s.storage;
+    s.status = Host(page, kColumnX, 0, kColumnW, kStatusH, false);
+    s.p.sd_icon = widgets::MakeGlyphImage(s.status, widgets::Glyph::kSdCard);
+    lv_obj_update_layout(s.status);
+    lv_obj_set_pos(s.p.sd_icon, (dt::kSpacingIcon - lv_obj_get_width(s.p.sd_icon)) / 2, (kStatusH - lv_obj_get_height(s.p.sd_icon)) / 2);
+    s.p.sd_bar = widgets::MakeProgressBar(s.status, kColumnW - kBarX);
+    lv_obj_set_pos(s.p.sd_bar.root, kBarX, 0);
+    s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, kSdCard);
+    lv_obj_set_pos(s.p.sd_label, kBarX, dt::kSpacingProgress + dt::kSpacingXs);
+    s.p.sd_free = ui::NewLine(s.status, ui::Type::kCaption, "");
+    s.p.format = Button(page, kFormatSd, widgets::ButtonVariant::kAction, OnFormat);
+    s.p.setup_guide = Button(page, kSetupGuide, widgets::ButtonVariant::kOutline, OnSetupGuide);
+}
+
+void Create(lv_obj_t *root, lv_group_t *, void *)
+{
+    s = State{};
+    s.p.root = root;
+    ui::StyleScreen(root);
+    lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
+    s.p.bar = widgets::MakeStatusBar(root);
+
+    s.p.title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
+    lv_obj_add_flag(s.p.title, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.title, kColumnX, kTitleY);
+
+    // The one page, from the title's foot to the footer's top; nothing scrolls and nothing turns.
+    s.p.page = Host(root, 0, kPageY, kPageW, kPageH, false);
+    BuildPage(s.p.page);
+
+    s.p.footer = MakeFooterAtFoot(root, Here::kSettings);
+
+    const SettingsData &data = Settings();
+    Apply(data, Status());
+    // The screen opens on the Wi-Fi toggle, with no ring.
+    lv_group_focus_obj(s.p.wifi.toggle);
+}
+
+}  // namespace
+
+namespace {
+// The screen is on top: tell the format's news that landed while another screen covered it, or the wait that still runs, once.
+void Enter(void *)
+{
+    if (s.p.root == nullptr) {
+        return;
+    }
+    s.active = true;
+    s.generation_seen = false;
+    const SettingsData &data = Settings();
+    Apply(data, Status());
+}
+
+void Exit(void *)
+{
+    s.active = false;
+}
+}  // namespace
+
+std::unique_ptr<router::Screen> Make()
+{
+    return router::MakeScreen(Create, Enter, Exit);
+}
+
+void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
+{
+    if (s.p.root == nullptr) {
+        return;
+    }
+    widgets::SetStatusBar(s.p.bar, status);
+    SetToggle(s.p.wifi, data.wifi);
+    SetToggle(s.p.access_point, data.access_point);
+    Layout(data);
+    ShowStorage(data);
+    ShowFormatButton(data);
+    // The mic says what is true: with no card recording cannot happen.
+    SetFooterMic(s.p.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
+    // News is told only while Settings is the screen on top; one that lands under another screen waits for `Enter`, untold.
+    if (s.active && (!s.generation_seen || data.format.generation != s.generation)) {
+        s.generation_seen = true;
+        s.generation = data.format.generation;
+        TellFormat(data.format);
+    }
+    if (s.active) {
+        LinkReason(data);  // the wait toast's words exist only once it is told, on the screen on top
+    }
+}
+
+void OpenFormatDialog()
+{
+    widgets::DialogConfig dialog{};
+    dialog.title = kFormatTitle;
+    dialog.message = kFormatMessage;
+    dialog.action = kFormat;
+    dialog.destructive = true;  // opens on Cancel
+    dialog.done = OnFormatAnswered;
+    widgets::OpenDialog(dialog);
+}
+
+Parts PartsNow()
+{
+    return s.p;
+}
+
+lv_obj_t *Root()
+{
+    return s.p.root;
+}
+
+}  // namespace folloup::settings

@@ -1670,9 +1670,9 @@ void WalkRoutes()
     std::map<std::string, Reach> seen;
     std::vector<std::string> queue = {""};
     seen[""] = {{}, 0, "Home"};
-    // Home's footer opens the hardware test's list until the Settings screens are built: Settings is the sixth stop (five rows, then the tiles),
-    // so the ring, five steps down (or five up round the end) and OK.
-    seen["hw"] = {{"hw"}, 1 + 5 + 1, "Home > Settings"};
+    // Home's footer opens the hardware test's list from its Wi-Fi tile until that screen is built. The Settings tile goes to `settings`, a route this audit does not link, so it ticks here.
+    // Wi-Fi is the seventh stop (five rows, Settings, then Wi-Fi) of ten: the ring, four steps up round the end and OK.
+    seen["hw"] = {{"hw"}, 1 + 4 + 1, "Home > Wi-Fi"};
     queue.push_back("hw");
     for (size_t q = 0; q < queue.size(); ++q) {
         const Reach here = seen[queue[q]];

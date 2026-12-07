@@ -14,9 +14,17 @@ namespace {
 using widgets::IconAction;
 using widgets::NavItem;
 
-// Settings, Wi-Fi and Time replace what is above Home, so they never stack; until step 3 of the port builds those screens, each opens
-// the hardware test's list, the one screen there is. TEMPORARY — FOLLOUP_UI_PORT §6: each becomes
-// `GoToRoute("settings" | "settings.wifi" | "settings.time")` as its screen lands.
+// Settings, Wi-Fi and Time replace what is above Home, so they never stack. Settings goes to its route once it is registered (FOLLOUP_UI_PORT §15); a footer built where it is not is a stop
+// that ticks and opens nothing.
+void OpenSettings(lv_event_t *)
+{
+    if (router::FindRoute("settings") != nullptr) {
+        router::GoToRoute("settings");
+    }
+}
+
+// Until step 3 of the port builds Wi-Fi and Time, each opens the hardware test's list, the one screen there is. TEMPORARY — FOLLOUP_UI_PORT §6: each becomes
+// `GoToRoute("settings.wifi" | "settings.time")` as its screen lands.
 void OpenSettingsStandIn(lv_event_t *)
 {
     if (router::FindRoute("hw") != nullptr) {
@@ -42,7 +50,7 @@ void OnSticky(lv_event_t *)
 }
 
 constexpr NavItem kItems[widgets::kNavItems] = {
-    {IconAction::kSettings, "Settings", OpenSettingsStandIn, nullptr},
+    {IconAction::kSettings, "Settings", OpenSettings, nullptr},
     {IconAction::kWifi, "Wi-Fi", OpenSettingsStandIn, nullptr},
     {IconAction::kTime, "Time", OpenSettingsStandIn, nullptr},
     {IconAction::kSticky, "Sticky", OnSticky, nullptr},
@@ -103,7 +111,7 @@ lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words)
     return title;
 }
 
-lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen)
+lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen, Here here)
 {
     lv_obj_t *spacer = lv_obj_create(screen);
     lv_obj_remove_style_all(spacer);
@@ -111,7 +119,7 @@ lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen)
     lv_obj_set_clickable(spacer, false);
     lv_obj_set_width(spacer, lv_pct(100));
     lv_obj_set_flex_grow(spacer, 1);
-    return MakeFooter(screen, Here::kNone);
+    return MakeFooter(screen, here);
 }
 
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state)

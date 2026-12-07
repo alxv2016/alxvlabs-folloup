@@ -412,4 +412,50 @@ void MarkRecordTold();
 const char *LastSavedRecording();
 RecordTag LastSavedTag();
 
+// --- Settings (FOLLOUP_UI_PORT §15) ------------------------------------------------------------------------------------------------------------
+//
+// Settings is the earlier firmware's page on the kit: the Wi-Fi and Access point toggles (`wifi_service`'s `SetWifiEnabled` and `SetAccessPointEnabled`), the SD card's status and
+// Format SD (`storage_service`) and the Setup guide. The mock holds the toggles, the card and a format's request.
+
+// Where a format stands, and why one failed: for no reason the logic knows, or because the card was taken out after the person confirmed.
+enum class FormatPhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+enum class FormatFailure : uint8_t { kGeneric, kNoCard };
+
+struct FormatRequest {
+    FormatPhase phase;
+    FormatFailure failure;   // when the phase is kFailed
+    uint32_t generation;     // bumps at each start and each outcome: a screen shows the news once a change
+    bool told;               // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+};
+
+struct SettingsData {
+    bool wifi;                  // the Wi-Fi toggle (`s_wifi_enabled`)
+    bool access_point;          // the Access point toggle (`s_access_point_mode`)
+    const char *ap_name;        // the access point's network: the prefix "Followup", a hyphen and the last three bytes of the board's MAC in upper case
+    const char *ap_address;     // the setup page's address, `ap_url` less "http://"
+    bool card;                  // the SD card is in
+    const char *free_words;     // "28.4 GB free": the old's `%.1f GB free`, or MB, KB and B; used only with a card
+    int8_t used_percent;        // the bar's fill, 0 to 100; 0 with no card
+    FormatRequest format;
+};
+
+// G1 at rest (Wi-Fi on, the access point off, a card with 28.4 GB free); G2 Wi-Fi off; G3 the access point on, its network and address under its row; G4 no SD card; G5 formatting (Format SD
+// busy, the wait toast); G6 Format SD asked, the dialog open; G7 the extremes (the card nearly full,
+// 512.0 MB free, the access point on).
+enum class SettingsVariant : uint8_t { kG1, kG2, kG3, kG4, kG5, kG6, kG7 };
+
+// Settings reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so a toggle flipped and a
+// format's start and outcome show in it. The bar's Wi-Fi glyph and Gemini star follow the toggles.
+const SettingsData &Settings();
+void Use(SettingsVariant variant);
+// The writes the screen makes, as the earlier firmware's `wifi_service` has them: turning the access point on turns Wi-Fi on, and turning Wi-Fi off turns the access point off.
+void SetWifi(bool on);
+void SetAccessPoint(bool on);
+// Format SD, once the person confirmed: the request starts (phase kStarted, the generation up one). False with no card or a format already running (a press with no card is told on the
+// screen, and never starts one). FinishFormat: the outcome of the format in flight lands — on success the card is empty again; on kNoCard it is gone — and false when none is in flight.
+// MarkFormatTold: the screen has shown the outcome of the current generation as a toast, once for each outcome, whatever the screen's rebuilds.
+bool StartFormat();
+bool FinishFormat(bool succeeded, FormatFailure failure = FormatFailure::kGeneric);
+void MarkFormatTold();
+
 }  // namespace folloup

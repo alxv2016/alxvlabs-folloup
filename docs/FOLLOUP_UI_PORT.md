@@ -8,7 +8,7 @@
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
 > model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
 > model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
-> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
+> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -50,6 +50,7 @@ the port, and where the temporary pieces are.
 | 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, the mock variants, and what the 26 px scale forced |
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, the mock variants, and what differs from the approved draw |
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, the mock variants, and what differs from the approved draw |
+| 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -68,6 +69,7 @@ the port, and where the temporary pieces are.
 5. **Open a route only when the screen exists** — a row or tile whose screen is not built is a stop that ticks and opens nothing; no
    stand-in screen and no "coming soon" (`[P]`, 2026-11-29).
 6. **Draw the footer from the one table** — `MakeFooter` in `components/folloup/footer.cpp`, on every screen but Welcome.
+7. **A ported screen holds the old firmware's screen's items and nothing more** — an addition from another brief is shown to the person as an addition, never folded in (§5, Settings, 2026-12-07).
 
 ### Never
 
@@ -95,7 +97,8 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; the glass waits |
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; the glass waits |
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; the glass waits |
-| Settings, Wi-Fi, Time | `settings`, `settings.wifi`, `settings.time` | the footer | Mock approved |
+| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; the glass waits |
+| Wi-Fi, Time | `settings.wifi`, `settings.time` | the footer | Mock approved |
 | Welcome | `welcome` | first run | Mock approved |
 
 ```mermaid
@@ -103,7 +106,8 @@ flowchart TD
   home["Home: the root"]
   home -->|a row, once its route exists| list["Follow-ups, Summary, Vibe check, Notes, To-dos"]
   list -->|Open| details["Details"]
-  home -->|Settings, Wi-Fi, Time: GoTo| hw["hw: the hardware test, until step 3"]
+  home -->|Settings: GoTo| settings["Settings"]
+  home -->|Wi-Fi, Time: GoTo| hw["hw: the hardware test, until step 3"]
   home -->|Sticky| sticky["the Sticky overlay, over any screen"]
   list -->|Home: PopToRoot| home
   home -->|Home on Home: a full refresh| home
@@ -141,7 +145,7 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos` and `details` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details` and `settings` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -156,6 +160,7 @@ flowchart TD
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
+| `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
 | `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
@@ -186,6 +191,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Summary `mock u1..u14` and `mock ok|fail|limit|queue` (§9); Vibe check `mock v1..v13` and `mock tok|tfail|tlimit` (§10).
   - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
   - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
+  - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15).
 
   A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
@@ -224,7 +230,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The tile's 1.14 : 1 edge on white is accepted under the track-edge exception, with no outline; the chrome reads white on a greyscale refresh | `[P]` 2026-12-01 | The glyph, the ring and the five at fixed places identify a tile; no product screen draws a greyscale frame (DESIGN → Exceptions) |
 | A row opens its route once that route is registered | `[P]` 2026-11-29 | No stand-in screens |
 | A touch is answered twice: the control's pressed look, drawn as a frame of its own, then the result once it has landed, on both boards — P-fill (black) for menu rows, footer tiles, tonal, outline and ghost buttons, the link and chips; P-edge (white in a 3 px edge) for the action button, toggle icon button, segment, radio row and choice card; a touch only, never OK or a hold; none for keys, list-view and sheet rows, the mic, the screen's own tile, or a disabled or locked control (a Home row with no screen yet is pressed-looked like any row: the tick, the look, then rest); a slid-off press is undrawn at the lift; the frame counts toward the twenty partials | `[P]` 2026-12-01 | "give the menu items and buttons press states" — the tick alone left a tap on the glass unanswered for 0.5 to 1.2 s; the cost, +425 ms (V1.0) and +291 ms (V2.0) on a tap that acts, is the person's (DESIGN → Motion → Press) |
-| Settings, Wi-Fi and Time open the hardware test's list until their screens are built | task order, step 2 | The only screen there is; marked for removal (§6) |
+| Wi-Fi and Time open the hardware test's list until their screens are built | task order, step 2 | The only screen there is; marked for removal (§6) |
 | The hardware test keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to bench screens marked for removal |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
@@ -298,6 +304,17 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The write lands by the bench word `rok` or `rfail`, and the transcription after it by `rtok`, `rtfail` or `rtlimit`, as every request does in the mock | `[R]` | The mock has no storage or service to land them (§4) |
 | With Gemini ready and no transcription running, a saved recording is transcribed at once, as the deck's own request; a failure is told "Saved, no transcript" | `[R]` | The earlier firmware transcribes after a save; the deck's request is the one the one-at-a-time guard sees (§14) |
 | The hold sounds `sound.recording-start` and the sheet's opening `sound.recording-stop`; a clip that fails sounds only `sound.error`, through its toast | `[R]` | DESIGN → Motion → Sound: a recording opens and closes on those words, and one that fails closes on `sound.error` |
+| Settings keeps `edge`, 24 px, side margins, not Home's 16 | `[P]` 2026-11-30 | The person's ruling (DESIGN → Exceptions → The port's side margin) |
+| Settings' storage row says "SD card", not "Ext storage", and under the heading it reads "Storage / SD card" | `[P]` 2026-11-30 | The person's answer to the string table: "Settings call it SD card, Setup guide" |
+| "Manual" is renamed "Setup guide" until it is removed; it opens the walkthrough | `[P]` 2026-11-30 | The same answer. The walkthrough is Welcome, which is not built, so the button ticks and opens nothing until its route exists (§15) |
+| Settings' page is built from mock 2's first page (mock 1 with the access point's description under its row, not inside it) over the approved words, `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it. The recovered `settings_mock2.jpg` stands for the approved mock | `[R]` | The approved draw (§15) |
+| The Access point toggle on turns Wi-Fi on, and Wi-Fi off turns the access point off; the status bar's Wi-Fi glyph says phone setup while the access point is on, and shows no Gemini star while Wi-Fi is off | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it. The bar follows the two toggles in the mock |
+| Format SD stays enabled with no card and says "No SD card. Insert one to format it." as an error toast; with a card it asks "Format SD card?" first, on Cancel | `[R]` | The earlier firmware's logic (`page_input_runtime.cpp`), and `settings_record_details_strings2.md`'s keep-the-old-logic rule |
+| The format's wait and outcomes are the kit's Toast, over the footer's tiles: "Formatting SD card…", "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
+| Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
+| A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
+| Setup guide opens `welcome` once that route is registered | `[R]` | The Welcome screen is not built (§2) |
+| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console and the Wi-Fi and Time stand-ins | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 
 ---
 
@@ -305,9 +322,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 **The hardware test is a bench tool until every screen in §2 is Done, and the person signs off; then it goes.**
 
-- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in: the footer's Settings, Wi-Fi and Time
-  stand-in in `components/folloup/footer.cpp` (`OpenSettingsStandIn`), which becomes `GoToRoute("settings" | "settings.wifi" | "settings.time")` as each
-  of those screens lands.
+- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in: the footer's Wi-Fi and Time
+  stand-in in `components/folloup/footer.cpp` (`OpenSettingsStandIn`), which becomes `GoToRoute("settings.wifi" | "settings.time")` as each
+  of those screens lands (Settings' tile already goes to `settings`, §15).
 - **Move the serial console out of `hw_test` first** — the bench words (`bench`, `pages`, `key`, `shot`, `sound`) and `mock` ride on it
   (`app_hooks::OnConsoleWord`), and the bench scripts in `tests/bench/` read it.
 - **`hw_test`'s `Install()` carries a comment citing this section**, a marker the pre-commit hook leaves alone (`DEBUG-TEMP` it is not).
@@ -320,6 +337,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
   To-dos' go too: `Todos()`, `SetTodoFollowUp`, `SetTodoCompleted`, `DeleteTodo`, `FinishTodoTranscription` and `MarkTodosTold`, and the words `mock d1..d12` and `dtok|dtfail|dtlimit`.
   Details' go too: `Details()`, `OpenDetails`, `StartDetailsTranscription`, `FinishDetailsTranscription`, `MarkDetailsTold` and `SetDetailsGemini`, and the words `mock i1..i8` and `itok|itfail|itlimit`; the ported logic loads the recording by its id and starts the transcription itself.
   Record's go too: `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`, and the words `mock r1..r12`, `rok|rfail` and `rtok|rtfail|rtlimit`; the ported recording service starts, stops and saves the clip, and `record.cpp` calls whatever replaces them.
+  Settings' go too: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat` and `MarkFormatTold`, and the words `mock g1..g7` and `gok|gfail|gnocard`; the ported logic
+  starts and stops Wi-Fi and the access point, formats the card, and reads its free space, and `settings.cpp` calls whatever replaces them. The "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
 
 ---
 
@@ -364,6 +383,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The mock has an id for each of 32 saves from boot and gives none twice, so the 33rd save fails with the same words, whatever the decks hold; mock only (§14) | Open | The ported logic: each recording has its own id |
 | Record's tile stays black while a hold runs and the glass refreshes only at its edges; the refresh the tile's partial takes, and the clip's cap at 10 s on the glass | Open | A look at the glass on a V1.0 and a V2.0 |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
+| Settings' toast of three lines over Setup guide with its ring off, and "Formatting…" in the disabled face, are not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
+| A card formatted reads the card empty again, a number the mock invents (§5); no deck, count or banner on another screen changes, since each mock deck stands apart (§14) | Open | The ported logic: one archive, and the card's real free space |
+| The Wi-Fi and Time tiles still open the hardware test's list; their screens, `settings.wifi` and `settings.time`, are mocked and approved and not built | Open | Their builds (§2) |
 
 ---
 
@@ -822,3 +844,63 @@ None in the glass.
 - A toast over Summary, covering Summarize (`record_side2_i_summary_failed`), over Details, covering Back (`record_side2_m_details_failed`), and over Vibe check, covering its foot buttons (`record_side2_n_vibe_toast`), and the sheet closed by a screen change, told "Recording discarded" (`record_side2_l_closed_discarded`).
 - The clip's cap at 10 s, and a hold that does nothing under a sheet, a dialog, the Sticky, with no card, while a clip is written or a transcription runs.
 - **New to the kit:** `ActionsSheet::no_foot`, `ActionsSheet::cancelled` (the callback of a close with no row) and `OpenActionsSheet`'s bool (false when nothing opened); `MicName` and `NavFooterMicName`; and `SetOkHoldHandlers` with `Cue::kRecordingStart` and `Cue::kRecordingStop`. Registered in DESIGN (Components → The kit → Select sheet → The save sheet; Exceptions → The save sheet has no Cancel, A recording's news covers a screen's foot buttons).
+
+---
+
+## 15. How Settings is built
+
+**Settings is a routed screen, `settings`, the earlier firmware's one page over the mock model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it; Wi-Fi and Time keep the stand-in (§6). Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
+
+### The screen
+
+- **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title "Settings" in `headline` at x 24, `md` under the status bar at y 60, and under it the page, from y 108 to the footer's top, 596 px. Nothing scrolls and nothing turns.
+- **Network, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
+  - **While the access point is on, its network and address stand as their own block under the row**: `caption` on two 32 px lines at the name's x, `pair-md` under the name's line box.
+  - **Storage and its buttons stand lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
+- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Format SD, a primary button the column wide, stands `md` under the status, and Setup guide, a secondary one, `step-gap` under it.
+- **The walk** is Wi-Fi, Access point, Format SD, Setup guide, then the footer's five tiles, wrapping. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description and the status are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+
+### What each control does
+
+- **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar's state is the mock's one for every screen after Settings, so a toggle's result stays on Home.
+- **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card…" is its linked reason.
+- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9).
+- **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
+- **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
+- **Setup guide** pushes `welcome` when that route is registered, and ticks until then.
+
+### The mock variants
+
+**Seven variants, G1 to G7, put Settings in each state the draft draws and the ones it leaves out.**
+
+| Variant | Settings shows |
+| --- | --- |
+| G1 at rest | Wi-Fi on, access point off, a card with 28.4 GB free at 12 % |
+| G2 Wi-Fi off | Wi-Fi and the access point off; the bar's Wi-Fi glyph is off and shows no star |
+| G3 access point on | the access point on, its description under the row, the bar's phone-setup glyph |
+| G4 no card | "No card" and an empty bar; the footer's mic slashed |
+| G5 formatting | the wait toast and Format SD disabled |
+| G6 Format SD asked | the confirm dialog, on Cancel |
+| G7 the extremes | the access point on and a card with 512.0 MB free at 96 % |
+
+- **The bench words** are `mock g1` to `mock g7`, and `mock gok|gfail|gnocard`, which land the outcome of the format G5 holds in flight (or one Format SD started). The letter `g` stands for Settings: `f`, `s`, `u`, `v`, `n`, `d`, `i` and `r` are taken.
+- **The model's functions** are the ones §6 lists. The data is `SettingsData`: the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest`: phase, failure, generation and whether it is told.
+- **The logic must give later:** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, and the format and its outcome.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens**, measured on the host:
+
+- **Each caption line is 32 px, shorter in the draw.** The description block's two lines are 64 px, so with the access point on, Storage and the buttons stand 66 px lower than at rest, and Setup guide ends at y 629, inside the page.
+- **The SD card glyph stands in the token's 44 px box**, against the draw's 40 (its ink is DESIGN's, Components → Icons).
+- **The dialog's message wraps by the new scale**, and the dialog is the kit's, as the toasts are (DESIGN → Components → The kit).
+- **The page 2 of the draw is not built**: the earlier firmware's Settings has one page (§5).
+- **The words differ from mock 2's**: the build says "Wi-Fi" and "Access point" where the draw has "WiFi" and "Access Point", and "SD card" and "Setup guide" where it has "Ext storage" and "Manual" (§5).
+- **The footer and the status bar are Home's.** The status bar here reads "10:42 AM", 82 %, with the Wi-Fi glyph the toggles set.
+
+### Not drawn by the approved draft
+
+**These are built from the approved words and rules and judged on the built sheets, not counted against a frame.**
+
+- The wait, the three outcomes and the no-card press, over Setup guide and the footer's tiles; Format SD in its disabled face; and the card after a format (`settings_built_states`).
+- **New to the kit:** the `glyph_sd_card` mark (`Glyph::kSdCard`, cut by `make_marks.py`). Registered in DESIGN (Components → Icons).

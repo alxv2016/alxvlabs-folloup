@@ -20,8 +20,8 @@ enum class Here : int { kNone = -1, kSettings, kWifi, kTime, kSticky, kHome };
 
 lv_obj_t *MakeFooter(lv_obj_t *screen, Here here);
 // The footer of a screen whose own controls are placed by hand and which is no tile's: a spacer that takes the room between the bar and the footer, and no touch,
-// then `MakeFooter(screen, Here::kNone)`. Follow-ups, Summary and Vibe check call it last.
-lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen);
+// then `MakeFooter(screen, here)`. Follow-ups, Summary and Vibe check call it last with no tile of their own; Settings with its own.
+lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen, Here here = Here::kNone);
 // A screen's title in `headline`, `md` in from the glass's side and `md` under the status bar, out of the layout. Follow-ups, Summary and Vibe check call it.
 lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words);
 // The mic's state on the footer that screen built: what its screen says is true, plain when ready and slashed when recording cannot happen. A recording that runs shows

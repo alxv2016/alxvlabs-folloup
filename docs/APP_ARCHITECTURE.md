@@ -95,7 +95,7 @@ E1–E5.**
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
   content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
-  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `details.cpp`, `summary.cpp`, `vibe.cpp`), the Sticky
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `details.cpp`, `summary.cpp`, `vibe.cpp`, `settings.cpp`), the Sticky
   overlay (`sticky.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`). The parts two screens share are one copy each:
   - the card, the Sticky's and Vibe check's (`card.cpp`), and the text view's lane room that Summary and Details share with them (`card.h`);
   - the empty block, Summary's and Details' glyph over a centred line (`empty_block.cpp`);
@@ -251,7 +251,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
   screen the footer or a row opened, and a detail under it — three deep, the limit four.
 - **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
-  ticks and opens nothing. Sticky's tile opens its overlay. Settings, Wi-Fi and Time open the hardware test's list, the route `hw`, until step 3
+  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`; Wi-Fi and Time open the hardware test's list, the route `hw`, until step 3
   of the port builds their screens ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
 - **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
   its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it without the shell naming it (E1–E5).
