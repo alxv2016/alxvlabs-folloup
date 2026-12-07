@@ -358,6 +358,15 @@ bool HasInk(int x1, int y1, int x2, int y2)
     return ink.x1 <= ink.x2;
 }
 
+// The toast on show stands with its foot on Scan and Connect's foot, `xl` over the tiles, and covers both whole: no row of either button lies above it, and none shows outside it.
+void CheckCoversFoot(const std::string &who)
+{
+    const Box toast = Coords(widgets::ToastNow().box), scan = Coords(P().scan), connect = Coords(P().connect);
+    Check(toast.y2 == scan.y2 && toast.y2 == connect.y2 && toast.y2 + 1 + dt::kSpacingXl == 720, who + ": the toast's foot is the buttons' foot, y 688 (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+    Check(toast.x1 <= scan.x1 && toast.x2 >= connect.x2 && toast.y1 <= scan.y1 && toast.y1 <= connect.y1, who + ": the toast covers Scan and Connect whole");
+    Check(toast.y1 <= scan.y1 || !HasInk(scan.x1, scan.y1, connect.x2, toast.y1 - 1), who + ": no button shows outside it");
+}
+
 // How many timers LVGL holds: a long name's pass is one while it runs.
 int Timers()
 {
@@ -541,6 +550,7 @@ void TestKeyboardFlow()
     Check(Label(P().connect) == "Connect" && !Disabled(P().connect), "Connect still reads Connect on the chosen network");
     Check(Hidden(P().count), "the count hides while the toast shows");
     SaveFrame("toast_connecting");
+    CheckCoversFoot("the connecting wait");
     // A second press while the join runs does nothing.
     const uint32_t generation = D().connect.generation;
     Click(P().connect);
@@ -553,6 +563,7 @@ void TestKeyboardFlow()
     Check(folloup::Status().wifi == widgets::WifiState::kConnected, "the bar says connected");
     Check(Hidden(P().count), "the count stays hidden when the outcome replaces the wait");
     SaveFrame("toast_connected");
+    CheckCoversFoot("the connected outcome");
     KeyDown();
     Check(!widgets::ToastShowing() && !Hidden(P().count) && TextOf(P().count) == "6 networks found", "the next press takes the outcome away and the count shows again");
     Ring(P().connect);
@@ -579,6 +590,7 @@ void TestFailures()
         Check(ToastWords() == want && s_error == bad0 + 1 && D().connect.told, "the failure reads " + want + ", with the error sound (" + ToastWords() + ")");
         Check(D().in_use == -1 && Label(P().connect) == "Connect", "no network is in use after it, and Connect reads Connect");
         SaveFrame(c.frame);
+        CheckCoversFoot(std::string("the failed join, ") + c.frame);
     }
     Open(WifiVariant::kW10);
     Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t connect to Office-5G. Check the password.", "W10 opens on the refused password's toast (" + ToastWords() + ")");
@@ -588,6 +600,7 @@ void TestFailures()
     Check(widgets::ToastLinesFor(ToastWords().c_str()) == 3 && toast.y1 < count_band.y2 && Hidden(P().count), "the refused toast is three lines, reaches into the count's band, and the count is hidden");
     Check(!HasInk(0, Coords(P().rows[4]).y2 + 1, kW - 1, toast.y1 - 1), "no ink shows between the list and the toast: no letter of the count is sliced");
     SaveFrame("w10_refused");
+    CheckCoversFoot("the three-line refusal");
     router::PopToRoot();
     Settle();
     const int bad1 = s_error;
@@ -597,6 +610,7 @@ void TestFailures()
     Open(WifiVariant::kW8);
     Check(widgets::ToastShowing() && ToastWords() == "Connecting to Office-5G\xE2\x80\xA6" && fw::Chosen() == 2, "W8 opens on the wait, Office-5G chosen");
     SaveFrame("w8_joining");
+    CheckCoversFoot("the one-line wait");
     router::PopToRoot();
     Settle();
     router::PushRoute("settings.wifi");
@@ -653,6 +667,7 @@ void TestDisconnect()
     Check(folloup::Status().wifi == widgets::WifiState::kNotConnected, "the bar says not connected");
     Check(Hidden(P().count), "the count hides while the toast shows");
     SaveFrame("toast_disconnected");
+    CheckCoversFoot("the Disconnect outcome");
     KeyDown();
     Check(!widgets::ToastShowing() && !Hidden(P().count), "the next press takes the toast away and the count shows again");
     // Told once: a screen built again after it says nothing.
@@ -840,6 +855,7 @@ void TestLongNameNews()
     Check(ToastWords() == want && widgets::ToastLinesFor(ToastWords().c_str()) <= widgets::kToastMaxLines, "the error toast stays within three lines (" + ToastWords() + ")");
     Check(want.find("the network") != std::string::npos, "the long name does not fit three lines in the password's error, so it says the network");
     SaveFrame("toast_longname");
+    CheckCoversFoot("the long name's error");
 }
 
 // News that lands while a screen covers Wi-Fi is not told on the hidden screen: it waits, untold, and Wi-Fi tells it once when it is back on top.

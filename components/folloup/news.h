@@ -17,6 +17,10 @@ namespace folloup {
 // place it the same way). The `lowest_top` of ShowNews for Notes and To-dos.
 inline constexpr int32_t kFooterToastLowest = kGlassH - design_tokens::kSpacingFooter + (design_tokens::kSpacingFooter - design_tokens::kSpacingTarget) / 2;
 
+// Where a toast stands on a screen whose foot buttons stand `xl` over the footer's tiles (Time's Save, Wi-Fi's Scan and Connect): its foot is the buttons' foot, so the toast covers them
+// whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_UI_PORT §16, §17).
+inline constexpr int32_t kFootButtonToastLowest = kFooterToastLowest - design_tokens::kSpacingXl + design_tokens::kSpacingLg;
+
 // Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast). The toast covers what is under it, and a ring left showing round
 // a control it hides would peek out above it, so the ring comes off while the toast covers the focused control, which keeps the focus; the next press takes an
 // outcome away and shows the ring again, and presses nothing. Under the LVGL lock.

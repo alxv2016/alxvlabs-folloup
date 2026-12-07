@@ -335,6 +335,30 @@ void TestEnds()
     Check(s_changes == 2, "one change for each roller kept");
 }
 
+// A list whose length depends on another's value (a month's days): the count changes with no event, the value stays or comes in to the new last one, and the neighbour rows follow.
+void TestCount()
+{
+    NewScreen();
+    const widgets::Roller &r = s_screen.count;  // 1 to 12, stops, at 1
+    Check(widgets::RollerCount(r) == 12, "the count roller holds twelve values");
+    widgets::SetRoller(r, 11);
+    widgets::SetRollerCount(r, 8);
+    Check(widgets::RollerCount(r) == 8 && widgets::RollerValue(r) == 8 && Rows(r) == "7,8,", "a value past the new end comes in to the new last one: 8, with a blank row below");
+    widgets::SetRollerCount(r, 12);
+    Check(widgets::RollerValue(r) == 8 && Rows(r) == "7,8,9", "a longer list keeps the value and shows the value below it again");
+    widgets::SetRollerCount(r, 1);
+    Check(widgets::RollerCount(r) == 2, "a list is never shorter than two values");
+    Check(s_changes == 0, "changing the count reports no change");
+    widgets::SetRollerCount(r, 12);
+    Focus(r);
+    PressOk();
+    for (int i = 0; i < 12; ++i) {
+        Down();
+    }
+    Check(widgets::RollerValue(r) == 12, "stepping reaches the new end");
+    PressOk();
+}
+
 void TestTouch()
 {
     NewScreen();
@@ -508,6 +532,7 @@ int main()
     TestFocusAway();
     TestNoCancel();
     TestEnds();
+    TestCount();
     TestTouch();
     TestSwipe();
     TestClockSet();

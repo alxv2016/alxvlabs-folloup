@@ -4,7 +4,7 @@
 // cap at 10 s, every hold that does nothing (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved
 // recording's row in its list and the transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets
 // beside the approved mock (FOLLOUP_UI_PORT §14).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
 // Build and run: bash tests/host/run.sh record_lvgl
 
 #include <algorithm>
@@ -33,6 +33,7 @@
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
+#include "../../components/folloup/time_page.h"
 #include "../../components/folloup/wifi.h"
 #include "../../components/folloup/words.h"
 #include "lvgl.h"
@@ -1010,15 +1011,21 @@ void CheckWaitSurvivesHold(const std::string &who, lv_obj_t *button, const std::
           who + ": the focused control is ringed unless the wait covers it (covered " + N(covered) + ", ringed " + N(lv_obj_has_state(lv_group_get_focused(G()), LV_STATE_FOCUS_KEY)) + ")");
 }
 
-void TestHoldKeepsWait()
+// Home with nothing above it, no overlay and no toast: what each case below builds its screen over.
+void BareHome()
 {
-    // Summary while a summary is being made.
     folloup::sticky::Close();
     widgets::ClearToast();
     router::PopToRoot();
     Settle();
     widgets::ClearToast();
     folloup::Use(folloup::Variant::kP1);
+}
+
+// Summary while a summary is being made.
+void HoldOverSummary()
+{
+    BareHome();
     folloup::Use(folloup::SummaryVariant::kU6);
     router::PushRoute("summary");
     Settle();
@@ -1027,13 +1034,12 @@ void TestHoldKeepsWait()
     Settle();
     Check(lv_screen_active() == folloup::summary::Root() && lv_obj_has_state(folloup::summary::Button(), LV_STATE_DISABLED), "Summary is busy: Summarize is disabled");
     CheckWaitSurvivesHold("Summary", folloup::summary::Button(), ToastWords());
-    // Settings while a format runs.
-    folloup::sticky::Close();
-    widgets::ClearToast();
-    router::PopToRoot();
-    Settle();
-    widgets::ClearToast();
-    folloup::Use(folloup::Variant::kP1);
+}
+
+// Settings while a format runs.
+void HoldOverSettings()
+{
+    BareHome();
     folloup::Use(folloup::SettingsVariant::kG5);
     router::PushRoute("settings");
     Settle();
@@ -1042,13 +1048,26 @@ void TestHoldKeepsWait()
     Settle();
     Check(lv_screen_active() == folloup::settings::Root() && lv_obj_has_state(folloup::settings::PartsNow().format, LV_STATE_DISABLED), "Settings is formatting: Format SD is disabled");
     CheckWaitSurvivesHold("Settings", folloup::settings::PartsNow().format, "Formatting SD card\xE2\x80\xA6");
-    // Wi-Fi while a join runs: the hold leaves the "Connecting to" wait standing. Connect stays enabled there, so no reason is linked to it.
-    folloup::sticky::Close();
-    widgets::ClearToast();
-    router::PopToRoot();
+}
+
+// Time while the network is asked for the time: Save is disabled, "Syncing time…" its reason (FOLLOUP_UI_PORT §17).
+void HoldOverTime()
+{
+    BareHome();
+    folloup::Use(folloup::TimeVariant::kT4);
+    router::PushRoute("settings.time");
     Settle();
-    widgets::ClearToast();
-    folloup::Use(folloup::Variant::kP1);
+    folloup::Use(RecordVariant::kR1);
+    rec::Apply();
+    Settle();
+    Check(lv_screen_active() == folloup::time_page::Root() && lv_obj_has_state(folloup::time_page::PartsNow().save, LV_STATE_DISABLED), "Time is syncing: Save is disabled");
+    CheckWaitSurvivesHold("Time", folloup::time_page::PartsNow().save, "Syncing time\xE2\x80\xA6");
+}
+
+// Wi-Fi while a join runs: the hold leaves the "Connecting to" wait standing. Connect stays enabled there, so no reason is linked to it.
+void HoldOverWifi()
+{
+    BareHome();
     folloup::Use(folloup::WifiVariant::kW8);
     router::PushRoute("settings.wifi");
     Settle();
@@ -1066,7 +1085,11 @@ void TestHoldKeepsWait()
     Click(lv_group_get_obj_by_index(G(), 0));
     rec::LandSave(false);
     widgets::CloseSelectSheet();
-    // An outcome standing is still cleared by a hold: over Summary with no request, as TestToastClears has it over Home.
+}
+
+// An outcome standing is still cleared by a hold: over Summary with no request, as TestToastClears has it over Home.
+void HoldClearsOutcome()
+{
     Show(RecordVariant::kR3);
     SaveAs(0);
     rec::LandSave(false);
@@ -1078,6 +1101,74 @@ void TestHoldKeepsWait()
     Settle();
     widgets::CloseSelectSheet();
     (void)folloup::DiscardRecording();
+}
+
+// A recording's toast over a screen with foot buttons stands with its foot on theirs, y 688, and covers them whole: `buttons` are drawn clear and the frame must not change.
+void CheckFootCovered(const std::string &who, const std::vector<lv_obj_t *> &buttons, int lines)
+{
+    Box all{480, 800, 0, 0};
+    for (lv_obj_t *button : buttons) {
+        const Box b = Coords(button);
+        all = {std::min(all.x1, b.x1), std::min(all.y1, b.y1), std::max(all.x2, b.x2), std::max(all.y2, b.y2)};
+    }
+    const Box toast = Coords(widgets::ToastNow().box);
+    Check(widgets::ToastShowing() && toast.x1 == 16 && toast.W() == 448 && toast.H() == (lines == 3 ? 128 : 64) && toast.y2 == all.y2 && toast.y2 + 1 + dt::kSpacingXl == 720,
+          who + ": the toast stands 16 in, 448 wide, " + N(toast.H()) + " tall, its foot on the buttons' foot, y 688 (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+    Check(toast.x1 <= all.x1 && toast.x2 >= all.x2 && toast.y1 <= all.y1, who + ": and covers them whole, " + N(all.x1) + ".." + N(all.x2) + ", " + N(all.y1) + ".." + N(all.y2));
+    Draw();
+    const std::vector<uint8_t> with(s_l8, s_l8 + sizeof s_l8);
+    for (lv_obj_t *button : buttons) lv_obj_set_style_opa(button, LV_OPA_TRANSP, 0);
+    Draw();
+    Check(std::memcmp(with.data(), s_l8, sizeof s_l8) == 0, who + ": nothing of a button shows round the toast");
+    for (lv_obj_t *button : buttons) lv_obj_set_style_opa(button, LV_OPA_COVER, 0);
+    Draw();
+}
+
+// Over Time and over Wi-Fi: a recording's saved and failed news, one line and three, stands on Save's and on Scan and Connect's foot (record.cpp's LowestTop).
+void TestOverTimeAndWifi()
+{
+    for (const bool wifi : {false, true}) {
+        for (const bool saved : {true, false}) {
+            BareHome();
+            if (wifi) {
+                folloup::Use(folloup::WifiVariant::kW1);
+                router::PushRoute("settings.wifi");
+            } else {
+                folloup::Use(folloup::TimeVariant::kT1);
+                router::PushRoute("settings.time");
+            }
+            Settle();
+            const std::string who = std::string(wifi ? "Wi-Fi" : "Time") + (saved ? ", saved" : ", failed");
+            Check(lv_screen_active() == (wifi ? folloup::wifi::Root() : folloup::time_page::Root()), who + ": the screen is up");
+            folloup::Use(RecordVariant::kR2);
+            rec::Apply();
+            Settle();
+            s_ms += 3000;
+            rec::End();
+            Settle();
+            Check(widgets::SelectSheetOpen(), who + ": the sheet opens");
+            Click(lv_group_get_obj_by_index(G(), 0));
+            rec::LandSave(saved);  // a save that fails takes three lines; one that lands with Gemini ready tells "Transcribing…" on one
+            const std::vector<lv_obj_t *> buttons = wifi ? std::vector<lv_obj_t *>{folloup::wifi::PartsNow().scan, folloup::wifi::PartsNow().connect}
+                                                         : std::vector<lv_obj_t *>{folloup::time_page::PartsNow().save};
+            CheckFootCovered(who, buttons, saved ? 1 : 3);
+            if (saved) {
+                rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);  // a save that landed has a transcription under way; it ends here
+            }
+            widgets::ClearToast();
+        }
+    }
+    router::PopToRoot();
+    Settle();
+}
+
+void TestHoldKeepsWait()
+{
+    HoldOverSummary();
+    HoldOverSettings();
+    HoldOverTime();
+    HoldOverWifi();
+    HoldClearsOutcome();
 }
 
 void SaveStates() {}
@@ -1103,6 +1194,7 @@ void RunChecks()
     TestOverList();
     TestToastClears();
     TestHoldKeepsWait();
+    TestOverTimeAndWifi();
     TestSavedIdsRunOut();
     SaveStates();
 }
@@ -1151,8 +1243,9 @@ int main()
                                             {"details", folloup::details::Make},
                                             {"vibe-check", router::NoParam<folloup::vibe::Make>},
                                             {"settings", router::NoParam<folloup::settings::Make>},
-                                            {"settings.wifi", router::NoParam<folloup::wifi::Make>}};
-    router::AddRoutes({kRoutes, 7});
+                                            {"settings.wifi", router::NoParam<folloup::wifi::Make>},
+                                            {"settings.time", router::NoParam<folloup::time_page::Make>}};
+    router::AddRoutes({kRoutes, 8});
     Settle();
     mkdir("build/host/record", 0755);
     s_geo = std::fopen("build/host/record/geometry.jsonl", "w");

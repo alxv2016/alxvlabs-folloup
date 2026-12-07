@@ -1670,9 +1670,8 @@ void WalkRoutes()
     std::map<std::string, Reach> seen;
     std::vector<std::string> queue = {""};
     seen[""] = {{}, 0, "Home"};
-    // Home's footer opens the hardware test's list from its Time tile until that screen is built. The Settings and Wi-Fi tiles go to `settings` and `settings.wifi`, routes this audit does not link, so they tick here.
-    // Time is the eighth stop (five rows, Settings, Wi-Fi, then Time) of ten: the ring, three steps up round the end and OK.
-    seen["hw"] = {{"hw"}, 1 + 3 + 1, "Home > Time"};
+    // No tile opens the hardware test now: the bench console does, one word (FOLLOUP_UI_PORT §17). It is seeded as one press from Home so its screens keep their place in the flow. The Settings, Wi-Fi and Time tiles go to `settings`, `settings.wifi` and `settings.time`, routes this audit does not link, so they tick here.
+    seen["hw"] = {{"hw"}, 1, "Home > hardware test (bench console)"};
     queue.push_back("hw");
     for (size_t q = 0; q < queue.size(); ++q) {
         const Reach here = seen[queue[q]];

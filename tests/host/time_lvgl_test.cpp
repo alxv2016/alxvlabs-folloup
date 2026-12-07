@@ -1,0 +1,1223 @@
+// Host test of Time (components/folloup/time_page.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router, the kit's roller, dropdown, select sheet and Toast, on the
+// computer with no board: every state the approved draft draws — at rest, the zone ringed and its sheet, each roller focused and open, Save focused, the toasts, the clock never set — drawn
+// as the glass draws it, partial and full, to build/host/time/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the column, each box at its y and x, the
+// walk and where it opens, each roller's open, step and keep, the circular wrap and the stop at an end, the Day roller's length by month and year with leap years, the zone's sheet, Save
+// with and without Wi-Fi, the sync's wait with Save disabled and its reason, news that lands under a covering screen, the rollers following the network's time and leaving an edited or an open
+// roller, the clock never set, the footer's tile and the model's writes (FOLLOUP_UI_PORT §17).
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/time_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// Build and run: bash tests/host/run.sh time_lvgl
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+#include "app_hooks.h"
+#include "design_tokens.h"
+#include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/footer.h"
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/news.h"
+#include "../../components/folloup/sticky.h"
+#include "../../components/folloup/time_page.h"
+#include "../../components/folloup/time_rules.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "router/router.h"
+#include "ui.h"
+#include "widgets/toast.h"
+#include "widgets/widgets.h"
+
+namespace dt = design_tokens;
+namespace tp = folloup::time_page;
+namespace tr = folloup::time_rules;
+
+// --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+
+namespace {
+lv_indev_t *s_keys = nullptr;
+lv_group_t *s_bound = nullptr;
+uint32_t s_ms = 0;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+lv_indev_t *s_touch = nullptr;
+lv_point_t s_point = {0, 0};
+bool s_finger = false;
+int s_success = 0, s_error = 0, s_at_end = 0;
+
+struct KeyRead {
+    uint32_t key;
+    bool pressed;
+};
+std::deque<KeyRead> s_reads;
+uint32_t s_last_key = LV_KEY_ENTER;
+}  // namespace
+
+namespace lvgl_display {
+lv_group_t *Group() { return s_bound; }
+void SetGroup(lv_group_t *group)
+{
+    s_bound = group;
+    lv_indev_set_group(s_keys, group);
+    lv_group_set_default(group);
+}
+void ClearGroup()
+{
+    lv_group_set_editing(s_bound, false);
+    lv_group_remove_all_objs(s_bound);
+}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
+void SetPartialCounting(PartialCounting) {}
+void NoteTyping() {}
+void RequestFull() {}
+void PlayCue(Cue cue)
+{
+    s_success += cue == Cue::kSuccess;
+    s_error += cue == Cue::kError;
+    s_at_end += cue == Cue::kAtEnd;
+}
+}  // namespace lvgl_display
+
+namespace {
+
+constexpr int kW = 480, kH = 800;
+uint8_t s_l8[kW * kH];
+int s_failures = 0, s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+std::string N(int v) { return std::to_string(v); }
+
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+uint32_t Ticks() { return s_ms; }
+
+void Settle()
+{
+    for (int i = 0; i < 8; ++i) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+// --- The frame as the glass draws it: one bit with its dither (partial), and the four greys (full) ----------------------------------
+
+void SavePgm(const std::string &path, bool partial)
+{
+    if (FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P5\n%d %d\n255\n", kW, kH);
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const uint8_t v = s_l8[y * kW + x];
+                uint8_t out;
+                if (partial) {
+                    out = lvgl_display::OneBitWhite(v, kH - 1 - y, x) ? 255 : 0;
+                } else {
+                    const uint8_t level = v >> 6;
+                    out = level == 0 ? 0 : level == 1 ? 0x55 : level == 2 ? 0xAA : 0xFF;
+                }
+                std::fputc(out, f);
+            }
+        }
+        std::fclose(f);
+    }
+}
+
+FILE *s_geo = nullptr;
+
+struct Box {
+    int x1, y1, x2, y2;
+    int W() const { return x2 - x1 + 1; }
+    int H() const { return y2 - y1 + 1; }
+};
+
+Box Coords(lv_obj_t *o)
+{
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return {a.x1, a.y1, a.x2, a.y2};
+}
+
+lv_obj_t *Child(lv_obj_t *o, uint32_t i) { return lv_obj_get_child(o, static_cast<int32_t>(i)); }
+std::string TextOf(lv_obj_t *label) { return lv_label_get_text(label); }
+lv_group_t *G() { return lvgl_display::Group(); }
+tp::Parts P() { return tp::PartsNow(); }
+// A roller's name, over it, and the three rows' words inside it (child 0 is the open band).
+lv_obj_t *NameOf(const widgets::Roller &r) { return Child(r.frame, 0); }
+std::string Rows(const widgets::Roller &r)
+{
+    std::string out;
+    for (uint32_t i = 1; i <= 3; ++i) {
+        out += std::string(i > 1 ? "," : "") + TextOf(Child(r.root, i));
+    }
+    return out;
+}
+
+// The boxes of one frame as one JSON line, for the gate-2 sheet's spacing overlays: a part that is hidden, or stands in a hidden one, is left out.
+struct Boxes {
+    std::string json;
+    void Add(const std::string &key, lv_obj_t *o)
+    {
+        if (o == nullptr) {
+            return;
+        }
+        for (lv_obj_t *up = o; up != nullptr; up = lv_obj_get_parent(up)) {
+            if (lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN)) {
+                return;
+            }
+        }
+        const Box b = Coords(o);
+        json += ",\"" + key + "\":[" + N(b.x1) + "," + N(b.y1) + "," + N(b.x2) + "," + N(b.y2) + "]";
+    }
+};
+
+void SaveBoxes(const std::string &name)
+{
+    const tp::Parts p = P();
+    if (s_geo == nullptr || p.root == nullptr) {
+        return;
+    }
+    Boxes boxes{"{\"name\":\"" + name + "\""};
+    boxes.Add("bar", p.bar);
+    boxes.Add("title", p.title);
+    boxes.Add("zone_name", Child(p.zone->frame, 0));
+    boxes.Add("zone", p.zone->field);
+    const std::pair<const char *, const widgets::Roller *> rollers[] = {{"hour", &p.hour}, {"minute", &p.minute}, {"meridiem", &p.meridiem}, {"month", &p.month}, {"day", &p.day}, {"year", &p.year}};
+    for (const auto &[key, roller] : rollers) {
+        boxes.Add(std::string(key) + "_name", NameOf(*roller));
+        boxes.Add(key, roller->root);
+    }
+    boxes.Add("save", p.save);
+    boxes.Add("footer", p.footer);
+    const widgets::ToastParts toast = widgets::ToastNow();
+    boxes.Add("toast", toast.box);
+    boxes.json += "}\n";
+    std::fputs(boxes.json.c_str(), s_geo);
+    std::fflush(s_geo);
+}
+
+void SaveFrame(const std::string &name)
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(nullptr);
+    SavePgm("build/host/time/" + name + "_partial.pgm", true);
+    SavePgm("build/host/time/" + name + "_full.pgm", false);
+    SaveBoxes(name);
+}
+
+// --- Helpers ---------------------------------------------------------------------------------------------------------------------------
+
+using folloup::TimeClock;
+using folloup::TimePhase;
+using folloup::TimeVariant;
+
+// Time in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
+void Open(TimeVariant variant)
+{
+    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
+    router::DismissOverlays();
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    folloup::Use(variant);
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("settings.time");
+    Settle();
+}
+
+// The control focused and ringed as a press of UP or DOWN shows it.
+void Ring(lv_obj_t *obj)
+{
+    lv_group_focus_obj(obj);
+    lv_obj_add_state(obj, LV_STATE_FOCUS_KEY);
+    Settle();
+}
+
+void Click(lv_obj_t *obj)
+{
+    lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
+    Settle();
+}
+
+// The keypad's read, through the router's hook as the shell feeds it: a queued press or release of a key.
+void ReadKeys(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    bool pressed = false;
+    if (!s_reads.empty()) {
+        s_last_key = s_reads.front().key;
+        pressed = s_reads.front().pressed;
+        s_reads.pop_front();
+    }
+    data->key = s_last_key;
+    data->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_key_hook != nullptr) {
+        s_key_hook(indev, data);
+    }
+}
+
+// OK: a press and a release of the key, through LVGL's keypad processing.
+void Ok()
+{
+    s_reads.push_back({LV_KEY_ENTER, true});
+    lv_indev_read(s_keys);
+    s_reads.push_back({LV_KEY_ENTER, false});
+    lv_indev_read(s_keys);
+    Settle();
+}
+
+// A key press with nothing queued behind it: the press observer runs, as a person's press does, and takes an outcome toast away.
+void AnyPress()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &down);
+    s_key_hook(s_keys, &up);
+    Settle();
+}
+
+// UP and DOWN while a roller is open are its own: the keys the group sends the focused roller.
+void StepUp() { lv_group_send_data(G(), LV_KEY_UP); Settle(); }
+void StepDown() { lv_group_send_data(G(), LV_KEY_DOWN); Settle(); }
+// DOWN and UP as the walk takes them.
+void Next() { lv_group_focus_next(G()); Settle(); }
+void Prev() { lv_group_focus_prev(G()); Settle(); }
+
+// The touch panel's read, through the router's hook as the shell feeds it.
+void ReadTouch(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->point = s_point;
+    data->state = s_finger ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_touch_hook != nullptr) {
+        s_touch_hook(indev, data);
+    }
+}
+
+void Finger(int32_t x, int32_t y, bool down)
+{
+    s_point = {x, y};
+    s_finger = down;
+    s_ms += 10;
+    lv_indev_read(s_touch);
+    lv_timer_handler();
+}
+
+void Tap(int32_t x, int32_t y)
+{
+    Finger(x, y, true);
+    Settle();
+    Finger(x, y, false);
+    Settle();
+}
+
+lv_obj_t *Tile(size_t k) { return widgets::NavFooterTile(P().footer, k); }
+std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
+bool Ringed(lv_obj_t *o) { return lv_obj_has_state(o, LV_STATE_FOCUS_KEY); }
+bool Disabled(lv_obj_t *o) { return lv_obj_has_state(o, LV_STATE_DISABLED); }
+std::string Label(lv_obj_t *button) { return TextOf(Child(button, 0)); }
+const folloup::TimeData &D() { return folloup::Time(); }
+int HourV() { return widgets::RollerValue(P().hour); }
+int MinuteV() { return widgets::RollerValue(P().minute); }
+bool PmV() { return widgets::RollerSelected(P().meridiem) == 1; }
+int MonthV() { return widgets::RollerValue(P().month); }
+int DayV() { return widgets::RollerValue(P().day); }
+int YearV() { return widgets::RollerValue(P().year); }
+
+// The rollers as one string, the way the page reads them: "10:42 AM 11/29/2026".
+std::string ShownClock()
+{
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%02d:%02d %s %02d/%02d/%04d", HourV(), MinuteV(), PmV() ? "PM" : "AM", MonthV(), DayV(), YearV());
+    return buf;
+}
+
+// The stops, as the group holds them.
+std::vector<lv_obj_t *> Stops()
+{
+    std::vector<lv_obj_t *> out;
+    for (uint32_t i = 0; i < lv_group_get_obj_count(G()); ++i) {
+        out.push_back(lv_group_get_obj_by_index(G(), i));
+    }
+    return out;
+}
+
+// The walk the screen must have: the zone, the six rollers, Save, then the five tiles.
+std::vector<lv_obj_t *> Walk()
+{
+    const tp::Parts p = P();
+    std::vector<lv_obj_t *> walk = {p.zone->field, p.hour.root, p.minute.root, p.meridiem.root, p.month.root, p.day.root, p.year.root, p.save};
+    for (size_t k = 0; k < 5; ++k) walk.push_back(Tile(k));
+    return walk;
+}
+
+// A box inside another, edges counted.
+bool CoversWhole(const Box &outer, const Box &inner)
+{
+    return outer.x1 <= inner.x1 && outer.x2 >= inner.x2 && outer.y1 <= inner.y1 && outer.y2 >= inner.y2;
+}
+
+// No pixel of `button`'s box shows outside `toast` in the frame as drawn: every pixel of the button's rows above the toast's top is the white of the page, which the black button is not.
+bool NoButtonShows(const Box &toast, const Box &button)
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(nullptr);
+    for (int y = button.y1; y <= button.y2 && y < toast.y1; ++y) {
+        for (int x = button.x1; x <= button.x2; ++x) {
+            if (!lvgl_display::OneBitWhite(s_l8[y * kW + x], kH - 1 - y, x)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// An empty screen standing in for the routes the footer's other tiles open.
+std::unique_ptr<router::Screen> StandIn()
+{
+    return router::MakeScreen([](lv_obj_t *root, lv_group_t *, void *) { ui::StyleScreen(root); });
+}
+
+// Opens a roller with OK and takes it to `value` with UP and DOWN, then keeps it with OK: the rollers' own keys, as the person gives them. `wrap` is the roller's list length when it
+// goes round, so the shorter way is taken.
+void SetBy(const widgets::Roller &roller, int value)
+{
+    Ring(roller.root);
+    Ok();
+    const int from = widgets::RollerSelected(roller);
+    const int to = widgets::RollerSelected(roller) + (value - widgets::RollerValue(roller));
+    for (int i = from; i < to; ++i) StepDown();
+    for (int i = from; i > to; --i) StepUp();
+    Ok();
+}
+
+// --- The checks ----------------------------------------------------------------------------------------------------------------------
+
+// The column at rest: every box at the y and x the draft's values give on the 26 px scale, the walk and where it opens, and nothing beyond the page.
+void TestLayout()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Check(router::Depth() == 2 && p.root != nullptr, "Time is on top of Home");
+    const Box title = Coords(p.title);
+    Check(TextOf(p.title) == "Time" && title.x1 == 24 && title.y1 == 68 && title.H() == 48, "the title stands at the column's x, 24, `lg` under the status bar at y 68 (" + N(title.x1) + ", " + N(title.y1) + ")");
+    const Box zone_name = Coords(Child(p.zone->frame, 0)), zone = Coords(p.zone->field);
+    Check(TextOf(Child(p.zone->frame, 0)) == "Time zone" && zone_name.x1 == 24 && zone_name.y1 == 140 && zone_name.H() == 32, "\"Time zone\" stands `lg` 24 under the title, y 140, on a 32 px line (" + N(zone_name.y1) + ")");
+    Check(zone.x1 == 24 && zone.W() == 432 && zone.H() == 64 && zone.y1 == zone_name.y2 + 1 + dt::kSpacingPairSm && zone.y1 == 180, "the field stands `pair-sm` 8 under its name: 432 by 64 at y 180 (" + N(zone.y1) + ")");
+    Check(TextOf(p.zone->value) == "Pacific Time", "the field's value is the zone's name, Pacific Time");
+    const struct {
+        const char *name;
+        const widgets::Roller *roller;
+        int x1, w, y_name, y_roller;
+    } rollers[] = {{"Hour", &p.hour, 24, 139, 268, 312},   {"Minute", &p.minute, 171, 138, 268, 312}, {"AM/PM", &p.meridiem, 317, 139, 268, 312},
+                   {"Month", &p.month, 24, 139, 448, 492}, {"Day", &p.day, 171, 138, 448, 492},       {"Year", &p.year, 317, 139, 448, 492}};
+    for (const auto &r : rollers) {
+        const Box name = Coords(NameOf(*r.roller)), roller = Coords(r.roller->root);
+        Check(TextOf(NameOf(*r.roller)) == r.name && name.y1 == r.y_name && name.H() == 32, std::string(r.name) + "'s name stands at y " + N(r.y_name) + " on a 32 px line (" + N(name.y1) + ")");
+        Check(roller.x1 == r.x1 && roller.W() == r.w && roller.y1 == r.y_roller && roller.H() == 112,
+              std::string(r.name) + " is " + N(r.w) + " by 112 at x " + N(r.x1) + ", y " + N(r.y_roller) + ", `step-gap` 12 under its name (" + N(roller.x1) + ", " + N(roller.y1) + ", " + N(roller.W()) + ")");
+        Check(roller.y1 == name.y2 + 1 + dt::kSpacingStepGap, std::string(r.name) + " stands `step-gap` 12 under its name");
+    }
+    const Box hour = Coords(p.hour.root), minute = Coords(p.minute.root), meridiem = Coords(p.meridiem.root);
+    Check(minute.x1 - hour.x2 - 1 == 8 && meridiem.x1 - minute.x2 - 1 == 8 && meridiem.x2 == 455 && hour.x1 == 24, "the three rollers of a row stand `sm` 8 apart and divide the 432 px (139, 138, 139)");
+    Check(Coords(p.month.root).y1 - Coords(p.hour.root).y2 - 1 == 24 + 32 + 12, "the date row's names stand `lg` 24 under the time row's rollers");
+    const Box save = Coords(p.save), footer = Coords(p.footer);
+    Check(Label(p.save) == "Save" && save.x1 == 24 && save.W() == 432 && save.H() == 64 && save.y1 == 624, "Save is the column wide, 432 by 64 at y 624 (" + N(save.x1) + ", " + N(save.y1) + ")");
+    Check(save.y2 + 1 + dt::kSpacingXl == footer.y1 + 16 && footer.y1 == 704, "Save stands `xl` 32 over the footer's tiles, which stand 16 into the footer from y 704");
+    const int gap = save.y1 - Coords(p.year.root).y2 - 1;
+    Check(gap == 20 && gap >= dt::kSpacingMd, "what is left between the date row and Save is 20 px, over `md` 16 (" + N(gap) + ")");
+    Check(lv_obj_has_flag(p.save, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(p.title) == nullptr && lv_obj_get_group(NameOf(p.hour)) == nullptr, "the title and the names are no stops");
+    Check(!Disabled(p.save), "Save is enabled at rest");
+    const Box bar = Coords(p.bar);
+    Check(bar.y1 == 0 && bar.H() == 44 && TextOf(Child(p.bar, 0)) == "10:42 AM", "the status bar reads 10:42 AM");
+    Check(Stops() == Walk(),"the walk is the zone, the six rollers in reading order, Save, then the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + " stops)");
+    Check(lv_group_get_focused(G()) == p.zone->field && !Ringed(p.zone->field), "Time opens on the zone with no ring");
+    Check(lv_obj_get_scroll_bottom(p.root) <= 0 && lv_obj_get_scroll_top(p.root) <= 0, "nothing scrolls: one page");
+    Check(ShownClock() == "10:42 AM 11/29/2026", "T1's rollers read 10:42 AM 11/29/2026 (" + ShownClock() + ")");
+    Check(Rows(p.hour) == "09,10,11" && Rows(p.minute) == "41,42,43" && Rows(p.meridiem) == ",AM,PM" && Rows(p.month) == "10,11,12" && Rows(p.day) == "28,29,30" && Rows(p.year) == "2025,2026,2027",
+          "the rollers show their neighbours: 09 10 11, 41 42 43, blank AM PM, 10 11 12, 28 29 30, 2025 2026 2027");
+    SaveFrame("t1_rest");
+}
+
+// Pure rules: days in a month, leap years counted, and the 12-hour clock's two ways.
+void TestRules()
+{
+    Check(tr::IsLeap(2020) && tr::IsLeap(2028) && !tr::IsLeap(2026) && !tr::IsLeap(2100) && tr::IsLeap(2000) && !tr::IsLeap(1900), "a leap year is every fourth but not a century that is not a fourth century");
+    const int days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    bool ok = true;
+    for (int m = 1; m <= 12; ++m) {
+        ok = ok && tr::DaysInMonth(2027, m) == days[m - 1] && tr::DaysInMonth(2028, m) == (m == 2 ? 29 : days[m - 1]);
+    }
+    Check(ok, "each month's days in 2027 and in 2028, whose February has 29");
+    Check(tr::DaysInMonth(2100, 2) == 28 && tr::DaysInMonth(2000, 2) == 29, "February of 2100 has 28 days, of 2000 has 29");
+    char words[16];
+    tr::ClockWords(words, sizeof words, 9, 5, true);
+    Check(std::string(words) == "9:05 PM", "the bar's clock has no leading zero on the hour: 9:05 PM");
+}
+
+// The walk, one pass: the zone, the rollers, Save, the five tiles, and round; UP wraps the other way.
+void TestWalk()
+{
+    Open(TimeVariant::kT1);
+    const std::vector<lv_obj_t *> walk = Walk();
+    for (size_t i = 1; i < walk.size(); ++i) {
+        Next();
+        Check(lv_group_get_focused(G()) == walk[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next stop");
+    }
+    Next();
+    Check(lv_group_get_focused(G()) == walk[0], "DOWN from the last tile wraps to the zone");
+    Prev();
+    Check(lv_group_get_focused(G()) == walk.back(), "UP from the zone wraps to Home's tile");
+}
+
+// The ring on the Month roller and on Save at rest, drawn as the draft draws them, and what a ring changes: nothing outside the control it stands on.
+void TestFocusFrames()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Ring(p.month.root);
+    Check(Ringed(p.month.root) && lv_group_get_focused(G()) == p.month.root, "the ring stands on Month");
+    SaveFrame("t1_month_focus");
+    Ring(p.save);
+    Check(Ringed(p.save), "the ring stands on Save");
+    SaveFrame("t1_save_focus");
+}
+
+// Each roller opens on OK, steps with UP and DOWN, keeps on OK and reports one change; the footer is the same while one is open and carries no Cancel.
+void TestRollerKeys()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    const size_t footer_children = lv_obj_get_child_count(p.footer);
+    Ring(p.hour.root);
+    SaveFrame("t1_hour_focus");
+    Ok();
+    Check(widgets::RollerOpen(p.hour) && lv_group_get_editing(G()), "OK opens the Hour roller for editing");
+    Check(lv_obj_get_child_count(p.footer) == footer_children, "the footer is unchanged while a roller is open: no Cancel");
+    SaveFrame("t1_hour_open");
+    StepDown();
+    Check(HourV() == 11 && Rows(p.hour) == "10,11,12", "DOWN steps to 11");
+    StepUp();
+    StepUp();
+    Check(HourV() == 9, "UP steps to the value above: 09");
+    Ok();
+    Check(!widgets::RollerOpen(p.hour) && HourV() == 9, "OK keeps 09 and closes");
+    Check(ShownClock() == "09:42 AM 11/29/2026", "only the hour changed (" + ShownClock() + ")");
+    // A held-over minute: wrap at the ends with no at-end cue.
+    const int ends = s_at_end;
+    SetBy(p.minute, 42);  // opens and keeps with no change
+    Ring(p.minute.root);
+    Ok();
+    SaveFrame("t1_minute_open");
+    for (int i = 0; i < 18; ++i) StepDown();
+    Check(MinuteV() == 0 && Rows(p.minute) == "59,00,01", "the Minute roller goes round past 59 to 00 (" + Rows(p.minute) + ")");
+    StepUp();
+    Check(MinuteV() == 59, "and round the other way");
+    Ok();
+    Check(s_at_end == ends, "a circular roller sounds no at-end cue");
+    // The Hour wraps 12 to 01 and the Month 12 to 01.
+    SetBy(p.hour, 12);
+    Ring(p.hour.root);
+    Ok();
+    StepDown();
+    Check(HourV() == 1 && Rows(p.hour) == "12,01,02", "the Hour roller goes round past 12 to 01");
+    Ok();
+    SetBy(p.month, 12);
+    Ring(p.month.root);
+    Ok();
+    StepDown();
+    Check(MonthV() == 1 && Rows(p.month) == "12,01,02", "the Month roller goes round past 12 to 01");
+    SaveFrame("t1_month_open");
+    Ok();
+    Check(s_at_end == ends, "no wrap sounded the at-end cue");
+}
+
+// AM/PM has two values and stops at both; the Year stops at 2020 and at 2079, each step into an end sounding at-end; the Day stops at the month's last day.
+void TestEnds()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Ring(p.meridiem.root);
+    SaveFrame("t1_meridiem_focus");
+    Ok();
+    SaveFrame("t1_meridiem_open");
+    const int ends = s_at_end;
+    StepUp();
+    Check(!PmV() && s_at_end == ends + 1 && Rows(p.meridiem) == ",AM,PM", "UP at AM stops and sounds at-end: AM has a blank row above it");
+    StepDown();
+    Check(PmV() && Rows(p.meridiem) == "AM,PM,", "DOWN reaches PM, with a blank row below it");
+    SaveFrame("t1_meridiem_open_pm");
+    StepDown();
+    Check(PmV() && s_at_end == ends + 2, "DOWN at PM stops and sounds at-end");
+    Ok();
+    Check(ShownClock() == "10:42 PM 11/29/2026", "PM is kept (" + ShownClock() + ")");
+    // The Year runs 2020 to 2079 and stops at both.
+    Ring(p.year.root);
+    Ok();
+    SaveFrame("t1_year_open");
+    for (int i = 0; i < 80; ++i) StepDown();
+    Check(YearV() == 2079 && Rows(p.year) == "2078,2079," && s_at_end == ends + 2 + 27, "the Year stops at 2079 with a blank row below, each step into the end sounding at-end");
+    for (int i = 0; i < 80; ++i) StepUp();
+    Check(YearV() == 2020 && Rows(p.year) == ",2020,2021", "and at 2020, a blank row above it");
+    Ok();
+    // The Day stops at the last day of November.
+    Ring(p.day.root);
+    Ok();
+    StepDown();
+    StepDown();
+    Check(DayV() == 30 && Rows(p.day) == "29,30,", "the Day roller stops at 30 in November, a blank row below it");
+    Ok();
+    Check(widgets::RollerCount(p.day) == 30, "November's Day roller holds 30 values");
+}
+
+// The Day roller is as long as the month, leap years counted, and a month or a year that shortens it brings the day in to the last (the person's ruling).
+void TestDayClamp()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Check(widgets::RollerCount(p.day) == 30 && DayV() == 29, "November's Day roller has 30 values, at 29");
+    SetBy(p.month, 2);
+    Check(MonthV() == 2 && YearV() == 2026 && widgets::RollerCount(p.day) == 28 && DayV() == 28, "February of 2026 has 28 days, and the 29 comes in to 28 (" + N(widgets::RollerCount(p.day)) + ", " + N(DayV()) + ")");
+    Check(Rows(p.day) == "27,28,", "the Day roller stops at 28, a blank row below");
+    SaveFrame("t1_feb_2026");
+    SetBy(p.year, 2028);
+    Check(YearV() == 2028 && widgets::RollerCount(p.day) == 29 && DayV() == 28, "a leap year lengthens it to 29 and leaves the day at 28 (" + N(widgets::RollerCount(p.day)) + ", " + N(DayV()) + ")");
+    SetBy(p.day, 29);
+    Check(DayV() == 29 && Rows(p.day) == "28,29,", "February 29 of 2028 can be chosen: the roller stops at 29");
+    SaveFrame("t1_feb_2028");
+    SetBy(p.year, 2027);
+    Check(widgets::RollerCount(p.day) == 28 && DayV() == 28, "back to a common year the 29 comes in to 28 again");
+    SetBy(p.month, 3);
+    Check(widgets::RollerCount(p.day) == 31, "March has 31");
+    SetBy(p.day, 31);
+    SetBy(p.month, 4);
+    Check(widgets::RollerCount(p.day) == 30 && DayV() == 30, "April has 30 and the 31 comes in to it");
+    // Every month of a leap and a common year.
+    bool ok = true;
+    for (int year : {2027, 2028}) {
+        SetBy(p.year, year);
+        for (int month = 1; month <= 12; ++month) {
+            SetBy(p.month, month);
+            ok = ok && widgets::RollerCount(p.day) == tr::DaysInMonth(year, month);
+        }
+    }
+    Check(ok, "each month of 2027 and 2028 gives its own Day roller length");
+    Open(TimeVariant::kT9);
+    Check(ShownClock() == "09:15 PM 02/29/2028" && widgets::RollerCount(P().day) == 29, "T9 opens on February 29, 2028 with a Day roller of 29");
+    SaveFrame("t9_leap");
+}
+
+// The zone: OK opens the select sheet titled with the field's name, the chosen zone is checked, a choice changes the field and one change is reported, Cancel changes nothing.
+void TestZoneSheet()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Ring(p.zone->field);
+    SaveFrame("t1_zone_focus");
+    Ok();
+    Check(widgets::SelectSheetOpen(), "OK on the zone opens the select sheet");
+    SaveFrame("t1_zone_sheet");
+    Check(lv_group_get_obj_count(G()) == folloup::kTimeZoneCount + 1, "the sheet's stops are the fifteen zones and Cancel (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
+    Check(widgets::DropdownSelected(p.zone) == 3, "the zone's chosen option is Pacific Time, index 3");
+    // Cancel: the last stop.
+    lv_obj_t *cancel = lv_group_get_obj_by_index(G(), lv_group_get_obj_count(G()) - 1);
+    Click(cancel);
+    Check(!widgets::SelectSheetOpen() && TextOf(p.zone->value) == "Pacific Time" && lv_group_get_focused(G()) == p.zone->field, "Cancel closes the sheet with Pacific Time still chosen and the focus back on the field");
+    // Choose a zone: the sheet's rows are the stops before Cancel, in the table's order.
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 0));
+    Check(!widgets::SelectSheetOpen() && TextOf(p.zone->value) == "Eastern Time" && widgets::DropdownSelected(p.zone) == 0, "choosing the first row sets the field to Eastern Time and closes the sheet");
+    Check(ShownClock() == "10:42 AM 11/29/2026" && D().zone == 3, "the rollers and the model's zone are untouched until Save");
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 12));
+    Check(TextOf(p.zone->value) == "Australia Eastern", "the thirteenth zone is Australia Eastern, without \"Time\"");
+    const char *const *names = folloup::TimeZoneNames();
+    const char *want[folloup::kTimeZoneCount] = {"Eastern Time", "Central Time", "Mountain Time", "Pacific Time", "Alaska Time", "Hawaii Time", "UTC", "UK Time", "Central Europe Time", "Eastern Europe Time",
+                                                  "Japan Time", "China Time", "Australia Eastern", "Australia Central", "Australia Western"};
+    bool same = true;
+    for (int i = 0; i < folloup::kTimeZoneCount; ++i) same = same && std::string(names[i]) == want[i];
+    Check(same, "the fifteen zones are the table's, in the earlier firmware's order");
+}
+
+// Every zone's name fits the field beside the chevron; the widest are the two Europes at 19 characters.
+void TestExtremes()
+{
+    Open(TimeVariant::kT10);
+    const tp::Parts p = P();
+    Check(TextOf(p.zone->value) == "Eastern Europe Time" && ShownClock() == "12:59 PM 12/31/2079" && Rows(p.year) == "2078,2079,", "T10 opens on Eastern Europe Time, 12:59 PM, 12/31/2079");
+    const int room = lv_obj_get_content_width(p.zone->value);
+    int widest = 0;
+    bool fits = true;
+    for (int i = 0; i < folloup::kTimeZoneCount; ++i) {
+        const int w = ui::TextWidth(ui::Type::kLabel, folloup::TimeZoneNames()[i]);
+        widest = w > widest ? w : widest;
+        fits = fits && w <= room;
+    }
+    Check(fits, "every zone's name fits the field's value room of " + N(room) + " px; the widest is " + N(widest));
+    Check(TextOf(Child(p.bar, 0)) == "12:59 PM", "the bar's widest clock reads 12:59 PM");
+    SaveFrame("t10_extremes");
+    widgets::SetDropdownSelected(p.zone, 8);
+    SaveFrame("t10_central_europe");
+}
+
+// Save with no Wi-Fi keeps the zone and the rollers' time and tells "Time saved"; a failed write tells so and keeps nothing.
+void TestSaveNoWifi()
+{
+    Open(TimeVariant::kT2);
+    tp::Parts p = P();
+    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kOff, "T2 has Wi-Fi off");
+    SetBy(p.hour, 3);
+    SetBy(p.minute, 30);
+    Ring(p.meridiem.root);
+    Ok();
+    StepDown();
+    Ok();
+    Check(ShownClock() == "03:30 PM 11/29/2026", "the person set 3:30 PM (" + ShownClock() + ")");
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 0));  // Eastern Time
+    const int ok0 = s_success, bad0 = s_error;
+    Ring(p.save);
+    SaveFrame("t2_save_focus");
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().zone == 0 && D().clock.hour == 3 && D().clock.minute == 30 && D().clock.pm && D().clock_set, "Save keeps the zone and the rollers' time in the model");
+    Check(widgets::ToastShowing() && ToastWords() == "Time saved" && s_success == ok0 + 1 && s_error == bad0, "the toast reads Time saved, with the success sound (" + ToastWords() + ")");
+    Check(TextOf(Child(p.bar, 0)) == "3:30 PM", "and the bar's clock is the time kept, 3:30 PM (" + TextOf(Child(p.bar, 0)) + ")");
+    Check(!Disabled(p.save) && D().sync.phase == TimePhase::kIdle, "no sync was asked for");
+    Check(D().save.told && ShownClock() == "03:30 PM 11/29/2026", "told once, and the rollers stand as they were");
+    SaveFrame("t2_saved");
+    AnyPress();
+    Check(!widgets::ToastShowing(), "the next press takes the outcome away");
+    // A failed write: told, and nothing kept.
+    folloup::SetNextSaveFails(true);
+    SetBy(p.hour, 5);
+    const int bad1 = s_error;
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 3 && D().zone == 0, "a failed save keeps neither the zone nor the time");
+    Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t save the time. Try again." && s_error == bad1 + 1, "the toast reads Couldn\xE2\x80\x99t save the time. Try again., with the error sound (" + ToastWords() + ")");
+    Check(ShownClock() == "05:30 PM 11/29/2026", "the rollers keep what the person chose");
+    Check(TextOf(Child(p.bar, 0)) == "3:30 PM", "the bar's clock is the one kept");
+    SaveFrame("t2_save_failed");
+    AnyPress();
+    // The next save succeeds: the arm served one.
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5, "the failure was armed for one save: the next one lands");
+    // T7 and T8 are those two outcomes, told on opening.
+    Open(TimeVariant::kT7);
+    Check(widgets::ToastShowing() && ToastWords() == "Time saved" && D().save.told, "T7 opens on the Time saved toast");
+    SaveFrame("t7_saved");
+    Open(TimeVariant::kT8);
+    Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t save the time. Try again.", "T8 opens on the failed save's toast");
+    Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 96, "the two-line error toast is 96 px");
+    SaveFrame("t8_save_failed");
+}
+
+// Save with Wi-Fi connected keeps the zone and asks the network: the wait stands with Save disabled and the wait its reason, then "Time synced", or the failure alone.
+void SaveWifiSynced()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Check(D().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "T1 has Wi-Fi connected");
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 7));  // UK Time
+    const int ok0 = s_success, bad0 = s_error;
+    Ring(p.save);
+    Ok();
+    Check(D().sync.phase == TimePhase::kStarted && D().zone == 7 && D().save.phase == TimePhase::kIdle, "Save with Wi-Fi keeps the zone and starts the sync, with no save of the rollers' time");
+    Check(widgets::ToastShowing() && widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait toast reads Syncing time\xE2\x80\xA6, with no sound (" + ToastWords() + ")");
+    Check(Disabled(p.save) && Label(p.save) == "Save", "Save is disabled and still reads Save");
+    Check(widgets::DisabledReason(p.save) == widgets::ToastNow().words, "its reason is the wait toast's words");
+    Check(lv_group_get_focused(G()) == p.year.root && Ringed(p.year.root), "the ring waits on the Year roller before it");
+    const Box toast = Coords(widgets::ToastNow().box);
+    const Box save_box = Coords(p.save);
+    Check(toast.x1 == 16 && toast.W() == 448 && toast.y2 == save_box.y2, "the toast's foot is Save's foot, y 688, `xl` over the footer's tiles (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+    Check(CoversWhole(toast, save_box) && toast.y1 == save_box.y1 && NoButtonShows(toast, save_box), "a one-line toast is as tall as Save and covers it whole: no strip of the button shows above it (" + N(toast.y1) + ")");
+    SaveFrame("t1_syncing");
+    // A second press while the sync runs does nothing.
+    const uint32_t generation = D().sync.generation;
+    Click(p.save);
+    Check(D().sync.generation == generation, "a press on a disabled Save starts no second sync");
+    // The network answers.
+    folloup::FinishTimeSync(true);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ToastWords() == "Time synced" && !widgets::ToastWaiting() && s_success == ok0 + 1 && D().sync.told, "the toast reads Time synced, with the success sound, told once (" + ToastWords() + ")");
+    Check(!Disabled(p.save) && widgets::DisabledReason(p.save) == nullptr, "Save is enabled again and has no reason");
+    Check(lv_group_get_focused(G()) == p.save && Ringed(p.save) == false, "the ring goes back to Save, where a toast covers it, so it shows at the next press");
+    Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM", "the rollers and the bar follow the network's time: 3:07 PM 12/01/2026 (" + ShownClock() + ")");
+    SaveFrame("t1_synced");
+    AnyPress();
+    Check(!widgets::ToastShowing(), "the next press takes the outcome away");
+}
+
+// The network does not answer: the failure alone, the zone kept.
+void SaveWifiFailed()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 8));  // Central Europe Time
+    Ring(p.save);
+    Ok();
+    const int bad1 = s_error;
+    folloup::FinishTimeSync(false);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && s_error == bad1 + 1 && D().sync.phase == TimePhase::kFailed, "a sync that is not answered tells Couldn\xE2\x80\x99t sync the time. Try again., with the error sound (" + ToastWords() + ")");
+    Check(D().zone == 8 && !D().save.told && D().save.phase == TimePhase::kIdle, "the zone is kept and the failure stands alone: no \"Time saved\"");
+    Check(ShownClock() == "10:42 AM 11/29/2026" && !Disabled(P().save), "the rollers are as they were and Save is enabled");
+    SaveFrame("t1_sync_failed");
+}
+
+// T4, T5 and T6 are those three states, opened on.
+void SaveWifiVariants()
+{
+    Open(TimeVariant::kT4);
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save), "T4 opens on the wait with Save disabled");
+    SaveFrame("t4_syncing");
+    Open(TimeVariant::kT5);
+    Check(ToastWords() == "Time synced" && ShownClock() == "03:07 PM 12/01/2026", "T5 opens on Time synced, the rollers on the network's time");
+    SaveFrame("t5_synced");
+    Open(TimeVariant::kT6);
+    Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && Coords(widgets::ToastNow().box).H() == 96, "T6 opens on the failed sync's two-line toast");
+    Check(Coords(widgets::ToastNow().box).y2 == Coords(P().save).y2 && CoversWhole(Coords(widgets::ToastNow().box), Coords(P().save)) && NoButtonShows(Coords(widgets::ToastNow().box), Coords(P().save)),
+          "the two-line toast grows up from Save's foot and covers it whole");
+    SaveFrame("t6_sync_failed");
+}
+
+void TestSaveWifi()
+{
+    SaveWifiSynced();
+    SaveWifiFailed();
+    SaveWifiVariants();
+}
+
+// The wait and the outcome are told once, only while Time is on top: an outcome that lands under a covering screen is told when Time is on top again, and a screen built after it tells nothing.
+void TestUnderCover()
+{
+    Open(TimeVariant::kT4);
+    router::PushRoute("hw");
+    Settle();
+    Check(router::Depth() == 3, "another screen covers Time");
+    const int ok0 = s_success;
+    folloup::FinishTimeSync(true);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ToastWords() != "Time synced" && !D().sync.told && s_success == ok0, "a sync landing under the cover draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
+    router::Pop();
+    Settle();
+    Check(ToastWords() == "Time synced" && D().sync.told && s_success == ok0 + 1, "back on top, Time tells it once, with the sound (" + ToastWords() + ")");
+    Check(ShownClock() == "03:07 PM 12/01/2026", "and the rollers show the network's time");
+    AnyPress();
+    router::PushRoute("hw");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && s_success == ok0 + 1, "a second return tells nothing");
+    // A save's outcome the same way, and a wait shows whenever the screen is built while it lasts.
+    Open(TimeVariant::kT4);
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("settings.time");
+    Settle();
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save) && widgets::DisabledReason(P().save) == widgets::ToastNow().words, "a screen built while the sync lasts tells the wait again, and Save is disabled with it as its reason");
+    folloup::FinishTimeSync(false);
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();
+    router::PushRoute("settings.time");
+    Settle();
+    Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && D().sync.told, "an outcome that landed while Home covered Time is told when it is built, once");
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();
+    router::PushRoute("settings.time");
+    Settle();
+    Check(!widgets::ToastShowing(), "and a screen built after that tells nothing");
+}
+
+// A recording's outcome can replace the sync's wait; at the next press the wait comes back as Save's reason while the sync still runs, and not after it ends.
+void TestWaitComesBack()
+{
+    Open(TimeVariant::kT4);
+    const tp::Parts p = P();
+    widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
+    Check(!widgets::ToastWaiting() && Disabled(p.save), "a recording's outcome replaces the wait");
+    AnyPress();
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && widgets::DisabledReason(p.save) == widgets::ToastNow().words, "the next press takes it away and the wait comes back as Save's reason (" + ToastWords() + ")");
+    folloup::FinishTimeSync(true);
+    tp::Apply(D(), folloup::Status());
+    widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
+    AnyPress();
+    Check(!widgets::ToastShowing(), "once the sync has ended nothing comes back");
+}
+
+// The network's time arrives with no press: the rollers and the bar follow it, and nothing is told.
+void FollowShown()
+{
+    Open(TimeVariant::kT1);
+    tp::Parts p = P();
+    const int ok0 = s_success;
+    Check(folloup::NetworkTime(), "the network's time arrives");
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM", "the rollers and the bar follow it: 03:07 PM 12/01/2026 (" + ShownClock() + ")");
+    Check(Rows(p.day) == ",01,02", "the Day roller follows too: 01 with a blank row above it (" + Rows(p.day) + ")");
+    Check(!widgets::ToastShowing() && s_success == ok0, "a time that arrives with no press shows no toast");
+    Check(widgets::RollerCount(p.day) == 31, "December's Day roller holds 31");
+}
+
+// The Hour roller open for editing is never overwritten, and what waited for it shows when it closes unchanged.
+void FollowOpenHour()
+{
+    Open(TimeVariant::kT1);
+    tp::Parts p = P();
+    Ring(p.hour.root);
+    Ok();
+    StepDown();  // 11, not kept yet
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(widgets::RollerOpen(p.hour) && HourV() == 11, "an open Hour roller keeps what the person is on, 11");
+    Check(MinuteV() == 7 && PmV() && MonthV() == 12 && DayV() == 1, "and every other roller follows the network (" + ShownClock() + ")");
+    Ok();  // keeps 11: a change, so the page is edited
+    Check(HourV() == 11 && ShownClock() == "11:07 PM 12/01/2026", "keeping 11 leaves the rest on the network's time (" + ShownClock() + ")");
+    // An unchanged roller that was open: the network's time shows when it closes.
+    Open(TimeVariant::kT1);
+    p = P();
+    Ring(p.hour.root);
+    Ok();
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Check(HourV() == 10 && MinuteV() == 7, "the Hour roller is open and stays on 10 while the others follow");
+    Ok();
+    Check(!widgets::RollerOpen(p.hour) && HourV() == 3 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, it shows the network's time too (" + ShownClock() + ")");
+}
+
+// Each other roller, open when the network's time arrives, keeps its own value and the rest follow; closed with no change it shows the network's time too.
+void FollowOpenOthers()
+{
+    tp::Parts p;
+    const struct {
+        const char *name;
+        widgets::Roller tp::Parts::*roller;
+        const char *own;       // the shown clock while it is open and the rest follow
+        const char *closed;    // after OK with no step
+    } open_cases[] = {{"Minute", &tp::Parts::minute, "03:42 PM 12/01/2026", "03:07 PM 12/01/2026"},
+                      {"AM/PM", &tp::Parts::meridiem, "03:07 AM 12/01/2026", "03:07 PM 12/01/2026"},
+                      {"Day", &tp::Parts::day, "03:07 PM 12/29/2026", "03:07 PM 12/01/2026"},
+                      {"Year", &tp::Parts::year, "03:07 PM 12/01/2079", "03:07 PM 12/01/2026"}};  // the Year case opens on T10's 2079, so the network's 2026 differs
+    for (const auto &c : open_cases) {
+        Open(std::string(c.name) == "Year" ? TimeVariant::kT10 : TimeVariant::kT1);
+        p = P();
+        Ring((p.*c.roller).root);
+        Ok();
+        folloup::NetworkTime();
+        tp::Apply(D(), folloup::Status());
+        Settle();
+        Check(widgets::RollerOpen(p.*c.roller) && ShownClock() == c.own, std::string("an open ") + c.name + " roller keeps its value and the rest follow (" + ShownClock() + ")");
+        Ok();
+        Check(!widgets::RollerOpen(p.*c.roller) && ShownClock() == c.closed, std::string("closed with no change, ") + c.name + " shows the network's time (" + ShownClock() + ")");
+    }
+}
+
+// Month open when the network's time arrives: the Day roller's length follows the month that is shown.
+void FollowOpenMonth()
+{
+    // Month open on November's value: the Day roller keeps November's 30 while it is open, and holds December's 31 once it closes unchanged.
+    Open(TimeVariant::kT1);
+    tp::Parts p = P();
+    Ring(p.month.root);
+    Ok();
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(widgets::RollerOpen(p.month) && MonthV() == 11 && widgets::RollerCount(p.day) == 30 && DayV() == 1, "an open Month roller keeps 11 and the Day roller stays a November's 30 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
+    Ok();
+    Check(MonthV() == 12 && widgets::RollerCount(p.day) == 31 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, the pending month shows and the Day roller holds December's 31 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
+    // Month open and stepped to February: the person's choice stands, the rest follow, and the Day roller is February's 28 once it is kept.
+    Open(TimeVariant::kT1);
+    p = P();
+    Ring(p.month.root);
+    Ok();
+    for (int i = 0; i < 9; ++i) StepUp();  // 11 up to 02
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(widgets::RollerOpen(p.month) && MonthV() == 2 && DayV() == 1, "an open Month roller stepped to 02 keeps it while the rest follow (" + ShownClock() + ")");
+    Ok();
+    Check(MonthV() == 2 && DayV() == 1 && widgets::RollerCount(p.day) == 28, "kept, February's Day roller holds 28 and the day stays 01 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
+}
+
+// An edited, unsaved page is not overwritten, a chosen zone counts as an edit, and Save lets the rollers follow again.
+void FollowEdited()
+{
+    Open(TimeVariant::kT1);
+    tp::Parts p = P();
+    SetBy(p.minute, 50);
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ShownClock() == "10:50 AM 11/29/2026", "a roller the person changed and did not save is not overwritten, nor are the others (" + ShownClock() + ")");
+    // A chosen zone marks the page edited as the earlier firmware's does.
+    Open(TimeVariant::kT1);
+    p = P();
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 1));
+    folloup::NetworkTime();
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ShownClock() == "10:42 AM 11/29/2026" && TextOf(p.zone->value) == "Central Time", "a zone chosen and not saved keeps the rollers where they are, as the earlier firmware's page does");
+    // Save keeps the edit: the rollers follow again, and the sync's answer is the network's time.
+    Ring(p.save);
+    Ok();
+    folloup::FinishTimeSync(true);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(ShownClock() == "03:07 PM 12/01/2026", "after Save the rollers follow the network again (" + ShownClock() + ")");
+    // No Wi-Fi, no network's time.
+    Open(TimeVariant::kT2);
+    Check(!folloup::NetworkTime(), "with Wi-Fi off no network time arrives");
+    // A variant's clock is shown by a screen that is up.
+    Open(TimeVariant::kT1);
+    tp::Apply(D(), folloup::Status());
+    Check(ShownClock() == "10:42 AM 11/29/2026", "a screen applied again with no change leaves the rollers");
+}
+
+// While Wi-Fi is connected the rollers follow the network's time; an open roller and an edited, unsaved page are left alone, and the network's time that waited for an open roller shows when it closes.
+void TestFollowNetwork()
+{
+    FollowShown();
+    FollowOpenHour();
+    FollowOpenOthers();
+    FollowOpenMonth();
+    FollowEdited();
+}
+
+// The clock never set: --:-- with the accessible name "Time not set"; the rollers start on 12:00 AM, 01/01/2020; Save keeps what the person set.
+void TestNeverSet()
+{
+    Open(TimeVariant::kT3);
+    const tp::Parts p = P();
+    Check(TextOf(Child(p.bar, 0)) == "--:--" && std::string(widgets::StatusBarClockName(p.bar)) == "Time not set", "the bar reads --:-- and its name is Time not set");
+    Check(ShownClock() == "12:00 AM 01/01/2020" && !D().clock_set, "the rollers start on 12:00 AM, 01/01/2020");
+    Check(Rows(p.hour) == "11,12,01" && Rows(p.minute) == "59,00,01" && Rows(p.meridiem) == ",AM,PM" && Rows(p.month) == "12,01,02" && Rows(p.day) == ",01,02" && Rows(p.year) == ",2020,2021",
+          "the neighbours stand round it: 11 12 01, 59 00 01, blank AM PM, 12 01 02, blank 01 02, blank 2020 2021");
+    SaveFrame("t3_never_set");
+    Ring(p.month.root);
+    SaveFrame("t3_month_focus");
+    Ring(p.save);
+    Ok();
+    Check(D().clock_set && TextOf(Child(p.bar, 0)) == "12:00 AM" && std::string(widgets::StatusBarClockName(p.bar)) == "12:00 AM", "Save keeps 12:00 AM, and the bar says so, with its own words for a name");
+    // A clock that is set has no such name.
+    Open(TimeVariant::kT1);
+    Check(std::string(widgets::StatusBarClockName(P().bar)) == "10:42 AM", "a clock that is set is its own name");
+}
+
+// The accessible names, kept for a tool and never drawn.
+void TestAccessibleNames()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    char buf[64];
+    const struct {
+        lv_obj_t *control;
+        const char *name;
+    } names[] = {{p.zone->field, "Time zone, Pacific Time"}, {p.hour.root, "Hour, 10"}, {p.minute.root, "Minute, 42"}, {p.meridiem.root, "AM or PM, AM"},
+                 {p.month.root, "Month, November"},         {p.day.root, "Day, 29"},   {p.year.root, "Year, 2026"},   {p.save, "Save time"}};
+    for (const auto &n : names) {
+        Check(std::string(tp::AccessibleName(n.control, buf, sizeof buf)) == n.name, std::string("the accessible name is \"") + n.name + "\" (" + tp::AccessibleName(n.control, buf, sizeof buf) + ")");
+    }
+    Check(std::string(tp::AccessibleName(p.title, buf, sizeof buf)).empty(), "an object that is no control has none");
+    Open(TimeVariant::kT3);
+    Check(std::string(tp::AccessibleName(P().hour.root, buf, sizeof buf)) == "Hour, 12" && std::string(tp::AccessibleName(P().day.root, buf, sizeof buf)) == "Day, 1", "the names speak the value without its zero: Hour, 12 and Day, 1");
+}
+
+// A tap opens a closed roller; no word of instruction is drawn anywhere on the page.
+void TestTouchAndWords()
+{
+    Open(TimeVariant::kT1);
+    const tp::Parts p = P();
+    const Box hour = Coords(p.hour.root);
+    Tap((hour.x1 + hour.x2) / 2, (hour.y1 + hour.y2) / 2);
+    Check(widgets::RollerOpen(p.hour), "a tap on a closed roller opens it");
+    Ok();
+    Check(!widgets::RollerOpen(p.hour), "and OK keeps it");
+    // The words on the page: the title, the names, the rollers' values, the zone and Save; no key legend.
+    bool legend = false;
+    std::vector<lv_obj_t *> todo = {p.root};
+    while (!todo.empty()) {
+        lv_obj_t *o = todo.back();
+        todo.pop_back();
+        if (lv_obj_check_type(o, &lv_label_class)) {
+            const std::string words = lv_label_get_text(o);
+            legend = legend || words.find("UP") != std::string::npos || words.find("DOWN") != std::string::npos || words.find("OK") != std::string::npos || words.find("Cancel") != std::string::npos;
+        }
+        for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i) todo.push_back(Child(o, i));
+    }
+    Check(!legend, "no key legend, instruction or Cancel stands anywhere on the page, a roller open or not");
+    Ring(p.hour.root);
+    Ok();
+    Check(lv_obj_get_child_count(p.footer) == 6, "the footer holds the mic and five tiles while a roller is open");
+    Ok();
+}
+
+// The footer's tile: from Home the Time tile opens Time and replaces what is above Home; on Time it only ticks; another tile replaces it; the hardware test is no tile's.
+void TestFooterTile()
+{
+    router::PopToRoot();
+    Settle();
+    folloup::Use(TimeVariant::kT1);
+    lv_obj_send_event(widgets::NavFooterTile(folloup::home::Footer(), 2), LV_EVENT_CLICKED, nullptr);
+    Settle();
+    Check(router::Depth() == 2 && P().root != nullptr, "the Time tile on Home opens Time over it");
+    lv_obj_t *root = P().root;
+    Click(Tile(2));
+    Check(router::Depth() == 2 && P().root == root, "the Time tile on Time only ticks: nothing is rebuilt");
+    Click(Tile(0));
+    Check(router::Depth() == 2 && P().root == nullptr, "the Settings tile replaces Time with Settings' stand-in");
+    router::PopToRoot();
+    Settle();
+    Check(router::FindRoute("hw") != nullptr, "the hardware test's route stands in this test, and no tile opens it");
+    lv_obj_send_event(widgets::NavFooterTile(folloup::home::Footer(), 2), LV_EVENT_CLICKED, nullptr);
+    Settle();
+    Check(P().root != nullptr, "Time opens by its own route, never the hardware test's");
+    router::PopToRoot();
+    Settle();
+}
+
+// The model: T1 first, a Save and a sync write, every variant is the same state each time.
+void TestModel()
+{
+    folloup::Use(TimeVariant::kT1);
+    const folloup::TimeData &d = folloup::Time();
+    Check(d.zone == 3 && d.clock_set && d.clock.hour == 10 && d.clock.minute == 42 && !d.clock.pm && d.clock.year == 2026 && d.clock.month == 11 && d.clock.day == 29 && d.connected, "T1 is 10:42 AM, 11/29/2026, Pacific Time, Wi-Fi connected");
+    Check(!folloup::FinishTimeSync(true), "no sync lands with none running");
+    const TimeClock rollers = {2027, 3, 4, 5, 6, true};
+    Check(folloup::SaveTime(9, rollers) && folloup::Time().sync.phase == TimePhase::kStarted && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone and starts a sync, leaving the clock");
+    Check(!folloup::SaveTime(2, rollers) && folloup::Time().zone == 9, "a second Save while a sync runs does nothing");
+    Check(folloup::FinishTimeSync(true) && folloup::Time().sync.phase == TimePhase::kSucceeded && folloup::Time().sync.generation == 2 && !folloup::Time().sync.told && folloup::Time().clock.hour == 3, "the sync's outcome lands: the generation up, untold, the clock the network's");
+    folloup::MarkTimeSyncTold();
+    Check(folloup::Time().sync.told, "told");
+    folloup::Use(TimeVariant::kT2);
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "T2 is Wi-Fi off");
+    Check(folloup::SaveTime(2, rollers) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2027 && folloup::Time().zone == 2 && folloup::Time().sync.phase == TimePhase::kIdle,
+          "Save with no Wi-Fi keeps the zone and the rollers' time at once");
+    folloup::MarkTimeSaveTold();
+    Check(folloup::Time().save.told, "told");
+    folloup::Use(TimeVariant::kT3);
+    Check(!folloup::Time().clock_set && folloup::Time().clock.hour == 12 && folloup::Time().clock.year == 2020 && std::string(folloup::Status().clock == nullptr ? "(none)" : folloup::Status().clock) == "(none)", "T3's clock is never set: the bar has none");
+    folloup::Use(TimeVariant::kT10);
+    Check(folloup::Time().zone == 9 && folloup::Time().clock.year == 2079 && folloup::Time().connected, "T10 is the extremes");
+    folloup::Use(TimeVariant::kT9);
+    Check(folloup::Time().clock.month == 2 && folloup::Time().clock.day == 29 && folloup::Time().clock.year == 2028, "T9 is February 29, 2028");
+    const folloup::TimeData &after = folloup::Time();
+    Check(after.save.phase == TimePhase::kIdle && after.sync.phase == TimePhase::kIdle, "a variant starts with no request");
+    // The shared connection: Settings' toggle is the radio.
+    folloup::Use(TimeVariant::kT1);
+    folloup::SetWifi(false);
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off here");
+    folloup::SetWifi(true);
+    Check(folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "and on again, connected");
+    folloup::Disconnect();
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kNotConnected, "a network left on the Wi-Fi screen is not connected here");
+    folloup::Use(TimeVariant::kT1);
+}
+
+void RunChecks()
+{
+    TestRules();
+    TestLayout();
+    TestWalk();
+    TestFocusFrames();
+    TestRollerKeys();
+    TestEnds();
+    TestDayClamp();
+    TestZoneSheet();
+    TestExtremes();
+    TestSaveNoWifi();
+    TestSaveWifi();
+    TestUnderCover();
+    TestWaitComesBack();
+    TestFollowNetwork();
+    TestNeverSet();
+    TestAccessibleNames();
+    TestTouchAndWords();
+    TestFooterTile();
+    TestModel();
+}
+
+}  // namespace
+
+int main()
+{
+    lv_init();
+    constexpr size_t kPool = 60 * 1024, kPools = 128;
+    alignas(16) static uint8_t heap[kPool * kPools];
+    for (size_t i = 0; i < kPools; ++i) {
+        if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
+            std::printf("time test: LVGL took no more memory\n");
+            return 1;
+        }
+    }
+    lv_tick_set_cb(Ticks);
+    lv_display_t *display = lv_display_create(kW, kH);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    lv_display_set_buffers(display, s_l8, nullptr, sizeof s_l8, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, Flush);
+    lv_display_set_theme(display, nullptr);
+    s_keys = lv_indev_create();
+    lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(s_keys, ReadKeys);
+    lv_indev_set_mode(s_keys, LV_INDEV_MODE_EVENT);
+    s_touch = lv_indev_create();
+    lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(s_touch, ReadTouch);
+    lv_indev_set_mode(s_touch, LV_INDEV_MODE_EVENT);
+    s_bound = lv_group_create();
+    lv_group_set_default(s_bound);
+    lv_indev_set_group(s_keys, s_bound);
+    if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
+        std::printf("time test: ui or the router did not start\n");
+        return 1;
+    }
+    app_hooks::OnHomeBuilt(folloup::home::Build);
+    app_hooks::OnHomeEntered(folloup::home::Enter);
+    app_hooks::Seal();
+    if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
+        std::printf("time test: home did not build\n");
+        return 1;
+    }
+    // Time's route, and an empty screen standing in for the hardware test (which covers Time as the bench console can), for Settings and for Wi-Fi.
+    static const router::Route kRoutes[] = {{"settings.time", router::NoParam<tp::Make>}, {"hw", router::NoParam<StandIn>}, {"settings", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
+    router::AddRoutes({kRoutes, 4});
+    Settle();
+    mkdir("build/host/time", 0755);
+    s_geo = std::fopen("build/host/time/geometry.jsonl", "w");
+
+    RunChecks();
+    if (s_geo != nullptr) {
+        std::fclose(s_geo);
+    }
+    std::printf("time test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

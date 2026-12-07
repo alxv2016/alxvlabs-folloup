@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -22,6 +22,7 @@
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/wifi.h"
 #include "../../components/folloup/sticky.h"
+#include "../../components/folloup/time_page.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
 #include "lvgl.h"
@@ -707,6 +708,61 @@ void TestWifiOutcomes()
     }
 }
 
+// The route `settings.time` and the words for Time: `mock t1` to `t10` open it on the variant over Home, a number out of range is no variant, `tsok|tsfail` arm the next Save with no Wi-Fi,
+// `tyok|tyfail` land the sync T4 holds and `tnet` brings the network's time; each word takes the lock once and a refused one never. Vibe check's `tok|tfail|tlimit` are not Time's.
+void TestTimeWords()
+{
+    std::printf("the route `settings.time` and the words t1 to t10, tsok, tsfail, tyok, tyfail and tnet\n");
+    Check(router::FindRoute("settings.time") != nullptr, "the boot step registers the `settings.time` route");
+    for (int n = 1; n <= 10; ++n) {
+        const std::string line = "mock t" + std::to_string(n);
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(line.c_str()), line + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::time_page::Root() != nullptr, line + ": Time is on top of Home");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, line + ": the lock is taken once and given back");
+    }
+    const int locks = s_locks;
+    for (const char *line : {"mock t0", "mock t11", "mock t99", "mock t01", "mock t1x", "mock t-1", "mock t", "mock tx", "mock to", "mock tsx", "mock tyx"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 2 && folloup::time_page::Root() != nullptr, std::string("\"") + line + "\": Time is as it was");
+    }
+    Check(s_locks == locks, "an unknown Time variant does not take the lock");
+
+    // The sync T4 holds lands either way, once.
+    for (const char *line : {"mock tyok", "mock tyfail"}) {
+        Check(app_hooks::RunConsoleWord("mock t4"), "mock t4: runs");
+        Settle();
+        Check(folloup::Time().sync.phase == folloup::TimePhase::kStarted, std::string(line) + ": T4 holds a sync in flight");
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(line), std::string(line) + ": a registered word runs");
+        Settle();
+        const bool ok = std::string(line) == "mock tyok";
+        Check(folloup::Time().sync.phase == (ok ? folloup::TimePhase::kSucceeded : folloup::TimePhase::kFailed) && folloup::Time().sync.told, std::string(line) + ": the outcome lands and the screen told it, once");
+        Check(s_locks == before + 1, std::string(line) + ": the lock is taken once");
+        const uint32_t generation = folloup::Time().sync.generation;
+        Check(app_hooks::RunConsoleWord("mock tyfail") && folloup::Time().sync.generation == generation, std::string(line) + ": a word after the outcome changes nothing");
+    }
+    // The save words arm the next Save with no Wi-Fi.
+    Check(app_hooks::RunConsoleWord("mock t2") && app_hooks::RunConsoleWord("mock tsfail"), "mock t2 then tsfail: runs");
+    Settle();
+    Check(folloup::SaveTime(2, folloup::Time().clock) && folloup::Time().save.phase == folloup::TimePhase::kFailed, "tsfail fails the next Save");
+    Check(app_hooks::RunConsoleWord("mock tsok") && folloup::SaveTime(2, folloup::Time().clock) && folloup::Time().save.phase == folloup::TimePhase::kSucceeded, "tsok lets the next Save land");
+    // The network's time arrives with Wi-Fi connected only.
+    Check(app_hooks::RunConsoleWord("mock t1") && app_hooks::RunConsoleWord("mock tnet"), "mock t1 then tnet: runs");
+    Settle();
+    Check(folloup::Time().clock.hour == 3 && folloup::Time().clock.minute == 7 && folloup::Time().clock.pm, "tnet brings the network's time, 3:07 PM");
+    Check(app_hooks::RunConsoleWord("mock t2") && app_hooks::RunConsoleWord("mock tnet") && folloup::Time().clock.hour == 10, "with Wi-Fi off tnet changes nothing");
+    // Another screen's words do not land Time's sync, and Time's do not land theirs.
+    Check(app_hooks::RunConsoleWord("mock t4"), "mock t4 for the other words: runs");
+    Settle();
+    for (const char *line : {"mock tok", "mock tfail", "mock ntok", "mock dtok", "mock itok", "mock gok", "mock wok"}) {
+        Check(app_hooks::RunConsoleWord(line) && folloup::Time().sync.phase == folloup::TimePhase::kStarted, std::string("`") + line + "` does not land Time's sync");
+    }
+    Check(app_hooks::RunConsoleWord("mock v1") && app_hooks::RunConsoleWord("mock tyok") && folloup::Ideas().transcribe.phase != folloup::TranscribePhase::kSucceeded, "Time's `tyok` does not land Vibe check's transcription");
+}
+
 // The toast's `gone` callback is the screen's own: a retired screen is deleted late, after the next one has set its callback, and its delete must not take the new
 // one's away. Each screen's wait comes back at a press after an outcome replaced it.
 void TestToastGoneAcrossScreens()
@@ -781,6 +837,50 @@ void TestToastGoneDetails()
     Settle();
     Check(folloup::details::PartsNow().root == nullptr && folloup::notes::Root() != nullptr, "Details was freed late and Notes is up");
     wait_returns(folloup::notes::Root(), "Notes after Details");
+}
+
+// Time owns its callback too: its late delete leaves the next screen's, a screen that covers it leaves it Time's again on return, and the sync's wait comes back at a press after an outcome replaced it.
+void TestToastGoneTime()
+{
+    std::printf("Time's late delete keeps the next screen's toast callback, and its wait comes back after a cover\n");
+    const auto wait_returns = [](lv_obj_t *root, const std::string &who, const char *wait) {
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string(wait), who + ": the wait shows");
+        widgets::ShowToast(root, widgets::ToastKind::kError, "Try again.", 700);
+        Check(lv_label_get_text(widgets::ToastNow().words) == std::string("Try again."), who + ": an outcome replaces the wait");
+        KeyDown();
+        Settle();
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string(wait), who + ": at the press the wait comes back while the request runs");
+    };
+    const char *const kSync = "Syncing time\xE2\x80\xA6";
+    Check(app_hooks::RunConsoleWord("mock t4"), "mock t4: runs");
+    Settle();
+    Check(folloup::time_page::Root() != nullptr && folloup::Time().sync.phase == folloup::TimePhase::kStarted, "Time is up with a sync running");
+    wait_returns(folloup::time_page::Root(), "Time", kSync);
+    // Notes covers Time and Time is back: the callback is Time's again.
+    Check(router::PushRoute("notes") == ESP_OK, "Notes opens over Time");
+    Settle();
+    Check(router::Depth() == 3, "Time is covered, not freed");
+    router::Pop();
+    Settle();
+    Check(router::Depth() == 2 && folloup::time_page::Root() != nullptr, "Time is back on top");
+    wait_returns(folloup::time_page::Root(), "Time after Notes covered it", kSync);
+    // Notes replaces Time: the late delete of Time's root leaves Notes' callback.
+    Check(app_hooks::RunConsoleWord("mock n5"), "mock n5 from Time: runs");
+    Settle();
+    Check(folloup::time_page::Root() == nullptr && folloup::notes::Root() != nullptr, "Time was freed late and Notes is up");
+    const auto notes_wait = [](lv_obj_t *root) {
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string("Transcribing\xE2\x80\xA6"), "Notes after Time: the wait shows");
+        widgets::ShowToast(root, widgets::ToastKind::kError, "Try again.", 700);
+        KeyDown();
+        Settle();
+        Check(widgets::ToastShowing() && lv_label_get_text(widgets::ToastNow().words) == std::string("Transcribing\xE2\x80\xA6"), "Notes after Time: at the press the wait comes back");
+    };
+    notes_wait(folloup::notes::Root());
+    // The reverse: Time replaces Notes.
+    Check(app_hooks::RunConsoleWord("mock t4"), "mock t4 from Notes: runs");
+    Settle();
+    Check(folloup::notes::Root() == nullptr && folloup::time_page::Root() != nullptr, "Notes was freed late and Time is up");
+    wait_returns(folloup::time_page::Root(), "Time after Notes", kSync);
 }
 
 // Notes' deck and Follow-ups' are two: a write on one leaves the other as it was, and building one screen again does not reload the other.
@@ -887,8 +987,10 @@ int main()
     TestDetailsWords();
     TestSettingsWords();
     TestWifiWords();
+    TestTimeWords();
     TestToastGoneAcrossScreens();
     TestToastGoneDetails();
+    TestToastGoneTime();
     TestDeckIsolation();
     std::printf("folloup: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

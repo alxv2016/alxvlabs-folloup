@@ -2238,8 +2238,8 @@ void StartPages(const char *arg)
 }  // namespace
 
 // MARKED FOR REMOVAL — FOLLOUP_UI_PORT §6: once every screen in the port order is Done and the person signs off,
-// delete the FEATURE(hw_test) line in main/app_features.def and the footer's Wi-Fi and Time stand-ins — and move the serial console out of this
-// feature first, for FolloUp's bench words (`mock`) ride on it. Until then the footer's Wi-Fi and Time open this list.
+// delete the FEATURE(hw_test) line in main/app_features.def and its route's way in — and move the serial console out of this
+// feature first, for FolloUp's bench words (`mock`) ride on it. Until then the bench console reaches this list and no footer tile does.
 void Install()
 {
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);

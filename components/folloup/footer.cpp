@@ -15,7 +15,7 @@ using widgets::IconAction;
 using widgets::NavItem;
 
 // Settings, Wi-Fi and Time replace what is above Home, so they never stack. Settings goes to its route once it is registered (FOLLOUP_UI_PORT §15); a footer built where it is not is a stop
-// that ticks and opens nothing.
+// that ticks and opens nothing, and so for Wi-Fi and Time.
 void OpenSettings(lv_event_t *)
 {
     if (router::FindRoute("settings") != nullptr) {
@@ -31,12 +31,11 @@ void OpenWifi(lv_event_t *)
     }
 }
 
-// Until step 3 of the port builds Time, it opens the hardware test's list, the one screen there is. TEMPORARY — FOLLOUP_UI_PORT §6: it becomes
-// `GoToRoute("settings.time")` as its screen lands.
-void OpenSettingsStandIn(lv_event_t *)
+// Time goes to its route once it is registered (FOLLOUP_UI_PORT §17), as Settings and Wi-Fi do. The hardware test is no tile's: the bench console reaches it (FOLLOUP_UI_PORT §6).
+void OpenTime(lv_event_t *)
 {
-    if (router::FindRoute("hw") != nullptr) {
-        router::GoToRoute("hw");
+    if (router::FindRoute("settings.time") != nullptr) {
+        router::GoToRoute("settings.time");
     }
 }
 
@@ -60,7 +59,7 @@ void OnSticky(lv_event_t *)
 constexpr NavItem kItems[widgets::kNavItems] = {
     {IconAction::kSettings, "Settings", OpenSettings, nullptr},
     {IconAction::kWifi, "Wi-Fi", OpenWifi, nullptr},
-    {IconAction::kTime, "Time", OpenSettingsStandIn, nullptr},
+    {IconAction::kTime, "Time", OpenTime, nullptr},
     {IconAction::kSticky, "Sticky", OnSticky, nullptr},
     {IconAction::kHome, "Home", OnHome, nullptr},
 };

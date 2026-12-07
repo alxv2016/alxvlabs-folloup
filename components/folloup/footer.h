@@ -20,7 +20,7 @@ enum class Here : int { kNone = -1, kSettings, kWifi, kTime, kSticky, kHome };
 
 lv_obj_t *MakeFooter(lv_obj_t *screen, Here here);
 // The footer of a screen whose own controls are placed by hand and which is no tile's: a spacer that takes the room between the bar and the footer, and no touch,
-// then `MakeFooter(screen, here)`. Follow-ups, Summary and Vibe check call it last with no tile of their own; Settings with its own.
+// then `MakeFooter(screen, here)`. Follow-ups, Summary and Vibe check call it last with no tile of their own; Settings, Wi-Fi and Time with their own.
 lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen, Here here = Here::kNone);
 // A screen's title in `headline`, `md` in from the glass's side and `md` under the status bar, out of the layout. Follow-ups, Summary and Vibe check call it.
 lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words);

@@ -247,6 +247,7 @@ constexpr router::Route kHwRoute[] = {{"hw", MakePage}, {"hw.here", MakeHere}};
 constexpr router::Route kNotesRoute[] = {{"notes", MakePage}};
 constexpr router::Route kSettingsRoute[] = {{"settings", MakePage}};
 constexpr router::Route kWifiRoute[] = {{"settings.wifi", MakePage}};
+constexpr router::Route kTimeRoute[] = {{"settings.time", MakePage}};
 
 // The pixels of a box, for the ink checks.
 uint8_t At(const std::vector<uint8_t> &px, int x, int y) { return px[y * kW + x]; }
@@ -478,16 +479,19 @@ void TestMoves()
     Settle();
     click(folloup::home::Row(0));
     Check(router::Depth() == 1, "Follow-ups still opens nothing: its route is not registered");
-    // Time opens the hardware test's list until its screen is built; here a stand-in route "hw". Settings and Wi-Fi have their own screens, the routes "settings" and "settings.wifi" (FOLLOUP_UI_PORT §15, §16).
+    // Settings, Wi-Fi and Time have their own screens, the routes "settings", "settings.wifi" and "settings.time" (FOLLOUP_UI_PORT §15, §16, §17); the hardware test's route "hw" is no tile's.
     click(Tile(0));
     Check(router::Depth() == 1, "Settings opens nothing while its route is not registered");
     router::AddRoutes({kHwRoute, 2});
     click(Tile(0));
-    Check(router::Depth() == 1, "and the hardware test's route does not stand in for it any more");
+    Check(router::Depth() == 1, "and the hardware test's route does not stand in for it");
     click(Tile(1));
     Check(router::Depth() == 1, "Wi-Fi opens nothing while its route is not registered, and the hardware test's route does not stand in for it");
     click(Tile(2));
-    Check(router::Depth() == 2, "Time opens the hardware test's list (temporary)");
+    Check(router::Depth() == 1, "Time opens nothing while its route is not registered, and the hardware test's route does not stand in for it any more");
+    router::AddRoutes({kTimeRoute, 1});
+    click(Tile(2));
+    Check(router::Depth() == 2, "Time opens its screen once the route is registered");
     router::PopToRoot();
     Settle();
     router::AddRoutes({kWifiRoute, 1});

@@ -38,7 +38,7 @@
 #include "widgets/radio_button_row.h"  // RadioButtonRow, MakeRadioButtonRow, ChooseRadioButtonRow, SetRadioButtonRowEnabled
 #include "widgets/radio_row.h"         // MakeRadioRow, SetRadioChosen, RadioChosen
 #include "widgets/range_slider.h"      // RangeSlider, MakeRangeSlider, RangeSliderValue, SetRangeSliderValue, SetRangeSliderEnabled
-#include "widgets/roller.h"            // Roller, RollerSpec, MakeRoller, MakeNumberRoller, RollerSelected, RollerValue, SetRoller, SetRollerValue, RollerOpen
+#include "widgets/roller.h"            // Roller, RollerSpec, MakeRoller, MakeNumberRoller, RollerSelected, RollerValue, SetRoller, SetRollerValue, SetRollerCount, RollerCount, RollerOpen
 #include "widgets/scroll_indicator.h"  // ScrollIndicator, MakeScrollIndicator, UpdateScrollIndicator
 #include "widgets/section_heading.h"   // MakeSectionHeading
 #include "widgets/select_sheet.h"      // OpenSelectSheet, OpenActionsSheet, ActionsSheet, CloseSelectSheet, SelectSheetOpen, SelectSheetRowsPerPage

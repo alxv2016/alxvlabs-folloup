@@ -159,7 +159,7 @@ void Say(widgets::ToastKind kind, const Sentence &sentence, const char *ssid)
     if (widgets::ToastLinesFor(words) > widgets::kToastMaxLines) {
         std::snprintf(words, sizeof words, "%s%s%s", sentence.before, kTheNetwork, sentence.after);
     }
-    ShowNews(s.p.root, kind, words, kFooterToastLowest);
+    ShowNews(s.p.root, kind, words, kFootButtonToastLowest);  // its foot on Scan and Connect's foot: the toast covers them whole
     // A three-line toast reaches into the count's band, so the count hides and no letter of it shows sliced, until the toast's box goes.
     const widgets::ToastParts toast = widgets::ToastNow();
     if (toast.box != nullptr) {

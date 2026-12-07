@@ -1220,7 +1220,7 @@ serves, reached and used by the keys and by touch.
   the next, every word and glyph on the keyline. The star and the Wi-Fi glyph are `spacing.status-glyph` of art; the battery is the earlier
   firmware's 44 px art 1:1, 42 × 22 (41 × 22 charging), as tall as the Wi-Fi beside it. Each is centred on the bar's height and placed by
   its own ink. So the right group is `spacing.step-gap`, 12 px, ink to ink in every state, a charging glyph's one narrower column included
-  (held by a host test). It is no stop and takes no press. An unknown battery is the empty glyph and "--%", and Wi-Fi connecting is "not connected": there is no art for either.
+  (held by a host test). It is no stop and takes no press. An unknown battery is the empty glyph and "--%", and Wi-Fi connecting is "not connected": there is no art for either. While the clock is not set it reads "--:--", and its accessible name, kept for a tool and never drawn, is "Time not set" (`StatusBarClockName`).
 - **Global footer** (`footer`) — Layout → Regions' footer, one table for every screen: the mic glyph in a `spacing.target` box `spacing.md`
   from the left, centred by its ink, and five `nav-tile`s `spacing.sm` apart ending `spacing.md` from the right, at fixed places, so
   the drawing order never moves one. A `nav-tile` is an icon button on `chrome`: a `spacing.target` square, `rounded.lg`, with a black
@@ -1587,7 +1587,7 @@ serves, reached and used by the keys and by touch.
     2026-12-06). No approved string takes a fourth line; one that did would still get its room, and the log would say so.
   - **Its size and place:** 448 wide, `spacing.md` in from the glass's sides, 64 high on one line, 96 on two and 128 on three (2 × `spacing.md` and the lines at
     32 px). Its foot stands `spacing.lg` above the screen's lowest controls (Summary's button, the footer's tiles on Home), so the card and its offset clear
-    those controls' rings and it grows upward from there. A recording's news over Summary, Details or Vibe check is the one place it stands elsewhere (Exceptions → A recording's news covers a screen's foot buttons).
+    those controls' rings and it grows upward from there. A toast over a screen's foot buttons stands elsewhere: a recording's news over Summary, Details or Vibe check, and any toast over Time or Wi-Fi, whose foot is the buttons' foot (Exceptions → A recording's news covers a screen's foot buttons).
   - **What it covers:** whatever is under it, content and controls, with their rings. A wait covers what is under it until its outcome replaces it, and an
     outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
     stands over the view's last lines (Exceptions → The toast covers what is under it).
@@ -1658,7 +1658,9 @@ serves, reached and used by the keys and by touch.
   that takes the focus elsewhere — a tap on another control — closes it keeping the value, as the range slider's edit does.
   Open, the ring is `spacing.stroke.edit` and the middle row is the chosen inversion — the value OK will keep. The
   footer does not change while it is open: no Cancel, no key legend. A roller its caller marks circular (hours, minutes, months)
-  wraps with the tick alone; any other stops at its ends with `sound.at-end`. A tap on a neighbour steps one, reaching
+  wraps with the tick alone; any other stops at its ends with `sound.at-end`. A list whose length follows another value, a Day roller
+  of 28 to 31 by the month, is given its new length by its screen (`SetRollerCount`, read back by `RollerCount`). A value past the new end comes in to the new
+  last one, and the roller reports no change. A tap on a neighbour steps one, reaching
   `spacing.xs` beyond the roller's edge so its 32 px take a tap across 36 (Exceptions → The roller's neighbour rows), one vertical swipe
   steps one on the lift, and nothing follows a finger. Use it for one value in a list of up to about 60; under about eight named
   options use the select list, for a level the range slider.
@@ -1886,8 +1888,8 @@ A value off these tokens is argued here — what, where and why — before a scr
   - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
     its step, the footer's Back.
   - **The title bar and its own Back footer:** its screens stand on a white `title-bar` and keep their Back in a footer of their own,
-    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Time
-    opens its list until its screen is built (docs/FOLLOUP_UI_PORT.md → Marked for removal).
+    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. No footer tile
+    opens it: Time opens FolloUp's own screen, and the bench console's word reaches the demo.
   - **A test's absolute grey levels:** the words on each grey band.
   - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,
     the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
@@ -2054,6 +2056,8 @@ A row of rollers stands `spacing.sm`, 8 px, apart, so their rings touch and an o
 - **Why:** three rollers, a time or a date, must share the 432 px of the content with room for their values: at 16 apart each is
   about 133 px wide, and at 8, 139 (the person, 2026-11-30: the width is worth the rings touching and overlapping).
   Only one ring is drawn at a time, and the open one is the heavier, so the one the buttons are on is never in doubt.
+  A row of three sets the widths itself, 139, 138 and 139: the odd pixel goes to the outer two, so the third roller's left edge stays at the draft's x
+  (Time's rows). The kit's flex share would give it to the second; the kit's flex is unchanged.
 - **Where it stops:** rollers in one row, as Time's two rows of three; nothing else sits under 16 from another stop.
 
 ### The roller's neighbour rows
@@ -2068,6 +2072,17 @@ A tap on the row above or below an open roller's value has a hit area under the 
   The 4 px reach falls into the gap under the name and the one between two rollers, where each roller takes half of the 8 px and none
   overlaps another.
 - **Where it stops:** the roller's neighbour rows, and nowhere else.
+
+### Time's gap above Save
+
+The gap between Time's date row and Save is 20 px.
+
+- **What:** 20 px, off the spacing scale, under the rows' `spacing.lg`, 24, and over `spacing.md`, 16, which stops keep between them. The
+  date row's rollers end at y 603 and Save stands at y 624.
+- **Why:** the 26 px scale's 32 px `caption` lines push the time and date rows down, 16 and 24 px against the draft, while Save stays `spacing.xl`
+  over the footer's tiles, where the person put it ("Don't move the button up, leave it where it was"). The person accepted the gap that is left
+  (2026-12-07, "Accept 20 px").
+- **Where it stops:** Time, between the date row and Save.
 
 ### The global footer's tiles
 
@@ -2257,17 +2272,18 @@ The toast floats over the page and covers whatever stands under it — content, 
 
 ### A recording's news covers a screen's foot buttons
 
-A recording's toast over Summary, Details or Vibe check stands over the screen's foot buttons and covers all of them.
+A recording's toast over Summary, Details or Vibe check, and any toast over Time or Wi-Fi, stands over the screen's foot buttons and covers all of them.
 
 - **What:** a toast that hides controls outright, which the toast's foot rule (Components → The kit → Toast: its foot `spacing.lg` above the lowest controls) otherwise forbids. The recording's news
   stands with its foot on the foot of the buttons, so the card, 448 wide at x 16, covers them whole at any height of toast and no corner or edge shows round it. The buttons and their feet:
   - Summarize, and Details' Back alone or beside Transcribe, stand at y 640–703; the toast's foot is at y 704.
   - Vibe check's Delete, Refresh, Follow up and Transcribe stand at y 620–683, the card's inset above the footer; the toast's foot is at y 684.
+  - Time's Save and Wi-Fi's Scan and Connect stand at y 624–687, `spacing.xl` over the footer's tiles; the toast's foot is at y 688, so a one-line toast, 64 px, is as tall as they are and covers them with no strip showing. Two lines and three grow upward from it. The news of a recording over these two screens stands there too.
 
   Over every other screen the news stands at the footer's tiles as before. The buttons' rings and presses are out of reach while they are covered, as under any toast (Exceptions → The toast covers what is under it).
-- **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too"): a recording's news can arrive over any screen, and the foot rule would have left a button's
+- **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too", and for Time and Wi-Fi "Cover the button, both"): a recording's news can arrive over any screen, and the foot rule would have left a button's
   edge showing round the card. The news is transient and goes at the next press.
-- **Where it stops:** the news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top. Those screens' own toasts stand as their sections say.
+- **Where it stops:** the news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top, and every toast Time and Wi-Fi tell. Summary's, Details' and Vibe check's own toasts stand as their sections say.
 
 ### Summary's empty star
 

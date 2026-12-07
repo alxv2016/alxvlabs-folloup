@@ -9,9 +9,11 @@
 #include "record_rules.h"
 #include "router/router.h"
 #include "summary.h"
+#include "time_page.h"
 #include "timeline_page.h"
 #include "todos.h"
 #include "vibe.h"
+#include "wifi.h"
 #include "widgets/select_sheet.h"
 #include "widgets/toast.h"
 #include "words.h"
@@ -25,7 +27,7 @@ uint32_t s_began_ms = 0;      // LVGL's tick when the hold began
 
 // Where the news stands over the screen on top: at the footer's tiles, as every toast over a screen with the global footer does (kFooterToastLowest). Over Summary, Details or Vibe check
 // its foot stands on the foot of the screen's foot buttons, so the toast covers them whole and no corner shows round it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons).
-// Summarize and Details' Back end where the footer begins and are never hidden, so their foot plus `spacing.lg` is the lowest top; Vibe check's is its own (vibe.h).
+// Over Time and Wi-Fi it is `kFootButtonToastLowest`, the foot of Save and of Scan and Connect. Summarize and Details' Back end where the footer begins and are never hidden, so their foot plus `spacing.lg` is the lowest top; Vibe check's is its own (vibe.h).
 constexpr int32_t kButtonToastLowest = kGlassH - design_tokens::kSpacingFooter + design_tokens::kSpacingLg;
 
 int32_t LowestTop()
@@ -33,6 +35,9 @@ int32_t LowestTop()
     lv_obj_t *screen = lv_screen_active();
     if (screen == vibe::Root()) {
         return vibe::kToastLowest;
+    }
+    if (screen == time_page::Root() || screen == wifi::Root()) {
+        return kFootButtonToastLowest;  // Save's and Scan and Connect's foot, `xl` over the tiles
     }
     return screen == summary::Root() || screen == details::Root() ? kButtonToastLowest : kFooterToastLowest;
 }

@@ -8,7 +8,7 @@
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
 > model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
 > model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
-> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
+> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. Time is built over the mocked model as the earlier firmware's page, from its approved mock 7 and the person's rulings (§5, §17), on the host, and waits for the person's built yes and the glass. Welcome is mocked and approved and not built, and its mock the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -30,7 +30,7 @@ the port, and where the temporary pieces are.
 
 | Tag | Source |
 | --- | --- |
-| `[P]` | The person's decision, recorded with `verify.py decision` |
+| `[P]` | The person's decision, recorded with `verify.py decision`, cited with its date; a brief that restates it is not its source |
 | `[R]` | The plan's recommendation, taken because the person has not decided it |
 | `[HOST]` | Measured on the computer, on LVGL's real renderer and the real fonts, not on the glass |
 
@@ -52,6 +52,7 @@ the port, and where the temporary pieces are.
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, the mock variants, and what differs from the approved draw |
 | 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, the mock variants, and what differs from the approved draw |
 | 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, the mock variants, and what differs from the approved draw |
+| 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -100,7 +101,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; the glass waits |
 | Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; the glass waits |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; the glass waits |
-| Time | `settings.time` | the footer's Time | Mock approved |
+| Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); the built yes and the glass wait |
 | Welcome | `welcome` | first run | Mock approved |
 
 ```mermaid
@@ -110,7 +111,7 @@ flowchart TD
   list -->|Open| details["Details"]
   home -->|Settings: GoTo| settings["Settings"]
   home -->|Wi-Fi: GoTo| wifi["Wi-Fi"]
-  home -->|Time: GoTo| hw["hw: the hardware test, until its screen"]
+  home -->|Time: GoTo| time["Time"]
   home -->|Sticky| sticky["the Sticky overlay, over any screen"]
   list -->|Home: PopToRoot| home
   home -->|Home on Home: a full refresh| home
@@ -148,7 +149,7 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings` and `settings.wifi` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi` and `settings.time` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -165,6 +166,7 @@ flowchart TD
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
 | `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
+| `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
 | `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
@@ -196,6 +198,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
   - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
   - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15); Wi-Fi `mock w1..w10`, `mock wok|wauth|wgone|wfail` and `mock wsok|wsnone|wsfail` (§16).
+  - Time `mock t1..t10`, `mock tsok|tsfail`, `mock tyok|tyfail` and `mock tnet` (§17).
 
   A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
@@ -234,7 +237,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The tile's 1.14 : 1 edge on white is accepted under the track-edge exception, with no outline; the chrome reads white on a greyscale refresh | `[P]` 2026-12-01 | The glyph, the ring and the five at fixed places identify a tile; no product screen draws a greyscale frame (DESIGN → Exceptions) |
 | A row opens its route once that route is registered | `[P]` 2026-11-29 | No stand-in screens |
 | A touch is answered twice: the control's pressed look, drawn as a frame of its own, then the result once it has landed, on both boards — P-fill (black) for menu rows, footer tiles, tonal, outline and ghost buttons, the link and chips; P-edge (white in a 3 px edge) for the action button, toggle icon button, segment, radio row and choice card; a touch only, never OK or a hold; none for keys, list-view and sheet rows, the mic, the screen's own tile, or a disabled or locked control (a Home row with no screen yet is pressed-looked like any row: the tick, the look, then rest); a slid-off press is undrawn at the lift; the frame counts toward the twenty partials | `[P]` 2026-12-01 | "give the menu items and buttons press states" — the tick alone left a tap on the glass unanswered for 0.5 to 1.2 s; the cost, +425 ms (V1.0) and +291 ms (V2.0) on a tap that acts, is the person's (DESIGN → Motion → Press) |
-| Time opens the hardware test's list until its screen is built | task order, step 2 | The only screen there is; marked for removal (§6) |
+| The footer's Time tile opens Time's own route, `settings.time`; no tile opens the hardware test, which the bench console reaches | `[R]` | §6: the hardware test is a bench tool, reached by no tile (§17) |
 | The hardware test keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to bench screens marked for removal |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
@@ -299,7 +302,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A recording starts when the hold is taken, at 1 s, and the tile is not drawn before it | `[P]` 2026-12-06 | The person: "Tile from 1 s only". The earlier firmware's brief pre-record preview would blink the tile at every short OK, since OK's down edge is not acted on (§14) |
 | The clip stops at 10 s as a release stops it; the release after it is ignored | `[R]` | The earlier firmware's cap, `kMaxRecordingMs`, which the row "A recording is 1 to 10 s" follows |
 | A hold refused because a clip is being written or a transcription runs plays the error cue and draws nothing; the other refused holds make no sound | `[P]` 2026-12-06 | The person: "Play the error sound". The cases are DESIGN → Focus and input's, from the earlier firmware's `EvaluateBlockedReason` and its single `request_in_flight` |
-| A recording's news over Summary covers Summarize; over any screen but Summary, Details and Vibe check it stands at the footer's tiles | `[P]` 2026-12-06 | The person: "Cover it, as an exception". DESIGN → Exceptions → A recording's news covers a screen's foot buttons; the tiles' place is `kFooterToastLowest` |
+| A recording's news over Summary covers Summarize; over any screen but Summary, Details, Vibe check, Time and Wi-Fi it stands at the footer's tiles | `[P]` 2026-12-06 | The person: "Cover it, as an exception". DESIGN → Exceptions → A recording's news covers a screen's foot buttons; the tiles' place is `kFooterToastLowest` |
 | A recording's news over Details covers Back, alone or beside Transcribe, as it covers Summarize | `[P]` 2026-12-06 | The person: "Cover Back too". Back stands where Summarize does, so the same place leaves no sliver of it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons) |
 | A recording's news over Vibe check covers its foot buttons whole, at any height of toast | `[P]` 2026-12-07 | The person: "Cover them too". At the footer's tiles a one-line toast leaves the buttons' top showing; the place is DESIGN → Exceptions → A recording's news covers a screen's foot buttons |
 | A hold clears an outcome toast that stands, and leaves a wait | `[R]` | The hold is a press the router does not see; a press takes an outcome away and leaves a wait (DESIGN → Components → The kit → Toast). A wait is a disabled control's reason |
@@ -319,7 +322,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
 | Setup guide opens `welcome` once that route is registered | `[R]` | The Welcome screen is not built (§2) |
-| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console and the Time stand-in | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
+| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 | Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
 | Five networks a page, each one line; the password field leaves the screen: a secured network chosen opens the kit's keyboard with the password input, and the foot keeps Scan and Connect | `[P]` 2026-11-30 | The person's answer to mock 2, quoted in the next row |
 | The icons smaller, five rows a page, no password input on the page, the keyboard for the password, and the two foot buttons kept | `[P]` 2026-11-30 | The person, in `wifi_mock3.md`'s opening line: "reduce the wifi icon sizes, fit 5 rows per page, remove the password input, click on a network would bring up the keyboard with the password input… keep the two buttons scan and disconnect or connect" |
@@ -339,6 +342,23 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Wi-Fi's radio is Settings' toggle: one state. Off lists nothing and keeps the connection, and on again lists the networks and the one joined; every Settings variant stands the connection as W1 has it | `[R]` | The earlier firmware's `wifi_service.cpp`: the radio is the service's, the page only reads it. The bar says connected only while Wi-Fi is on and a network is joined |
 | The keyboard's title is the network's name, or "Wi-Fi password" when the name is wider than the content column; the action is "Connect" and takes an empty password | `[R]` | `wifi_strings2.md`'s keyboard table; the old sets no minimum |
 | A join landing while a screen covers Wi-Fi is told once, when Wi-Fi is on top again, and a screen built after it tells nothing; a wait is told whenever the screen is built while it lasts | `[R]` | The rule of every request's news (§9, §15) |
+| Time ports the old Time page and nothing more: the zone, the date and time, and Save; anything else is shown to the person as an addition | `[R]` | §1 Do 7. The source is the old repo's `time_page.cpp`, `time_page_coordinator.cpp`, `time_page_interactions.cpp`, `time_page_runtime.cpp` and `timezone_service.cpp` |
+| Time is built from mock 7, with the words of `time_strings2.md` over the mock's placeholders. The recovered `time_mock7.png` stands for the approved mock | `[P]` 2026-11-30 | The person approved mock 7 and the strings on 2026-11-30, and those approvals were carried into the Time build's record on 2026-12-07 (§17) |
+| Time takes its values from six rollers and no keyboard: Hour 01 to 12 and Minute 00 to 59 and Month 01 to 12 circular, AM/PM, Day, and Year 2020 to 2079 | `[P]` 2026-11-30 | The person's answer: rollers only, no number fields and no keyboard. The old page's fields with a keypad become the kit's rollers (§17) |
+| An open roller leaves the footer as it is: no Cancel; OK keeps, and holding OK records | `[P]` 2026-11-30 | The person's two answers on the roller's open state and on holding OK (DESIGN → Components → Roller) |
+| The rollers stand `sm`, 8 px, apart; a tap on a neighbour row reaches 4 px past the roller's edge | `[P]` 2026-11-30 | The person's answers to Time mock 6's questions 1 and 2 (DESIGN → Exceptions → The rollers side by side, The roller's neighbour rows) |
+| A clock that was never set starts the rollers on 12:00 AM, 01/01/2020, and the status bar reads "--:--" with the name "Time not set" until Save | `[P]` 2026-11-30 | The person's answer to Time mock 6's question 3: the old's floor, 2020. The old page leaves its fields empty; the roller needs a value |
+| Save with Wi-Fi connected keeps the zone and asks the network: a wait stands until its outcome, and "synced" is told only when the network answered. A zone saved with a failed sync tells the failure alone | `[P]` 2026-11-30 | The person's answers, two changes from the old: its sync told nothing, and its clock past 2020 counted as synced (`timezone_service.cpp`, `SyncNow`). The words and the save with no Wi-Fi: §17 |
+| A sync that a reconnect starts with no press shows no toast | `[R]` | `time_strings2.md`, approved 2026-11-30: only a press is answered |
+| Time tells its news as every request does: once, only while on top, an outcome that landed under a cover told on return | `[R]` | The rule of every request's news (§9, §15); how Time meets it: §17 |
+| Save is disabled while the sync runs, in the kit's disabled face, the wait its linked reason; the old page's button stays live | `[P]` 2026-12-07 | The person: "Keep it disabled". An addition to the old page, which the person kept (§1 Do 7; §17) |
+| A one-line toast over Time or Wi-Fi sits on the foot of the screen's foot button and covers it whole, at one line or three; Time's Save and Wi-Fi's Scan and Connect stand `xl` over the tiles, so the toast's foot is y 688 | `[P]` 2026-12-07 | The person: "Cover the button, both". At the tiles' foot (y 696) a one-line toast left Save's top 8 px showing. DESIGN → Exceptions → A recording's news covers a screen's foot buttons (§16, §17) |
+| The 20 px between Time's date row and Save stays, off the scale, under the rows' `lg` 24 and over `md` 16 | `[P]` 2026-12-07 | The person: "Accept 20 px". DESIGN → Exceptions → Time's gap above Save (§17) |
+| While Wi-Fi is connected the rollers follow the network's time, never a roller that is open for editing | `[P]` 2026-11-30 | The person: "Rollers sync to the wifi's time and date" |
+| A page the person edited and did not save is not moved by the network's time; Save clears the mark | `[R]` | The old page's `user_edited_` (`time_page_coordinator.cpp`, `RefreshFromService`) |
+| The Day roller stops at the month's last day, leap years counted; a month or a year that shortens it brings the day in to the last; the kit's `SetRollerCount` does it | `[P]` 2026-11-30 | The person's ruling over the old's 1 to 31, which `mktime` rolled over (DESIGN → Components → Roller) |
+| A zone chosen on the sheet marks the page edited, as the old page's does, so the network's time does not move the rollers under it | `[R]` | The old's one `user_edited_` flag covers the zone too; the ruling's words speak of the rollers (§17) |
+| The status bar's clock, while it is unset, carries the accessible name "Time not set" in the kit, `widgets::StatusBarClockName` | `[R]` | The bar shows "--:--", which names nothing; the device has no reader, so the name is kept for a tool and never drawn |
 
 ---
 
@@ -346,9 +366,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 **The hardware test is a bench tool until every screen in §2 is Done, and the person signs off; then it goes.**
 
-- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in: the footer's Time
-  stand-in in `components/folloup/footer.cpp` (`OpenSettingsStandIn`), which becomes `GoToRoute("settings.time")` as that
-  screen lands (Settings' and Wi-Fi's tiles already go to their routes, §15, §16).
+- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in. No footer tile opens the hardware test now:
+  the Time tile goes to `settings.time` as Settings' and Wi-Fi's go to theirs (§15, §16, §17), and the bench console is its only way in.
 - **Move the serial console out of `hw_test` first** — the bench words (`bench`, `pages`, `key`, `shot`, `sound`) and `mock` ride on it
   (`app_hooks::OnConsoleWord`), and the bench scripts in `tests/bench/` read it.
 - **`hw_test`'s `Install()` carries a comment citing this section**, a marker the pre-commit hook leaves alone (`DEBUG-TEMP` it is not).
@@ -364,6 +383,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   Settings' go too: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat` and `MarkFormatTold`, and the words `mock g1..g7` and `gok|gfail|gnocard`; the ported logic
   starts and stops Wi-Fi and the access point, formats the card, and reads its free space, and `settings.cpp` calls whatever replaces them. The "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
   Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail` and `wsok|wsnone|wsfail`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
+  Time's go too: `Time()`, `Use(TimeVariant)`, `SaveTime`, `FinishTimeSync`, `NetworkTime`, `SetNextSaveFails`, `MarkTimeSaveTold` and `MarkTimeSyncTold`, the zone table `TimeZoneNames`, and the words `mock t1..t10`, `tsok|tsfail`, `tyok|tyfail` and `tnet`; the ported time service sets the clock and the zone and asks the network, and `time_page.cpp` calls whatever replaces them.
 
 ---
 
@@ -410,7 +430,15 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 | Settings' toast of three lines over Setup guide with its ring off, and "Formatting…" in the disabled face, are not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
 | A card formatted reads the card empty again, a number the mock invents (§5); no deck, count or banner on another screen changes, since each mock deck stands apart (§14) | Open | The ported logic: one archive, and the card's real free space |
-| The Time tile still opens the hardware test's list; its screen, `settings.time`, is mocked and approved and not built | Open | Its build (§2) |
+| Time's rollers on the glass: six stops in a walk of fourteen, the open roller's heavier ring overlapping its neighbour's outline by 2 px, and a partial refresh a step on a roller `139 × 112` | Open, the person looks | A look at the glass on a V1.0 and a V2.0 |
+| The 20 px between the date row and Save, accepted (§5): whether the page reads as one column with Save that close under the date row | Open, the person looks | A look at the glass on a V1.0 and a V2.0 |
+| The Day roller's shorter list when the month or the year changes, and the day brought in to the last, by touch and key on the glass | Open | A look at the glass |
+| The ring parked on Year while Save is disabled for the sync, and shown again at the next press when a toast covers it | Open, the person looks | A look on the glass: whether Year is the neighbour a person expects |
+| The rollers following the network's time while Wi-Fi is connected, one partial refresh for the six, and what a reader of the glass makes of digits that change with no press | Open | The ported time service and a look on the glass |
+| The sync's wait and outcomes on the glass: "Syncing time…" and the failed sync's two lines, over Save with its foot on Save's; and Wi-Fi's toasts over Scan and Connect the same way | Open, the person looks | A look at the built sheets and on the glass |
+| The bar's "--:--" with the name "Time not set" is kept for a tool and never drawn; the device has no reader | Open | A reader on a later device |
+| The save and the sync land by bench word (`tsok`, `tsfail`, `tyok`, `tyfail`, `tnet`); the mock has no clock or network to time them | Open | The ported time service: a save and a sync that land on their own |
+| Time's zones are the old table's fifteen; the old's list holds zones the glass may need beyond them | Open | The ported `timezone_service` |
 | Wi-Fi's toast "Connecting to Office-5G…" is two lines, the wrap breaking after the hyphen ("Office-" over "5G…"); the draw's placeholder font showed one | Open, the person looks | A look at the built sheet and the glass: whether a name with a hyphen needs a no-break hyphen, which is a kit change |
 | A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
 | The keyboard's Connect with an empty password, and a password under the 8 characters WPA needs: the old sets no minimum, and the service decides | Open | The ported `wifi_service` |
@@ -835,7 +863,7 @@ None in the glass.
 - **On release the clip stops** and the stop cue sounds. The kit's select sheet "Save recording as" opens on Note over the screen on top, with Note, To-do, Idea and Discard. It has no foot (`ActionsSheet::no_foot`), and its size and rows are DESIGN → Components → The kit → Select sheet → The save sheet's, which `sheet_rules.h` `Height(rows, false)` gives.
 - **A row writes the clip.** Note, To-do and Idea tell the wait "Saving recording…" and the write lands. Discard asks nothing, throws the clip away and tells "Recording discarded". A clip too short, or with no speech, never reaches the sheet: its toast says so. A recorder that will not start tells "Couldn’t record. Try again." and the next hold starts.
 - **The write lands** as "Recording saved", or "Couldn’t save the recording. Check the SD card." and nothing kept. With Gemini ready and no transcription running, a saved recording is transcribed at once: "Transcribing…", then "Transcript saved", or "Saved, no transcript." with "Open it to try again." or "Gemini’s at its limit; try later." (`TellTranscription`, `after_save`).
-- **Every toast** is the kit's, told over the screen on top through `ShowNews`. `LowestTop()` in `record.cpp` gives its place: `kFooterToastLowest`, the footer's tiles. Over Summary or Details it is the button's foot plus `spacing.lg`, and over Vibe check `vibe::kToastLowest`; each puts the toast's foot on the buttons' foot (DESIGN → Exceptions → A recording's news covers a screen's foot buttons). Done sounds `sound.success`, an error `sound.error`, a wait nothing.
+- **Every toast** is the kit's, told over the screen on top through `ShowNews`. `LowestTop()` in `record.cpp` gives its place: `kFooterToastLowest`, the footer's tiles. Over Summary or Details it is the button's foot plus `spacing.lg`, over Vibe check `vibe::kToastLowest`, and over Time or Wi-Fi `kFootButtonToastLowest`; each puts the toast's foot on the buttons' foot (DESIGN → Exceptions → A recording's news covers a screen's foot buttons). Done sounds `sound.success`, an error `sound.error`, a wait nothing.
 
 | Source | Words |
 | --- | --- |
@@ -880,7 +908,7 @@ None in the glass.
 
 ## 15. How Settings is built
 
-**Settings is a routed screen, `settings`, the earlier firmware's one page over the mock model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it; Time keeps the stand-in (§6). Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
+**Settings is a routed screen, `settings`, the earlier firmware's one page over the mock model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it. Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
 
 ### The screen
 
@@ -965,7 +993,7 @@ None in the glass.
 - **Five rows a page**, each 432 by 64, `md` apart, so a page is 384 tall, y 148 to 531. A sixth network is a second page; the kit's list view turns it as the focus leaves the first, and its lane stands at the glass's right.
 - **A row is its name and its marks,** drawn as DESIGN → Components → Network line has them, marks' sizes included. `NetworkLineRoom` gives the name four rooms: 360 px for an open network, 338 for a secured one, 328 for the one in use and open, 306 for the one in use and secured. The host test checks all four.
 - **The count** reads "6 networks found" or "1 network found" in `caption`, at x 24, `step-gap` 12 under the band's foot, y 552. It is hidden while no network is listed, while a scan runs and while a toast shows. A toast of three lines reaches up into its band, and the count shows again when the toast's box goes, by a press, a hold of OK or a new screen (`OnToastBoxDelete`; the kit calls no callback for `ClearToast`).
-- **Scan and Connect** stand 210 wide and 64 tall, `step-gap` 12 apart, `xl` 32 over the footer's tiles, at y 624. Scan is the outline button, Connect the action button. The foot is the footer's, as Settings' is.
+- **Scan and Connect** stand 210 wide and 64 tall, `step-gap` 12 apart, `xl` 32 over the footer's tiles, at y 624. Scan is the outline button, Connect the action button. The foot is the footer's, as Settings' is. Their foot is y 688, where a toast's foot stands (below).
 - **The walk** is the rows, Scan, Connect, then the five tiles, wrapping. It opens on the chosen network with no ring, or on Scan when none is listed. A disabled Connect is no stop. The title, the count and the empty block are no stops. Each row is a stop (§5), so a list of ten takes up to nine more steps before Scan than one stop for the list would.
 - **A page of rows is rebuilt only when the list changes** (`WifiData::revision`), and a focus on a row goes to the chosen one with the ring it had. Rows made then stand before Scan in the walk (`PlaceRows`).
 
@@ -979,7 +1007,7 @@ None in the glass.
 
 ### The news
 
-- **A join and a Disconnect are the kit's Toast over the footer's tiles** (`kFooterToastLowest`): "Connecting to Office-5G…" (a wait), "Connected to Office-5G" (done), "Couldn’t connect to Office-5G. Check the password.", "Couldn’t find Office-5G. Scan again." and "Couldn’t connect to Office-5G. Try again." (errors), and "Disconnected from Home Studio" (done), with the sounds a toast makes (§5). The count hides while a toast shows.
+- **A join and a Disconnect are the kit's Toast.** Its foot stands on Scan and Connect's foot, y 688 (`kFootButtonToastLowest`, `xl` over the tiles), so it covers both buttons whole at one line or three (§5, `[P]` 2026-12-07 "Cover the button, both"). The words are "Connecting to Office-5G…" (a wait), "Connected to Office-5G" (done), "Couldn’t connect to Office-5G. Check the password.", "Couldn’t find Office-5G. Scan again." and "Couldn’t connect to Office-5G. Try again." (errors), and "Disconnected from Home Studio" (done). The sounds are the toast's own (§5), and the count hides while a toast shows. A failed scan is an empty state, not a toast.
 - **A name too long for three lines is "the network".** `Say` asks the kit how many lines the sentence takes (`ToastLinesFor`) and uses "the network" when it is more than three.
 - **Telling is in `Enter` and `Exit`**, as Settings' is (§15). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkConnectTold`), and a Disconnect once for each generation (`MarkDisconnectTold`). An outcome that lands while another screen covers Wi-Fi is told when Wi-Fi is on top again.
 
@@ -1028,3 +1056,98 @@ None in the glass.
 
 - A long name at rest and each page of its pass (`wifi_motion1` draws the pass, not the row's states); the keyboard's Cancel and a refused password; Disconnect's toast; and the name of a toast too long for three lines.
 - **New to the kit:** the network line (`widgets::MakeNetworkLine`), the glyphs `glyph_row_signal_*`, `glyph_row_lock` and `glyph_row_check`, and two Exceptions. Registered in DESIGN (Components → Network line and Icons; Exceptions → The check and the lock without words, A long network name's pages).
+
+---
+
+## 17. How Time is built
+
+**Time is a routed screen, `settings.time`, the earlier firmware's page over the mock model, at the 26 px type scale (§5).** It follows mock 7, whose rings, rollers and toasts the person approved, over the words in `time_strings2.md`. The footer's Time tile `GoToRoute`s to it. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/time_lvgl_test.cpp`; frames in `build/host/time/`).
+
+### The old page's items
+
+**The old page holds the status bar, a title, a zone dropdown, a "Set manual time" heading, six fields for the time and the date, and one button.** The source is the old repo's `time_page.cpp`, `time_page_coordinator.cpp`, `time_page_interactions.cpp`, `time_page_runtime.cpp` and `timezone_service.cpp`.
+
+| The old page | The build |
+| --- | --- |
+| The status bar | The kit's, from the model's `Status()`; its clock reads "--:--" while it was never set |
+| The title "Time setting" | "Time", `headline` (`time_strings2.md`) |
+| The zone dropdown, its sheet "Select timezone" | The kit's dropdown, its label and its sheet's title "Time zone", the old's fifteen zones; the three Australian ones without "Time" |
+| The heading "Set manual time" | Dropped, as the approved strings say |
+| Hour, minute, AM/PM, month, day and year fields with a keypad | Six rollers in two rows of three, no keyboard (§5) |
+| "Sync & Save": with Wi-Fi it stores the zone and asks the network; without it, it stores the zone and the manual time | "Save", the same two ways (§5) |
+
+- **The old marks the page edited** when a field or the zone changes (`user_edited_`), and does not overwrite what the person has typed with the network's time. The build does the same (§5).
+- **No item is added.** The rollers, the sync's toasts and the Day roller's length are the person's rulings (§5); the bar's "Time not set" name is in the approved strings.
+
+### The screen
+
+- **The column is `edge`, 24 px, in from the glass's sides, 432 wide.** The title stands at x 24, `lg` under the status bar at y 68, 48 px of `headline`. "Time zone" in `caption` stands `lg` under it at y 140 on a 32 px line, and the field stands `pair-sm` under its name at y 180, 432 by 64.
+- **The time row and the date row** each hold three rollers `sm` apart, 139, 138 and 139 wide and 112 tall. A roller's name stands in `caption`, centred over it, `step-gap` above it: the time row's names at y 268 and its rollers at 312, the date row's at 448 and 492. The three widths are set by the page, since the kit's flex share would give the odd pixel to the second and move the third roller's left edge by one.
+- **Save is the black action button, 432 by 64, at y 624,** `xl` over the footer's tiles. What is left between the date row and Save is 20 px, over `md`, the person's ruling (§5; DESIGN → Exceptions → Time's gap above Save).
+- **The walk** is the zone, Hour, Minute, AM/PM, Month, Day, Year, Save, then the five tiles, wrapping. It opens on the zone with no ring. The title and the names are no stops.
+- **Nothing scrolls:** the column ends at y 688, above the footer.
+
+### What each control does
+
+- **The zone:** OK or a tap opens the select sheet titled "Time zone", the chosen zone checked; a row chooses it, the field shows it, Cancel changes nothing. The rollers and the model keep their values until Save.
+- **A roller:** OK or a tap opens it, UP and DOWN step it, OK keeps it, and holding OK records. The footer is the same while it is open. Hour, Minute and Month go round with the tick alone; AM/PM and Day and Year stop at their ends with `sound.at-end`. AM/PM shows a blank row beside its one neighbour.
+- **Save with no Wi-Fi** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." and keeps neither. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save).
+- **Save with Wi-Fi connected** keeps the zone, starts the sync and shows the wait "Syncing time…" with no sound. Save is disabled in the kit's disabled face, still reading "Save", the wait its linked reason, and the ring waits on Year before it (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way.
+
+### The Day roller's length
+
+**`SetRollerCount` gives a roller a new length** (DESIGN → Components → Roller): a value past the new end comes in to the new last one, a longer list keeps the value, the least count is 2, and no change is reported. The page calls it when the month or the year is kept, and when it follows the network, with `DaysInMonth` from `time_rules.h`. February has 28 days, or 29 in a year divisible by 4, but not a century that is not divisible by 400.
+
+### The network's time
+
+- **While Wi-Fi is connected the rollers and the bar follow `NetworkTime()`** in the mock, as a reconnect's sync gives it, with no toast and no sound.
+- **A roller that is open is left as it is.** The page keeps the network's time pending and shows it when the roller closes, unless the page is edited.
+- **A page the person edited and did not save** is not overwritten; Save clears the mark, and the rollers follow again (§5).
+
+### The news
+
+- **A save's and a sync's outcome are the kit's Toast with its foot on Save's foot, y 688** (`kFootButtonToastLowest`, `xl` over the tiles). A one-line toast is 64 px, as tall as Save, and covers it whole; two lines and three grow upward from the same foot (§5, `[P]` 2026-12-07 "Cover the button, both"). The sounds a toast makes (§5): "Time saved" and "Time synced" (done), "Syncing time…" (a wait), and "Couldn’t save the time. Try again." and "Couldn’t sync the time. Try again." (errors, two lines).
+- **Telling is in `Enter` and `Exit`**, as Settings' and Wi-Fi's are (§15, §16). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkTimeSaveTold`, `MarkTimeSyncTold`). An outcome that lands while another screen covers Time is told when Time is on top again.
+- **A recording's outcome can replace the wait:** it goes at the next press, and the wait comes back as Save's reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
+
+### The mock variants
+
+**Ten variants, T1 to T10, put Time in each state the draft draws and the ones it leaves out.**
+
+| Variant | Time shows |
+| --- | --- |
+| T1 at rest | Pacific Time, 10:42 AM, 11/29/2026, Wi-Fi connected |
+| T2 Wi-Fi off | as T1 with the radio off: Save keeps the time |
+| T3 never set | the rollers on 12:00 AM, 01/01/2020; the bar reads "--:--" |
+| T4 syncing | the wait toast, Save disabled, the ring on Year |
+| T5 synced | "Time synced", the rollers on the network's 3:07 PM, 12/01/2026 |
+| T6 sync failed | "Couldn’t sync the time. Try again." |
+| T7 saved | "Time saved" with Wi-Fi off |
+| T8 save failed | "Couldn’t save the time. Try again." |
+| T9 leap | February 29, 2028, a Day roller of 29 |
+| T10 extremes | Eastern Europe Time, 12:59 PM, 12/31/2079 |
+
+- **The bench words** are `mock t1` to `mock t10`, and three more:
+  - `mock tsok|tsfail` arm the next Save with no Wi-Fi to land or to fail, since a save lands at once;
+  - `mock tyok|tyfail` land the sync T4 holds, or one a press started;
+  - `mock tnet` brings the network's time.
+- **Vibe check's `tok`, `tfail` and `tlimit` never meet Time's words:** theirs are named, and a numbered `t` word is a letter and a digit.
+- **The model's functions** are the ones §6 lists. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told.
+- **The logic must give later:** the clock and the zone, the save and the sync with their failures, and the network's time.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens**, measured on the host:
+
+- **The title says "Time" and the button "Save",** where mock 7 draws "Time setting" and "Sync & Save"; the toasts are the approved strings, not the draw's "Time saved" and "Couldn't save the time" placeholders (`time_strings2.md`).
+- **"Time zone" and the roller names are `caption` on a 32 px line,** where the draw has 24. The field stands 8 px lower than the draw's, the time row's rollers 16 and the date row's 24. Save keeps the draw's place, so the gap above it is 20 px, where the draw's is 44 (§5).
+- **The recovered preview is about 0.24 of the glass's size,** so the sheets are drawn against panels cut from it and scaled.
+
+### Not drawn by the approved draft
+
+**These are built from the approved words and the person's rulings and judged on the built sheets, not counted against a frame.**
+
+- The Day roller at 28, 29, 30 and 31, the month and the year that change it, and the day brought in to the last.
+- The rollers following the network's time, an open roller left as it is, and the pending time shown when it closes.
+- The wait's disabled Save with the ring parked on Year, the wait coming back after a recording's outcome, and an outcome told on return from a covering screen.
+- **New to the kit:** `widgets::SetRollerCount` and `RollerCount`, and `widgets::StatusBarClockName`. Registered in DESIGN (Components → Roller; Components → Status bar). Two Exceptions are registered with them: Time's gap above Save, and the rollers side by side's three-roller widths.

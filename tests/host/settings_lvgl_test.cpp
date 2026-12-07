@@ -343,7 +343,7 @@ Box Ink(int x1, int y1, int x2, int y2)
     return ink;
 }
 
-// An empty screen: the hardware test's route, which the footer's Time tile opens and a test pushes over Settings as the bench console can, and Wi-Fi's, which its tile opens.
+// An empty screen: the hardware test's route, which a test pushes over Settings as the bench console can, and Wi-Fi's, which its tile opens.
 std::unique_ptr<router::Screen> StandIn()
 {
     return router::MakeScreen([](lv_obj_t *root, lv_group_t *, void *) { ui::StyleScreen(root); });
@@ -787,7 +787,7 @@ int main()
         std::printf("settings test: home did not build\n");
         return 1;
     }
-    // The hardware test's route stands in with an empty screen, which the footer's stand-in tiles open.
+    // The hardware test's route stands in with an empty screen, which a test pushes over Settings; the Wi-Fi route's stand-in is the Wi-Fi tile's.
     static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
     router::AddRoutes({kRoutes, 3});
     Settle();

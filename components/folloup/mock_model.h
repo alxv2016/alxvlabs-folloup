@@ -527,4 +527,64 @@ bool Disconnect();
 void MarkConnectTold();
 void MarkDisconnectTold();
 
+// --- Time (FOLLOUP_UI_PORT §17) ----------------------------------------------------------------------------------------------------------------
+//
+// The Time screen is the earlier firmware's page on the kit: a time zone, the rollers' hour, minute, AM or PM, month, day and year, and Save (`timezone_service`'s `ListTimezones`, `GetSnapshot`,
+// `ApplySettingsPatch` and `SyncNow`). The mock holds the zone, the clock, whether the clock was ever set, the Wi-Fi connection Settings' toggle and Wi-Fi's network set, and a save and a sync.
+
+inline constexpr int kTimeZoneCount = 15;
+// The zones the dropdown lists, in the earlier firmware's order, the names `time_strings2.md` gives; they outlive the program.
+const char *const *TimeZoneNames();
+
+// The clock as the rollers show it, the 12-hour way: the hour is 1 to 12, 12 AM being just past midnight.
+struct TimeClock {
+    int16_t year;
+    int8_t month, day;
+    int8_t hour;
+    int8_t minute;
+    bool pm;
+};
+
+// Where a save or a sync stands. A save with no Wi-Fi lands at once, so it is never kStarted; a sync is kStarted while the network is asked.
+enum class TimePhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+
+struct TimeRequest {
+    TimePhase phase;
+    uint32_t generation;  // bumps at each start and each outcome: a screen shows the news once a change
+    bool told;            // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+};
+
+struct TimeData {
+    int8_t zone;               // the zone the service holds: an index into TimeZoneNames()
+    bool clock_set;            // false: the clock was never set, the bar says --:-- and the rollers start on 12:00 AM, 01/01/2020 (`clock` holds those)
+    TimeClock clock;           // the device's clock
+    uint32_t clock_revision;   // bumps whenever the clock changes under the screen: the network's time arrives, a variant is chosen
+    bool connected;            // Wi-Fi is connected: the radio is on and a network is joined (the shared state Settings' toggle and the Wi-Fi screen keep)
+    TimeRequest save;          // a save with no Wi-Fi: the zone and the rollers' time
+    TimeRequest sync;          // the network's time, asked for by Save with Wi-Fi connected
+};
+
+// T1 at rest (10:42 AM, 11/29/2026, Pacific Time, Wi-Fi connected); T2 Wi-Fi off; T3 the clock never set; T4 a sync running (the wait toast, Save disabled); T5 synced (the done toast, the
+// rollers on the network's time); T6 the sync failed; T7 saved with no Wi-Fi (the done toast); T8 the save failed; T9 February 29 in a leap year; T10 the extremes (the widest zone, 12:59 PM,
+// 12/31/2079).
+enum class TimeVariant : uint8_t { kT1, kT2, kT3, kT4, kT5, kT6, kT7, kT8, kT9, kT10 };
+
+// Time reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so a Save and a sync show in it. The
+// bar's clock is the model's: --:-- until the clock is set, and the time Save kept or the network gave after it. T1 until a variant is chosen.
+const TimeData &Time();
+void Use(TimeVariant variant);
+// Save, as the earlier firmware's `ApplySettingsPatch` does: the zone is kept. With Wi-Fi connected the network is asked for the time (a sync starts, phase kStarted) and the rollers' time is not used;
+// with none the rollers' time becomes the clock and the save lands at once, as done, or as failed when SetNextSaveFails armed it (a failed save keeps nothing). False, and nothing changes, while a
+// sync is running.
+bool SaveTime(int zone, const TimeClock &rollers);
+// The sync in flight lands: on success the clock is the network's time and the rollers follow it. False when none is in flight.
+bool FinishTimeSync(bool succeeded);
+// The network's time arrives with no press, as a reconnect's sync gives it: the clock is the network's and the rollers follow it, with no toast. False with no Wi-Fi connected.
+bool NetworkTime();
+// The next Save with no Wi-Fi fails (true) or succeeds (false), the mock's stand-in for a write the storage refuses; one save uses it.
+void SetNextSaveFails(bool fails);
+// The screen has shown the outcome of the current save, or the current sync, as a toast.
+void MarkTimeSaveTold();
+void MarkTimeSyncTold();
+
 }  // namespace folloup

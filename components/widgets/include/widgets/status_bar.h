@@ -27,5 +27,7 @@ lv_obj_t *MakeStatusBar(lv_obj_t *parent);
 // Words and glyphs placed right to left by their ink: the percentage, then the battery, Wi-Fi and star each `spacing.step-gap`
 // from the next ink, each centred on the bar's height. One partial refresh when it changes a screen already drawn.
 void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status);
+// The clock's accessible name: "Time not set" while it shows "--:--", else the time it shows. Kept on the clock for a tool and never drawn — the device has no screen reader.
+const char *StatusBarClockName(lv_obj_t *bar);
 
 }  // namespace widgets

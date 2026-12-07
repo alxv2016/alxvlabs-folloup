@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "record_rules.h"
+#include "time_rules.h"
 
 // The working decks stand in PSRAM, not internal RAM (FOLLOUP_UI_PORT §4): EXT_RAM_BSS_ATTR with CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY. The host has no esp_attr.h and the
 // decks stay where the compiler puts them.
@@ -1855,6 +1856,181 @@ void MarkConnectTold()
 void MarkDisconnectTold()
 {
     s_disconnect.told = true;
+}
+
+// --- Time -------------------------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The earlier firmware's catalogue of zones in its order (`kTimezones` in `timezone_service.cpp`), in the words `time_strings2.md` gives: the Australian three without "Time", the two Europes at 19
+// characters the widest.
+constexpr const char *kZones[kTimeZoneCount] = {
+    "Eastern Time", "Central Time", "Mountain Time",     "Pacific Time",        "Alaska Time",         "Hawaii Time",       "UTC",          "UK Time",
+    "Central Europe Time", "Eastern Europe Time", "Japan Time", "China Time", "Australia Eastern", "Australia Central", "Australia Western",
+};
+constexpr int kPacificTime = 3;
+constexpr int kEasternEuropeTime = 9;
+
+constexpr TimeClock kRestClock = {2026, 11, 29, 10, 42, false};   // 10:42 AM on 11/29/2026, the bar's time on every other screen
+constexpr TimeClock kNetworkClock = {2026, 12, 1, 3, 7, true};    // what the network gives: every roller differs from the rest clock, so a roller that follows shows it
+constexpr TimeClock kNeverSet = {2020, 1, 1, 12, 0, false};       // the rollers' start when the clock was never set: 12:00 AM, 01/01/2020 (the person, 2026-11-30)
+constexpr TimeClock kLeapClock = {2028, 2, 29, 9, 15, true};      // the last day of February in a leap year
+constexpr TimeClock kExtremeClock = {2079, 12, 31, 12, 59, true}; // the widest digits, and the last year the Year roller holds
+
+// One row for each variant, in the enum's order.
+struct TimeRow {
+    int8_t zone;
+    bool clock_set;
+    TimeClock clock;
+    bool wifi;   // the radio is on: Settings' toggle; the joined network stays as W1 has it
+    TimePhase save_phase;
+    uint8_t save_generation;
+    TimePhase sync_phase;
+    uint8_t sync_generation;
+};
+constexpr TimeRow kTimeRows[] = {
+    /* T1 at rest        */ {kPacificTime, true, kRestClock, true, TimePhase::kIdle, 0, TimePhase::kIdle, 0},
+    /* T2 Wi-Fi off      */ {kPacificTime, true, kRestClock, false, TimePhase::kIdle, 0, TimePhase::kIdle, 0},
+    /* T3 never set      */ {kPacificTime, false, kNeverSet, false, TimePhase::kIdle, 0, TimePhase::kIdle, 0},
+    /* T4 syncing        */ {kPacificTime, true, kRestClock, true, TimePhase::kIdle, 0, TimePhase::kStarted, 1},
+    /* T5 synced         */ {kPacificTime, true, kNetworkClock, true, TimePhase::kIdle, 0, TimePhase::kSucceeded, 2},
+    /* T6 sync failed    */ {kPacificTime, true, kRestClock, true, TimePhase::kIdle, 0, TimePhase::kFailed, 2},
+    /* T7 saved          */ {kPacificTime, true, kRestClock, false, TimePhase::kSucceeded, 1, TimePhase::kIdle, 0},
+    /* T8 save failed    */ {kPacificTime, true, kRestClock, false, TimePhase::kFailed, 1, TimePhase::kIdle, 0},
+    /* T9 leap February  */ {kPacificTime, true, kLeapClock, false, TimePhase::kIdle, 0, TimePhase::kIdle, 0},
+    /* T10 the extremes  */ {kEasternEuropeTime, true, kExtremeClock, true, TimePhase::kIdle, 0, TimePhase::kIdle, 0},
+};
+static_assert(sizeof(kTimeRows) / sizeof(kTimeRows[0]) == static_cast<size_t>(TimeVariant::kT10) + 1, "one row for each Time variant");
+
+TimeData s_time;  // zero until Use() fills it, which Time() and every write call first
+TimeData s_time_view;
+bool s_time_loaded = false;
+bool s_next_save_fails = false;
+uint32_t s_time_revision = 0;
+// The bar's own while Time is the screen: Settings' (the Wi-Fi glyph and the star follow the two toggles and the joined network) with the clock this model keeps, --:-- until it is set.
+DeviceStatus s_time_bar;
+char s_time_bar_clock[12];
+
+bool WifiConnected()
+{
+    return Settings().wifi && s_in_use_net >= 0;
+}
+
+void SyncTimeBar()
+{
+    SyncSettingsBar();
+    s_time_bar = s_settings_bar;
+    if (s_time.clock_set) {
+        time_rules::ClockWords(s_time_bar_clock, sizeof s_time_bar_clock, s_time.clock.hour, s_time.clock.minute, s_time.clock.pm);
+        s_time_bar.clock = s_time_bar_clock;
+    } else {
+        s_time_bar.clock = nullptr;
+    }
+    s_status = &s_time_bar;
+}
+
+void SetClock(const TimeClock &clock)
+{
+    s_time.clock = clock;
+    s_time.clock_set = true;
+    ++s_time_revision;
+    SyncTimeBar();
+}
+
+}  // namespace
+
+const char *const *TimeZoneNames()
+{
+    return kZones;
+}
+
+const TimeData &Time()
+{
+    if (!s_time_loaded) {
+        Use(TimeVariant::kT1);  // T1 until a variant is chosen, as Home's is P1
+    }
+    s_time_view = s_time;
+    s_time_view.connected = WifiConnected();
+    s_time_view.clock_revision = s_time_revision;
+    SyncTimeBar();  // the connection may have changed under another screen: the bar says what is true now
+    return s_time_view;
+}
+
+void Use(TimeVariant variant)
+{
+    const TimeRow &row = kTimeRows[static_cast<size_t>(variant)];
+    (void)Settings();
+    SeedWifi(WifiVariant::kW1);  // each mock stands apart: the connection is W1's, the radio the variant's
+    s_settings.wifi = row.wifi;
+    s_settings.access_point = false;
+    s_time_loaded = true;
+    s_next_save_fails = false;
+    ++s_time_revision;
+    s_time = {row.zone, row.clock_set, row.clock, s_time_revision, false, {row.save_phase, row.save_generation, false}, {row.sync_phase, row.sync_generation, false}};
+    SyncTimeBar();
+}
+
+bool SaveTime(int zone, const TimeClock &rollers)
+{
+    (void)Time();
+    if (s_time.sync.phase == TimePhase::kStarted) {
+        return false;
+    }
+    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : s_time.zone;
+    if (WifiConnected()) {
+        s_time.zone = kept;  // the zone is kept and the network is asked for the time: the manual time is skipped (`ApplySettingsPatch`)
+        s_time.sync = {TimePhase::kStarted, s_time.sync.generation + 1, false};
+        return true;
+    }
+    if (s_next_save_fails) {
+        s_next_save_fails = false;
+        s_time.save = {TimePhase::kFailed, s_time.save.generation + 1, false};
+        return true;
+    }
+    s_time.zone = kept;
+    s_time.clock = rollers;
+    s_time.clock_set = true;
+    s_time.save = {TimePhase::kSucceeded, s_time.save.generation + 1, false};
+    SyncTimeBar();
+    return true;
+}
+
+bool FinishTimeSync(bool succeeded)
+{
+    (void)Time();
+    if (s_time.sync.phase != TimePhase::kStarted) {
+        return false;
+    }
+    s_time.sync = {succeeded ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.sync.generation + 1, false};
+    if (succeeded) {
+        SetClock(kNetworkClock);
+    }
+    return true;
+}
+
+bool NetworkTime()
+{
+    (void)Time();
+    if (!WifiConnected()) {
+        return false;
+    }
+    SetClock(kNetworkClock);
+    return true;
+}
+
+void SetNextSaveFails(bool fails)
+{
+    s_next_save_fails = fails;
+}
+
+void MarkTimeSaveTold()
+{
+    s_time.save.told = true;
+}
+
+void MarkTimeSyncTold()
+{
+    s_time.sync.told = true;
 }
 
 void UseStatus(Bar bar)

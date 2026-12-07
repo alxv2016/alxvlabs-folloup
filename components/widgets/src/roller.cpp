@@ -322,6 +322,19 @@ void SetRollerValue(const Roller &roller, int value)
     SetRoller(roller, (value - s->first + s->step / 2) / s->step);
 }
 
+void SetRollerCount(const Roller &roller, int count)
+{
+    State *s = Of(roller.root);
+    s->count = std::max(count, 2);
+    s->index = std::min(s->index, s->count - 1);
+    Draw(roller.root);
+}
+
+int RollerCount(const Roller &roller)
+{
+    return Of(roller.root)->count;
+}
+
 bool RollerOpen(const Roller &roller)
 {
     return Of(roller.root)->edit.open;

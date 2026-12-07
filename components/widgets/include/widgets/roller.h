@@ -57,6 +57,10 @@ int RollerSelected(const Roller &roller);     // the kept index; the shown one w
 int RollerValue(const Roller &roller);        // a number roller's value, `first + index * step`
 void SetRoller(const Roller &roller, int index);       // closed: no event
 void SetRollerValue(const Roller &roller, int value);  // a number roller's value, no event
+// The number of values the roller holds now, at least two, for a list whose length depends on another (a month's days). The value stays where it is, or on the new last value when
+// it stood past it; no event. A screen calls it on a closed roller.
+void SetRollerCount(const Roller &roller, int count);
+int RollerCount(const Roller &roller);
 bool RollerOpen(const Roller &roller);
 
 }  // namespace widgets
