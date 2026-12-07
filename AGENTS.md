@@ -64,7 +64,7 @@ points at `board_config` and the display drivers. The check, `esp_idf.py check`,
     FolloUp README did; never a port in progress and never the agent harness, whose guide is
     [.agents/AGENT_HARNESS.md](.agents/AGENT_HARNESS.md).
 12. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`** —
-    the guard asks before a script writes a repo file ([HARNESS §1](.agents/HARNESS.md#1-rules) Do 6).
+    the guard asks before a script, `sed -i` or `perl -i` writes a repo file ([HARNESS §1](.agents/HARNESS.md#1-rules) Do 6).
 
 ---
 

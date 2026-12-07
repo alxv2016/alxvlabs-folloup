@@ -221,6 +221,9 @@ python3 .agents/skills/ui-designer/scripts/frame_diff.py --selftest       # each
 
 ## Traps
 
+- **A long build rewrites a repo file with `sed -i` or a Python snippet** → a mechanical change across many lines or
+  files tempts a script, even when the brief says edit tools only → make it several Edit calls, or one Write of the
+  whole file; the project's guard may stop a script's or an in-place write to the repo on a permission prompt.
 - **A widget drawn outside its host never shows** → LVGL clips a child to its parent's area plus the parent's
   draw-size reach (`LV_EVENT_REFR_EXT_DRAW_SIZE`) → a part that stands outside its host, such as a scroll lane or a
   ring, widens the host's reach to cover it, and the built screen is checked for it beside the draft.

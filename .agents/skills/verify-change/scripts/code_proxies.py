@@ -460,12 +460,7 @@ def measure(build: Path, save_baseline: bool, log_file: Path | None = None, prod
             metrics.append(metric("robustness", "app image's share of its partition", round(share, 4), 0, PARTITION_SHARE,
                                   f"{size['bin']} of {size['partition']} bytes", **was))
         if base:
-            for key, label, cap in (("bin", "app image growth (bytes)", BIN_GROWTH),
-                                    ("diram", "DIRAM growth (bytes)", DIRAM_GROWTH),
-                                    ("iram", "IRAM growth (bytes)", IRAM_GROWTH)):
-                if size.get(key) is not None and base.get(key) is not None:
-                    metrics.append(metric("robustness", label, size[key] - base[key], -10**9, cap,
-                                          f"{base[key]} → {size[key]} bytes", **({} if product else {"base": 0})))
+            metrics += growth(size, base, git("rev-parse", "HEAD").strip(), product)
         else:
             notes.append("robustness: no size baseline yet — this build's size is saved as it")
             save_baseline = True
@@ -490,9 +485,35 @@ def measure(build: Path, save_baseline: bool, log_file: Path | None = None, prod
         if log:
             base_file.write_text(json.dumps(sorted({w["key"] for w in current}), indent=1))
         if size:
-            size_file.write_text(json.dumps(size, indent=1))
+            size_file.write_text(json.dumps(dict(size, commit=git("rev-parse", "HEAD").strip()), indent=1))
+            if build.is_relative_to(ROOT) and git("status", "--porcelain", "--", "components", "main").strip():
+                notes.append("robustness: the size baseline is saved as HEAD's, but the firmware differs from HEAD — "
+                             "save it from a build of HEAD, or the next change's growth counts this tree's")
         notes.append(f"baseline saved: {BASELINE.relative_to(ROOT)}/")
     return metrics, notes, len(files), [f"{t[0]}:{t[2]} {t[1]}" for t in changed_fns]
+
+
+def growth(size: dict, base: dict, head: str, product: bool = False) -> list:
+    """The image's, DIRAM's and IRAM's growth since the baseline. The baseline holds the commit it was saved at; one
+    saved at another commit than HEAD — or at none — counts work already committed as this change's, so each growth
+    metric is out of range with no base, and caps: the check fails closed until it is saved again from HEAD's build."""
+    stale = base.get("commit") != head
+    out = []
+    for key, label, cap in (("bin", "app image growth (bytes)", BIN_GROWTH),
+                            ("diram", "DIRAM growth (bytes)", DIRAM_GROWTH),
+                            ("iram", "IRAM growth (bytes)", IRAM_GROWTH)):
+        if size.get(key) is None or base.get(key) is None:
+            continue
+        where = f"{base[key]} → {size[key]} bytes"
+        if stale:
+            saved = (base.get("commit") or "")[:7] or "no commit"
+            out.append({"dimension": "robustness", "name": label, "value": size[key] - base[key], "range": [-10**9, cap],
+                        "ok": False, "where": f"stale baseline, saved at {saved} and HEAD is {head[:7]} — save it again "
+                        "from HEAD's build (code_proxies.py --save-baseline --build-dir <build>); " + where})
+        else:
+            out.append(metric("robustness", label, size[key] - base[key], -10**9, cap, where,
+                              **({} if product else {"base": 0})))
+    return out
 
 
 def write(judge: str, metrics: list, scope: str = "change", in_scope: list | None = None) -> Path:
@@ -588,9 +609,17 @@ bool Thing::Ok() const noexcept { return true; }
     check(over_limits("a.cpp", None) == ({}, {}, {}), "a file HEAD does not have has nothing at the base")
     m = metric("simplicity", "x", 73, 0, 60, "w", base=73, offenders={"a.cpp Big": 73}, base_offenders=longer)
     check(m["base"] == 73 and m["offenders"] == m["base_offenders"], "a metric carries its base and its places")
+    # The size baseline names its commit; one saved at another commit fails closed rather than count committed work.
+    now, was = {"bin": 1043360, "diram": 100, "iram": 16384}, {"bin": 1038912, "diram": 90, "iram": 16384}
+    fresh = growth(now, dict(was, commit="abc123"), "abc123")
+    check([g["value"] for g in fresh] == [4448, 10, 0] and all(g["ok"] and g["base"] == 0 for g in fresh),
+          f"a baseline saved at HEAD: each growth against it, in range — {fresh}")
+    old = growth(now, dict(was, commit="def456"), "abc123") + growth(now, was, "abc123")
+    check(len(old) == 6 and all(g["ok"] is False and "base" not in g and "stale baseline" in g["where"] for g in old),
+          f"a baseline saved at another commit, or at none, is out of range with no base, so it caps — {old}")
     for f in failures:
         print(f"FAIL  {f}")
-    total = 20
+    total = 22
     print(f"code_proxies self-test: {total - len(failures)} of {total} checks pass")
     return 1 if failures else 0
 

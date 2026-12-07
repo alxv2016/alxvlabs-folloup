@@ -32,8 +32,8 @@ For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" 
 Files are judged when written through the edit tools, apply_patch, a shell redirect (`>`, `>>`, `tee`) or a
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text. A
-script, inline or a file kept outside the repo that the command runs, that writes a file of the repo's own asks: repo
-files change through the edit tools (HARNESS §1 Do 6); a script's relative path resolves where a followed `cd` left
+script, inline or a file kept outside the repo that the command runs, or `sed`/`perl` in place, that writes a file of
+the repo's own asks: repo files change through the edit tools (HARNESS §1 Do 6); a script's relative path resolves where a followed `cd` left
 the shell, and asks after one it cannot follow. A path built from parts in the script, a script in the repo and an
 unknown write call are not followed; nor are `touch`, `dd` and the rest
 HARNESS §2.1 lists. A move's sources count as writes, and one moved
@@ -635,7 +635,7 @@ def check_segment(words: list[str], cwd: str, lost: bool = False) -> tuple[str, 
         if not any(a in ("-e", "-f") or a.startswith(("--expression", "--file")) for a in args):
             files = files[1:]  # the script, whose `$` is an anchor, not a variable
         for a in files:
-            if r := check_write(a, cwd, lost):
+            if r := check_write(a, cwd, lost) or in_place_write(prog, a, cwd):
                 return r
     if prog == "git":
         return check_git(args, cwd)
@@ -678,6 +678,16 @@ def in_place(prog: str, args: list[str]) -> bool:
         return False
     return any(a.startswith("--in-place") or (re.match(r"-[A-Za-z0-9]*i", a) and not a.startswith(("-M", "-I")))
                for a in args if a.startswith("-"))
+
+
+def in_place_write(prog: str, path: str, cwd: str) -> tuple[str, str] | None:
+    """`sed -i` or `perl -i` on a file of the repo's own — not the build's or a tool's output (GENERATED) — asks, as a
+    script's write does: repo files change through the Edit and Write tools (HARNESS §1 Do 6)."""
+    rel = repo_path(path, cwd)
+    if rel is None or rel == "." or project.matches(rel, project.GENERATED):
+        return None
+    return ask(f"`{prog} -i` rewrites {rel}, a file of the repo: change it with the Edit or Write tool, which the guard "
+               "checks, never an in-place edit (HARNESS §1 Do 6)")
 
 
 def quoted_paths(text: str) -> list[str]:
@@ -1123,8 +1133,15 @@ CASES = [
     ("cp settings.json .claude/settings.json", "ask"),
     # a script writing a protected file
     ("sed -i '' 's/a/b/' .agents/skills/verify-change/SKILL.md", "ask"),
-    ("sed -i 's/a/b/' docs/AGENT_HARNESS.md", None),
     ("perl -pi -e 's/a/b/' .agents/project.py", "ask"),
+    # an in-place edit of any file of the repo asks, as a script's write does (HARNESS §1 Do 6)
+    ("sed -i 's/a/b/' docs/AGENT_HARNESS.md", "ask"),
+    ("sed -i.bak 's/a/b/' tests/host/record_lvgl_test.cpp", "ask"),
+    ("perl -pi -e 's/a/b/' components/folloup/words.h", "ask"),
+    ("cd components/folloup && sed -i '' 's/a/b/' words.h", "ask"),
+    ("sed -i '' 's/a/b/' /private/tmp/x/y.txt", None),
+    ("cd /private/tmp/x && sed -i 's/a/b/' words.h", None),
+    ("sed -n '1,5p' components/folloup/words.h", None),
     ("python3 - <<'EOF'\np='.agents/skills/verify-change/SKILL.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF", "ask"),
     ("python3 - <<'EOF'\nfrom pathlib import Path\nPath(\".agents/hooks/guard.py\").write_text('x')\nEOF", "ask"),
     ("python3 -c \"open('build/out.txt','w').write('x')\"", "ask"),

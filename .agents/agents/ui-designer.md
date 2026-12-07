@@ -143,7 +143,9 @@ records it with `--nit`; fixing a nit never re-opens the review. What must chang
 
 - Mock and review edit nothing in the repo. Build edits only what the task needs.
 - Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd` — a
-  script's write to the repo stops you on a permission prompt (in the agent-harness kit, `HARNESS §1` Do 6).
+  script's write to the repo, or `sed -i` or `perl -i` on a repo file, stops you on a permission prompt (in the
+  agent-harness kit, `HARNESS §1` Do 6). A mechanical rewrite across many lines or files is the trap: make it several
+  Edit calls, or one Write of the whole file, never a one-line `sed` or a Python snippet.
 - Never deploy past the dev target, and never commit, unless the person asked.
 - Never read or print a secret — a credential file, a key, an `.env`.
 - The target beats code reading: when unsure how something behaves, ask the person to check it there.

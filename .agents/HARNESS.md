@@ -51,9 +51,10 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
    an agent's own memory is one person's on one machine.
 6. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`.** A
    script, inline or a scratchpad file run as `python3 <file>`, reads the repo and writes only the scratchpad and the
-   build's output. An `rm` names the absolute path. This is the rule's one home: AGENTS.md and every agent that edits
-   link here. Why: the guard judges each edit tool's write but reads a script only as text. So a script's write to
-   the repo asks the person (§2.1), as does a path after a `cd` the guard cannot follow. The time those prompts cost
+   build's output; `sed -i` and `perl -i` count as a script. An `rm` names the absolute path. This is the rule's one
+   home: AGENTS.md and every agent that edits link here. Why: the guard judges each edit tool's write but reads a
+   script only as text. So a script's write to the repo asks the person (§2.1), as do an in-place edit of a repo file
+   and a path after a `cd` the guard cannot follow. The time those prompts cost
    is measured in the finding in `.agents/evals/judgements.jsonl`.
 
 ### Never
@@ -88,7 +89,7 @@ stand behind it.
 - **A script that writes a file of the repo's own asks** (§1 Do 6) — inline, or a file outside the repo run by path
   (`python3 <scratchpad>/fix.py`), whose first MiB the guard reads. It counts a quoted path on a write call's line, or
   bound to a name that line uses (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell and asking
-  after one it cannot follow (§2.5). GENERATED output such as `.cache/` passes. Not read:
+  after one it cannot follow (§2.5). So does `sed -i` or `perl -i` on one. GENERATED output such as `.cache/` passes. Not read:
   `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
   a new root file named by a relative path.
 - **A move's sources are judged too**, as it takes them away — `mv`, `git mv`, and `rsync` with
@@ -557,12 +558,12 @@ Old debt is the audit's trend, never a review's cap.
 | --- | --- | --- |
 | Doc, code, strings | `HEAD`'s files by `git show`, in milliseconds | A sentence, function or string keyed by its words or name: moved or re-wrapped, carried |
 | Compiler warnings | None: an incremental build prints only the files it recompiled, so no saved log stands for the base's | A warning on a line the change did not touch, or on a changed line whose code `HEAD`'s copy holds (a moved line); a build log older than a changed file measures nothing |
-| Growth | The saved baseline, `.cache/harness/proxies/baseline/size.json`, written once when it is missing and never moved since: re-save it from `HEAD`'s build after a commit (`code_proxies.py --save-baseline --build-dir <HEAD's build>`), or the commits since cap the change | — |
+| Growth | The saved baseline, `.cache/harness/proxies/baseline/size.json`, written once when it is missing and never moved since, with the commit it was saved at. Re-save it from `HEAD`'s build after a commit (`code_proxies.py --save-baseline --build-dir <HEAD's build>`). One saved at another commit than `HEAD`, or at none, would count the commits since as the change's growth, so every growth metric caps as a stale baseline until it is | — |
 | Screen audit | `HEAD`'s screens drawn once per commit in a git worktree under `.cache/harness/worktrees/`, sharing `managed_components/` and the compiled LVGL (about 15 s); the JSON cached in `.cache/harness/proxies/base/<commit>/`, the worktree removed | Dimension, name, view and the words it quotes, a kit page's number dropped (a page added renumbers the rest); each base metric matched once, the same `where` first |
 
-- **Open: the growth base does not follow `HEAD`.** A baseline saved once charges a change with every later commit's
-  growth, and caps `robustness` until it is re-saved by hand. The fix: build `HEAD` once per commit in the screen
-  audit's worktree and measure its size there, as that proxy takes its own base.
+- **Open: the growth base is re-saved by hand after each commit.** A stale one caps every growth metric until it is.
+  The fix: build `HEAD` once per commit in the screen audit's worktree and measure its size there, as that proxy takes
+  its own base.
 - **On the screen audit, a second violation at a place the base held once is new.** The trade: one moved to another
   kit page, while the old one goes, is still carried.
 - **A renamed place is carried when the base has an offender of the same metric on the same view left unmatched,
