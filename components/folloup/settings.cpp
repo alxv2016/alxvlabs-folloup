@@ -84,9 +84,22 @@ bool Busy(const SettingsData &data)
     return data.format.phase == FormatPhase::kStarted;
 }
 
+void LinkReason(const SettingsData &data);
+
+// An outcome toast that replaced the wait has gone, at a press, and the format still runs: the wait shows again and is Format SD's linked reason again, so a busy Format SD
+// always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's).
+void OnToastGone()
+{
+    if (s.p.root != nullptr && s.active && Busy(Settings())) {
+        ShowNews(s.p.root, widgets::ToastKind::kWait, kFormatWait, kFooterToastLowest);
+        LinkReason(Settings());
+    }
+}
+
 void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.p.root) {
+        widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
         s = State{};
     }
 }
@@ -292,6 +305,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     s = State{};
     s.p.root = root;
+    widgets::SetToastGone(OnToastGone);
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
@@ -322,6 +336,7 @@ void Enter(void *)
         return;
     }
     s.active = true;
+    widgets::SetToastGone(OnToastGone);
     s.generation_seen = false;
     const SettingsData &data = Settings();
     Apply(data, Status());

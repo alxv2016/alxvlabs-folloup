@@ -219,6 +219,11 @@ bool ToastShowing()
     return s_state.Showing() && s_parts.box != nullptr;
 }
 
+bool ToastWaiting()
+{
+    return ToastShowing() && s_state.Kind() == ToastKind::kWait;
+}
+
 ToastParts ToastNow()
 {
     return s_parts;

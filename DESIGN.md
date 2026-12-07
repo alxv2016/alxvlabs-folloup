@@ -1595,7 +1595,8 @@ serves, reached and used by the keys and by touch.
     line's capitals. Done sounds `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
   - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
     and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30). Nothing times out, so no refresh happens without a press
-    behind it. The same kind and words again draw nothing and still sound. It is no stop, takes no press and no focus.
+    behind it. The same kind and words again draw nothing and still sound. It is no stop, takes no press and no focus. A hold of OK is a press for this: it takes an
+    outcome away and leaves a wait, which a busy control's linked reason needs.
   - **A press on the control that raised it** — Summarize's cause toast, raised by pressing Summarize — leaves it standing through the key-down. OK's job comes
     at the release and says the same news again, which draws nothing and sounds again: one draw for the toast and no refresh for the second OK, where taking it
     away at the key-down and drawing it again at the release would refresh twice and blink. Chosen: the toast leaves, in the press's own work, when the focus moves
@@ -1718,6 +1719,7 @@ serves, reached and used by the keys and by touch.
   only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
   the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while a transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
   When that outcome goes at the next press and the transcription still runs, the wait shows again, so a busy Transcribe always has a toast on screen as its reason (the person, 2026-12-06).
+  Summarize's and Format SD's waits come back the same way, after a recording's outcome has replaced them.
   The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
   "No transcript", a half line below it, its linked reason.
 - **Done** — in words ("Done"), never a grey.
@@ -1746,7 +1748,7 @@ serves, reached and used by the keys and by touch.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
 - **Holding OK records, on every screen** — OK is the AI button: a hold records and its release opens the save sheet. A hold never goes
   back or cancels; Back, Cancel and Skip on the glass do. The recording starts when the hold is taken, at 1 s, with no preview of the tile before it, and ends at its release or at 10 s.
-  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card, or while a
+  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes; a standing wait stays, as it does for a press. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card, or while a
   recording is being written or a transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that closes with no row chosen is Exceptions → The save sheet has no Cancel's.
   The one exception is the lock screen: locked, a hold does nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
 - **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to

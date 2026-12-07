@@ -229,9 +229,20 @@ void OnSegment(lv_event_t *)
     LinkReason(Summary());
 }
 
+// An outcome toast that replaced the wait has gone, at a press, and the summary is still being made: the wait shows again and is Summarize's linked reason again, so a busy
+// Summarize always has its reason on screen (FOLLOUP_UI_PORT §9 and §10, as Vibe check's).
+void OnToastGone()
+{
+    if (s.root != nullptr && Busy(Summary())) {
+        Tell(Summary().request);
+        LinkReason(Summary());
+    }
+}
+
 void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.root) {
+        widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
         s = Parts{};
     }
 }
@@ -250,6 +261,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     s = Parts{};
     s.root = root;
+    widgets::SetToastGone(OnToastGone);
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.bar = widgets::MakeStatusBar(root);

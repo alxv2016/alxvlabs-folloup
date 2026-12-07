@@ -170,7 +170,9 @@ void Begin()
         break;
     }
     s_began_ms = lv_tick_get();
-    widgets::ClearToast();  // the hold is a press: an outcome standing goes
+    if (!widgets::ToastWaiting()) {
+        widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_UI_PORT §5)
+    }
     SetRecordingMic(true);
     lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStart);
     StartCap();

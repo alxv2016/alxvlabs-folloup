@@ -35,6 +35,8 @@ void ClearToastGone(void (*gone)());
 // Takes the toast away, drawn in one partial refresh; a screen calls it when it changes what a toast was about. Nothing when none is up.
 void ClearToast();
 bool ToastShowing();
+// A wait stands: the toast showing says a thing is happening. A hold of OK clears an outcome and leaves a wait, which is a disabled control's reason.
+bool ToastWaiting();
 
 // The parts of the toast that is up, for a test and for the screen audit's measures: nullptrs when none is.
 struct ToastParts {

@@ -4,7 +4,7 @@
 // cap at 10 s, every hold that does nothing (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved
 // recording's row in its list and the transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets
 // beside the approved mock (FOLLOUP_UI_PORT §14).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
 // Build and run: bash tests/host/run.sh record_lvgl
 
 #include <algorithm>
@@ -27,11 +27,13 @@
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/record.h"
 #include "../../components/folloup/record_rules.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/summary.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
+#include "../../components/folloup/wifi.h"
 #include "../../components/folloup/words.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
@@ -967,6 +969,117 @@ void TestToastClears()
     (void)folloup::DiscardRecording();
 }
 
+// A button goes down and up, as the router's key read sees it: the press observer runs, as a person's press does.
+void KeyDown()
+{
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &down);
+    s_key_hook(s_keys, &up);
+    Settle();
+}
+
+// A hold clears an outcome and leaves a wait, which is a busy button's linked reason: the hold begins and the wait stands; the clip is too short to keep and its own outcome
+// replaces the wait; the next press takes that away and the wait comes back, still the button's reason (FOLLOUP_UI_PORT §5, §9, §15).
+void CheckWaitSurvivesHold(const std::string &who, lv_obj_t *button, const std::string &wait)
+{
+    Check(widgets::ToastWaiting() && ToastWords() == wait && widgets::DisabledReason(button) == widgets::ToastNow().words, who + ": the wait stands as the disabled button's reason (" + ToastWords() + ")");
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording, who + ": the hold starts");
+    Check(widgets::ToastWaiting() && ToastWords() == wait && widgets::DisabledReason(button) == widgets::ToastNow().words, who + ": a hold leaves the wait and its reason (" + ToastWords() + ")");
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Check(widgets::SelectSheetOpen() && widgets::ToastWaiting(), who + ": the release opens the save sheet and the wait still stands");
+    Click(lv_group_get_obj_by_index(G(), 0));
+    rec::LandSave(false);  // the write fails: an error toast of the recording's own
+    Check(widgets::ToastShowing() && !widgets::ToastWaiting() && ToastWords() != wait, who + ": the recording's own outcome replaces the wait in its place (" + ToastWords() + ")");
+    lv_obj_t *focused = lv_group_get_focused(G());
+    KeyDown();
+    Check(widgets::ToastWaiting() && ToastWords() == wait && widgets::DisabledReason(button) == widgets::ToastNow().words,
+          who + ": the next press takes the outcome away and the wait comes back as the reason (" + ToastWords() + ")");
+    // The return must not cost the focus or its ring: the press keeps the focus where it was, and a ring shows unless the wait covers the control it is round (DESIGN → Focus and input).
+    const Box toast = Coords(widgets::ToastNow().box);
+    const Box control = Coords(lv_group_get_focused(G()));
+    const int32_t reach = dt::kSpacingFocusOffset + dt::kSpacingStrokeEdit;  // news.cpp's kRingReach: the ring open for reading, the reach ShowNews clears by
+    const bool covered = control.x1 - reach <= toast.x2 && control.x2 + reach >= toast.x1 && control.y1 - reach <= toast.y2 && control.y2 + reach >= toast.y1;
+    Check(lv_group_get_focused(G()) == focused, who + ": the press leaves the focus where it was");
+    Check(lv_obj_has_state(lv_group_get_focused(G()), LV_STATE_FOCUS_KEY) == !covered,
+          who + ": the focused control is ringed unless the wait covers it (covered " + N(covered) + ", ringed " + N(lv_obj_has_state(lv_group_get_focused(G()), LV_STATE_FOCUS_KEY)) + ")");
+}
+
+void TestHoldKeepsWait()
+{
+    // Summary while a summary is being made.
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();
+    folloup::Use(folloup::Variant::kP1);
+    folloup::Use(folloup::SummaryVariant::kU6);
+    router::PushRoute("summary");
+    Settle();
+    folloup::Use(RecordVariant::kR3);
+    rec::Apply();
+    Settle();
+    Check(lv_screen_active() == folloup::summary::Root() && lv_obj_has_state(folloup::summary::Button(), LV_STATE_DISABLED), "Summary is busy: Summarize is disabled");
+    CheckWaitSurvivesHold("Summary", folloup::summary::Button(), ToastWords());
+    // Settings while a format runs.
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();
+    folloup::Use(folloup::Variant::kP1);
+    folloup::Use(folloup::SettingsVariant::kG5);
+    router::PushRoute("settings");
+    Settle();
+    folloup::Use(RecordVariant::kR1);
+    rec::Apply();
+    Settle();
+    Check(lv_screen_active() == folloup::settings::Root() && lv_obj_has_state(folloup::settings::PartsNow().format, LV_STATE_DISABLED), "Settings is formatting: Format SD is disabled");
+    CheckWaitSurvivesHold("Settings", folloup::settings::PartsNow().format, "Formatting SD card\xE2\x80\xA6");
+    // Wi-Fi while a join runs: the hold leaves the "Connecting to" wait standing. Connect stays enabled there, so no reason is linked to it.
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();
+    folloup::Use(folloup::Variant::kP1);
+    folloup::Use(folloup::WifiVariant::kW8);
+    router::PushRoute("settings.wifi");
+    Settle();
+    folloup::Use(RecordVariant::kR1);
+    rec::Apply();
+    Settle();
+    Check(lv_screen_active() == folloup::wifi::Root() && widgets::ToastWaiting(), "Wi-Fi is joining: the wait toast stands");
+    const std::string joining = ToastWords();
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && widgets::ToastWaiting() && ToastWords() == joining, "a hold leaves Wi-Fi's Connecting toast standing (" + ToastWords() + ")");
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 0));
+    rec::LandSave(false);
+    widgets::CloseSelectSheet();
+    // An outcome standing is still cleared by a hold: over Summary with no request, as TestToastClears has it over Home.
+    Show(RecordVariant::kR3);
+    SaveAs(0);
+    rec::LandSave(false);
+    Check(widgets::ToastShowing() && !widgets::ToastWaiting(), "over Summary a failed save leaves an outcome toast");
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && !widgets::ToastShowing(), "the next hold takes the outcome away");
+    rec::End();
+    Settle();
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+}
+
 void SaveStates() {}
 
 void RunChecks()
@@ -989,6 +1102,7 @@ void RunChecks()
     TestOverVibe();
     TestOverList();
     TestToastClears();
+    TestHoldKeepsWait();
     TestSavedIdsRunOut();
     SaveStates();
 }
@@ -1035,8 +1149,10 @@ int main()
                                             {"notes", router::NoParam<folloup::notes::Make>},
                                             {"todos", router::NoParam<folloup::todos::Make>},
                                             {"details", folloup::details::Make},
-                                            {"vibe-check", router::NoParam<folloup::vibe::Make>}};
-    router::AddRoutes({kRoutes, 5});
+                                            {"vibe-check", router::NoParam<folloup::vibe::Make>},
+                                            {"settings", router::NoParam<folloup::settings::Make>},
+                                            {"settings.wifi", router::NoParam<folloup::wifi::Make>}};
+    router::AddRoutes({kRoutes, 7});
     Settle();
     mkdir("build/host/record", 0755);
     s_geo = std::fopen("build/host/record/geometry.jsonl", "w");
