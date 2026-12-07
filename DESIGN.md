@@ -967,10 +967,11 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   Time, Sticky and Home, `spacing.sm` apart — on every screen but Welcome. A screen's own action buttons stand in its content, above
   it, two at most. The tile of the screen the person is on only ticks; Home pressed on Home is a manual clear of the glass, a full
   refresh (Motion). The mic is a status and never a stop: the plain microphone when ready to record, a black tile while recording, the
-  slashed microphone only when recording cannot happen (no SD card). Welcome's carousel footer holds Back and the action button side
+  slashed microphone only when recording cannot happen (no SD card). The tile is the icon button's 64 px, `rounded.lg`, `surface-chosen`, in the mic's own place (x 16–79, y 720–783),
+  the microphone in white on it, with no ring. The names the mic carries are "Ready to record", "Recording" and "Can’t record: no SD card". Welcome's carousel footer holds Back and the action button side
   by side at its right end, `spacing.md` apart, the action button last at the right edge; with Back absent, the action button stays
   where it stands. A bottom sheet covers the footer, and its own foot,
-  Cancel, stands in the footer's place; so does an overlay that covers it, the Sticky's card, whose foot is Close, Previous and Next. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
+  Cancel, stands in the footer's place, but the save sheet's, which has none; so does an overlay that covers it, the Sticky's card, whose foot is Close, Previous and Next. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
 
 ### Spacing
 
@@ -1495,6 +1496,9 @@ serves, reached and used by the keys and by touch.
   It opens with focus on the chosen row, on its page. The page behind is out of the walk, and a touch above the sheet is
   eaten. OK on a row chooses it and closes, the field reporting one change. Cancel or the chosen row closes
   with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh.
+  - **The save sheet** is the same sheet as an actions sheet with no field and no foot (Exceptions → The save sheet has no Cancel). "Save recording as" opens over the screen on top when a recording ends, on Note,
+    with Note, To-do, Idea and Discard. It is `spacing.stroke.strong`, `spacing.md`, the title in `label`, `spacing.md`, four rows `spacing.md` apart, and `spacing.edge` to the glass: 400 px, its top edge at y 400, its rows at y 472, 552, 632 and 712.
+    The rows stand `spacing.edge` in from the sides. A row chooses and closes it: Note, To-do and Idea save the recording as that kind, and Discard throws it away with no question. Only a row closes it; what a close with no row does is Exceptions → The save sheet has no Cancel.
 - **Horizontal pager** — a strip of chips, or any focus stop, that turns by page, never by pixel: a page is the whole items
   that fit `spacing.content`, `spacing.md` apart, the next page starting with the next item, so no item is cut at the edge;
   the page in words alone ("1 of 2", `caption` in `text-secondary`, left-aligned at the strip's left edge) sits `spacing.md`
@@ -1555,7 +1559,7 @@ serves, reached and used by the keys and by touch.
     2026-12-06). No approved string takes a fourth line; one that did would still get its room, and the log would say so.
   - **Its size and place:** 448 wide, `spacing.md` in from the glass's sides, 64 high on one line, 96 on two and 128 on three (2 × `spacing.md` and the lines at
     32 px). Its foot stands `spacing.lg` above the screen's lowest controls (Summary's button, the footer's tiles on Home), so the card and its offset clear
-    those controls' rings and it grows upward from there.
+    those controls' rings and it grows upward from there. A recording's news over Summary, Details or Vibe check is the one place it stands elsewhere (Exceptions → A recording's news covers a screen's foot buttons).
   - **What it covers:** whatever is under it, content and controls, with their rings. A wait covers what is under it until its outcome replaces it, and an
     outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
     stands over the view's last lines (Exceptions → The toast covers what is under it).
@@ -1712,9 +1716,11 @@ serves, reached and used by the keys and by touch.
   way. The one exception is a control OK has opened for editing — a range slider, a roller, a text view being read: UP and DOWN
   are its own until OK closes it, keeping the change; the open look says so.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
-- **Holding OK records, on every screen** — OK is the AI button: a hold records and its release saves. A hold never goes
-  back or cancels; Back, Cancel and Skip on the glass do. The one exception is the lock screen: locked, a hold does
-  nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
+- **Holding OK records, on every screen** — OK is the AI button: a hold records and its release opens the save sheet. A hold never goes
+  back or cancels; Back, Cancel and Skip on the glass do. The recording starts when the hold is taken, at 1 s, with no preview of the tile before it, and ends at its release or at 10 s.
+  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card, or while a
+  recording is being written or a transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that closes with no row chosen is Exceptions → The save sheet has no Cancel's.
+  The one exception is the lock screen: locked, a hold does nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
 - **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to
   the screen it covered. **Holding OK and UP together turns FolloUp off**, as Settings can; on USB, off restarts it
   (STICKY_HARDWARE_SPECS §5.3).
@@ -1753,10 +1759,11 @@ serves, reached and used by the keys and by touch.
   The keyboard opens on the first key, so typing starts at once; UP reaches the field.
 - **An overlay takes focus when it opens and gives it back to what opened it when it closes** — with the ring if it wore
   one when the overlay opened, without if it did not; every overlay closes with Cancel or Back.
+  The save sheet is the one exception: a row closes it (Exceptions → The save sheet has no Cancel).
 - **Going back is on the glass** — a screen's Back, an overlay's Cancel, the carousel's Skip; a control open for
   editing closes with OK, keeping its value. Holding OK never goes back: it records.
 - **A touch outside a dialog or a sheet is eaten** — the tick, and nothing else: no tap reaches the page behind and no drag
-  moves it. A sheet has no drag, throw or handle: a swipe on its list turns a page, and its way out is Cancel.
+  moves it. A sheet has no drag, throw or handle: a swipe on its list turns a page, and its way out is Cancel, or for the save sheet a row.
 
 ### Hit areas
 
@@ -2190,6 +2197,20 @@ The toast floats over the page and covers whatever stands under it — content, 
   (on Summary a wait can, until its outcome lands). The toast takes no focus and no press, so the walk is unchanged, and its words are whole on the glass.
 - **Where it stops:** the toast, on every screen that uses it. The status line, a band, still never covers a control or a ring.
 
+### A recording's news covers a screen's foot buttons
+
+A recording's toast over Summary, Details or Vibe check stands over the screen's foot buttons and covers all of them.
+
+- **What:** a toast that hides controls outright, which the toast's foot rule (Components → The kit → Toast: its foot `spacing.lg` above the lowest controls) otherwise forbids. The recording's news
+  stands with its foot on the foot of the buttons, so the card, 448 wide at x 16, covers them whole at any height of toast and no corner or edge shows round it. The buttons and their feet:
+  - Summarize, and Details' Back alone or beside Transcribe, stand at y 640–703; the toast's foot is at y 704.
+  - Vibe check's Delete, Refresh, Follow up and Transcribe stand at y 620–683, the card's inset above the footer; the toast's foot is at y 684.
+
+  Over every other screen the news stands at the footer's tiles as before. The buttons' rings and presses are out of reach while they are covered, as under any toast (Exceptions → The toast covers what is under it).
+- **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too"): a recording's news can arrive over any screen, and the foot rule would have left a button's
+  edge showing round the card. The news is transient and goes at the next press.
+- **Where it stops:** the news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top. Those screens' own toasts stand as their sections say.
+
 ### Summary's empty star
 
 Summary's empty view and Details' empty block draw the Gemini star at a 64 px art box, 56 × 56 of ink, over their one line.
@@ -2230,6 +2251,17 @@ Vibe check's cause stands half of `body`'s line below "No transcript", 20 px tod
 - **Why:** the person chose it (2026-12-06) so the status and its reason read as two blocks in one type. A paragraph break in running text is measured in
   lines, and half a line sets it apart from the cause's own line spacing.
 - **Where it stops:** the cause under "No transcript" on Vibe check. Any other gap stays a spacing token.
+
+### The save sheet has no Cancel
+
+The select sheet that opens when a recording ends has no foot, so no Cancel, and only one of its rows closes it.
+
+- **What:** an overlay with no Cancel, against Focus and input's "every overlay closes with Cancel or Back" and the select sheet's foot (Components → The kit → Select sheet).
+  Holding OK, a touch above the sheet and Back do nothing, and only a row answers it. Its size and rows are Components → The kit → Select sheet → The save sheet.
+  A sheet that closes with no row chosen — for any reason, as a lock or a screen change — throws the clip away at once and tells "Recording discarded". So does a sheet that cannot open because another overlay holds the glass.
+- **Why:** a recording just made is the person's work, and the earlier firmware's "Save recording as" has no Cancel either: its list carries its own way out, Discard, which throws the clip away
+  and says so. A Cancel would be a second way to throw it away, with no word for what became of it. The person approved the draw, mock 2, with this sheet.
+- **Where it stops:** the "Save recording as" sheet, and nowhere else. Every other select sheet keeps its foot and its Cancel.
 
 ## Open items
 

@@ -1,0 +1,1050 @@
+// Host test of Record (components/folloup/record.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
+// board: holding OK records over any screen, the footer's mic in its three states (plain, the black tile while recording, slashed with no card), the "Save recording as" sheet
+// that opens on release with Note first and no foot, what each row does (Note, To-do and Idea save, Discard throws away), each outcome's toast with its sound, the clip's
+// cap at 10 s, every hold that does nothing (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved
+// recording's row in its list and the transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets
+// beside the approved mock (FOLLOUP_UI_PORT §14).
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
+// Build and run: bash tests/host/run.sh record_lvgl
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+#include <sys/stat.h>
+
+#include "app_hooks.h"
+#include "design_tokens.h"
+#include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/details.h"
+#include "../../components/folloup/footer.h"
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/news.h"
+#include "../../components/folloup/notes.h"
+#include "../../components/folloup/record.h"
+#include "../../components/folloup/record_rules.h"
+#include "../../components/folloup/sticky.h"
+#include "../../components/folloup/summary.h"
+#include "../../components/folloup/timeline_page.h"
+#include "../../components/folloup/todos.h"
+#include "../../components/folloup/vibe.h"
+#include "../../components/folloup/words.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "router/router.h"
+#include "ui.h"
+#include "widgets/toast.h"
+#include "widgets/widgets.h"
+
+namespace dt = design_tokens;
+namespace rec = folloup::record;
+using folloup::RecordPhase;
+using folloup::RecordTag;
+using folloup::RecordVariant;
+
+// --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+
+namespace {
+lv_indev_t *s_keys = nullptr;
+lv_group_t *s_bound = nullptr;
+uint32_t s_ms = 0;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_hold_began)() = nullptr;
+void (*s_hold_ended)() = nullptr;
+int s_success = 0, s_error = 0, s_start = 0, s_stop = 0;
+}  // namespace
+
+namespace lvgl_display {
+lv_group_t *Group() { return s_bound; }
+void SetGroup(lv_group_t *group)
+{
+    s_bound = group;
+    lv_indev_set_group(s_keys, group);
+    lv_group_set_default(group);
+}
+void ClearGroup()
+{
+    lv_group_set_editing(s_bound, false);
+    lv_group_remove_all_objs(s_bound);
+}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
+void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetPartialCounting(PartialCounting) {}
+void SetOkHoldHandlers(void (*began)(), void (*ended)())
+{
+    s_hold_began = began;
+    s_hold_ended = ended;
+}
+void NoteTyping() {}
+void RequestFull() {}
+void PlayCue(Cue cue)
+{
+    s_success += cue == Cue::kSuccess;
+    s_error += cue == Cue::kError;
+    s_start += cue == Cue::kRecordingStart;
+    s_stop += cue == Cue::kRecordingStop;
+}
+}  // namespace lvgl_display
+
+namespace {
+
+constexpr int kW = 480, kH = 800;
+uint8_t s_l8[kW * kH];
+int s_failures = 0, s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+std::string N(int v) { return std::to_string(v); }
+
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+uint32_t Ticks() { return s_ms; }
+
+void Settle()
+{
+    for (int i = 0; i < 8; ++i) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+// --- The frame as the glass draws it: one bit with its dither (partial), and the four greys (full) ----------------------------------
+
+void SavePgm(const std::string &path, bool partial)
+{
+    if (FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P5\n%d %d\n255\n", kW, kH);
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const uint8_t v = s_l8[y * kW + x];
+                uint8_t out;
+                if (partial) {
+                    out = lvgl_display::OneBitWhite(v, kH - 1 - y, x) ? 255 : 0;
+                } else {
+                    const uint8_t level = v >> 6;
+                    out = level == 0 ? 0 : level == 1 ? 0x55 : level == 2 ? 0xAA : 0xFF;
+                }
+                std::fputc(out, f);
+            }
+        }
+        std::fclose(f);
+    }
+}
+
+FILE *s_geo = nullptr;
+
+struct Box {
+    int x1, y1, x2, y2;
+    int W() const { return x2 - x1 + 1; }
+    int H() const { return y2 - y1 + 1; }
+};
+
+Box Coords(lv_obj_t *o)
+{
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return {a.x1, a.y1, a.x2, a.y2};
+}
+
+lv_obj_t *Child(lv_obj_t *o, uint32_t i) { return lv_obj_get_child(o, static_cast<int32_t>(i)); }
+std::string TextOf(lv_obj_t *label) { return lv_label_get_text(label); }
+lv_group_t *G() { return lvgl_display::Group(); }
+
+void Draw()
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(nullptr);
+}
+
+// The black pixels of the glass's one-bit frame inside `b`.
+int Dark(const Box &b)
+{
+    int dark = 0;
+    for (int y = b.y1; y <= b.y2; ++y) {
+        for (int x = b.x1; x <= b.x2; ++x) {
+            dark += !lvgl_display::OneBitWhite(s_l8[y * kW + x], kH - 1 - y, x);
+        }
+    }
+    return dark;
+}
+
+// --- The screens' own parts, for whichever is on top ----------------------------------------------------------------------------------
+
+lv_obj_t *TopFooter()
+{
+    lv_obj_t *active = lv_screen_active();
+    if (folloup::notes::Root() == active) return folloup::notes::Footer();
+    if (folloup::todos::Root() == active) return folloup::todos::Footer();
+    if (folloup::summary::Root() == active) return folloup::summary::Footer();
+    return folloup::home::Footer();
+}
+lv_obj_t *MicOf(lv_obj_t *footer) { return Child(footer, 0); }
+lv_obj_t *Mic() { return MicOf(TopFooter()); }
+std::string MicName() { return widgets::NavFooterMicName(TopFooter()); }
+
+const widgets::Timeline *TopTimeline()
+{
+    lv_obj_t *active = lv_screen_active();
+    if (folloup::notes::Root() == active) return folloup::notes::TimelineParts();
+    if (folloup::todos::Root() == active) return folloup::todos::TimelineParts();
+    return nullptr;
+}
+
+// The boxes of one frame as one JSON line, for the gate-2 sheets' spacing overlays: a part that is hidden, or stands in a hidden one, is left out.
+struct Boxes {
+    std::string json;
+    void Add(const std::string &key, lv_obj_t *o)
+    {
+        if (o == nullptr) {
+            return;
+        }
+        for (lv_obj_t *up = o; up != nullptr; up = lv_obj_get_parent(up)) {
+            if (lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN)) {
+                return;
+            }
+        }
+        const Box b = Coords(o);
+        json += ",\"" + key + "\":[" + N(b.x1) + "," + N(b.y1) + "," + N(b.x2) + "," + N(b.y2) + "]";
+    }
+};
+
+lv_obj_t *SheetBox();
+lv_obj_t *Line(lv_obj_t *row);
+lv_obj_t *Words(lv_obj_t *row);
+
+void SaveBoxes(const std::string &name)
+{
+    if (s_geo == nullptr) {
+        return;
+    }
+    Boxes boxes{"{\"name\":\"" + name + "\""};
+    lv_obj_t *footer = TopFooter();
+    boxes.Add("footer", footer);
+    boxes.Add("mic", MicOf(footer));
+    if (const widgets::Timeline *t = TopTimeline()) {
+        boxes.Add("counter", t->counter);
+        for (int i = 0; i < widgets::TimelineRows(*t); ++i) {
+            lv_obj_t *row = widgets::TimelineRow(*t, i);
+            if (lv_obj_is_visible(row)) {
+                const std::string k = std::to_string(i);
+                boxes.Add("row_g" + k, row);
+                boxes.Add("line_g" + k, Line(row));
+                boxes.Add("body_g" + k, Words(row));
+            }
+        }
+    }
+    // The sheet covers what stands under it, so the overlays leave that out; its own rows are the group's.
+    if (widgets::SelectSheetOpen()) {
+        boxes.Add("overlay", SheetBox());
+        for (uint32_t i = 0; i < lv_group_get_obj_count(G()); ++i) {
+            boxes.Add("row" + std::to_string(i), lv_group_get_obj_by_index(G(), i));
+        }
+    }
+    const widgets::ToastParts toast = widgets::ToastNow();
+    boxes.Add("toast", toast.box);
+    boxes.Add("toast_mark", toast.mark);
+    boxes.Add("toast_words", toast.words);
+    boxes.json += "}\n";
+    std::fputs(boxes.json.c_str(), s_geo);
+    std::fflush(s_geo);
+}
+
+void SaveFrame(const std::string &name)
+{
+    Settle();
+    Draw();
+    SavePgm("build/host/record/" + name + "_partial.pgm", true);
+    SavePgm("build/host/record/" + name + "_full.pgm", false);
+    SaveBoxes(name);
+}
+
+// --- Helpers ---------------------------------------------------------------------------------------------------------------------------
+
+// Record's state in `variant`, over Home, over Summary (R3) or over Notes (R12), built afresh through the router as `mock r<n>` builds it.
+void Show(RecordVariant variant)
+{
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+    widgets::ClearToast();  // a sheet this closed has told its clip discarded, over the screen that took its place
+    folloup::Use(variant == RecordVariant::kR7 ? folloup::Variant::kN : folloup::Variant::kP1);
+    if (variant == RecordVariant::kR3) {
+        folloup::Use(folloup::SummaryVariant::kU1);
+        router::PushRoute("summary");
+    } else if (variant == RecordVariant::kR12) {
+        folloup::Use(folloup::NotesVariant::kN1);
+        router::PushRoute("notes");
+    }
+    folloup::Use(variant);
+    folloup::home::Apply(folloup::Home(), folloup::Status());
+    rec::Apply();
+    Settle();
+}
+
+void Click(lv_obj_t *obj)
+{
+    lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
+    Settle();
+}
+
+// The hold, as the key watcher tells it: it begins, `ms` pass, it ends.
+void Hold(uint32_t ms)
+{
+    rec::Begin();
+    Settle();  // 160 ms of LVGL's passes
+    s_ms += ms > 160 ? ms - 160 : 0;
+    rec::End();
+    Settle();
+}
+
+std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
+std::string OptionWords(uint32_t i) { return TextOf(Child(Child(lv_group_get_obj_by_index(G(), i), 0), 0)); }
+RecordPhase Phase() { return folloup::Record().phase; }
+
+// The sheet's box: the screen's child that stands as the sheet does, with the title and the rows.
+lv_obj_t *SheetBox()
+{
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_t *found = nullptr;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(screen); ++i) {
+        lv_obj_t *c = Child(screen, i);
+        const Box b = Coords(c);
+        if (b.W() > kW && b.y1 > 300 && b.H() > 200) {  // it hangs past the glass's sides and foot, as the kit's box does
+            found = c;
+        }
+    }
+    return found;
+}
+
+// The row's tag, time and length as the record line draws them.
+// A Notes row holds the record line and the words; a To-dos row the box first, the line and the words.
+lv_obj_t *Line(lv_obj_t *row) { return Child(row, lv_obj_get_child_count(row) == 3 ? 1 : 0); }
+lv_obj_t *Words(lv_obj_t *row) { return Child(row, lv_obj_get_child_count(row) == 3 ? 2 : 1); }
+std::string TimeOf(lv_obj_t *row) { return TextOf(Child(Line(row), 1)); }
+std::string DurationOf(lv_obj_t *row) { return TextOf(Child(Line(row), 3)); }
+std::string TagOf(lv_obj_t *row) { return TextOf(Child(Child(Line(row), 5), 0)); }
+std::string BodyOf(lv_obj_t *row) { return TextOf(Words(row)); }
+
+// A recording held 3 s, the sheet open, and row `option` chosen.
+void SaveAs(uint32_t option)
+{
+    Hold(3000);
+    Click(lv_group_get_obj_by_index(G(), option));
+}
+
+// --- The checks ----------------------------------------------------------------------------------------------------------------------
+
+const char kCannot[] = "Can\xE2\x80\x99t record: no SD card";
+
+// The mic in its three states: plain at rest, the white mic on the black 64 px tile while recording, slashed with no card; each tile is no stop, each says its state.
+void TestMic()
+{
+    Show(RecordVariant::kR1);
+    Draw();
+    const Box tile = Coords(Mic());
+    Check(tile.x1 == 16 && tile.y1 == 720 && tile.W() == 64 && tile.H() == 64, "the mic stands at (16, 720), 64 by 64 (" + N(tile.x1) + ", " + N(tile.y1) + ", " + N(tile.W()) + "x" + N(tile.H()) + ")");
+    Check(MicName() == "Ready to record", "at rest the mic's name is Ready to record (" + MicName() + ")");
+    const int plain = Dark({tile.x1 + 8, tile.y1 + 8, tile.x2 - 8, tile.y2 - 8});
+    SaveFrame("r1_ready");
+
+    rec::Begin();
+    Settle();
+    Draw();
+    Check(Phase() == RecordPhase::kRecording, "a hold starts a recording");
+    const Box on = Coords(Mic());
+    Check(on.x1 == tile.x1 && on.y1 == tile.y1 && on.W() == 64 && on.H() == 64, "the tile stands where the mic stood, 64 by 64 (" + N(on.x1) + ", " + N(on.y1) + ")");
+    Check(MicName() == "Recording", "while recording the mic's name is Recording (" + MicName() + ")");
+    const int black = Dark({on.x1 + 8, on.y1 + 8, on.x2 - 8, on.y2 - 8});
+    Check(black > 1000 && plain < 600, "recording is a black tile (" + N(black) + " black), at rest the glyph alone (" + N(plain) + ")");
+    Check(lv_obj_get_group(Mic()) == nullptr, "the tile is a status: no focus stop, no ring");
+    Check(!widgets::ToastShowing() && !widgets::SelectSheetOpen(), "no toast and no sheet while recording");
+    SaveFrame("r2_recording");
+
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Check(MicName() == "Ready to record", "the mic is plain again once the sheet opens (" + MicName() + ")");
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+    Settle();
+
+    Show(RecordVariant::kR7);
+    Check(MicName() == kCannot, "with no card the mic's name is Can\xE2\x80\x99t record: no SD card (" + MicName() + ")");
+    Draw();
+    const Box off = Coords(Mic());
+    Check(Dark({off.x1 + 8, off.y1 + 8, off.x2 - 8, off.y2 - 8}) < 700, "the slashed mic is no black tile");
+    SaveFrame("r7_nocard");
+    const int start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && MicName() == kCannot && s_start == start0, "with no card a hold does nothing");
+}
+
+// Hold, release, the sheet: its title, four rows with Note first and focused, no foot and no Cancel, and only a row closes it.
+void TestSheet()
+{
+    Show(RecordVariant::kR1);
+    const int start0 = s_start, stop0 = s_stop;
+    Hold(3000);
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen(), "the release opens the sheet");
+    Check(s_start == start0 + 1 && s_stop == stop0 + 1, "the hold sounds the start cue once and the release the stop cue once");
+    Check(lv_group_get_obj_count(G()) == 4, "the sheet's group is its four rows and nothing else (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
+    Check(OptionWords(0) == "Note" && OptionWords(1) == "To-do" && OptionWords(2) == "Idea" && OptionWords(3) == "Discard", "the rows are Note, To-do, Idea, Discard");
+    Check(lv_group_get_focused(G()) == lv_group_get_obj_by_index(G(), 0), "it opens on Note");
+    for (uint32_t i = 0; i < 4; ++i) {
+        const Box r = Coords(lv_group_get_obj_by_index(G(), i));
+        const int want = 472 + 80 * static_cast<int>(i);
+        Check(r.y1 == want && r.H() == 64, "row " + N(static_cast<int>(i)) + " stands at y " + N(want) + ", 64 tall (" + N(r.y1) + ", " + N(r.H()) + ")");
+    }
+    lv_obj_t *box = SheetBox();
+    Check(box != nullptr, "the sheet's box is on the screen");
+    if (box != nullptr) {
+        const Box b = Coords(box);
+        Check(b.y1 == kH - 400, "the sheet's top edge stands 400 above the glass's foot, at y 400 (" + N(b.y1) + ")");
+    }
+    lv_obj_add_state(lv_group_get_obj_by_index(G(), 0), LV_STATE_FOCUS_KEY);
+    SaveFrame("r4_sheet_note");
+    lv_obj_remove_state(lv_group_get_obj_by_index(G(), 0), LV_STATE_FOCUS_KEY);
+    lv_group_focus_obj(lv_group_get_obj_by_index(G(), 3));
+    lv_obj_add_state(lv_group_get_obj_by_index(G(), 3), LV_STATE_FOCUS_KEY);
+    SaveFrame("r4_sheet_discard");
+
+    // Nothing but a row closes it: the hold again, a touch above the sheet, the hold's release.
+    rec::Begin();
+    rec::End();
+    Settle();
+    Check(widgets::SelectSheetOpen() && Phase() == RecordPhase::kChoosing && s_start == start0 + 1, "holding OK with the sheet open does nothing");
+    lv_obj_t *screen = lv_screen_active();
+    for (uint32_t i = 0; i < lv_obj_get_child_count(screen); ++i) {
+        lv_obj_t *c = Child(screen, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE) && Coords(c).W() >= kW && Coords(c).H() >= kH) {
+            lv_obj_send_event(c, LV_EVENT_CLICKED, nullptr);
+        }
+    }
+    Settle();
+    Check(widgets::SelectSheetOpen() && Phase() == RecordPhase::kChoosing, "a touch above the sheet does nothing");
+    Click(lv_group_get_obj_by_index(G(), 3));
+    Check(!widgets::SelectSheetOpen(), "a row closes it");
+}
+
+// Note with Gemini ready: the wait, the save, the transcription and the toast and sound of each.
+void TestNoteRow()
+{
+    // Note, with Gemini: the wait, the save, "Transcribing…", "Transcript saved".
+    Show(RecordVariant::kR1);
+    int ok0 = s_success, bad0 = s_error;
+    SaveAs(0);
+    Check(!widgets::SelectSheetOpen() && Phase() == RecordPhase::kSaving, "Note closes the sheet and the clip is being written");
+    Check(widgets::ToastShowing() && ToastWords() == "Saving recording\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait says Saving recording\xE2\x80\xA6, with no sound (" + ToastWords() + ")");
+    SaveFrame("r5_saving");
+    Check(rec::LandSave(true) && Phase() == RecordPhase::kIdle, "the write lands");
+    Check(ToastWords() == "Transcribing\xE2\x80\xA6" && folloup::TranscriptionRunning(), "with Gemini the toast says Transcribing\xE2\x80\xA6 and a transcription runs (" + ToastWords() + ")");
+    Check(folloup::LastSavedTag() == RecordTag::kNote && folloup::Notes().list.days[0].items[0].tag == std::string("Note"), "a note stands first in Notes' deck");
+    SaveFrame("r6_transcribing");
+    Check(rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric) && ToastWords() == "Transcript saved" && s_success == ok0 + 1, "Transcript saved, with the success sound (" + ToastWords() + ")");
+    SaveFrame("r6_transcript_saved");
+    Check(!rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric) && !folloup::TranscriptionRunning(), "no transcription runs once it ended");
+}
+
+// The transcription fails: the recording is kept without one, in either failure's words.
+void TestTranscriptionFails()
+{
+    Show(RecordVariant::kR1);
+    int bad0 = s_error;
+    SaveAs(0);
+    rec::LandSave(true);
+    rec::LandTranscription(false, folloup::TranscribeFailure::kGeneric);
+    Check(ToastWords() == "Saved, no transcript. Open it to try again." && s_error == bad0 + 1, "a failed transcription says Saved, no transcript. Open it to try again. (" + ToastWords() + ")");
+    SaveFrame("r6_no_transcript");
+    Show(RecordVariant::kR1);
+    SaveAs(0);
+    rec::LandSave(true);
+    rec::LandTranscription(false, folloup::TranscribeFailure::kLimit);
+    Check(ToastWords() == "Saved, no transcript. Gemini\xE2\x80\x99s at its limit; try later.", "Gemini\xE2\x80\x99s limit says so (" + ToastWords() + ")");
+    Check(Coords(widgets::ToastNow().box).H() == 128, "and takes three lines, 128 px");
+    SaveFrame("r6_limit");
+}
+
+// No Gemini: saved and nothing more. A failed write keeps nothing. Discard asks nothing.
+void TestWriteOutcomes()
+{
+    Show(RecordVariant::kR8);
+    int ok0 = s_success;
+    SaveAs(0);
+    rec::LandSave(true);
+    Check(ToastWords() == "Recording saved" && s_success == ok0 + 1 && !folloup::TranscriptionRunning(), "with no Gemini the toast says Recording saved, with the success sound (" + ToastWords() + ")");
+    SaveFrame("r8_saved");
+
+    // The write fails.
+    Show(RecordVariant::kR1);
+    const int bad0 = s_error;
+    SaveAs(0);
+    const int rows0 = folloup::TotalRows(folloup::Notes().list);
+    rec::LandSave(false);
+    Check(ToastWords() == "Couldn\xE2\x80\x99t save the recording. Check the SD card." && s_error == bad0 + 1 && Phase() == RecordPhase::kIdle, "a failed write says Couldn\xE2\x80\x99t save the recording. Check the SD card. (" + ToastWords() + ")");
+    Check(folloup::TotalRows(folloup::Notes().list) == rows0, "and nothing was kept");
+    SaveFrame("r5_save_failed");
+
+    // Discard: no confirm, nothing kept.
+    Show(RecordVariant::kR1);
+    ok0 = s_success;
+    SaveAs(3);
+    Check(Phase() == RecordPhase::kIdle && !widgets::DialogOpen() && ToastWords() == "Recording discarded" && s_success == ok0 + 1, "Discard asks nothing and says Recording discarded (" + ToastWords() + ")");
+    Check(folloup::TotalRows(folloup::Notes().list) == rows0 && !rec::LandSave(true), "Discard keeps nothing and no write follows");
+    SaveFrame("r4_discarded");
+}
+
+// To-do: stored as a task, in To-dos' deck; Idea: Notes' deck, tagged Idea.
+void TestKinds()
+{
+    Show(RecordVariant::kR1);
+    const int todos0 = folloup::TotalRows(folloup::Todos().list), notes0 = folloup::TotalRows(folloup::Notes().list);
+    SaveAs(1);
+    rec::LandSave(true);
+    Check(folloup::LastSavedTag() == RecordTag::kTask && folloup::TotalRows(folloup::Todos().list) == todos0 + 1 && folloup::TotalRows(folloup::Notes().list) == notes0, "a to-do is stored as a task, in To-dos' deck");
+    Check(folloup::Todos().list.days[0].items[0].tag == std::string("To-do"), "and its tag reads To-do");
+    rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
+    Show(RecordVariant::kR1);
+    SaveAs(2);
+    rec::LandSave(true);
+    Check(folloup::LastSavedTag() == RecordTag::kIdea && folloup::Notes().list.days[0].items[0].tag == std::string("Idea"), "an idea stands in Notes' deck, tagged Idea");
+    rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
+}
+
+// The mock has an id for each of 32 saves in all and never gives one twice, so no two rows share an id; the save after the last id fails as a failed write does. It runs last: the
+// mock is out of ids after it.
+void TestSavedIdsRunOut()
+{
+    folloup::Use(folloup::NotesVariant::kN1);
+    folloup::Use(RecordVariant::kR8);  // no Gemini: no transcription holds a save back
+    auto save = [] {
+        (void)folloup::StartRecording();
+        (void)folloup::StopRecording(3000);
+        (void)folloup::SaveRecording(RecordTag::kNote);
+        return folloup::FinishRecordSave(true);
+    };
+    std::vector<std::string> ids;
+    bool distinct = true;
+    int saves = 0;
+    while (saves < 40 && save() == folloup::RecordSaved::kSaved) {
+        ++saves;
+        distinct = distinct && std::find(ids.begin(), ids.end(), folloup::LastSavedRecording()) == ids.end();
+        ids.push_back(folloup::LastSavedRecording());
+        (void)folloup::DeleteNote(folloup::LastSavedRecording());
+    }
+    Check(saves > 0 && saves < 40 && distinct, "saves run until the ids are out, none given twice (" + N(saves) + " more)");
+    const int rows = folloup::TotalRows(folloup::Notes().list);
+    Check(save() == folloup::RecordSaved::kFailed && folloup::TotalRows(folloup::Notes().list) == rows, "then a save fails and adds no row");
+}
+
+// A clip too short, with no speech, or the recorder that cannot start: told as errors, nothing kept, no sheet.
+void TestClips()
+{
+    Show(RecordVariant::kR9);
+    int bad0 = s_error;
+    const int stop0 = s_stop;
+    Hold(300);
+    Check(Phase() == RecordPhase::kIdle && !widgets::SelectSheetOpen() && ToastWords() == "Recording too short to keep. Hold AI longer." && s_error == bad0 + 1 && s_stop == stop0,
+          "a clip under half a second says Recording too short to keep. Hold AI longer. (" + ToastWords() + ")");
+    SaveFrame("r9_too_short");
+    Check(MicName() == "Ready to record", "and the mic is plain");
+    Hold(3000);
+    Check(widgets::SelectSheetOpen(), "the next clip is a good one");
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+
+    Show(RecordVariant::kR10);
+    bad0 = s_error;
+    Hold(3000);
+    Check(Phase() == RecordPhase::kIdle && !widgets::SelectSheetOpen() && ToastWords() == "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer." && s_error == bad0 + 1,
+          "a clip with no speech says No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer. (" + ToastWords() + ")");
+    SaveFrame("r10_no_speech");
+
+    Show(RecordVariant::kR11);
+    bad0 = s_error;
+    const int start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && ToastWords() == "Couldn\xE2\x80\x99t record. Try again." && s_error == bad0 + 1 && s_start == start0 && MicName() == "Ready to record",
+          "a recorder that cannot start says Couldn\xE2\x80\x99t record. Try again., no tile, no start cue (" + ToastWords() + ")");
+    SaveFrame("r11_cannot");
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && !widgets::ToastShowing(), "the next hold starts, and the toast has gone");
+    rec::End();
+    Settle();
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+}
+
+// A clip stops at 10 s, as the release does; the release that follows is nothing.
+void TestCap()
+{
+    Show(RecordVariant::kR1);
+    rec::Begin();
+    Settle();
+    s_ms += 9000;
+    Settle();
+    Check(Phase() == RecordPhase::kRecording, "at 9 s the clip still runs");
+    s_ms += 1000;
+    Settle();
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen() && MicName() == "Ready to record", "at 10 s the clip ends as a release does: the sheet opens, the mic is plain");
+    Check(folloup::Record().seconds == 10, "its length is 10 s (" + N(folloup::Record().seconds) + ")");
+    const int stop0 = s_stop;
+    rec::End();
+    Settle();
+    Check(Phase() == RecordPhase::kChoosing && s_stop == stop0 && lv_group_get_obj_count(G()) == 4, "the release after the cap is ignored");
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+    Show(RecordVariant::kR1);
+    Hold(4200);
+    Check(folloup::Record().seconds == 5, "a hold of 4.2 s is kept as 5 s (" + N(folloup::Record().seconds) + ")");
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+}
+
+// Every hold that does nothing.
+void TestBlocked()
+{
+    Show(RecordVariant::kR1);
+    widgets::OpenDialog({"Delete", "Sure?", "Delete", "Cancel", true, [](bool, void *) {}, nullptr});
+    Settle();
+    int start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && s_start == start0 && MicName() == "Ready to record", "a hold with a dialog open does nothing");
+    widgets::CloseDialog();
+    Settle();
+
+    folloup::sticky::Open();
+    Settle();
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && s_start == start0, "a hold with the Sticky open does nothing");
+    folloup::sticky::Close();
+    Settle();
+
+    // No card: the slashed mic says so, and the hold makes no sound.
+    Show(RecordVariant::kR7);
+    int bad0 = s_error;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && s_start == start0 && s_error == bad0, "a hold with no SD card does nothing and plays no cue");
+
+    // A clip being written or a transcription running refuses the hold at 1 s with the error cue, and draws nothing.
+    Show(RecordVariant::kR5);
+    bad0 = s_error;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kSaving && s_start == start0 && MicName() == "Ready to record", "a hold while a clip is being written does nothing");
+    Check(s_error == bad0 + 1, "and plays the error cue once");
+    Check(ToastWords() == "Saving recording\xE2\x80\xA6", "and draws nothing new: the wait still stands");
+
+    Show(RecordVariant::kR6);
+    Check(folloup::TranscriptionRunning(), "R6 leaves a transcription running");
+    bad0 = s_error;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && s_start == start0 && MicName() == "Ready to record", "a hold while a transcription runs does nothing: one at a time");
+    Check(s_error == bad0 + 1, "and plays the error cue once");
+    Check(ToastWords() == "Transcribing\xE2\x80\xA6", "and draws nothing new: the wait still stands");
+    rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && s_start == start0 + 1, "once it ended a hold starts again");
+    rec::End();
+    Settle();
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+}
+
+// A sheet that closes before a row is chosen — a screen change or a lock — throws its clip away at once and tells so.
+void TestSheetClosedUnanswered()
+{
+    Show(RecordVariant::kR1);
+    Hold(3000);
+    const int ok0 = s_success;
+    router::PushRoute("notes");
+    Settle();
+    Check(!widgets::SelectSheetOpen() && Phase() == RecordPhase::kIdle, "a screen change closes the sheet and the clip is thrown away at once");
+    Check(lv_screen_active() == folloup::notes::Root() && widgets::ToastShowing() && ToastWords() == "Recording discarded" && s_success == ok0 + 1,
+          "and Recording discarded is told over the screen that took its place (" + ToastWords() + ")");
+    SaveFrame("r4_closed_discarded");
+    const int start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && s_start == start0 + 1 && !widgets::ToastShowing(), "the next hold records");
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 3));
+
+    // The same through the sheet's own closing: CloseSelectSheet is what a lock's dismiss calls.
+    Show(RecordVariant::kR1);
+    Hold(3000);
+    widgets::CloseSelectSheet();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && ToastWords() == "Recording discarded", "a sheet closed from outside discards the clip and tells so");
+    // A row still answers as before, with no second telling.
+    Hold(3000);
+    const int ok1 = s_success;
+    Click(lv_group_get_obj_by_index(G(), 3));
+    Check(Phase() == RecordPhase::kIdle && s_success == ok1 + 1, "Discard on a row tells once");
+}
+
+// Another sheet holds the glass when the clip ends: the clip has no sheet to be answered on, so it is thrown away and told.
+void TestNoRoomForTheSheet()
+{
+    Show(RecordVariant::kR1);
+    rec::Begin();
+    Settle();
+    static const char *const kOther[] = {"One", "Two"};
+    widgets::ActionsSheet other{};
+    other.title = "Other";
+    other.options = kOther;
+    other.count = 2;
+    Check(widgets::OpenActionsSheet(other), "a sheet opens while the clip runs");
+    const int ok0 = s_success;
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && widgets::SelectSheetOpen() && lv_group_get_obj_count(G()) == 3,
+          "the save sheet has no room: the other sheet stands and the clip is thrown away");
+    Check(ToastWords() == "Recording discarded" && s_success == ok0 + 1, "and Recording discarded is told (" + ToastWords() + ")");
+    widgets::CloseSelectSheet();
+    Settle();
+}
+
+// The backstop: a clip left waiting with no sheet is thrown away by the next hold, which records.
+void TestStaleClip()
+{
+    Show(RecordVariant::kR1);
+    folloup::Use(RecordVariant::kR4);  // the model waits on a choice; no sheet stands
+    Check(Phase() == RecordPhase::kChoosing && !widgets::SelectSheetOpen(), "a clip waits with no sheet");
+    const int start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording && s_start == start0 + 1, "the next hold throws it away and records");
+    rec::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 3));
+}
+
+// The hold as the key watcher tells it: a handler that defers to LVGL's next pass.
+void TestHandlers()
+{
+    Show(RecordVariant::kR1);
+    Check(s_hold_began != nullptr && s_hold_ended != nullptr, "Record registered its two handlers at boot");
+    if (s_hold_began == nullptr || s_hold_ended == nullptr) {
+        return;
+    }
+    s_hold_began();
+    Check(Phase() == RecordPhase::kIdle, "the handler builds nothing on the watcher's task: it defers");
+    Settle();
+    Check(Phase() == RecordPhase::kRecording, "the next pass starts the recording");
+    s_hold_ended();
+    Settle();
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen(), "and the release opens the sheet");
+    Click(lv_group_get_obj_by_index(G(), 3));
+}
+
+// Over Summary: the same hold, the footer's tile, the toast at the footer's tiles.
+void TestOverSummary()
+{
+    Show(RecordVariant::kR3);
+    Check(lv_screen_active() == folloup::summary::Root(), "R3 stands over Summary");
+    Check(MicName() == "Recording" && std::string(widgets::NavFooterMicName(folloup::home::Footer())) == "Recording", "every footer that stands shows the tile, Summary's and Home's");
+    Draw();
+    const Box on = Coords(Mic());
+    Check(Dark({on.x1 + 8, on.y1 + 8, on.x2 - 8, on.y2 - 8}) > 1000, "Summary's mic is the black tile");
+    SaveFrame("r3_summary_recording");
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Check(widgets::SelectSheetOpen() && lv_screen_active() == folloup::summary::Root(), "the sheet opens over Summary");
+    SaveFrame("r3_summary_sheet");
+    Click(lv_group_get_obj_by_index(G(), 0));
+    rec::LandSave(false);
+    const Box toast = Coords(widgets::ToastNow().box);
+    const Box button = Coords(folloup::summary::Button());
+    Check(widgets::ToastShowing() && toast.x1 == 16 && toast.W() == 448 && toast.y2 == button.y2, "the toast stands 16 in, 448 wide, its foot on Summarize's (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+    Check(toast.x1 <= button.x1 && toast.x2 >= button.x2 && toast.y1 <= button.y1, "and covers the whole button, " + N(button.x1) + ".." + N(button.x2) + ", " + N(button.y1) + ".." + N(button.y2));
+    SaveFrame("r3_summary_failed");
+    // No part of the button shows round the toast: the frame is the same with the button gone.
+    const std::vector<uint8_t> with(s_l8, s_l8 + sizeof s_l8);
+    lv_obj_add_flag(folloup::summary::Button(), LV_OBJ_FLAG_HIDDEN);
+    Draw();
+    Check(std::memcmp(with.data(), s_l8, sizeof s_l8) == 0, "no corner or edge of Summarize shows round the toast");
+    lv_obj_remove_flag(folloup::summary::Button(), LV_OBJ_FLAG_HIDDEN);
+    Draw();
+}
+
+// Over Details: a recording's toast stands with its foot on Back's, as it does on Summarize's, and covers Back whole, Back alone (a transcript) or beside Transcribe (audio only).
+void TestOverDetails()
+{
+    for (const bool alone : {true, false}) {
+        folloup::sticky::Close();
+        widgets::ClearToast();
+        router::PopToRoot();
+        Settle();
+        widgets::ClearToast();
+        folloup::Use(folloup::Variant::kP1);
+        folloup::Use(alone ? folloup::DetailsVariant::kI1 : folloup::DetailsVariant::kI3);
+        router::PushRoute("details", folloup::Details().item.recording_id);
+        Settle();
+        Check(lv_screen_active() == folloup::details::Root(), "Details is up");
+        folloup::Use(RecordVariant::kR2);
+        rec::Apply();
+        Settle();
+        s_ms += 3000;
+        rec::End();
+        Settle();
+        Check(widgets::SelectSheetOpen() && lv_screen_active() == folloup::details::Root(), "the sheet opens over Details");
+        Click(lv_group_get_obj_by_index(G(), 0));
+        rec::LandSave(false);
+        const folloup::details::Parts p = folloup::details::PartsNow();
+        lv_obj_t *back = alone ? p.back : p.back_half;
+        const Box toast = Coords(widgets::ToastNow().box);
+        const Box on = Coords(back);
+        Check(widgets::ToastShowing() && toast.x1 == 16 && toast.W() == 448 && toast.y2 == on.y2, "the toast stands 16 in, 448 wide, its foot on Back's (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+        Check(toast.x1 <= on.x1 && toast.x2 >= on.x2 && toast.y1 <= on.y1, "and covers the whole of Back, " + N(on.x1) + ".." + N(on.x2) + ", " + N(on.y1) + ".." + N(on.y2));
+        if (alone) {
+            SaveFrame("r3_details_failed");
+        }
+        // No part of Back shows round the toast: the frame is the same with Back gone.
+        Draw();
+        const std::vector<uint8_t> with(s_l8, s_l8 + sizeof s_l8);
+        lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
+        Draw();
+        Check(std::memcmp(with.data(), s_l8, sizeof s_l8) == 0, "no corner or edge of Back shows round the toast");
+        lv_obj_remove_flag(back, LV_OBJ_FLAG_HIDDEN);
+        Draw();
+    }
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+}
+
+// Vibe check's foot buttons that show, as one box; each is given `opa`, so the test can clear them and bring them back.
+Box FootBox(lv_opa_t opa)
+{
+    const folloup::vibe::Parts p = folloup::vibe::PartsNow();
+    Box all{480, 800, 0, 0};
+    for (lv_obj_t *button : {p.delete_button, p.refresh, p.follow_up, p.follow_up_tonal, p.transcribe}) {
+        if (button != nullptr && !lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN)) {
+            const Box b = Coords(button);
+            all = {std::min(all.x1, b.x1), std::min(all.y1, b.y1), std::max(all.x2, b.x2), std::max(all.y2, b.y2)};
+            lv_obj_set_style_opa(button, opa, 0);
+        }
+    }
+    return all;
+}
+
+// Over Vibe check: a recording's toast stands with its foot on the foot buttons', at one line and at three, and covers them whole.
+void TestOverVibe()
+{
+    for (const bool three : {false, true}) {
+        folloup::sticky::Close();
+        widgets::ClearToast();
+        router::PopToRoot();
+        Settle();
+        widgets::ClearToast();
+        folloup::Use(folloup::Variant::kP1);
+        folloup::SeedIdeas(7);
+        folloup::Use(folloup::IdeasVariant::kV1);
+        router::PushRoute("vibe-check");
+        Settle();
+        Check(lv_screen_active() == folloup::vibe::Root(), "Vibe check is up");
+        folloup::Use(RecordVariant::kR2);
+        rec::Apply();
+        Settle();
+        s_ms += 3000;
+        rec::End();
+        Settle();
+        Check(widgets::SelectSheetOpen() && lv_screen_active() == folloup::vibe::Root(), "the sheet opens over Vibe check");
+        Click(lv_group_get_obj_by_index(G(), 0));
+        rec::LandSave(!three);  // a save that fails takes three lines; one that lands with Gemini ready tells "Transcribing…" on one
+        const Box all = FootBox(LV_OPA_COVER);
+        const Box toast = Coords(widgets::ToastNow().box);
+        Check(widgets::ToastShowing() && toast.x1 == 16 && toast.W() == 448 && toast.H() == (three ? 128 : 64) && toast.y2 == all.y2,
+              "the toast stands 16 in, 448 wide, " + N(toast.H()) + " tall, its foot on the foot buttons' (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+        Check(toast.x1 <= all.x1 && toast.x2 >= all.x2 && toast.y1 <= all.y1, "and covers them whole, " + N(all.x1) + ".." + N(all.x2) + ", " + N(all.y1) + ".." + N(all.y2));
+        if (!three) {
+            SaveFrame("r3_vibe_toast");
+        }
+        // No part of a button shows round the toast: the frame is the same with the buttons gone (clear rather than hidden, so the focus stays where it is).
+        Draw();
+        const std::vector<uint8_t> with(s_l8, s_l8 + sizeof s_l8);
+        (void)FootBox(LV_OPA_TRANSP);
+        Draw();
+        Check(std::memcmp(with.data(), s_l8, sizeof s_l8) == 0, "no corner, edge or ring of a foot button shows round the toast");
+        (void)FootBox(LV_OPA_COVER);
+        Draw();
+        rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);  // a save that landed has a transcription under way; it ends here
+        widgets::ClearToast();
+    }
+    router::PopToRoot();
+    Settle();
+}
+
+// Over a list: the saved recording stands first in Today, the focus keeps its recording, and the transcription shows on the row.
+void TestOverList()
+{
+    Show(RecordVariant::kR12);
+    Check(lv_screen_active() == folloup::notes::Root(), "R12 stands over Notes");
+    const widgets::Timeline &t = *folloup::notes::TimelineParts();
+    const int rows0 = widgets::TimelineRows(t);
+    lv_obj_t *row2 = widgets::TimelineRow(t, 2);
+    lv_group_focus_obj(row2);
+    lv_obj_add_state(row2, LV_STATE_FOCUS_KEY);
+    SaveFrame("r12_notes_recording");
+    s_ms += 2000;  // with the passes before it, 3 s
+    rec::End();
+    Settle();
+    SaveFrame("r12_notes_sheet");
+    Click(lv_group_get_obj_by_index(G(), 0));
+    Check(ToastWords() == "Saving recording\xE2\x80\xA6", "the wait stands over Notes");
+    rec::LandSave(true);
+    const widgets::Timeline &after = *folloup::notes::TimelineParts();
+    Check(widgets::TimelineRows(after) == rows0 + 1, "the list holds one more recording (" + N(widgets::TimelineRows(after)) + ")");
+    lv_obj_t *first = widgets::TimelineRow(after, 0);
+    Check(TagOf(first) == "Note" && TimeOf(first) == "10:42 AM" && DurationOf(first) == "3 s", "the new row says 10:42 AM, 3 s, Note (" + TimeOf(first) + ", " + DurationOf(first) + ", " + TagOf(first) + ")");
+    Check(BodyOf(first) == "Transcribing\xE2\x80\xA6", "with Gemini ready its line says Transcribing\xE2\x80\xA6 (" + BodyOf(first) + ")");
+    Check(folloup::FocusedRow(after) == 3, "the focus stays on the recording it was on, now the fourth (" + N(folloup::FocusedRow(after)) + ")");
+    Check(ToastWords() == "Transcribing\xE2\x80\xA6", "the wait is Transcribing\xE2\x80\xA6 (" + ToastWords() + ")");
+    SaveFrame("r12_notes_transcribing");
+    rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
+    Check(ToastWords() == "Transcript saved" && BodyOf(widgets::TimelineRow(*folloup::notes::TimelineParts(), 0)) != "Transcribing\xE2\x80\xA6", "the transcript lands: the toast says so and the row has words");
+    SaveFrame("r12_notes_saved");
+
+    // A to-do over To-dos.
+    router::PopToRoot();
+    Settle();
+    folloup::Use(folloup::TodosVariant::kD1);
+    router::PushRoute("todos");
+    Settle();
+    folloup::Use(RecordVariant::kR1);
+    rec::Begin();
+    Settle();
+    Check(MicName() == "Recording", "a hold over To-dos records");
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 1));
+    const int todo_rows = widgets::TimelineRows(*folloup::todos::TimelineParts());
+    rec::LandSave(true);
+    Check(widgets::TimelineRows(*folloup::todos::TimelineParts()) == todo_rows + 1 && TagOf(widgets::TimelineRow(*folloup::todos::TimelineParts(), 0)) == "To-do", "the to-do stands first in To-dos' list, tagged To-do");
+    SaveFrame("r12_todos_saved");
+    rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
+}
+
+// An outcome standing goes when the next hold begins; the footer's tile follows the recording on every footer.
+void TestToastClears()
+{
+    Show(RecordVariant::kR9);
+    Hold(300);
+    Check(widgets::ToastShowing(), "an outcome toast stands");
+    folloup::Use(RecordVariant::kR1);
+    rec::Begin();
+    Settle();
+    Check(!widgets::ToastShowing(), "the next hold takes it away");
+    rec::End();
+    Settle();
+    widgets::CloseSelectSheet();
+    (void)folloup::DiscardRecording();
+}
+
+void SaveStates() {}
+
+void RunChecks()
+{
+    TestMic();
+    TestSheet();
+    TestNoteRow();
+    TestTranscriptionFails();
+    TestWriteOutcomes();
+    TestKinds();
+    TestClips();
+    TestCap();
+    TestBlocked();
+    TestSheetClosedUnanswered();
+    TestNoRoomForTheSheet();
+    TestStaleClip();
+    TestHandlers();
+    TestOverSummary();
+    TestOverDetails();
+    TestOverVibe();
+    TestOverList();
+    TestToastClears();
+    TestSavedIdsRunOut();
+    SaveStates();
+}
+
+}  // namespace
+
+int main()
+{
+    lv_init();
+    constexpr size_t kPool = 60 * 1024, kPools = 128;
+    alignas(16) static uint8_t heap[kPool * kPools];
+    for (size_t i = 0; i < kPools; ++i) {
+        if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
+            std::printf("record test: LVGL took no more memory\n");
+            return 1;
+        }
+    }
+    lv_tick_set_cb(Ticks);
+    lv_display_t *display = lv_display_create(kW, kH);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    lv_display_set_buffers(display, s_l8, nullptr, sizeof s_l8, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, Flush);
+    lv_display_set_theme(display, nullptr);
+    s_keys = lv_indev_create();
+    lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    s_bound = lv_group_create();
+    lv_group_set_default(s_bound);
+    lv_indev_set_group(s_keys, s_bound);
+    if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
+        std::printf("record test: ui or the router did not start\n");
+        return 1;
+    }
+    app_hooks::OnHomeBuilt(folloup::home::Build);
+    app_hooks::OnHomeEntered(folloup::home::Enter);
+    rec::Install();
+    app_hooks::Seal();
+    app_hooks::RunBoot(app_hooks::Phase::kReady);
+    if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
+        std::printf("record test: home did not build\n");
+        return 1;
+    }
+    static const router::Route kRoutes[] = {{"summary", router::NoParam<folloup::summary::Make>},
+                                            {"notes", router::NoParam<folloup::notes::Make>},
+                                            {"todos", router::NoParam<folloup::todos::Make>},
+                                            {"details", folloup::details::Make},
+                                            {"vibe-check", router::NoParam<folloup::vibe::Make>}};
+    router::AddRoutes({kRoutes, 5});
+    Settle();
+    mkdir("build/host/record", 0755);
+    s_geo = std::fopen("build/host/record/geometry.jsonl", "w");
+
+    RunChecks();
+    if (s_geo != nullptr) {
+        std::fclose(s_geo);
+    }
+    std::printf("record test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

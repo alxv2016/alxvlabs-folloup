@@ -10,6 +10,7 @@
 #include "lvgl_display.h"
 #include "mock_model.h"
 #include "notes.h"
+#include "record.h"
 #include "router/router.h"
 #include "sticky.h"
 #include "summary.h"
@@ -196,6 +197,41 @@ void RunDetailsOutcome(int index)
 }
 constexpr Word kDetailsOutcomeWords[] = {{"itok", 0}, {"itfail", 1}, {"itlimit", 2}};
 
+// `mock r1`..`r12` leave Record in the variant's state over Home, Summary (r3) or Notes (r12), under the lock; the screen is built afresh and the state replayed through the model's writes.
+void RunRecord(int value)
+{
+    const RecordVariant variant = static_cast<RecordVariant>(value);
+    sticky::Close();
+    router::PopToRoot();
+    Use(variant == RecordVariant::kR7 ? Variant::kN : Variant::kP1);
+    if (variant == RecordVariant::kR3) {
+        Use(SummaryVariant::kU1);
+        router::PushRoute("summary");
+    } else if (variant == RecordVariant::kR12) {
+        Use(NotesVariant::kN1);
+        router::PushRoute("notes");
+    }
+    Use(variant);
+    home::Apply(Home(), Status());
+    record::Apply();
+}
+// `rok` and `rfail` land the write of the recording a row of the sheet started (r5); `rtok`, `rtfail` and `rtlimit` land the transcription that follows a save (r6).
+void RunRecordSave(int index)
+{
+    if (!record::LandSave(index == 0)) {
+        ESP_LOGW(kTag, "mock: no recording is being saved (choose a row of the sheet, or mock r5)");
+    }
+}
+void RunRecordTranscription(int index)
+{
+    const TranscribeOutcome &outcome = kTranscribeOutcomes[index];
+    if (!record::LandTranscription(outcome.succeeded, outcome.failure)) {
+        ESP_LOGW(kTag, "mock: no saved recording is being transcribed (save one with Gemini ready, or mock r6)");
+    }
+}
+constexpr Word kRecordSaveWords[] = {{"rok", 0}, {"rfail", 1}};
+constexpr Word kRecordTranscriptionWords[] = {{"rtok", 0}, {"rtfail", 1}, {"rtlimit", 2}};
+
 template <size_t N>
 constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 {
@@ -203,14 +239,16 @@ constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 }
 constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome),
                                    Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome),
-                                   Of(kDetailsOutcomeWords, RunDetailsOutcome)};
+                                   Of(kDetailsOutcomeWords, RunDetailsOutcome), Of(kRecordSaveWords, RunRecordSave),
+                                   Of(kRecordTranscriptionWords, RunRecordTranscription)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
                                   {'v', V(IdeasVariant::kV13) + 1, RunIdeas},
                                   {'n', V(NotesVariant::kN12) + 1, RunNotes},
                                   {'d', V(TodosVariant::kD12) + 1, RunTodos},
-                                  {'i', V(DetailsVariant::kI8) + 1, RunDetails}};
+                                  {'i', V(DetailsVariant::kI8) + 1, RunDetails},
+                                  {'r', V(RecordVariant::kR12) + 1, RunRecord}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -239,8 +277,9 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit`:
-// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos or Details in one of the mock model's variants, so the glass can be photographed in each; `ok`, `fail`,
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details or Record in one of the mock model's variants, so the glass can be photographed in each; `rok` and `rfail` land
+// the write of a recording being saved and `rtok`, `rtfail` and `rtlimit` the transcription after it; `ok`, `fail`,
 // `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
 // `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5, and `itok`, `itfail` and `itlimit` that of the
 // one Details shows in i4 or starts from i3. Goes with the mock model when the logic is ported (FOLLOUP_UI_PORT §4).
@@ -261,7 +300,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit)",
              arg != nullptr ? arg : "");
 }
 
@@ -272,6 +311,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
     app_hooks::OnHomeBuilt(home::Build);
     app_hooks::OnHomeEntered(home::Enter);
+    record::Install();
     app_hooks::OnConsoleWord("mock", ConsoleMock);
 }
 

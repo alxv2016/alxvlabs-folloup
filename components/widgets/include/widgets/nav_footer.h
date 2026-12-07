@@ -30,8 +30,12 @@ enum class MicState : uint8_t { kReady, kRecording, kUnavailable };
 // places, so the drawing order never moves one. They join the focus group in order, Settings first; `here` is the index of the tile
 // of the screen this footer is on (-1 for none), whose press only ticks. Rings stand out to the glass.
 lv_obj_t *MakeNavFooter(lv_obj_t *parent, const NavItem (&items)[kNavItems], int here);
-// The mic's state; one partial refresh of the mic's box.
+// The mic's state; one partial refresh of the mic's box. The recording tile is the kit's 64 px icon-button tile, `rounded.lg` and `surface-chosen`, in the mic's own place.
 void SetNavFooterMic(lv_obj_t *footer, MicState state);
+// The mic's accessible name for each state — "Ready to record", "Recording", "Can’t record: no SD card" — kept on the mic for a tool and never drawn (the device has no
+// screen reader). NavFooterMicName reads the one the footer's mic carries now.
+const char *MicName(MicState state);
+const char *NavFooterMicName(lv_obj_t *footer);
 // The tile at `index` (0 to kNavItems - 1, Settings first), the stop a screen marks or a test presses; nullptr past them.
 lv_obj_t *NavFooterTile(lv_obj_t *footer, size_t index);
 

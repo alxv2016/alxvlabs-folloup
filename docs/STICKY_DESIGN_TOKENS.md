@@ -496,8 +496,8 @@ their value on each refresh — the design check reads them (§7).
   A press or a move is queued only with room left for its release, so a release is never lost.
   Holding OK for 1 s is a hold, taken once whether or not LVGL saw it begin (`OkHold` in `key_rules.h`), so its release
   presses nothing.
-  A hold records on every screen and is not built yet, so it does nothing, and it never goes back
-  ([DESIGN → Focus and input](../DESIGN.md#focus-and-input)).
+  What a hold does is [DESIGN → Focus and input](../DESIGN.md#focus-and-input)'s, and how its two edges reach the recording is
+  [FOLLOUP_UI_PORT §14](FOLLOUP_UI_PORT.md#14-how-record-is-built)'s. `OkHold::EndsAt` says whether a release ends a hold and whether the hold began only there.
   The tick sounded at once during a full refresh `[SEEN]`.
 - **A held UP or DOWN steps again by `KeyRepeat` in `key_rules.h`, at the glass's pace** (DESIGN → Focus and input; the
   person's decisions: 600 ms, then every 500 ms, and every step ticks). LVGL's own repeat is off
@@ -1154,6 +1154,10 @@ their value on each refresh — the design check reads them (§7).
   buttons back to the sheet's chosen row, ringed if it was.
 - **The kit page** shows a dropdown of three options, one of eight whose last option is two lines, and a disabled one; opening
   the sheet and walking it is a gate 3 look for the scrolled page behind and the partial refreshes.
+
+### The save sheet
+
+The actions sheet with `no_foot` (DESIGN → Exceptions → The save sheet has no Cancel): `Height(rows, false)` swaps the foot for `spacing.edge`. DESIGN → Components → The kit → Select sheet → The save sheet gives its size and rows, which `sheet_rules_test.cpp` and `record_lvgl_test.cpp` hold.
 
 ---
 

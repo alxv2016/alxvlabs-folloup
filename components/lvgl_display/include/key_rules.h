@@ -1,5 +1,5 @@
 // The buttons' rules that need no hardware: when a held UP or DOWN steps again, when a held OK is a hold, which presses
-// nothing — it is reserved for recording, and for now does nothing at all — and when an OK is a second one, pressed before
+// nothing — it begins a recording and its release ends it (FOLLOUP_UI_PORT §14) — and when an OK is a second one, pressed before
 // the last OK's frame was drawn, and dropped. Pure and constexpr, as glass_rules.h
 // is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
 // STICKY_DESIGN_TOKENS §5). input.cpp's keypad read is their one caller.
@@ -93,11 +93,19 @@ struct OkHold {
         return true;
     }
 
-    // At OK's release (`at_us`): whether it presses — false for a hold, taken while OK was down (WhileDown) or here, at its
-    // release (AtRelease). input.cpp's keypad read sends OK to LVGL only when this is true.
-    constexpr bool ReleasePresses(int64_t since_us, int64_t at_us)
+    // At OK's release (`at_us`): whether the release ends a hold, and whether this release is the first that saw the hold, which then
+    // began and ended in one read. A hold taken while OK was down (WhileDown) ends here with `began_here` false; one that ended before
+    // LVGL could see it begin (AtRelease) has it true. A press is neither.
+    struct Ending {
+        bool ended = false;
+        bool began_here = false;
+    };
+    constexpr Ending EndsAt(int64_t since_us, int64_t at_us)
     {
-        return !Used(since_us) && !AtRelease(since_us, at_us);
+        if (Used(since_us)) {
+            return {true, false};
+        }
+        return AtRelease(since_us, at_us) ? Ending{true, true} : Ending{};
     }
 };
 

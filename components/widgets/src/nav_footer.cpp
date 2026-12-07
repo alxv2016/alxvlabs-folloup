@@ -55,12 +55,30 @@ void SetNavFooterMic(lv_obj_t *footer, MicState state)
     const lv_image_dsc_t *art = state == MicState::kUnavailable ? &widgets_mark_glyph_mic_slashed : &widgets_mark_glyph_mic;
     lv_image_set_src(glyph, art);
     const bool recording = state == MicState::kRecording;
-    // Recording is the black tile with the microphone knocked out of it; ready and unavailable are black on the white glass.
-    lv_obj_set_style_bg_color(mic, ui::Level(dt::kColorSurfaceAction), 0);
+    // Recording is the kit's 64 px icon-button tile, `rounded.lg` and `surface-chosen`, with the microphone knocked out of it, in the mic's own place; ready and
+    // unavailable are black on the white glass. It stays a status: no focus, no press, no ring (DESIGN → Components → The kit → Global footer).
+    lv_obj_set_style_bg_color(mic, ui::Level(dt::kColorSurfaceChosen), 0);
     lv_obj_set_style_bg_opa(mic, recording ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_image_recolor(glyph, ui::Level(recording ? dt::kColorTextOnFill : dt::kColorTextPrimary), 0);
     lv_obj_set_pos(glyph, (dt::kSpacingTarget - static_cast<int32_t>(art->header.w)) / 2,
                    (dt::kSpacingTarget - static_cast<int32_t>(art->header.h)) / 2);
+    // The mic's accessible name, for a tool: never drawn, since the device has no screen reader and words on the glass do not stand in for one.
+    lv_obj_set_user_data(mic, const_cast<char *>(MicName(state)));
+}
+
+const char *MicName(MicState state)
+{
+    switch (state) {
+    case MicState::kRecording: return "Recording";
+    case MicState::kUnavailable: return "Can\xE2\x80\x99t record: no SD card";
+    case MicState::kReady: break;
+    }
+    return "Ready to record";
+}
+
+const char *NavFooterMicName(lv_obj_t *footer)
+{
+    return static_cast<const char *>(lv_obj_get_user_data(lv_obj_get_child(footer, kMic)));
 }
 
 

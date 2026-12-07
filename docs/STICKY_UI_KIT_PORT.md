@@ -67,7 +67,7 @@ widgets, the deck's gaps and BYTE-90's practices) and item 3 is Dropped.
 - **A row's content is always vertically centred** `[P]`.
 - **The buzzer takes the 8-bit chiptune style, with FolloUp's words** `[P]`: tick, at-end, error, success (only once the
   action succeeded), recording start and recording stop.
-- **Holding OK is for recording, never for going back** `[P]`: going back is on the glass. It is a screen's Back, an overlay's Cancel or the carousel's Skip. A control open for editing closes with OK, keeping its value. A hold does nothing for now, since recording is not built.
+- **Holding OK is for recording, never for going back** `[P]`: going back is on the glass. It is a screen's Back, an overlay's Cancel or the carousel's Skip. A control open for editing closes with OK, keeping its value. A hold begins a recording and its release ends it ([FOLLOUP_UI_PORT §14](FOLLOUP_UI_PORT.md#14-how-record-is-built)).
 - **The icon-only button is an exception with a closed set** `[P]`, kept in
   [DESIGN → The icon button](../DESIGN.md#the-icon-button).
 - **A swipe on a list view or text view turns one page**, as the buttons do; nothing scrolls by pixel `[P]`.

@@ -34,6 +34,11 @@ void TestHeights()
     Check(Height(4) == 80 * 4 + 168 && Height(3) == 80 * 3 + 168, "a sheet is 80 px for each row and 168 for the rest");
     Check(kGlass - Height(4) == 312 && kGlass - Height(3) == 392, "the sheet's top is at y 312 for four rows and 392 for three");
     Check(Clearance() == 22, "the ring, white and the offset above the sheet are 22 px");
+    // The save sheet has no foot and no Cancel: its rows end on the edge margin, where the foot would have begun (DESIGN → Exceptions → The save sheet has no Cancel).
+    Check(Height(4, false) == 400 && Height(3, false) == 320 && Height(2, false) == 240, "with no foot the sheet is 400 px for four rows, 320 for three, 240 for two");
+    Check(Height(4, true) == Height(4), "a foot is the default");
+    Check(Height(4) - Height(4, false) == 88, "the foot is the 88 px a sheet loses without it");
+    Check(kGlass - Height(4, false) == 400, "the save sheet's top is at y 400");
 }
 
 void TestRowsPerPage()

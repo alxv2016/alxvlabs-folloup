@@ -59,6 +59,8 @@ ReadHook s_touch_hook = nullptr;
 std::atomic<void (*)()> s_tick{nullptr};  // called from the input task: any task may run it
 std::atomic<void (*)(Cue)> s_cue{nullptr};
 void (*s_key_seen)(uint32_t key) = nullptr;
+void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_UI_PORT §14)
+void (*s_hold_ended)() = nullptr;
 
 // Every button's press, before LVGL turns UP and DOWN into focus moves that no object sees.
 void KeySeen(uint32_t key)
@@ -219,7 +221,7 @@ struct Keypad {
     bool key_down = false;
     bool enter_pending = false;  // an OK's release pressed: LVGL is given its press, then its release
     bool enter_sent = false;     // the pending OK's press has gone out
-    OkHold ok_hold;              // the OK press a hold has already taken: it records (not built yet) and never presses
+    OkHold ok_hold;              // the OK press a hold has already taken: it records and never presses
     OkGate ok_gate;              // drops an OK pressed before the last OK's frame was drawn
     KeyRepeat repeat;            // the held UP or DOWN
     uint32_t repeat_key = LV_KEY_NEXT;
@@ -227,14 +229,16 @@ struct Keypad {
 };
 Keypad s_pad;
 
-// A hold still down: taken once it has lasted kOkHoldUs, whether or not LVGL saw it begin, so its release presses nothing. A
-// hold does nothing else for now: it is reserved for recording, which is not built, and never goes back (DESIGN → Focus and
-// input). Held is read first: the watcher writes the press's start before it.
+// A hold still down: taken once it has lasted kOkHoldUs, whether or not LVGL saw it begin, so its release presses nothing. It
+// tells the app it has begun — a recording starts — and never goes back (DESIGN → Focus and input). Held is read first: the
+// watcher writes the press's start before it.
 void TakeOkHold(Keypad &pad)
 {
     const bool held = s_ok_held;
     const int64_t since = s_ok_since;
-    (void)pad.ok_hold.WhileDown(held, since, esp_timer_get_time());
+    if (pad.ok_hold.WhileDown(held, since, esp_timer_get_time()) && s_hold_began != nullptr) {
+        s_hold_began();
+    }
 }
 
 // The pending OK, over two reads: its press, then its release, which starts the wait for its frame (OkGate).
@@ -264,7 +268,7 @@ void SendStepPress(Keypad &pad, lv_indev_data_t *data)
 
 // One press or release from the watcher's queue. UP and DOWN press and release as they happened; a press of either starts
 // KeyRepeat, timed from when LVGL acts on it. OK presses on its release, unless the OK gate drops it or it ends a hold — one
-// taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::ReleasePresses).
+// taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::EndsAt), and tells the recording where it began and ended.
 void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
 {
     if (e.pressed) {
@@ -277,9 +281,20 @@ void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
         pad.repeat.Release();  // the release stops the stepping at once
     }
     if (e.key == LV_KEY_ENTER) {
-        if (!e.pressed && pad.ok_gate.Admits(e.since_us) && pad.ok_hold.ReleasePresses(e.since_us, e.at_us)) {
-            pad.enter_pending = true;
-            pad.enter_sent = false;
+        if (!e.pressed) {
+            const OkHold::Ending hold = pad.ok_hold.EndsAt(e.since_us, e.at_us);
+            if (hold.ended) {
+                // A hold ended before the read saw it begin tells both, in order; a hold the read did see begin tells only its end.
+                if (hold.began_here && s_hold_began != nullptr) {
+                    s_hold_began();
+                }
+                if (s_hold_ended != nullptr) {
+                    s_hold_ended();
+                }
+            } else if (pad.ok_gate.Admits(e.since_us)) {
+                pad.enter_pending = true;
+                pad.enter_sent = false;
+            }
         }
     } else {
         if (e.pressed) {
@@ -405,6 +420,12 @@ void SetGroup(lv_group_t *group)
 void SetKeyReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data))
 {
     s_key_hook = hook;
+}
+
+void SetOkHoldHandlers(void (*began)(), void (*ended)())
+{
+    s_hold_began = began;
+    s_hold_ended = ended;
 }
 
 void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data))

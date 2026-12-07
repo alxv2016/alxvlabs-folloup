@@ -100,6 +100,8 @@ enum class Cue : uint8_t {
     kAtEnd,    // a step that can go no further: a page turned past the last or first, a slider stepped past its end
     kSuccess,  // news of a thing done, said as its words are drawn: the router's status line (`sound.success`)
     kError,    // news of a thing that failed, likewise (`sound.error`)
+    kRecordingStart,  // a recording opened (`sound.recording-start`)
+    kRecordingStop,   // a recording closed (`sound.recording-stop`)
 };
 void SetCuePlayer(void (*play)(Cue cue));
 // From LVGL's task, under the lock — a widget's event; nothing plays until the shell sets the player.
@@ -108,6 +110,11 @@ void PlayCue(Cue cue);
 // Runs on every button press — LV_KEY_PREV for UP, LV_KEY_NEXT for DOWN, LV_KEY_ENTER for OK, and each step of a held UP or
 // DOWN — under the lock, before LVGL moves focus. nullptr stops it.
 void SetKeyObserver(void (*seen)(uint32_t key));
+
+// A hold of OK, which presses nothing (key_rules.h's OkHold): `began` runs once when OK has been down kOkHoldUs, `ended` once when it comes up, a hold that ended
+// before the read saw it begin telling both, in that order. On LVGL's task, under the lock, from the keypad's read — a handler that builds or deletes objects defers
+// it (lv_async_call). Holding OK records (FOLLOUP_UI_PORT §14); it never goes back. nullptr for either stops it.
+void SetOkHoldHandlers(void (*began)(), void (*ended)());
 
 // Run on every read of the buttons, and of the touch panel, after the read has filled `data` and before LVGL acts on it, on
 // LVGL's task: for a caller that must see each read as LVGL will — the router's focus rules. nullptr stops it.

@@ -7,8 +7,8 @@
 > over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10), and approved as built; the glass waits. Notes is built over the
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
 > model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
-> model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. The screens after
-> it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
+> model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
+> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -49,6 +49,7 @@ the port, and where the temporary pieces are.
 | 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, the mock variants, and what the 26 px scale forced |
 | 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, the mock variants, and what the 26 px scale forced |
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, the mock variants, and what differs from the approved draw |
+| 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -93,7 +94,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Notes | `notes` | Home's fourth row | Built from mock 1 on the host at the 26 px scale, with the approved words (§5, §11); approved as built 2026-12-06; the glass waits |
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; the glass waits |
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; the glass waits |
-| Record | overlay, no route | holding OK | Mock approved |
+| Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; the glass waits |
 | Settings, Wi-Fi, Time | `settings`, `settings.wifi`, `settings.time` | the footer | Mock approved |
 | Welcome | `welcome` | first run | Mock approved |
 
@@ -142,7 +143,7 @@ flowchart TD
 | --- | --- |
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos` and `details` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
-| `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share |
+| `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
 | `mock_model.cpp`, `mock_model.h` | The mock model (§4, §8) |
 | `followups.cpp`, `followups.h` | The Follow-ups screen and its actions (§8) |
@@ -151,6 +152,7 @@ flowchart TD
 | `empty_block.cpp`, `empty_block.h` | `MakeEmptyBlock` and `SetEmptyBlockWords`: a glyph over a centred line, the pair centred in a box, which Summary's empty page and Details' "No transcript yet" share (§9, §13) |
 | `summary.cpp`, `summary.h` | The Summary screen (§9) |
 | `details.cpp`, `details.h` | The Details screen (§13) |
+| `record.cpp`, `record.h`, `record_rules.h` | Record: the hold's two handlers, the clip's cap, the sheet and the news over the screen on top, and the rule for a clip's length (§14) |
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
@@ -179,7 +181,13 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The clock is static** until the logic's RTC read lands; the minute tick DESIGN names (`motion.clock-tick`) arrives with it, and its refresh
   cost is measured then (`[R]`).
 - **The bench word `mock p1|p2|p3|e|n`** shows a variant on the glass through `app_hooks::OnConsoleWord`, under the LVGL lock; B5, the widest bar, is drawn by
-  `tests/host/home_lvgl_test.cpp` only. Follow-ups' and the Sticky's variants are the same word, `mock f1|f2|f3|f4` and `mock s1|s2|s3|s4|s5|s6` (§8); Summary's are `mock u1..u14` and `mock ok|fail|limit|queue` (§9), Vibe check's `mock v1..v13` and `mock tok|tfail|tlimit` (§10), Notes' `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11), To-dos' `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12), and Details' `mock i1..i8` and `mock itok|itfail|itlimit` (§13). A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
+  `tests/host/home_lvgl_test.cpp` only. Each screen's variants are the same word:
+  - Follow-ups `mock f1|f2|f3|f4` and the Sticky `mock s1|s2|s3|s4|s5|s6` (§8).
+  - Summary `mock u1..u14` and `mock ok|fail|limit|queue` (§9); Vibe check `mock v1..v13` and `mock tok|tfail|tlimit` (§10).
+  - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
+  - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
+
+  A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
 - **A battery whose level is unknown** is the empty glyph and "--%", and Wi-Fi connecting is "not connected": the old's art has neither (`[R]`).
 - **The glyphs** are the earlier firmware's 44 px art 1:1 (the footer's five, the mic, the banner's icon, the battery 42 × 22), its own 36 px
@@ -190,6 +198,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 ## 5. Decisions
 
 **Each row is a decision the person made (`[P]`) or a recommendation the build took because they have not decided it (`[R]`).**
+
+The earlier firmware's files named in the rows are kept outside the repo.
 
 | Decision | Source | Why |
 | --- | --- | --- |
@@ -273,7 +283,21 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | When Details pops, Follow-ups, Notes and To-dos apply their rows again and arm their toast callback again, so a transcript made on Details shows in its row at once and a running wait comes back | `[P]` 2026-12-06 | The person: "Refresh on return (Recommended)" (§8, §11, §12, §13) |
 | When a transcript arrives on Details, the focus moves to the words with the ring on them, only if it is on the words, Back or Transcribe; a footer tile keeps its focus | `[P]` 2026-12-06 | The person: "Ring on the words (Recommended)", then "Only from Details' own (Recommended)"; approved mock 3 draws the ring there (§13) |
 | The mock variants are shown on the board with the `mock` console word | `[R]` | Through `app_hooks`, so the shell names nothing |
-| `lvgl_display::SetBackHandler` keeps its name | `[R]` | Record reshapes it into a start and a release |
+| `lvgl_display::SetOkHoldHandlers` takes two handlers: a start when the hold is taken and an end at its release | `[R]` | Record needs both edges of the hold (§14) |
+| Record is built from mock 3 over the approved words `settings_record_details_strings2.md` §3, with the sheet's "Save recording as" on Note and no foot | `[R]` | The approved draw (§14), which the person approved as a whole; the recovered `record_mock3.jpg` stands for the approved `record_mock3.png` |
+| The save sheet has no Cancel: Discard is its way out, and only a row closes it | `[R]` | The earlier firmware's modal has no Cancel; DESIGN → Exceptions → The save sheet has no Cancel |
+| A recording starts when the hold is taken, at 1 s, and the tile is not drawn before it | `[P]` 2026-12-06 | The person: "Tile from 1 s only". The earlier firmware's brief pre-record preview would blink the tile at every short OK, since OK's down edge is not acted on (§14) |
+| The clip stops at 10 s as a release stops it; the release after it is ignored | `[R]` | The earlier firmware's cap, `kMaxRecordingMs`, which the row "A recording is 1 to 10 s" follows |
+| A hold refused because a clip is being written or a transcription runs plays the error cue and draws nothing; the other refused holds make no sound | `[P]` 2026-12-06 | The person: "Play the error sound". The cases are DESIGN → Focus and input's, from the earlier firmware's `EvaluateBlockedReason` and its single `request_in_flight` |
+| A recording's news over Summary covers Summarize; over any screen but Summary, Details and Vibe check it stands at the footer's tiles | `[P]` 2026-12-06 | The person: "Cover it, as an exception". DESIGN → Exceptions → A recording's news covers a screen's foot buttons; the tiles' place is `kFooterToastLowest` |
+| A recording's news over Details covers Back, alone or beside Transcribe, as it covers Summarize | `[P]` 2026-12-06 | The person: "Cover Back too". Back stands where Summarize does, so the same place leaves no sliver of it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons) |
+| A recording's news over Vibe check covers its foot buttons whole, at any height of toast | `[P]` 2026-12-07 | The person: "Cover them too". At the footer's tiles a one-line toast leaves the buttons' top showing; the place is DESIGN → Exceptions → A recording's news covers a screen's foot buttons |
+| A hold clears an outcome toast that stands | `[R]` | The hold is a press the router does not see; a toast stays until the next press |
+| A save sheet that closes with no row chosen, and one that cannot open, discard their clip and tell "Recording discarded", for any close (DESIGN → Exceptions → The save sheet has no Cancel). The next hold's discard of a clip left behind stays as a backstop | `[P]` 2026-12-06 | The person: "Say Recording discarded". The earlier firmware keeps one clip, which a closed sheet cannot answer (§14) |
+| A saved Note or Idea goes into Notes' deck, tagged Note or Idea; a To-do into To-dos' deck, stored as the kind `kTask` and drawn "To-do" | `[R]` | Notes lists both kinds (§11); the earlier firmware's `RecordingTag::kTask` (§12) |
+| The write lands by the bench word `rok` or `rfail`, and the transcription after it by `rtok`, `rtfail` or `rtlimit`, as every request does in the mock | `[R]` | The mock has no storage or service to land them (§4) |
+| With Gemini ready and no transcription running, a saved recording is transcribed at once, as the deck's own request; a failure is told "Saved, no transcript" | `[R]` | The earlier firmware transcribes after a save; the deck's request is the one the one-at-a-time guard sees (§14) |
+| The hold sounds `sound.recording-start` and the sheet's opening `sound.recording-stop`; a clip that fails sounds only `sound.error`, through its toast | `[R]` | DESIGN → Motion → Sound: a recording opens and closes on those words, and one that fails closes on `sound.error` |
 
 ---
 
@@ -295,6 +319,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   Notes' go too: `Notes()`, `SetNoteFollowUp`, `DeleteNote`, `MakeNoteATodo`, `FinishNoteTranscription` and `MarkNotesTold`, and the words `mock n1..n12` and `ntok|ntfail|ntlimit`.
   To-dos' go too: `Todos()`, `SetTodoFollowUp`, `SetTodoCompleted`, `DeleteTodo`, `FinishTodoTranscription` and `MarkTodosTold`, and the words `mock d1..d12` and `dtok|dtfail|dtlimit`.
   Details' go too: `Details()`, `OpenDetails`, `StartDetailsTranscription`, `FinishDetailsTranscription`, `MarkDetailsTold` and `SetDetailsGemini`, and the words `mock i1..i8` and `itok|itfail|itlimit`; the ported logic loads the recording by its id and starts the transcription itself.
+  Record's go too: `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`, and the words `mock r1..r12`, `rok|rfail` and `rtok|rtfail|rtlimit`; the ported recording service starts, stops and saves the clip, and `record.cpp` calls whatever replaces them.
 
 ---
 
@@ -330,6 +355,14 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | Transcribe on Details while a list's request holds an untold outcome for another recording replaces that outcome, so its toast is never told; the deck keeps the transcript. `OpenDetails` keeps an untold outcome, `StartDetailsTranscription` does not: the mock holds one request a list (§13) | Open | The ported logic: an outcome is an event on its own request |
 | Vibe check's own request stands outside the one-at-a-time guard of Notes, To-dos and Details (§13); the earlier firmware's `request_in_flight` is one guard for all | Open | The ported logic: one transcription service and one guard |
 | Home's To-dos badge and tracker count the recordings the logic gives, and To-dos' done flag feeds "2 of 5 done"; the mock model keeps each apart | Open | The ported logic |
+| A recording saved over Home leaves Home's badges and tracker as they were, and Vibe check's deck takes no saved Idea; each mock deck stands apart (§14) | Open | The ported logic: one archive |
+| Record's save lands by bench word, `rok` or `rfail`, and the transcription after it by `rtok`, `rtfail` or `rtlimit`; the mock has no write to time them | Open | The ported recording service: a write and a transcription that land on their own |
+| The error "Recording too short to keep. Hold AI longer." says AI, where DESIGN calls OK the AI button (Focus and input) | Open, the person looks | The `ux-content-writer`'s pass over the string table |
+| The lag between OK's down edge and the tile at 1 s (§5) | Open | A look at the glass: whether the lag reads as a missed press |
+| A new recording's transcription can replace the untold outcome of its deck's previous request, so that toast is never told (the same rule as Details', above) | Open | The ported logic: an outcome is an event on its own request |
+| A deck holds 16 recordings over 6 days, so a save into a full deck fails with "Couldn’t save the recording. Check the SD card." | Open | The ported logic sets the bound (the same as Follow-ups' row cost, above) |
+| The mock has an id for each of 32 saves from boot and gives none twice, so the 33rd save fails with the same words, whatever the decks hold; mock only (§14) | Open | The ported logic: each recording has its own id |
+| Record's tile stays black while a hold runs and the glass refreshes only at its edges; the refresh the tile's partial takes, and the clip's cap at 10 s on the glass | Open | A look at the glass on a V1.0 and a V2.0 |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 
 ---
@@ -723,3 +756,69 @@ None in the glass.
 - The ring off Back under a toast.
 - Transcribe disabled while another recording is being transcribed, with its three-line reason (`details_side2_g_other_busy`).
 - **New to the kit:** `MakeEmptyBlock` and `SetEmptyBlockWords` in `empty_block.cpp`, and `card::kLaneRoom` and `card::kLaneBeyond`, shared with Summary (§9). Registered in DESIGN (Components → Details).
+
+---
+
+## 14. How Record is built
+
+**Record is an overlay with no route, built from Record mock 3 (mock 2 with the footer's mic in three states) over the mock model, at the 26 px type scale (§5).** Its words are `settings_record_details_strings2.md` §3, approved. That file is kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/record_lvgl_test.cpp`; frames in `build/host/record/`).
+
+### The hold
+
+- **A hold of OK is taken at 1 s** by the key watcher (`input.cpp`, `OkHold` in `key_rules.h`). `lvgl_display::SetOkHoldHandlers` carries two handlers to it, registered by `record::Install()` at `app_hooks::Phase::kReady`: the hold's start and its end. A release that LVGL first sees as a hold begins and ends the clip there, once.
+- **Both handlers defer to LVGL's next pass** with `lv_async_call`, since they build and delete objects. `record::Begin()` and `record::End()` are what a pass runs, and what the tests and the bench call.
+- **`Begin()` starts the clip** when the hold is taken: the mic becomes the tile, the start cue sounds and a standing outcome toast goes. A one-shot LVGL timer ends the clip 10 s after the hold began, as a release does; the release after it is ignored.
+- **`Begin()` refuses a hold** by the rules of DESIGN → Focus and input and §5. It checks the router's overlay stack first, then `StartRecording()`; a refusal with a card in the slot plays `Cue::kError`, and one with no card is silent. The transcription it checks is any one in the mock: Notes', To-dos', Details' or Vibe check's.
+- **`End()` opens the sheet, or discards the clip** when `OpenActionsSheet` returns false. Any close with no row runs the sheet's `cancelled` callback (`ActionsSheet::cancelled`), which discards the clip at once. It tells the news on the next LVGL pass, so the news stands on the screen that took the sheet's place. `Begin()` keeps a check for a clip left behind, and discards it before a new hold starts.
+- **A clip's length** is the hold's, rounded up to a whole second and kept from 1 to 10 s (`record_rules.h`, `ClipSeconds`). The mock cannot hear the clip, so each variant says what the next one is: good, too short, with no speech, or a recorder that will not start. A variant's clip is one-shot.
+
+### The mic, the sheet and the news
+
+- **The mic has three states**, held by `footer.cpp` for every footer that stands, so the tile shows under any screen at once.
+  - Ready: the plain mic, "Ready to record".
+  - Recording: the black tile, "Recording".
+  - No card: the slashed mic, "Can’t record: no SD card".
+  - The tile's values are DESIGN → Layout → Regions → Footer's. The names stand in the mic object and are never drawn.
+- **On release the clip stops** and the stop cue sounds. The kit's select sheet "Save recording as" opens on Note over the screen on top, with Note, To-do, Idea and Discard. It has no foot (`ActionsSheet::no_foot`), and its size and rows are DESIGN → Components → The kit → Select sheet → The save sheet's, which `sheet_rules.h` `Height(rows, false)` gives.
+- **A row writes the clip.** Note, To-do and Idea tell the wait "Saving recording…" and the write lands. Discard asks nothing, throws the clip away and tells "Recording discarded". A clip too short, or with no speech, never reaches the sheet: its toast says so. A recorder that will not start tells "Couldn’t record. Try again." and the next hold starts.
+- **The write lands** as "Recording saved", or "Couldn’t save the recording. Check the SD card." and nothing kept. With Gemini ready and no transcription running, a saved recording is transcribed at once: "Transcribing…", then "Transcript saved", or "Saved, no transcript." with "Open it to try again." or "Gemini’s at its limit; try later." (`TellTranscription`, `after_save`).
+- **Every toast** is the kit's, told over the screen on top through `ShowNews`. `LowestTop()` in `record.cpp` gives its place: `kFooterToastLowest`, the footer's tiles. Over Summary or Details it is the button's foot plus `spacing.lg`, and over Vibe check `vibe::kToastLowest`; each puts the toast's foot on the buttons' foot (DESIGN → Exceptions → A recording's news covers a screen's foot buttons). Done sounds `sound.success`, an error `sound.error`, a wait nothing.
+
+| Source | Words |
+| --- | --- |
+| The table | "Save recording as"; "Note"; "To-do"; "Idea"; "Discard"; "Saving recording…"; "Recording saved"; "Recording discarded"; "Couldn’t save the recording. Check the SD card."; "Couldn’t record. Try again."; "Recording too short to keep. Hold AI longer."; "No speech heard, so it wasn’t kept. Speak closer."; "Saved, no transcript. Gemini’s at its limit; try later."; "Saved, no transcript. Open it to try again."; "Transcribing…"; "Transcript saved" |
+| The mic's names | "Ready to record"; "Recording"; "Can’t record: no SD card" |
+
+### The saved recording in its list
+
+- **A saved Note or Idea** goes first in Notes' deck, a **To-do** first in To-dos' deck, stored as the kind `kTask` and drawn "To-do" (§5). The row stands first in "Today" at "10:42 AM", the mock's static clock, with the clip's length and no words; a deck with no "Today" gets one.
+- **The list on top applies it** when the write lands. The focus stays on its recording, which stands one place lower. Home, Follow-ups and Vibe check keep their data; each mock deck stands apart (§7).
+- **The transcription is the deck's own request**, so the one-at-a-time guard of Notes, To-dos and Details sees it, and the row says "Transcribing…" until it lands. Vibe check's request is checked when a hold starts and does not check Record's (§7).
+- **A deck holds 16 recordings over 6 days**; a save into a full deck fails as a failed write does.
+- **A saved recording's id is one of 32 the mock holds in PSRAM** (`s_saved_ids` in `mock_model.cpp`), each given once, so no two rows share an id. The 33rd save fails as a failed write does; the bound is a §7 row.
+
+### The data the mock model adds
+
+| Data | Holds | Variants |
+| --- | --- | --- |
+| `RecordData`: `phase`, `next_clip`, `card`, `gemini`, `tag`, `seconds` | where the recording is (idle, recording, choosing, saving); what the next clip turns out to be; the card; Gemini; the kind chosen; the clip's length | R1 ready; R2 recording; R3 recording over Summary; R4 the sheet; R5 saving; R6 transcribing a saved note; R7 no card; R8 no Gemini; R9 the next clip too short; R10 no speech; R11 the recorder fails; R12 recording over Notes |
+
+- **The bench words** are `mock r1` to `mock r12`, which leave the state over Home, over Summary (r3) or over Notes (r12); `mock rok|rfail`, which lands the write of a clip a row started (r5); and `mock rtok|rtfail|rtlimit`, which lands the transcription after a save (r6). The letter `r` stands for Record: `f`, `s`, `u`, `v`, `n`, `d` and `i` are taken.
+- **The model's functions** are `Record()`, `Use(RecordVariant)`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`. The ids of saved recordings stand in PSRAM with the decks (§4).
+- **The logic must give later:** the recorder's start and stop with its checks for a clip too short or with no speech, the write of the clip with its kind, the transcription after it, and the card's presence and Gemini's readiness.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
+
+- **Home and Summary stand at the port's scale,** where the draw's are the older one: "Summaries", "To-dos", the greeting and the tracker. The footer and the sheet are the draw's own, to the pixel in their values (`record_mock3.md`, `record_mock2.md`).
+- **The hold's brief pre-record preview is not drawn** (§5); the draw shows the tile while recording only.
+- **The draw's toasts are the kit's** (DESIGN → Components → The kit → Toast); "Recording too short to keep. Hold AI longer." takes two lines as drawn, and the three-failure sentences take three, 128 px.
+
+### Not drawn by the approved draft
+
+- The sheet on Discard, the wait "Saving recording…", "Recording saved", the two "Saved, no transcript" toasts, "Couldn’t save the recording", "No speech heard" and the sheet over Summary and over a list: `record_side2_*`.
+- A saved row over Notes and over To-dos, its focus one place lower and its "Transcribing…" line.
+- A toast over Summary, covering Summarize (`record_side2_i_summary_failed`), over Details, covering Back (`record_side2_m_details_failed`), and over Vibe check, covering its foot buttons (`record_side2_n_vibe_toast`), and the sheet closed by a screen change, told "Recording discarded" (`record_side2_l_closed_discarded`).
+- The clip's cap at 10 s, and a hold that does nothing under a sheet, a dialog, the Sticky, with no card, while a clip is written or a transcription runs.
+- **New to the kit:** `ActionsSheet::no_foot`, `ActionsSheet::cancelled` (the callback of a close with no row) and `OpenActionsSheet`'s bool (false when nothing opened); `MicName` and `NavFooterMicName`; and `SetOkHoldHandlers` with `Cue::kRecordingStart` and `Cue::kRecordingStop`. Registered in DESIGN (Components → The kit → Select sheet → The save sheet; Exceptions → The save sheet has no Cancel, A recording's news covers a screen's foot buttons).

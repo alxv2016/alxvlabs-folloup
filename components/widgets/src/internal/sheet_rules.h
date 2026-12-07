@@ -24,11 +24,13 @@ constexpr int32_t Band(int rows)
     return rows * dt::kSpacingTarget + (rows - 1) * dt::kSpacingMd;
 }
 
-// The sheet's height for n rows a page: 4 + 16 + 36 + 16 + band + 16 + 96 — 488 for four, 408 for three.
-constexpr int32_t Height(int rows)
+// The sheet's height for n rows a page: 4 + 16 + 36 + 16 + band + 16 + 96 — 488 for four, 408 for three. A sheet with no foot, whose last row stands
+// `spacing.edge` above the glass as the rows stand from its sides, loses the footer and the 16 over it: 4 + 16 + 36 + 16 + band + 24 — 400 for four
+// (DESIGN → Exceptions → The save sheet has no Cancel).
+constexpr int32_t Height(int rows, bool foot = true)
 {
     return dt::kSpacingStrokeStrong + dt::kSpacingMd + dt::kTypographyLabel.line_px + dt::kSpacingMd + Band(rows) +
-           dt::kSpacingMd + dt::kSpacingFooter;
+           (foot ? dt::kSpacingMd + dt::kSpacingFooter : dt::kSpacingEdge);
 }
 
 // What must stand clear between a field's bottom edge and the sheet's top: the ring's reach, white, and the offset above the sheet.

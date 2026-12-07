@@ -1,7 +1,8 @@
 // Host test of holding OK and of OK on a control open for editing, on LVGL's real keypad, groups and objects, the router's real
 // screen and overlay stacks and the real range slider and dialog, on the computer with no board (DESIGN → Focus and input). The
 // buttons' read below is input.cpp's for OK: OK reaches LVGL, as a press and a release, only at its release, and only when
-// key_rules.h's OkGate admits it and OkHold says it presses — so holding OK for a second gives LVGL nothing, and the router has no
+// key_rules.h's OkHold (EndsAt) says no hold ends there and OkGate admits it — so holding OK for a second gives LVGL nothing but the hold's
+// two handlers, which begin and end a recording (counted and ordered below), and the router has no
 // link of a hold's to answer it (router_internal.h): a control open for editing stays open with its value, an overlay stays open,
 // and the screen stays on top at every depth. OK on an editable control (components/widgets/src/internal/base.h) opens it for
 // editing and closes it again, keeping what was done; a move of the focus closes it; and opening sends the control no event of
@@ -100,13 +101,17 @@ lvgl_display::OkHold s_hold;
 lvgl_display::OkGate s_gate;
 bool s_ok_down = false;
 int64_t s_ok_since = 0;
+// The hold's two handlers, as input.cpp calls them, in the order they ran: 'b' for the start, 'e' for the end.
+std::string s_hold_calls;
 
 // One keypad read: the OK gate and the hold as input.cpp's ReadKeysNow keeps them, then the next queued key, handed to the
 // router's read hook as lvgl_display does.
 void ReadKeys(lv_indev_t *indev, lv_indev_data_t *data)
 {
     s_gate.Update(s_frame_end_us, NowUs());
-    (void)s_hold.WhileDown(s_ok_down, s_ok_since, NowUs());
+    if (s_hold.WhileDown(s_ok_down, s_ok_since, NowUs())) {
+        s_hold_calls += 'b';  // input.cpp's TakeOkHold: the hold is taken while OK is down, and begins
+    }
     bool pressed = false;
     if (!s_reads.empty()) {
         s_last_key = s_reads.front().key;
@@ -131,6 +136,23 @@ void ReadAll()
     Wait(0);
 }
 
+// OK's release, as input.cpp's TakeKeyEvent takes it: the hold's ending first, which begins the hold too when LVGL never saw it begin; a release that
+// ends no hold goes through the OK gate and presses.
+void EndOk()
+{
+    s_ok_down = false;
+    const lvgl_display::OkHold::Ending hold = s_hold.EndsAt(s_ok_since, NowUs());
+    if (hold.ended) {
+        if (hold.began_here) {
+            s_hold_calls += 'b';
+        }
+        s_hold_calls += 'e';
+    } else if (s_gate.Admits(s_ok_since)) {
+        s_reads.push_back({LV_KEY_ENTER, true});
+        s_reads.push_back({LV_KEY_ENTER, false});
+    }
+}
+
 // OK down for `ms`, read every 10 ms as the watcher polls; at its release LVGL gets a press only if it is no hold. Then long
 // enough for the OK gate to open again, so the next OK is never a second one.
 void OkFor(uint32_t ms)
@@ -141,11 +163,7 @@ void OkFor(uint32_t ms)
         Wait(10);
         ReadAll();
     }
-    s_ok_down = false;
-    if (s_gate.Admits(s_ok_since) && s_hold.ReleasePresses(s_ok_since, NowUs())) {
-        s_reads.push_back({LV_KEY_ENTER, true});
-        s_reads.push_back({LV_KEY_ENTER, false});
-    }
+    EndOk();
     ReadAll();
     Wait(lvgl_display::kOkNoFrameUs / 1000 + 50);
     ReadAll();
@@ -249,6 +267,27 @@ void TestHoldNeverGoesBack()
     Check(router::detail::TopScreen() == top && router::Depth() == 2, "holding OK on it never goes back: the screen stays");
 }
 
+// The hold's two handlers, in the order input.cpp calls them.
+void TestHoldHandlers()
+{
+    s_hold_calls.clear();
+    HoldOk();
+    Check(s_hold_calls == "be", "a hold the read saw begin calls its start once, then its end once");
+    s_hold_calls.clear();
+    Ok();
+    Check(s_hold_calls.empty(), "a short OK calls neither");
+    // A hold LVGL first sees at its release — the read never saw OK down for a second: the release begins it, then ends it.
+    s_ok_since = NowUs();
+    Wait(1200);
+    EndOk();
+    ReadAll();
+    Check(s_hold_calls == "be", "a hold LVGL first sees at its release calls its start, then its end");
+    s_hold_calls.clear();
+    Wait(lvgl_display::kOkNoFrameUs / 1000 + 50);
+    Ok();
+    Check(s_hold_calls.empty(), "and the next short OK calls neither");
+}
+
 int s_answers = 0;
 
 void TestHoldLeavesTheOverlayOpen()
@@ -303,6 +342,7 @@ int main()
     TestOkOpensAndClosesEditing();
     TestHoldPutsNothingBack();
     TestHoldNeverGoesBack();
+    TestHoldHandlers();
     TestHoldLeavesTheOverlayOpen();
     std::printf("holding OK on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

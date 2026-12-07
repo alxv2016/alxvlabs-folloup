@@ -48,9 +48,13 @@ void TellTranscription(lv_obj_t *screen, int32_t lowest_top, const TranscribeReq
     case TranscribePhase::kSucceeded:
         ShowNews(screen, widgets::ToastKind::kDone, words::kTranscriptSaved, lowest_top);
         break;
-    case TranscribePhase::kFailed:
-        ShowNews(screen, widgets::ToastKind::kError, request.failure == TranscribeFailure::kLimit ? words::kTranscribeLimit : words::kTranscribeFailed, lowest_top);
+    case TranscribePhase::kFailed: {
+        // A recording saved a moment ago is kept without its words, and the news says so (`toast_and_summary_strings1.md`, table 3); any other failure is the transcription's own.
+        const bool limit = request.failure == TranscribeFailure::kLimit;
+        const char *failed = request.after_save ? (limit ? words::kSavedNoTranscriptLimit : words::kSavedNoTranscript) : (limit ? words::kTranscribeLimit : words::kTranscribeFailed);
+        ShowNews(screen, widgets::ToastKind::kError, failed, lowest_top);
         break;
+    }
     }
     if (outcome) {
         mark_told();

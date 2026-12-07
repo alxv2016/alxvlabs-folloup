@@ -30,4 +30,20 @@ inline constexpr const char *kTranscriptSaved = "Transcript saved";
 inline constexpr const char *kTranscribeFailed = "Couldn\xE2\x80\x99t transcribe. Try again.";
 inline constexpr const char *kTranscribeLimit = "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later.";
 
+// Record's sheet and news (FOLLOUP_UI_PORT §14): `settings_record_details_strings1.md` table 2 with `settings_record_details_strings2.md`, and `toast_and_summary_strings1.md` table 3.
+inline constexpr const char *kSaveAs = "Save recording as";
+inline constexpr const char *kRecordNote = "Note";
+inline constexpr const char *kRecordTodo = "To-do";
+inline constexpr const char *kRecordIdea = "Idea";
+inline constexpr const char *kRecordDiscard = "Discard";
+inline constexpr const char *kSaving = "Saving recording\xE2\x80\xA6";  // Saving recording…
+inline constexpr const char *kRecordingSaved = "Recording saved";
+inline constexpr const char *kRecordingDiscarded = "Recording discarded";
+inline constexpr const char *kSaveFailed = "Couldn\xE2\x80\x99t save the recording. Check the SD card.";
+inline constexpr const char *kRecordFailed = "Couldn\xE2\x80\x99t record. Try again.";
+inline constexpr const char *kTooShort = "Recording too short to keep. Hold AI longer.";
+inline constexpr const char *kNoSpeech = "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer.";
+inline constexpr const char *kSavedNoTranscriptLimit = "Saved, no transcript. Gemini\xE2\x80\x99s at its limit; try later.";
+inline constexpr const char *kSavedNoTranscript = "Saved, no transcript. Open it to try again.";
+
 }  // namespace folloup::words

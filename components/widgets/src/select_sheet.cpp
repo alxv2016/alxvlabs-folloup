@@ -34,6 +34,7 @@ int32_t WordsWidth()
 struct Sheet {
     Dropdown *dropdown;  // the field this sheet chooses for; nullptr for an actions sheet
     ActionPicked picked;  // an actions sheet's answer
+    ActionCancelled cancelled;  // an actions sheet's closing with no answer
     void *user;
     lv_obj_t *catcher;  // a touch above the sheet lands here and nowhere else
     lv_obj_t *box;
@@ -52,6 +53,7 @@ void Close(int choose)
     s_open = nullptr;
     Dropdown *dropdown = s->dropdown;
     const ActionPicked picked = s->picked;
+    const ActionCancelled cancelled = s->cancelled;
     void *const user = s->user;
     lv_obj_t *catcher = s->catcher;
     lv_obj_t *box = s->box;  // its delete event frees `s`
@@ -62,6 +64,8 @@ void Close(int choose)
         ChooseDropdown(dropdown, choose);
     } else if (choose >= 0 && picked != nullptr) {
         picked(choose, user);
+    } else if (choose < 0 && cancelled != nullptr) {
+        cancelled(user);
     }
 }
 
@@ -201,11 +205,11 @@ void MakeFoot(lv_obj_t *column)
 
 // The sheet for `options`, the first `count` of them; `chosen` is the one drawn chosen (-1: none), `field_bottom` the bottom edge of the field it
 // covers nothing of (0: none), and its answer goes to `dropdown`, or to `picked` when there is none.
-void Open(const char *name, const char *const *options, int count, int chosen, int32_t field_bottom, Dropdown *dropdown, ActionPicked picked,
-          void *user)
+bool Open(const char *name, const char *const *options, int count, int chosen, int32_t field_bottom, Dropdown *dropdown, ActionPicked picked,
+          ActionCancelled cancelled, void *user, bool no_foot = false)
 {
     if (s_open != nullptr || count <= 0) {
-        return;
+        return false;
     }
     const int selected = chosen >= 0 && chosen < count ? chosen : 0;  // opens on the chosen row, or the first
     lv_obj_t *screen = lv_screen_active();
@@ -213,11 +217,12 @@ void Open(const char *name, const char *const *options, int count, int chosen, i
     const int per = detail::sheet::RowsPerPage(field_bottom, glass);
     // A list of fewer options than a page draws only its rows, and the sheet stands that much shorter.
     const int rows = count < per ? (count < 2 ? 2 : count) : per;
-    const int32_t height = detail::sheet::Height(rows);
+    const int32_t height = detail::sheet::Height(rows, !no_foot);
 
     Sheet *s = new Sheet{};
     s->dropdown = dropdown;
     s->picked = picked;
+    s->cancelled = cancelled;
     s->user = user;
     // On the overlay stack before a row is made: its rows and Cancel join the sheet's own group, and nothing behind the sheet
     // is reachable by the buttons.
@@ -225,7 +230,7 @@ void Open(const char *name, const char *const *options, int count, int chosen, i
     s->overlay.user = s;
     if (router::OpenOverlay(&s->overlay) == nullptr) {
         delete s;
-        return;
+        return false;
     }
     s_open = s;
     MakeCatcher(s, screen);
@@ -240,10 +245,13 @@ void Open(const char *name, const char *const *options, int count, int chosen, i
         option_rows.push_back(MakeRow(view.root, options[i], i == chosen));  // no row is the chosen one when none is
     }
     UpdateListView(view);
-    MakeFoot(column);
+    if (!no_foot) {
+        MakeFoot(column);
+    }
 
     // Focus opens on the chosen row, turning to its page (the list view's own rule), the ring shown.
     router::Focus(option_rows[static_cast<size_t>(selected)]);  // ringed when the buttons opened it
+    return true;
 }
 }  // namespace
 
@@ -254,12 +262,12 @@ void OpenSelectSheet(Dropdown *dropdown)
     }
     lv_area_t field;
     lv_obj_get_coords(dropdown->field, &field);
-    Open(dropdown->name.c_str(), dropdown->options, dropdown->count, dropdown->selected, field.y2 + 1, dropdown, nullptr, nullptr);
+    Open(dropdown->name.c_str(), dropdown->options, dropdown->count, dropdown->selected, field.y2 + 1, dropdown, nullptr, nullptr, nullptr);
 }
 
-void OpenActionsSheet(const ActionsSheet &sheet)
+bool OpenActionsSheet(const ActionsSheet &sheet)
 {
-    Open(sheet.title, sheet.options, sheet.count, -1, 0, nullptr, sheet.picked, sheet.user);
+    return Open(sheet.title, sheet.options, sheet.count, -1, 0, nullptr, sheet.picked, sheet.cancelled, sheet.user, sheet.no_foot);
 }
 
 void CloseSelectSheet()

@@ -50,7 +50,7 @@ constexpr int32_t kFootY = card::FootY(kCardH);
 constexpr int32_t kWordsLines = 9;
 constexpr int32_t kStep = dt::kSpacingTarget + dt::kSpacingStepGap;  // a foot button and the gap to the next
 // A toast stands in the foot's place, as the approved draft has it: its foot on the card's inner foot, so its own `lg` over `lowest_top` puts that here.
-constexpr int32_t kToastLowest = kCardY + kCardH - card::kInset + dt::kSpacingLg;
+static_assert(kToastLowest == kCardY + kCardH - card::kInset + dt::kSpacingLg, "the toast's lowest top is the foot buttons' foot plus `lg`, vibe.h's");
 
 struct State {
     lv_obj_t *root = nullptr;
@@ -451,6 +451,11 @@ void Apply(const IdeasData &data, const widgets::DeviceStatus &status)
         TellNews(data.transcribe);
     }
     LinkReason(data);
+}
+
+lv_obj_t *Root()
+{
+    return s.root;
 }
 
 Parts PartsNow()

@@ -1,5 +1,7 @@
 #include "footer.h"
 
+#include <cstddef>
+
 #include "design_tokens.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -47,11 +49,50 @@ constexpr NavItem kItems[widgets::kNavItems] = {
     {IconAction::kHome, "Home", OnHome, nullptr},
 };
 
+// The footers that stand, each with the mic state its screen says is true: the root and the screens above it, and room for one more. A recording runs over every screen, so
+// its black tile is drawn on each footer, and a footer made while it runs is made with it (FOLLOUP_UI_PORT §14). A footer that goes leaves its place.
+constexpr size_t kFooters = router::kMaxDepth + 2;
+struct Standing {
+    lv_obj_t *footer;
+    widgets::MicState base;
+};
+Standing s_footers[kFooters] = {};
+bool s_recording = false;
+
+// What the mic shows: the recording's tile over a ready mic. With no card recording cannot happen, and the slashed mic says so.
+widgets::MicState Shown(widgets::MicState base)
+{
+    return s_recording && base == widgets::MicState::kReady ? widgets::MicState::kRecording : base;
+}
+
+Standing *Find(lv_obj_t *footer)
+{
+    for (Standing &standing : s_footers) {
+        if (standing.footer == footer) {
+            return &standing;
+        }
+    }
+    return nullptr;
+}
+
+void OnFooterDelete(lv_event_t *e)
+{
+    if (Standing *standing = Find(lv_event_get_target_obj(e)); standing != nullptr) {
+        *standing = {};
+    }
+}
+
 }  // namespace
 
 lv_obj_t *MakeFooter(lv_obj_t *screen, Here here)
 {
-    return widgets::MakeNavFooter(screen, kItems, static_cast<int>(here));
+    lv_obj_t *footer = widgets::MakeNavFooter(screen, kItems, static_cast<int>(here));
+    if (Standing *free = Find(nullptr); free != nullptr) {
+        *free = {footer, widgets::MicState::kReady};
+        lv_obj_add_event_cb(footer, OnFooterDelete, LV_EVENT_DELETE, nullptr);
+    }
+    widgets::SetNavFooterMic(footer, Shown(widgets::MicState::kReady));
+    return footer;
 }
 
 lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words)
@@ -75,7 +116,20 @@ lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen)
 
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state)
 {
-    widgets::SetNavFooterMic(footer, state);
+    if (Standing *standing = Find(footer); standing != nullptr) {
+        standing->base = state;
+    }
+    widgets::SetNavFooterMic(footer, Shown(state));
+}
+
+void SetRecordingMic(bool recording)
+{
+    s_recording = recording;
+    for (const Standing &standing : s_footers) {
+        if (standing.footer != nullptr) {
+            widgets::SetNavFooterMic(standing.footer, Shown(standing.base));
+        }
+    }
 }
 
 }  // namespace folloup

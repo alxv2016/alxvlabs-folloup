@@ -38,5 +38,7 @@ struct Parts {
     lv_obj_t *footer = nullptr;
 };
 Parts PartsNow();
+// The screen's root, nullptr while it is not up.
+lv_obj_t *Root();
 
 }  // namespace folloup::details

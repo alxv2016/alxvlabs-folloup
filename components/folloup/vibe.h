@@ -8,6 +8,8 @@
 #include <memory>
 
 #include "card.h"
+#include "design_tokens.h"
+#include "footer.h"
 #include "lvgl.h"
 #include "mock_model.h"
 #include "router/screen.h"
@@ -21,6 +23,11 @@ std::unique_ptr<router::Screen> Make();
 // `data.transcribe.generation`; an outcome only once in all, the model's `told` outliving the screen, so a screen built again shows it quietly. A wait shows
 // whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status);
+
+// The screen's root, nullptr while it is not up.
+lv_obj_t *Root();
+// A toast's lowest top over the foot buttons: their foot, the card's inset over the footer, plus `lg`, so a toast with its foot on theirs covers them whole.
+inline constexpr int32_t kToastLowest = kGlassH - design_tokens::kSpacingFooter - card::kInset + design_tokens::kSpacingLg;
 
 // What the screen holds, for the tests; every pointer is nullptr while it is not up.
 struct Parts {

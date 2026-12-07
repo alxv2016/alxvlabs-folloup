@@ -190,6 +190,7 @@ struct TranscribeRequest {
     TranscribeFailure failure;   // when the phase is kFailed
     uint32_t generation;         // bumps at each start and each outcome: a screen shows the news once a change
     bool told;                   // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+    bool after_save = false;     // Record's: the recording was saved a moment ago, so a failure is told as "Saved, no transcript" (FOLLOUP_UI_PORT §14)
 };
 
 // The deck the screen draws from: the ideas still to be checked — recordings of the kind Idea that are not a follow-up (the earlier firmware's
@@ -352,5 +353,63 @@ bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure = Tran
 void MarkDetailsTold();
 // For a test and the bench: Gemini comes or goes.
 void SetDetailsGemini(bool ready);
+
+// --- Record (FOLLOUP_UI_PORT §14) ----------------------------------------------------------------------------------------------------------
+//
+// Holding OK records over any screen. The earlier firmware's `recording_session_service` has phases idle, armed, recording, awaiting the tag, saving, transcribing and done; the
+// port keeps those a person can tell apart: idle, recording (the hold), choosing (the "Save recording as" sheet), saving (the write) — and a transcription after a save is the
+// request of the deck the recording went to (Notes' or To-dos'), so the one-at-a-time guard of Notes, To-dos and Details sees it.
+
+enum class RecordPhase : uint8_t { kIdle, kRecording, kChoosing, kSaving };
+// What a recording is stored as (the earlier firmware's `RecordingTag`): a to-do is stored as `kTask` and drawn "To-do".
+enum class RecordTag : uint8_t { kNote, kTask, kIdea };
+// What the next clip turns out to be, which the mock cannot hear: a good one, one under the earlier firmware's 500 ms, one with no speech in it, or a recorder that cannot start.
+enum class RecordClip : uint8_t { kGood, kTooShort, kNoSpeech, kCannotStart };
+
+struct RecordData {
+    RecordPhase phase;
+    RecordClip next_clip;  // what the next recording turns out to be
+    bool card;             // the SD card is in: recording cannot happen without it
+    bool gemini;           // Gemini is ready: a saved recording is transcribed
+    RecordTag tag;         // the kind chosen, while saving
+    int8_t seconds;        // the clip's length, 1 to 10, while choosing or saving
+};
+
+// R1 ready; R2 recording (the hold's mic tile); R3 recording over Summary; R4 the sheet open; R5 saving; R6 transcribing a saved note; R7 no card; R8 no Gemini; R9 the next clip too
+// short; R10 the next clip has no speech; R11 the recorder cannot start; R12 recording over Notes.
+enum class RecordVariant : uint8_t { kR1, kR2, kR3, kR4, kR5, kR6, kR7, kR8, kR9, kR10, kR11, kR12 };
+
+// Record reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. R1 until a variant is chosen. A variant sets the flags and replays
+// the writes below up to the phase it names, so every state comes from the writes the glass makes.
+const RecordData &Record();
+void Use(RecordVariant variant);
+
+// The hold began. kNotNow: nothing happens — no card, or a recording, a choice, a save or a transcription still under way (the earlier firmware's `EvaluateBlockedReason`,
+// without the lock screen and the storage's busy flag, which this build has no stand-in for). kFailed: the recorder cannot start; the phase stays idle.
+enum class RecordStart : uint8_t { kStarted, kNotNow, kFailed };
+RecordStart StartRecording();
+// The hold ended, or hit the clip's cap, after `held_ms` (at most kMaxRecordingMs, 10 s): the clip is checked as the earlier firmware's `ValidateClip` does, here as the variant
+// says. kChoose: the sheet opens. kTooShort and kNoSpeech: the clip is thrown away and the phase is idle. kNotRecording: no change.
+enum class RecordStop : uint8_t { kNotRecording, kChoose, kTooShort, kNoSpeech };
+RecordStop StopRecording(int32_t held_ms);
+// Discard: no confirm; the clip is thrown away and the phase is idle. False when no clip was waiting.
+bool DiscardRecording();
+// A row of the sheet: the clip is being written, the phase kSaving. False when no clip was waiting.
+bool SaveRecording(RecordTag tag);
+// The write lands. Saved: the recording stands at the top of its deck — a note or an idea in Notes' (an idea is tagged Idea there, as the earlier firmware lists it), a to-do in To-dos' —
+// and the phase is idle. With Gemini ready and no transcription running it is being transcribed: that deck's request starts (`after_save`), the row says "Transcribing…". Failed: the
+// recording is not kept and the phase is idle. kNone: no save was under way.
+enum class RecordSaved : uint8_t { kNone, kSaved, kTranscribing, kFailed };
+RecordSaved FinishRecordSave(bool succeeded);
+// The saved recording's transcription lands: Notes' or To-dos' request, whichever holds it. False when none is running.
+bool FinishRecordTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
+// A transcription runs: Notes', To-dos', Details' own or Vibe check's request. A recording cannot start while one does (the earlier firmware's single `request_in_flight`).
+bool TranscriptionRunning();
+// The request of the recording that was saved last — Notes' or To-dos' — and its `told`: for the news a screen tells; nullptr while none was started.
+const TranscribeRequest *RecordTranscription();
+void MarkRecordTold();
+// The most recent save's recording id, and the tag it was stored with (a to-do is `kTask`): nullptr before the first.
+const char *LastSavedRecording();
+RecordTag LastSavedTag();
 
 }  // namespace folloup

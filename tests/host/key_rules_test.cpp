@@ -2,7 +2,7 @@
 // DOWN steps again after `motion.key-repeat-delay` (600 ms), then every `motion.key-repeat-period` (500 ms), only with no refresh
 // running and the last step's frame on the glass — or, for a step that drew nothing, once 600 ms have passed since it; a release
 // stops it at once and nothing is queued; OK never repeats, and a held OK is taken once however long it is held and presses
-// nothing at its release — a hold does nothing else; and an OK pressed before the last OK's frame was drawn is dropped, the way
+// nothing at its release — a hold begins a recording and its release ends it (`EndsAt`); and an OK pressed before the last OK's frame was drawn is dropped, the way
 // opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
 // STICKY_DESIGN_TOKENS §5).
 // Build and run: bash tests/host/run.sh
@@ -105,7 +105,7 @@ void TestOkNeverRepeats()
     Check(!KeyRepeats(Key::kOk), "OK never does");
 
     // A held OK, read every 10 ms for 2 s, as LVGL's keypad read sees it: taken once, at 1 s, and its release presses nothing. A
-    // hold does nothing else: it never goes back (DESIGN → Focus and input).
+    // hold never goes back: it begins a recording, and its release ends it (FOLLOUP_UI_PORT §14).
     OkHold hold;
     int takes = 0;
     int64_t first = -1;
@@ -120,7 +120,7 @@ void TestOkNeverRepeats()
     Check(takes == 1, "a held OK is taken once, however long it is held");
     Check(first == kOkHoldUs, "at 1 s");
     Check(hold.Used(0), "at its release the hold is already taken");
-    Check(!hold.ReleasePresses(0, Ms(2000)), "so its release presses nothing");
+    Check(hold.EndsAt(0, Ms(2000)).ended, "so its release ends it and presses nothing");
 
     // A hold LVGL saw only at its release — it ended during a refresh — is taken then, once, and presses nothing.
     OkHold unseen;
@@ -129,17 +129,39 @@ void TestOkNeverRepeats()
     Check(!unseen.AtRelease(Ms(3000), Ms(3300)), "a short OK is a press");
     Check(!unseen.WhileDown(false, Ms(3000), Ms(4500)), "nothing is taken once OK is up");
 
-    // What the keypad read sends LVGL at OK's release (input.cpp): a press, unless the release ends a hold.
+    // What the keypad read does at OK's release (input.cpp): a press, unless the release ends a hold.
     OkHold read;
-    Check(read.ReleasePresses(Ms(0), Ms(80)), "a short OK's release presses");
-    Check(read.ReleasePresses(Ms(500), Ms(500) + kOkHoldUs - 1), "one just short of kOkHoldUs presses too");
-    Check(!read.ReleasePresses(Ms(2000), Ms(2000) + kOkHoldUs), "a hold seen only at its release presses nothing");
+    Check(!read.EndsAt(Ms(0), Ms(80)).ended, "a short OK's release ends no hold: it presses");
+    Check(!read.EndsAt(Ms(500), Ms(500) + kOkHoldUs - 1).ended, "one just short of kOkHoldUs presses too");
+    Check(read.EndsAt(Ms(2000), Ms(2000) + kOkHoldUs).ended, "a hold seen only at its release ends there and presses nothing");
     Check(read.Used(Ms(2000)), "and is taken there");
-    Check(!read.ReleasePresses(Ms(2000), Ms(2000) + kOkHoldUs), "the same release read again presses nothing");
+    Check(read.EndsAt(Ms(2000), Ms(2000) + kOkHoldUs).ended, "the same release read again ends it the same way");
     OkHold seen;
     Check(seen.WhileDown(true, Ms(0), kOkHoldUs), "a hold taken while OK is down");
-    Check(!seen.ReleasePresses(Ms(0), kOkHoldUs + Ms(500)), "presses nothing at its release");
-    Check(seen.ReleasePresses(Ms(3000), Ms(3080)), "and the next short OK presses");
+    Check(seen.EndsAt(Ms(0), kOkHoldUs + Ms(500)).ended, "ends at its release and presses nothing");
+    Check(!seen.EndsAt(Ms(3000), Ms(3080)).ended, "and the next short OK presses");
+}
+
+void TestOkEnds()
+{
+    // What a release tells the recording (input.cpp): it ends, and whether the hold began only now — a hold LVGL saw only at its release has begun nothing yet.
+    OkHold ends;
+    OkHold::Ending short_ok = ends.EndsAt(Ms(0), Ms(80));
+    Check(!short_ok.ended && !short_ok.began_here, "a short OK ends no recording and begins none");
+    OkHold::Ending after_taken = ends.EndsAt(Ms(500), Ms(500) + kOkHoldUs - 1);
+    Check(!after_taken.ended, "one just short of kOkHoldUs ends none either");
+    OkHold watched;
+    Check(watched.WhileDown(true, Ms(0), kOkHoldUs), "a hold taken while OK is down began its recording there");
+    OkHold::Ending watched_end = watched.EndsAt(Ms(0), kOkHoldUs + Ms(2000));
+    Check(watched_end.ended && !watched_end.began_here, "its release only ends it");
+    OkHold::Ending again = watched.EndsAt(Ms(0), kOkHoldUs + Ms(2000));
+    Check(again.ended && !again.began_here, "the same release read again ends it the same way, never a second beginning");
+    OkHold missed;
+    OkHold::Ending at_release = missed.EndsAt(Ms(2000), Ms(2000) + kOkHoldUs);
+    Check(at_release.ended && at_release.began_here, "a hold seen only at its release begins and ends there, once");
+    OkHold::Ending twice = missed.EndsAt(Ms(2000), Ms(2000) + kOkHoldUs);
+    Check(twice.ended && !twice.began_here, "and never begins twice");
+    Check(!missed.EndsAt(Ms(3000), Ms(3080)).ended, "the next short OK ends none");
 }
 
 void TestOkGate()
@@ -176,6 +198,7 @@ int main()
     TestBusyGate();
     TestRelease();
     TestOkNeverRepeats();
+    TestOkEnds();
     TestOkGate();
     std::printf("key rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

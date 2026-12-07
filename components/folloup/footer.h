@@ -24,7 +24,10 @@ lv_obj_t *MakeFooter(lv_obj_t *screen, Here here);
 lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen);
 // A screen's title in `headline`, `md` in from the glass's side and `md` under the status bar, out of the layout. Follow-ups, Summary and Vibe check call it.
 lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words);
-// The mic's state on the footer that screen built.
+// The mic's state on the footer that screen built: what its screen says is true, plain when ready and slashed when recording cannot happen. A recording that runs shows
+// the black tile over a ready mic, whatever state the screen asks for.
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state);
+// A recording runs or has stopped (FOLLOUP_UI_PORT §14): every footer that stands shows the mic's tile, or its screen's own state again; a footer made later is made so.
+void SetRecordingMic(bool recording);
 
 }  // namespace folloup

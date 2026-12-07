@@ -278,4 +278,9 @@ Parts PartsNow()
     return s.p;
 }
 
+lv_obj_t *Root()
+{
+    return s.p.root;
+}
+
 }  // namespace folloup::details

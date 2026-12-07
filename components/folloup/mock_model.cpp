@@ -1,6 +1,9 @@
 #include "mock_model.h"
 
+#include <cstdio>
 #include <cstring>
+
+#include "record_rules.h"
 
 // The working decks stand in PSRAM, not internal RAM (FOLLOUP_UI_PORT §4): EXT_RAM_BSS_ATTR with CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY. The host has no esp_attr.h and the
 // decks stay where the compiler puts them.
@@ -153,6 +156,30 @@ struct Deck {
             item->body = succeeded ? B::kTranscript : B::kNone;
             item->words = succeeded ? words : "";
         }
+    }
+
+    // A recording saved now stands first, in "Today": the day's first, or a day of its own above the rest. False when the mock's bound holds no more.
+    bool AddToday(const FollowupItem &item)
+    {
+        int total = 0;
+        for (int d = 0; d < data.day_count; ++d) {
+            total += days[d].count;
+        }
+        const bool today = data.day_count > 0 && std::strcmp(days[0].label, "Today") == 0;
+        if (total >= kMaxItems || (!today && data.day_count >= kMaxDays)) {
+            return false;
+        }
+        std::memmove(&items[1], &items[0], sizeof(FollowupItem) * static_cast<size_t>(total));
+        items[0] = item;
+        if (today) {
+            ++days[0].count;
+        } else {
+            std::memmove(&days[1], &days[0], sizeof(FollowupDay) * static_cast<size_t>(data.day_count));
+            days[0] = {"Today", nullptr, 1};
+            ++data.day_count;
+        }
+        Relink();
+        return true;
     }
 
     // The recording goes, and its day with it when it was the day's last; the rest stand one place nearer. False when no recording has the id.
@@ -1278,6 +1305,226 @@ void SetDetailsGemini(bool ready)
 {
     (void)Details();
     s_details.gemini = ready;
+}
+
+// --- Record -----------------------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// One row for each variant, kept small: the flags, what the next clip is, and how far into a recording the variant stands.
+enum class RecordStep : uint8_t { kRest, kHold, kSheet, kWrite, kTranscribe };
+struct RecordRow {
+    bool card = true, gemini = true;
+    RecordClip next = RecordClip::kGood;
+    RecordStep step = RecordStep::kRest;
+    Bar bar = Bar::kB1;
+};
+constexpr RecordRow kRecordRows[] = {
+    /* R1  ready              */ {},
+    /* R2  recording          */ {.step = RecordStep::kHold},
+    /* R3  over Summary       */ {.step = RecordStep::kHold},
+    /* R4  the sheet          */ {.step = RecordStep::kSheet},
+    /* R5  saving             */ {.step = RecordStep::kWrite},
+    /* R6  transcribing       */ {.step = RecordStep::kTranscribe},
+    /* R7  no card            */ {.card = false},
+    /* R8  no Gemini          */ {.gemini = false, .bar = kBarB6},
+    /* R9  too short          */ {.next = RecordClip::kTooShort},
+    /* R10 no speech          */ {.next = RecordClip::kNoSpeech},
+    /* R11 recorder fails     */ {.next = RecordClip::kCannotStart},
+    /* R12 over Notes         */ {.step = RecordStep::kHold},
+};
+static_assert(sizeof(kRecordRows) / sizeof(kRecordRows[0]) == static_cast<size_t>(RecordVariant::kR12) + 1, "one row for each Record variant");
+
+constexpr int kSavedIds = 32;  // the ids the saves are given, each used once
+constexpr int kSavedIdBytes = 12;
+EXT_RAM_BSS_ATTR char s_saved_ids[kSavedIds][kSavedIdBytes];
+constexpr const char *kSeconds[] = {"", "1 s", "2 s", "3 s", "4 s", "5 s", "6 s", "7 s", "8 s", "9 s", "10 s"};
+static_assert(sizeof(kSeconds) / sizeof(kSeconds[0]) == static_cast<size_t>(record_rules::kMaxSeconds) + 1, "a length for each second of a clip");
+constexpr const char *kRecordTags[] = {"Note", "To-do", "Idea"};  // the tag's words, in RecordTag's order; the stored tag of a to-do is kTask
+
+RecordData s_record = {};
+bool s_record_loaded = false;
+uint16_t s_saved_count = 0;
+const char *s_last_saved = nullptr;
+RecordTag s_last_tag = RecordTag::kNote;
+
+// A to-do goes to To-dos' deck; a note and an idea to Notes', which lists both kinds (FOLLOUP_UI_PORT §14).
+bool IsTodo(RecordTag tag) { return tag == RecordTag::kTask; }
+
+// The deck is loaded (N1 or D1 until a variant is chosen) before a save lands in it.
+void LoadDeck(RecordTag tag)
+{
+    if (IsTodo(tag)) {
+        (void)Todos();
+    } else {
+        (void)Notes();
+    }
+}
+
+TranscribeRequest &DeckRequest(RecordTag tag)
+{
+    return IsTodo(tag) ? s_todos.transcribe : s_notes.transcribe;
+}
+
+}  // namespace
+
+bool TranscriptionRunning()
+{
+    return RunningRequest() != nullptr || (s_ideas_loaded && s_ideas.transcribe.phase == TranscribePhase::kStarted);
+}
+
+const RecordData &Record()
+{
+    if (!s_record_loaded) {
+        Use(RecordVariant::kR1);
+    }
+    return s_record;
+}
+
+void Use(RecordVariant variant)
+{
+    const RecordRow &row = kRecordRows[static_cast<size_t>(variant)];
+    s_record_loaded = true;
+    s_record = {RecordPhase::kIdle, row.next, row.card, row.gemini, RecordTag::kNote, 1};
+    if (row.step == RecordStep::kTranscribe) {
+        Use(NotesVariant::kN1);  // no request running: the saved note's is the one that runs
+    }
+    if (row.step >= RecordStep::kHold) {
+        (void)StartRecording();
+    }
+    if (row.step >= RecordStep::kSheet) {
+        (void)StopRecording(3000);
+    }
+    if (row.step >= RecordStep::kWrite) {
+        (void)SaveRecording(RecordTag::kNote);
+    }
+    if (row.step >= RecordStep::kTranscribe) {
+        (void)FinishRecordSave(true);
+    }
+    s_status = kBars[static_cast<size_t>(row.bar)];
+}
+
+RecordStart StartRecording()
+{
+    (void)Record();
+    if (!s_record.card || s_record.phase != RecordPhase::kIdle || TranscriptionRunning()) {
+        return RecordStart::kNotNow;
+    }
+    if (s_record.next_clip == RecordClip::kCannotStart) {
+        s_record.next_clip = RecordClip::kGood;
+        return RecordStart::kFailed;
+    }
+    s_record.phase = RecordPhase::kRecording;
+    return RecordStart::kStarted;
+}
+
+RecordStop StopRecording(int32_t held_ms)
+{
+    (void)Record();
+    if (s_record.phase != RecordPhase::kRecording) {
+        return RecordStop::kNotRecording;
+    }
+    const RecordClip clip = s_record.next_clip;
+    s_record.next_clip = RecordClip::kGood;
+    s_record.seconds = static_cast<int8_t>(record_rules::ClipSeconds(held_ms));
+    if (clip == RecordClip::kTooShort || clip == RecordClip::kNoSpeech) {
+        s_record.phase = RecordPhase::kIdle;  // the clip is thrown away
+        return clip == RecordClip::kTooShort ? RecordStop::kTooShort : RecordStop::kNoSpeech;
+    }
+    s_record.phase = RecordPhase::kChoosing;
+    return RecordStop::kChoose;
+}
+
+bool DiscardRecording()
+{
+    (void)Record();
+    if (s_record.phase != RecordPhase::kChoosing) {
+        return false;
+    }
+    s_record.phase = RecordPhase::kIdle;
+    return true;
+}
+
+bool SaveRecording(RecordTag tag)
+{
+    (void)Record();
+    if (s_record.phase != RecordPhase::kChoosing) {
+        return false;
+    }
+    s_record.phase = RecordPhase::kSaving;
+    s_record.tag = tag;
+    return true;
+}
+
+RecordSaved FinishRecordSave(bool succeeded)
+{
+    (void)Record();
+    if (s_record.phase != RecordPhase::kSaving) {
+        return RecordSaved::kNone;
+    }
+    s_record.phase = RecordPhase::kIdle;
+    const RecordTag tag = s_record.tag;
+    Deck &deck = IsTodo(tag) ? s_todos_deck : s_notes_deck;
+    LoadDeck(tag);  // a deck no one built is the variant's first, as Home's is P1
+    if (!succeeded || s_saved_count >= kSavedIds) {
+        return RecordSaved::kFailed;  // the mock has an id for each of 32 saves in all and never reuses one (FOLLOUP_UI_PORT §7)
+    }
+    char *id = s_saved_ids[s_saved_count];
+    std::snprintf(id, kSavedIdBytes, "saved-%03u", static_cast<unsigned>(s_saved_count + 1));
+    const FollowupItem item = {.recording_id = id, .time = "10:42 AM", .duration = kSeconds[s_record.seconds], .tag = kRecordTags[static_cast<size_t>(tag)],
+                               .words = "", .audio_only = true, .body = B::kNone, .checked = false, .pinned = false};
+    if (!deck.AddToday(item)) {
+        return RecordSaved::kFailed;
+    }
+    ++s_saved_count;
+    s_last_saved = id;
+    s_last_tag = tag;
+    // With Gemini ready and no transcription running, the saved recording is transcribed: the deck's request, so the one-at-a-time guard of Notes, To-dos and Details sees it.
+    if (!s_record.gemini || TranscriptionRunning()) {
+        return RecordSaved::kSaved;
+    }
+    deck.items[0].body = B::kTranscribing;
+    TranscribeRequest &req = DeckRequest(tag);
+    req = {TranscribePhase::kStarted, id, TranscribeFailure::kGeneric, req.generation + 1, false, true};
+    return RecordSaved::kTranscribing;
+}
+
+const TranscribeRequest *RecordTranscription()
+{
+    if (s_last_saved == nullptr) {
+        return nullptr;
+    }
+    LoadDeck(s_last_tag);
+    const TranscribeRequest &req = DeckRequest(s_last_tag);
+    return req.after_save && req.recording_id != nullptr && std::strcmp(req.recording_id, s_last_saved) == 0 ? &req : nullptr;
+}
+
+bool FinishRecordTranscription(bool succeeded, TranscribeFailure failure)
+{
+    const TranscribeRequest *req = RecordTranscription();
+    if (req == nullptr || req->phase != TranscribePhase::kStarted) {
+        return false;
+    }
+    return IsTodo(s_last_tag) ? FinishTodoTranscription(succeeded, failure) : FinishNoteTranscription(succeeded, failure);
+}
+
+void MarkRecordTold()
+{
+    if (IsTodo(s_last_tag)) {
+        MarkTodosTold();
+    } else {
+        MarkNotesTold();
+    }
+}
+
+const char *LastSavedRecording()
+{
+    return s_last_saved;
+}
+
+RecordTag LastSavedTag()
+{
+    return s_last_tag;
 }
 
 void UseStatus(Bar bar)
