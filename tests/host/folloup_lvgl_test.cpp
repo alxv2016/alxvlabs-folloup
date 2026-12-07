@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -20,6 +20,7 @@
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/settings.h"
+#include "../../components/folloup/wifi.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
@@ -635,6 +636,77 @@ void TestSettingsWords()
     }
 }
 
+void TestWifiOutcomes();
+
+// The route `settings.wifi` and the words for Wi-Fi: `mock w1` to `w10` open it on the variant over Home, a number out of range is no variant, and each word takes the lock once and a
+// refused one never; then the outcome words (TestWifiOutcomes).
+void TestWifiWords()
+{
+    std::printf("the route `settings.wifi` and the words w1 to w10, wok, wauth, wgone, wfail, wsok, wsnone and wsfail\n");
+    Check(router::FindRoute("settings.wifi") != nullptr, "the boot step registers the `settings.wifi` route");
+    for (int n = 1; n <= 10; ++n) {
+        const std::string line = "mock w" + std::to_string(n);
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(line.c_str()), line + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == 2 && folloup::wifi::Root() != nullptr, line + ": Wi-Fi is on top of Home");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, line + ": the lock is taken once and given back");
+    }
+    const int locks = s_locks;
+    for (const char *line : {"mock w0", "mock w11", "mock w99", "mock w01", "mock w1x", "mock w-1", "mock w", "mock wx", "mock wo", "mock wsx"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 2 && folloup::wifi::Root() != nullptr, std::string("\"") + line + "\": Wi-Fi is as it was");
+    }
+    Check(s_locks == locks, "an unknown Wi-Fi variant does not take the lock");
+    TestWifiOutcomes();
+}
+
+// `wok|wauth|wgone|wfail` land the join W8 holds, `wsok|wsnone|wsfail` the scan W3 holds, and no other screen's word lands either.
+void TestWifiOutcomes()
+{
+    struct Join {
+        const char *line;
+        bool succeeded;
+        folloup::ConnectFailure failure;
+    };
+    const Join joins[] = {{"mock wok", true, folloup::ConnectFailure::kGeneric}, {"mock wauth", false, folloup::ConnectFailure::kPassword},
+                          {"mock wgone", false, folloup::ConnectFailure::kNotFound}, {"mock wfail", false, folloup::ConnectFailure::kGeneric}};
+    for (const Join &j : joins) {
+        Check(app_hooks::RunConsoleWord("mock w8"), "mock w8: runs");
+        Settle();
+        Check(folloup::Wifi().connect.phase == folloup::ConnectPhase::kStarted, std::string(j.line) + ": W8 holds a join in flight");
+        const int before = s_locks;
+        Check(app_hooks::RunConsoleWord(j.line), std::string(j.line) + ": a registered word runs");
+        Settle();
+        const folloup::ConnectRequest &c = folloup::Wifi().connect;
+        Check(c.phase == (j.succeeded ? folloup::ConnectPhase::kSucceeded : folloup::ConnectPhase::kFailed) && (j.succeeded || c.failure == j.failure), std::string(j.line) + ": the outcome lands");
+        Check(folloup::wifi::PartsNow().connect != nullptr && c.told, std::string(j.line) + ": the screen told it, once");
+        Check(s_locks == before + 1, std::string(j.line) + ": the lock is taken once");
+        const uint32_t generation = c.generation;
+        Check(app_hooks::RunConsoleWord("mock wfail") && folloup::Wifi().connect.generation == generation, std::string(j.line) + ": a word after the outcome changes nothing");
+    }
+    struct Scan {
+        const char *line;
+        int rows;
+        folloup::ScanPhase phase;
+    };
+    const Scan scans[] = {{"mock wsok", 6, folloup::ScanPhase::kDone}, {"mock wsnone", 0, folloup::ScanPhase::kDone}, {"mock wsfail", 0, folloup::ScanPhase::kFailed}};
+    for (const Scan &sc : scans) {
+        Check(app_hooks::RunConsoleWord("mock w3"), "mock w3: runs");
+        Settle();
+        Check(app_hooks::RunConsoleWord(sc.line), std::string(sc.line) + ": a registered word runs");
+        Settle();
+        Check(folloup::Wifi().scan == sc.phase && folloup::wifi::PartsNow().row_count == sc.rows, std::string(sc.line) + ": the scan lands and the page shows it");
+    }
+    // Another screen's words do not land Wi-Fi's join.
+    Check(app_hooks::RunConsoleWord("mock w8"), "mock w8 for the other words: runs");
+    Settle();
+    for (const char *line : {"mock tok", "mock ntok", "mock dtok", "mock itok", "mock gok"}) {
+        Check(app_hooks::RunConsoleWord(line) && folloup::Wifi().connect.phase == folloup::ConnectPhase::kStarted, std::string("`") + line + "` does not land Wi-Fi's join");
+    }
+}
+
 // The toast's `gone` callback is the screen's own: a retired screen is deleted late, after the next one has set its callback, and its delete must not take the new
 // one's away. Each screen's wait comes back at a press after an outcome replaced it.
 void TestToastGoneAcrossScreens()
@@ -814,6 +886,7 @@ int main()
     TestTodosOutcomes();
     TestDetailsWords();
     TestSettingsWords();
+    TestWifiWords();
     TestToastGoneAcrossScreens();
     TestToastGoneDetails();
     TestDeckIsolation();

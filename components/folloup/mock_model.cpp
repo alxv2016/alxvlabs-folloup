@@ -1539,6 +1539,19 @@ constexpr const char *kFreeRoomy = "28.4 GB free";
 constexpr const char *kFreeEmptied = "32.0 GB free";  // a formatted card is all free: the card of G1, 28.4 GB free at 12 %, is about 32.3 GB
 constexpr const char *kFreeNearlyFull = "512.0 MB free";
 
+// The networks of the Wi-Fi screen's variants (FOLLOUP_UI_PORT §16): the first six are W1's, 0 to 7 are W2's, and 8 is W7's name that is too long for its row. The one joined is an index
+// into this table, which Settings' bar reads: Wi-Fi on and joined is "connected", on and joined to none "not connected". Wi-Fi off hides the connection and keeps it, as the earlier
+// firmware joins the last network again when the radio comes back.
+constexpr WifiNetwork kNets[] = {
+    {"Home Studio", true, 3},       {"Maple Cafe Guest", false, 3}, {"Office-5G", true, 3},   {"NETGEAR42", true, 2},
+    {"Pixel_7731", true, 1},        {"Library Free WiFi", false, 3}, {"Apt 3B", true, 2},      {"xfinitywifi", false, 1},
+    {"Library Free WiFi Guest Network 5", true, 2},
+};
+constexpr int kNetCount = static_cast<int>(sizeof(kNets) / sizeof(kNets[0]));
+constexpr int kHomeStudio = 0;
+constexpr int kOffice5G = 2;
+int s_in_use_net = kHomeStudio;
+
 // One row for each variant, in the enum's order: the toggles, the card, the format in flight (its generation is 1 while it runs) and, for the dialog, nothing more: that
 // state is the screen's own.
 struct SettingsRow {
@@ -1566,10 +1579,14 @@ DeviceStatus s_settings_bar = {"10:42 AM", WifiState::kConnected, true, 82, fals
 
 void SyncSettingsBar()
 {
-    s_settings_bar.wifi = s_settings.access_point ? WifiState::kPhoneSetup : s_settings.wifi ? WifiState::kConnected : WifiState::kOff;
-    s_settings_bar.gemini_ready = s_settings.wifi;
+    const bool joined = s_settings.wifi && s_in_use_net >= 0;
+    s_settings_bar.wifi = s_settings.access_point ? WifiState::kPhoneSetup : !s_settings.wifi ? WifiState::kOff : joined ? WifiState::kConnected : WifiState::kNotConnected;
+    s_settings_bar.gemini_ready = joined;
     s_status = &s_settings_bar;
 }
+
+void SeedWifi(WifiVariant variant);
+void CancelJoin();
 
 }  // namespace
 
@@ -1593,6 +1610,7 @@ void Use(SettingsVariant variant)
                   row.free_words,
                   row.used_percent,
                   {row.phase, FormatFailure::kGeneric, row.generation, false}};
+    SeedWifi(WifiVariant::kW1);  // each mock stands apart: Settings' variants have the connection as W1 has it
     SyncSettingsBar();
 }
 
@@ -1602,6 +1620,7 @@ void SetWifi(bool on)
     s_settings.wifi = on;
     if (!on) {
         s_settings.access_point = false;  // `StopWifiNow` ends the access point with the station
+        CancelJoin();                     // and a join in flight with it
     }
     SyncSettingsBar();
 }
@@ -1652,6 +1671,190 @@ void MarkFormatTold()
 {
     (void)Settings();
     s_settings.format.told = true;
+}
+
+// --- Wi-Fi ------------------------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// What a variant sets: the scan's networks as indexes into kNets, the one joined and the request in flight.
+struct WifiRow {
+    int8_t found[kMaxListedNetworks];
+    int8_t found_count;
+    ScanPhase scan;
+    int8_t in_use;
+    ConnectPhase phase;
+    ConnectFailure failure;
+    uint8_t generation;
+};
+constexpr WifiRow kWifiRows[] = {
+    /* W1 at rest      */ {{0, 1, 2, 3, 4, 5}, 6, ScanPhase::kDone, kHomeStudio, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W2 eight        */ {{0, 1, 2, 3, 4, 5, 6, 7}, 8, ScanPhase::kDone, kHomeStudio, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W3 scanning     */ {{}, 0, ScanPhase::kRunning, -1, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W4 none found   */ {{}, 0, ScanPhase::kDone, -1, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W5 scan failed  */ {{}, 0, ScanPhase::kFailed, -1, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W6 Wi-Fi off    */ {{0, 1, 2, 3, 4, 5}, 6, ScanPhase::kDone, kHomeStudio, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W7 a long name  */ {{0, 1, 2, 8, 3, 4}, 6, ScanPhase::kDone, kHomeStudio, ConnectPhase::kIdle, ConnectFailure::kGeneric, 0},
+    /* W8 joining      */ {{0, 1, 2, 3, 4, 5}, 6, ScanPhase::kDone, -1, ConnectPhase::kStarted, ConnectFailure::kGeneric, 1},
+    /* W9 joined       */ {{0, 1, 2, 3, 4, 5}, 6, ScanPhase::kDone, kOffice5G, ConnectPhase::kSucceeded, ConnectFailure::kGeneric, 2},
+    /* W10 refused     */ {{0, 1, 2, 3, 4, 5}, 6, ScanPhase::kDone, -1, ConnectPhase::kFailed, ConnectFailure::kPassword, 2},
+};
+static_assert(sizeof(kWifiRows) / sizeof(kWifiRows[0]) == static_cast<size_t>(WifiVariant::kW10) + 1, "one row for each Wi-Fi variant");
+
+ScanPhase s_scan = ScanPhase::kDone;
+int8_t s_found[kMaxListedNetworks];
+int s_found_count = 0;
+WifiNetwork s_list[kMaxListedNetworks];
+int s_list_count = 0;
+int s_list_in_use = -1;
+uint32_t s_revision = 0;
+ConnectRequest s_connect = {};
+DisconnectNews s_disconnect = {};
+WifiData s_wifi_view;
+
+// The list the page shows: the scan's networks, then the one joined when the scan missed it, as the earlier firmware's coordinator adds it.
+void RebuildList()
+{
+    s_list_count = 0;
+    s_list_in_use = -1;
+    for (int i = 0; i < s_found_count; ++i) {
+        s_list[s_list_count++] = kNets[s_found[i]];
+        if (s_found[i] == s_in_use_net) {
+            s_list_in_use = s_list_count - 1;
+        }
+    }
+    if (s_in_use_net >= 0 && s_list_in_use < 0) {
+        s_list[s_list_count++] = kNets[s_in_use_net];
+        s_list_in_use = s_list_count - 1;
+    }
+    ++s_revision;
+}
+
+int NetOf(const char *ssid)
+{
+    for (int i = 0; i < kNetCount; ++i) {
+        if (std::strcmp(kNets[i].ssid, ssid) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void SeedWifi(WifiVariant variant)
+{
+    const WifiRow &row = kWifiRows[static_cast<size_t>(variant)];
+    s_scan = row.scan;
+    s_found_count = row.found_count;
+    for (int i = 0; i < row.found_count; ++i) {
+        s_found[i] = row.found[i];
+    }
+    s_in_use_net = row.in_use;
+    s_connect = {row.phase, row.failure, row.generation > 0 ? kNets[kOffice5G].ssid : nullptr, row.generation, false};
+    s_disconnect = {};
+    RebuildList();
+}
+
+void CancelJoin()
+{
+    if (s_connect.phase == ConnectPhase::kStarted) {
+        s_connect.phase = ConnectPhase::kIdle;
+    }
+}
+
+}  // namespace
+
+const WifiData &Wifi()
+{
+    const bool on = Settings().wifi;
+    s_wifi_view = {on, s_scan, s_list, on ? s_list_count : 0, on ? s_list_in_use : -1, (s_revision << 1) | (on ? 1u : 0u), s_connect, s_disconnect};
+    return s_wifi_view;
+}
+
+void Use(WifiVariant variant)
+{
+    (void)Settings();
+    SeedWifi(variant);
+    s_settings.wifi = variant != WifiVariant::kW6;
+    s_settings.access_point = false;
+    SyncSettingsBar();
+}
+
+bool StartScan()
+{
+    if (!Settings().wifi || s_scan == ScanPhase::kRunning) {
+        return false;
+    }
+    s_scan = ScanPhase::kRunning;
+    s_found_count = 0;
+    RebuildList();
+    return true;
+}
+
+bool FinishScan(ScanResult result)
+{
+    if (s_scan != ScanPhase::kRunning) {
+        return false;
+    }
+    s_scan = result == ScanResult::kFailed ? ScanPhase::kFailed : ScanPhase::kDone;
+    s_found_count = result == ScanResult::kFound ? kWifiRows[0].found_count : 0;
+    for (int i = 0; i < s_found_count; ++i) {
+        s_found[i] = kWifiRows[0].found[i];
+    }
+    RebuildList();
+    return true;
+}
+
+bool StartConnect(const char *ssid, const char *password)
+{
+    (void)password;  // handed to the service by the logic; the mock keeps none
+    const int net = NetOf(ssid);
+    if (!Settings().wifi || net < 0 || s_connect.phase == ConnectPhase::kStarted) {
+        return false;
+    }
+    s_in_use_net = -1;  // the earlier firmware leaves the network it was on to join another
+    s_connect = {ConnectPhase::kStarted, ConnectFailure::kGeneric, kNets[net].ssid, s_connect.generation + 1, false};
+    RebuildList();
+    SyncSettingsBar();
+    return true;
+}
+
+bool FinishConnect(bool succeeded, ConnectFailure failure)
+{
+    if (s_connect.phase != ConnectPhase::kStarted) {
+        return false;
+    }
+    s_connect.phase = succeeded ? ConnectPhase::kSucceeded : ConnectPhase::kFailed;
+    s_connect.failure = succeeded ? ConnectFailure::kGeneric : failure;
+    ++s_connect.generation;
+    s_connect.told = false;
+    if (succeeded) {
+        s_in_use_net = NetOf(s_connect.ssid);
+    }
+    RebuildList();
+    SyncSettingsBar();
+    return true;
+}
+
+bool Disconnect()
+{
+    if (!Settings().wifi || s_in_use_net < 0) {
+        return false;
+    }
+    s_disconnect = {kNets[s_in_use_net].ssid, s_disconnect.generation + 1, false};
+    s_in_use_net = -1;
+    RebuildList();
+    SyncSettingsBar();
+    return true;
+}
+
+void MarkConnectTold()
+{
+    s_connect.told = true;
+}
+
+void MarkDisconnectTold()
+{
+    s_disconnect.told = true;
 }
 
 void UseStatus(Bar bar)

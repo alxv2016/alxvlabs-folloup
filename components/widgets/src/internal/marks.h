@@ -70,6 +70,12 @@ extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_off;     // 32 x 27
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_on;      // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_lost;    // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_phone;   // 28 x 24
+// The one-line network row's glyphs (the Wi-Fi screen's, FOLLOUP_UI_PORT §16), in the 24 px box with one ink height, 18: the three signals on one canvas, the padlock and the check.
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_weak;     // 24 x 18
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_fair;     // 24 x 18
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_strong;   // 24 x 18, also the unlit bars under the lit ones
+extern const lv_image_dsc_t widgets_mark_glyph_row_lock;            // 14 x 18
+extern const lv_image_dsc_t widgets_mark_glyph_row_check;           // 24 x 17
 }
 
 namespace widgets::detail {

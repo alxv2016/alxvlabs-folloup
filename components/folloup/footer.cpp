@@ -23,8 +23,16 @@ void OpenSettings(lv_event_t *)
     }
 }
 
-// Until step 3 of the port builds Wi-Fi and Time, each opens the hardware test's list, the one screen there is. TEMPORARY — FOLLOUP_UI_PORT §6: each becomes
-// `GoToRoute("settings.wifi" | "settings.time")` as its screen lands.
+// Wi-Fi goes to its route once it is registered (FOLLOUP_UI_PORT §16), as Settings does.
+void OpenWifi(lv_event_t *)
+{
+    if (router::FindRoute("settings.wifi") != nullptr) {
+        router::GoToRoute("settings.wifi");
+    }
+}
+
+// Until step 3 of the port builds Time, it opens the hardware test's list, the one screen there is. TEMPORARY — FOLLOUP_UI_PORT §6: it becomes
+// `GoToRoute("settings.time")` as its screen lands.
 void OpenSettingsStandIn(lv_event_t *)
 {
     if (router::FindRoute("hw") != nullptr) {
@@ -51,7 +59,7 @@ void OnSticky(lv_event_t *)
 
 constexpr NavItem kItems[widgets::kNavItems] = {
     {IconAction::kSettings, "Settings", OpenSettings, nullptr},
-    {IconAction::kWifi, "Wi-Fi", OpenSettingsStandIn, nullptr},
+    {IconAction::kWifi, "Wi-Fi", OpenWifi, nullptr},
     {IconAction::kTime, "Time", OpenSettingsStandIn, nullptr},
     {IconAction::kSticky, "Sticky", OnSticky, nullptr},
     {IconAction::kHome, "Home", OnHome, nullptr},

@@ -8,7 +8,7 @@
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
 > model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
 > model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
-> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
+> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. The screens after it are mocked and approved and not built, and two of their mocks the 26 px scale breaks (§7).
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -51,6 +51,7 @@ the port, and where the temporary pieces are.
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, the mock variants, and what differs from the approved draw |
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, the mock variants, and what differs from the approved draw |
 | 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, the mock variants, and what differs from the approved draw |
+| 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -98,7 +99,8 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; the glass waits |
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; the glass waits |
 | Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; the glass waits |
-| Wi-Fi, Time | `settings.wifi`, `settings.time` | the footer | Mock approved |
+| Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; the glass waits |
+| Time | `settings.time` | the footer's Time | Mock approved |
 | Welcome | `welcome` | first run | Mock approved |
 
 ```mermaid
@@ -107,7 +109,8 @@ flowchart TD
   home -->|a row, once its route exists| list["Follow-ups, Summary, Vibe check, Notes, To-dos"]
   list -->|Open| details["Details"]
   home -->|Settings: GoTo| settings["Settings"]
-  home -->|Wi-Fi, Time: GoTo| hw["hw: the hardware test, until step 3"]
+  home -->|Wi-Fi: GoTo| wifi["Wi-Fi"]
+  home -->|Time: GoTo| hw["hw: the hardware test, until its screen"]
   home -->|Sticky| sticky["the Sticky overlay, over any screen"]
   list -->|Home: PopToRoot| home
   home -->|Home on Home: a full refresh| home
@@ -145,7 +148,7 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details` and `settings` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings` and `settings.wifi` routes and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -161,6 +164,7 @@ flowchart TD
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
 | `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15) |
+| `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
 | `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
@@ -191,7 +195,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Summary `mock u1..u14` and `mock ok|fail|limit|queue` (§9); Vibe check `mock v1..v13` and `mock tok|tfail|tlimit` (§10).
   - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
   - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
-  - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15).
+  - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15); Wi-Fi `mock w1..w10`, `mock wok|wauth|wgone|wfail` and `mock wsok|wsnone|wsfail` (§16).
 
   A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
@@ -230,7 +234,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The tile's 1.14 : 1 edge on white is accepted under the track-edge exception, with no outline; the chrome reads white on a greyscale refresh | `[P]` 2026-12-01 | The glyph, the ring and the five at fixed places identify a tile; no product screen draws a greyscale frame (DESIGN → Exceptions) |
 | A row opens its route once that route is registered | `[P]` 2026-11-29 | No stand-in screens |
 | A touch is answered twice: the control's pressed look, drawn as a frame of its own, then the result once it has landed, on both boards — P-fill (black) for menu rows, footer tiles, tonal, outline and ghost buttons, the link and chips; P-edge (white in a 3 px edge) for the action button, toggle icon button, segment, radio row and choice card; a touch only, never OK or a hold; none for keys, list-view and sheet rows, the mic, the screen's own tile, or a disabled or locked control (a Home row with no screen yet is pressed-looked like any row: the tick, the look, then rest); a slid-off press is undrawn at the lift; the frame counts toward the twenty partials | `[P]` 2026-12-01 | "give the menu items and buttons press states" — the tick alone left a tap on the glass unanswered for 0.5 to 1.2 s; the cost, +425 ms (V1.0) and +291 ms (V2.0) on a tap that acts, is the person's (DESIGN → Motion → Press) |
-| Wi-Fi and Time open the hardware test's list until their screens are built | task order, step 2 | The only screen there is; marked for removal (§6) |
+| Time opens the hardware test's list until its screen is built | task order, step 2 | The only screen there is; marked for removal (§6) |
 | The hardware test keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to bench screens marked for removal |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
@@ -314,7 +318,26 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
 | Setup guide opens `welcome` once that route is registered | `[R]` | The Welcome screen is not built (§2) |
-| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console and the Wi-Fi and Time stand-ins | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
+| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console and the Time stand-in | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
+| Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
+| Five networks a page, each one line; the password field leaves the screen: a secured network chosen opens the kit's keyboard with the password input, and the foot keeps Scan and Connect | `[P]` 2026-11-30 | The person's answer to mock 2, quoted in the next row |
+| The icons smaller, five rows a page, no password input on the page, the keyboard for the password, and the two foot buttons kept | `[P]` 2026-11-30 | The person, in `wifi_mock3.md`'s opening line: "reduce the wifi icon sizes, fit 5 rows per page, remove the password input, click on a network would bring up the keyboard with the password input… keep the two buttons scan and disconnect or connect" |
+| The keyboard is one step: Cancel discards what was typed and Connect, its action, joins at once; the old's Done closed the keyboard and kept the text for a second press | `[P]` 2026-11-30 | A departure from the old's logic (`wifi_page_runtime.cpp`), the person's choice of the one-step option |
+| An open network is chosen with no keyboard, and Connect joins it; so is the network in use, whose Connect reads Disconnect | `[P]` 2026-11-30 | The person's answer to mock 3's question 2 |
+| A join and a Disconnect are told as the kit's Toast, a departure from the old's silence; a name that takes the toast past three lines is "the network" | `[P]` 2026-11-30 | The sentences are `wifi_strings1.md` and `wifi_strings2.md`, the person's yes; §16 lists them and the build measures the name |
+| A failed scan and Wi-Fi off are empty states of their own: "Couldn’t scan for networks. Try again." and "Wi-Fi is off. Turn it on in Settings." | `[P]` 2026-11-30 | The person's answer to table 1: add them. The old's page says "No networks found" for the first and "Scanning…" for ever for the second |
+| Connect is disabled while no network is listed, in the kit's disabled face, the empty line its linked reason; Scan stays live and takes the focus | `[P]` 2026-11-30 | Mock 4's option (b). The old's button is never disabled, and a press with nothing chosen does nothing |
+| The check and the padlock of a network line stand without words (DESIGN → Exceptions → The check and the lock without words) | `[P]` 2026-11-30 | The person's ruling for one-line rows |
+| A name too long for its line is a plain cut at rest and pages by whole words while its row is focused (DESIGN → Exceptions → A long network name's pages; the mechanics are §16's) | `[P]` 2026-11-30 | The person's ruling, then "Looks good" on the motion study `wifi_motion1` |
+| Every glyph is built as mock 6 and `icons_specimen1` cut it, except the network line's signal, padlock and check, which keep mock 3's small cut (the next rows) | `[P]` 2026-12-01 | The person: "I approved the mock not the build diffs" |
+| The network line's signal (24 × 18), padlock (14 × 18) and check (24 × 17) keep mock 3's small cut, not mock 6's, their thin ends under the 2 px floor (DESIGN → Exceptions → The network line's marks keep mock 3's small cut) | `[P]` 2026-12-07 | The person: "Mock 3's small cut", after "reduce the wifi icon sizes" |
+| Each network line is a stop of its own, the ring moving row by row as on Notes and To-dos; the old and mock 3's notes have the list as one stop | `[P]` 2026-12-07 | The person: "Each row a stop". The cost is more steps before Scan with many networks (§16) |
+| The count line hides while a toast shows, as it does for the empty states, so a three-line toast slices no letters | `[P]` 2026-12-07 | The person: "Hide the count" |
+| The count is blank while a scan runs | `[R]` | The old page left its status line blank while scanning; a list kept for the network in use would otherwise say "1 network found" with no sign of the scan |
+| The network chosen is the one kept by name, else the join's network, else the one in use, else the first | `[R]` | The old coordinator's rule (`wifi_page_coordinator.cpp`) with the join's network, so a screen built while a join runs or has landed opens on it, as mock 3's toast frames draw |
+| Wi-Fi's radio is Settings' toggle: one state. Off lists nothing and keeps the connection, and on again lists the networks and the one joined; every Settings variant stands the connection as W1 has it | `[R]` | The earlier firmware's `wifi_service.cpp`: the radio is the service's, the page only reads it. The bar says connected only while Wi-Fi is on and a network is joined |
+| The keyboard's title is the network's name, or "Wi-Fi password" when the name is wider than the content column; the action is "Connect" and takes an empty password | `[R]` | `wifi_strings2.md`'s keyboard table; the old sets no minimum |
+| A join landing while a screen covers Wi-Fi is told once, when Wi-Fi is on top again, and a screen built after it tells nothing; a wait is told whenever the screen is built while it lasts | `[R]` | The rule of every request's news (§9, §15) |
 
 ---
 
@@ -322,9 +345,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 **The hardware test is a bench tool until every screen in §2 is Done, and the person signs off; then it goes.**
 
-- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in: the footer's Wi-Fi and Time
-  stand-in in `components/folloup/footer.cpp` (`OpenSettingsStandIn`), which becomes `GoToRoute("settings.wifi" | "settings.time")` as each
-  of those screens lands (Settings' tile already goes to `settings`, §15).
+- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in: the footer's Time
+  stand-in in `components/folloup/footer.cpp` (`OpenSettingsStandIn`), which becomes `GoToRoute("settings.time")` as that
+  screen lands (Settings' and Wi-Fi's tiles already go to their routes, §15, §16).
 - **Move the serial console out of `hw_test` first** — the bench words (`bench`, `pages`, `key`, `shot`, `sound`) and `mock` ride on it
   (`app_hooks::OnConsoleWord`), and the bench scripts in `tests/bench/` read it.
 - **`hw_test`'s `Install()` carries a comment citing this section**, a marker the pre-commit hook leaves alone (`DEBUG-TEMP` it is not).
@@ -339,6 +362,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   Record's go too: `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`, and the words `mock r1..r12`, `rok|rfail` and `rtok|rtfail|rtlimit`; the ported recording service starts, stops and saves the clip, and `record.cpp` calls whatever replaces them.
   Settings' go too: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat` and `MarkFormatTold`, and the words `mock g1..g7` and `gok|gfail|gnocard`; the ported logic
   starts and stops Wi-Fi and the access point, formats the card, and reads its free space, and `settings.cpp` calls whatever replaces them. The "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
+  Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail` and `wsok|wsnone|wsfail`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
 
 ---
 
@@ -385,7 +409,13 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 | Settings' toast of three lines over Setup guide with its ring off, and "Formatting…" in the disabled face, are not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
 | A card formatted reads the card empty again, a number the mock invents (§5); no deck, count or banner on another screen changes, since each mock deck stands apart (§14) | Open | The ported logic: one archive, and the card's real free space |
-| The Wi-Fi and Time tiles still open the hardware test's list; their screens, `settings.wifi` and `settings.time`, are mocked and approved and not built | Open | Their builds (§2) |
+| The Time tile still opens the hardware test's list; its screen, `settings.time`, is mocked and approved and not built | Open | Its build (§2) |
+| Wi-Fi's toast "Connecting to Office-5G…" is two lines, the wrap breaking after the hyphen ("Office-" over "5G…"); the draw's placeholder font showed one | Open, the person looks | A look at the built sheet and the glass: whether a name with a hyphen needs a no-break hyphen, which is a kit change |
+| A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
+| The keyboard's Connect with an empty password, and a password under the 8 characters WPA needs: the old sets no minimum, and the service decides | Open | The ported `wifi_service` |
+| The network line's signal, padlock and check in mock 3's small cut, their strokes 2 to 3 px with ends that taper under the 2 px floor | Open, the person looks | A look at the glass on a V1.0 and a V2.0, as mock 3 drew them (§5) |
+| A scan lands by bench word (`wsok`, `wsnone`, `wsfail`) and a join by `wok`, `wauth`, `wgone` or `wfail`; the mock has no radio to time them | Open | The ported `wifi_service`: a scan and a join that land on their own |
+| The mock's found networks after a scan are always W1's six | Open | The ported `wifi_service`: the scan's own networks |
 
 ---
 
@@ -849,7 +879,7 @@ None in the glass.
 
 ## 15. How Settings is built
 
-**Settings is a routed screen, `settings`, the earlier firmware's one page over the mock model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it; Wi-Fi and Time keep the stand-in (§6). Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
+**Settings is a routed screen, `settings`, the earlier firmware's one page over the mock model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it; Time keeps the stand-in (§6). Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
 
 ### The screen
 
@@ -904,3 +934,96 @@ None in the glass.
 
 - The wait, the three outcomes and the no-card press, over Setup guide and the footer's tiles; Format SD in its disabled face; and the card after a format (`settings_built_states`).
 - **New to the kit:** the `glyph_sd_card` mark (`Glyph::kSdCard`, cut by `make_marks.py`). Registered in DESIGN (Components → Icons).
+
+---
+
+## 16. How Wi-Fi is built
+
+**Wi-Fi is a routed screen, `settings.wifi`, the earlier firmware's page over the mock model, at the 26 px type scale (§5).** It follows mock 4, which is mock 3 with the empty state said once, over mock 3's rows, keyboard and toasts. The footer's Wi-Fi tile `GoToRoute`s to it. Its words are `wifi_strings1.md` with `wifi_strings2.md` over it, and its motion is `wifi_motion1`. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/wifi_lvgl_test.cpp`; frames in `build/host/wifi/`).
+
+### The old page's items
+
+**The old page holds seven items, and the build keeps each one that the person's rulings did not change.** The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp`.
+
+| The old page | The build |
+| --- | --- |
+| The status bar | The kit's, from the model's `Status()` |
+| The title "WiFi Setup" | "Wi-Fi", `headline`, as Settings' and the footer's tile say it (`wifi_strings1.md`) |
+| The network list: a framed list of six rows, two levels of focus (enter the list, then step its rows), a name over its facts and a signal | Five one-line rows a page in the kit's list view, each a stop of its own (§5); the facts are the check and the padlock without words |
+| The status line reads "N network(s) found" or "No networks found", and is blank while idle or scanning; the empty list draws "Scanning for networks..." or "No WiFi networks found" in the list's place (`network_list.cpp`, `StatusText`, `EmptyStateText`) | The count under the list while it has rows, blank while a scan runs and while a toast shows; the empty block in the list's place says "Scanning for networks…" or "No networks found", once |
+| The password label, input and eye on the page, and the keyboard's Done | Off the page: choosing a secured network opens the keyboard with the password input, and its Connect joins (§5) |
+| Scan | Scan, enabled in every state |
+| Connect, or Disconnect for the network in use | The same, disabled while nothing is listed; a press on an enabled one joins or leaves |
+
+- **The old keeps the chosen network by its name,** else the one in use, else the first. The build does the same, and keeps the network of a join first when a screen is built while it runs (§5).
+- **No item is added.** The toasts, the two empty states and the disabled Connect are the person's rulings, listed in §5.
+
+### The screen
+
+- **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title at x 24, `lg` under the status bar at y 68, 48 px of `headline`. The list stands `lg` under it, so its rows begin at y 148, `sm` below the band's top, which is the ring's reach.
+- **Five rows a page**, each 432 by 64, `md` apart, so a page is 384 tall, y 148 to 531. A sixth network is a second page; the kit's list view turns it as the focus leaves the first, and its lane stands at the glass's right.
+- **A row is its name and its marks,** drawn as DESIGN → Components → Network line has them, marks' sizes included. `NetworkLineRoom` gives the name four rooms: 360 px for an open network, 338 for a secured one, 328 for the one in use and open, 306 for the one in use and secured. The host test checks all four.
+- **The count** reads "6 networks found" or "1 network found" in `caption`, at x 24, `step-gap` 12 under the band's foot, y 552. It is hidden while no network is listed, while a scan runs and while a toast shows. A toast of three lines reaches up into its band, and the count shows again when the toast's box goes, by a press, a hold of OK or a new screen (`OnToastBoxDelete`; the kit calls no callback for `ClearToast`).
+- **Scan and Connect** stand 210 wide and 64 tall, `step-gap` 12 apart, `xl` 32 over the footer's tiles, at y 624. Scan is the outline button, Connect the action button. The foot is the footer's, as Settings' is.
+- **The walk** is the rows, Scan, Connect, then the five tiles, wrapping. It opens on the chosen network with no ring, or on Scan when none is listed. A disabled Connect is no stop. The title, the count and the empty block are no stops. Each row is a stop (§5), so a list of ten takes up to nine more steps before Scan than one stop for the list would.
+- **A page of rows is rebuilt only when the list changes** (`WifiData::revision`), and a focus on a row goes to the chosen one with the ring it had. Rows made then stand before Scan in the walk (`PlaceRows`).
+
+### What each control does
+
+- **A secured network** chosen by OK or a tap is the chosen one, and the kit's keyboard opens over the page with the password input in its slot, titled with the network's name, or "Wi-Fi password" when the name is wider than the column. The field is off the screen. Cancel closes it and joins nothing, and Connect joins at once with the typed text. The password is wiped after it is handed on.
+- **An open network** is chosen with no keyboard; **the network in use** is too. Choosing starts a long name's pass again from its first page.
+- **Connect** joins the chosen network with no password, an open one, or reads Disconnect when the chosen network is the one in use and leaves it. With no network listed it is disabled, in the kit's disabled face, the empty block's line its linked reason, and the ring waits on Scan (`SetButtonOff`, §9, §10).
+- **Scan** starts the scan: the list empties but for the network in use, the count goes blank and the empty line reads "Scanning for networks…". A press does nothing with Wi-Fi off or while a scan runs, though Scan stays enabled.
+- **A long name's pass** is the rule DESIGN draws (Exceptions → A long network name's pages) and §5 records. Its mechanics are `widgets/network_rules.h`, which `tests/host/network_rules_test.cpp` tests alone, and a timer for each ringed long row. Deleting the row deletes its timer, and a ring that comes back after the keyboard closes starts the pass again from the first page.
+
+### The news
+
+- **A join and a Disconnect are the kit's Toast over the footer's tiles** (`kFooterToastLowest`): "Connecting to Office-5G…" (a wait), "Connected to Office-5G" (done), "Couldn’t connect to Office-5G. Check the password.", "Couldn’t find Office-5G. Scan again." and "Couldn’t connect to Office-5G. Try again." (errors), and "Disconnected from Home Studio" (done), with the sounds a toast makes (§5). The count hides while a toast shows.
+- **A name too long for three lines is "the network".** `Say` asks the kit how many lines the sentence takes (`ToastLinesFor`) and uses "the network" when it is more than three.
+- **Telling is in `Enter` and `Exit`**, as Settings' is (§15). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkConnectTold`), and a Disconnect once for each generation (`MarkDisconnectTold`). An outcome that lands while another screen covers Wi-Fi is told when Wi-Fi is on top again.
+
+### The empty states
+
+**Each of the four empty states is the glyph over one wrapped line, in the list's place** (`MakeEmptyBlock`, `caption`): "Scanning for networks…", "No networks found", "Couldn’t scan for networks. Try again." and "Wi-Fi is off. Turn it on in Settings." The count goes, Connect is disabled with the line as its reason, and Scan is live.
+
+### The shared radio
+
+- **Settings' Wi-Fi toggle is the radio.** The Wi-Fi screen's list and the bar read the same state: Wi-Fi off lists nothing and keeps the connection, and on again lists the networks and the one joined (§5).
+- **Every Settings variant stands the connection as W1 has it**, so a mock of one screen never leaves another's state behind.
+
+### The mock variants
+
+**Ten variants, W1 to W10, put Wi-Fi in each state the draft draws and the ones it leaves out.**
+
+| Variant | Wi-Fi shows |
+| --- | --- |
+| W1 at rest | six networks, Home Studio in use and chosen |
+| W2 eight networks | two pages: five, then three |
+| W3 scanning | the empty block "Scanning for networks…", Connect disabled |
+| W4 none found | "No networks found", Connect disabled |
+| W5 scan failed | "Couldn’t scan for networks. Try again." |
+| W6 Wi-Fi off | "Wi-Fi is off. Turn it on in Settings."; the bar's Wi-Fi glyph is off |
+| W7 a long name | the fourth network, "Library Free WiFi Guest Network 5", too long for its row |
+| W8 joining | Office-5G chosen, the wait toast, no network in use |
+| W9 joined | Office-5G in use, the done toast |
+| W10 refused | Office-5G chosen, the error toast "Check the password." |
+
+- **The bench words** are `mock w1` to `mock w10`; `mock wok|wauth|wgone|wfail`, which land the outcome of the join W8 holds in flight (or one a press started); and `mock wsok|wsnone|wsfail`, which land the scan W3 holds. The letter `w` stands for Wi-Fi: `p`, `e`, `t`, `f`, `s`, `u`, `v`, `n`, `d`, `i`, `r` and `g` are taken.
+- **The model's functions** are the ones §6 lists. The data is `WifiData`: the radio, the scan's phase, the networks (name, secured, signal), the one in use, a revision, and the `ConnectRequest` and `DisconnectNews` with their generations and whether each is told.
+- **The logic must give later:** the scan's networks and its outcome, the join with its failure reasons, and the one in use.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens**, measured on the host:
+
+- **The title says "Wi-Fi",** where the draw's placeholder says "WiFi Setup" (`wifi_strings1.md`).
+- **The toast "Connecting to Office-5G…" takes two lines,** the wrap breaking after the hyphen, where the draw's placeholder font showed one (§7).
+- **Each row is a stop of its own,** where the draw rings the list as one (§5).
+- **The recovered images are stand-ins for the approved frames;** the sheets are drawn against them.
+
+### Not drawn by the approved draft
+
+**These are built from the approved words and rules and judged on the built sheets, not counted against a frame.**
+
+- A long name at rest and each page of its pass (`wifi_motion1` draws the pass, not the row's states); the keyboard's Cancel and a refused password; Disconnect's toast; and the name of a toast too long for three lines.
+- **New to the kit:** the network line (`widgets::MakeNetworkLine`), the glyphs `glyph_row_signal_*`, `glyph_row_lock` and `glyph_row_check`, and two Exceptions. Registered in DESIGN (Components → Network line and Icons; Exceptions → The check and the lock without words, A long network name's pages).

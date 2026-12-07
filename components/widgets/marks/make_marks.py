@@ -4,7 +4,8 @@ and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says 
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
-checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, To-dos' empty mark, and Settings' SD card (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10, §15).
+checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, To-dos' empty mark, and Settings' SD card, and, from BYTE-90's art, the Wi-Fi network line's signal, padlock and check
+(DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10, §15, §16).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -32,6 +33,8 @@ Icons):
   5. A fill — the star, the stop square, the play triangle, the pause bars, the dot of a Wi-Fi glyph — is a shape, not a stroke, and is
      not held to the weight.
   6. The agent deck's status marks keep the weight they have (about 8 px of an 85 px art box, the same 9 % of the box) and are box-averaged to half, as before.
+  7. The Wi-Fi network line's three marks are the exception to the 44 px box: each is cropped to its ink in BYTE-90's 128 px art and box-averaged to the size mock 3 drew (the
+     signals 24 x 18 on one box, the padlock 14 x 18, the check 24 x 17), so their strokes run 2 to 3 px (DESIGN → Components → Icons).
 """
 import math
 import re
@@ -100,6 +103,16 @@ OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a
 # The earlier firmware's SD card art, cut like Close and Refresh, whose art strokes run 6 px: at about half coverage, so Settings' storage status has the approved
 # mock's 26 x 34 of ink in a 40 px art box (FOLLOUP_UI_PORT §15).
 OLD_HALF_GLYPHS = [("glyph_sd_card", "sd_card", SD_CARD, "Settings' storage status: the SD card, at the 40 px art box")]
+
+# The Wi-Fi screen's one-line network row: BYTE-90's signal, padlock and check, each cropped to its ink in the 128 px art and box-averaged to the size the approved wifi_mock3
+# drew them (T40: "reduce the wifi icon sizes"), all three in the `spacing.lg` 24 px box and one ink height, 18, which the signal sets (FOLLOUP_UI_PORT §16). The three signal
+# glyphs share one crop, the union of their ink, so the unlit bars register under the lit ones. (C name, art file, ink width, ink height, what)
+ROW_SIGNALS = [("glyph_row_signal_weak", "wifi-1bar", "a network line's signal, weak: the dot"),
+               ("glyph_row_signal_fair", "wifi-2bar", "a network line's signal, fair: the dot and one arc"),
+               ("glyph_row_signal_strong", "wifi-3bar", "a network line's signal, strong: the dot and two arcs; also the unlit bars")]
+ROW_SIGNAL_SIZE = (24, 18)
+ROW_MARKS = [("glyph_row_lock", "lock", 14, 18, "a secured network line's padlock"),
+             ("glyph_row_check", "check", 24, 17, "the network line in use's check")]
 
 
 def read_alpha(path):
@@ -204,6 +217,14 @@ def one_bit_cut(path, crop, width, height):
     return out
 
 
+def art_ink_box(path):
+    """The box of the art's ink, in the art's own pixels: where the alpha is at least COVER of 255."""
+    w, h, a = read_alpha(path)
+    ys = [j for j in range(h) if any(v >= COVER for v in a[j])]
+    xs = [i for i in range(w) if any(a[j][i] >= COVER for j in range(h))]
+    return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
+
+
 def ink_box(g):
     ys = [j for j, r in enumerate(g) if any(r)]
     xs = [i for i in range(len(g[0])) if any(r[i] for r in g)]
@@ -279,6 +300,13 @@ def all_marks(sources):
     for name, png, what in (("glyph_status_wifi_off", "wifi_1", "Wi-Fi off"), ("glyph_status_wifi_on", "wifi_2", "Wi-Fi connected"),
                             ("glyph_status_wifi_lost", "wifi_3", "Wi-Fi not connected"), ("glyph_status_wifi_phone", "wifi_4", "Wi-Fi: phone setup")):
         marks.append((name, trim(cut(old / (png + ".png"), STATUS, COVER)), "the status bar's " + what))
+    # The one-line network row's glyphs, last so the marks before them stay where they were.
+    boxes = [art_ink_box(byte90 / f"{art}.png") for _, art, _ in ROW_SIGNALS]
+    union = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    for name, art, what in ROW_SIGNALS:
+        marks.append((name, one_bit_cut(byte90 / f"{art}.png", union, *ROW_SIGNAL_SIZE), what))
+    for name, art, w, h, what in ROW_MARKS:
+        marks.append((name, one_bit_cut(byte90 / f"{art}.png", art_ink_box(byte90 / f"{art}.png"), w, h), what))
     return marks
 
 

@@ -669,6 +669,16 @@ components:
   network-row-chosen:  # the network in use or being joined: the inversion
     backgroundColor: "{colors.surface-chosen}"
     textColor: "{colors.text-on-fill}"
+  network-line:  # the Wi-Fi screen's network: one line, its name in `label`, its marks at the right end
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.target}"
+    padding: "{spacing.md}"
+  network-line-chosen:  # the network chosen: the inversion
+    backgroundColor: "{colors.surface-chosen}"
+    textColor: "{colors.text-on-fill}"
   text-input:  # the frame of a text or password input; its words `label`, its placeholder `caption`
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
@@ -924,7 +934,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `display` | `scale-50-bold` | 50 px, 15.3 pt | One per screen at most: a sticky's words |
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
 | `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a status block's description |
-| `label` | `scale-30-bold` | 30 px, 9.2 pt | A title bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text — `body`'s size, in bold |
+| `label` | `scale-30-bold` | 30 px, 9.2 pt | A title bar's title, buttons, hints, tags, a row's title, a choice card's name, every option of a select sheet, a field's typed text, a Wi-Fi network line's name — `body`'s size, in bold |
 | `title` | `scale-30-semibold` | 30 px, 9.2 pt | A heading or a small chip's words: `label`'s size one weight lighter, so it reads between `body` and `label`; a card's words read at length — the Sticky's, Vibe check's |
 | `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, the date line, the tracker's words, a count badge's digits, a field's placeholder, a Wi-Fi network's name and its facts, the status band's news — the smallest words on the glass, 16 px a character |
 | `caption-strong` | `scale-26-bold` | 26 px, 8 pt | `caption`'s size, bold: the status bar's clock and percentage; a name one size under `label` over a line in `caption`; a card's date over its counter |
@@ -1437,7 +1447,19 @@ serves, reached and used by the keys and by touch.
   with no word, centred on the row's height. The lit bars are black and the unlit bars the light dither, drawn under them on the
   same canvas (DESIGN → Exceptions). The connected network and the one being joined are the chosen inversion, with their words,
   glyphs and lit bars white and the unlit bars the dark dither. They differ by the check and the words. A failed join is no row
-  state: the row goes back to rest and a dialog says why. Rows are `spacing.md` apart in a list view, no box.
+  state: the row goes back to rest and the screen says why (the Wi-Fi screen's toast). Rows are `spacing.md` apart in a list view, no box.
+- **Network line** — a Wi-Fi network as one line, `spacing.target` 64 high, `rounded.lg`, in a list view of five a page, `spacing.md` apart (FOLLOUP_UI_PORT §16). It is the Wi-Fi
+  screen's row; the two-line network row above stays for the hardware test.
+  - **Its name** is `label`, `spacing.md` in from the row's left edge. It takes the room the marks leave less `spacing.md`: 20 characters on an open network, 18 on a secured one or the
+    one in use and open, 17 on the one in use and secured.
+  - **Its marks** stand at the right end, centred on the row's height, `spacing.sm` apart and the last `spacing.md` in from the edge. From right to left they are the signal, the padlock
+    of a secured network and the check of the network in use. Their sizes are Components → Icons'.
+  - **The unlit bars** of a weaker signal stand under the lit ones in the light dither, the dark dither on the chosen row.
+  - **No word stands beside the marks** (Exceptions → The check and the lock without words).
+  - **Chosen and in use are two things.** The chosen network is the inversion, `surface-chosen`, with its name and marks in `text-on-fill`. The one in use carries the check, white or inverted by whether it is
+    chosen, so the one in use may stand white while another is chosen.
+  - **A name too long for the room** is a plain cut at rest, whole characters and no mark. While its row has the focus ring it pages by whole words (Exceptions → A long network name's pages).
+  - **A secured network chosen opens the keyboard**; an open one and the one in use are chosen with no keyboard. A join is no row state: the kit's Toast says how it went.
 - **Keyboard** — a full-glass overlay with Cancel and one action named for what it does ("Join", "Done"). It types into a text
   input or a password input in the slot at its top, which it leaves for the field.
   - **Keys:** six a row, each `spacing.target` square, `spacing.key-gap` apart, four pages of six rows, each key `rounded.md`.
@@ -1526,6 +1548,10 @@ serves, reached and used by the keys and by touch.
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
   - **Vibe check's:** the bin (30 × 34) and the empty-state bulb (38 × 56 of ink in a 64 px art box), cut from the earlier firmware's art; its foot's other three are glyphs the kit already has.
+  - **The Wi-Fi network line's:** BYTE-90's signal in three strengths, its padlock and its check (`make_marks.py`, FOLLOUP_UI_PORT §16). Each is cropped to its ink in the 128 px art and box-averaged
+    to the size mock 3 drew: the signal 24 × 18, the padlock 14 × 18 and the check 24 × 17. All stand in the `spacing.lg` 24 px box, and the signal sets one ink height, 18.
+    The strokes run 2 to 3 px in their body, under the kit's 4, since the marks stand beside a `label` line of 30 px, and their ends taper to under the 2 px floor (Exceptions → The network line's
+    marks keep mock 3's small cut). The three signals share one canvas size, so the unlit bars register under the lit ones.
   - **Settings':** the SD card, cut from the earlier firmware's 40 px art at a 40 px art box with the half threshold (112 of 255), 26 × 34 of ink (`glyph_sd_card`). It stands centred in the
     `spacing.icon` 44 px box beside the storage bar, with the words "SD card" under the bar (FOLLOUP_UI_PORT §15).
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
@@ -1858,8 +1884,8 @@ A value off these tokens is argued here — what, where and why — before a scr
   - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
     its step, the footer's Back.
   - **The title bar and its own Back footer:** its screens stand on a white `title-bar` and keep their Back in a footer of their own,
-    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Wi-Fi and Time
-    open its list until their screens are built (docs/FOLLOUP_UI_PORT.md → Marked for removal).
+    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. Time
+    opens its list until its screen is built (docs/FOLLOUP_UI_PORT.md → Marked for removal).
   - **A test's absolute grey levels:** the words on each grey band.
   - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,
     the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
@@ -1965,7 +1991,7 @@ A Wi-Fi network's signal shows every bar of the glyph, the lit ones black and th
 - **Why:** the count of lit bars carries the signal, so the unlit bars are decorative and meet no contrast floor; they say
   how much is missing by being faint, as the deck's `wifi_indicator` shows a quiet tint under the lit part, and at one bit the
   only quiet is a dither. A 3 to 4 px arc in a dither is a dotted band — faint on the glass.
-- **Where it stops:** the signal glyph on a network row, and nowhere else; its unlit bars read as faint grey strokes on a V1.0 and a
+- **Where it stops:** the signal glyph on a network row and a network line, and nowhere else; its unlit bars read as faint grey strokes on a V1.0 and a
   V2.0, so there is no outline and never another grey.
 
 ### The signal glyph without a word
@@ -1976,8 +2002,36 @@ A Wi-Fi network's signal is shown by its glyph alone, with no "Strong", "Fair", 
 - **Why:** the bars' count and the unlit bars in the light dither are the reading — three lit bars are strong, none lit is no
   signal — as the signal glyph is on every phone and in the deck's own list. A word under it costs the name 32 px of room (the name
   takes 21 characters instead of 19), and the row's facts line already says the state in words ("Connected", "Locked", "Open").
-- **Where it stops:** the signal glyph on a network row, and nowhere else; a signal that must be read in words, say on a screen
+- **Where it stops:** the signal glyph on a network row and a network line, and nowhere else; a signal that must be read in words, say on a screen
   of its own, says them.
+
+### The check and the lock without words
+
+A Wi-Fi network line's check and padlock stand without their words "Connected" and "Locked".
+
+- **What:** two glyphs that carry meaning with no word beside them, against Components → Icons' "a meaningful icon always has its word beside it" — as the signal glyph does (above).
+- **Why:** the person's ruling (2026-11-30) for five networks a page on one line each. The line's room goes to the name, and a word beside each mark would cost it about 200 px. The check and the lock
+  are read on every phone and in the earlier firmware's own list.
+- **The other sign:** the chosen network is the inversion, the one in use carries the check, and the lock's shape is the padlock; the marks are never the only sign of the chosen row.
+- **Where it stops:** the network line, and nowhere else.
+
+### The network line's marks keep mock 3's small cut
+
+The Wi-Fi network line's signal, padlock and check are cut small, and their strokes end in points thinner than `spacing.stroke.hairline`.
+
+- **What:** marks whose stroke ends taper to under the 2 px floor (Shapes: nothing thinner than `spacing.stroke.hairline`), where every other glyph keeps one 4 px weight (Components → Icons).
+- **Why:** the person's ruling (2026-12-07, "Mock 3's small cut"), after their "reduce the wifi icon sizes" on mock 2. Five rows a page leave the marks 24 px wide and 18 px tall beside a 30 px name, and a box-average of mock 6's cut to that size tapers each end. The look on the glass is an open item (FOLLOUP_UI_PORT §7).
+- **Where it stops:** the network line's three marks, and nowhere else; the status bar's Wi-Fi glyphs and every other glyph keep mock 6's cut.
+
+### A long network name's pages
+
+A network name too long for its line pages by whole words while its row has the focus ring, a step every `motion.self-update`, one pass.
+
+- **What:** text that changes on its own timer in place, against Motion's "nothing animates". It is the one thing on the screen that moves, a step of the name, with no scroll by pixel.
+- **Why:** the person's ruling (2026-11-30): a long name on an unfocused row is a plain cut, and it shows in full when focused ("Looks good", on the motion study). A focused row has the ring, so the
+  person is reading it. Each page is whole words with "…" at a cut, so no word is ever half drawn. Each step is a partial refresh of one row, every 5 s, and the pass ends on the first page: the name does not move
+  for ever, and nothing the person needs expires (WCAG 2.2.2: the pause is the focus moving off, which puts the plain cut back).
+- **Where it stops:** a network line with the ring on it, and nowhere else. A press on the row starts its pass again from the first page.
 
 ### The select sheet's check alone
 

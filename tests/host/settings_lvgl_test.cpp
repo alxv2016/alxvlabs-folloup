@@ -343,7 +343,7 @@ Box Ink(int x1, int y1, int x2, int y2)
     return ink;
 }
 
-// The hardware test's route, an empty screen: the footer's Wi-Fi and Time tiles open it, and a test pushes it over Settings as the bench console can.
+// An empty screen: the hardware test's route, which the footer's Time tile opens and a test pushes over Settings as the bench console can, and Wi-Fi's, which its tile opens.
 std::unique_ptr<router::Screen> StandIn()
 {
     return router::MakeScreen([](lv_obj_t *root, lv_group_t *, void *) { ui::StyleScreen(root); });
@@ -687,7 +687,7 @@ void TestOutcomeUnderCover()
     Check(!widgets::ToastShowing() && s_success == ok0 + 1, "a second return tells nothing: the outcome was told once");
 }
 
-// The footer's Settings tile: from Home it goes to Settings and replaces what is above Home; on Settings it only ticks; Wi-Fi and Time still open the hardware test.
+// The footer's Settings tile: from Home it goes to Settings and replaces what is above Home; on Settings it only ticks; Wi-Fi opens its own screen.
 void TestFooterTile()
 {
     router::PopToRoot();
@@ -700,7 +700,7 @@ void TestFooterTile()
     Click(Tile(0));
     Check(router::Depth() == depth && P().root != nullptr, "the Settings tile of Settings only ticks");
     Click(Tile(1));
-    Check(router::Depth() == 2, "Wi-Fi replaces Settings with the hardware test's list, the stand-in until its screen is built");
+    Check(router::Depth() == 2, "Wi-Fi replaces Settings with its own screen (a stand-in route here)");
     router::PopToRoot();
     Settle();
 }
@@ -788,7 +788,8 @@ int main()
         return 1;
     }
     // The hardware test's route stands in with an empty screen, which the footer's stand-in tiles open.
-    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}};    router::AddRoutes({kRoutes, 2});
+    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
+    router::AddRoutes({kRoutes, 3});
     Settle();
     mkdir("build/host/settings", 0755);
     s_geo = std::fopen("build/host/settings/geometry.jsonl", "w");

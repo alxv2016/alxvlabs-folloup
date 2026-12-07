@@ -458,4 +458,73 @@ bool StartFormat();
 bool FinishFormat(bool succeeded, FormatFailure failure = FormatFailure::kGeneric);
 void MarkFormatTold();
 
+// --- Wi-Fi (FOLLOUP_UI_PORT §16) ---------------------------------------------------------------------------------------------------------------
+//
+// The Wi-Fi screen is the earlier firmware's page on the kit: the scan's networks (`wifi_service`'s `GetScanSnapshot`), the one in use (`GetUiState`), `StartNetworkScan`,
+// `ConnectToNetwork` and `DisconnectFromNetwork`. The radio is Settings' Wi-Fi toggle: one state, so a toggle there shows here and the bar follows both.
+
+// A network in range: its name, whether it needs a password, and its signal as 0 to 3 bars.
+struct WifiNetwork {
+    const char *ssid;
+    bool secured;
+    int8_t signal;
+};
+
+enum class ScanPhase : uint8_t { kRunning, kDone, kFailed };
+enum class ConnectPhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+// Why a join failed: for no reason the logic knows, because the password was refused (`AUTH FAILED`), or because the network was not found (`AP NOT FOUND`).
+enum class ConnectFailure : uint8_t { kGeneric, kPassword, kNotFound };
+// What a scan lands: its networks, none, or a failure.
+enum class ScanResult : uint8_t { kFound, kNone, kFailed };
+
+struct ConnectRequest {
+    ConnectPhase phase;
+    ConnectFailure failure;  // when the phase is kFailed
+    const char *ssid;        // the network the request is for
+    uint32_t generation;     // bumps at each start and each outcome: a screen shows the news once a change
+    bool told;               // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+};
+
+// The network the last Disconnect left, for its toast: told once for each generation.
+struct DisconnectNews {
+    const char *ssid;
+    uint32_t generation;  // 0: nothing has been disconnected
+    bool told;
+};
+
+inline constexpr int kMaxListedNetworks = 10;
+
+struct WifiData {
+    bool wifi;                    // the radio is on: Settings' toggle. Off lists nothing
+    ScanPhase scan;
+    const WifiNetwork *networks;  // what the page lists, in order: the scan's, then the one in use when the scan missed it
+    int count;
+    int in_use;                   // the index of the network that is joined, or -1
+    uint32_t revision;            // bumps whenever the list changes, so a screen builds its rows again only then
+    ConnectRequest connect;
+    DisconnectNews disconnect;
+};
+
+// W1 at rest (six networks, Home Studio in use); W2 eight networks, two pages; W3 scanning; W4 none found; W5 the scan failed; W6 Wi-Fi off; W7 a name too long for its row;
+// W8 joining Office-5G (the wait toast); W9 joined Office-5G (the done toast); W10 the join failed (the password was refused).
+enum class WifiVariant : uint8_t { kW1, kW2, kW3, kW4, kW5, kW6, kW7, kW8, kW9, kW10 };
+
+// The Wi-Fi screen reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working copy of the variant, so a scan, a join and a
+// Disconnect show in it. Every Settings variant stands the connection as W1 has it.
+const WifiData &Wifi();
+void Use(WifiVariant variant);
+// Scan: the list empties but for the network in use and the scan runs (phase kRunning); false with Wi-Fi off or a scan already running. FinishScan: the scan lands as `result` (the found
+// ones are the networks of W1) and false when none runs.
+bool StartScan();
+bool FinishScan(ScanResult result);
+// Join `ssid`, with `password` for a secured one (the mock keeps none: the logic hands it to the service and wipes it): the network in use is dropped and the request starts. False with
+// Wi-Fi off, no such network listed or a join already running. FinishConnect: the outcome of the join in flight lands — on success the network is in use — and false when none runs.
+bool StartConnect(const char *ssid, const char *password);
+bool FinishConnect(bool succeeded, ConnectFailure failure = ConnectFailure::kGeneric);
+// Leaves the network in use, and notes it for the toast; false when none is in use.
+bool Disconnect();
+// The screen has shown the outcome of the current join, or the current disconnect, as a toast.
+void MarkConnectTold();
+void MarkDisconnectTold();
+
 }  // namespace folloup

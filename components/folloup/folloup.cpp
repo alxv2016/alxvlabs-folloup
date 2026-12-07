@@ -17,6 +17,7 @@
 #include "summary.h"
 #include "todos.h"
 #include "vibe.h"
+#include "wifi.h"
 
 namespace folloup {
 namespace {
@@ -24,7 +25,7 @@ namespace {
 constexpr const char *kTag = "folloup";
 
 // Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
-// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings` is the footer's Settings tile's (FOLLOUP_UI_PORT §2). A kBoardUp step,
+// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings` and `settings.wifi` are the footer's Settings and Wi-Fi tiles' (FOLLOUP_UI_PORT §2). A kBoardUp step,
 // before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
@@ -32,7 +33,8 @@ constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Ma
                                      {"notes", router::NoParam<notes::Make>},
                                      {"todos", router::NoParam<todos::Make>},
                                      {"details", details::Make},
-                                     {"settings", router::NoParam<settings::Make>}};
+                                     {"settings", router::NoParam<settings::Make>},
+                                     {"settings.wifi", router::NoParam<wifi::Make>}};
 
 void AddRoutes()
 {
@@ -264,6 +266,42 @@ void RunFormatOutcome(int index)
     }
 }
 
+// `mock w1`..`w10` open Wi-Fi in the variant's state over Home (w8 the wait toast, w9 the done toast, w10 the refused password's error toast).
+void RunWifi(int value)
+{
+    Use(static_cast<WifiVariant>(value));
+    sticky::Close();
+    router::PopToRoot();
+    router::PushRoute("settings.wifi");
+}
+// `wok`, `wauth`, `wgone` and `wfail` land the outcome of the join a press on Connect (or w8) started: joined, the password refused, the network not found, or failed for no reason the logic knows.
+struct JoinOutcome {
+    bool succeeded;
+    ConnectFailure failure;
+};
+constexpr JoinOutcome kJoinOutcomes[] = {{true, ConnectFailure::kGeneric}, {false, ConnectFailure::kPassword}, {false, ConnectFailure::kNotFound}, {false, ConnectFailure::kGeneric}};
+constexpr Word kJoinOutcomeWords[] = {{"wok", 0}, {"wauth", 1}, {"wgone", 2}, {"wfail", 3}};
+void RunJoinOutcome(int index)
+{
+    const JoinOutcome &outcome = kJoinOutcomes[index];
+    if (FinishConnect(outcome.succeeded, outcome.failure)) {
+        wifi::Apply(Wifi(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no join is running (press Connect on a network, or mock w8)");
+    }
+}
+// `wsok`, `wsnone` and `wsfail` land the scan a press on Scan started: the networks found, none, or the scan failed.
+constexpr ScanResult kScanResults[] = {ScanResult::kFound, ScanResult::kNone, ScanResult::kFailed};
+constexpr Word kScanResultWords[] = {{"wsok", 0}, {"wsnone", 1}, {"wsfail", 2}};
+void RunScanResult(int index)
+{
+    if (FinishScan(kScanResults[index])) {
+        wifi::Apply(Wifi(), Status());
+    } else {
+        ESP_LOGW(kTag, "mock: no scan is running (press Scan, or mock w3)");
+    }
+}
+
 template <size_t N>
 constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 {
@@ -272,7 +310,8 @@ constexpr Family Of(const Word (&words)[N], void (*run)(int value))
 constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords, RunSummaryOutcome), Of(kTranscribeOutcomeWords, RunTranscribeOutcome),
                                    Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome),
                                    Of(kDetailsOutcomeWords, RunDetailsOutcome), Of(kRecordSaveWords, RunRecordSave),
-                                   Of(kRecordTranscriptionWords, RunRecordTranscription), Of(kFormatOutcomeWords, RunFormatOutcome)};
+                                   Of(kRecordTranscriptionWords, RunRecordTranscription), Of(kFormatOutcomeWords, RunFormatOutcome),
+                                   Of(kJoinOutcomeWords, RunJoinOutcome), Of(kScanResultWords, RunScanResult)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
@@ -281,7 +320,8 @@ constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowu
                                   {'d', V(TodosVariant::kD12) + 1, RunTodos},
                                   {'i', V(DetailsVariant::kI8) + 1, RunDetails},
                                   {'r', V(RecordVariant::kR12) + 1, RunRecord},
-                                  {'g', V(SettingsVariant::kG7) + 1, RunSettings}};
+                                  {'g', V(SettingsVariant::kG7) + 1, RunSettings},
+                                  {'w', V(WifiVariant::kW10) + 1, RunWifi}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -310,9 +350,10 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard`:
-// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record or Settings in one of the mock model's variants, so the glass can be photographed in each; `gok`, `gfail` and `gnocard` land
-// the outcome of the format Settings' Format SD started (press it and confirm, or g5); `rok` and `rfail` land
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record, Settings or Wi-Fi in one of the mock model's variants, so the glass can be photographed in each; `gok`, `gfail` and `gnocard` land
+// the outcome of the format Settings' Format SD started (press it and confirm, or g5); `wok`, `wauth`, `wgone` and `wfail` land the outcome of the join Wi-Fi's Connect started (or w8), and `wsok`, `wsnone` and
+// `wsfail` that of the scan its Scan started (or w3); `rok` and `rfail` land
 // the write of a recording being saved and `rtok`, `rtfail` and `rtlimit` the transcription after it; `ok`, `fail`,
 // `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
 // `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5, and `itok`, `itfail` and `itlimit` that of the
@@ -334,7 +375,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail)",
              arg != nullptr ? arg : "");
 }
 
