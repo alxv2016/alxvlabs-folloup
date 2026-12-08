@@ -1,14 +1,7 @@
 # FolloUp — UI Port
 
-> **STATUS: IN PROGRESS.** Home is built on the kit with mocked data, from the approved mock 6 (the 26 px type scale, a black focused row, the
-> icons re-cut, the larger battery), approved as built and signed off on a V1.0 board at run 128. Follow-ups and the Sticky overlay are built over the
-> mocked model from the approved mocks 8 and 10 and drawn on the host 0 px against every frame of both (§8); their built yes and the glass wait for the
-> person. Summary and the kit's Toast are built over the mocked model from their approved mocks and the person's rulings, and approved as built (§9); the glass waits. Vibe check is built
-> over the mocked model from its approved mock 8 on the Sticky's template and drawn on the host at the 26 px scale (§10), and approved as built; the glass waits. Notes is built over the
-> mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
-> model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
-> model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
-> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. Time is built over the mocked model as the earlier firmware's page, from its approved mock 7 and the person's rulings (§5, §17), on the host, and waits for the person's built yes and the glass. Welcome is built over the mocked model as the earlier firmware's onboarding carousel (§5, §18). It follows its approved mock 5 over mock 6 and the person's rulings of 2026-11-30 and 2026-12-07, on the host at the 26 px scale, and waits for the person's built yes and the glass.
+> **STATUS: IN PROGRESS.** Every screen of the port is built over the mocked model, from its approved mock, on the kit's tokens. Each is approved as built except Follow-ups and the Sticky, whose built yes and glass wait for the person.
+> §2 holds each screen's mock, approval and board status.
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -90,20 +83,22 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 
 | Screen | Route | Reached from | Status |
 | --- | --- | --- | --- |
-| Home | root | boot; the footer's Home | Built from mock 6, approved as built, signed off on V1.0 at run 128; V2.0 not run |
+| Home | root | boot; the footer's Home | Built from mock 6, approved as built, signed off on V1.0 at run 128; seen on a V1.0 and a V2.0 |
 | Follow-ups | `followups` | Home's first row | Built from mock 8 on the host, 0 px against its 12 frames on both refreshes; the built yes and the glass wait (§8) |
 | Sticky | overlay, no route | the footer's Sticky | Built from mock 10 on the host, 0 px against its 42 frames on both refreshes; the built yes and the glass wait (§8) |
-| Summary | `summary` | Home's second row | Built from summary mock 3 (mock 2 with the lane inside the ring) on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
-| Toast | kit component, no route | any screen that gets news; Summary's first | Built from toast mock 1 on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; the glass waits |
-| Vibe check | `vibe-check` | Home's third row | Built from mock 8 on the host at the 26 px scale, with the person's answers (§5, §10); approved as built 2026-12-06; the glass waits |
-| Notes | `notes` | Home's fourth row | Built from mock 1 on the host at the 26 px scale, with the approved words (§5, §11); approved as built 2026-12-06; the glass waits |
-| To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; the glass waits |
-| Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; the glass waits |
-| Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; the glass waits |
-| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; the glass waits |
-| Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; the glass waits |
-| Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); the built yes and the glass wait |
-| Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); the built yes and the glass wait |
+| Summary | `summary` | Home's second row | Built from summary mock 3 (mock 2 with the lane inside the ring) on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; seen on a V1.0 and a V2.0 |
+| Toast | kit component, no route | any screen that gets news; Summary's first | Built from toast mock 1 on the host at the 26 px scale, with the person's rulings (§5, §9); approved as built 2026-12-06; seen on a V2.0 |
+| Vibe check | `vibe-check` | Home's third row | Built from mock 8 on the host at the 26 px scale, with the person's answers (§5, §10); approved as built 2026-12-06; seen on a V2.0 |
+| Notes | `notes` | Home's fourth row | Built from mock 1 on the host at the 26 px scale, with the approved words (§5, §11); approved as built 2026-12-06; seen on a V2.0 |
+| To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; seen on a V2.0 |
+| Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; seen on a V1.0, one To-do page, and a V2.0 |
+| Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; seen on a V2.0 |
+| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0 |
+| Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; seen on a V2.0 |
+| Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
+| Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
+
+**The board pass of 2026-12-07 is the person's sign-off, "Both look right" (`[P]`)**. It covers the screens seen on both boards and those seen only on a V2.0: the Toast, Vibe check, Notes, To-dos, Record, Settings and Wi-Fi, and Details on a V1.0's one To-do page. Follow-ups and the Sticky are not in it.
 
 ```mermaid
 flowchart TD
@@ -150,6 +145,11 @@ flowchart TD
   mic are no stops.
 - **The footer's moves**: Settings, Wi-Fi and Time `GoToRoute` and replace what is above Home; Home `PopToRoot`s, or on Home asks a full refresh
   (`[P]`, 2026-11-29); Sticky opens its overlay over the screen it is pressed on (§8); the tile of the screen the footer is on only ticks (APP_ARCHITECTURE §7).
+- **On the glass** Home reads right on a V1.0 and a V2.0:
+  - the chrome (the staggered eighth) is a lighter grey that is still a bar and a tile at arm's length, with the tile's extent at 1.14 : 1 clear and no moiré;
+  - the count badge's pill reads as a pill at 235 ppi;
+  - the keyline on the status bar's words shows no halo;
+  - the words read at the 26 px scale, the 26 px digits in the badges, the tracker and the clock among them, and the curly apostrophe `’` of two greetings draws.
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
@@ -417,24 +417,17 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 | Item | Status | Unblocked by |
 | --- | --- | --- |
-| The keyline and the banner's edge with no halo, on both refreshes | Open | A look at the glass on a V1.0 and a V2.0 |
+| The banner's edge with no halo, on both refreshes: Home's banner, with no recordings or no card, has not been on the glass | Open | A look at the banner on a V1.0 and a V2.0 |
 | The footer's tiles by touch: 64 px tiles whose rings touch | Open | The person's walk on the glass |
-| The chrome (the staggered eighth) on the status bar and the five tiles: a lighter grey that is still a bar and a tile at arm's length, no moiré, and the tile's extent at 1.14 : 1; the count badge's pill reading as a pill at 235 ppi | Open | A look at the glass on a V1.0 and a V2.0 |
-| How the words read on the panel, and the curly apostrophe `’` in two greetings against the fonts' ranges | Open | A look at the glass |
 | Whether a five-person walk finds the Sticky and Home in the footer, and the hold rather than a Record button | Open | Research on the built Home (UX_METHODS §7) |
 | The clock's tick: a full refresh about every twenty minutes on a still screen | Open | The RTC read and an hour of ticks on both boards |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
-| Welcome's words in `caption`, 26 on a 32 px line, over `label` 30 | Open, the glass | The person chose it (§5, DESIGN → Exceptions → Welcome's words in `caption`); how the tighter lines read on the glass |
-| Welcome's labels over the art wrap and stand apart as the words and labels table and its rule say (§18); card 3's are 16 px apart | Open, the glass | The person accepted the wrapping and ruled the spacing (§5); how the stacked labels read on the glass |
-| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass | Open | A look at Skip and Done at the first run on a V1.0 and a V2.0, for ghosting |
-| Welcome's illustrations at 392 px wide in 1-bit: the cut art's thin outlines and the logo's small letters on both refreshes | Open | A look at the glass on a V1.0 and a V2.0 |
+| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot itself has not been on a board, since the mock's flag resets at boot, and the host test covers it | Open | The first-run boot on a V1.0 and a V2.0, with the flag unset by a real first run |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
 | Summarize with no SD card: enabled; the view says "No SD card" when there is no summary. Whether a request may start without the card (summaries auto-save to it) is the ported logic's | Open | The ported summary service |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-content-writer`, or the hardware test going (§6) |
-| Whether the 26 px digits read as ragged on the glass (cells of 2 and 3 px), against `label` 30 px with even cells | Open | A look at the glass on a V1.0 and a V2.0 |
-| The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6) | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
-| The record line's times have no leading zero, so the dot and the length move 16 px between "9:15 AM" and "10:42 AM"; the 26 px digits' ragged cells | Open | A look at the glass |
+| The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
 | Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The ported logic sets the bound: past about 100 rows the timeline must build only the pages near the one shown |
 | The toast and error words tied to the option's old name — "Follow-up completed" and "Couldn't complete the follow-up", and the failure for Mark incomplete — are the `ux-content-writer`'s to bring in line with "Mark complete" and "Mark incomplete" | Pending, the `ux-content-writer` | Its pass over the toasts' copy; the toasts are the toasts' own mock, not drawn here |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
@@ -442,7 +435,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
 | Vibe check's pressed looks on the glass: the kit's pressed looks apply to its four foot buttons, and the host draws no finger-held frame of them | Open | A look at the glass on a V1.0 and a V2.0 |
 | Notes' ring off a note under a toast, the wait coming back, and the transcription as a background request are not drawn. They are built from Vibe check's rules and the approved words | Open, the person looks | The person's look at the built sheets and on the glass |
-| To-dos' ring off a to-do under a toast, the wait coming back, the transcription as a background request, and the done check's look on the glass are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
+| To-dos' ring off a to-do under a toast, the wait coming back and the transcription as a background request are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
 | Details' ring off Back under a toast is built from Vibe check's rule and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets and on the glass |
 | Transcribe on Details while a list's request holds an untold outcome for another recording replaces that outcome, so its toast is never told; the deck keeps the transcript. `OpenDetails` keeps an untold outcome, `StartDetailsTranscription` does not: the mock holds one request a list (§13) | Open | The ported logic: an outcome is an event on its own request |
 | Vibe check's own request stands outside the one-at-a-time guard of Notes, To-dos and Details (§13); the earlier firmware's `request_in_flight` is one guard for all | Open | The ported logic: one transcription service and one guard |
@@ -456,10 +449,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The mock has an id for each of 32 saves from boot and gives none twice, so the 33rd save fails with the same words, whatever the decks hold; mock only (§14) | Open | The ported logic: each recording has its own id |
 | Record's tile stays black while a hold runs and the glass refreshes only at its edges; the refresh the tile's partial takes, and the clip's cap at 10 s on the glass | Open | A look at the glass on a V1.0 and a V2.0 |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
-| Settings' toast of three lines over Setup guide with its ring off, and "Formatting…" in the disabled face, are not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
+| Settings' toast of three lines over Setup guide with its ring off is not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
 | A card formatted reads the card empty again, a number the mock invents (§5); no deck, count or banner on another screen changes, since each mock deck stands apart (§14) | Open | The ported logic: one archive, and the card's real free space |
-| Time's rollers on the glass: six stops in a walk of fourteen, the open roller's heavier ring overlapping its neighbour's outline by 2 px, and a partial refresh a step on a roller `139 × 112` | Open, the person looks | A look at the glass on a V1.0 and a V2.0 |
-| The 20 px between the date row and Save, accepted (§5): whether the page reads as one column with Save that close under the date row | Open, the person looks | A look at the glass on a V1.0 and a V2.0 |
+| Time's rollers: the time a partial refresh of a step on a roller `139 × 112` takes on the board; the page itself looks right on both panels | Open | A timed roller step on a V1.0 and a V2.0 |
 | The Day roller's shorter list when the month or the year changes, and the day brought in to the last, by touch and key on the glass | Open | A look at the glass |
 | The ring parked on Year while Save is disabled for the sync, and shown again at the next press when a toast covers it | Open, the person looks | A look on the glass: whether Year is the neighbour a person expects |
 | The rollers following the network's time while Wi-Fi is connected, one partial refresh for the six, and what a reader of the glass makes of digits that change with no press | Open | The ported time service and a look on the glass |
@@ -467,10 +459,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The bar's "--:--" with the name "Time not set" is kept for a tool and never drawn; the device has no reader | Open | A reader on a later device |
 | The save and the sync land by bench word (`tsok`, `tsfail`, `tyok`, `tyfail`, `tnet`); the mock has no clock or network to time them | Open | The ported time service: a save and a sync that land on their own |
 | Time's zones are the old table's fifteen; the old's list holds zones the glass may need beyond them | Open | The ported `timezone_service` |
-| Wi-Fi's toast "Connecting to Office-5G…" is two lines, the wrap breaking after the hyphen ("Office-" over "5G…"); the draw's placeholder font showed one | Open, the person looks | A look at the built sheet and the glass: whether a name with a hyphen needs a no-break hyphen, which is a kit change |
 | A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
 | The keyboard's Connect with an empty password, and a password under the 8 characters WPA needs: the old sets no minimum, and the service decides | Open | The ported `wifi_service` |
-| The network line's signal, padlock and check in mock 3's small cut, their strokes 2 to 3 px with ends that taper under the 2 px floor | Open, the person looks | A look at the glass on a V1.0 and a V2.0, as mock 3 drew them (§5) |
 | A scan lands by bench word (`wsok`, `wsnone`, `wsfail`) and a join by `wok`, `wauth`, `wgone` or `wfail`; the mock has no radio to time them | Open | The ported `wifi_service`: a scan and a join that land on their own |
 | The mock's found networks after a scan are always W1's six | Open | The ported `wifi_service`: the scan's own networks |
 
@@ -558,6 +548,7 @@ None in the glass.
   - **y:** title 60; segment 132 (`lg` under the title), 64 high; view 220 (`lg` under it), 404 high: nine whole lines of `caption-loose` (40 px), `sm` round them and 28 px spare, blank, under the last line. Its ring reaches the foot, `md` 16 over Summarize, as the approved draft has it (`[P]` 2026-12-06). Summarize 640, 64 high, standing on the footer's room (800 − 96 − 64).
   - **Its route** is `summary`, registered with `followups`; Home's second row opens it. Its data is `folloup::Summary()` and `Status()`.
 - **The walk:** Notes, To-dos, the view (only while it holds a summary), Summarize (only while it is enabled), then the footer's five.
+- **On the glass** Summary reads right on a V1.0 and a V2.0: the title, the segment and the view with its lane; the wait toast over the view's last lines and the disabled Summarize read right on a V2.0.
 - **The segment** switches the kind in place: the other kind's summary stands in the view, back on its first page. The toast and the button speak of the request, whichever kind is showing.
 - **The view** is `MakeTextView` at `caption-loose`, 448 wide, no box, its lane 4 px inside the ring and 12 px off the words (the Sticky's spec). OK opens it for reading and UP and DOWN turn whole pages, the last line of one the first of the next.
 - **With no summary** the view gives way to the empty block: the star at a 64 px art box (`kStarEmpty`, DESIGN → Exceptions → Summary's empty star), `step-gap` 12, and one `caption-loose` line, wrapped and centred as a stack in the view. The role is the word table's for the view's empty states. The line is the cause, in this order: no Wi-Fi, no Gemini, nothing to summarize (a source count of 0), no card, none yet.
@@ -620,6 +611,8 @@ None in the glass.
 - **The panel** is `card::MakeSurface` (`card.cpp`), the surface the Sticky is built on, shared so the two cannot drift: white, `rounded.2xl`, the light-dither edge 2 px, `OVERFLOW_VISIBLE` with an inner container. The Sticky adds its elevation 3 offset and its touch catcher; Vibe check adds neither, so it is flat (`[P]` 2026-11-30). It stands at (16, 132), 448 by 572, ending at the footer's top, y 704. The Sticky is built on the same card, and `sticky_lvgl_test` (72 checks) holds its frames.
 - **Inside**, from the top: the date `caption-strong` at (36, 152) and the counter `caption`, right-aligned at the 20 px inset, from two ideas. The record line stands at y 196 (`step-gap` 12 under the date's line): the transcript or audio glyph, time, a dot, duration and the tag "Idea" at the right. The words' box is at y 240, 408 by 360, then 20 px of `card-inset`. The foot is at y 620, 64 high, with 20 px to the card's foot.
 - **The words** are `MakeTextView` at `title`, 408 wide: nine whole lines of 36 px, `sm` 8 inside (340) and 20 spare under the last line, so the view ends `card-inset` over the foot and its ring reaches the foot's gap. A page is nine lines and the last line of one is the first of the next, the lane 4 px inside the right edge. The long idea (V3) runs two pages, and the last page begins on a whole line (`TestPages`).
+- **The record line's times** have no leading zero, so the dot and the length move 16 px between "9:15 AM" and "10:42 AM".
+  - The line and its 26 px digits read right on a V2.0, as the lists' record lines do.
 - **The date** is the draft's role at 26 px bold, `caption-strong`; the counter reads "6 of 9" and is hidden when one idea is left (`[R]` 2026-12-06, §5).
 - **The words that say there is no transcript** — "No transcript" and "Transcribing…" — are the lighter `body`, 30 px regular, where the transcript is `title`, 30 px semibold (`SetTextViewRole`, `ui::SetLabelRole`). The approved draw sets its "Audio only note" lighter than the transcript at the same size, and `body` is the role a weight under `title`. It stands on `body`'s 40 px line, not `title`'s 36, so the few lines it takes (at most five) keep to the one page.
 
@@ -741,7 +734,7 @@ None in the glass.
 
 - **`todos.cpp`** is the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer. Its route is `todos`, registered with the others; Home's fifth row opens it. Its data is `folloup::Todos()` and `Status()` and nothing else.
 - **`timeline_page.cpp`** is the one Follow-ups and Notes use. To-dos calls it with the box, as Follow-ups does, and with the pin where a to-do is a follow-up. The box needs no kit change: `MakeCheckMark` draws the 16 × 12 check, 4 px clear left and right and 6 above and below.
-- **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place and is never greyed. The tag reads "To-do" on every row.
+- **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place and is never greyed. The tag reads "To-do" on every row. The 16 × 12 done check reads right on a V2.0.
 - **The counter** reads the focused to-do's place among all of them, "1 of 9" as the screen opens; it does not count done to-dos. **The walk** is every to-do across every day, then the footer's five tiles; the screen opens on its first to-do with no ring.
 - **The empty page** is the task mark at a 64 px art box (`kTaskEmpty`, 59 × 50) and "No to-dos yet", or "No SD card" with the mic slashed (§5).
 - **On return from Details** To-dos does as Notes does (§11): `OnEnter` calls `ReturnedTo` and applies its rows.
@@ -951,7 +944,7 @@ None in the glass.
 
 - **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar's state is the mock's one for every screen after Settings, so a toggle's result stays on Home.
 - **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card…" is its linked reason. A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
-- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9).
+- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9). "Formatting…" in the kit's disabled face, with its wait toast under it, reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
 - **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
@@ -1019,7 +1012,7 @@ None in the glass.
 
 - **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title at x 24, `lg` under the status bar at y 68, 48 px of `headline`. The list stands `lg` under it, so its rows begin at y 148, `sm` below the band's top, which is the ring's reach.
 - **Five rows a page**, each 432 by 64, `md` apart, so a page is 384 tall, y 148 to 531. A sixth network is a second page; the kit's list view turns it as the focus leaves the first, and its lane stands at the glass's right.
-- **A row is its name and its marks,** drawn as DESIGN → Components → Network line has them, marks' sizes included. `NetworkLineRoom` gives the name four rooms: 360 px for an open network, 338 for a secured one, 328 for the one in use and open, 306 for the one in use and secured. The host test checks all four.
+- **A row is its name and its marks,** drawn as DESIGN → Components → Network line has them, marks' sizes included. `NetworkLineRoom` gives the name four rooms: 360 px for an open network, 338 for a secured one, 328 for the one in use and open, 306 for the one in use and secured. The host test checks all four. On a V2.0 the signal, the padlock and the check in mock 3's small cut, their ends under the 2 px floor, read right.
 - **The count** reads "6 networks found" or "1 network found" in `caption`, at x 24, `step-gap` 12 under the band's foot, y 552. It is hidden while no network is listed, while a scan runs and while a toast shows. A toast of three lines reaches up into its band, and the count shows again when the toast's box goes, by a press, a hold of OK or a new screen (`OnToastBoxDelete`; the kit calls no callback for `ClearToast`).
 - **Scan and Connect** stand 210 wide and 64 tall, `step-gap` 12 apart, `xl` 32 over the footer's tiles, at y 624. Scan is the outline button, Connect the action button. The foot is the footer's, as Settings' is. Their foot is y 688, where a toast's foot stands (below).
 - **The walk** is the rows, Scan, Connect, then the five tiles, wrapping. It opens on the chosen network with no ring, or on Scan when none is listed. A disabled Connect is no stop. The title, the count and the empty block are no stops. Each row is a stop (§5), so a list of ten takes up to nine more steps before Scan than one stop for the list would.
@@ -1074,7 +1067,7 @@ None in the glass.
 **The 26 px scale changes sizes, never roles or tokens**, measured on the host:
 
 - **The title says "Wi-Fi",** where the draw's placeholder says "WiFi Setup" (`wifi_strings1.md`).
-- **The toast "Connecting to Office-5G…" takes two lines,** the wrap breaking after the hyphen, where the draw's placeholder font showed one (§7).
+- **The toast "Connecting to Office-5G…" takes two lines,** the wrap breaking after the hyphen, where the draw's placeholder font showed one. It reads right on a V2.0, so the hyphen stays a plain one and the kit gains no no-break hyphen.
 - **Each row is a stop of its own,** where the draw rings the list as one (§5).
 - **The recovered images are stand-ins for the approved frames;** the sheets are drawn against them.
 
@@ -1111,7 +1104,7 @@ None in the glass.
 
 - **The column is `edge`, 24 px, in from the glass's sides, 432 wide.** The title stands at x 24, `lg` under the status bar at y 68, 48 px of `headline`. "Time zone" in `caption` stands `lg` under it at y 140 on a 32 px line, and the field stands `pair-sm` under its name at y 180, 432 by 64.
 - **The time row and the date row** each hold three rollers `sm` apart, 139, 138 and 139 wide and 112 tall. A roller's name stands in `caption`, centred over it, `step-gap` above it: the time row's names at y 268 and its rollers at 312, the date row's at 448 and 492. The three widths are set by the page, since the kit's flex share would give the odd pixel to the second and move the third roller's left edge by one.
-- **Save is the black action button, 432 by 64, at y 624,** `xl` over the footer's tiles. What is left between the date row and Save is 20 px, over `md`, the person's ruling (§5; DESIGN → Exceptions → Time's gap above Save).
+- **Save is the black action button, 432 by 64, at y 624,** `xl` over the footer's tiles. What is left between the date row and Save is 20 px, over `md`, the person's ruling (§5; DESIGN → Exceptions → Time's gap above Save). The page reads as one column with Save that close under the date row, on a V1.0 and a V2.0. The six rollers, the open roller's ring and the zone sheet read right on both too.
 - **The walk** is the zone, Hour, Minute, AM/PM, Month, Day, Year, Save, then the five tiles, wrapping. It opens on the zone with no ring. The title and the names are no stops.
 - **Nothing scrolls:** the column ends at y 688, above the footer.
 
@@ -1212,6 +1205,9 @@ None in the glass.
 - **The labels** are `caption` over the picture, each at a place from the picture's top left, near where the old words stood; the table below gives them. Card 1 and card 6 have none.
 - **The indicator and the footer are the kit's:** "1 of 6" and the dots under the card, Skip flush right on the same row, and Back and Next at the foot's right end, 64 high at y 720. There is no global footer.
 - **The walk** is Skip, Back (cards 2 to 6), then Next or Done, wrapping. It opens on Next with no ring: the first press shows the focus and presses nothing. The card, the title, the words, the illustration and the counter are no stops.
+- **On the glass** the words, the labels and the illustrations read right on a V1.0 and a V2.0.
+  - The words are `caption` on a 32 px line, and the labels wrap and stand apart, card 3's 16 px.
+  - The illustrations are 392 px wide in 1-bit, with the cut art's thin outlines and the logo's small letters.
 
 ### The words and the labels
 

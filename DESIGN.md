@@ -2030,7 +2030,7 @@ A Wi-Fi network line's check and padlock stand without their words "Connected" a
 The Wi-Fi network line's signal, padlock and check are cut small, and their strokes end in points thinner than `spacing.stroke.hairline`.
 
 - **What:** marks whose stroke ends taper to under the 2 px floor (Shapes: nothing thinner than `spacing.stroke.hairline`), where every other glyph keeps one 4 px weight (Components → Icons).
-- **Why:** the person's ruling (2026-12-07, "Mock 3's small cut"), after their "reduce the wifi icon sizes" on mock 2. Five rows a page leave the marks 24 px wide and 18 px tall beside a 30 px name, and a box-average of mock 6's cut to that size tapers each end. The look on the glass is an open item (FOLLOUP_UI_PORT §7).
+- **Why:** the person's ruling (2026-12-07, "Mock 3's small cut"), after their "reduce the wifi icon sizes" on mock 2. Five rows a page leave the marks 24 px wide and 18 px tall beside a 30 px name, and a box-average of mock 6's cut to that size tapers each end. On a V2.0 the marks read right (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §16).
 - **Where it stops:** the network line's three marks, and nowhere else; the status bar's Wi-Fi glyphs and every other glyph keep mock 6's cut.
 
 ### A long network name's pages
@@ -2102,8 +2102,9 @@ The footer's five `nav-tile`s stand `spacing.sm` apart, so each focused ring tou
 - **The face's edge:** A tile's fill is `chrome`, not `band`. The staggered eighth averages `#F0F0F0`, which is 1.14 : 1 against the white page
   where `band` is 1.31 : 1, under WCAG 1.4.11's 3 : 1, as `band`'s own is (the person, 2026-12-01, who chose the paler tile and accepted its
   edge, with no outline). The face is not the part that identifies a tile, as a track's edge is not one (STICKY_DESIGN_TOKENS §2.2): the black glyph does,
-  18.4 : 1 on the face, the ring when focused, 21 : 1, and five tiles at fixed places in a row. Whether a tile's extent still reads at arm's length is the person's
-  to judge on the glass.
+  18.4 : 1 on the face, the ring when focused, 21 : 1, and five tiles at fixed places in a row. A tile's extent reads at arm's length on a V1.0 and a V2.0, with no moiré,
+  and the count badge's pill, 48 by 32 even for one digit with a 3 px first step, reads as a pill at 235 ppi
+  (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §3).
 - **Where it stops:** the global footer's five tiles, and nowhere else.
 
 ### The chrome on a greyscale refresh
@@ -2351,7 +2352,7 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
   text (`caption`'s is 1.23). The title and words are `label` 30 over `caption` 26, a size ratio of 1.15, with `spacing.pair-md` between them.
 - **Why:** at the 26 px scale the longest words take six lines on cards 2 and 3 and five on card 6, 24 characters a line (an advance of 16 px in 392). In `caption-loose` the six lines end at y 346, past the first ink of card 3's illustration
   at y 330, and card 6 leaves 5 px. In `caption` card 3 clears the ink by 24 px, `spacing.pair-lg`, card 6 by 38 and card 2 by 58, each from the row under the words' last line. The person chose it over smaller art: "Tighter lines, 32 px" (2026-12-07).
-- **Where it stops:** Welcome's cards, through `CarouselOptions`. The glass is still to judge (FOLLOUP_UI_PORT §7, §18).
+- **Where it stops:** Welcome's cards, through `CarouselOptions`. The words read right on a V1.0 and a V2.0 (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §18).
 
 ## Open items
 
@@ -2375,9 +2376,6 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
 - **A status line left up** — it stays until the next change of screen or its caller retracts it, so on a device that sits on
   one screen for days it can read as current when it is not; whether that is acceptable, or a caller's `Clear` is enough.
 - **The glass's real contrast** — its white and black measured against the nominal 21 : 1.
-- **The chrome and the pill on the glass** — whether `chrome` (the staggered eighth) reads as a lighter grey and still a bar and a tile at arm's length on a V1.0
-  and a V2.0. Whether its checker shows moiré or ghosts across partials. Whether a tile's extent is clear at 1.14 : 1. Whether the count badge's
-  pill, 48 by 32 even for one digit with a 3 px first step, reads as a pill and not a circle at 235 ppi.
 - **Whether a 2 px hairline and `caption` at 26 px read from a metre away** — on a V1.0 and a V2.0 board.
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.

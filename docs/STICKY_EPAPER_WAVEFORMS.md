@@ -262,6 +262,9 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Partial, 65 Hz | — | 462 ms | 677 ms | `[?]` — measured on Seeed's driver |
 | Partial, a forced 35 °C or 50 °C slot | — | 404 ms | 621 ms — no change | `[?]` — measured on Seeed's driver |
 | Grey | 1237–1253 ms | 1036–1052 ms | — | `[MEAS]` on 2026-11-20 (commit `e44bcc8` and the working tree, ESP-IDF v6.1.1, LVGL 9.6.0) — Seeed's driver took 1759 ms |
+| Full, at commit `9b02df8`, the whole application running | 1148–1162 ms | 876 ms | — | `[MEAS]` on 2026-12-07 |
+| Partial, at commit `9b02df8`, the whole application running | 422–437 ms | 400–417 ms | — | `[MEAS]` on 2026-12-07 |
+| Partial, 85 Hz, at commit `9b02df8`, the whole application running | — | — | 405 ms | `[MEAS]` on 2026-12-07 |
 
 - **The measured rows, and the table below, are on ESP-IDF v6.1.1 and LVGL 9.6.0, the partials through the partial
   window**; the `[?]` rows are Seeed's driver. With the whole frame streamed, the animation runs at 489, 488 and 440 ms a
@@ -275,6 +278,9 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   | `0xA5` | 406 ms | 405 ms | 428 ms |
   | `0x62`, `0xE7`, `0xE9` or `0xE0`'s bit 4, each alone | 875–876 ms | 416 ms | 440 ms |
 
+- **With the whole application running, the full's drive is 876 ms** `[MEAS]`.
+  - The partial's drive is 400–417 ms against 416 ms, and the 85 Hz frame 405 ms against 408 ms.
+  - The full's total is 1148–1162 ms, 98–155 ms over the 1007–1050 ms above. Its cause is not measured (§7).
 - **A whole frame goes out in 39 ms** — 96000 bytes at 20 MHz, encoded while the last chunk sends `[MEAS]`.
 - **A drive after a standby or a greyscale refresh adds 83 ms** to power the supply on `[MEAS]`. So does every full,
   which powers the supply off first. A repeated full's total is not remeasured `[D]`.
@@ -295,7 +301,16 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Scans 2 x 12 | 27–39 ms a scan | 19–20 ms | 85 ms, 11.8 fps | `[MEAS]` |
 | Scans 3 x 10 | — | — | 107–108 ms, 9.3 fps | `[MEAS]` |
 | Scans 4 x 10 | — | — | 124 ms, 8.1 fps | `[MEAS]` |
+| Full, at commit `9b02df8` | 1580 ms | 1509 ms | — | `[MEAS]` on 2026-12-07 |
+| Partial, Seeed, at commit `9b02df8` | — | — | 545 ms | `[MEAS]` on 2026-12-07 |
+| Partial, kept waveform, at commit `9b02df8` | — | — | 545 ms | `[MEAS]` on 2026-12-07 |
+| Scans 3 x 10, at commit `9b02df8` | — | — | 106 ms | `[MEAS]` on 2026-12-07 |
+| Scans 4 x 10, at commit `9b02df8` | — | — | 122 ms | `[MEAS]` on 2026-12-07 |
 
+- **The measurements at commit `9b02df8` agree with the ranges above within 4 ms** `[MEAS]`.
+  - The full is 1580 ms against 1572–1579.
+  - The Seeed partial's frame is 545 ms against 543, and the kept waveform's 545 ms against 541.
+  - Scans 3 x 10 are 106 ms against 107–108, and scans 4 x 10 122 ms against 124.
 - **The animation column is on ESP-IDF v6.1.1 and LVGL 9.6.0**, measured three times. The same firmware on LVGL
   9.5.0 gives 80, 99 and 119 ms for the scans. LVGL 9.6.0 adds 1–9 ms a frame: 5 ms on scans 2 x 12 and 4 x 10, 8 ms on
   3 x 10, measured twice. The person keeps 9.6 for the newer LVGL `[MEAS]`.
@@ -392,4 +407,5 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
 | Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the waveform's own rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
+| The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
