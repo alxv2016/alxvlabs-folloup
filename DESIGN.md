@@ -1431,6 +1431,12 @@ serves, reached and used by the keys and by touch.
   at the right edge, and in the same place on every card. Back is absent on the first card and leaves its place empty. The stops run
   Skip, Back, Next. A swipe left or right turns one card on the lift,
   with `sound.at-end` past either end. A turn is one partial refresh. Skip leaves at any depth.
+  A screen may set the card's title and words in other roles, with its own gap between them. It may open the carousel on a card other than the
+  first. It may give a card an illustration, standing on the card's inner foot at its left or centred, with labels in `caption`
+  over it, each at a place the screen gives. Welcome does all three: its title is `label` and its words `caption`, `spacing.pair-md`
+  apart, over the six illustrations of Components → Icons → Art (FOLLOUP_UI_PORT §18). A card's words and its picture's first ink stand
+  `spacing.pair-lg` or more apart. The screen writes each label's line breaks, and a label that overruns the card is caught by the screen's test.
+  The illustration and its labels are decorative, no control and no stop; their names are for a tool and are never drawn.
 - **Dialog** — a decision the person must make now, with one action button and Cancel, Cancel at the left and the action last at
   the right, so the walk is Cancel, then the action. A destructive action is
   one verb under a title that names what it destroys ("Delete", under "Delete this note?"), and its dialog opens with
@@ -1823,8 +1829,8 @@ serves, reached and used by the keys and by touch.
 - **The key conventions are taught once** — UP and DOWN move or step, OK presses, holding OK records, held keys repeat,
   the first press shows the ring and moves nothing. The rule is to teach them once, at first run in the Welcome
   carousel, and keep them on one Help screen, always in the same place (WCAG 3.2.6). No other screen restates them.
-  The hardware test has a Welcome carousel (`components/hw_test/hw_test.cpp`, `kWelcomeCards`), four cards with illustrative words;
-  the product has no Welcome screen and no Help screen yet.
+  The product's Welcome is built over the mocked model (`components/folloup/welcome.cpp`): six cards, opened at the first run and from
+  Settings' Setup guide, with no Help screen yet. The hardware test keeps its own Welcome carousel (`components/hw_test/hw_test.cpp`, `kWelcomeCards`), four cards with illustrative words.
 - **No hint stands for an interaction, unusual or not** — the person's decision: there are no allowed hints. The leaving
   screens say "Asleep", "Off" and, for the timed turn-on, "Turns on in 60 s", and never which key wakes the board; an
   empty state names what is empty and never how to fill it. Welcome alone teaches a key or a gesture.
@@ -1866,7 +1872,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 3.3.1 Error identification | Partially supports | An error is said in words on the glass; there is no spoken form (EN 301 549 5.1.3.15) |
 | 3.2.6 Consistent help | Partially supports | Optional; one Help screen is planned and not built |
 | 2.5.3 Label in name | Not applicable | There is no programmatic name; the visible label is the name |
-| 3.3.2 Labels or instructions | Partially supports | Every input has a label, and no screen but Welcome draws an instruction (Accessibility, above). Welcome and Help are not built, so the conventions are not taught yet; no key legend or hint is drawn |
+| 3.3.2 Labels or instructions | Partially supports | Every input has a label, and no screen but Welcome draws an instruction (Accessibility, above). Welcome is built and teaches the conventions once, on the glass; Help is not built; no key legend or hint is drawn elsewhere |
 | 4.1.2 Name, role, value | Not applicable | Closed software with no assistive technology (EN 301 549 11.4.1.2.2); state is drawn |
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
@@ -2264,7 +2270,7 @@ The toast floats over the page and covers whatever stands under it — content, 
   with no room spared for it. On Vibe check it stands over the foot's buttons. While it covers the focused control, that screen takes the ring off it and keeps
   the focus (the person, 2026-12-06). An outcome goes at the next press, so no ring peeks out above it; a wait stays, and a press shows the ring over it. On
   Home it stands over the rows above the footer. The toast's foot stands `spacing.lg` above the lowest controls, so those stay clear, and the layout does not
-  move for it.
+  move for it. Over Welcome the lowest controls are Back and Next, which stay clear; the toast covers Skip, the counter and the dots, which stand above them. A focused Skip loses its ring while the toast covers it, as a focused note does on Summary and Vibe check; the focus stays, and the next press takes an outcome away and shows the ring again (the person, 2026-12-07, "Match Summary").
 - **Why:** the person accepted it (2026-12-06) rather than move the layout or shorten the approved words. The news is transient and nothing times out: a wait ends
   with its outcome, an outcome ends at the next press, which is also the press that moves focus, so an outcome never hides a ring past the person's next act
   (on Summary a wait can, until its outcome lands). The toast takes no focus and no press, so the walk is unchanged, and its words are whole on the glass.
@@ -2336,6 +2342,16 @@ The select sheet that opens when a recording ends has no foot, so no Cancel, and
 - **Why:** a recording just made is the person's work, and the earlier firmware's "Save recording as" has no Cancel either: its list carries its own way out, Discard, which throws the clip away
   and says so. A Cancel would be a second way to throw it away, with no word for what became of it. The person approved the draw, mock 2, with this sheet.
 - **Where it stops:** the "Save recording as" sheet, and nowhere else. Every other select sheet keeps its foot and its Cancel.
+
+### Welcome's words in `caption`
+
+Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where the approved mock 5 set `caption-loose`, 40 px.
+
+- **What:** running words in `caption` under a `label` title, against the type table's `caption-loose` for lines a person follows back, and against Typography's 1.43 to 1.5 line height for body
+  text (`caption`'s is 1.23). The title and words are `label` 30 over `caption` 26, a size ratio of 1.15, with `spacing.pair-md` between them.
+- **Why:** at the 26 px scale the longest words take six lines on cards 2 and 3 and five on card 6, 24 characters a line (an advance of 16 px in 392). In `caption-loose` the six lines end at y 346, past the first ink of card 3's illustration
+  at y 330, and card 6 leaves 5 px. In `caption` card 3 clears the ink by 24 px, `spacing.pair-lg`, card 6 by 38 and card 2 by 58, each from the row under the words' last line. The person chose it over smaller art: "Tighter lines, 32 px" (2026-12-07).
+- **Where it stops:** Welcome's cards, through `CarouselOptions`. The glass is still to judge (FOLLOUP_UI_PORT §7, §18).
 
 ## Open items
 

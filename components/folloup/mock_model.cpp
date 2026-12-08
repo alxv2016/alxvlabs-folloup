@@ -2033,6 +2033,50 @@ void MarkTimeSyncTold()
     s_time.sync.told = true;
 }
 
+// --- Welcome (FOLLOUP_UI_PORT §18) ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+// One row for each variant, in the enum's order: the flag, how Welcome opened, the card it starts on.
+constexpr WelcomeData kWelcomeRows[] = {
+    /* O1 first run, card 1     */ {false, false, 0},
+    /* O2 first run, card 2     */ {false, false, 1},
+    /* O3 first run, card 3     */ {false, false, 2},
+    /* O4 first run, card 4     */ {false, false, 3},
+    /* O5 first run, card 5     */ {false, false, 4},
+    /* O6 first run, card 6     */ {false, false, 5},
+    /* O7 Setup guide, card 1   */ {true, true, 0},
+    /* O8 Setup guide, card 6   */ {true, true, 5},
+};
+static_assert(sizeof(kWelcomeRows) / sizeof(kWelcomeRows[0]) == static_cast<size_t>(WelcomeVariant::kO8) + 1, "one row for each Welcome variant");
+
+// Seen until a first-run variant is chosen: the board's boot reads no flag yet, and a boot that showed Welcome would change every screen's first frame.
+WelcomeData s_welcome = {true, false, 0};
+}  // namespace
+
+const WelcomeData &Welcome()
+{
+    return s_welcome;
+}
+
+void Use(WelcomeVariant variant)
+{
+    s_welcome = kWelcomeRows[static_cast<size_t>(variant)];
+    s_status = &kB1;  // the bar Welcome's mocks draw: 10:42 AM, Wi-Fi connected, Gemini, 82 %
+}
+
+void OpenWelcome(bool from_settings)
+{
+    s_welcome.from_settings = from_settings;
+    s_welcome.card = 0;
+}
+
+void MarkWelcomeSeen()
+{
+    if (!s_welcome.from_settings) {
+        s_welcome.seen = true;
+    }
+}
+
 void UseStatus(Bar bar)
 {
     s_status = kBars[static_cast<size_t>(bar)];

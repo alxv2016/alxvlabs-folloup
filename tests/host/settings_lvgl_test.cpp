@@ -4,7 +4,7 @@
 // must hold of them: the column and its gaps, the walk (exactly the old Settings' controls, then the footer) and where it opens, the two toggles and their coupling, the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
 // Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/settings.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/settings.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
 // Build and run: bash tests/host/run.sh settings_lvgl
 
 #include <cstdint>
@@ -24,6 +24,7 @@
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
+#include "../../components/folloup/welcome.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -519,7 +520,7 @@ void TestWalk()
     Check(lv_obj_get_scroll_y(p.page) == 0, "no step scrolled the page");
 }
 
-// Setup guide ticks and opens nothing while Welcome is not built; the controls take touch.
+// Setup guide opens Welcome over Settings, on its first card, and Skip comes back; the controls take touch.
 void TestRows()
 {
     Open(SettingsVariant::kG1);
@@ -529,7 +530,10 @@ void TestRows()
     Tap(Coords(P().wifi.root));
     Check(!On(P().wifi), "a tap on the Wi-Fi row flips it");
     Click(P().setup_guide);
-    Check(router::Depth() == 2 && !widgets::ToastShowing() && !widgets::DialogOpen(), "Setup guide opens nothing while Welcome is not built, and says nothing");
+    Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root() && !widgets::ToastShowing() && !widgets::DialogOpen(), "Setup guide opens Welcome over Settings, and says nothing");
+    Check(folloup::Welcome().from_settings && folloup::Welcome().card == 0 && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opened from Setup guide stands on card 1");
+    Click(folloup::welcome::PartsNow().carousel.skip);
+    Check(router::Depth() == 2 && lv_screen_active() == P().root, "Skip on Welcome returns to Settings");
 }
 
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
@@ -788,8 +792,9 @@ int main()
         return 1;
     }
     // The hardware test's route stands in with an empty screen, which a test pushes over Settings; the Wi-Fi route's stand-in is the Wi-Fi tile's.
-    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
-    router::AddRoutes({kRoutes, 3});
+    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>},
+                                            {"welcome", router::NoParam<folloup::welcome::Make>}};
+    router::AddRoutes({kRoutes, 4});
     Settle();
     mkdir("build/host/settings", 0755);
     s_geo = std::fopen("build/host/settings/geometry.jsonl", "w");

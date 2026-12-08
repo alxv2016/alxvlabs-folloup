@@ -25,6 +25,7 @@ struct State {
     void *user;
     lv_obj_t *title, *body, *words, *dots;
     lv_obj_t *back, *skip, *next, *next_label;
+    lv_obj_t *pictures[kPageDotsMax];  // each card's illustration holder, nullptr for a card with none
 };
 
 State *Of(lv_obj_t *card)
@@ -46,6 +47,16 @@ void Show(lv_obj_t *card, int index)
     lv_label_set_text(s->words, words);
     SetPageDot(s->dots, index);
     lv_label_set_text(s->next_label, index == s->count - 1 ? "Done" : "Next");
+    for (int i = 0; i < s->count; ++i) {
+        if (s->pictures[i] == nullptr) {
+            continue;
+        }
+        if (i == index) {
+            lv_obj_remove_flag(s->pictures[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s->pictures[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     router::SetHiddenHandingFocus(s->back, index == 0, s->next);
 }
 
@@ -94,6 +105,33 @@ void OnDelete(lv_event_t *e)
     delete Of(lv_event_get_target_obj(e));
 }
 
+// A card's illustration: a holder as wide as the card's room and as high as the picture, bottom-aligned in the room, the picture at its left or centred, and each
+// label in `caption` over it, its block centred on the label's `y`. The labels stand in the holder so none is clipped by the picture's own width.
+lv_obj_t *MakePictureHolder(lv_obj_t *card, const CarouselIllustration &art)
+{
+    const int32_t room = dt::kSpacingContent - 2 * dt::kSpacingCardInset;
+    const lv_point_t size = IllustrationSize(art.picture);
+    lv_obj_t *holder = detail::Bare(card);
+    lv_obj_add_flag(holder, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_size(holder, room, size.y);
+    lv_obj_align(holder, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_t *picture = MakeIllustration(holder, art.picture);
+    const int32_t left = art.centred ? (room - size.x) / 2 : 0;
+    lv_obj_set_pos(picture, left, 0);
+    for (int i = 0; i < art.label_count; ++i) {
+        const CarouselLabel &label = art.labels[i];
+        int32_t lines = 1;
+        for (const char *c = label.words; *c != '\0'; ++c) {
+            lines += *c == '\n';
+        }
+        lv_obj_t *words = ui::NewLabel(holder, ui::Type::kCaption, label.words);
+        lv_obj_set_width(words, LV_SIZE_CONTENT);
+        ui::FitLineBox(words, ui::Type::kCaption);
+        lv_obj_set_pos(words, left + label.x, label.y - lines * ui::LineBox(ui::Type::kCaption) / 2);
+    }
+    return holder;
+}
+
 // The indicator row under the card, with Skip at its end: made after the card and before the footer, so the stops run
 // Skip, Back, Next.
 void MakeIndicator(State *s, lv_obj_t *content)
@@ -115,7 +153,7 @@ void MakeIndicator(State *s, lv_obj_t *content)
     s->words = ui::NewLabel(indicator, ui::Type::kCaption, "", true);
     lv_obj_set_width(s->words, LV_SIZE_CONTENT);
     ui::FitLineBox(s->words, ui::Type::kCaption);
-    s->dots = MakePageDots(indicator, s->count, 0);
+    s->dots = MakePageDots(indicator, s->count, s->index);
     // Skip is the first stop: a ghost link, `caption`, flush right at the row's end (out of the row's flow, so the
     // words and the dots keep theirs).
     s->skip = MakeLink(indicator, "Skip");
@@ -141,12 +179,14 @@ void MakeFooter(State *s, lv_obj_t *screen)
 }
 }  // namespace
 
-Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *cards, int count, CarouselLeave leave, void *user)
+Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *cards, int count, CarouselLeave leave, void *user,
+                      const CarouselOptions &options)
 {
     Carousel carousel{};
     State *s = new State{};
     s->cards = cards;
     s->count = std::clamp(count, 2, kPageDotsMax);
+    s->index = std::clamp(options.first, 0, s->count - 1);  // the dots are made on it, so no state changes before the first frame
     s->leave = leave;
     s->user = user;
 
@@ -160,18 +200,21 @@ Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *c
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_radius(card, dt::kRoundedLg, 0);
     lv_obj_set_style_pad_all(card, dt::kSpacingCardInset - dt::kSpacingStrokeDefault, 0);
-    lv_obj_set_style_pad_row(card, dt::kSpacingPairLg, 0);  // a display over its body
+    lv_obj_set_style_pad_row(card, options.gap > 0 ? options.gap : dt::kSpacingPairLg, 0);  // a display over its body, unless the screen's options say another gap
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(card, ui::Level(dt::kColorBackground), 0);
     detail::Outline(card, dt::kSpacingStrokeDefault);
-    s->title = ui::NewLabel(card, ui::Type::kDisplay, "");
-    s->body = ui::NewLabel(card, ui::Type::kBody, "");
+    s->title = ui::NewLabel(card, options.title, "");
+    s->body = ui::NewLabel(card, options.body, "");
     // Room to scroll: the swipe claims a drag only on an object that has somewhere to go, and puts it back at once, so
     // nothing moves.
     lv_obj_t *room = detail::Bare(card);
     lv_obj_add_flag(room, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_size(room, 2 * dt::kSpacingContent, 1);
     lv_obj_set_pos(room, 0, 0);
+    for (int i = 0; i < s->count; ++i) {
+        s->pictures[i] = cards[i].illustration != nullptr ? MakePictureHolder(card, *cards[i].illustration) : nullptr;
+    }
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLL_WITH_ARROW);  // no key ever scrolls the card: its turns are the swipe's and the buttons'
     lv_obj_set_user_data(card, s);
     lv_obj_add_event_cb(card, OnDelete, LV_EVENT_DELETE, nullptr);
@@ -185,8 +228,9 @@ Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *c
     carousel.back = s->back;
     carousel.skip = s->skip;
     carousel.next = s->next;
+    carousel.counter = s->words;
 
-    Show(card, 0);
+    Show(card, s->index);
     lv_group_focus_obj(s->next);  // opens on Next, with no ring: the first press shows it
     return carousel;
 }
@@ -199,6 +243,12 @@ int CarouselIndex(const Carousel &carousel)
 void ShowCarouselCard(const Carousel &carousel, int index)
 {
     Show(carousel.card, index);
+}
+
+lv_obj_t *CarouselPicture(const Carousel &carousel, int index)
+{
+    const State *s = Of(carousel.card);
+    return index >= 0 && index < s->count ? s->pictures[index] : nullptr;
 }
 
 }  // namespace widgets

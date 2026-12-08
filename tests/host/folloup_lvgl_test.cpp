@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -25,6 +25,7 @@
 #include "../../components/folloup/time_page.h"
 #include "../../components/folloup/todos.h"
 #include "../../components/folloup/vibe.h"
+#include "../../components/folloup/welcome.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -87,7 +88,12 @@ void Check(bool ok, const std::string &what)
     }
 }
 
-void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+int s_flushes = 0;  // the glass's refreshes, for the first run's "nothing drawn before Welcome"
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
+{
+    ++s_flushes;
+    lv_display_flush_ready(display);
+}
 uint32_t Ticks() { return s_ms; }
 
 void Settle()
@@ -121,6 +127,22 @@ Seen Now()
     return {d.banner == folloup::Banner::kFirstCapture, d.banner == folloup::Banner::kNone, d.date_set, d.followups};
 }
 
+// The first run, as the shell starts it and with no step registered by hand: after `Install()` and `Seal()`, SetRoot with the flag unset makes Home's first entry, which leaves Welcome on top
+// of Home at depth 2 before any refresh (FOLLOUP_UI_PORT §18). Deleting `OnHomeEntered(welcome::OpenAtFirstEntry)` from `Install()` fails it. Welcome is left, the flag set, as the other tests expect.
+void TestFirstRunWiring()
+{
+    folloup::Use(folloup::WelcomeVariant::kO1);
+    const int flushes = s_flushes;
+    Check(router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) == ESP_OK, "the root builds with Home's registered content");
+    Check(router::Depth() == 2 && folloup::welcome::Root() != nullptr && lv_screen_active() == folloup::welcome::Root(), "at the first run Install()'s Home-entered step leaves Welcome on top of Home");
+    // A guard, not the proof of the order: SetRoot never refreshes on the host. The depth check above proves Welcome is loaded first, and
+    // welcome_lvgl_test's TestBoot compares the first refresh with card 1.
+    Check(s_flushes == flushes, "SetRoot draws nothing itself");
+    Check(folloup::welcome::Root() != nullptr && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opens on card 1");
+    router::PopToRoot();
+    folloup::MarkWelcomeSeen();
+}
+
 void TestInstall()
 {
     std::printf("Install registers Home's steps and the word\n");
@@ -131,7 +153,9 @@ void TestInstall()
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
     folloup::Install();
     Check(app_hooks::ConsoleWordCount() == 1, "an Install() after Seal() adds no word");
-    Check(router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) == ESP_OK, "the root builds with Home's registered content");
+    // The boot's routes, as the shell's `kBoardUp` step adds them: Welcome's push needs its route, and Install() alone must have wired the step that pushes it.
+    app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+    TestFirstRunWiring();
     Settle();
     Check(folloup::home::Row(0) != nullptr, "Home's rows are there: OnHomeBuilt ran Build");
     Check(lv_obj_get_child_count(lv_screen_active()) > 0, "the screen holds Home");
@@ -190,8 +214,7 @@ void TestWords()
 void TestFollowupsAndSticky()
 {
     std::printf("the route `followups` and the words f1 to f4 and s1 to s6\n");
-    app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
-    Check(router::FindRoute("followups") != nullptr, "the boot step registers the `followups` route");
+    Check(router::FindRoute("followups") != nullptr, "the boot step (run in TestInstall) registers the `followups` route");
     struct Follow {
         const char *line;
         int rows;
@@ -883,6 +906,40 @@ void TestToastGoneTime()
     wait_returns(folloup::time_page::Root(), "Time after Notes", kSync);
 }
 
+// The route `welcome` and the words for Welcome: `mock o1` to `o8` open it on the variant (o7 and o8 over Settings, as Setup guide does), a number out of range is no variant, each word takes
+// the lock once and a refused one never; Home's entered step opens it at the first entry only (the first run itself is `welcome_lvgl_test`'s).
+void TestWelcomeWords()
+{
+    std::printf("the route `welcome` and the words o1 to o8, and Home's entered step\n");
+    Check(router::FindRoute("welcome") != nullptr, "the boot step registers the `welcome` route");
+    for (int n = 1; n <= 8; ++n) {
+        const std::string line = "mock o" + std::to_string(n);
+        const int locks = s_locks, unlocks = s_unlocks;
+        Check(app_hooks::RunConsoleWord(line.c_str()), line + ": a registered word runs");
+        Settle();
+        Check(router::Depth() == (n <= 6 ? 2 : 3) && folloup::welcome::Root() != nullptr, line + ": Welcome is on top of Home" + (n <= 6 ? "" : " and Settings"));
+        Check(widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == (n <= 6 ? n - 1 : n == 7 ? 0 : 5), line + ": it stands on the variant's card");
+        Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, line + ": the lock is taken once and given back");
+    }
+    const int locks = s_locks;
+    for (const char *line : {"mock o0", "mock o9", "mock o10", "mock o99", "mock o01", "mock o1x", "mock o-1", "mock o", "mock ox", "mock oo"}) {
+        Check(app_hooks::RunConsoleWord(line), std::string("\"") + line + "\": the word `mock` runs and says it does not know the variant");
+        Settle();
+        Check(router::Depth() == 3 && folloup::welcome::Root() != nullptr, std::string("\"") + line + "\": Welcome is as it was");
+    }
+    Check(s_locks == locks, "an unknown Welcome variant does not take the lock");
+    // Home's entered step opens Welcome at Home's first entry only (TestFirstRunWiring's), so an entry of Home after a first-run variant opens nothing.
+    router::PopToRoot();
+    Settle();
+    Check(router::Depth() == 1 && folloup::welcome::Root() == nullptr, "an o-word's Welcome pops back to Home, which opens nothing");
+    folloup::Use(folloup::WelcomeVariant::kO1);
+    router::PopToRoot();
+    Settle();
+    Check(!folloup::Welcome().seen && router::Depth() == 1 && folloup::welcome::Root() == nullptr, "with the flag unset a later entry of Home still shows nothing: only the first entry does");
+    folloup::OpenWelcome(false);
+    folloup::MarkWelcomeSeen();
+}
+
 // Notes' deck and Follow-ups' are two: a write on one leaves the other as it was, and building one screen again does not reload the other.
 void TestDeckIsolation()
 {
@@ -988,6 +1045,7 @@ int main()
     TestSettingsWords();
     TestWifiWords();
     TestTimeWords();
+    TestWelcomeWords();
     TestToastGoneAcrossScreens();
     TestToastGoneDetails();
     TestToastGoneTime();

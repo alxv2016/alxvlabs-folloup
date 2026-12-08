@@ -8,7 +8,7 @@
 > mocked model from its approved mock 1, as approved, on the Follow-ups timeline with no checkbox (§11), and approved as built; the glass waits. To-dos is built over the mocked
 > model from its approved mock 2 (the 16 × 12 done check) on the same timeline, with the box (§12), and approved as built; the glass waits. Details is built over the mocked
 > model from its approved mock 3, with the person's rulings of 2026-12-06 (§5, §13), and Open on each list pushes it, and approved as built; the glass waits. Record is built over
-> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. Time is built over the mocked model as the earlier firmware's page, from its approved mock 7 and the person's rulings (§5, §17), on the host, and waits for the person's built yes and the glass. Welcome is mocked and approved and not built, and its mock the 26 px scale breaks (§7).
+> the mocked model from its approved mock 3, with the person's rulings of 2026-12-06 and 2026-12-07 (§5, §14), and approved as built; the glass waits. Settings is built over the mocked model as the earlier firmware's one page (§5, §15), and approved as built; the glass waits. Wi-Fi is built over the mocked model as the earlier firmware's page, from its approved mock 4 over mock 3 and the person's rulings of 2026-11-30 and 2026-12-07 (§5, §16), and approved as built; the glass waits. Time is built over the mocked model as the earlier firmware's page, from its approved mock 7 and the person's rulings (§5, §17), on the host, and waits for the person's built yes and the glass. Welcome is built over the mocked model as the earlier firmware's onboarding carousel (§5, §18). It follows its approved mock 5 over mock 6 and the person's rulings of 2026-11-30 and 2026-12-07, on the host at the 26 px scale, and waits for the person's built yes and the glass.
 
 The plan and the rules for putting FolloUp's own screens onto the kit: the earlier firmware's UI, with its logic left as it is, drawn
 in DESIGN.md's tokens and the kit's components, over a mocked model until the logic is ported. For anyone building the next screen
@@ -53,6 +53,7 @@ the port, and where the temporary pieces are.
 | 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, the mock variants, and what differs from the approved draw |
 | 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, the mock variants, and what differs from the approved draw |
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, the mock variants, and what differs from the approved draw |
+| 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, the mock variants, and what differs from the approved draw |
 
 ---
 
@@ -102,7 +103,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; the glass waits |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; the glass waits |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); the built yes and the glass wait |
-| Welcome | `welcome` | first run | Mock approved |
+| Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); the built yes and the glass wait |
 
 ```mermaid
 flowchart TD
@@ -112,6 +113,9 @@ flowchart TD
   home -->|Settings: GoTo| settings["Settings"]
   home -->|Wi-Fi: GoTo| wifi["Wi-Fi"]
   home -->|Time: GoTo| time["Time"]
+  home -->|first run, until finished| welcome["Welcome"]
+  settings -->|Setup guide| welcome
+  welcome -->|Skip or Done: Pop| home
   home -->|Sticky| sticky["the Sticky overlay, over any screen"]
   list -->|Home: PopToRoot| home
   home -->|Home on Home: a full refresh| home
@@ -149,7 +153,7 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi` and `settings.time` routes and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks` |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -167,6 +171,7 @@ flowchart TD
 | `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
+| `welcome.cpp`, `welcome.h` | The Welcome screen: the six cards' words, each illustration's labels, the carousel's options, the first-run step, and the accessible names (§18) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
 | `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
@@ -198,7 +203,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
   - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
   - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15); Wi-Fi `mock w1..w10`, `mock wok|wauth|wgone|wfail` and `mock wsok|wsnone|wsfail` (§16).
-  - Time `mock t1..t10`, `mock tsok|tsfail`, `mock tyok|tyfail` and `mock tnet` (§17).
+  - Time `mock t1..t10`, `mock tsok|tsfail`, `mock tyok|tyfail` and `mock tnet` (§17); Welcome `mock o1..o8` (§18).
 
   A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
 - **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
@@ -314,14 +319,14 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The hold sounds `sound.recording-start` and the sheet's opening `sound.recording-stop`; a clip that fails sounds only `sound.error`, through its toast | `[R]` | DESIGN → Motion → Sound: a recording opens and closes on those words, and one that fails closes on `sound.error` |
 | Settings keeps `edge`, 24 px, side margins, not Home's 16 | `[P]` 2026-11-30 | The person's ruling (DESIGN → Exceptions → The port's side margin) |
 | Settings' storage row says "SD card", not "Ext storage", and under the heading it reads "Storage / SD card" | `[P]` 2026-11-30 | The person's answer to the string table: "Settings call it SD card, Setup guide" |
-| "Manual" is renamed "Setup guide" until it is removed; it opens the walkthrough | `[P]` 2026-11-30 | The same answer. The walkthrough is Welcome, which is not built, so the button ticks and opens nothing until its route exists (§15) |
+| "Manual" is renamed "Setup guide" until it is removed; it opens the walkthrough | `[P]` 2026-11-30 | The same answer. The walkthrough is Welcome, and the button opens its `welcome` route (§15, §18) |
 | Settings' page is built from mock 2's first page (mock 1 with the access point's description under its row, not inside it) over the approved words, `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it. The recovered `settings_mock2.jpg` stands for the approved mock | `[R]` | The approved draw (§15) |
 | The Access point toggle on turns Wi-Fi on, and Wi-Fi off turns the access point off; the status bar's Wi-Fi glyph says phone setup while the access point is on, and shows no Gemini star while Wi-Fi is off | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it. The bar follows the two toggles in the mock |
 | Format SD stays enabled with no card and says "No SD card. Insert one to format it." as an error toast; with a card it asks "Format SD card?" first, on Cancel | `[R]` | The earlier firmware's logic (`page_input_runtime.cpp`), and `settings_record_details_strings2.md`'s keep-the-old-logic rule |
 | The format's wait and outcomes are the kit's Toast, over the footer's tiles: "Formatting SD card…", "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
-| Setup guide opens `welcome` once that route is registered | `[R]` | The Welcome screen is not built (§2) |
+| Setup guide pushes `welcome` and Welcome opens on its first card | `[R]` | The earlier firmware's Settings button raised the onboarding page again (`app_shell.cpp`); Welcome is built (§18) |
 | Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 | Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
 | Five networks a page, each one line; the password field leaves the screen: a secured network chosen opens the kit's keyboard with the password input, and the foot keeps Scan and Connect | `[P]` 2026-11-30 | The person's answer to mock 2, quoted in the next row |
@@ -359,6 +364,24 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The Day roller stops at the month's last day, leap years counted; a month or a year that shortens it brings the day in to the last; the kit's `SetRollerCount` does it | `[P]` 2026-11-30 | The person's ruling over the old's 1 to 31, which `mktime` rolled over (DESIGN → Components → Roller) |
 | A zone chosen on the sheet marks the page edited, as the old page's does, so the network's time does not move the rollers under it | `[R]` | The old's one `user_edited_` flag covers the zone too; the ruling's words speak of the rollers (§17) |
 | The status bar's clock, while it is unset, carries the accessible name "Time not set" in the kit, `widgets::StatusBarClockName` | `[R]` | The bar shows "--:--", which names nothing; the device has no reader, so the name is kept for a tool and never drawn |
+| Welcome ports the old onboarding carousel and nothing more: six cards of a title, words and an illustration, the counter, Back, Next and Done, shown at the first run until finished and from Settings' Setup guide | `[R]` | §1 Do 7. The source is the old repo's `onboarding_page_coordinator.cpp`, `onboarding_page_runtime.cpp`, `onboarding_page_interactions.cpp` and `app_shell.cpp` (`OnboardingViewed`) |
+| Welcome is the one screen that teaches the keys, like an instruction manual | `[P]` 2026-11-30 | The person: "Onboarding is an exception this is the one area where you teach like an instructions manual" |
+| Welcome's illustrations are the old firmware's slide images, with their baked-in words erased and set again as text for this board's buttons | `[P]` 2026-11-30 | The person: "use my original images you had in Mock 1, just rewrite the text". The art is the kit's, cut at mock 5's scales (§18) |
+| Skip stands on every card, and card 2 keeps the old double press of OK to lock the screen | `[R]` | The harness's decision record of 2026-11-30, which holds the person's answers to the carousel's questions without their words |
+| The word on screen is "focus", never "ring" or "black frame"; card 2 adds "Recordings are kept on the SD card."; card 5 is the shorter line | `[P]` 2026-11-30 | The person: "call it Focus not ring or black frame", and the answers beside it |
+| Card 4's words end "To turn it off, hold OK and UP together." and drop "or use Settings", since Settings has no Turn off | `[P]` 2026-12-07 | The person: "Drop \"or use Settings\"" |
+| Card 4's label "Off: hold OK + UP" wraps to two lines, "Off: hold" over "OK + UP", beside its arrow, and the art stays | `[P]` 2026-12-07 | The person: "Wrap to two lines". It closes the open item of §7 |
+| The first-run flag is `Welcome().seen` in the mock model, set by default, so a boot and every other screen stand as they were; `mock o1..o6` unset it | `[R]` | The old `OnboardingViewed` is a stored flag, which the logic will replace. A default of set keeps the port's frames unchanged (§18) |
+| At the first run Welcome is the first frame, instead of Home, and Home is never drawn before it | `[R]` | The old showed onboarding instead of Home (`app_shell.cpp`, `OnboardingViewed`). The build pushes it from Home's first entry, inside `router::SetRoot`, before the first refresh (§18) |
+| Skip and Done on the first run mark Welcome seen and return to Home; from Setup guide they return to Settings and leave the flag alone | `[R]` | The old `HandleOnboardingDismissIfRequested` marks the flag only for the first run |
+| Holding OK records over Welcome and never leaves it; Skip is the way out | `[R]` | DESIGN → Focus and input: holding OK records on every screen |
+| Welcome's words are set in `caption`, 26 on a 32 px line, not mock 5's `caption-loose` | `[P]` 2026-12-07 | The person: "Tighter lines, 32 px", over smaller art. The reasoning and numbers are DESIGN → Exceptions → Welcome's words in `caption` |
+| Welcome's labels beside the art wrap where the 26 px scale forces them, the approved words and the art unchanged | `[P]` 2026-12-07 | The person: "Accept the wrapping", over shorter labels or smaller art (§18) |
+| Card 3's labels stand `spacing.md`, 16 px, apart and card 4's `spacing.sm`, 8 px, each beside its button | `[P]` 2026-12-07 | The person: "Space each label", then "Widen card 3 to 16 px". The rule is written once in §18 |
+| While the toast covers a focused Skip, Skip's ring is off and the focus stays; the next press takes an outcome away and shows the ring again | `[P]` 2026-12-07 | The person: "Match Summary". `ShowNews` does it, as it does on Summary and Vibe check (DESIGN → Exceptions → The toast covers what is under it) |
+| On card 5 the labels keep their move off the slide places: the first above, the second below | `[P]` 2026-12-07 | The person: "Keep the move", on the built card 5; its places are in §18 |
+| Card 4's two arrows are in the art, so "On" is centred on its arrow and "Off" stands 8 px under it with its arrow at its first line | `[R]` | The arrows are 53 px apart and two two-line blocks with `spacing.sm` between them need 72, so both cannot stand at their block's centre. The art stays (§18) |
+| Card 3's "OK: press" stands just above OK's button, not beside it | `[R]` | The two-line "Hold OK: record" takes OK's rows, and 16 px must stand between the labels (§18) |
 
 ---
 
@@ -382,6 +405,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   Record's go too: `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`, and the words `mock r1..r12`, `rok|rfail` and `rtok|rtfail|rtlimit`; the ported recording service starts, stops and saves the clip, and `record.cpp` calls whatever replaces them.
   Settings' go too: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat` and `MarkFormatTold`, and the words `mock g1..g7` and `gok|gfail|gnocard`; the ported logic
   starts and stops Wi-Fi and the access point, formats the card, and reads its free space, and `settings.cpp` calls whatever replaces them. The "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
+  Welcome's go too: `Welcome()`, `Use(WelcomeVariant)`, `OpenWelcome` and `MarkWelcomeSeen`, and the words `mock o1..o8`; the stored first-run flag replaces `Welcome().seen`. `welcome.cpp` reads whatever replaces them, `settings.cpp`'s `OnSetupGuide` calls `OpenWelcome`, and `folloup.cpp`'s `RunWelcome` and its Home-entered step, `welcome::OpenAtFirstEntry`, go with them.
   Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail` and `wsok|wsnone|wsfail`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
   Time's go too: `Time()`, `Use(TimeVariant)`, `SaveTime`, `FinishTimeSync`, `NetworkTime`, `SetNextSaveFails`, `MarkTimeSaveTold` and `MarkTimeSyncTold`, the zone table `TimeZoneNames`, and the words `mock t1..t10`, `tsok|tsfail`, `tyok|tyfail` and `tnet`; the ported time service sets the clock and the zone and asks the network, and `time_page.cpp` calls whatever replaces them.
 
@@ -400,7 +424,11 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a five-person walk finds the Sticky and Home in the footer, and the hold rather than a Record button | Open | Research on the built Home (UX_METHODS §7) |
 | The clock's tick: a full refresh about every twenty minutes on a still screen | Open | The RTC read and an hour of ticks on both boards |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
-| Welcome card 4's label, "Off: hold OK + UP" beside its art: 272 px at 26 px in the 210 the approved mock gave it | Open, mock approved | Settle when Welcome is built: wrap to two lines, or move the art 62 px |
+| Welcome's words in `caption`, 26 on a 32 px line, over `label` 30 | Open, the glass | The person chose it (§5, DESIGN → Exceptions → Welcome's words in `caption`); how the tighter lines read on the glass |
+| Welcome's labels over the art wrap and stand apart as the words and labels table and its rule say (§18); card 3's are 16 px apart | Open, the glass | The person accepted the wrapping and ruled the spacing (§5); how the stacked labels read on the glass |
+| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass | Open | A look at Skip and Done at the first run on a V1.0 and a V2.0, for ghosting |
+| Welcome's illustrations at 392 px wide in 1-bit: the cut art's thin outlines and the logo's small letters on both refreshes | Open | A look at the glass on a V1.0 and a V2.0 |
+| Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
 | Summarize with no SD card: enabled; the view says "No SD card" when there is no summary. Whether a request may start without the card (summaries auto-save to it) is the ported logic's | Open | The ported summary service |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-content-writer`, or the hardware test going (§6) |
@@ -926,7 +954,7 @@ None in the glass.
 - **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9).
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
-- **Setup guide** pushes `welcome` when that route is registered, and ticks until then.
+- **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
 
 ### The mock variants
 
@@ -1151,3 +1179,103 @@ None in the glass.
 - The rollers following the network's time, an open roller left as it is, and the pending time shown when it closes.
 - The wait's disabled Save with the ring parked on Year, the wait coming back after a recording's outcome, and an outcome told on return from a covering screen.
 - **New to the kit:** `widgets::SetRollerCount` and `RollerCount`, and `widgets::StatusBarClockName`. Registered in DESIGN (Components → Roller; Components → Status bar). Two Exceptions are registered with them: Time's gap above Save, and the rollers side by side's three-roller widths.
+
+---
+
+## 18. How Welcome is built
+
+**Welcome is a routed screen, `welcome`: the earlier firmware's onboarding carousel over the mock model, at the 26 px type scale (§5).** It follows mock 5, whose cards, labels and focus frames the person approved. Mock 6 is the same cards drawn in both refreshes from the approved words, with the Skip, Back and Done frames (`welcome_mock6.png`). The words are `welcome_strings2.md` with the person's two answers of 2026-12-07 over them. Those files are kept outside the repo, with the approvals in the harness's record. Every card and focus state is drawn on the host from the real code, partial and full (`tests/host/welcome_lvgl_test.cpp`; frames in `build/host/welcome/`).
+
+### The old carousel's items
+
+**The old onboarding is a carousel of six cards, each a title, words and an illustration, with a counter and a way to turn and to close.** The source is the old repo's `onboarding_page_coordinator.cpp`, `onboarding_page_runtime.cpp`, `onboarding_page_interactions.cpp` and `app_shell.cpp`.
+
+| The old carousel | The build |
+| --- | --- |
+| Six cards, each a title, words and an illustration | The kit's carousel, six cards; the illustrations are the kit's art (`widgets/art.h`), cut at mock 5's scales |
+| The counter | "1 of 6", with the page dots, an indicator and never a control |
+| Prev | "Back", on cards 2 to 6 |
+| Next | "Next", on cards 1 to 5 |
+| Close, on the last card | "Done", on card 6 |
+| Shown at the first run until it is finished, and again from Settings | Home's first entry opens it while the first-run flag is unset; Setup guide (§15) |
+| Skip | On every card, the person's ruling (§5) |
+
+- **No item is added.** Skip, the words and the illustrations' re-lettering are the person's rulings (§5).
+- **The screen has no global footer:** Back and Next stand where the kit's carousel puts them.
+
+### The screen
+
+- **The card is the kit's carousel card,** 432 by 580 at (24, 60), `md` under the status bar, white on a `stroke.default` outline. Its words stand `card-inset`, 20 px, in from its edge, so the title is at x 44, y 80.
+- **The title is `label`, 30 on a 36 px line,** bold; a one-line title takes y 80 to 105 and "Notes, to-dos and follow-ups" two lines. **The words stand `pair-md`, 16 px, under it in `caption`,** 26 on a 32 px line, at y 122 (158 under a two-line title). A character advances 16 px, so a line of the 392 px between the card's insets holds 24.
+- **The words take 4, 6, 6, 4, 4 and 5 lines** on cards 1 to 6 and end at y 241, 305, 305, 241, 241 and 309.
+- **The illustration stands on the card's inner foot, y 619,** in a holder 392 wide and as tall as its picture: 329, 290, 329, 313, 321 and 308 px. Cards 1 and 6 centre it; the others stand it at the holder's left. The picture's first ink is at least `pair-lg`, 24 px, under the words: 24 on card 3, 38 on card 6 and 58 on card 2. Each is measured from the row under the words' last line; `welcome_lvgl_test.cpp` checks it from the drawn frame, with the labels hidden.
+- **The labels** are `caption` over the picture, each at a place from the picture's top left, near where the old words stood; the table below gives them. Card 1 and card 6 have none.
+- **The indicator and the footer are the kit's:** "1 of 6" and the dots under the card, Skip flush right on the same row, and Back and Next at the foot's right end, 64 high at y 720. There is no global footer.
+- **The walk** is Skip, Back (cards 2 to 6), then Next or Done, wrapping. It opens on Next with no ring: the first press shows the focus and presses nothing. The card, the title, the words, the illustration and the counter are no stops.
+
+### The words and the labels
+
+**These are the strings and places `welcome.cpp` holds.** A slash is a line break the screen writes with `\n`. A label's x is its left edge and y the middle of its block of lines, in px from the picture's top left. Mock 5's place is the slide coordinate in `make_art.py`'s `CARDS` at the card's scale (0.8, 0.909, 0.866, 0.886), where y is the middle of the old one-line word.
+
+| Card | Title and words | Label: build (x, y) | Mock 5 (x, y) |
+| --- | --- | --- | --- |
+| 1 | "Welcome to FolloUp". "Your pocket voice notebook. Say what’s on your mind, and FolloUp keeps it organized." | none | none |
+| 2 | "Record by holding OK". "Hold OK and speak. Let go, then choose Note, To-do or Idea. Press OK twice to lock the screen. Recordings are kept on the SD card." | "Hold OK: / record" (210, 106); "Press OK / twice to / lock" (210, 196) | "Hold OK: record" (210, 114); "Press OK twice / to lock" (210, 163) |
+| 3 | "Three buttons". "UP and DOWN move the focus. OK presses what has focus. The first press only shows the focus. Hold OK to record." | "OK: press" (195, 48); "Hold OK: / record" (195, 112); "UP: move up" (195, 176); "DOWN: / move down" (195, 240) | (195, 113); (195, 136); (195, 182); (195, 241), each on one line |
+| 4 | "Sleep and power". "FolloUp sleeps when you leave it. To turn it on, hold OK. To turn it off, hold OK and UP together." | "On: hold / OK" (224, 116); "Off: hold / OK + UP" (224, 188) | "On: hold OK" (234, 121); "Off: hold OK + UP" (234, 177) |
+| 5 | "Summaries with Gemini". "Connect Gemini, and FolloUp transcribes your recordings and sums up your day." | "Transcribe" (210, 198); "Sum up / your day" (210, 262) | (210, 210); (210, 233), each on one line |
+| 6 | "Notes, to-dos and follow-ups". "Recordings are grouped by day. Find them in Notes and To-dos. Choose Follow up on one to keep it in view." | none | none |
+
+- **A label is never wrapped by LVGL.** The screen writes each break. A label's room is 392 minus its x: 182 px on cards 2 and 5, 197 on card 3 and 168 on card 4, which is 11, 12 and 10 characters at 16 px. `TestLabels` fails a label whose ink runs past the card's inset.
+- **Labels stand at least `spacing.sm`, 8 px, apart, box to box, and each stands beside its own button or arrow.** The rule is written here once; `TestLabels` fails a gap under `kSpacingSm` on every card. Card 3's gaps are the person's ruling, `spacing.md`, 16 px, and the test asserts exactly that. The built gaps are 10 px on card 2, 16, 16 and 16 on card 3, 8 on card 4 and 16 on card 5. Card 2's gap and card 5's ruled move (§5) already meet the rule.
+- **Where a label stands on its card:**
+  - Card 2's arrow is at y 106 and "Hold OK: record" is centred on it, within 2 px.
+  - Card 3's "Hold OK: record" stands beside OK's button, "UP: move up" is centred on UP's, "DOWN: move down" overlaps DOWN's rows, and "OK: press" is the top label, ends above OK's button and stands `spacing.md`, 16 px, above "Hold OK: record". `TestLabelPlaces` measures each from the drawn frame.
+  - Card 4's arrows are part of the art, at y 116 and 169. "On" is centred on its arrow within 2 px. "Off" stands 8 px under it with its arrow at its first line, about 20 px above the block's centre, since 53 px cannot hold two blocks and the gap (§5).
+- **The labels move off the slide places** (the table's last column), in y: card 2 by -8 and +33; card 3 by -65, -24, -6 and -1. Card 4 moves by -5 and +11, and 10 px left in x. Card 5 moves by -12 and +29, the move the person ruled to keep (§5).
+
+### What each control does
+
+- **Next** turns to the next card; on card 6 it reads Done and leaves. **Back** turns to the card before. A swipe left or right turns one card, and past either end the at-end sound sounds and nothing is drawn.
+- **Skip and Done leave:** at the first run they set the flag and return to Home; opened from Setup guide they return to Settings and leave the flag alone (§5). Both are one `Pop`.
+- **Holding OK records** over Welcome, as on every screen, and never leaves it, whichever of Skip, Back and Next has the focus. The sheet and the toast cover the cards, and Welcome stands under them on the same card. The toast takes `kFooterToastLowest` (`record.cpp`, `LowestTop`), the one every screen with no foot buttons uses; it stands above Back and Next, which it never covers, and over the indicator row. `welcome_lvgl_test.cpp` drives Record's two hold handlers, as the key watcher hands them; the watcher's own timing is the glass's.
+- **The accessible names** are never drawn: the counter is "Card 1 of 6" and so on, the three buttons their words, and each illustration its description (`welcome.cpp`, `AccessibleName`). The descriptions for cards 1 to 3 are "FolloUp, by ALXV Labs", "The OK button on the Sticky’s right edge, with a microphone" and "The Sticky’s three buttons, from the top: OK, UP, DOWN". Cards 4 to 6 have "The power button", "A recording becomes a transcript, then a summary" and "FolloUp, by ALXV Labs, with a check".
+
+### The first run and Setup guide
+
+- **At the first run Welcome is the first frame, instead of Home.** `Install()` registers `welcome::OpenAtFirstEntry` as a Home-entered step. The shell makes Home's first entry inside `router::SetRoot`, before the glass's first refresh. While `Welcome().seen` is false the step pushes Welcome over Home on card 1, so the first full refresh draws Welcome and Home is never drawn first. A later entry of Home does nothing; with the flag set, which is the default, the first one shows nothing. The model's flag stands in for the old's stored one (§5).
+- **The push is safe there** because the router puts Home on its stack and loads it before it calls `OnEnter`, Home has no exit step, and `Install()` adds the routes at `kBoardUp`. The step takes no lock: `FirstScreen` runs under the display's. `welcome_lvgl_test.cpp` starts the root the shell's way and checks that no flush came before the first refresh and that its frame is card 1's.
+- **Setup guide calls `OpenWelcome(true)` and pushes `welcome`.** Welcome then stands over Settings, and leaving pops to Settings.
+- **The stored flag is the logic's later:** the real one is read at boot and written when Welcome is finished at the first run.
+
+### The mock variants
+
+**Eight variants, O1 to O8, put Welcome in each card at the first run and in each way Setup guide opens it.**
+
+| Variant | Welcome shows |
+| --- | --- |
+| O1 to O6 | the first run, Home under it, on card 1 to card 6, the flag unset |
+| O7 | Setup guide on card 1, Settings under Welcome, the flag set |
+| O8 | Setup guide on card 6, Settings under Welcome, Done on the right |
+
+- **The bench words** are `mock o1` to `mock o8`.
+- **The model's functions** are the ones §6 lists. The data is `WelcomeData`: the flag, whether Settings opened it, and the card it starts on.
+- **The logic must give later:** the stored first-run flag.
+
+### Differences from the approved draw
+
+**The 26 px scale changes sizes, never roles or tokens**, measured on the host:
+
+- **The words are `caption`, 26 on a 32 px line, where mock 5 sets `caption-loose`, 40 a line.** The person chose it (§5); the numbers are in DESIGN → Exceptions → Welcome's words in `caption`.
+- **The labels break into lines at 26 px,** which the person accepted (§5); the words and labels table gives each break. Card 4's "Off: hold OK + UP" is the person's two lines. The art is not moved.
+- **Card 4's labels stand 10 px left of mock 5's, and labels move in y** (the words and labels table), so each stands clear of the next by the rule above.
+- **Next opens with no ring, where mock 6's rest frames draw one.** DESIGN's first-press rule holds: the first press shows the focus and presses nothing, so a frame at rest draws no ring.
+
+### Not drawn by the approved draft
+
+**These are built from the approved words and the old code and judged on the built sheets, not counted against a frame.**
+
+- The first run's Home under Welcome, and Welcome over Settings, with their leaving.
+- Welcome under the recording's sheet and toast.
+- A swipe's at-end sound on card 1 and card 6.
+- **New to the kit:** `CarouselOptions` (the roles of the title and the words, the gap between them, the card it opens on), `CarouselIllustration` and `CarouselLabel`, and `CarouselPicture`, an accessor. Registered in DESIGN (Components → The kit → Carousel).

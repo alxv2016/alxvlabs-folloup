@@ -35,8 +35,8 @@ void OnBoot(Phase phase, void (*step)());
 inline constexpr size_t kMaxHomeBuilders = 8;
 void OnHomeBuilt(void (*build)(lv_obj_t *home));
 
-// Home was entered — at boot, and on every return to it — so a feature that shows something on home can refresh it: the root screen's OnEnter
-// calls these, under the LVGL lock. Names no feature.
+// Home was entered — at boot, and on every return to it — so a feature that shows something on home can refresh it, or push a screen over it before the first
+// full refresh: the root screen's OnEnter calls these, under the LVGL lock. Names no feature.
 inline constexpr size_t kMaxHomeEntered = 4;
 void OnHomeEntered(void (*entered)());
 

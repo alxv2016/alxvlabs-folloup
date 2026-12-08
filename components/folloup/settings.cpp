@@ -167,12 +167,11 @@ void OnFormat(lv_event_t *)
     OpenFormatDialog();
 }
 
-// Setup guide opens the walkthrough, Welcome, once that route is registered; until then it is a stop that ticks and opens nothing (FOLLOUP_UI_PORT §1, §5).
+// Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_UI_PORT §5, §18).
 void OnSetupGuide(lv_event_t *)
 {
-    if (router::FindRoute("welcome") != nullptr) {
-        router::PushRoute("welcome");
-    }
+    OpenWelcome(true);
+    router::PushRoute("welcome");
 }
 
 // --- What the model shows ---------------------------------------------------------------------------------------------------------------------

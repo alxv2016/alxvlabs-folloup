@@ -82,7 +82,7 @@ E1–E5.**
    ID and creates the `ssd1677` or `ssd2677` driver. Then `lvgl_display::Start()` — LVGL's task, the display, touch
    and the buttons — then, under the same LVGL lock, `router::Init()` and home as the router's root: the shell styles the glass
    and each feature's `OnHomeBuilt` builder fills it — FolloUp's status bar, content and footer — then the root is entered,
-   which runs each feature's `OnHomeEntered` steps (a new greeting), drawn as a full refresh (§7). A display that does not come up
+   which runs each feature's `OnHomeEntered` steps (a new greeting, or a screen pushed over Home, so a first run's first frame is not Home), drawn as a full refresh (§7). A display that does not come up
    stops the boot.
 4. The `kReady` steps — features start their services and tasks.
 5. The `kLate` steps — the core logs the firmware's name, version and ESP-IDF version.
@@ -95,7 +95,7 @@ E1–E5.**
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's
   content through `OnHomeBuilt` and `OnHomeEntered` and a bench word through `OnConsoleWord`. The `hw_test` feature registers its routes and the serial
-  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `details.cpp`, `summary.cpp`, `vibe.cpp`, `settings.cpp`, `wifi.cpp`, `time_page.cpp`), the Sticky
+  console. The `folloup` feature holds one `.cpp` a screen (`home.cpp`, `followups.cpp`, `notes.cpp`, `todos.cpp`, `details.cpp`, `summary.cpp`, `vibe.cpp`, `settings.cpp`, `wifi.cpp`, `time_page.cpp`, `welcome.cpp`), the Sticky
   overlay (`sticky.cpp`), the footer's one table (`footer.cpp`) and the model (`mock_model.cpp`). The parts two screens share are one copy each:
   - the card, the Sticky's and Vibe check's (`card.cpp`), and the text view's lane room that Summary and Details share with them (`card.h`);
   - the empty block, Summary's and Details' glyph over a centred line (`empty_block.cpp`);
@@ -251,10 +251,10 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
   screen the footer or a row opened, and a detail under it — three deep, the limit four.
 - **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
-  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, and Time its own, `settings.time`. No tile opens the hardware test's route, `hw`: the bench
+  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, and Time its own, `settings.time`. Settings' Setup guide opens `welcome`, which the `folloup` feature's Home-entered step also opens over Home at the first run: Home's first entry is inside `SetRoot`, before the first refresh, so Welcome is the first frame. No tile opens the hardware test's route, `hw`: the bench
   console reaches it ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
 - **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
-  its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it without the shell naming it (E1–E5).
+  its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it, or pushes a screen over it before the first full refresh, without the shell naming it (E1–E5).
 
 ### Going back
 

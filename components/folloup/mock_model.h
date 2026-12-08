@@ -587,4 +587,27 @@ void SetNextSaveFails(bool fails);
 void MarkTimeSaveTold();
 void MarkTimeSyncTold();
 
+// --- Welcome (FOLLOUP_UI_PORT §18) -------------------------------------------------------------------------------------------------------------
+//
+// Welcome is the earlier firmware's onboarding carousel on the kit: six cards, shown at the first run until they were finished or skipped (the flag the old keeps in NVS, `app_state/onboarded`,
+// read by `OnboardingViewed` and written by `MarkOnboardingViewed`) and again from Settings' Setup guide, which leaves the flag alone (`s_onboarding_from_settings`). The mock holds the flag,
+// how Welcome was opened and the card it starts on.
+
+struct WelcomeData {
+    bool seen;           // the first-run flag: onboarding was finished or skipped at the first run. True in every boot but the first-run variants'
+    bool from_settings;  // Welcome was opened by Settings' Setup guide: leaving returns to Settings and the flag is untouched
+    int8_t card;         // the card the screen starts on, 0 to 5
+};
+
+// O1 to O6 the first run on card 1 to card 6 (the flag unset, Home under Welcome); O7 Settings' Setup guide on card 1 (Settings under Welcome); O8 Setup guide on card 6, where Done leaves.
+enum class WelcomeVariant : uint8_t { kO1, kO2, kO3, kO4, kO5, kO6, kO7, kO8 };
+
+// Welcome reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. The flag is set (an earlier run finished it) until a first-run variant is chosen.
+const WelcomeData &Welcome();
+void Use(WelcomeVariant variant);
+// Welcome is about to open, on its first card: from Settings' Setup guide (`from_settings`) or at the first run. The flag is not touched.
+void OpenWelcome(bool from_settings);
+// Finishing or skipping Welcome at the first run: the flag is set, as `MarkOnboardingViewed` sets it. Opened from Settings it changes nothing.
+void MarkWelcomeSeen();
+
 }  // namespace folloup

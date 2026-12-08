@@ -18,6 +18,7 @@
 #include "time_page.h"
 #include "todos.h"
 #include "vibe.h"
+#include "welcome.h"
 #include "wifi.h"
 
 namespace folloup {
@@ -26,8 +27,8 @@ namespace {
 constexpr const char *kTag = "folloup";
 
 // Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
-// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings`, `settings.wifi` and `settings.time` are the footer's Settings, Wi-Fi and Time tiles' (FOLLOUP_UI_PORT §2). A kBoardUp step,
-// before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
+// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings`, `settings.wifi` and `settings.time` are the footer's Settings, Wi-Fi and Time tiles'; `welcome` is Settings' Setup guide's
+// and the first run's (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
                                      {"vibe-check", router::NoParam<vibe::Make>},
@@ -36,7 +37,8 @@ constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Ma
                                      {"details", details::Make},
                                      {"settings", router::NoParam<settings::Make>},
                                      {"settings.wifi", router::NoParam<wifi::Make>},
-                                     {"settings.time", router::NoParam<time_page::Make>}};
+                                     {"settings.time", router::NoParam<time_page::Make>},
+                                     {"welcome", router::NoParam<welcome::Make>}};
 
 void AddRoutes()
 {
@@ -339,6 +341,19 @@ void RunTimeNetwork(int)
         ESP_LOGW(kTag, "mock: Wi-Fi is not connected, so no network time arrives (try mock t1)");
     }
 }
+// `mock o1`..`o8` open Welcome in the variant's state over Home (o1 to o6 the first run on card 1 to 6, the flag unset), or over Settings (o7 and o8 Setup guide on card 1 and card 6). The numbered
+// `o` words are a letter and a digit; the named `ok` is Summary's, so the two never meet.
+void RunWelcome(int value)
+{
+    const WelcomeVariant variant = static_cast<WelcomeVariant>(value);
+    Use(variant);
+    sticky::Close();
+    router::PopToRoot();
+    if (Welcome().from_settings) {
+        router::PushRoute("settings");
+    }
+    router::PushRoute("welcome");
+}
 constexpr Word kTimeSaveWords[] = {{"tsok", 0}, {"tsfail", 1}};
 constexpr Word kTimeSyncWords[] = {{"tyok", 0}, {"tyfail", 1}};
 constexpr Word kTimeNetworkWords[] = {{"tnet", 0}};
@@ -364,7 +379,8 @@ constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowu
                                   {'r', V(RecordVariant::kR12) + 1, RunRecord},
                                   {'g', V(SettingsVariant::kG7) + 1, RunSettings},
                                   {'w', V(WifiVariant::kW10) + 1, RunWifi},
-                                  {'t', V(TimeVariant::kT10) + 1, RunTime}};
+                                  {'t', V(TimeVariant::kT10) + 1, RunTime},
+                                  {'o', V(WelcomeVariant::kO8) + 1, RunWelcome}};
 
 // The variant a numbered word names, as an index: `letter`, then a number from 1 to `count` in plain digits ("u7", "u14"; never "u07", "u0" or "u15"). -1 when it is not one.
 int NumberOf(const char *arg, char letter, int count)
@@ -393,8 +409,8 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet`:
-// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record, Settings, Wi-Fi or Time in one of the mock model's variants, so the glass can be photographed in each; `tyok` and `tyfail` land
+// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8`:
+// shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record, Settings, Wi-Fi, Time or Welcome in one of the mock model's variants, so the glass can be photographed in each; `tyok` and `tyfail` land
 // the sync Time's Save started with Wi-Fi connected (or t4), `tnet` is the network's time arriving with no press, and `tsok` and `tsfail` arm the next Save with no Wi-Fi to succeed or fail; `gok`, `gfail` and `gnocard` land
 // the outcome of the format Settings' Format SD started (press it and confirm, or g5); `wok`, `wauth`, `wgone` and `wfail` land the outcome of the join Wi-Fi's Connect started (or w8), and `wsok`, `wsnone` and
 // `wsfail` that of the scan its Scan started (or w3); `rok` and `rfail` land
@@ -419,7 +435,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8)",
              arg != nullptr ? arg : "");
 }
 
@@ -430,6 +446,8 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
     app_hooks::OnHomeBuilt(home::Build);
     app_hooks::OnHomeEntered(home::Enter);
+    // The first run shows Welcome instead of Home: Home's first entry is inside the shell's SetRoot, before the first refresh (FOLLOUP_UI_PORT §18).
+    app_hooks::OnHomeEntered(welcome::OpenAtFirstEntry);
     record::Install();
     app_hooks::OnConsoleWord("mock", ConsoleMock);
 }

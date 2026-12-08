@@ -60,5 +60,5 @@ idf_component_register(SRCS "src/internal/base.cpp"
                             "marks/art.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "src"
-                       REQUIRES lvgl__lvgl
-                       PRIV_REQUIRES ui design_tokens lvgl_display router mbedtls)
+                       REQUIRES lvgl__lvgl ui
+                       PRIV_REQUIRES design_tokens lvgl_display router mbedtls)

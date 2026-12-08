@@ -118,7 +118,7 @@ void OnLeave(void *) { ++s_leaves; }
 lv_obj_t *s_screen = nullptr;
 widgets::Carousel s_carousel;
 
-void NewScreen()
+void NewScreen(const widgets::CarouselOptions &options = {}, const widgets::CarouselCard *cards = kCards, int count = 4)
 {
     if (s_screen != nullptr) {
         lvgl_display::ClearGroup();
@@ -138,7 +138,7 @@ void NewScreen()
     lv_obj_set_style_pad_row(content, dt::kSpacingMd, 0);
     lv_obj_set_scrollable(content, false);
     ui::LetRingOut(content);
-    s_carousel = widgets::MakeCarousel(s_screen, content, kCards, 4, OnLeave, nullptr);
+    s_carousel = widgets::MakeCarousel(s_screen, content, cards, count, OnLeave, nullptr, options);
     lv_obj_update_layout(s_screen);
     s_leaves = 0;
     lvgl_display::s_at_ends = 0;
@@ -436,6 +436,75 @@ void TestRing()
 
 }  // namespace
 
+// CarouselOptions: the card the carousel opens on is clamped and its dots are right from the first frame, the gap and the two roles are the screen's, and an index outside the cards has no
+// picture (Welcome uses all of it, FOLLOUP_UI_PORT §18).
+void TestOptions()
+{
+    NewScreen();
+    Check(widgets::CarouselIndex(s_carousel) == 0 && lv_obj_get_style_pad_row(s_carousel.card, LV_PART_MAIN) == dt::kSpacingPairLg, "the default options open on card 1 with `pair-lg` between title and words");
+    Check(lv_obj_get_style_text_font(Title(), LV_PART_MAIN) == ui::Font(ui::Type::kDisplay) &&
+              lv_obj_get_style_text_font(lv_obj_get_child(s_carousel.card, 1), LV_PART_MAIN) == ui::Font(ui::Type::kBody),
+          "and set the title in `display` and the words in `body`");
+    Check(widgets::CarouselPicture(s_carousel, 0) == nullptr && widgets::CarouselPicture(s_carousel, -1) == nullptr && widgets::CarouselPicture(s_carousel, 4) == nullptr,
+          "cards with no illustration have no picture, and an index outside the cards has none");
+
+    widgets::CarouselOptions options;
+    options.first = 2;
+    NewScreen(options);
+    Check(widgets::CarouselIndex(s_carousel) == 2 && Words(Title()) == "Everything is on the card" && Indicator() == "3 of 4", "`first` 2 opens on card 3: its title and \"3 of 4\"");
+    Check(PillAt() == 2 && DotWidths() == "8,8,28,8", "its page dot is the pill from the first frame (" + DotWidths() + ")");
+    Check(Shown(s_carousel.back) && Label(s_carousel.next) == "Next", "Back is there and Next reads Next");
+    Click(s_carousel.next);
+    Check(widgets::CarouselIndex(s_carousel) == 3 && Label(s_carousel.next) == "Done" && PillAt() == 3, "Next turns on from it to the last card");
+
+    options.first = 99;
+    NewScreen(options);
+    Check(widgets::CarouselIndex(s_carousel) == 3 && Label(s_carousel.next) == "Done" && PillAt() == 3, "`first` past the end opens on the last card");
+    options.first = -5;
+    NewScreen(options);
+    Check(widgets::CarouselIndex(s_carousel) == 0 && !Shown(s_carousel.back) && PillAt() == 0, "`first` below 0 opens on the first card");
+
+    widgets::CarouselOptions roles;
+    roles.title = ui::Type::kLabel;
+    roles.body = ui::Type::kCaption;
+    roles.gap = dt::kSpacingPairMd;
+    NewScreen(roles);
+    Check(lv_obj_get_style_text_font(Title(), LV_PART_MAIN) == ui::Font(ui::Type::kLabel) &&
+              lv_obj_get_style_text_font(lv_obj_get_child(s_carousel.card, 1), LV_PART_MAIN) == ui::Font(ui::Type::kCaption) &&
+              lv_obj_get_style_pad_row(s_carousel.card, LV_PART_MAIN) == dt::kSpacingPairMd,
+          "the screen's roles and gap are the title's, the words' and the gap between them");
+}
+
+// An illustration with a label, on cards 1 and 3 of four: the picture stands in a holder on the card's inner foot and shows with its card.
+void TestIllustration()
+{
+    static const widgets::CarouselLabel kLabels[] = {{"On\nlabel", 100, 80}};
+    static const widgets::CarouselIllustration kArt[] = {{widgets::Illustration::kPower, false, kLabels, 1}, {widgets::Illustration::kWelcome, true, nullptr, 0}};
+    static const widgets::CarouselCard kPictured[] = {{"One", "First.", &kArt[0]}, {"Two", "Second."}, {"Three", "Third.", &kArt[1]}, {"Four", "Fourth."}};
+    NewScreen({}, kPictured, 4);
+    lv_obj_t *first = widgets::CarouselPicture(s_carousel, 0), *third = widgets::CarouselPicture(s_carousel, 2);
+    Check(first != nullptr && third != nullptr && widgets::CarouselPicture(s_carousel, 1) == nullptr && widgets::CarouselPicture(s_carousel, 3) == nullptr && widgets::CarouselPicture(s_carousel, 4) == nullptr,
+          "the carousel has a picture for the cards that carry one, and for no other index");
+    Check(first != nullptr && third != nullptr && Shown(first) && !Shown(third), "only the shown card's picture shows");
+    if (first != nullptr && third != nullptr) {
+        lv_area_t h, p, label;
+        lv_obj_get_coords(first, &h);
+        lv_obj_get_coords(lv_obj_get_child(first, 0), &p);
+        lv_obj_get_coords(lv_obj_get_child(first, 1), &label);
+        const lv_point_t size = widgets::IllustrationSize(widgets::Illustration::kPower);
+        Check(lv_obj_get_child_count(first) == 2 && p.x1 == h.x1 && lv_area_get_width(&p) == size.x && lv_area_get_height(&h) == size.y && lv_area_get_width(&h) == 392,
+              "a picture's holder is the card's room wide and the picture's height; the picture stands at its left");
+        Check(label.x1 == p.x1 + 100 && Words(lv_obj_get_child(first, 1)) == "On\nlabel", "a label stands at its x from the picture's left, its words as given");
+        Click(s_carousel.next);
+        Click(s_carousel.next);
+        Check(Shown(third) && !Shown(first), "turning to card 3 shows its picture and hides card 1's");
+        lv_obj_get_coords(third, &h);
+        lv_obj_get_coords(lv_obj_get_child(third, 0), &p);
+        const lv_point_t welcome = widgets::IllustrationSize(widgets::Illustration::kWelcome);
+        Check(p.x1 - h.x1 == (392 - welcome.x) / 2, "a centred picture stands in the middle of the room");
+    }
+}
+
 int main()
 {
     lv_init();
@@ -463,6 +532,8 @@ int main()
     TestButtons();
     TestSwipe();
     TestRing();
+    TestOptions();
+    TestIllustration();
 
     std::printf("carousel on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

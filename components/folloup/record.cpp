@@ -28,6 +28,7 @@ uint32_t s_began_ms = 0;      // LVGL's tick when the hold began
 // Where the news stands over the screen on top: at the footer's tiles, as every toast over a screen with the global footer does (kFooterToastLowest). Over Summary, Details or Vibe check
 // its foot stands on the foot of the screen's foot buttons, so the toast covers them whole and no corner shows round it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons).
 // Over Time and Wi-Fi it is `kFootButtonToastLowest`, the foot of Save and of Scan and Connect. Summarize and Details' Back end where the footer begins and are never hidden, so their foot plus `spacing.lg` is the lowest top; Vibe check's is its own (vibe.h).
+// Over Welcome it is `kFooterToastLowest` too: Welcome has no footer of tiles, and that foot, y 720, stands above Back and Next, which the toast never covers (FOLLOUP_UI_PORT §18).
 constexpr int32_t kButtonToastLowest = kGlassH - design_tokens::kSpacingFooter + design_tokens::kSpacingLg;
 
 int32_t LowestTop()

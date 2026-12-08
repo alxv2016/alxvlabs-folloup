@@ -734,7 +734,8 @@ their value on each refresh — the design check reads them (§7).
   - **Settings**: `LV_USE_LZ4` and `LV_BIN_DECODER_RAM_LOAD` are set in `sdkconfig.defaults` and in `tests/host/run.sh`'s
     `LVGL_CONF`; without them `art.c` does not build.
   - **Drawing**: each is drawn solid in `text-primary`. Welcome re-letters the erased words in `caption` from the compiled
-    fonts; the words' places are in `make_art.py`'s `CARDS` table.
+    fonts; the places are `welcome.cpp`'s label tables, listed in FOLLOUP_UI_PORT §18. `make_art.py`'s `CARDS` table holds
+    the old slide coordinates they started from, and its places are not emitted.
   - **Layering**: the art compiles into the widgets component alone, which already holds `marks`, so the layering rules
     stand as they are (APP_ARCHITECTURE §2).
   - **The approved art**: the assets equal the approved Welcome mock 6's, byte for byte. The kit page shows them, each a
@@ -842,14 +843,18 @@ their value on each refresh — the design check reads them (§7).
   to the column's bottom edge. The row's ring reach is widened to `LinkReach()` so the ring is not clipped.
   The footer's Back and Next are 133 wide at x 173 and 322, `spacing.md` apart, placed in the second and third of three slots. So Next
   never moves, and hiding Back on the first card leaves its place empty. The stops join the group Skip, Back, Next.
-  A turn sets the card's two labels, the words,
-  the dots, Next's label and Back's visibility in one LVGL frame, so a V2.0 draws one partial; hiding Back hands the ring to Next
+  A turn sets the card's title and words, the counter,
+  the dots, the card's illustration (the previous card's is hidden and this card's shown), Next's label and Back's visibility in one LVGL frame, so a V2.0 draws one partial; hiding Back hands the ring to Next
   (`router::SetHiddenHandingFocus`). The swipe is the pages' horizontal claim on the card, which has an invisible part wider than itself for
   the drag to go to. Skip leaves at any depth, the root included; holding OK does not leave (it records, DESIGN → Focus and input). The host render of the built screen is pixel for pixel the approved draft `[HOST]`.
   That holds for cards 1, 2 and 4, with the ring on each stop, on a partial and on a full refresh.
   The test in `tests/host/carousel_lvgl_test.cpp` drives it with a scripted finger and the buttons, and pins Skip's box, its tap rectangle to the pixel and the
   focus order `[HOST]`. The hardware test's "Welcome" screen shows it with four
   cards of illustrative copy.
+  `CarouselOptions` lets a screen set the title's and the words' roles, the gap between them and the card it opens on (`first`). The dots and the card are made on that
+  card. LVGL lays a dot's width out from its state only once the first frame is drawn, so a turn before it would leave the dots stale. A card may carry
+  a `CarouselIllustration`. Its picture stands in a holder 392 wide and as tall as the picture, on the card's inner foot, at the left or centred.
+  `caption` labels stand over it, and `CarouselPicture` reads the holder. The carousel test pins the options and the holder `[HOST]`. Welcome is the one screen that uses them (FOLLOUP_UI_PORT §18).
 - **A row's content is centred on its height** — one line or more (DESIGN → Components → The kit). LVGL sizes a flex
   track to its tallest child, so a row's `min_height` alone pads below its content. The pattern that holds is a content
   column that takes the row's height and centres its lines (`setting_row.cpp`, `select_sheet.cpp`). A row with a fixed
