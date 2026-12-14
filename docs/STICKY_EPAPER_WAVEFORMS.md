@@ -299,6 +299,10 @@ send it yet** `[OSS]`.
   `00` and `11` one frame each toward their own colour `[D]`.
 - **SolarOS drives a one-group pulse table this way on a Sticky V2.0** — code `01` drives white, `10` black, `00` and
   `11` follow VCOM, at 85 Hz; a pulse takes about (frames + 1) × 12 ms `[OSS]`.
+- **Our V2.0 runs that pulse too** — on 2026-12-13 at 27 °C, in a test build on `faf5412` since removed, the
+  encoder's 4-frame pulse, loaded after a reset at 85 Hz, took 59 ms a pulse, the first on code `10` 69 ms `[MEAS]`.
+  Eight pulses on `10` drove a 200 × 200 box fully black and eight on `01` back to a clean white `[SEEN]`. A reset then
+  brought back the OTP's waveform: the full after it drove 876–877 ms over two runs `[MEAS]`.
 - **The SSD1677's `0x32` tables do not carry over** — the scans' waveform must be written again in this format, with
   `01` and `10` equal and opposite (§2) `[D]`.
 
@@ -467,7 +471,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Whether the SSD2677's glass needs `0x62`, `0xE7`, `0xE9` and `0xE0`'s bit 4 — none changes a refresh's time (§4.1) | Open | A build without each on a V2.0 board, the full and partial refreshes judged on the glass |
 | What the SSD2677's OTP holds — on our V2.0 on 2026-12-13, `0x92` (ROTP) gave one dummy byte, then 6144 bytes; two reads in one boot differed in one byte of 6145, and bytes `0x0000`–`0x1175` matched across two boots while the rest changed on each, so it is not data `[MEAS]`. Its halves differ, so the UC8179's two identical 3 KB banks do not fit `[MEAS]` | Open | The dump, `tests/bench/data/ssd2677_otp_v2.bin` — the first boot's 6144 bytes, the dummy byte left out, only `0x0000`–`0x1175` data — decoded against the RAM waveform's format; the module's spec from Seeed |
 | How the SSD2677's OTP data is laid out — a marker, `5A` `xx` `0F` `5A` with `xx` `0x5E`, `0x0F` or `0xAF`, opens eight blocks, 455 bytes apart but for two gaps of 870; most bytes are `0xFF` with a few bits cleared, like the RAM waveform's counts (§3.6) `[MEAS]`. No public document gives the layout `[?]` | Open | The same dump, its blocks matched against the RAM waveform's tables and groups |
-| Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open | On a bench V2.0: SolarOS's pulse table, built by the encoder (§3.6), replayed and timed, then a balanced scan table with the OTP restored by reset before every full; the glass watched for greying and prints over hours |
+| Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open — SolarOS's pulse runs on our V2.0 (§3.6) | On a bench V2.0: a balanced scan table, with the OTP restored by reset before every full; the glass watched for greying and prints over hours |
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
 | The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
 | Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | The benchmark with a forced 35 °C and 50 °C partial slot on a V2.0 board |
