@@ -202,8 +202,9 @@ Each trap is written as symptom → cause → fix.
   inline or a scratch file run as `python3 <file>`, writes only the scratch folder and the build's output, and the
   guard asks before one writes a repo file.
 - **A builder agent keeps changing repo files through scratch scripts, though its brief names the rule** → a rule in
-  a prompt does not hold it → the guard reads a script file kept outside the repo when a command runs it, and asks
-  when the script writes a file of the repo's own.
+  a prompt does not hold it → the guard reads a script file kept outside the repo when a command runs it, and refuses
+  the script when it writes a file of the repo's own. An ask is not enough: where a background agent runs in an
+  automatic permission mode, its asks are approved for it.
 - **The injection flag warns about the repo's own files** → the command mixed a reader with a program not on the
   reader list (`echo`, `printf`) → the warning is harmless; widen the list only with programs that cannot read from
   outside the repo (§12).

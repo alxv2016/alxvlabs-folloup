@@ -17,8 +17,8 @@ what it shows. You fix nothing.
 | --- | --- | --- |
 | Display controller | SSD1677, glossy glass | SSD2677, matte glass |
 | Boot check's panel line | `SSD1677 (V1.0, glossy), ID 0xFF` | `SSD2677 (V2.0, matte), ID 0x07` |
-| Default partial | Scans of 2 frames, a budget of 12 | The OTP's waveform at 85 Hz |
-| Benchmark, a frame | about 85 ms | about 408 ms |
+| Default partial | `P6 Clean-up`: scans 2 x 12, balanced, one OTP partial over the moved pixels 2 s after they rest; `Keep waveform` above 15 % changed or outside 15–35 °C | The OTP's waveform at 85 Hz |
+| Benchmark, a frame | about 85 ms by scans; about 541 ms by `Keep waveform` | about 408 ms |
 
 Both boards enumerate as a WCH CH343P (`1a86:55d3`, `/dev/cu.wchusbserial*`); the boot check's panel line tells them
 apart.

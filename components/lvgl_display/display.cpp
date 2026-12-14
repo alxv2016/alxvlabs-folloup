@@ -61,6 +61,12 @@ int64_t s_pack_us = 0;        // packing time across this frame's areas
 struct TuningPreset {
     const char *name;
     epaper::Tuning tuning;
+    // A pixel that reverses mid-way gets back only the drive it received, not a fresh full budget; the scan presets
+    // only (STICKY_EPAPER_WAVEFORMS §3.3).
+    bool balanced = false;
+    // Once the scans come to rest, one OTP partial drives every pixel they moved the whole way to its colour; the scan
+    // presets only (STICKY_EPAPER_WAVEFORMS §3.3).
+    bool cleanup = false;
 };
 constexpr TuningPreset kTunings2677[] = {
     {"Waveform rate", {}},
@@ -73,10 +79,13 @@ constexpr TuningPreset kTunings1677[] = {
     {"Scan 2 x 12", {0, true, 2, 12}},
     {"Scan 3 x 10", {0, true, 3, 10}},
     {"Scan 4 x 10", {0, true, 4, 10}},
+    {"P2 Balanced", {0, true, 2, 12}, true},        // Scan 2 x 12, balanced; after the others, so no index moves
+    {"P6 Clean-up", {0, true, 2, 12}, true, true},  // P2 Balanced, cleaned up at rest
 };
 constexpr int kDefaultTuning2677 = 2;  // 85 Hz
-constexpr int kDefaultTuning1677 = 1;  // keep waveform: every frame a whole partial, no scans — the scan presets left
-                                       // too much ghosting in use (the person's choice; STICKY_EPAPER_WAVEFORMS §3.5)
+constexpr int kDefaultTuning1677 = 6;  // P6 Clean-up: Scan 2 x 12's speed with no ghost after a sweep at rest (the
+                                       // person's choice; STICKY_EPAPER_WAVEFORMS §3.5)
+static_assert(kTunings1677[kDefaultTuning1677].cleanup, "the V1.0 default is P6 Clean-up");
 const TuningPreset *s_tunings = kTunings1677;
 int s_tuning_count = 1;
 int s_tuning = 0;
@@ -122,6 +131,22 @@ std::atomic<bool> s_frame_waiting{false};
 bool s_hold_end = false;                // one all-hold scan after the last budget is spent
 bool s_scanned = false;                 // scans ran since the last image refresh: the driver's old frame is stale
 uint32_t s_scan_frames = 0;             // frames drawn by scans since the last full refresh
+// A clean-up preset's: every pixel the scans moved since the last clean-up or full refresh, and whether one is due.
+uint32_t *s_moved = nullptr;
+std::atomic<bool> s_cleanup_due{false};
+// How long the scans stay at rest, no scan and no new frame, before the clean-up runs: the pause the engine already
+// takes as rest for its full refresh. At 500 ms it ran in a 1 s hold within an animation (STICKY_EPAPER_WAVEFORMS §3.3).
+constexpr uint32_t kCleanupRestMs = kFullAfterPauseMs;
+
+// Under s_engine: nothing is left to clean up — a full or grey refresh drove every pixel, or the preset or the panel
+// changed.
+void ForgetMoved()
+{
+    if (s_moved != nullptr) {
+        std::memset(s_moved, 0, epaper::kMonoBytes);
+    }
+    s_cleanup_due = false;
+}
 
 uint8_t ScanBudget()
 {
@@ -170,21 +195,29 @@ esp_err_t SettleScans()
     return err;
 }
 
-// Under s_engine: each changed pixel's budget becomes the full budget toward its new colour (InkBoy's
-// drive_counters_prepare); the target becomes the frame.
+// Under s_engine: each changed pixel's budget starts by StartBudgets (glass_rules.h), and the target becomes the frame;
+// a clean-up preset adds every changed pixel to the moved mask.
 void StartScans(const uint8_t *frame)
 {
     const uint8_t budget = ScanBudget();
+    const bool balanced = s_tunings[s_tuning].balanced;
+    const bool cleanup = s_tunings[s_tuning].cleanup;
     const uint32_t *f = reinterpret_cast<const uint32_t *>(frame);
     for (size_t w = 0; w < kWords; ++w) {
         const uint32_t changed = f[w] ^ s_target[w];
         if (changed == 0) {
             continue;
         }
+        uint32_t planes[4] = {s_count[0][w], s_count[1][w], s_count[2][w], s_count[3][w]};
+        StartBudgets(planes, changed, budget, balanced);
         for (int p = 0; p < 4; ++p) {
-            s_count[p][w] = (s_count[p][w] & ~changed) | (((budget >> p) & 1) ? changed : 0);
+            s_count[p][w] = planes[p];
         }
         s_target[w] = f[w];
+        if (cleanup) {
+            s_moved[w] |= changed;
+            s_cleanup_due = true;
+        }
     }
     s_hold_end = true;
     s_scanned = true;
@@ -247,12 +280,63 @@ void TakeTiming()
     s_stats.drive_ms = timing.drive_ms;
 }
 
-// Scans while any pixel has budget left, then one all-hold scan; each finished scan wakes a waiting flush.
+// A clean-up preset's pass at rest: one OTP partial drives every pixel the scans moved the whole way to the colour it
+// shows, finishing what the short drives left part-way (STICKY_EPAPER_WAVEFORMS §3.3). Run by the scan task once the
+// scans have rested kCleanupRestMs; a frame that came meanwhile has the engine first, and puts the pass off: the rest
+// is counted from the last refresh, as standby's is, and the scan task waits again.
+void CleanUpAtRest()
+{
+    xSemaphoreTake(s_engine, portMAX_DELAY);
+    const bool rested = esp_timer_get_time() - s_last_refresh_us >= int64_t{kCleanupRestMs} * 1000;
+    if (s_scan_work || !s_cleanup_due || !rested) {
+        xSemaphoreGive(s_engine);
+        return;
+    }
+    // A full refresh comes next and drives every pixel: after standby, after a failed refresh, or at this pause after
+    // 150 frames by scans. The pass is dropped — and Settle on a panel not ready for a partial would draw a full itself.
+    if (s_standby || s_want_full || !s_sent_valid || s_scan_frames >= kScanFramesBeforeFull) {
+        ForgetMoved();
+        xSemaphoreGive(s_engine);
+        return;
+    }
+    const int64_t start = esp_timer_get_time();
+    board::LockSharedBus();
+    const esp_err_t err = s_panel->Settle(reinterpret_cast<const uint8_t *>(s_target),
+                                          reinterpret_cast<const uint8_t *>(s_moved));
+    board::UnlockSharedBus();
+    if (err != ESP_OK) {
+        ++s_stats.errors;
+        s_want_full = true;
+        s_sent_valid = false;
+    }
+    s_scanned = false;  // the settle was an image refresh: the driver's old frame is the glass
+    ForgetMoved();
+    TakeTiming();
+    s_last_refresh_us = esp_timer_get_time();
+    const auto ms = static_cast<uint32_t>((s_last_refresh_us - start) / 1000);
+    if (err == ESP_OK) {
+        s_stats.last = Refresh::kPartial;
+        s_stats.last_ms = ms;
+        ++s_stats.partial_count;
+    }
+    xSemaphoreGive(s_engine);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "clean-up failed: %s; the next frame is full", esp_err_to_name(err));
+    } else {
+        ESP_LOGI(kTag, "clean-up refresh: %lu ms", static_cast<unsigned long>(ms));
+    }
+}
+
+// Scans while any pixel has budget left, then one all-hold scan; each finished scan wakes a waiting flush. At rest, a
+// clean-up preset's pass waits kCleanupRestMs for the next frame, and runs if none came.
 void ScanTask(void *)
 {
     for (;;) {
         if (!s_scan_work) {
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            const TickType_t wait = s_cleanup_due ? pdMS_TO_TICKS(kCleanupRestMs) : portMAX_DELAY;
+            if (ulTaskNotifyTake(pdTRUE, wait) == 0 && s_cleanup_due) {
+                CleanUpAtRest();
+            }
             continue;
         }
         xSemaphoreTake(s_engine, portMAX_DELAY);
@@ -490,6 +574,9 @@ void Send(lv_display_t *display, const uint8_t *screen)
         err = s_panel->Refresh(epaper::Mode::kFull, s_mono);
     }
     board::UnlockSharedBus();
+    if (err == ESP_OK && mode != Refresh::kPartial) {
+        ForgetMoved();  // a full or grey refresh drove every pixel
+    }
     ClearScans();
     std::memcpy(s_target, s_mono, epaper::kMonoBytes);
     const int64_t end = esp_timer_get_time();
@@ -529,6 +616,9 @@ void Send(lv_display_t *display, const uint8_t *screen)
         }
     }
     xSemaphoreGive(s_engine);
+    if (s_cleanup_due) {
+        xTaskNotifyGive(s_scan_task);  // a frame by the OTP's waveform starts the clean-up's rest again
+    }
     LogRefresh(mode == Refresh::kGray ? "gray4" : mode == Refresh::kFull ? "full" : page_pass ? "page" : "partial");
     (void)display;
 }
@@ -580,21 +670,29 @@ void StandbyWhenIdle(lv_timer_t *)
     if (s_last_refresh_us != 0 && !s_scan_work) {
         UpdateTemperature();
     }
-    if (s_standby || s_last_refresh_us == 0 || s_scan_work) {
+    if (s_last_refresh_us == 0 || s_scan_work) {
         return;
     }
     const uint32_t idle_ms = static_cast<uint32_t>((esp_timer_get_time() - s_last_refresh_us) / 1000);
-    // After many frames by scans, a pause gets a full refresh — the 20-partials rule, kept out of the motion.
-    if (s_scan_frames >= kScanFramesBeforeFull && idle_ms >= kFullAfterPauseMs) {
+    // After many frames by scans, a pause gets a full refresh — the 20-partials rule, kept out of the motion. It is due
+    // before standby: standby comes at 1 s, the pause at 2 s, so a full due holds standby off (STICKY_EPAPER_WAVEFORMS
+    // §3.4). The full drives every pixel, so a clean-up due is dropped.
+    const bool full_due = s_scan_frames >= kScanFramesBeforeFull;
+    if (full_due && idle_ms >= kFullAfterPauseMs) {
+        s_want_full = true;  // first: a clean-up that checks between the two lines sees the full and drops its pass
         s_scan_frames = 0;
-        s_want_full = true;
         lv_obj_invalidate(lv_screen_active());
         return;
     }
-    if (idle_ms < kStandbyAfterMs) {
+    // A clean-up still due holds standby off too: the pass needs the panel awake, and standby comes after it.
+    if (s_standby || full_due || s_cleanup_due || idle_ms < kStandbyAfterMs) {
         return;
     }
     xSemaphoreTake(s_engine, portMAX_DELAY);
+    if (s_scan_work || s_cleanup_due) {  // a frame started scans while this waited for the engine
+        xSemaphoreGive(s_engine);
+        return;
+    }
     board::LockSharedBus();
     const esp_err_t err = s_panel->Standby();
     board::UnlockSharedBus();
@@ -636,8 +734,9 @@ esp_err_t StartDisplay(const board::Display &display)
     s_black = Allocate(epaper::kMonoBytes, true);
     s_white = Allocate(epaper::kMonoBytes, true);
     s_page_white = Allocate(epaper::kMonoBytes, false);
+    s_moved = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes, false));
     ESP_RETURN_ON_FALSE(s_render && s_mono && s_gray && s_sent && s_target && s_count[0] && s_count[1] && s_count[2] &&
-                            s_count[3] && s_black && s_white && s_page_white,
+                            s_count[3] && s_black && s_white && s_page_white && s_moved,
                         ESP_ERR_NO_MEM, kTag, "frame buffers");
     std::memset(s_mono, 0xFF, epaper::kMonoBytes);
     std::memset(s_target, 0xFF, epaper::kMonoBytes);
@@ -722,6 +821,7 @@ esp_err_t SetTuning(int preset)
         if (SettleScans() != ESP_OK) {  // the new preset may not scan, and a budget left part-way is never cut
             ESP_LOGW(kTag, "settle before the new tuning failed: the next frame is full");
         }
+        ForgetMoved();  // the new preset may not clean up
     }
     const esp_err_t err = s_panel->SetTuning(s_tunings[preset].tuning);
     if (s_engine != nullptr) {
@@ -768,6 +868,7 @@ esp_err_t SleepPanel()
 {
     xSemaphoreTake(s_engine, portMAX_DELAY);
     SettleScans();
+    ForgetMoved();  // the wake's first frame is full
     board::LockSharedBus();
     const esp_err_t err = s_panel->Sleep();
     board::UnlockSharedBus();

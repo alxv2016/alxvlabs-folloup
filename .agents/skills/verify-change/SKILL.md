@@ -149,6 +149,10 @@ Where the change finally runs — `TARGET` in `.agents/project.py`: a browser on
 a board over USB, a preview deploy. The steps are the project's: [`build-run-test`](../build-run-test/SKILL.md) holds them, and the
 [`target-runner`](../../agents/target-runner.md) agent runs them.
 
+**A bench or test screen goes to the target as soon as the checks pass and the person has said yes to it** — the
+judges' items on its look wait for after the glass. The person, 2026-12-13, after three rounds of polish on a
+test screen before the board saw it: "Let's focus on getting the test onto the device".
+
 1. **Build** through the quiet wrapper — no warning the change introduced.
 2. **Find the target, and check nothing else holds it** — a dev server already running on the port, a simulator
    another agent drives, a device in use. Busy: leave it alone and report it.

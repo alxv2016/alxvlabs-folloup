@@ -453,11 +453,11 @@ their value on each refresh — the design check reads them (§7).
   both rules against a counter `[HOST]`. What the moves leave is the dither and the black rings, which build up between
   those fulls, and leave no ghost on a V1.0 and a V2.0 `[SEEN]`. Opening the keyboard's screen is not a typing
   press; its close is a full refresh.
-  **On the V1.0 the ceiling holds unless a scan preset is chosen.** Its default preset is `Keep waveform`
-  (`kDefaultTuning1677`), which never scans, so every frame is a partial and both counts apply as on a V2.0. With a scan
-  preset chosen on the Display screen, a frame that changes at most 15 % of the glass (`kScanMaxChanged`) — a ring move, a
-  typed character — is drawn by scans, and `Send` returns from `SendByScans` before either count: it adds to neither
-  `s_stats.partials` nor `s_uncounted`. The bound on a long walk there is the scan rule's own: after
+  **On the V1.0 the ceiling holds only for frames not drawn by scans.** Its default preset, `P6 Clean-up`
+  (`kDefaultTuning1677`), scans. `Keep waveform` never scans: every frame is then a partial, and both counts apply as on
+  a V2.0. Under a scan preset at 15–35 °C, a frame that changes at most 15 % of the glass (`kScanMaxChanged`) is drawn
+  by scans: a ring move, a typed character. `Send` returns from `SendByScans` before either count: it adds to neither
+  `s_stats.partials` nor `s_uncounted`, and nor does `P6 Clean-up`'s pass at rest (`CleanUpAtRest`). The bound on a long walk there is the scan rule's own: after
   `kScanFramesBeforeFull` (150) scan frames the next pause of `kFullAfterPauseMs` (2 s) draws a full refresh (the scan
   bullet below).
 - **A new screen on the V1.0 is two partials, through white**, not a full one — 1.0 to 1.25 s against a full's 1.6 s,

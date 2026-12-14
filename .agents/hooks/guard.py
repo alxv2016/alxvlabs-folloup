@@ -32,10 +32,11 @@ For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" 
 Files are judged when written through the edit tools, apply_patch, a shell redirect (`>`, `>>`, `tee`) or a
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text. A
-script, inline or a file kept outside the repo that the command runs, or `sed`/`perl` in place, that writes a file of
-the repo's own asks: repo files change through the edit tools (HARNESS §1 Do 6); a script's relative path resolves where a followed `cd` left
-the shell, and asks after one it cannot follow. A path built from parts in the script, a script in the repo and an
-unknown write call are not followed; nor are `touch`, `dd` and the rest
+script, inline or a file kept outside the repo that the command runs, that writes a file of the repo's own is
+refused, and `sed`/`perl` in place on one asks: repo files change through the edit tools (HARNESS §1 Do 6), and an ask
+is approved for a background agent in auto mode. A script's relative path resolves where a followed `cd` left the
+shell; after one it cannot follow, a repo file from the call's own folder is refused and any other path asks. A path
+built from parts in the script, a script in the repo and an unknown write call are not followed; nor are `touch`, `dd` and the rest
 HARNESS §2.1 lists. A move's sources count as writes, and one moved
 out of the repo asks. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
 resolved where the shell runs it. That is the call's own folder, or where the command's first `cd` left it when `&&`
@@ -766,8 +767,9 @@ def script_files(command: str, cwd: str) -> list[tuple[str, str | None]]:
 
 def source_write(path: str, cwd: str) -> tuple[str, str] | None:
     """A script's write to a file of the repo's own — not a build's or a tool's output (GENERATED), nor the repo's
-    root alone — asks: repo files change through the Edit and Write tools, which the guard judges one by one
-    (HARNESS §1 Do 6)."""
+    root alone — is refused: repo files change through the Edit and Write tools, which the guard judges one by one
+    (HARNESS §1 Do 6). An ask would not hold: in auto mode a background agent's ask is approved for it. A protected
+    path keeps its own verdict, so a harness file still asks and a secret is still refused."""
     if not path.startswith(("/", "~")):  # relative: a part of a built path (`OUT / 'a.json'`) unless it is there
         full = os.path.join(cwd, path.split("\x00")[0])
         if not (os.path.exists(full) or ("/" in path.rstrip("/") and os.path.isdir(os.path.dirname(full)))):
@@ -777,9 +779,9 @@ def source_write(path: str, cwd: str) -> tuple[str, str] | None:
         return None
     if r := check_path(path, cwd):
         return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
-    return ask(f"a script writes {rel}, a file of the repo: change it with the Edit or Write tool, which the guard "
-               "checks, never a script — a script writes only the scratchpad and the build's output (HARNESS §1 "
-               "Do 6)")
+    return ("deny", f"Blocked by the harness guard: a script writes {rel}, a file of the repo. Change it with the Edit "
+                    "or Write tool, which the guard checks — a script writes only the scratchpad and the build's "
+                    "output (AGENTS.md rule 12; HARNESS §1 Do 6).")
 
 
 def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
@@ -793,20 +795,26 @@ def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
     text = command.replace("\\", "")  # escaped quotes read as quotes
     inline = bool(INTERPRETER.search(text) and SCRIPT_WRITE.search(text))
     places = interpreter_places(command, cwd) if inline else []
+    found = []
     if inline:
         for path in quoted_paths(text):
             for place in places:
                 if r := check_path(path, place or cwd):
-                    return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
+                    found.append((r[0], f"{r[1]} — written by a script, which the guard reads only as text"))
+    # The script's own writes are read last and win: a refusal there stands over the quoted paths' ask.
     for body, here_list in ([(text, places)] if inline else []) + [(b, [h]) for b, h in script_files(command, cwd)]:
         for path in written_paths(body):
             for place in here_list:
                 if place is None and not path.startswith(("/", "~")):
-                    return ask(f"a script writes `{path}` after a `cd` the guard cannot follow, so it cannot tell "
-                               "where: change repo files with the Edit or Write tool (HARNESS §1 Do 6)")
-                if r := source_write(path, place or cwd):
-                    return r
-    return None
+                    # Where it lands is unknown; one place it may land is the call's own folder, and a file of the
+                    # repo there is refused as any script write is (`cd <repo>; python3 - <<EOF` on 2026-12-13).
+                    here = source_write(path, cwd)
+                    found.append(here if here and here[0] == "deny" else
+                                 ask(f"a script writes `{path}` after a `cd` the guard cannot follow, so it cannot "
+                                     "tell where: change repo files with the Edit or Write tool (HARNESS §1 Do 6)"))
+                elif r := source_write(path, place or cwd):
+                    found.append(r)
+    return strongest(found)
 
 
 def strongest(results) -> tuple[str, str] | None:
@@ -1146,18 +1154,23 @@ CASES = [
     ("python3 - <<'EOF'\nfrom pathlib import Path\nPath(\".agents/hooks/guard.py\").write_text('x')\nEOF", "ask"),
     ("python3 -c \"open('build/out.txt','w').write('x')\"", "ask"),
     ("node -e \"require('fs').writeFileSync('.codex/config.toml','x')\"", "ask"),
-    # a script writing a file of the repo's own asks; one that reads the repo and writes elsewhere passes (Do 6)
-    ("python3 - <<'EOF'\np='DESIGN.md'\nopen(p,'w').write(open(p).read())\nEOF", "ask"),
-    ("python3 -c \"open('docs/APP_ARCHITECTURE.md','w').write('x')\"", "ask"),
+    # a script writing a file of the repo's own is refused — an ask is approved for a background agent in auto mode;
+    # one that reads the repo and writes elsewhere passes (Do 6)
+    ("python3 - <<'EOF'\np='DESIGN.md'\nopen(p,'w').write(open(p).read())\nEOF", "deny"),
+    ("python3 -c \"open('docs/APP_ARCHITECTURE.md','w').write('x')\"", "deny"),
     ("cat > /private/tmp/x/s.py <<'EOF'\np='DESIGN.md'\nopen(p,'w').write('x')\nEOF\npython3 /private/tmp/x/s.py",
-     "ask"),
+     "deny"),
+    # the two scripts that edited repo files in auto mode on 2026-12-13, as the agents sent them
+    (f"cd {_R}; python3 - <<'E'\np='docs/STICKY_EPAPER_WAVEFORMS.md'\ns=open(p).read()\nopen(p,'w').write(s)\nE", "deny"),
+    (f"cd {_R}/components/hw_test && python3 - <<'EOF'\nimport re\np='hw_test.cpp'\ns=open(p).read()\n"
+     "open(p,'w').write(s)\nEOF", "deny"),
     ("python3 - <<'EOF'\nd=open('DESIGN.md').read()\nopen('/private/tmp/x/out.txt','w').write(d)\nEOF", None),
     ("python3 - <<'EOF'\nfrom pathlib import Path\nOUT = Path('/private/tmp/x')\n(OUT / 'a.json').write_text('x')\n"
      "EOF", None),
     ("python3 /private/tmp/x/no-such-script.py", None),
     # an inline script's relative path resolves where a followed `cd` left the shell; after one it cannot follow, it asks
     (f"cd {_R}/components/folloup && python3 - <<'EOF'\np='CMakeLists.txt'\nt=open(p).read()\nopen(p,'w').write(t)\nEOF",
-     "ask"),
+     "deny"),
     (f"cd {_R}/docs; python3 - <<'EOF'\np='NEW.md'\nopen(p,'w').write('x')\nEOF", "ask"),
     ("cd /private/tmp/x && python3 - <<'EOF'\np='out.txt'\nopen(p,'w').write('x')\nEOF", None),
     ("python3 -c \"print(open('.agents/project.py').read())\"", None),
@@ -1449,17 +1462,18 @@ def self_test() -> int:
                  'TOOL = ROOT / ".agents/skills/ui-designer/scripts/side_by_side.py"\n'
                  'for line in open(ROOT / "AGENTS.md"): pass\n(OUT / "a.json").write_text("x")\n')
         scripts = {
-            "edit.py": (f"p='{ROOT}/AGENTS.md'\ns=open(p).read()\nopen(p,'w').write(s)\n", "ask"),
-            "doc.py": ("from pathlib import Path\nPath('docs/X_NEW.md').write_text('x')\n", "ask"),
+            # a script writing a file of the repo's own is refused; a harness file keeps its own ask (HARNESS §1 Do 6)
+            "edit.py": (f"p='{ROOT}/AGENTS.md'\ns=open(p).read()\nopen(p,'w').write(s)\n", "deny"),
+            "doc.py": ("from pathlib import Path\nPath('docs/X_NEW.md').write_text('x')\n", "deny"),
             "harness.py": ("open('.agents/project.py','w').write('x')\n", "ask"),
-            "fs.js": ("const p = 'AGENTS.md'\nrequire('fs').writeFileSync(p, 'x')\n", "ask"),
+            "fs.js": ("const p = 'AGENTS.md'\nrequire('fs').writeFileSync(p, 'x')\n", "deny"),
             "sheet.py": (sheet, None),
             "scratch.py": (f"d=open('{ROOT}/AGENTS.md').read()\nopen('{tmp}/out.txt','w').write(d)\n", None),
             "reads.py": (f"print(open('{ROOT}/AGENTS.md').read())\n", None),
             "cache.py": (f"open('{ROOT}/.cache/x.json','w').write('x')\n", None),  # GENERATED: the build's output
             # one line of many writes, then a repo write: read in one pass, so it answers well inside the hook's time
             "long.py": ("from pathlib import Path\nf = Path('/private/tmp/x')\n" + "f.touch();" * 20000
-                        + f"\nopen('{ROOT}/AGENTS.md','w')\n", "ask"),
+                        + f"\nopen('{ROOT}/AGENTS.md','w')\n", "deny"),
             "locked.py": (f"open('{ROOT}/AGENTS.md','w')\n", None),  # unreadable: skipped, never a crash
         }
         for name, (body, want) in scripts.items():
@@ -1467,8 +1481,8 @@ def self_test() -> int:
             run = "node" if name.endswith(".js") else "python3"
             file_cases.append((f"{run} {tmp}/{name}", want))
         os.chmod(Path(tmp, "locked.py"), 0)
-        file_cases += [(f"cd {shlex.quote(tmp)} && python3 edit.py", "ask"), (f"python3 -I {tmp}/edit.py", "ask"),
-                       (f"python3 -W error {tmp}/edit.py", "ask"), (f"python3 -c 'print(1)' {tmp}/edit.py", None),
+        file_cases += [(f"cd {shlex.quote(tmp)} && python3 edit.py", "deny"), (f"python3 -I {tmp}/edit.py", "deny"),
+                       (f"python3 -W error {tmp}/edit.py", "deny"), (f"python3 -c 'print(1)' {tmp}/edit.py", None),
                        (f"python3 {tmp}", None)]  # a folder, not a script
         for command, want in file_cases:
             began = time.monotonic()

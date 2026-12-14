@@ -63,8 +63,9 @@ points at `board_config` and the display drivers. The check, `esp_idf.py check`,
 11. **[README.md](README.md) is FolloUp's product page** — it describes and sells the finished firmware, as the first
     FolloUp README did; never a port in progress and never the agent harness, whose guide is
     [.agents/AGENT_HARNESS.md](.agents/AGENT_HARNESS.md).
-12. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`** —
-    the guard asks before a script, `sed -i` or `perl -i` writes a repo file ([HARNESS §1](.agents/HARNESS.md#1-rules) Do 6).
+12. **Edit repo files only with the Edit and Write tools, never by script, and never `rm` a path relative to a `cd`.**
+    The guard refuses a script that writes one. It asks before `sed -i` or `perl -i` edits one
+    ([HARNESS §1](.agents/HARNESS.md#1-rules) Do 6).
 
 ---
 

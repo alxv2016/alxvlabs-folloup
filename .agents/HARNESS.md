@@ -53,9 +53,10 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
    script, inline or a scratchpad file run as `python3 <file>`, reads the repo and writes only the scratchpad and the
    build's output; `sed -i` and `perl -i` count as a script. An `rm` names the absolute path. This is the rule's one
    home: AGENTS.md and every agent that edits link here. Why: the guard judges each edit tool's write but reads a
-   script only as text. So a script's write to the repo asks the person (§2.1), as do an in-place edit of a repo file
-   and a path after a `cd` the guard cannot follow. The time those prompts cost
-   is measured in the finding in `.agents/evals/judgements.jsonl`.
+   script only as text. So a script's write to a file of the repo is refused (§2.1): an ask did not hold, because in
+   auto mode a background agent's ask is approved for it, and two agents edited repo files by script on 2026-12-13.
+   An in-place edit of a repo file and a path after a `cd` the guard cannot follow still ask. The time those prompts
+   cost is measured in the finding in `.agents/evals/judgements.jsonl`.
 
 ### Never
 
@@ -86,10 +87,10 @@ stand behind it.
   PHP, Deno or Bun, by name, by path or as `$PY` — that names the file in quotes and makes a write call from the
   guard's list. A script that names a protected file and writes another asks too. A redirect is never read as a
   command's operand, so `mv a /tmp/x 2>&1` has `/tmp/x` as its target.
-- **A script that writes a file of the repo's own asks** (§1 Do 6) — inline, or a file outside the repo run by path
-  (`python3 <scratchpad>/fix.py`), whose first MiB the guard reads. It counts a quoted path on a write call's line, or
-  bound to a name that line uses (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell and asking
-  after one it cannot follow (§2.5). So does `sed -i` or `perl -i` on one. GENERATED output such as `.cache/` passes. Not read:
+- **A script that writes a file of the repo's own is refused** (§1 Do 6) — inline, or a file outside the repo run by
+  path. It counts a quoted path on a write call's line, or bound to a name that line uses
+  (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell; after one it cannot follow (§2.5), a repo
+  file from the call's folder is refused, any other path asks. A harness file asks; so does `sed -i` or `perl -i`. GENERATED output such as `.cache/` passes. Not read:
   `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
   a new root file named by a relative path.
 - **A move's sources are judged too**, as it takes them away — `mv`, `git mv`, and `rsync` with

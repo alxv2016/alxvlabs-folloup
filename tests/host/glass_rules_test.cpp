@@ -1,5 +1,6 @@
 // Host tests of the glass's rules (components/lvgl_display/include/glass_rules.h): the dither patterns, the fill
-// codes and the back-to-back wait, run on the computer with no board (STICKY_DESIGN_TOKENS §4, §5). A dither is
+// codes, the back-to-back wait and the scans' budgets, run on the computer with no board (STICKY_DESIGN_TOKENS §4,
+// §5; STICKY_EPAPER_WAVEFORMS §3.3). A dither is
 // checked over a whole 4 x 4 cell of the panel's pixels, the period of the sparsest pattern.
 // Build and run: bash tests/host/run.sh
 
@@ -259,6 +260,55 @@ static_assert(kUncountedPartialLimit == 60 && PartialsOverLimit(60, 1, kUncounte
               "the ceiling is 60 uncounted partials");
 static_assert(OneBitWhite(kDitherDark, 1, 1) && !OneBitWhite(kDitherDark, 0, 0), "the rules are constexpr");
 
+// The four budget planes of one word with `pixel`'s count set to `left`.
+void SetLeft(uint32_t (&planes)[4], int pixel, int left)
+{
+    for (int p = 0; p < 4; ++p) {
+        planes[p] = ((left >> p) & 1) ? (planes[p] | (1u << pixel)) : (planes[p] & ~(1u << pixel));
+    }
+}
+
+void TestStartBudgets()
+{
+    // A fresh change takes the full budget on either preset.
+    uint32_t a[4] = {};
+    StartBudgets(a, 1u << 3, 12, true);
+    Check(ScansLeft(a, 3) == 12, "a fresh change takes the full budget of 12");
+    Check(ScansLeft(a, 4) == 0, "an unchanged pixel stays at 0");
+
+    // A reversal with 5 scans left: the plain preset starts again at 12, the balanced one gives back the 7 received.
+    uint32_t plain[4] = {};
+    SetLeft(plain, 9, 5);
+    StartBudgets(plain, 1u << 9, 12, false);
+    Check(ScansLeft(plain, 9) == 12, "unbalanced: a reversal starts a fresh budget");
+    uint32_t bal[4] = {};
+    SetLeft(bal, 9, 5);
+    StartBudgets(bal, 1u << 9, 12, true);
+    Check(ScansLeft(bal, 9) == 7, "balanced: a reversal with 5 left takes 12 - 5 = 7");
+
+    // Reversed before any scan ran: it received nothing, and takes nothing back.
+    uint32_t none[4] = {};
+    SetLeft(none, 0, 12);
+    StartBudgets(none, 1u, 12, true);
+    Check(ScansLeft(none, 0) == 0, "balanced: a reversal with the whole budget left takes 0");
+
+    // One word with a fresh change, two reversals and a pending pixel that did not change.
+    uint32_t mix[4] = {};
+    SetLeft(mix, 1, 3);    // reverses: 9 back
+    SetLeft(mix, 31, 11);  // reverses: 1 back
+    SetLeft(mix, 20, 6);   // pending, unchanged: keeps 6
+    StartBudgets(mix, (1u << 1) | (1u << 31) | (1u << 15), 12, true);
+    Check(ScansLeft(mix, 1) == 9 && ScansLeft(mix, 31) == 1, "balanced: each reversal in a word takes its own drive back");
+    Check(ScansLeft(mix, 15) == 12, "balanced: a fresh change beside reversals takes the full budget");
+    Check(ScansLeft(mix, 20) == 6, "an unchanged pending pixel keeps its scans left");
+}
+
+static_assert([] {
+    uint32_t p[4] = {0, 0, 1u, 0};  // pixel 0 has 4 left
+    StartBudgets(p, 1u, 12, true);
+    return ScansLeft(p, 0) == 8;
+}(), "StartBudgets is constexpr");
+
 }  // namespace
 
 int main()
@@ -271,6 +321,7 @@ int main()
     TestFlashWait();
     TestPartialCounting();
     TestPressedFrameCounts();
+    TestStartBudgets();
     std::printf("glass_rules: %d of %d checks pass\n", s_checks - s_failures, s_checks);
     return s_failures == 0 ? 0 : 1;
 }

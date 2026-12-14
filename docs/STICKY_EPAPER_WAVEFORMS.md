@@ -190,13 +190,28 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
   hold; after an image refresh the whole RAM is rewritten `[FW]`.
 - **Each changed pixel gets a budget of scans toward its new colour** — a counter in four bit-planes. Each scan drives
   every pixel with budget left and counts it down. A pixel that changes again before it finishes starts a fresh budget
-  the new way `[INK]` `[FW]`.
+  the new way `[INK]` `[FW]`. A balanced preset (`P2 Balanced`, `P6 Clean-up`) gives it back only the drive it
+  received: the budget less the scans it had left (`StartBudgets`, host-tested) `[FW]` `[HOST]`.
+- **A clean-up preset finishes the moved pixels at rest** — `P6 Clean-up` adds every pixel a scan frame changes to a
+  moved mask. Once the scans rest `kCleanupRestMs` (2 s) with no new frame, `CleanUpAtRest` drives the mask by one OTP
+  partial (`Settle`, about 0.5 s on a V1.0 `[SEEN]`, a partial's time in §4.2) and clears it. Any frame starts the
+  rest again: the pass checks 2 s have gone since the last refresh. A full or grey refresh, a new preset and sleep
+  clear the mask, and so does a full about to come: after standby, after a failed refresh, or the full after 150 scan
+  frames. A pass still due holds off the standby `[FW]`. The pass counts toward neither the 20 partials nor the
+  15 % ceiling, as scans do not (STICKY_DESIGN_TOKENS §5): it drives only the moved pixels, and the full after 150 scan
+  frames bounds it `[FW]`. On a V1.0 it ran once, about 2.2 s after a test animation stopped, and never in its motion
+  `[SEEN]`.
+- **The clean-up waits out a hold within an animation, and never flashes** — the rest is 2 s because an animation
+  holds still for up to 1 s between moves, and a shorter rest (500 ms) runs the pass mid-motion `[SEEN]`. The pass
+  is one partial: a pass that flashes the moved pixels to their opposite and back, about 2 s, is one the person turned
+  down on sight, 2026-12-13 `[SEEN]`.
 - **Scans run in a task of their own**, below LVGL's priority, and step aside after each scan while a frame waits for
   the engine — so new changes start while earlier ones finish `[FW]`.
 - **The scans end with one all-hold scan** — every mask clear — after the last budget is spent `[INK]` `[FW]`.
 
 Where it lives: `components/ssd1677/ssd1677.cpp` — `Scan`, `DoScan`, `LoadScanWaveform`; the budgets and the task in
-`components/lvgl_display/display.cpp` — `StartScans`, `ScanOnce`, `ScanTask`.
+`components/lvgl_display/display.cpp` — `StartScans`, `ScanOnce`, `ScanTask`, `CleanUpAtRest`; the budgets' start in
+`components/lvgl_display/include/glass_rules.h` — `StartBudgets`, tested in `tests/host/glass_rules_test.cpp`.
 
 ### 3.4 Which refresh a frame gets
 
@@ -213,8 +228,9 @@ a partial only, so a full or grey refresh is drawn even when the frame is the gl
 | A new screen on the SSD1677 | Two partials by the OTP — every pixel to white, then the screen — counted as two, so one that would pass 20 is drawn full instead; never scans. One partial left the old page's ghost on the glass `[SEEN]` | `s_page_changed`, set by LVGL's `LV_EVENT_SCREEN_LOADED` |
 | SSD1677, a scan preset, 15–35 °C, at most 15 % of the pixels changed | Scans | `kScanMaxChanged` |
 | Anything else | Partial, by the OTP — after scans, the changed pixels and any still part-way driven the whole way (`Settle`) | `Send` |
-| 150 frames by scans since the last full, then 2 s with nothing drawn | Full, by the OTP | `kScanFramesBeforeFull`, `kFullAfterPauseMs` |
-| 1 s with nothing drawn and no scan pending | Standby — on the SSD1677 the drive's supply off, nothing driven when a `0xFF` partial left it off already; the SSD2677 stays powered | `kStandbyAfterMs` |
+| 150 frames by scans since the last full, then 2 s with nothing drawn | Full, by the OTP; standby waits for it, and it takes the place of a clean-up | `kScanFramesBeforeFull`, `kFullAfterPauseMs` |
+| A clean-up preset's scans at rest 2 s with no new frame | One partial by the OTP over every pixel the scans moved (§3.3) | `kCleanupRestMs`, `CleanUpAtRest` |
+| 1 s with nothing drawn, no scan pending, and no full or clean-up due | Standby — on the SSD1677 the drive's supply off, nothing driven when a `0xFF` partial left it off already; the SSD2677 stays powered | `kStandbyAfterMs` |
 
 Where it lives: `components/lvgl_display/display.cpp`.
 
@@ -228,10 +244,24 @@ Where it lives: `components/lvgl_display/display.cpp`.
 | SSD2677 | 75 Hz | `0x30` = `0x04` for partials | |
 | SSD2677 | 85 Hz | `0x30` = `0x05` for partials | Yes — the fastest, no ghosting `[SEEN]` |
 | SSD1677 | Seeed | `0xFC` on every partial | |
-| SSD1677 | Keep waveform | `0xCC` after the first partial; every frame a whole partial, about 510 ms, never scans | Yes — the person's choice: the scans left too much ghosting in use `[SEEN]` |
+| SSD1677 | Keep waveform | `0xCC` after the first partial; every frame a whole partial, about 510 ms, never scans | No — clean, but jumpy in motion: 26–33 frames in 20 s of a test animation `[SEEN]` |
 | SSD1677 | Scan 2 x 12 | Scans of 2 frames, a budget of 12 — ghosts over a dithered fill under a fast touch scroll or fast presses `[SEEN]` | No |
 | SSD1677 | Scan 3 x 10 | Scans of 3 frames, a budget of 10 — no ghost the person saw under fast input, but too much ghosting over a day's use `[SEEN]` | No |
 | SSD1677 | Scan 4 x 10 | Scans of 4 frames, a budget of 10 | |
+| SSD1677 | P2 Balanced | Scan 2 x 12, a reversed pixel given back only the drive it received (§3.3) | No |
+| SSD1677 | P6 Clean-up | P2 Balanced, then one OTP partial over every pixel the scans moved once they rest 2 s (§3.3) | Yes — the person's choice, 2026-12-13: Scan 2 x 12's speed with the least ghost at rest (below) `[SEEN]` |
+
+**The V1.0's presets, rated by the person after a test animation stopped**, one run each on a V1.0 at 30–34 °C,
+2026-12-13 `[SEEN]`. A sweep moved a rectangle across four lanes (white, light dither, dark dither, black); a bounce
+dropped four balls (a sparse eighth, the light dither, the dark dither, black). Both came from a test screen that is
+not in the firmware; the benchmark's bar (`anim`) is the moving test it keeps. Frames are those drawn in 20 s.
+
+| Preset | Frames, sweep / bounce | After the sweep: white, light, dark, black | After the bounce: four balls |
+| --- | --- | --- | --- |
+| Keep waveform | 33 / 26 | none, none, faint, none | none, none, none, none |
+| Scan 2 x 12 | 156 / 72 | none, strong, strong, clear | faint, strong, strong, faint |
+| P2 Balanced | 158 / 71 | none, faint, clear, clear | faint, clear, faint, faint |
+| P6 Clean-up | 159 / 71 | none, none, none, none | none, faint, faint, none |
 
 - **A preset is chosen on the board** — the Display screen's Speed button, or `speed <n>` on the console `[FW]`.
 - **Each driver refuses a value off its allow-list** — the SSD2677's frame rate `0x02`–`0x05` or `0x08`; the SSD1677's
@@ -373,7 +403,9 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   on a V1.0, 2026-11-25, on a looping dithered animation: the print stayed under scans up to 4 x 15, under clumped
   dithers and a shaken pass at 3.3–4.4 fps. A clean-up at each pause cleared it only at rest, and solid greys cleared
   it but lost the detail `[SEEN]`. The OTP's own partial (`Keep waveform`, §3.5) left none → judge any scan preset on a
-  dithered grey for a print before making it the default `[?]`.
+  dithered grey for a print before making it the default `[?]`. The default `P6 Clean-up` is judged so (§3.5): no
+  ghost on a dithered lane after a sweep, a faint one under two dithered balls after a bounce `[SEEN]`; whether it
+  prints over a day is open (§7).
 - **After hours of one looping animation, a dithered figure keeps a print of a pose through full refreshes and a
   power-off, on both boards** → the dither's pixels retain the pose. On the V2.0, 85 Hz's shorter partial drove them;
   at the waveform's own rate (`0x30` = `0x08`) the person saw no print minutes later and called it a fix (2026-11-27).
@@ -408,4 +440,5 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
 | Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the waveform's own rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
+| Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset: the benchmark's bar (`anim`), or a sweep and a bounce on a test screen built for it |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |

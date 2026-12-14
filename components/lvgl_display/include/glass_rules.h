@@ -103,4 +103,41 @@ constexpr uint32_t FlashWaitMs(bool flashed_before, int64_t since_ms, uint32_t f
     return since_ms <= 0 ? flash_ms : flash_ms - static_cast<uint32_t>(since_ms);
 }
 
+// A pixel's scans left in one 32-pixel word of the four budget bit-planes: bit p of the count is in planes[p].
+constexpr int ScansLeft(const uint32_t (&planes)[4], int pixel)
+{
+    int left = 0;
+    for (int p = 0; p < 4; ++p) {
+        left |= ((planes[p] >> pixel) & 1u) ? (1 << p) : 0;
+    }
+    return left;
+}
+
+// A frame's start in one word (InkBoy's drive_counters_prepare): each changed pixel takes the full budget toward its new
+// colour. Under a balanced preset a changed pixel with scans left — a reversal — takes the budget less those, the drive
+// it already received, so it goes back no further than it came; one reversed before any scan takes none. Unchanged
+// pixels keep theirs (STICKY_EPAPER_WAVEFORMS §3.3).
+constexpr void StartBudgets(uint32_t (&planes)[4], uint32_t changed, uint8_t budget, bool balanced)
+{
+    const uint32_t pending = planes[0] | planes[1] | planes[2] | planes[3];
+    uint32_t reversed = balanced ? changed & pending : 0;
+    const uint32_t fresh = changed & ~reversed;
+    while (reversed != 0) {
+        int pixel = 0;
+        while (((reversed >> pixel) & 1u) == 0) {
+            ++pixel;
+        }
+        reversed &= reversed - 1;
+        const int left = ScansLeft(planes, pixel);
+        const int back = budget > left ? budget - left : 0;
+        const uint32_t bit = 1u << pixel;
+        for (int p = 0; p < 4; ++p) {
+            planes[p] = ((back >> p) & 1) ? (planes[p] | bit) : (planes[p] & ~bit);
+        }
+    }
+    for (int p = 0; p < 4; ++p) {
+        planes[p] = (planes[p] & ~fresh) | (((budget >> p) & 1) ? fresh : 0);
+    }
+}
+
 }  // namespace lvgl_display

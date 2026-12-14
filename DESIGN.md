@@ -1105,10 +1105,12 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   spinner, blinking cursor or marquee; e-paper cannot show them, and trying costs refreshes.
 - **The refresh is the motion.** A touch's pressed look, and then its result, are a partial refresh each — the pressed frame counts toward
   the twenty like any partial (Press). A selection lands in one, and so does a change of screen
-  on the V2.0. On the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost. A full
-  refresh — the whole glass flashing — is kept for the first frame after waking, the update after twenty partial
-  refreshes, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual clear, the person's answer), and the frame left on
-  the glass before sleep. A bottom sheet or a
+  on the V2.0. On the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost;
+  a small change there (a ring move, a typed character) is drawn by quick scans under its default preset, and the
+  moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
+  kept for the first frame after waking, the update after twenty partial refreshes, a 2 s pause after 150 frames
+  drawn by scans on the V1.0, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual
+  clear, the person's answer), and the frame left on the glass before sleep. A bottom sheet or a
   dialog is part of the page it stands on, and opens and closes on a partial refresh; it leaves no ghost on the
   glass. While the keyboard is open only the presses that type, and a page switch, count toward the twenty — the ring moving
   between rows and keys does not, but after sixty of those a full refresh is drawn.
@@ -1131,6 +1133,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   that acts is about 425 ms (V1.0) or 290 ms (V2.0) slower than without it, none past a press of half a second. Both figures are a 100 ms tap
   in the host's event-order test against the Keep-waveform partial of STICKY_EPAPER_WAVEFORMS §4.2 (515 ms on a V1.0, 381 ms on a V2.0), so
   the V2.0's is measured on the host's order and not yet on the glass. It is the price of a tell that a tap registered, which the person accepted.
+  On a V1.0 under its default scan preset (`P6 Clean-up`), a pressed frame that changes at most 15 % of the glass is
+  drawn by scans instead: it counts toward neither the twenty nor the ceiling, and a scan frame is about 85 ms
+  (STICKY_EPAPER_WAVEFORMS §4.2). The tap's delay under scans is not yet measured.
 - **Every press ticks, even during a refresh.** UP and DOWN move focus to the latest place; an OK pressed before the
   frame lands waits and acts where the presses before it left focus, and a second OK in that time ticks but is
   ignored. On touch, a double tap during a refresh is two taps.

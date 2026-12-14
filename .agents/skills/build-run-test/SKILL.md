@@ -60,7 +60,11 @@ python3 .agents/skills/verify-change/scripts/verify.py doctor
 
 ### Build and test
 
+Each shell activates ESP-IDF first, `verify.py run` included: without it the build check exits 127 on `python`, and that
+counts toward the three failed builds that stop the run.
+
 ```sh
+. ~/.espressif/tools/activate_idf_v6.1.1.sh                       # each new shell; else IDF_PATH and python are missing
 python3 .agents/skills/build-run-test/scripts/quiet.py -- python "$IDF_PATH/tools/idf.py" build
 python3 .agents/skills/esp-idf-setup/scripts/esp_idf.py check       # the layering, E1–E5
 python3 .agents/skills/sticky-hardware/scripts/sticky_check.py      # pins and the shared bus
@@ -117,7 +121,8 @@ is not sent. To hold a state for a shot or a photo: `console_word.py anim` runs 
 current speed, `stop` freezes it. For a ghosting run, `console_word.py --listen 255 "pages 40"` opens each of the hardware
 test's rows but the benchmark's and goes back to Home, 3 s on each — 40 rows by default, one walk at a time; `stop` ends it — while
 the person watches the glass before each full refresh. `console_word.py mock p1|p2|p3|e|n` shows Home in one of the mock model's variants
-(FOLLOUP_UI_PORT §4).
+(FOLLOUP_UI_PORT §4). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
+stop on `ModuleNotFoundError: serial` before they open the port.
 
 ## Checks
 
