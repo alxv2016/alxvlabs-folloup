@@ -293,13 +293,18 @@ send it yet** `[OSS]`.
 - **Its layout** — a 7-byte header, copied as found (`00 78 78 78 78 2C 08`; its sixth byte is `0x10` in FreeInk's
   black-and-white tables); then six tables, VCOM, the four pixel codes `00`, `01`, `10` and `11`, and one SolarOS
   calls power mode, all `0xFF` in the stock tables. Each is eight 11-byte groups. A group's frame counts are
-  6 bits, active-low and bit-shuffled `[OSS]`.
+  6 bits, active-low and bit-shuffled; its two level bytes hold four phases each, active-low, of which three are driven
+  here, `0xD5` driving white in all three and `0xBA` black `[OSS]`.
+- **FreeInk's fast table is balanced** — summed by the encoder, code `01` drives 24 frames white and `10` 24 black, and
+  `00` and `11` one frame each toward their own colour `[D]`.
 - **SolarOS drives a one-group pulse table this way on a Sticky V2.0** — code `01` drives white, `10` black, `00` and
   `11` follow VCOM, at 85 Hz; a pulse takes about (frames + 1) × 12 ms `[OSS]`.
 - **The SSD1677's `0x32` tables do not carry over** — the scans' waveform must be written again in this format, with
   `01` and `10` equal and opposite (§2) `[D]`.
 
-Where it lives: not in our firmware; the bench path is in §7.
+Where it lives: `components/ssd2677/include/ssd2677_lut.h` builds, reads and sums a table, and
+`tests/host/ssd2677_lut_test.cpp` checks it against FreeInk's fast table byte for byte and SolarOS's pulse; the driver
+sends none yet, and the bench path is in §7.
 
 ---
 
@@ -460,8 +465,9 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | --- | --- | --- |
 | Whether one short pulse a frame, with the polarity now known, clears as well as the scans — the single-pulse and kick-and-drive presets were tried with the polarity reversed | Open | A single-pulse preset at the corrected polarity, judged on a V1.0 board's glass |
 | Whether the SSD2677's glass needs `0x62`, `0xE7`, `0xE9` and `0xE0`'s bit 4 — none changes a refresh's time (§4.1) | Open | A build without each on a V2.0 board, the full and partial refreshes judged on the glass |
-| What each of the SSD2677's OTP temperature bands holds — `0x92` (ROTP) reads its 6144 bytes, the same twice over, in a layout no public document gives `[MEAS]`. The UC8179's OTP is two 3 KB banks, each a check code `0xA5`, 11 temperature boundaries and 12 bands of 247 bytes, which would fit; unconfirmed for the SSD2677 `[?]` | Open | The dump kept in the repo, tested against the UC8179's layout; the module's spec from Seeed |
-| Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open | On a bench V2.0: an encoder tested offline against FreeInk's and SolarOS's bytes, SolarOS's pulse table replayed and timed, then a balanced scan table with the OTP restored by reset before every full; the glass watched for greying and prints over hours |
+| What the SSD2677's OTP holds — on our V2.0 on 2026-12-13, `0x92` (ROTP) gave one dummy byte, then 6144 bytes; two reads in one boot differed in one byte of 6145, and bytes `0x0000`–`0x1175` matched across two boots while the rest changed on each, so it is not data `[MEAS]`. Its halves differ, so the UC8179's two identical 3 KB banks do not fit `[MEAS]` | Open | The dump, `tests/bench/data/ssd2677_otp_v2.bin` — the first boot's 6144 bytes, the dummy byte left out, only `0x0000`–`0x1175` data — decoded against the RAM waveform's format; the module's spec from Seeed |
+| How the SSD2677's OTP data is laid out — a marker, `5A` `xx` `0F` `5A` with `xx` `0x5E`, `0x0F` or `0xAF`, opens eight blocks, 455 bytes apart but for two gaps of 870; most bytes are `0xFF` with a few bits cleared, like the RAM waveform's counts (§3.6) `[MEAS]`. No public document gives the layout `[?]` | Open | The same dump, its blocks matched against the RAM waveform's tables and groups |
+| Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open | On a bench V2.0: SolarOS's pulse table, built by the encoder (§3.6), replayed and timed, then a balanced scan table with the OTP restored by reset before every full; the glass watched for greying and prints over hours |
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
 | The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
 | Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | The benchmark with a forced 35 °C and 50 °C partial slot on a V2.0 board |

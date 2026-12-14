@@ -68,7 +68,7 @@ build_lvgl() {
 # names; a .c font. HOST_<set> is the compiler and its flags.
 plain=(-std=c++20 -Wall -Wextra -Werror -I components/lvgl_display/include -I components/widgets/src
        -I components/design_tokens/include -I components/ui/include -I components/router/include
-       -I components/devices/include)
+       -I components/devices/include -I components/ssd2677/include)
 # The widgets' headers, and stand-ins for the ESP-IDF headers the theme includes (tests/host/stubs).
 lvgl=("${plain[@]}" -Wno-deprecated-declarations "${LVGL_CONF[@]}" -isystem "$LVGL" -isystem "$LVGL/src"
       -I components/widgets/include -I components/app_hooks/include -I components/devices/include -I tests/host/stubs)
