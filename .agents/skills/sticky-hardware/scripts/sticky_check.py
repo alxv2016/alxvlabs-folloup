@@ -29,12 +29,18 @@ CODE_EXT = {".c", ".cc", ".cpp", ".h", ".hh", ".hpp"}
 CHECK_NAMES = ("pins", "code", "otp")
 
 # The display drivers' commands (STICKY_EPAPER_WAVEFORMS §2), read where they are sent: `Command(0xNN` and
-# `Write(0xNN`. The SSD2677 sends only Seeed's commands and its partial window (0x83, PTLW) — its undocumented opcodes
-# include OTP programming (0x90 enters it, 0x91 burns the OTP); the SSD1677 never sends its OTP-programming commands
-# nor the voltages; the shared bus code sends only the ID probe.
+# `Write(0xNN`. The SSD2677 sends only Seeed's commands, its partial window (0x83, PTLW), the RAM waveform (0x20) and the
+# OTP read (0x92) — the rule keeps 0x92 to a bench build, which review holds and this check cannot; its OTP-programming
+# opcodes, and those of the sibling chips' burn sequences, are refused by name
+# before the allow-list is read. The SSD1677 never sends its OTP-programming commands nor the voltages; the shared bus
+# code sends only the ID probe.
 SENT_COMMAND = re.compile(r"\b(?:Command|Write)\s*\(\s*(0[xX][0-9A-Fa-f]{1,2})\b")
-SSD2677_ALLOWED = {0x00, 0x02, 0x04, 0x06, 0x07, 0x10, 0x12, 0x30, 0x40, 0x50, 0x61, 0x62, 0x65, 0x70, 0x83, 0xA5, 0xE0,
-                   0xE6, 0xE7, 0xE9}
+SSD2677_ALLOWED = {0x00, 0x02, 0x04, 0x06, 0x07, 0x10, 0x12, 0x20, 0x30, 0x40, 0x50, 0x61, 0x62, 0x65, 0x70, 0x83, 0x92,
+                   0xA5, 0xE0, 0xE6, 0xE7, 0xE9}
+SSD2677_DENIED = {0x90: "enters OTP program mode", 0x91: "burns the OTP with the chip's own programming power",
+                  0x4D: "is a step of the sibling JD79661's OTP burn", 0xA0: "is an OTP command on the sibling UC8179",
+                  0xA1: "is an OTP command on the sibling UC8179",
+                  0xA2: "is an OTP command on the sibling UC8179 and a step of the JD79661's burn"}
 SSD1677_DENIED = {0x30: "programs the waveform OTP", 0x36: "programs the OTP selection", 0x2A: "programs VCOM into OTP",
                   0x08: "programs the initial code into OTP", 0x03: "writes the gate voltage",
                   0x04: "writes the source voltages", 0x2C: "writes VCOM"}
@@ -175,8 +181,10 @@ def otp_hits(files: dict[str, str]) -> list[str]:
         parts = Path(path).parts
         if "ssd2677" in parts:
             def bad(op: int) -> str | None:
-                return None if op in SSD2677_ALLOWED else "is not one of Seeed's SSD2677 commands or 0x83 — its " \
-                    "undocumented opcodes include OTP programming"
+                if op in SSD2677_DENIED:
+                    return SSD2677_DENIED[op]
+                return None if op in SSD2677_ALLOWED else "is not on the SSD2677's allow-list — the datasheet calls " \
+                    "every unlisted opcode reserved"
         elif "ssd1677" in parts:
             def bad(op: int) -> str | None:
                 return f"{SSD1677_DENIED[op]}" if op in SSD1677_DENIED else None
@@ -304,6 +312,20 @@ def self_test() -> int:
     expect("SSD2677 opcode off the list", len(otp_hits({"components/ssd2677/ssd2677.cpp": "bus_.Write(0x84, {1});\n"})), 1)
     expect("SSD2677 OTP program and burn", len(otp_hits({"components/ssd2677/ssd2677.cpp":
                                                          "bus_.Command(0x90);\nbus_.Write(0x91, {1});\n"})), 2)
+    expect("SSD2677 sibling burn steps", len(otp_hits({"components/ssd2677/ssd2677.cpp":
+                                                       "bus_.Write(0x4D, {0x78});\nbus_.Command(0xA0);\n"
+                                                       "bus_.Command(0xA1);\nbus_.Command(0xA2);\n"})), 4)
+    for op, why in SSD2677_DENIED.items():
+        expect(f"SSD2677 0x{op:02X} named", any(why in h for h in otp_hits({"components/ssd2677/ssd2677.cpp":
+                                                                            f"bus_.Command(0x{op:02X});\n"})), True)
+    SSD2677_ALLOWED.update(SSD2677_DENIED)  # a later edit that lists a denied opcode must not let it through
+    try:
+        expect("SSD2677 deny over allow", len(otp_hits({"components/ssd2677/ssd2677.cpp":
+                                                        "bus_.Command(0x90);\nbus_.Command(0x4D);\n"})), 2)
+    finally:
+        SSD2677_ALLOWED.difference_update(SSD2677_DENIED)
+    expect("SSD2677 RAM waveform and OTP read", otp_hits({"components/ssd2677/ssd2677.cpp":
+                                                          "bus_.Write(0x20, lut);\nbus_.Command(0x92);\n"}), [])
     expect("SSD2677 opcode in a comment", otp_hits({"components/ssd2677/ssd2677.cpp":
                                                     "// never send 0x90, as in Command(0x90)\n"}), [])
     expect("SSD1677 documented commands", otp_hits({"components/ssd1677/ssd1677.cpp":

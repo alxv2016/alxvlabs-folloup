@@ -152,7 +152,8 @@ check says it was skipped and passes.
   `quadwp_io_num`, `quadhd_io_num` and `data4_io_num`–`data7_io_num` to `-1`; no `GPIO_NUM_<n>` outside
   `board_config.h`.
 - [ ] (script) **OTP** — `python3 .agents/skills/sticky-hardware/scripts/sticky_check.py otp` prints `sticky otp —
-  0 hits (baseline 0)`: `components/ssd2677` sends only Seeed's SSD2677 commands and `0x83`, `components/ssd1677` never sends
+  0 hits (baseline 0)`: `components/ssd2677` sends only Seeed's SSD2677 commands, `0x83`, the RAM waveform `0x20` and the OTP read
+  `0x92`, and never `0x90`, `0x91`, `0x4D` or `0xA0`–`0xA2`; `components/ssd1677` never sends
   `0x30`, `0x36`, `0x2A`, `0x08`, `0x03`, `0x04` or `0x2C`, and `components/epaper` sends only `0x70`
   (STICKY_EPAPER_WAVEFORMS §2).
 - [ ] (script) **Self-test** — `python3 .agents/skills/sticky-hardware/scripts/sticky_check.py --test` prints

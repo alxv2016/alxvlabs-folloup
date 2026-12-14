@@ -21,6 +21,7 @@ board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md
 | `[DS]` | From the controller's datasheet — SSD1677 Rev 1.0 (Nov 2018), SSD2677 Rev 1.0 (Mar 2024) |
 | `[SRC]` | From Seeed's reference driver for the Sticky (`Seeed-Projects/sticky-esp-idf-peripherals` at `4b7f9a1`), whose sequences our drivers follow command for command |
 | `[INK]` | From InkBoy (`github.com/kuslota/InkBoy`), whose scan method our SSD1677 scans adapt |
+| `[OSS]` | From the open-source drivers that load a waveform into an SSD2677's RAM: SolarOS (`github.com/nilseuropa/solar_os` at `8147f3e0`), on a Sticky V2.0, and the FreeInk SDK (`github.com/Free-Ink/freeink-sdk` at `9969055`), whose tables come from the Onyx Picco's firmware on a 3.97-inch SSD2677 panel |
 | `[FW]` | Proven by our firmware running on the board |
 | `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark is `hw_test`'s, the median of 30 partial frames per preset |
 | `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
@@ -69,12 +70,18 @@ flowchart TD
 ## 2. Rules
 
 - **Never send an OTP-programming command** — on the SSD1677 `0x30`, `0x36`, `0x2A` and `0x08`; on the SSD2677 `0x90`
-  (OTP program mode) and `0x91` (burn the OTP, with the chip's own programming power) — they change the controller for
-  good `[DS]`. The `sticky-hardware` skill's `sticky_check.py otp` reads every command the drivers send: the SSD2677's
-  must be Seeed's, the SSD1677's none of its OTP or voltage commands, the shared bus's only the ID probe.
-- **Send the SSD2677 only what its datasheet documents or Seeed's driver sends** — the datasheet calls every
-  command it does not list reserved `[DS]`. Five of Seeed's sends are undocumented, and kept because the person chose
-  Seeed's sequences `[DS]` `[SRC]`:
+  (program mode) and `0x91` (burn, with the chip's own programming power) — they change the controller for good
+  `[DS]`. Its `VPP` pin is reserved and left floating `[DS]`, so no external voltage is known to guard a burn `[D]`.
+  Nor `0x4D` and `0xA0`–`0xA2`: the UC8179's OTP program, burn and read, and the JD79661's burn pre-steps, on chips
+  whose command sets the SSD2677 shares `[D]`. `sticky_check.py otp` (the `sticky-hardware` skill) reads every
+  command the drivers send: the SSD2677's on its allow-list and none of these, the SSD1677's none of its OTP or
+  voltage commands, the shared bus's only the ID probe.
+- **Send the SSD2677 only what its datasheet documents, Seeed's driver sends, or an exception names** — the datasheet
+  calls every unlisted command reserved `[DS]`. The person's exceptions (2026-12-13): `0x20`, a 535-byte waveform into
+  RAM, `LUT_EN` left 0 (§3.6) `[OSS]`; and `0x92`, the OTP read, in a bench build only, which review holds and the
+  check cannot `[DS]`.
+
+  Five of Seeed's sends are undocumented, and kept because the person chose Seeed's sequences `[DS]` `[SRC]`:
   - `0xA5` sent as a command; the datasheet has `0xA5` only as the check code of deep sleep (`0x07`) and a parameter of
     the auto sequence (`0x17`).
   - `0x62`, eight bytes Seeed calls timing.
@@ -86,8 +93,10 @@ flowchart TD
 - **Never send UC8179 code to the SSD2677** — the UC8179's partial-window opcodes, `0x90` and `0x91` `[SRC]`, are the
   SSD2677's OTP program and burn `[DS]`; the UC8179 driver is left out of the build `[FW]`. The SSD2677's own partial window
   is `0x83` (PTLW), which every partial uses (§3.1) `[DS]` `[FW]`.
-- **Never write the gate, source or VCOM voltages** (`0x03`, `0x04`, `0x2C`) — our waveform runs on the panel's own,
-  which the OTP load sets after each reset (`0x22` = `0xB9`) `[DS]` `[FW]`.
+- **Never write the gate, source or VCOM voltages** — on the SSD1677 `0x03`, `0x04` and `0x2C`; our waveform runs on
+  the panel's own, which the OTP load sets after each reset (`0x22` = `0xB9`) `[DS]` `[FW]`. On the SSD2677 the
+  voltages are `0x01` (PWR) and `0x82` (VDCS), neither sent; `0x03` is the power-off sequence, and `0x04` power-on,
+  the only one of the two the driver sends `[DS]` `[FW]`.
 - **Give each changed pixel its whole budget in one direction, the two directions equal and opposite** — a pixel that
   goes and comes back nets no charge; an unbalanced drive can leave a ghost image in the panel for good `[INK]` `[DS]`.
 - **Run scans only between 15 and 35 °C by the SHT40** — one fixed waveform does not suit every temperature; outside the
@@ -111,9 +120,9 @@ scans use.**
 
 **The OTP holds the waveforms; the firmware picks one by a forced temperature and may fix the frame rate of a partial.**
 
-- **No waveform can be loaded** — no command writes waveform data; the OTP holds them. PSR's (`0x00`) second byte,
-  bit 7, `LUT_EN`: 0 loads the LUT from the OTP at reset and the analog settings follow it, 1 skips the load. Seeed's
-  `0x0E` leaves it 0 `[DS]` `[SRC]`.
+- **Every waveform the firmware drives is the OTP's** — PSR's (`0x00`) second byte, bit 7, `LUT_EN`: 0 loads the LUT
+  from the OTP at reset, 1 skips the load. Seeed's `0x0E` leaves it 0 `[DS]` `[SRC]`. A RAM waveform (`0x20`) is
+  not sent yet (§3.6).
 - **A waveform is picked by forcing the temperature** — `0xE0` (CCSET) bit 1, `TSFIX`, takes the temperature from
   `0xE6` (TS_SET) instead of the internal sensor; TS_SET is a signed byte, 1 °C a step, from `0xE7` (−25 °C) to `0x32`
   (50 °C) `[DS]`. Seeed sends `0xE0` = `0x12` (TSFIX, and bit 4, which the datasheet marks 0), then `0xE6`, then
@@ -240,7 +249,7 @@ Where it lives: `components/lvgl_display/display.cpp`.
 
 | Controller | Preset | What it sets | Default |
 | --- | --- | --- | --- |
-| SSD2677 | Waveform rate | Seeed's: the waveform's own rate (`0x30` = `0x08`) | |
+| SSD2677 | Waveform rate | Seeed's: the dynamic frame rate on (`0x30` = `0x08`) | |
 | SSD2677 | 75 Hz | `0x30` = `0x04` for partials | |
 | SSD2677 | 85 Hz | `0x30` = `0x05` for partials | Yes — the fastest, no ghosting `[SEEN]` |
 | SSD1677 | Seeed | `0xFC` on every partial | |
@@ -271,6 +280,26 @@ not in the firmware; the benchmark's bar (`anim`) is the moving test it keeps. F
   85 Hz** — seen by the person on a V2.0, 2026-11-27; this repo's screens have not run that long `[SEEN]` (§6).
 
 Where it lives: `kTunings2677`, `kTunings1677` in `components/lvgl_display/display.cpp`; `SetTuning` in each driver.
+
+### 3.6 The SSD2677's RAM waveform
+
+**`0x20` loads a 535-byte waveform into the SSD2677's RAM, which two open-source drivers use; our firmware does not
+send it yet** `[OSS]`.
+
+- **The voltages stay the OTP's** — PSR's `LUT_EN` is left 0, and the table replaces only the frames and levels
+  `[OSS]`.
+- **The table lasts until a reset and an initialisation** — so a full, grey or OTP partial after it needs a reset, an
+  initialisation and a latch first `[OSS]`.
+- **Its layout** — a 7-byte header, copied as found (`00 78 78 78 78 2C 08`; its sixth byte is `0x10` in FreeInk's
+  black-and-white tables); then six tables, VCOM, the four pixel codes `00`, `01`, `10` and `11`, and one SolarOS
+  calls power mode, all `0xFF` in the stock tables. Each is eight 11-byte groups. A group's frame counts are
+  6 bits, active-low and bit-shuffled `[OSS]`.
+- **SolarOS drives a one-group pulse table this way on a Sticky V2.0** — code `01` drives white, `10` black, `00` and
+  `11` follow VCOM, at 85 Hz; a pulse takes about (frames + 1) × 12 ms `[OSS]`.
+- **The SSD1677's `0x32` tables do not carry over** — the scans' waveform must be written again in this format, with
+  `01` and `10` equal and opposite (§2) `[D]`.
+
+Where it lives: not in our firmware; the bench path is in §7.
 
 ---
 
@@ -363,7 +392,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Our own drivers, `ssd1677` and `ssd2677`, behind one `epaper::Panel` | One image runs on both revisions; Seeed's sequences are kept command for command while the plumbing is ours | Seeed's driver as vendored — its frame took 113–124 ms to send against our 39 ms on a V2.0 board `[MEAS]`; its core reset the controller on every change of mode and compiled the UC8179 driver, whose opcodes burn the SSD2677's OTP `[SRC]` `[DS]` |
 | A new screen on the SSD1677 drawn in two partials, through white | The old page leaves no ghost, and the glass does not flash black as a full refresh does `[SEEN]` | One partial — the old page's ghost stays until the next full refresh `[SEEN]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
 | Scans on the SSD1677, InkBoy's method | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
-| No scans on the SSD2677 | Its datasheet documents no command to load a waveform; its undocumented commands include OTP programming `[DS]`. A frame rate and the partial window are its levers: 85 Hz is about 1.1 times faster than the waveform's own rate, 408 ms a frame against 458 (§4.1) — but 85 Hz printed a looping dithered animation's pose over hours on a V2.0 (§6) `[D]` | Scans as on the SSD1677 — no command loads a waveform; a forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]` |
+| No scans on the SSD2677, until a RAM waveform is proven on a bench V2.0 (§7) | Its datasheet documents no command to load a waveform, and its documented OTP commands burn with the chip's own power `[DS]`. `0x20` loads one into RAM in two open-source drivers `[OSS]`, now allowed (§2) but not yet run on our board. A frame rate and the partial window are its levers today: 85 Hz is about 1.1 times faster than the dynamic rate, 408 ms a frame against 458 (§4.1) — but 85 Hz printed a looping dithered animation's pose over hours on a V2.0 (§6) `[D]` | A forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]`; UC8179-style tables (`0x20`–`0x24`, PSR's register bit) — on the SSD2677 that bit is blanking mode, and its `0x90` and `0x91` burn the OTP `[DS]` |
 | A budget in one direction per change, equal both ways | No net charge on a pixel that goes and comes back | Pushing unchanged pixels to re-saturate them — always the same direction, so charge builds |
 | Scans only for changes of at most 15 % of the pixels | A new screen is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
 | The full refresh after 150 scan frames waits for a 2 s pause | Motion is never interrupted by a full refresh — about 1.6 s on a V1.0 board `[D]` | The 20-partials rule counted per scan frame — a full refresh every 2 s of animation `[D]` |
@@ -408,7 +437,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   prints over a day is open (§7).
 - **After hours of one looping animation, a dithered figure keeps a print of a pose through full refreshes and a
   power-off, on both boards** → the dither's pixels retain the pose. On the V2.0, 85 Hz's shorter partial drove them;
-  at the waveform's own rate (`0x30` = `0x08`) the person saw no print minutes later and called it a fix (2026-11-27).
+  at the dynamic rate (`0x30` = `0x08`) the person saw no print minutes later and called it a fix (2026-11-27).
   Not the temperature: 27.7 °C, the OTP's 25 °C partial (§2) `[SEEN]` → a remedy to use: shift the dither's phase at
   each full refresh, so no pixel is always a lone one, and drift a moving figure a pixel with it. 10 to 40 black and
   white cycles on the V2.0 cleared the print only partly, and "very very faint" after the phase shift `[SEEN]`. On both
@@ -431,14 +460,15 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | --- | --- | --- |
 | Whether one short pulse a frame, with the polarity now known, clears as well as the scans — the single-pulse and kick-and-drive presets were tried with the polarity reversed | Open | A single-pulse preset at the corrected polarity, judged on a V1.0 board's glass |
 | Whether the SSD2677's glass needs `0x62`, `0xE7`, `0xE9` and `0xE0`'s bit 4 — none changes a refresh's time (§4.1) | Open | A build without each on a V2.0 board, the full and partial refreshes judged on the glass |
-| What each of the SSD2677's OTP temperature bands holds — `0x92` (ROTP) reads its 6144 bytes, the same twice over, in a layout no public document gives `[MEAS]` | Open | The module's spec from Seeed, to read the dump by |
+| What each of the SSD2677's OTP temperature bands holds — `0x92` (ROTP) reads its 6144 bytes, the same twice over, in a layout no public document gives `[MEAS]`. The UC8179's OTP is two 3 KB banks, each a check code `0xA5`, 11 temperature boundaries and 12 bands of 247 bytes, which would fit; unconfirmed for the SSD2677 `[?]` | Open | The dump kept in the repo, tested against the UC8179's layout; the module's spec from Seeed |
+| Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open | On a bench V2.0: an encoder tested offline against FreeInk's and SolarOS's bytes, SolarOS's pulse table replayed and timed, then a balanced scan table with the OTP restored by reset before every full; the glass watched for greying and prints over hours |
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
-| The SSD2677 at 65 Hz on our driver — measured slower than its own rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
+| The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
 | Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | The benchmark with a forced 35 °C and 50 °C partial slot on a V2.0 board |
 | Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
 | Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
-| Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the waveform's own rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
+| Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the dynamic rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
 | Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset: the benchmark's bar (`anim`), or a sweep and a bounce on a test screen built for it |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |

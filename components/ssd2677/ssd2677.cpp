@@ -5,12 +5,14 @@
 //   - a slot is latched only when it differs from the one loaded;
 //   - a partial refresh may run at a fixed frame rate (0x30) from an allow-list: 50 to 85 Hz of the datasheet's codes;
 //   - a partial refresh streams only the changed pixels' box, through the partial window (0x83, PTLW).
-// No waveform can be loaded: PSR's LUT_EN (0x00's second byte, bit 7) is 0, so the OTP's load at reset stands.
+// Every waveform here is the OTP's: PSR's LUT_EN (0x00's second byte, bit 7) is 0, so the OTP's load at reset stands.
+// A waveform loaded into RAM (0x20), which the datasheet does not document, is allowed but not yet sent.
 // The controller does not mirror X itself here, so each row is streamed right to left.
 //
-// Only what the datasheet documents or Seeed's driver sends is sent; 0xA5 as a command, 0x62, 0xE7, 0xE9 and 0xE0's bit
-// 4 are Seeed's alone, undocumented. 0x90 and 0x91 enter OTP programming and burn the OTP; they must never appear in
-// this file (STICKY_EPAPER_WAVEFORMS §2, §3.1).
+// Only what the datasheet documents, Seeed's driver sends, or the rule's exceptions name is sent; 0xA5 as a command,
+// 0x62, 0xE7, 0xE9 and 0xE0's bit 4 are Seeed's alone, undocumented. 0x90 and 0x91 enter OTP programming and burn the
+// OTP, and 0x4D and 0xA0–0xA2 are steps of the sibling chips' burns; none may appear in this file
+// (STICKY_EPAPER_WAVEFORMS §2, §3.1).
 
 #include "ssd2677.h"
 
