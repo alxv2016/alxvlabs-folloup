@@ -5,7 +5,8 @@
 // and full, to build/host/sticky/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the card's box and its foot, the
 // walk (the words, Close, Previous, Next — Close alone with none, the words and Close with one), Next and Previous wrapping, the counter from two,
 // the words as 13 whole lines of `title` and three pages for a long note, the lane's place, focus back on the footer's Sticky tile, and the page
-// behind out of the walk (FOLLOUP_UI_PORT §8).
+// behind out of the walk (FOLLOUP_UI_PORT §8). The foot's glyphs are checked too: Close is the one 30 x 30 cross
+// that the text field's clear draws as well, and Previous and Next are the 19 x 32 chevrons (TestFootGlyphs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh sticky_lvgl
 
@@ -31,6 +32,7 @@
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/widgets.h"
+#include "../../components/widgets/src/internal/marks.h"
 
 namespace dt = design_tokens;
 
@@ -387,6 +389,40 @@ void TestGeometry()
     Check(Coords(p.card).y1 >= 44, "the card leaves the status bar showing");
 }
 
+// The image an icon button draws: its one image child.
+const lv_image_dsc_t *GlyphOf(lv_obj_t *button)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(button); ++i) {
+        lv_obj_t *c = Child(button, i);
+        if (lv_obj_check_type(c, &lv_image_class)) {
+            return static_cast<const lv_image_dsc_t *>(lv_image_get_src(c));
+        }
+    }
+    return nullptr;
+}
+
+// The foot's three glyphs share one weight: Close draws the one 30 x 30 cross and the chevrons are 19 x 32;
+// the text field's clear draws the same cross (FOLLOUP_UI_PORT §8).
+void TestFootGlyphs()
+{
+    Open(folloup::StickyVariant::kS1, 1);
+    const folloup::sticky::Parts p = P();
+    const lv_image_dsc_t *close = GlyphOf(p.close), *previous = GlyphOf(p.previous), *next = GlyphOf(p.next);
+    Check(close == &widgets_mark_glyph_close, "Close draws the one cross, glyph_close");
+    Check(close != nullptr && close->header.w == 30 && close->header.h == 30, "the cross is 30 x 30");
+    Check(previous == &widgets_mark_glyph_chevron_left && next == &widgets_mark_glyph_chevron_right,
+          "Previous and Next draw the chevrons");
+    Check(previous != nullptr && next != nullptr && previous->header.w == 19 && previous->header.h == 32
+              && next->header.w == 19 && next->header.h == 32,
+          "each chevron is 19 x 32");
+    lv_obj_t *clear = widgets::MakeIconButton(lv_screen_active(), widgets::IconAction::kClear,
+                                              widgets::ButtonVariant::kGhost, "Clear");
+    Check(GlyphOf(clear) == close, "the text field's clear draws the same cross as the foot's Close, 30 x 30");
+    lv_obj_delete(clear);
+    folloup::sticky::Close();
+    Settle();
+}
+
 // The walk: the words, Close, Previous, Next; one follow-up has the words and Close; none and no card, Close alone.
 void TestWalk()
 {
@@ -653,6 +689,7 @@ int main()
     s_geo = std::fopen("build/host/sticky/geometry.jsonl", "w");
 
     TestGeometry();
+    TestFootGlyphs();
     TestWalk();
     TestCatcher();
     TestScreenChange();

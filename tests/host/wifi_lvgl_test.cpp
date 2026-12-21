@@ -457,9 +457,13 @@ void TestRowMarks()
     lv_obj_t *home = p.rows[0];  // in use, locked, three bars
     Check(lv_obj_get_child_count(home) == 4, "Home Studio holds its name and three marks: signal, padlock, check (" + N(static_cast<int>(lv_obj_get_child_count(home))) + " children)");
     const Box row = Coords(home), signal = Coords(Child(home, 1)), lock = Coords(Child(home, 2)), check = Coords(Child(home, 3));
-    Check(signal.x2 == row.x2 - 16 && signal.W() == 24 && signal.H() == 18, "the signal ends `md` 16 in from the row's edge, 24 by 18 (" + N(signal.x2 - row.x2) + ", " + N(signal.W()) + " by " + N(signal.H()) + ")");
-    Check(lock.x2 == signal.x1 - 1 - 8 && lock.W() == 14 && lock.H() == 18, "the padlock stands `sm` 8 before it, 14 by 18");
-    Check(check.x2 == lock.x1 - 1 - 8 && check.W() == 24 && check.H() == 17, "the check stands `sm` 8 before the padlock, 24 by 17");
+    Check(signal.x2 == row.x2 - 16 && signal.W() == 28 && signal.H() == 21,
+          "the signal ends `md` 16 in from the row's edge, 28 by 21 ("
+              + N(signal.x2 - row.x2) + ", " + N(signal.W()) + " by " + N(signal.H()) + ")");
+    Check(lock.x2 == signal.x1 - 1 - 8 && lock.W() == 20 && lock.H() == 26,
+          "the padlock stands `sm` 8 before it, 20 by 26");
+    Check(check.x2 == lock.x1 - 1 - 8 && check.W() == 28 && check.H() == 20,
+          "the check stands `sm` 8 before the padlock, 28 by 20");
     const auto centred = [&](const Box &mark) { return (mark.y1 - row.y1) == (64 - mark.H()) / 2; };
     Check(centred(signal) && centred(lock) && centred(check), "each mark is centred on the row's height");
     // Marks only where they are true: Maple Cafe Guest is open, strong and not in use: the signal alone.
@@ -468,12 +472,15 @@ void TestRowMarks()
     // A fair signal shows its unlit bars under the lit ones, so it holds one more mark: NETGEAR42 is fair.
     lv_obj_t *netgear = p.rows[3];
     Check(lv_obj_get_child_count(netgear) == 4, "a fair signal draws its unlit bars under the lit ones, so NETGEAR42 holds name, bars, signal and padlock (" + N(static_cast<int>(lv_obj_get_child_count(netgear))) + ")");
-    // The name's room, four ways: open 360, secured 338, in use and secured 306 here; in use and open 328 under TestOpenNetwork.
+    // The name's room, four ways: open 356, secured 328, in use and secured 292 here;
+    // in use and open 320 under TestOpenNetwork.
     const int32_t locked_room = widgets::NetworkLineRoom(netgear), open_room = widgets::NetworkLineRoom(maple), use_room = widgets::NetworkLineRoom(home);
-    Check(open_room == 432 - 32 - 24 - 16 && locked_room == open_room - 8 - 14 && use_room == locked_room - 8 - 24,
-          "the name's room is the row less `md` either side, the marks and `md` after the name (" + N(open_room) + ", " + N(locked_room) + ", " + N(use_room) + ")");
-    Check(open_room == 360 && locked_room == 338 && use_room == 306,
-          "open 360, secured 338, in use and secured 306 (" + N(open_room) + ", " + N(locked_room) + ", " + N(use_room) + ")");
+    Check(open_room == 432 - 32 - 28 - 16 && locked_room == open_room - 8 - 20 && use_room == locked_room - 8 - 28,
+          "the name's room is the row less `md` either side, the marks and `md` after the name ("
+              + N(open_room) + ", " + N(locked_room) + ", " + N(use_room) + ")");
+    Check(open_room == 356 && locked_room == 328 && use_room == 292,
+          "open 356, secured 328, in use and secured 292 ("
+              + N(open_room) + ", " + N(locked_room) + ", " + N(use_room) + ")");
     Check(NameOf(home) == "Home Studio" && NameOf(maple) == "Maple Cafe Guest" && NameOf(p.rows[5]) == "Library Free WiFi", "the names stand whole");
     Check(TextOf(Child(home, 0)).find("Connected") == std::string::npos, "no word stands beside the marks");
     Check(Chosen(home), "the chosen row is the inversion");
@@ -639,7 +646,9 @@ void TestOpenNetwork()
     folloup::FinishConnect(true);
     fw::Apply(D(), folloup::Status());
     Check(ToastWords() == "Connected to Maple Cafe Guest" && D().in_use == 1, "and the join lands");
-    Check(widgets::NetworkLineRoom(P().rows[1]) == 328, "an open network in use has the room of 328: open 360 less the check and its gap (" + N(widgets::NetworkLineRoom(P().rows[1])) + ")");
+    Check(widgets::NetworkLineRoom(P().rows[1]) == 320,
+          "an open network in use has the room of 320: open 356 less the check and its gap ("
+              + N(widgets::NetworkLineRoom(P().rows[1])) + ")");
     // A tap chooses too.
     Open(WifiVariant::kW1);
     Tap(Coords(P().rows[1]));

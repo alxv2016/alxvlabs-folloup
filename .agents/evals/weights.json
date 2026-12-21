@@ -4,19 +4,19 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 22.4
+        "weight": 20.2
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 23
+        "weight": 20.8
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 29.8
+        "weight": 35.8
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 14.6
+        "weight": 13.2
       },
       "state": {
         "label": "Clarity of state and feedback",
@@ -24,7 +24,7 @@
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 5.2
+        "weight": 5
       }
     },
     "ux-designer": {
@@ -927,6 +927,23 @@
         "balance": 14.6,
         "state": 5,
         "medium": 5.2
+      }
+    },
+    {
+      "at": "2026-12-21T09:45:22",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 29.8,
+      "to": 35.8,
+      "why": "taste miss",
+      "words": "the X icon in the close button doesn't match the size and weight for the Prev and Next Chevrons",
+      "weights": {
+        "hierarchy": 20.2,
+        "spacing": 20.8,
+        "consistency": 35.8,
+        "balance": 13.2,
+        "state": 5,
+        "medium": 5
       }
     }
   ]

@@ -26,11 +26,14 @@ void SetNetworkRow(lv_obj_t *row, bool locked, int signal, NetworkState state);
 
 // --- The network line: the Wi-Fi screen's one-line row (FOLLOUP_UI_PORT §16) -------------------------------------------------------------
 //
-// A network as one line `spacing.target` high: its name in `label`, and at the right end its marks with no word beside them — the check of the network in use, the padlock of
-// a secured one and the signal, each in the `spacing.lg` 24 px box and one ink height, 18, `sm` apart and `md` in from the row's edge (DESIGN → Exceptions → The check and the
-// lock without words). The name takes the room the marks leave, less `md`: a plain cut, whole characters and no mark, while the row is not focused; while it is ringed, a name that
-// is too long pages in whole words with "…" at the cut, a step every `motion.self-update`, one pass and then it stays on its first page (DESIGN → Exceptions → A long network
-// name's pages). Chosen is the inversion, in use is the check; they are not the same: the one in use may stand white while another is chosen.
+// A network as one line `spacing.target` high: its name in `label`, and at the right end its marks with no word
+// beside them — the check of the network in use, the padlock of a secured one and the signal. Each is cut at the
+// line's 28 px art box (signal 28 × 21, padlock 20 × 26, check 28 × 20), `sm` apart and `md` in from the row's
+// edge (DESIGN → Components → Icons; Exceptions → The check and the lock without words). The name takes the room
+// the marks leave, less `md`: a plain cut, whole characters and no mark, while the row is not focused. While it is
+// ringed, a name that is too long pages in whole words with "…" at the cut, a step every `motion.self-update`,
+// one pass and then it stays on its first page (DESIGN → Exceptions → A long network name's pages). Chosen is the
+// inversion, in use is the check; they are not the same: the one in use may stand white while another is chosen.
 struct NetworkLineSpec {
     const char *name;
     bool locked;

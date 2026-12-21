@@ -224,6 +224,12 @@ void TestBox()
     const Box two = Coords(widgets::ToastNow().box);
     Check(widgets::ToastLinesFor("Saved, no transcript. Open it to try again.") == 2, "that sentence takes two lines");
     Check(two.H() == 96 && two.y2 + 1 == foot - 24, "two lines are 96 high on the same foot (" + N(two.H()) + ")");
+    // The error's mark is the one 30 x 30 cross, centred in the 32 px slot: 1 px each side,
+    // and 1 + `sm` 8 = 9 px of ink to the words.
+    const Box cross = Coords(widgets::ToastNow().mark), cross_words = Coords(widgets::ToastNow().words);
+    Check(cross.W() == 30 && cross.H() == 30 && cross.x1 == two.x1 + 4 + 12 + 1 && cross_words.x1 - (cross.x2 + 1) == 9,
+          "the error mark is the 30 x 30 cross, 1 px in its slot and 9 px from the words ("
+              + N(cross.W()) + " by " + N(cross.H()) + ", " + N(cross_words.x1 - (cross.x2 + 1)) + " from the words)");
     SaveFrame("home_error2");
     // Three lines: the box grows to 128 on the same foot, and nothing is cut with dots (the person, 2026-12-06).
     const char *limit = "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.";

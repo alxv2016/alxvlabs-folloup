@@ -33,8 +33,19 @@ Icons):
   5. A fill — the star, the stop square, the play triangle, the pause bars, the dot of a Wi-Fi glyph — is a shape, not a stroke, and is
      not held to the weight.
   6. The agent deck's status marks keep the weight they have (about 8 px of an 85 px art box, the same 9 % of the box) and are box-averaged to half, as before.
-  7. The Wi-Fi network line's three marks are the exception to the 44 px box: each is cropped to its ink in BYTE-90's 128 px art and box-averaged to the size mock 3 drew (the
-     signals 24 x 18 on one box, the padlock 14 x 18, the check 24 x 17), so their strokes run 2 to 3 px (DESIGN → Components → Icons).
+  7. The Wi-Fi network line's three marks are cut at their own art box, `ROW_ART`, 28 px
+     (wifi_marks_mock1, option A; DESIGN → Components → Icons), by the same rule. The
+     signals share one box, 28 x 21, and the padlock is 20 x 26, trimmed, with ink at 16 of
+     255, so the arcs run 4 px, the padlock's walls 3 to 4, and none is under the 2 px floor. The line's check is the
+     one exception to the 16 of 255: BYTE-90's check, cropped to its ink and scaled to the
+     signal's width, 28 x 20, at about half coverage (112 of 255), as Close and Refresh are.
+  8. The Sticky's foot cuts three glyphs to one weight, about 4.9 px across
+     (sticky_close_mock1, option C). The Previous and Next chevrons come from the
+     earlier firmware's art at the art box
+     `CHEVRON`, 38 px, at about half coverage (19 x 32). Close, `glyph_close`, comes from
+     BYTE-90's close at its ink box scaled to `CLOSE`, 30 px, at about half (30 x 30). It is the
+     one cross in the product: the foot's, the bench screen's, the toast's error mark and a text
+     field's clear button all draw it (the person, 2026-12-21: "Use new X everywhere").
 """
 import math
 import re
@@ -48,6 +59,9 @@ STATUS = 32  # spacing.status-glyph: the status bar's art box
 LOCK_SMALL = 31  # the network row's padlock's art box: it cuts 28 high, even like the words' ink, so 2 px stand above and below it in the 32 px line
 SD_CARD = 40  # Settings' SD card glyph's art box: 26 x 34 of ink, as the approved mock cut it
 PIN_EMPTY = 64  # the empty pages' pin's art box (Follow-ups and the Sticky): 42 x 56 of ink, its strokes about 6 px — an exception to the 4 px weight
+ROW_ART = 28  # the network line's signal and padlock art box: 28 x 21 and 20 x 26 (wifi_marks_mock1, option A)
+CHEVRON = 38  # the Sticky's chevrons' art box: 19 x 32 of ink at about half coverage (sticky_close_mock1, option C)
+CLOSE = 30  # Close, the one cross: BYTE-90's cross scaled from its ink box to 30 x 30, the chevrons' weight
 CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
 COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
 HALF = 112   # about half coverage, for the two glyphs the old threshold leaves at 6 px
@@ -60,7 +74,7 @@ DECK_MARKS = [("check", "check", 38, "the checkbox card's check, about 25 px of 
 
 # BYTE-90's glyphs at the 44 px art box, trimmed: (C name, art file, threshold, what)
 BYTE90_GLYPHS = [("glyph_arrow_back", "arrow_back", COVER, "Back: an arrow pointing left"),
-                 ("glyph_close", "close", HALF, "Close: a cross"),
+                 ("glyph_close", "close", HALF, "Close: a cross, 30 x 30 from its ink box (CLOSE)"),
                  ("glyph_play", "play", COVER, "Play"),
                  ("glyph_pause", "pause", COVER, "Pause"),
                  ("glyph_stop", "stop", COVER, "Stop"),
@@ -92,6 +106,8 @@ OLD_GLYPHS = [("glyph_settings", "settings", "Settings: the cog, the footer's"),
               ("glyph_chevron_left", "chevron-left", "Previous: the Sticky's, a chevron pointing left"),
               ("glyph_chevron_right", "chevron-right", "Next: the Sticky's, a chevron pointing right"),
               ("glyph_delete", "delete", "Delete: Vibe check's foot, the bin")]
+# The glyphs above that are not cut at the 44 px box and the 16 of 255 threshold: (art box, threshold).
+OLD_CUTS = {"glyph_chevron_left": (CHEVRON, HALF), "glyph_chevron_right": (CHEVRON, HALF)}
 # The earlier firmware's art for a follow-up, each cut like the rest on a box of its own: (C name, PNG, art box, what)
 OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a transcript, on the 32 px header line"),
                   ("glyph_audio", "audio", STATUS, "a follow-up with audio only, on the 32 px header line"),
@@ -104,15 +120,16 @@ OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a
 # mock's 26 x 34 of ink in a 40 px art box (FOLLOUP_UI_PORT §15).
 OLD_HALF_GLYPHS = [("glyph_sd_card", "sd_card", SD_CARD, "Settings' storage status: the SD card, at the 40 px art box")]
 
-# The Wi-Fi screen's one-line network row: BYTE-90's signal, padlock and check, each cropped to its ink in the 128 px art and box-averaged to the size the approved wifi_mock3
-# drew them (T40: "reduce the wifi icon sizes"), all three in the `spacing.lg` 24 px box and one ink height, 18, which the signal sets (FOLLOUP_UI_PORT §16). The three signal
-# glyphs share one crop, the union of their ink, so the unlit bars register under the lit ones. (C name, art file, ink width, ink height, what)
+# The Wi-Fi screen's one-line network row: BYTE-90's signal and padlock, cut by the kit's rule at
+# the 28 px art box ROW_ART. The signals share one box (the union of their ink, so the unlit
+# bars register under the lit ones) and the padlock is trimmed. The check is BYTE-90's check,
+# cropped to its ink and scaled to the signal's width at about half coverage
+# (FOLLOUP_UI_PORT §16; wifi_marks_mock1, option A). (C name, art file, what)
 ROW_SIGNALS = [("glyph_row_signal_weak", "wifi-1bar", "a network line's signal, weak: the dot"),
                ("glyph_row_signal_fair", "wifi-2bar", "a network line's signal, fair: the dot and one arc"),
-               ("glyph_row_signal_strong", "wifi-3bar", "a network line's signal, strong: the dot and two arcs; also the unlit bars")]
-ROW_SIGNAL_SIZE = (24, 18)
-ROW_MARKS = [("glyph_row_lock", "lock", 14, 18, "a secured network line's padlock"),
-             ("glyph_row_check", "check", 24, 17, "the network line in use's check")]
+               ("glyph_row_signal_strong", "wifi-3bar", "a network line's signal, strong; the unlit bars too")]
+ROW_LOCK = ("glyph_row_lock", "lock", "a secured network line's padlock")
+ROW_CHECK = ("glyph_row_check", "check", "the network line in use's check")
 
 
 def read_alpha(path):
@@ -172,13 +189,22 @@ def one_bit(path, size):
 
 def cut(path, size, thr):
     """The art area-averaged to size x size (an exact area weighting), ink where the mean alpha is at least `thr` of 255; not trimmed."""
+    w, h, _ = read_alpha(path)
+    return cut_crop(path, (0, 0, w, h), size, size, thr)
+
+
+def cut_crop(path, crop, width, height, thr):
+    """The `crop` box of the art area-averaged to width x height (an exact area weighting), ink where the mean alpha
+    is at least `thr` of 255; not trimmed."""
     w, h, a = read_alpha(path)
+    x0c, y0c, x1c, y1c = crop
+    cw, ch = x1c - x0c, y1c - y0c
     out = []
-    for j in range(size):
-        ya, yb = j * h / size, (j + 1) * h / size
+    for j in range(height):
+        ya, yb = y0c + j * ch / height, y0c + (j + 1) * ch / height
         row = []
-        for i in range(size):
-            xa, xb = i * w / size, (i + 1) * w / size
+        for i in range(width):
+            xa, xb = x0c + i * cw / width, x0c + (i + 1) * cw / width
             s = area = 0.0
             for yy in range(int(ya), min(h, int(math.ceil(yb)))):
                 oy = min(yy + 1, yb) - max(yy, ya)
@@ -266,6 +292,13 @@ def all_marks(sources):
     deck, byte90, old = sources["deck"], sources["byte90"], sources["old"]
     marks = [(name, one_bit(deck / (art + ".png"), size), what) for name, art, size, what in DECK_MARKS]
     for name, art, thr, what in BYTE90_GLYPHS:
+        if name == "glyph_close":
+            # The cross is cut from its ink box to a square, at about half coverage. A cut at an art box leaves a stray
+            # one-pixel tick at each end of an arm, where a partly covered pixel passes the threshold; the cut from the
+            # ink box is square on its four ends and symmetric, 30 x 30 at a run of 7.
+            path = byte90 / (art + ".png")
+            marks.append((name, cut_crop(path, art_ink_box(path), CLOSE, CLOSE, thr), what))
+            continue
         marks.append((name, trim(cut(byte90 / (art + ".png"), ICON, thr)), what))
     # The three signal glyphs share one canvas so the unlit bars register under the lit ones.
     signals = [cut(byte90 / f"wifi-{n}bar.png", ICON, COVER) for n in (1, 2, 3)]
@@ -281,7 +314,8 @@ def all_marks(sources):
     for (name, _, what), g in zip(BYTE90_EYES, eyes):
         marks.append((name, crop(g, box), what))
     for name, png, what in OLD_GLYPHS:
-        marks.append((name, trim(cut(old / (png + ".png"), ICON, COVER)), what))
+        box_size, thr = OLD_CUTS.get(name, (ICON, COVER))
+        marks.append((name, trim(cut(old / (png + ".png"), box_size, thr)), what))
     for name, png, box_size, what in OLD_ROW_GLYPHS:
         marks.append((name, trim(cut(old / (png + ".png"), box_size, COVER)), what))
     for name, png, box_size, what in OLD_HALF_GLYPHS:
@@ -301,12 +335,19 @@ def all_marks(sources):
                             ("glyph_status_wifi_lost", "wifi_3", "Wi-Fi not connected"), ("glyph_status_wifi_phone", "wifi_4", "Wi-Fi: phone setup")):
         marks.append((name, trim(cut(old / (png + ".png"), STATUS, COVER)), "the status bar's " + what))
     # The one-line network row's glyphs, last so the marks before them stay where they were.
-    boxes = [art_ink_box(byte90 / f"{art}.png") for _, art, _ in ROW_SIGNALS]
-    union = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    for name, art, what in ROW_SIGNALS:
-        marks.append((name, one_bit_cut(byte90 / f"{art}.png", union, *ROW_SIGNAL_SIZE), what))
-    for name, art, w, h, what in ROW_MARKS:
-        marks.append((name, one_bit_cut(byte90 / f"{art}.png", art_ink_box(byte90 / f"{art}.png"), w, h), what))
+    signals = [cut(byte90 / f"{art}.png", ROW_ART, COVER) for _, art, _ in ROW_SIGNALS]
+    box = union_box(signals)
+    for (name, _, what), g in zip(ROW_SIGNALS, signals):
+        marks.append((name, crop(g, box), what))
+    name, art, what = ROW_LOCK
+    marks.append((name, trim(cut(byte90 / f"{art}.png", ROW_ART, COVER)), what))
+    # The check is scaled to the signal's width, its height in the art's own ink proportion (86:62),
+    # and cut at about half coverage.
+    name, art, what = ROW_CHECK
+    ink = art_ink_box(byte90 / f"{art}.png")
+    width = box[2] - box[0]
+    height = round(width * (ink[3] - ink[1]) / (ink[2] - ink[0]))
+    marks.append((name, cut_crop(byte90 / f"{art}.png", ink, width, height, HALF), what))
     return marks
 
 

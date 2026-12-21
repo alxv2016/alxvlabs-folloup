@@ -38,3 +38,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-11-30, poor** (T50) — "keep byte 90's layout:" — [2026-11-30-ui-designer-consistency-35.png](../img/2026-11-30-ui-designer-consistency-35.png)
 - **2026-11-30, poor** (T51) — "Let's use Del, so the font is the same size as OK"
 - **2026-11-30, poor** (T54) — "in the onboarding image use the logo not just the words folloup" — [2026-11-30-ui-designer-consistency-36.png](../img/2026-11-30-ui-designer-consistency-36.png)
+- **2026-12-21, poor** (T56) — "the X icon in the close button doesn't match the size and weight for the Prev and Next Chevrons"

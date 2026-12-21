@@ -749,14 +749,16 @@ their value on each refresh — the design check reads them (§7).
   (`glyph_lock_small`, the approved `network_row_lock_mock1.png`). It stands whole in the line with 2 px above and below, its ink centre
   "Locked"'s and `spacing.sm` to the word's box, 10 px ink to ink (held by `network_row_lvgl_test.cpp` on the frame).
   A check is 30 × 22 for a row's facts line, the dropdown's chevron 18 × 34, and the two eyes 42 × 37 on one shared box.
+  The Wi-Fi screen's network line has its own three, last in `marks.c`, at a 28 px art box: the signal 28 × 21 on one shared box, the padlock 20 × 26 and the check 28 × 20
+  (`glyph_row_signal_*`, `glyph_row_lock`, `glyph_row_check`; `wifi_marks_mock1`, option A). The check is scaled to the signal's width at half coverage; none of the three has a pixel outside a 2 × 2 block.
   They are cut by one rule (`make_marks.py`'s docstring and DESIGN → Components → Icons). An ink pixel is where the area-averaged alpha is 16
   of 255 or more, the earlier firmware's threshold. Close and Refresh are cut at 112, about half, to bring their 6 px strokes to 4.
   The Wi-Fi glyphs are cut by the same rule as the rest, from the earlier firmware's 44 px art at the 32 px box for the status bar's four. Every stroke
   is about 4 px, the cut ones 3 to 6 at the joins and the Wi-Fi arcs up to 6, none under `spacing.stroke.hairline`; a fill is exempt. The ten:
 - **The ten glyphs are BYTE-90's art at one bit on the 44 px art box** (`spacing.icon`), made by the same script from
   `byte90-series3/assets/icons` (a second repository this repo does not hold). They are: an arrow 31 × 30 ink, a cross
-  24 × 24, play 21 × 26, pause 26 × 30, stop 24 × 24, the speaker 36 × 32 and with a slash 38 × 38, a check 30 × 22, the
-  microphone 28 × 37, a refresh 32 × 30. The types `Glyph` and `IconAction` are in `include/widgets/glyph.h`. A glyph outside the
+  30 × 30, play 21 × 26, pause 26 × 30, stop 24 × 24. The rest are the speaker 36 × 32 and with a slash 38 × 38, a check 30 × 22, the
+  microphone 28 × 37 and a refresh 32 × 30. The types `Glyph` and `IconAction` are in `include/widgets/glyph.h`. A glyph outside the
   closed set of DESIGN → Exceptions → The icon button does not compile as an `IconAction`. Every ink pixel but a few diagonal
   join pixels is in a 2 × 2 block, so no stroke is under `spacing.stroke.hairline` `[D]`. A button's glyph is a child
   image recoloured to its words' colour (`detail::NewMark`), and from the disabled state it takes `text-disabled`, which
@@ -1171,7 +1173,7 @@ The actions sheet with `no_foot` (DESIGN → Exceptions → The save sheet has n
 - **The glyphs are the earlier firmware's art through the one rule** (`make_marks.py`: area-averaged, ink at 16 of 255, trimmed).
   - The record line's transcript is 28 × 27, audio 26 × 18 and pin 21 × 28, at a 32 px art box (`spacing.status-glyph`, as the padlock's 31), so they stand whole on
     the 32 px line.
-  - The Sticky's Previous and Next chevrons are 24 × 38 at the 44 px box.
+  - The Sticky's Previous and Next chevrons are 19 × 32 (The Sticky foot's glyphs, below).
   - The empty pages' pin is 42 × 56 at a **64 px art box** (`PIN_EMPTY`, DESIGN → Exceptions → The empty-state pin). Its strokes run about 6 px, 8 along the axes.
 - The 24 px checkbox mark's check, `glyph_check_s16`, is 16 × 12 from BYTE-90's check by box average at half (`one_bit_cut`), 4 px clear left and
   right and 6 above and below in the box. The mocks' own cuts are byte for byte the compiled ones.
@@ -1193,3 +1195,11 @@ The actions sheet with `no_foot` (DESIGN → Exceptions → The save sheet has n
   - Its thumb is the view's share of the text's own lines (`lane_by_lines`).
 - **Two measures are the theme's** (`components/ui`): `ui::TextWidth(font or role, text)` is a text's advance on one line, the width every box placed by its words takes, and
   `ui::NewLine(parent, role, text)` is one line in `text-primary`, clipped, as wide as its words, on the role's line box.
+
+### The Sticky foot's glyphs
+
+The foot's one weight and its sizes are DESIGN's (Components → Icons); here is how the code cuts and maps them.
+
+- **The chevrons** are `make_marks.py`'s art box `CHEVRON`, 38 px, at half coverage (112 of 255).
+- **Close**, `glyph_close`, is BYTE-90's cross scaled from its ink box to `CLOSE`, 30 px, at half coverage. A cut at an art box leaves a one-pixel tick at each arm end. The cut from the ink box is square on all four ends.
+- **The map:** one cross. `IconAction::kClose` and `kClear` both draw `Glyph::kClose`, and so does the toast's error mark. The toast's 32 px slot holds it with 1 px each side, so the ink stands 9 px from the words (1 px and `spacing.sm`). A text field's 32 px clear button holds it with 1 px each side.

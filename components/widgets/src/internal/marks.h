@@ -13,7 +13,7 @@ extern const lv_image_dsc_t widgets_mark_status_clock;
 extern const lv_image_dsc_t widgets_mark_status_link_off;
 // The glyphs, at the art box `spacing.icon` (44 px), each cut at one stroke weight, 4 px (make_marks.py); the ink size is each one's own.
 extern const lv_image_dsc_t widgets_mark_glyph_arrow_back;  // 31 x 30
-extern const lv_image_dsc_t widgets_mark_glyph_close;       // 24 x 24
+extern const lv_image_dsc_t widgets_mark_glyph_close;       // 30 x 30, the one cross, cut to the chevrons' weight
 extern const lv_image_dsc_t widgets_mark_glyph_play;        // 21 x 26
 extern const lv_image_dsc_t widgets_mark_glyph_pause;       // 26 x 30
 extern const lv_image_dsc_t widgets_mark_glyph_stop;        // 24 x 24
@@ -43,8 +43,8 @@ extern const lv_image_dsc_t widgets_mark_glyph_home;           // 30 x 34
 extern const lv_image_dsc_t widgets_mark_glyph_mic_slashed;    // 37 x 39
 extern const lv_image_dsc_t widgets_mark_glyph_task_start;     // 40 x 34
 extern const lv_image_dsc_t widgets_mark_glyph_star;           // 32 x 32
-extern const lv_image_dsc_t widgets_mark_glyph_chevron_left;   // 24 x 38, the Sticky's Previous
-extern const lv_image_dsc_t widgets_mark_glyph_chevron_right;  // 24 x 38, the Sticky's Next
+extern const lv_image_dsc_t widgets_mark_glyph_chevron_left;   // 19 x 32, the Sticky's Previous, half coverage
+extern const lv_image_dsc_t widgets_mark_glyph_chevron_right;  // 19 x 32, the Sticky's Next
 extern const lv_image_dsc_t widgets_mark_glyph_delete;         // 30 x 34, Vibe check's Delete: the bin
 // A follow-up's, cut at the 32 px art box so they stand whole on the 32 px header line, the empty pages' pin at a 64 px box, and the 24 px
 // checkbox's check, BYTE-90's box-averaged to 16 x 12.
@@ -70,12 +70,13 @@ extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_off;     // 32 x 27
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_on;      // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_lost;    // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_phone;   // 28 x 24
-// The one-line network row's glyphs (the Wi-Fi screen's, FOLLOUP_UI_PORT §16), in the 24 px box with one ink height, 18: the three signals on one canvas, the padlock and the check.
-extern const lv_image_dsc_t widgets_mark_glyph_row_signal_weak;     // 24 x 18
-extern const lv_image_dsc_t widgets_mark_glyph_row_signal_fair;     // 24 x 18
-extern const lv_image_dsc_t widgets_mark_glyph_row_signal_strong;   // 24 x 18, also the unlit bars under the lit ones
-extern const lv_image_dsc_t widgets_mark_glyph_row_lock;            // 14 x 18
-extern const lv_image_dsc_t widgets_mark_glyph_row_check;           // 24 x 17
+// The one-line network row's glyphs (the Wi-Fi screen's, FOLLOUP_UI_PORT §16), cut at their own 28 px art box:
+// the three signals on one canvas, the padlock and the check.
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_weak;     // 28 x 21
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_fair;     // 28 x 21
+extern const lv_image_dsc_t widgets_mark_glyph_row_signal_strong;   // 28 x 21, also the unlit bars under the lit ones
+extern const lv_image_dsc_t widgets_mark_glyph_row_lock;            // 20 x 26
+extern const lv_image_dsc_t widgets_mark_glyph_row_check;           // 28 x 20
 }
 
 namespace widgets::detail {

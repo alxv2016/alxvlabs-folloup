@@ -1461,8 +1461,8 @@ serves, reached and used by the keys and by touch.
   state: the row goes back to rest and the screen says why (the Wi-Fi screen's toast). Rows are `spacing.md` apart in a list view, no box.
 - **Network line** — a Wi-Fi network as one line, `spacing.target` 64 high, `rounded.lg`, in a list view of five a page, `spacing.md` apart (FOLLOUP_UI_PORT §16). It is the Wi-Fi
   screen's row; the two-line network row above stays for the hardware test.
-  - **Its name** is `label`, `spacing.md` in from the row's left edge. It takes the room the marks leave less `spacing.md`: 20 characters on an open network, 18 on a secured one or the
-    one in use and open, 17 on the one in use and secured.
+  - **Its name** is `label`, `spacing.md` in from the row's left edge. It takes the room the marks leave less `spacing.md`: 356 px, 19 characters, on an open network; 328 px, 18, on a secured one;
+    320 px, 17, on the one in use and open; 292 px, 16, on the one in use and secured.
   - **Its marks** stand at the right end, centred on the row's height, `spacing.sm` apart and the last `spacing.md` in from the edge. From right to left they are the signal, the padlock
     of a secured network and the check of the network in use. Their sizes are Components → Icons'.
   - **The unlit bars** of a weaker signal stand under the lit ones in the light dither, the dark dither on the chosen row.
@@ -1548,7 +1548,10 @@ serves, reached and used by the keys and by touch.
     edge's pixel. Close and Refresh come out at 6 px by it, so they are cut at 112 of 255, about half, which takes them to 4. The Wi-Fi glyphs
     are cut by the same rule, never redrawn: they are mock 6's cut. A fill — the star, the stop, the play
     triangle, the pause bars, a Wi-Fi glyph's dot — is a shape, not a stroke. The agent deck's status check, clock and link-off keep the
-    weight they have, about 8 px of an 85 px box (the same 9 % of it).
+    weight they have, about 8 px of an 85 px box (the same 9 % of it). The Sticky foot's three glyphs, Close, Previous and Next, share one weight.
+    It is about 4.9 px across a 45° arm (a horizontal run of 7), the nearest the cut comes to the rule on a diagonal.
+    One weight keeps the cross from reading smaller and lighter than the chevrons beside it (the person, 2026-12-21,
+    "the X icon in the close button doesn't match the size and weight for the Prev and Next Chevrons", option C).
   - **For the buttons:** an arrow, a cross, play, pause, stop, the speaker on and off, a check, the microphone and a refresh.
   - **Each cut to a box of its own:** a signal in three strengths (42 × 32, on one canvas, so the unlit bars register under the lit),
     a padlock (32 × 40), a check for a row's facts line, a select chevron and the open and slashed eye (one shared box). The padlock is mock 6's
@@ -1559,14 +1562,20 @@ serves, reached and used by the keys and by touch.
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
   - **Vibe check's:** the bin (30 × 34) and the empty-state bulb (38 × 56 of ink in a 64 px art box), cut from the earlier firmware's art; its foot's other three are glyphs the kit already has.
-  - **The Wi-Fi network line's:** BYTE-90's signal in three strengths, its padlock and its check (`make_marks.py`, FOLLOUP_UI_PORT §16). Each is cropped to its ink in the 128 px art and box-averaged
-    to the size mock 3 drew: the signal 24 × 18, the padlock 14 × 18 and the check 24 × 17. All stand in the `spacing.lg` 24 px box, and the signal sets one ink height, 18.
-    The strokes run 2 to 3 px in their body, under the kit's 4, since the marks stand beside a `label` line of 30 px, and their ends taper to under the 2 px floor (Exceptions → The network line's
-    marks keep mock 3's small cut). The three signals share one canvas size, so the unlit bars register under the lit ones.
+  - **The Wi-Fi network line's:** BYTE-90's signal in three strengths, its padlock and its check (`make_marks.py`, FOLLOUP_UI_PORT §16), cut at their own 28 px art box, `ROW_ART`. It is not a
+    spacing token, as `LOCK_SMALL` (31) and `SD_CARD` (40) are not. The signal is 28 × 21 and the padlock 20 × 26 by the kit's rule
+    (ink at 16 of 255). The check is 28 × 20: BYTE-90's check scaled to the signal's width at about half coverage (112 of 255).
+    The signal stands about as high as the 20 px capitals of `label` beside it, and the padlock a little over it.
+    The arcs run 4 px and the padlock's walls and shackle 3 to 4. No pixel of the three stands under a 2 × 2 block,
+    so none is under the 2 px floor (the person, 2026-12-21, "A is good", wifi_marks_mock1 option A). The three signals share one canvas size,
+    so the unlit bars register under the lit ones.
   - **Settings':** the SD card, cut from the earlier firmware's 40 px art at a 40 px art box with the half threshold (112 of 255), 26 × 34 of ink (`glyph_sd_card`). It stands centred in the
     `spacing.icon` 44 px box beside the storage bar, with the words "SD card" under the bar (FOLLOUP_UI_PORT §15).
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
-    a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at 44 px (24 × 38).
+    a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at a 38 px art box and half coverage (19 × 32).
+    Close is BYTE-90's cross, `glyph_close`, cut from its ink box to 30 × 30 at the same weight (sticky_close_mock1, option C).
+    It is the one cross in the product: the foot's Close, the bench screen's, the toast's error mark and a text field's clear button draw it
+    (the person, 2026-12-21: "Use new X everywhere").
     The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
     without a word on a follow-up). The empty pages' pin is cut at a 64 px art box, 42 × 56 (Exceptions → The empty-state pin). The 24 px checkbox
     mark's check is BYTE-90's, box-averaged to 16 × 12 (`glyph_check_s16`).
@@ -1949,9 +1958,10 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
   title or status line. The keyboard has none, and its eye and cross are known by their glyphs alone.
 - **Where it stops:** a closed set, which grows only here —
   - Back (an arrow pointing left), and Close (a cross), which only dismisses what holds no unsaved work, such as a
-    notice; Close never deletes, and an overlay still closes with Cancel or Back (Focus and input → Buttons and touch) —
-    except a text field's clear, the cross inside a field's right end, which empties that field: the one deleting use
-    of Close (the person's decision), never the only way, since the keyboard's Delete is the other;
+    notice. Close never deletes, and an overlay still closes with Cancel or Back (Focus and input → Buttons and touch).
+    One use is the exception: a text field's clear, the cross inside a field's right end, empties that field. It is the
+    one deleting use of Close (the person's decision), never the only way, since the keyboard's Delete is the other.
+    Every Close and every clear draws the one 30 × 30 cross, cut at the chevrons' weight (Components → Icons);
   - Show and hide, the eye, an icon button inside a password field's right end, two glyphs showing the action, not the
     state — the open eye while the text is hidden (a press shows it), the slashed eye while it shows — unlike the sound
     toggle, which shows its state; the field itself shows the state (bullets or letters);
@@ -2029,14 +2039,6 @@ A Wi-Fi network line's check and padlock stand without their words "Connected" a
   are read on every phone and in the earlier firmware's own list.
 - **The other sign:** the chosen network is the inversion, the one in use carries the check, and the lock's shape is the padlock; the marks are never the only sign of the chosen row.
 - **Where it stops:** the network line, and nowhere else.
-
-### The network line's marks keep mock 3's small cut
-
-The Wi-Fi network line's signal, padlock and check are cut small, and their strokes end in points thinner than `spacing.stroke.hairline`.
-
-- **What:** marks whose stroke ends taper to under the 2 px floor (Shapes: nothing thinner than `spacing.stroke.hairline`), where every other glyph keeps one 4 px weight (Components → Icons).
-- **Why:** the person's ruling (2026-12-07, "Mock 3's small cut"), after their "reduce the wifi icon sizes" on mock 2. Five rows a page leave the marks 24 px wide and 18 px tall beside a 30 px name, and a box-average of mock 6's cut to that size tapers each end. On a V2.0 the marks read right (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §16).
-- **Where it stops:** the network line's three marks, and nowhere else; the status bar's Wi-Fi glyphs and every other glyph keep mock 6's cut.
 
 ### A long network name's pages
 
@@ -2261,7 +2263,7 @@ The Sticky overlay is a floating card with an edge in a dither and a foot of two
 
 An error toast carries the cross, against Components → Icons' one meaning for each glyph (the cross is Close).
 
-- **What:** the cross at its 24 px size beside the error's words, in the 32 px mark slot. The check marks a done and the transcribe glyph a wait, each
+- **What:** the cross at its 30 px size beside the error's words, in the 32 px mark slot, 1 px in on each side and 9 px of ink from the words (the slot's 1 px and `spacing.sm`). The check marks a done and the transcribe glyph a wait, each
   their own meaning there.
 - **Why:** the person chose it (2026-11-30): the earlier firmware's error toast had the cross, and a mark apart from the check says at arm's length that
   it went wrong. It has its words beside it, takes no focus and no press, so it cannot be read as Close.
