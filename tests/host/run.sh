@@ -3,7 +3,8 @@
 # board and no ESP-IDF. Each tests/host/*_test.cpp is one program; the run fails if any fails to build or any check
 # fails. A test named *_lvgl_test.cpp links LVGL's real sources, taken from managed_components (a firmware build fetches
 # them) and compiled once, with LVGL's own default configuration and the firmware's LZ4 images (LVGL_CONF below), into
-# build/host/lvgl. The binaries go to
+# build/host/lvgl. Any other test with a `// host-sources:` line compiles those firmware sources against the stand-ins
+# in tests/host/stubs and the services' headers in tests/host/stubs/services, and links no LVGL. The binaries go to
 # build/host/runs/<pid>/, which, like all of build/host/, is never committed. tests/host/token_parity.py runs too,
 # with its self-test: DESIGN.md's front matter and the token header hold the same tokens (STICKY_DESIGN_TOKENS §7).
 # Run from anywhere: bash tests/host/run.sh [part of a test's name]
@@ -64,16 +65,21 @@ build_lvgl() {
     return "$missing"
 }
 
-# The three flag sets, as words (no path in them holds a space): a plain test; an LVGL test and the firmware's .cpp it
-# names; a .c font. HOST_<set> is the compiler and its flags.
+# The four flag sets, as words (no path in them holds a space): a plain test; an LVGL test and the firmware's .cpp it
+# names; a plain test that names firmware sources, and those sources; a .c, a font or a vendored library such as cJSON.
+# HOST_<set> is the compiler and its flags.
 plain=(-std=c++20 -Wall -Wextra -Werror -I components/lvgl_display/include -I components/widgets/src
        -I components/design_tokens/include -I components/ui/include -I components/router/include
        -I components/devices/include -I components/ssd2677/include)
 # The widgets' headers, and stand-ins for the ESP-IDF headers the theme includes (tests/host/stubs).
 lvgl=("${plain[@]}" -Wno-deprecated-declarations "${LVGL_CONF[@]}" -isystem "$LVGL" -isystem "$LVGL/src"
       -I components/widgets/include -I components/app_hooks/include -I components/devices/include -I tests/host/stubs)
+# The LVGL set and the ported services' headers (tests/host/stubs/services), which no LVGL test sees: folloup.cpp
+# registers the live model only where the archive's header is found, and the screens' tests link no live model.
+services=("${lvgl[@]}" -I tests/host/stubs/services)
 font=(-O0 -w "${LVGL_CONF[@]}" -DLV_LVGL_H_INCLUDE_SIMPLE=1 -I "$LVGL")
-export HOST_plain="$CXX ${plain[*]}" HOST_lvgl="$CXX ${lvgl[*]}" HOST_font="$CC ${font[*]}"
+export HOST_plain="$CXX ${plain[*]}" HOST_lvgl="$CXX ${lvgl[*]}" HOST_services="$CXX ${services[*]}"
+export HOST_font="$CC ${font[*]}"
 
 # The folder a flag set's objects go to: a hash of the compiler's version and the flags, so a change to either builds
 # afresh into a new folder.
@@ -163,42 +169,47 @@ for test in "${tests[@]}"; do
 done
 
 dir_plain="$(obj_dir plain)" dir_lvgl="$(obj_dir lvgl)" dir_font="$(obj_dir font)"
+dir_services="$(obj_dir services)"
 rm -rf "$RUN"  # a run killed outright leaves its folder, and a later run may get the same pid
-mkdir -p "$dir_plain" "$dir_lvgl" "$dir_font" "$RUN/logs"
+mkdir -p "$dir_plain" "$dir_lvgl" "$dir_services" "$dir_font" "$RUN/logs"
 trap 'rm -rf "$RUN"' EXIT
 jobs_file="$RUN/logs/compile.jobs"
 : > "$jobs_file"
 # Each test's link line (name, then its objects) in name order: the test's own object, the objects of the files on its
-# `// host-sources:` line in that line's order (a .cpp against LVGL, a .c as a font), then LVGL's. A test needing LVGL
-# when LVGL did not build gets no line and fails.
+# `// host-sources:` lines in their order (a .cpp in the test's own flag set, a .c as a font), then LVGL's for an LVGL
+# test. A test needing LVGL when LVGL did not build gets no line and fails.
 links=()
 lvgl_objects="$(echo "$OUT"/lvgl/*.o)"
 for test in "${tests[@]}"; do
     name="${test##*/}" name="${name%.cpp}"
+    sources="$(sed -n 's#^// host-sources:##p' "$test")"
     if [[ "$name" == *_lvgl_test ]]; then
         if [ "$lvgl_ok" -eq 0 ]; then
             links+=("-")
             continue
         fi
-        o="$dir_lvgl/${test//\//__}.o"
-        echo "lvgl $test $o" >> "$jobs_file"
-        line="$name $o"
-        for src in $(sed -n 's#^// host-sources:##p' "$test"); do
-            if [[ "$src" == *.c ]]; then
-                o="$dir_font/${src//\//__}.o"
-                echo "font $src $o" >> "$jobs_file"
-            else
-                o="$dir_lvgl/${src//\//__}.o"
-                echo "lvgl $src $o" >> "$jobs_file"
-            fi
-            line="$line $o"
-        done
-        links+=("$line $lvgl_objects")
+        flags=lvgl dir="$dir_lvgl" tail=" $lvgl_objects"
+    elif [ -n "$sources" ]; then
+        # A plain test that compiles firmware sources (the card's services, the live model) is built against the
+        # stand-ins and the services' headers, and links no LVGL.
+        flags=services dir="$dir_services" tail=""
     else
-        o="$dir_plain/${test//\//__}.o"
-        echo "plain $test $o" >> "$jobs_file"
-        links+=("$name $o")
+        flags=plain dir="$dir_plain" tail=""
     fi
+    o="$dir/${test//\//__}.o"
+    echo "$flags $test $o" >> "$jobs_file"
+    line="$name $o"
+    for src in $sources; do
+        if [[ "$src" == *.c ]]; then
+            o="$dir_font/${src//\//__}.o"
+            echo "font $src $o" >> "$jobs_file"
+        else
+            o="$dir/${src//\//__}.o"
+            echo "$flags $src $o" >> "$jobs_file"
+        fi
+        line="$line $o"
+    done
+    links+=("$line$tail")
 done
 
 # Every object once, all cores at a time; a source shared by several tests is one job.

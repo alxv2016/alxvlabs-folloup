@@ -205,6 +205,9 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 `SD_D1` and `SD_D2` are not connected, so the card runs in SPI mode only; `CMD`, `CLK`, `DAT0` and `DAT3` have
 10 kΩ pull-ups to `VDD_SD` `[SCH]`.
 
+Each mount logs "gpio: conflict found for GPIO[8]", and it is harmless `[MEAS]` (a V1.0). The board drives `SD_D3`
+high before the first clock `[FW]`. The SDSPI driver then configures it again as its chip select `[D]`.
+
 ### 3.4 Sensors, buttons, audio
 
 **Ten signals serve the sensor I2C bus, the two interrupts that share GPIO7, the UP and DOWN buttons, the buzzer and the PDM microphone.**

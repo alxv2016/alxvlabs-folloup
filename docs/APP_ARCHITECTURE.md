@@ -43,7 +43,10 @@ down at the board — never at a feature.**
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header (STICKY_DESIGN_TOKENS §6) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model until the logic comes ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md)). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display` |
+| `components/storage_service` | The earlier firmware's storage service, ported with its logic kept (FOLLOUP_UI_PORT §19): the card mounted before the panel and kept mounted, every operation with the shared bus held, Format SD on a worker of its own. A shared component that names no feature | `board`, `board_config`, ESP-IDF's `esp_driver_gpio`, `esp_driver_sdspi`, `sdmmc`, `fatfs`, `esp_timer` and `log` |
+| `components/recording_archive_service` | The earlier firmware's archive of recordings on the card, ported with its logic kept (FOLLOUP_UI_PORT §19). A shared component that names no feature | `storage_service`, `recording_service` (public: its clip type is in the archive's header), `espressif/cjson`, ESP-IDF's `esp_timer`, `log` and `freertos` |
+| `components/recording_service` | The earlier firmware's recorded clip, ported in slices (FOLLOUP_UI_PORT §19): the clip type now, the microphone's capture in slice 3. A shared component that names no feature | ESP-IDF's `heap` |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -58,7 +61,9 @@ E1–E5.**
 
 1. **Register, never act, in `Install()`** — boot steps and home builders with `app_hooks`; no hardware, no tasks,
    nothing drawn.
-2. **Bring hardware up in `board`**, in the spec's order, and return the first error so the shell stops the boot.
+2. **Bring hardware up in `board`**, in the spec's order, and return the first error so the shell stops the boot. The
+   board brings the shared bus and the card's rail up; a shared service may then mount the card in a feature's
+   `kBoardUp` step, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19).
 3. **Take every pin and size from `board_config.h`**, and change the spec before the header.
 4. **Start a feature's tasks and services in a `kReady` boot step**, when the board and the shell are up.
 
@@ -76,7 +81,8 @@ E1–E5.**
 
 1. `app_hooks::Seal()` — a registration after this is logged and ignored.
 2. `board::Init()` — the power latch first, then the shared SPI bus, both I2C buses, the charger and the buttons —
-   then the `kBoardUp` steps, the core's `devices::Init()` first.
+   then the `kBoardUp` steps, the core's `devices::Init()` first. FolloUp's step mounts the card and scans its archive
+   here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19).
 3. `board::InitDisplay()` with the SHT40's temperature for the SSD2677's waveform — `lvgl_display` reads it again
    about once a minute while the glass is idle, through the source the shell gives it; the board reads the controller's
    ID and creates the `ssd1677` or `ssd2677` driver. Then `lvgl_display::Start()` — LVGL's task, the display, touch
@@ -116,8 +122,10 @@ E1–E5.**
 
 - **ESP-IDF** — `idf: '>=6.1.1,<6.2'` in `main/idf_component.yml`. A newer release is adopted on purpose, with
   its migration notes read, never by drifting.
-- **Managed components** — declared in `main/idf_component.yml`, resolved into `dependencies.lock` (committed) and
-  downloaded into `managed_components/` (not committed). Change a version with `idf.py update-dependencies`.
+- **Managed components** — declared in `main/idf_component.yml`, or in a component's own `idf_component.yml` when only it
+  needs one, resolved into `dependencies.lock` (committed) and downloaded into `managed_components/` (not committed).
+  Change a version with `idf.py update-dependencies`. `espressif/cjson` is `recording_archive_service`'s alone, private
+  to it: ESP-IDF 6 no longer has its own `json` component.
 - **`sdkconfig.defaults`** is the source; `sdkconfig` is generated from it and not committed.
 - **LVGL 9 and `espressif/esp_lvgl_port` 2** are the managed components, by major version: LVGL 9.6.0 costs the
   SSD1677's scans 1–5 ms a frame against 9.5.0, and the person keeps the newer LVGL

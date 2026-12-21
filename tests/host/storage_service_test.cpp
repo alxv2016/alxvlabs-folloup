@@ -1,0 +1,322 @@
+// Host test of the storage service (components/storage_service/storage_service.cpp) on the computer, with no board:
+// card detect (GPIO11, low with a card in), the FAT mount and the shared bus's lock are fakes the test sets, and the
+// service's own code decides when to mount, unmount, retry and tell (FOLLOUP_UI_PORT §19). It checks Init with a card
+// and without one, the card-detect poll (a card in at boot, taken out and put back is mounted again; one that will not
+// mount is tried once on arrival, not on every poll), RunWithMountedFilesystem's one retry after a remount when a
+// handler fails with ESP_FAIL and the card is still in, GetStorageStats with and without a mount, and that every bus
+// lock is released. Init runs once a process, so each boot is a scenario in a child process of its own.
+// host-sources: components/storage_service/storage_service.cpp
+// Build and run: bash tests/host/run.sh storage_service
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "board.h"
+#include "board_config.h"
+#include "driver/gpio.h"
+#include "esp_vfs_fat.h"
+#include "storage_service.h"
+
+namespace {
+
+int s_failures = 0;
+int s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+// --- The fakes ------------------------------------------------------------------------------------------------------
+
+bool s_card_in = false;    // card detect: GPIO11 reads low
+bool s_mount_works = true;  // esp_vfs_fat_sdspi_mount succeeds
+int s_mounts = 0;           // mount attempts
+int s_unmounts = 0;
+int s_bus_depth = 0;        // the shared bus's lock, held while above 0
+int s_bus_locks = 0;
+int s_deselects = 0;        // GPIO8, the card's chip select, driven high
+uint64_t s_total_bytes = 1000;
+uint64_t s_free_bytes = 250;
+sdmmc_card_t s_card = {};
+int s_events = 0;
+storage_service::Snapshot s_last_event = {};
+
+void OnEvent(const storage_service::Event &event, void *)
+{
+    ++s_events;
+    s_last_event = event.snapshot;
+}
+
+// A handler that fails `fail_times` times with `fail_with`, then succeeds; it notes the mount point and the bus.
+struct Handler {
+    int calls = 0;
+    int fail_times = 0;
+    esp_err_t fail_with = ESP_FAIL;
+    bool bus_held = true;
+    std::string mount_point;
+};
+
+esp_err_t RunHandler(const char *mount_point, void *context)
+{
+    auto *handler = static_cast<Handler *>(context);
+    ++handler->calls;
+    handler->mount_point = mount_point;
+    handler->bus_held = handler->bus_held && s_bus_depth > 0;
+    return handler->calls <= handler->fail_times ? handler->fail_with : ESP_OK;
+}
+
+}  // namespace
+
+int gpio_get_level(gpio_num_t gpio_num)
+{
+    return gpio_num == board_config::kSdDetect && s_card_in ? 0 : 1;
+}
+
+esp_err_t gpio_set_level(gpio_num_t gpio_num, uint32_t level)
+{
+    if (gpio_num == board_config::kSdD3 && level == 1) {
+        ++s_deselects;
+    }
+    return ESP_OK;
+}
+
+namespace board {
+void LockSharedBus()
+{
+    ++s_bus_depth;
+    ++s_bus_locks;
+}
+void UnlockSharedBus()
+{
+    --s_bus_depth;
+}
+}  // namespace board
+
+esp_err_t esp_vfs_fat_sdspi_mount(const char *, const sdmmc_host_t *host, const sdspi_device_config_t *slot,
+                                  const esp_vfs_fat_sdmmc_mount_config_t *mount, sdmmc_card_t **out_card)
+{
+    ++s_mounts;
+    // The card is mounted on the shared bus's host, by its own chip select, and never formatted unasked.
+    Check(host->slot == board_config::kSharedSpiHost && slot->gpio_cs == board_config::kSdD3,
+          "the card mounts on the shared host by GPIO8");
+    Check(!mount->format_if_mount_failed, "a mount never formats the card");
+    Check(s_bus_depth > 0, "the mount runs with the shared bus held");
+    if (!s_mount_works) {
+        return ESP_FAIL;
+    }
+    *out_card = &s_card;
+    return ESP_OK;
+}
+
+esp_err_t esp_vfs_fat_sdcard_unmount(const char *, sdmmc_card_t *)
+{
+    ++s_unmounts;
+    return ESP_OK;
+}
+
+esp_err_t esp_vfs_fat_sdcard_format(const char *, sdmmc_card_t *)
+{
+    return ESP_OK;
+}
+
+esp_err_t esp_vfs_fat_info(const char *, uint64_t *out_total_bytes, uint64_t *out_free_bytes)
+{
+    *out_total_bytes = s_total_bytes;
+    *out_free_bytes = s_free_bytes;
+    return ESP_OK;
+}
+
+namespace {
+
+namespace ss = storage_service;
+
+// No card at boot; one put in later that will not mount, then a good one.
+void NoCardAtBoot()
+{
+    Handler early;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &early) == ESP_ERR_INVALID_STATE && early.calls == 0,
+          "before Init nothing runs");
+    Check(!ss::ReconcileCard(), "before Init the poll does nothing");
+
+    ss::SetEventHandler(OnEvent, nullptr);
+    s_card_in = false;
+    Check(ss::Init() == ESP_OK, "Init with no card is not an error");
+    const ss::Snapshot boot = ss::GetSnapshot();
+    Check(boot.initialized && !boot.inserted && !boot.mounted, "no card: initialized, not inserted, not mounted");
+    Check(boot.mode == ss::Mode::kError && boot.last_error == ESP_ERR_NOT_FOUND, "no card: the error mode, not found");
+    Check(s_mounts == 0, "no card: no mount tried");
+    Check(s_events == 1 && !s_last_event.mounted, "Init tells the handler");
+    Check(!ss::IsMounted() && !ss::IsCardInserted(), "no card: neither inserted nor mounted");
+
+    ss::StorageStats stats;
+    Check(!ss::GetStorageStats(&stats) && !stats.available, "no mount: no stats");
+    Handler none;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &none) == ESP_ERR_NOT_FOUND && none.calls == 0,
+          "no card: a handler never runs");
+    Check(ss::RequestFormatSdCard() == ESP_ERR_INVALID_STATE, "no card: Format SD is refused");
+    Check(!ss::ReconcileCard(), "no card, none before: the poll does nothing");
+
+    // A card that will not mount: tried once on arrival, never on the polls after.
+    s_card_in = true;
+    s_mount_works = false;
+    Check(ss::ReconcileCard() && s_mounts == 1, "a card arrives: one mount tried");
+    Check(!ss::GetSnapshot().mounted && ss::GetSnapshot().inserted, "a bad card: inserted, not mounted");
+    Check(!ss::ReconcileCard() && !ss::ReconcileCard() && !ss::ReconcileCard(), "a bad card stays: the poll rests");
+    Check(s_mounts == 1, "a bad card is not retried on every poll");
+
+    // Out, then a good card in: mounted.
+    s_card_in = false;
+    Check(!ss::ReconcileCard(), "a bad card taken out: nothing was mounted, nothing to drop");
+    s_card_in = true;
+    s_mount_works = true;
+    const int events = s_events;
+    Check(ss::ReconcileCard() && s_mounts == 2, "a good card arrives: mounted");
+    Check(ss::GetSnapshot().mounted && ss::GetSnapshot().mode == ss::Mode::kAppMounted, "a good card: mounted mode");
+    Check(s_events == events + 1 && s_last_event.mounted, "the handler hears the card arrive");
+    Check(ss::Init() == ESP_OK && s_mounts == 2, "a second Init does nothing");
+}
+
+void MountedCardOutAndBackIn();
+
+// A card in at boot that mounts: the retry, the stats, and out and back in.
+void CardAtBoot()
+{
+    s_card_in = true;
+    s_mount_works = true;
+    Check(ss::Init() == ESP_OK, "Init with a card");
+    const ss::Snapshot boot = ss::GetSnapshot();
+    Check(boot.initialized && boot.inserted && boot.mounted && boot.mode == ss::Mode::kAppMounted,
+          "a card at boot is mounted");
+    Check(s_mounts == 1 && ss::IsMounted(), "one mount at boot");
+    Check(std::strcmp(ss::MountPoint(), "/sdcard") == 0, "the card is at /sdcard");
+
+    ss::StorageStats stats;
+    Check(ss::GetStorageStats(&stats) && stats.available && stats.total_bytes == 1000 && stats.free_bytes == 250 &&
+              stats.used_percent == 75,
+          "the stats of a mounted card: 75 % used");
+    s_free_bytes = 5000;
+    Check(ss::GetStorageStats(&stats) && stats.free_bytes == 1000 && stats.used_percent == 0,
+          "free space is held to the total");
+    s_free_bytes = 250;
+
+    Handler ok;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &ok) == ESP_OK && ok.calls == 1, "a handler runs once");
+    Check(ok.mount_point == "/sdcard" && ok.bus_held, "a handler gets /sdcard, with the bus held");
+
+    // ESP_FAIL with the card in: remounted, and run once more.
+    Handler once;
+    once.fail_times = 1;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &once) == ESP_OK, "a handler that fails once succeeds on the retry");
+    Check(once.calls == 2 && s_unmounts == 1 && s_mounts == 2, "the retry follows an unmount and a mount");
+    Check(once.bus_held, "the retry runs with the bus held");
+
+    Handler always;
+    always.fail_times = 9;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &always) == ESP_FAIL && always.calls == 2,
+          "a handler that keeps failing is tried twice, no more");
+
+    Handler missing;
+    missing.fail_times = 9;
+    missing.fail_with = ESP_ERR_NOT_FOUND;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &missing) == ESP_ERR_NOT_FOUND && missing.calls == 1,
+          "a file not found is not retried");
+    MountedCardOutAndBackIn();
+}
+
+// The rest of CardAtBoot's boot, its card mounted: taken out, put back, light sleep, Format SD refused.
+void MountedCardOutAndBackIn()
+{
+    ss::StorageStats stats;
+    // Taken out with no poll yet: the failure is not retried on a card that is gone.
+    s_card_in = false;
+    Handler gone;
+    gone.fail_times = 9;
+    const int mounts = s_mounts;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &gone) == ESP_FAIL && gone.calls == 1 && s_mounts == mounts,
+          "a card gone is not retried");
+
+    const int unmounts = s_unmounts;
+    Check(ss::ReconcileCard() && s_unmounts == unmounts + 1, "taken out: the poll unmounts");
+    Check(!ss::GetSnapshot().mounted && !ss::IsMounted(), "taken out: not mounted");
+    Check(!ss::GetStorageStats(&stats), "taken out: no stats");
+    Check(!ss::ReconcileCard(), "still out: nothing");
+
+    s_card_in = true;
+    Check(ss::ReconcileCard() && ss::GetSnapshot().mounted && s_mounts == mounts + 1, "put back: mounted again");
+    Check(!ss::ReconcileCard(), "a mounted card stays: nothing");
+
+    Check(ss::RecoverAfterLightSleep() == ESP_OK && ss::GetSnapshot().mounted, "after light sleep: mounted again");
+    Check(ss::RequestFormatSdCard() == ESP_ERR_NO_MEM, "no worker on the host: Format SD is refused");
+    Check(ss::GetSnapshot().mode == ss::Mode::kAppMounted && ss::GetSnapshot().phase == ss::OperationPhase::kFailed,
+          "a refused format leaves the card mounted, and says it failed");
+    Check(!ss::IsWriteBusy(), "no write is left busy");
+}
+
+// A card in at boot that will not mount: Init is still not an error, and the poll does not retry it.
+void BadCardAtBoot()
+{
+    s_card_in = true;
+    s_mount_works = false;
+    Check(ss::Init() == ESP_OK, "Init with a card that will not mount is not an error");
+    Check(s_mounts == 1 && !ss::GetSnapshot().mounted && ss::GetSnapshot().mode == ss::Mode::kError,
+          "a bad card at boot: tried once, the error mode");
+    Check(!ss::ReconcileCard() && !ss::ReconcileCard() && s_mounts == 1, "a bad card at boot: the poll never retries");
+    s_card_in = false;
+    Check(!ss::ReconcileCard(), "taken out: nothing to drop");
+    s_card_in = true;
+    s_mount_works = true;
+    Check(ss::ReconcileCard() && ss::GetSnapshot().mounted && s_mounts == 2, "put back and good: mounted");
+}
+
+// Runs one boot in a child process and adds its checks to the parent's; a child that crashes fails.
+void InChild(void (*scenario)(), const char *name)
+{
+    std::fflush(stdout);
+    int fds[2];
+    if (pipe(fds) != 0) {
+        Check(false, std::string(name) + ": no pipe");
+        return;
+    }
+    const pid_t pid = fork();
+    if (pid == 0) {
+        // The child starts with a copy of the parent's counts: it reports only its own.
+        s_checks = 0;
+        s_failures = 0;
+        close(fds[0]);
+        scenario();
+        // Every lock taken was released, and each release deselected the card.
+        Check(s_bus_depth == 0, std::string(name) + ": the bus is released");
+        Check(s_bus_locks > 0 && s_deselects == s_bus_locks, std::string(name) + ": each release deselects the card");
+        const int counts[2] = {s_checks, s_failures};
+        std::fflush(stdout);
+        _exit(write(fds[1], counts, sizeof(counts)) == static_cast<ssize_t>(sizeof(counts)) ? 0 : 1);
+    }
+    close(fds[1]);
+    int counts[2] = {0, 0};
+    const bool read_all = read(fds[0], counts, sizeof(counts)) == static_cast<ssize_t>(sizeof(counts));
+    close(fds[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    s_checks += counts[0];
+    s_failures += counts[1];
+    Check(read_all && WIFEXITED(status) && WEXITSTATUS(status) == 0, std::string(name) + ": ran to its end");
+}
+
+}  // namespace
+
+int main()
+{
+    InChild(NoCardAtBoot, "no card at boot");
+    InChild(CardAtBoot, "a card at boot");
+    InChild(BadCardAtBoot, "a bad card at boot");
+    std::printf("storage service test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

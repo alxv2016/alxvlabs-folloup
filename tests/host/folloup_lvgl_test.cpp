@@ -942,6 +942,49 @@ void TestWelcomeWords()
 }
 
 // Notes' deck and Follow-ups' are two: a write on one leaves the other as it was, and building one screen again does not reload the other.
+// `mock live` and the mock words in front of live data (FOLLOUP_UI_PORT §19): a mock word forces the mock only once the
+// display's lock is held, and `mock live` lets it go, pops to Home and draws the live data — neither does anything on a
+// refused lock, and `mock live` does nothing on a build with no live data.
+void TestMockLive()
+{
+    folloup::SetLive(nullptr, nullptr);
+    folloup::ForceMock(false);  // the words before left the mock forced
+    const int locks = s_locks;
+    Check(app_hooks::RunConsoleWord("mock live") && s_locks == locks, "mock live with no live data: runs, no lock");
+    const int held = s_locks - s_unlocks;
+
+    const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 2, .todos_total = 8, .followups = 7,
+                                         .notes = 17, .todos = 8, .greeting = 0, .date_set = false,
+                                         .banner = folloup::Banner::kNone};
+    const widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, 37, false};
+    folloup::SetLive(&live_home, &live_status);
+    Check(&folloup::Home() == &live_home, "live data set: Home reads it");
+
+    s_lock_fails = true;
+    Check(app_hooks::RunConsoleWord("mock p1"), "mock p1 with no lock: runs");
+    Check(!folloup::MockForced() && &folloup::Home() == &live_home, "a refused lock forces no mock");
+    s_lock_fails = false;
+
+    Check(app_hooks::RunConsoleWord("mock p1"), "mock p1: runs");
+    Check(folloup::MockForced() && &folloup::Home() != &live_home, "a mock word puts the mock in front of the live data");
+
+    s_lock_fails = true;
+    Check(app_hooks::RunConsoleWord("mock live"), "mock live with no lock: runs");
+    Check(folloup::MockForced(), "a refused lock leaves the mock forced");
+    s_lock_fails = false;
+
+    Check(app_hooks::RunConsoleWord("mock f1") && router::Depth() == 2, "a screen above Home");
+    Check(app_hooks::RunConsoleWord("mock live"), "mock live: runs");
+    Check(!folloup::MockForced() && &folloup::Home() == &live_home, "mock live: the live data again");
+    Check(router::Depth() == 1, "mock live: back to Home");
+    // The two refused locks were never held, so they are the only takes with no give-back.
+    Check(s_locks - s_unlocks == held + 2, "every lock taken is given back");
+
+    folloup::SetLive(nullptr, nullptr);
+    Check(app_hooks::RunConsoleWord("mock p1"), "the mock again for the tests after");
+    folloup::ForceMock(false);
+}
+
 void TestDeckIsolation()
 {
     std::printf("Notes' writes and Follow-ups' leave each other's list alone\n");
@@ -1051,6 +1094,7 @@ int main()
     TestToastGoneDetails();
     TestToastGoneTime();
     TestDeckIsolation();
+    TestMockLive();
     std::printf("folloup: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

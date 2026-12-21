@@ -43,7 +43,8 @@ The board's own pin, bus and driver checks are the [`sticky-hardware`](../sticky
 4. **Keep the app's shape**: `main` composes, `app_shell` sequences, a feature is one `FEATURE(<name>)` line and
    registers with `app_hooks`, `board` brings the hardware up (ESP_IDF_SETUP §4; APP_ARCHITECTURE §1).
 5. **Register, never act, in a feature's `Install()`** — routes in a `kBoardUp` step, tasks in a `kReady` step
-   (ESP_IDF_SETUP §4; LIFECYCLE §3).
+   (ESP_IDF_SETUP §4; LIFECYCLE §3). A shared service a feature starts at `kBoardUp`, as the card's mount, makes
+   its own tasks at `kReady` or at first use, never in its `Init()`.
 6. **Start in `OnEnter`, stop in `OnExit`, and stop look-only work while covered** (LIFECYCLE §1).
 7. **Go through each shared part's one owner** — the bus lock, the buzzer's player, the microphone's listener, the
    input watcher (LIFECYCLE §2).

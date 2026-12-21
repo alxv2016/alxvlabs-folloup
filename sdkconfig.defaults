@@ -49,8 +49,10 @@ CONFIG_LV_USE_LZ4=y
 CONFIG_LV_USE_LZ4_INTERNAL=y
 CONFIG_LV_BIN_DECODER_RAM_LOAD=y
 
-# The card's filesystem: long names, read for the storage test.
+# The card's filesystem: long names, read for the storage test and the archive's ids; volume labels, so Format SD names the card
+# FOLLOUP as the earlier firmware did (FOLLOUP_UI_PORT §19).
 CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_USE_LABEL=y
 
 # The CPU at 240 MHz: LVGL's render and the frame's packing and encoding run on it before every refresh.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

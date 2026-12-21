@@ -1,0 +1,94 @@
+// The MicroSD card as FolloUp uses it: mounted once at boot, before the panel, and kept mounted
+// (STICKY_HARDWARE_SPECS §7), every operation on it run with the shared SPI bus held, and Format SD on a worker task of
+// its own. Ported from the earlier firmware's storage_service with its logic kept (FOLLOUP_UI_PORT §19); the card's
+// layout is the old's, so a card it wrote reads as it is.
+//
+// Threads: Init() from one task at boot; the rest from any task but an interrupt. RunWithMountedFilesystem holds the
+// shared bus for the whole handler, so a handler is short — never a refresh's length — and never takes the LVGL lock.
+
+#pragma once
+
+#include <cstdint>
+
+#include "esp_err.h"
+
+namespace storage_service {
+
+enum class Mode : uint8_t {
+    kAppMounted,
+    kFormatting,
+    kError,
+};
+
+enum class Operation : uint8_t {
+    kNone,
+    kFormatSd,
+};
+
+enum class OperationPhase : uint8_t {
+    kIdle,
+    kStarted,
+    kSucceeded,
+    kFailed,
+};
+
+struct Snapshot {
+    bool initialized = false;
+    bool inserted = false;
+    bool mounted = false;
+    Mode mode = Mode::kAppMounted;
+    Operation operation = Operation::kNone;
+    OperationPhase phase = OperationPhase::kIdle;
+    esp_err_t last_error = ESP_OK;
+};
+
+struct Event {
+    Snapshot snapshot = {};
+};
+
+struct StorageStats {
+    bool available = false;
+    uint64_t total_bytes = 0;
+    uint64_t free_bytes = 0;
+    int used_percent = 0;
+};
+
+// Runs on the task that changed the state — the caller's, or the format worker's — never under the LVGL lock: a handler
+// that draws takes lvgl_display::Lock() itself.
+using EventHandler = void (*)(const Event &event, void *context);
+using MountedFilesystemHandler = esp_err_t (*)(const char *mount_point, void *context);
+
+// Mounts a card that is in and keeps it mounted; starts no task — the format worker starts at the first
+// RequestFormatSdCard. No card, or one that will not mount, is not an error: ESP_OK, on this call and any later one,
+// and the snapshot says what the card is. Call at kBoardUp, before the panel (STICKY_HARDWARE_SPECS §7).
+esp_err_t Init();
+void SetEventHandler(EventHandler handler, void *context);
+// Logs the state, the card's size and free space, and the first entries of its root: the bench word `card`.
+void LogDebugStatus();
+// Waits for a running scan or format to let the card go (it takes the card's mutex); GetSnapshot().mounted is the
+// read that never waits.
+bool IsMounted();
+bool IsCardInserted();
+bool IsWriteBusy();
+Snapshot GetSnapshot();
+bool GetStorageStats(StorageStats *stats);
+// Mounts the card if it is not, then runs `handler` with the shared bus held; a failure with the card still in is
+// retried once after a remount, as the old did.
+esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *context);
+// The SDSPI card and the shared bus lose their state across light sleep: unmounts and mounts again (slice 6 calls it).
+esp_err_t RecoverAfterLightSleep();
+// Matches the mount to card detect: tries once to mount a card put in after boot, unmounts one taken out. True when
+// it acted, false when nothing came or went or a format is running; a card whose mount failed is tried again only
+// once it is taken out and put back. Cheap when nothing changed (one GPIO read); the caller polls it. New to the
+// port: the old noticed a card only at boot (FOLLOUP_UI_PORT §19, the person's yes of 2026-12-21).
+bool ReconcileCard();
+
+// Queues Format SD on the worker, which the first call starts; its start and outcome come as events.
+// ESP_ERR_INVALID_STATE unless the card is mounted and idle.
+esp_err_t RequestFormatSdCard();
+const char *MountPoint();
+const char *ModeName(Mode mode);
+const char *OperationName(Operation operation);
+const char *OperationPhaseName(OperationPhase phase);
+
+}  // namespace storage_service

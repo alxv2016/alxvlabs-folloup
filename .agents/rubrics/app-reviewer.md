@@ -49,6 +49,7 @@ A result without evidence counts as unsure.
 
 | Item | Since | From the person | Looks for |
 | --- | --- | --- | --- |
+| L1 | 2026-12-21 | The code and UX reviewers, before the glass: the card poll passed this review, but a card put back after a pull was never mounted again | A poll or state machine that stores its last reading inside a short-circuit, such as `a && x.exchange(b)`: each case traced with the store's side effect, the removal-then-return sequence above all |
 
 ## Quality
 

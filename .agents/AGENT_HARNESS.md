@@ -847,6 +847,12 @@ calibration` reads the log.
 - **A lesson recorded after the run it led to names that run** — `finding --for-run N`, kept in the log as `for_run`;
   the gate counts it for the gap before run N. Without it, a lesson logged late could never close the gap, since each
   run keeps the count it saw.
+- **A lesson recorded with a route or an edit no change can meet is retired, not rewritten** — `finding
+  --supersedes "<start of its text>"` records the right one, marks as superseded the task's earlier findings and
+  declines whose text starts so — the person's only by a lesson of theirs — and keeps `supersedes` on the new row.
+  The log keeps both rows; only the live one is held to its edit. `kit_health.py` reads `supersedes` across the whole
+  log, with the same rule for the person's rows, so a prefix there retires every earlier row it starts, of any task:
+  give the lesson's whole opening clause.
 - **A blocking review prompts for its catches.** Each item a judge raised and the agent fixed is a `finding --judge
   <judge> --caught yes`; `review` keeps only the last verdict, so the catch is lost unless it is logged.
 - **Calibration lists every judge the kit has and every judge the log names**, so a judge never tested shows 0 / 0 / 0
@@ -902,7 +908,7 @@ each command, and the exit codes follow it.
 | `decision "<text>"` | Records the person's word for this task; judges read it in `status` and do not block on it |
 | `target --where … --build … [--health-exit N] [--walk "<what>" --walk-exit N]` | Records what ran on the target, against a fingerprint of the deployed code — a `--walk` only when the guard logged one since the last edit to the code — and logs every run with how many findings and decisions were recorded by then. A walk and a health check that both exit `0` stand for the sign-off where `WALK_SIGNS_OFF` is set |
 | `signoff "<text>"` | Records the person's yes on the target, in their words; refuses when nothing ran there or the code changed since |
-| `finding "<text>" --route <r> [--source person\|agent] [--judge <j> --caught yes\|no] [--for-run N]` | Records a lesson in the task and the judgements log (§9.2); `--for-run N`, for a lesson recorded after run N on the target, closes the gap before that run (§9.4) |
+| `finding "<text>" --route <r> [--source person\|agent] [--judge <j> --caught yes\|no] [--for-run N] [--supersedes "<start>"]` | Records a lesson in the task and the judgements log (§9.2); `--for-run N`, for a lesson recorded after run N on the target, closes the gap before that run; `--supersedes` retires an earlier lesson no change can meet (§9.4) |
 | `dispute <judge> "<text>" [--source agent\|person]` | Records a judge's false alarm |
 | `proxies [--judge J]` | Runs the judges' measured proxies and prints the dimensions each caps (§24.1) |
 | `taste "<words>" --judge J --dimension D [--anchor F] [--good\|--poor]` | The person's view: a new anchor, a Taste row in the judge's rubric, a miss that raises the weight; the second miss prompts a learned item (§24.3) |

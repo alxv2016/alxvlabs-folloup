@@ -130,6 +130,14 @@ void StopListening() {}
 esp_err_t ProbeCard(Card *out) { *out = Card{}; return ESP_OK; }
 }  // namespace devices
 
+// The storage service never started here, so the Storage screen's Read takes devices::ProbeCard's way.
+namespace storage_service {
+Snapshot GetSnapshot() { return Snapshot{}; }
+bool IsCardInserted() { return false; }
+bool GetStorageStats(StorageStats *stats) { *stats = StorageStats{}; return false; }
+esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler, void *) { return ESP_ERR_INVALID_STATE; }
+}  // namespace storage_service
+
 namespace {
 lv_group_t *s_group = nullptr;
 lv_indev_t *s_keys = nullptr;

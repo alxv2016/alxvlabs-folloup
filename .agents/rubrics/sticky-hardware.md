@@ -46,6 +46,7 @@ A result without evidence counts as unsure.
 
 | Item | Since | From the person | Looks for |
 | --- | --- | --- | --- |
+| L1 | 2026-12-21 | The code and UX reviewers, before the glass: card detect's poll passed this review, but a card put back after a pull was never mounted again | A detect line (card, USB, a key) polled for its edges: the last level stored on every reading, never inside a short-circuit that skips it, and the out-then-in sequence traced to a mount |
 
 ## Quality
 

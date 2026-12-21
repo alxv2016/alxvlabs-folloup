@@ -915,6 +915,66 @@ void TestMic()
     Show(folloup::Variant::kP1);
 }
 
+// What Home() and Status() return (FOLLOUP_UI_PORT §19): the mock's with no live data; the live data once set; the
+// mock's again while a `mock` word forces it, and the live once `mock live` lifts it. Leaves no live data behind.
+void TestLivePrecedence()
+{
+    folloup::Use(folloup::Variant::kP1);
+    const folloup::HomeData &mock_home = folloup::Home();
+    const widgets::DeviceStatus &mock_status = folloup::Status();
+    const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1,
+                                         .notes = -1, .todos = -1, .greeting = -1, .date_set = false,
+                                         .banner = folloup::Banner::kNoCard};
+    const widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
+    Check(!folloup::HasLive() && &folloup::Home() == &mock_home && &folloup::Status() == &mock_status,
+          "with no live data, Home() and Status() are the mock's");
+    folloup::SetLive(&live_home, &live_status);
+    Check(folloup::HasLive() && &folloup::Home() == &live_home && &folloup::Status() == &live_status,
+          "once the live data is set, Home() and Status() are the live ones");
+    folloup::ForceMock(true);
+    Check(folloup::MockForced() && &folloup::Home() == &mock_home && &folloup::Status() == &mock_status,
+          "a mock word puts the mock's in front of the live data");
+    folloup::ForceMock(false);
+    Check(!folloup::MockForced() && &folloup::Home() == &live_home && &folloup::Status() == &live_status,
+          "mock live gives the live data back");
+    folloup::SetLive(nullptr, nullptr);
+    Check(!folloup::HasLive() && &folloup::Home() == &mock_home, "with the live data cleared, the mock's again");
+}
+
+// Home on the live data the walk read (7, 17, 8, 2 of 8 done), its battery part-charged, with and without the gauge
+// reading charging: the bolt the live model sets (live_rules::Charging) changes the status bar's ink and nothing
+// below it. Saved as build/host/home/live_charging_* and live_battery_*, the frames the bolt is judged by.
+void TestLiveCharging()
+{
+    const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 2, .todos_total = 8, .followups = 7,
+                                         .notes = 17, .todos = 8, .greeting = 0, .date_set = false,
+                                         .banner = folloup::Banner::kNone};
+    widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, 37, false};
+    folloup::Use(folloup::Variant::kP1);
+    folloup::SetLive(&live_home, &live_status);
+    router::PopToRoot();
+    folloup::home::Apply(folloup::Home(), folloup::Status());
+    Settle();
+    const Frame resting = Draw();
+    Save("live_battery", resting);
+    live_status.charging = true;
+    folloup::home::Apply(folloup::Home(), folloup::Status());
+    Settle();
+    const Frame charging = Draw();
+    Save("live_charging", charging);
+    int bar_changed = 0, below_changed = 0;
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            if (resting.partial[y * kW + x] != charging.partial[y * kW + x]) {
+                ++(y < 40 ? bar_changed : below_changed);
+            }
+        }
+    }
+    Check(bar_changed > 0, "live data, charging: the status bar draws the bolt (" + N(bar_changed) + " px changed)");
+    Check(below_changed == 0, "live data, charging: nothing below the status bar changes (" + N(below_changed) + " px)");
+    folloup::SetLive(nullptr, nullptr);
+}
+
 }  // namespace
 
 int main()
@@ -968,6 +1028,8 @@ int main()
     TestRingsOverDividers();
     TestRings();
     TestMic();
+    TestLivePrecedence();
+    TestLiveCharging();
     std::printf("home test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

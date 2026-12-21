@@ -1,5 +1,6 @@
 #include "mock_model.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -721,14 +722,45 @@ const FollowupItem *FindInDecks(const char *id, Deck *&deck, const char *&day)
 
 }  // namespace
 
+namespace {
+
+// The live data, and whether a `mock` word put the mock's in front of it (FOLLOUP_UI_PORT §19). The flag is set on the
+// console's task and read on LVGL's and the live model's.
+const HomeData *s_live_home = nullptr;
+const DeviceStatus *s_live_status = nullptr;
+std::atomic<bool> s_mock_forced = false;
+
+}  // namespace
+
 const HomeData &Home()
 {
-    return *s_home;
+    return s_live_home != nullptr && !s_mock_forced ? *s_live_home : *s_home;
 }
 
 const DeviceStatus &Status()
 {
-    return *s_status;
+    return s_live_status != nullptr && !s_mock_forced ? *s_live_status : *s_status;
+}
+
+void SetLive(const HomeData *home, const DeviceStatus *status)
+{
+    s_live_home = home;
+    s_live_status = status;
+}
+
+bool HasLive()
+{
+    return s_live_home != nullptr;
+}
+
+void ForceMock(bool forced)
+{
+    s_mock_forced = forced;
+}
+
+bool MockForced()
+{
+    return s_mock_forced;
 }
 
 void Use(Variant variant)

@@ -4,12 +4,10 @@
 
 #pragma once
 
+#include "live_rules.h"  // Banner
 #include "widgets/status_bar.h"
 
 namespace folloup {
-
-// The banner that takes the tracker's place.
-enum class Banner : uint8_t { kNone, kFirstCapture, kNoCard };
 
 // The pointers first and the small fields together after them, so the data is 24 bytes and not 40.
 struct HomeData {
@@ -33,6 +31,16 @@ const widgets::DeviceStatus &Status();
 void Use(Variant variant);
 enum class Bar : uint8_t { kB1, kB2, kB3, kB4, kB5 };
 void UseStatus(Bar bar);
+
+// --- The live data (FOLLOUP_UI_PORT §19) -----------------------------------------------------------------------------
+// The ported logic's data, which Home() and Status() return once set: live_model sets it at boot on the device, slice
+// by slice. The host never sets it, so its frames draw the mock's variants. The pointers outlive the screens
+// (live_model's statics).
+void SetLive(const HomeData *home, const widgets::DeviceStatus *status);
+bool HasLive();
+// A `mock` word on the board shows the mock's variants until `mock live` or the next boot.
+void ForceMock(bool forced);
+bool MockForced();
 
 // --- Follow-ups (FOLLOUP_UI_PORT §4) --------------------------------------------------------------------------------------------------
 

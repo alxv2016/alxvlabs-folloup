@@ -1,0 +1,709 @@
+#include "storage_service.h"
+#include "card_detect.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstring>
+#include <dirent.h>
+#include <mutex>
+#include <string>
+#include <sys/stat.h>
+
+#include "board.h"
+#include "board_config.h"
+#include "driver/gpio.h"
+#include "driver/sdspi_host.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "esp_vfs_fat.h"
+#include "ff.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "sdmmc_cmd.h"
+
+namespace storage_service {
+namespace {
+
+namespace bc = board_config;
+
+constexpr const char *kTag = "storage";
+constexpr const char *kMountPoint = "/sdcard";
+constexpr const char *kVolumeLabel = "FOLLOUP";
+constexpr size_t kAllocationUnitSize = 16 * 1024;
+constexpr int kMaxFiles = 5;
+constexpr size_t kMaxLoggedEntries = 5;
+constexpr uint32_t kWorkerStackBytes = 6144;
+// Under LVGL's task, the input watcher (5) and the panel's scan task (3): a format waits for them, never they for it.
+constexpr UBaseType_t kWorkerPriority = 2;
+constexpr UBaseType_t kQueueDepth = 4;
+
+// The folders the earlier firmware makes on a freshly formatted card (FOLLOUP_UI_PORT §19).
+constexpr const char *kDefaultDirectories[] = {
+    "recordings", "todos", "summaries", "files", "trash", "trash/recordings", "trash/todos",
+};
+
+struct QueuedRequest {
+    Operation operation = Operation::kNone;
+};
+
+bool s_initialized = false;
+esp_err_t s_mount_result = ESP_ERR_INVALID_STATE;
+std::atomic<bool> s_write_busy = false;
+// Card detect as Init found it, then as ReconcileCard last read it: a card is mounted only on the change from out to
+// in, so one that will not mount is not retried on every poll (card_detect.h). Written by Init at kBoardUp, then only
+// by ReconcileCard's one caller, the status task started at kReady.
+CardDetect s_card_detect;
+// Made by EnsureWorker under s_worker_mutex, which no other lock is taken inside.
+QueueHandle_t s_request_queue = nullptr;
+TaskHandle_t s_worker_task = nullptr;
+std::mutex s_worker_mutex;
+std::mutex s_state_mutex;
+// Lock order, as the old's: the shared bus, then s_card_mutex, then s_state_mutex.
+std::mutex s_card_mutex;
+Snapshot s_snapshot = {};
+EventHandler s_event_handler = nullptr;
+void *s_event_context = nullptr;
+sdmmc_card_t *s_card = nullptr;
+
+class WriteBusyGuard {
+public:
+    WriteBusyGuard() { s_write_busy.store(true, std::memory_order_relaxed); }
+    ~WriteBusyGuard() { s_write_busy.store(false, std::memory_order_relaxed); }
+    WriteBusyGuard(const WriteBusyGuard &) = delete;
+    WriteBusyGuard &operator=(const WriteBusyGuard &) = delete;
+};
+
+// The panel waits while the card has the bus, and the card while the panel refreshes (STICKY_HARDWARE_SPECS §1). The
+// lock is recursive, so a handler run from LVGL's task, which also sends the frames, never deadlocks on itself.
+class BusGuard {
+public:
+    BusGuard() { board::LockSharedBus(); }
+    ~BusGuard()
+    {
+        // Deselect, as Seeed's demo leaves it. The write takes effect only while the card's device is mounted: after an
+        // unmount sdspi leaves GPIO8 an input, held high by its 10 kΩ pull-up (STICKY_HARDWARE_SPECS §3.3).
+        gpio_set_level(bc::kSdD3, 1);
+        board::UnlockSharedBus();
+    }
+    BusGuard(const BusGuard &) = delete;
+    BusGuard &operator=(const BusGuard &) = delete;
+};
+
+// --- The card: the earlier firmware's SdCard, folded in --------------------------------------------------------------
+// VDD_SD is the board's, switched on by board::Init and never off here: the old switched it off at each unmount, which
+// the board's bring-up now owns (STICKY_HARDWARE_SPECS §7).
+
+bool CardInserted()
+{
+    // Low with a card in; board::Init enables the pull-up R45 leaves out (STICKY_HARDWARE_SPECS §3.3).
+    return gpio_get_level(bc::kSdDetect) == 0;
+}
+
+bool CardMounted()
+{
+    return s_card != nullptr;
+}
+
+esp_err_t CardMount()
+{
+    if (CardMounted()) {
+        return ESP_OK;
+    }
+    if (!CardInserted()) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    esp_vfs_fat_sdmmc_mount_config_t mount = {};
+    mount.format_if_mount_failed = false;  // never format someone's card unasked
+    mount.max_files = kMaxFiles;
+    mount.allocation_unit_size = kAllocationUnitSize;
+
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = bc::kSharedSpiHost;
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz (STICKY_HARDWARE_SPECS §4.1)
+    sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
+    slot.host_id = static_cast<spi_host_device_t>(bc::kSharedSpiHost);
+    slot.gpio_cs = bc::kSdD3;
+    // The bus is board::Init's and is never freed: unmount removes only the card's device (STICKY_HARDWARE_SPECS §1.2).
+    const esp_err_t err = esp_vfs_fat_sdspi_mount(kMountPoint, &host, &slot, &mount, &s_card);
+    if (err != ESP_OK) {
+        s_card = nullptr;
+        ESP_LOGW(kTag, "mount %s: %s", kMountPoint, esp_err_to_name(err));
+        return err;
+    }
+    sdmmc_card_print_info(stdout, s_card);
+    return ESP_OK;
+}
+
+void CardUnmount()
+{
+    if (!CardMounted()) {
+        return;
+    }
+    esp_vfs_fat_sdcard_unmount(kMountPoint, s_card);
+    s_card = nullptr;
+}
+
+esp_err_t CardFormat()
+{
+    if (!CardMounted()) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const int64_t started_us = esp_timer_get_time();
+    esp_err_t err = esp_vfs_fat_sdcard_format(kMountPoint, s_card);
+    ESP_LOGI(kTag, "format: FAT %s in %lld ms", esp_err_to_name(err),
+             static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
+    if (err != ESP_OK) {
+        return err;
+    }
+    CardUnmount();
+    err = CardMount();
+    ESP_LOGI(kTag, "format: remount %s", esp_err_to_name(err));
+    return err;
+}
+
+esp_err_t CardSetVolumeLabel(const char *label)
+{
+    if (!CardMounted() || label == nullptr || label[0] == '\0') {
+        return ESP_ERR_INVALID_ARG;
+    }
+#if CONFIG_FATFS_USE_LABEL
+    const FRESULT result = f_setlabel(label);
+    if (result != FR_OK) {
+        ESP_LOGW(kTag, "label %s: FatFs error %d", label, static_cast<int>(result));
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+bool CardStats(uint64_t *total_bytes, uint64_t *free_bytes)
+{
+    *total_bytes = 0;
+    *free_bytes = 0;
+    if (!CardMounted()) {
+        return false;
+    }
+    if (esp_vfs_fat_info(kMountPoint, total_bytes, free_bytes) != ESP_OK) {
+        ESP_LOGW(kTag, "free space of %s unread", kMountPoint);
+        return false;
+    }
+    return *total_bytes > 0;
+}
+
+// --- The snapshot and its events -------------------------------------------------------------------------------------
+
+void RefreshSnapshotStorageLocked()
+{
+    s_snapshot.initialized = s_initialized;
+    s_snapshot.inserted = CardInserted();
+    s_snapshot.mounted = CardMounted();
+}
+
+void SetOperationLocked(Operation operation, OperationPhase phase, esp_err_t error = ESP_OK)
+{
+    s_snapshot.operation = operation;
+    s_snapshot.phase = phase;
+    s_snapshot.last_error = error;
+}
+
+struct Notice {
+    Event event = {};
+    EventHandler handler = nullptr;
+    void *context = nullptr;
+};
+
+Notice CaptureNoticeLocked()
+{
+    return Notice{Event{s_snapshot}, s_event_handler, s_event_context};
+}
+
+void Dispatch(const Notice &notice)
+{
+    if (notice.handler != nullptr) {
+        notice.handler(notice.event, notice.context);
+    }
+}
+
+bool EnsureDirectoryExists(const std::string &path)
+{
+    if (path.empty()) {
+        return false;
+    }
+    std::string partial = path.front() == '/' ? "/" : "";
+    size_t start = path.front() == '/' ? 1 : 0;
+    while (start <= path.size()) {
+        const size_t slash = path.find('/', start);
+        const std::string segment = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+        if (!segment.empty()) {
+            if (partial.size() > 1 && partial.back() != '/') {
+                partial += "/";
+            }
+            partial += segment;
+            if (mkdir(partial.c_str(), 0775) != 0 && errno != EEXIST) {
+                ESP_LOGW(kTag, "mkdir %s: errno %d", partial.c_str(), errno);
+                return false;
+            }
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+        start = slash + 1;
+    }
+    return true;
+}
+
+bool EnsureDefaultDirectories()
+{
+    for (const char *directory : kDefaultDirectories) {
+        if (!EnsureDirectoryExists(std::string(kMountPoint) + "/" + directory)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void LogRootDirectory()
+{
+    DIR *dir = opendir(kMountPoint);
+    if (dir == nullptr) {
+        ESP_LOGW(kTag, "root unread: errno %d", errno);
+        return;
+    }
+    size_t count = 0;
+    while (const dirent *entry = readdir(dir)) {
+        if (count < kMaxLoggedEntries) {
+            ESP_LOGI(kTag, "root %u: %s%s", static_cast<unsigned>(count + 1), entry->d_name,
+                     entry->d_type == DT_DIR ? "/" : "");
+        }
+        ++count;
+    }
+    closedir(dir);
+    ESP_LOGI(kTag, "root: %u entries", static_cast<unsigned>(count));
+}
+
+esp_err_t MountCardLocked()
+{
+    if (CardMounted()) {
+        s_mount_result = ESP_OK;
+        return ESP_OK;
+    }
+    if (!CardInserted()) {
+        s_mount_result = ESP_ERR_NOT_FOUND;
+        return s_mount_result;
+    }
+    s_mount_result = CardMount();
+    ESP_LOGI(kTag, "mount %s: %s", kMountPoint, esp_err_to_name(s_mount_result));
+    return s_mount_result;
+}
+
+void Worker(void *);
+
+// The format worker and its queue start at the first Format SD, not in Init(): Init() runs at kBoardUp, and tasks start
+// at kReady or later (APP_ARCHITECTURE §2); most boots never format.
+esp_err_t EnsureWorker()
+{
+    std::lock_guard<std::mutex> lock(s_worker_mutex);
+    if (s_request_queue == nullptr) {
+        s_request_queue = xQueueCreate(kQueueDepth, sizeof(QueuedRequest));
+        ESP_RETURN_ON_FALSE(s_request_queue != nullptr, ESP_ERR_NO_MEM, kTag, "queue");
+    }
+    if (s_worker_task == nullptr) {
+        ESP_RETURN_ON_FALSE(
+            xTaskCreate(Worker, "storage", kWorkerStackBytes, nullptr, kWorkerPriority, &s_worker_task) == pdPASS,
+            ESP_ERR_NO_MEM, kTag, "worker");
+    }
+    return ESP_OK;
+}
+
+esp_err_t QueueRequest(Operation operation)
+{
+    ESP_RETURN_ON_ERROR(EnsureWorker(), kTag, "format worker");
+    const QueuedRequest request{operation};
+    if (xQueueSend(s_request_queue, &request, 0) != pdTRUE) {
+        ESP_LOGW(kTag, "queue full: %s", OperationName(operation));
+        return ESP_ERR_TIMEOUT;
+    }
+    return ESP_OK;
+}
+
+void CompleteOperation(Operation operation, OperationPhase phase, Mode mode, esp_err_t error)
+{
+    Notice notice;
+    {
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        std::lock_guard<std::mutex> state_lock(s_state_mutex);
+        s_snapshot.mode = mode;
+        RefreshSnapshotStorageLocked();
+        SetOperationLocked(operation, phase, error);
+        notice = CaptureNoticeLocked();
+    }
+    Dispatch(notice);
+}
+
+void RefreshMountedSnapshotAndNotify(esp_err_t error)
+{
+    Notice notice;
+    {
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        std::lock_guard<std::mutex> state_lock(s_state_mutex);
+        s_snapshot.mode = CardMounted() ? Mode::kAppMounted : Mode::kError;
+        RefreshSnapshotStorageLocked();
+        // A status refresh, not an operation's result: a finished format is told once by CompleteOperation, never again
+        // on each later read (the old's fix for its format dialog popping on every list).
+        SetOperationLocked(Operation::kNone, OperationPhase::kIdle, error);
+        notice = CaptureNoticeLocked();
+    }
+    Dispatch(notice);
+}
+
+bool ShouldRetry(esp_err_t err)
+{
+    if (err == ESP_OK || !CardInserted()) {
+        return false;
+    }
+    return err == ESP_FAIL || err == ESP_ERR_INVALID_STATE || err == ESP_ERR_TIMEOUT;
+}
+
+// The old's format: mount, format, label, the default folders, each step with the bus held and the outcome told once.
+void HandleFormatRequest()
+{
+    WriteBusyGuard write_busy;
+    esp_err_t err = ESP_OK;
+    {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        err = MountCardLocked();
+    }
+    if (err == ESP_OK) {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        err = CardFormat();
+    }
+    if (err == ESP_OK) {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        const esp_err_t label = CardSetVolumeLabel(kVolumeLabel);
+        if (label == ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(kTag, "format: no label, FatFs labels are off");
+        } else {
+            err = label;
+        }
+    }
+    if (err == ESP_OK) {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        if (!EnsureDefaultDirectories()) {
+            err = ESP_FAIL;
+        }
+    }
+    if (err == ESP_OK) {
+        ESP_LOGI(kTag, "format: done, label %s, folders made", kVolumeLabel);
+        CompleteOperation(Operation::kFormatSd, OperationPhase::kSucceeded, Mode::kAppMounted, ESP_OK);
+    } else {
+        ESP_LOGW(kTag, "format failed: %s", esp_err_to_name(err));
+        bool mounted = false;
+        {
+            std::lock_guard<std::mutex> card_lock(s_card_mutex);
+            mounted = CardMounted();
+        }
+        CompleteOperation(Operation::kFormatSd, OperationPhase::kFailed, mounted ? Mode::kAppMounted : Mode::kError,
+                          err);
+    }
+}
+
+void Worker(void *)
+{
+    QueuedRequest request = {};
+    while (true) {
+        if (xQueueReceive(s_request_queue, &request, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (request.operation == Operation::kFormatSd) {
+            HandleFormatRequest();
+        }
+    }
+}
+
+}  // namespace
+
+esp_err_t Init()
+{
+    if (s_initialized) {
+        return ESP_OK;  // as the first call: an absent or unmountable card is a card state, not a failed boot
+    }
+    {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        const bool inserted = CardInserted();
+        s_card_detect = CardDetect(inserted);
+        ESP_LOGI(kTag, "card %s", inserted ? "inserted" : "not inserted");
+        // The card stays mounted from here on: the panel starts cleanly only with the card already in SPI mode
+        // (STICKY_HARDWARE_SPECS §7).
+        s_mount_result = MountCardLocked();
+    }
+    Notice notice;
+    {
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        std::lock_guard<std::mutex> state_lock(s_state_mutex);
+        s_initialized = true;
+        s_snapshot.mode = CardMounted() ? Mode::kAppMounted : Mode::kError;
+        SetOperationLocked(Operation::kNone, OperationPhase::kIdle, s_mount_result);
+        RefreshSnapshotStorageLocked();
+        notice = CaptureNoticeLocked();
+    }
+    Dispatch(notice);
+    // No card is a state the screens show, not a failed boot; a card that will not mount is logged and shown the same
+    // way.
+    return ESP_OK;
+}
+
+void SetEventHandler(EventHandler handler, void *context)
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    s_event_handler = handler;
+    s_event_context = context;
+}
+
+void LogDebugStatus()
+{
+    BusGuard bus;
+    std::lock_guard<std::mutex> card_lock(s_card_mutex);
+    {
+        std::lock_guard<std::mutex> state_lock(s_state_mutex);
+        RefreshSnapshotStorageLocked();
+        ESP_LOGI(kTag, "status: inserted=%d mounted=%d mode=%s operation=%s phase=%s mount=%s last=%s",
+                 s_snapshot.inserted ? 1 : 0, s_snapshot.mounted ? 1 : 0, ModeName(s_snapshot.mode),
+                 OperationName(s_snapshot.operation), OperationPhaseName(s_snapshot.phase),
+                 esp_err_to_name(s_mount_result), esp_err_to_name(s_snapshot.last_error));
+    }
+    if (!CardMounted()) {
+        return;
+    }
+    uint64_t total = 0;
+    uint64_t free = 0;
+    if (CardStats(&total, &free)) {
+        ESP_LOGI(kTag, "space: %llu MiB free of %llu MiB", static_cast<unsigned long long>(free >> 20),
+                 static_cast<unsigned long long>(total >> 20));
+    }
+    LogRootDirectory();
+}
+
+bool IsMounted()
+{
+    std::lock_guard<std::mutex> card_lock(s_card_mutex);
+    return CardMounted();
+}
+
+bool IsCardInserted()
+{
+    return CardInserted();
+}
+
+bool IsWriteBusy()
+{
+    return s_write_busy.load(std::memory_order_relaxed);
+}
+
+Snapshot GetSnapshot()
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    return s_snapshot;
+}
+
+bool GetStorageStats(StorageStats *stats)
+{
+    if (stats == nullptr) {
+        return false;
+    }
+    *stats = {};
+    BusGuard bus;
+    std::lock_guard<std::mutex> card_lock(s_card_mutex);
+    if (!CardInserted() || !CardMounted()) {
+        return false;
+    }
+    uint64_t total = 0;
+    uint64_t free = 0;
+    if (!CardStats(&total, &free) || total == 0) {
+        return false;
+    }
+    const uint64_t clamped_free = std::min(total, free);
+    stats->available = true;
+    stats->total_bytes = total;
+    stats->free_bytes = clamped_free;
+    stats->used_percent = static_cast<int>(((total - clamped_free) * 100ULL) / total);
+    return true;
+}
+
+esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *context)
+{
+    if (handler == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    WriteBusyGuard write_busy;
+    esp_err_t err = ESP_OK;
+    const int64_t started_us = esp_timer_get_time();
+    {
+        // The bus is held for the whole operation, so no refresh runs inside it (STICKY_HARDWARE_SPECS §1); taken
+        // before s_card_mutex, the order every path here keeps.
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        err = MountCardLocked();
+        if (err == ESP_OK) {
+            err = handler(kMountPoint, context);
+            if (ShouldRetry(err)) {
+                ESP_LOGW(kTag, "operation failed: %s; remounting and trying once more", esp_err_to_name(err));
+                CardUnmount();
+                err = MountCardLocked();
+                if (err == ESP_OK) {
+                    err = handler(kMountPoint, context);
+                }
+            }
+        }
+    }
+    // How long the card held the bus: a refresh waits this long (FOLLOUP_UI_PORT §19, the walk).
+    const int64_t held_ms = (esp_timer_get_time() - started_us) / 1000;
+    if (held_ms >= 100) {
+        ESP_LOGI(kTag, "the card held the bus %lld ms", static_cast<long long>(held_ms));
+    }
+    RefreshMountedSnapshotAndNotify(err);
+    return err;
+}
+
+esp_err_t RecoverAfterLightSleep()
+{
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!CardInserted()) {
+        RefreshMountedSnapshotAndNotify(ESP_ERR_NOT_FOUND);
+        return ESP_OK;
+    }
+    esp_err_t err = ESP_OK;
+    {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        CardUnmount();
+        err = MountCardLocked();
+    }
+    RefreshMountedSnapshotAndNotify(err);
+    return err;
+}
+
+bool ReconcileCard()
+{
+    if (!s_initialized) {
+        return false;
+    }
+    if (GetSnapshot().mode == Mode::kFormatting) {
+        s_card_detect.Note(CardInserted());
+        return false;
+    }
+    bool mounted = false;
+    {
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        mounted = CardMounted();
+    }
+    const CardAction action = s_card_detect.Read(CardInserted(), mounted);
+    if (action == CardAction::kNone) {
+        return false;
+    }
+    esp_err_t err = ESP_OK;
+    {
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        if (action == CardAction::kMount) {
+            err = MountCardLocked();
+            ESP_LOGI(kTag, "card inserted: mount %s", esp_err_to_name(err));
+        } else {
+            // The card is gone: its device leaves the bus and /sdcard is unregistered, so no read waits on a dead card.
+            CardUnmount();
+            s_mount_result = ESP_ERR_NOT_FOUND;
+            err = ESP_ERR_NOT_FOUND;
+            ESP_LOGI(kTag, "card removed: unmounted");
+        }
+    }
+    RefreshMountedSnapshotAndNotify(err);
+    return true;
+}
+
+esp_err_t RequestFormatSdCard()
+{
+    Notice notice;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (s_snapshot.mode != Mode::kAppMounted) {
+            ESP_LOGW(kTag, "format refused while %s", ModeName(s_snapshot.mode));
+            return ESP_ERR_INVALID_STATE;
+        }
+        s_snapshot.mode = Mode::kFormatting;
+        SetOperationLocked(Operation::kFormatSd, OperationPhase::kStarted, ESP_OK);
+        notice = CaptureNoticeLocked();
+    }
+    Dispatch(notice);
+    const esp_err_t err = QueueRequest(Operation::kFormatSd);
+    if (err != ESP_OK) {
+        Notice failure;
+        {
+            std::lock_guard<std::mutex> lock(s_state_mutex);
+            s_snapshot.mode = Mode::kAppMounted;
+            SetOperationLocked(Operation::kFormatSd, OperationPhase::kFailed, err);
+            failure = CaptureNoticeLocked();
+        }
+        Dispatch(failure);
+    }
+    return err;
+}
+
+const char *MountPoint()
+{
+    return kMountPoint;
+}
+
+const char *ModeName(Mode mode)
+{
+    switch (mode) {
+    case Mode::kAppMounted:
+        return "app_mounted";
+    case Mode::kFormatting:
+        return "formatting";
+    case Mode::kError:
+        return "error";
+    }
+    return "unknown";
+}
+
+const char *OperationName(Operation operation)
+{
+    switch (operation) {
+    case Operation::kNone:
+        return "none";
+    case Operation::kFormatSd:
+        return "format_sd";
+    }
+    return "unknown";
+}
+
+const char *OperationPhaseName(OperationPhase phase)
+{
+    switch (phase) {
+    case OperationPhase::kIdle:
+        return "idle";
+    case OperationPhase::kStarted:
+        return "started";
+    case OperationPhase::kSucceeded:
+        return "succeeded";
+    case OperationPhase::kFailed:
+        return "failed";
+    }
+    return "unknown";
+}
+
+}  // namespace storage_service

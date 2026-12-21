@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dirent.h>
 #include <memory>
 #include <string>
 
@@ -22,6 +23,7 @@
 #include "design_tokens.h"
 #include "devices.h"
 #include "sounds.h"
+#include "storage_service.h"
 #include "esp_system.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -1595,12 +1597,57 @@ void EnterPower(void *)
 
 lv_obj_t *s_card_label = nullptr;
 
+// Counts the root's entries, up to 99, as devices::ProbeCard does; from zero on each call, since a failed read is tried
+// once more after a remount.
+esp_err_t CountRootEntries(const char *mount_point, void *context)
+{
+    int *entries = static_cast<int *>(context);
+    *entries = 0;
+    DIR *dir = opendir(mount_point);
+    if (dir == nullptr) {
+        return ESP_FAIL;
+    }
+    while (*entries < 99 && readdir(dir) != nullptr) {
+        ++*entries;
+    }
+    closedir(dir);
+    return ESP_OK;
+}
+
+// The card has one owner: once storage_service is up, every read goes through it, which mounts under its own lock
+// if it must; devices::ProbeCard, which mounts and unmounts /sdcard itself, runs only in a build with no service
+// (FOLLOUP_UI_PORT §19). The service gives no CID name, so the readout names the card by the label's own word, and its
+// capacity is the FAT volume's, a little under the card's own.
+esp_err_t ReadCard(devices::Card *card)
+{
+    if (!storage_service::GetSnapshot().initialized) {
+        return devices::ProbeCard(card);
+    }
+    *card = devices::Card{};
+    card->inserted = storage_service::IsCardInserted();
+    if (!card->inserted) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    const esp_err_t err = storage_service::RunWithMountedFilesystem(CountRootEntries, &card->entries);
+    if (err != ESP_OK) {
+        return err;
+    }
+    storage_service::StorageStats stats;
+    if (!storage_service::GetStorageStats(&stats)) {
+        return ESP_FAIL;
+    }
+    card->mounted = true;
+    card->capacity_mib = stats.total_bytes / (1024 * 1024);
+    std::strncpy(card->name, "MicroSD", sizeof(card->name) - 1);
+    return ESP_OK;
+}
+
 void OnProbeCard(lv_event_t *)
 {
     lv_label_set_text(s_card_label, "Reading the card…");
     lv_refr_now(nullptr);  // on the glass before the mount blocks
     devices::Card card;
-    const esp_err_t err = devices::ProbeCard(&card);
+    const esp_err_t err = ReadCard(&card);
     // The label keeps the facts, in place; the outcome is news, said in the status line under the title, which sounds
     // success or error as its words are drawn (DESIGN → Accessibility → Every outcome in words). The words start on the outcome.
     if (!card.inserted) {

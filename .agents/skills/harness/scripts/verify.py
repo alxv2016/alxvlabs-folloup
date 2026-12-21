@@ -31,6 +31,7 @@ attempts, stops at the retry limit, and refuses a hand-over while anything is op
     verify.py signoff "<what the person judged on the target>"   # their yes on the target, in their words
     verify.py finding "<what was seen or learned>" --route test|rubric|guard|skill|doc|open-item|none [--for-run N]
                       [--source person|agent] [--judge JUDGE --caught yes|no | --no-judge "<why>"] [--edit PATH]
+                      [--supersedes "<start of an earlier lesson's text>"]   # retires a lesson no edit can meet
     verify.py dispute <judge> "<what the judge flagged that was not a problem>" [--source agent|person] [--edit PATH]
     verify.py kitlog "<file: what it now does; file: …>"   # a change to a skill or an agent, logged by file
     verify.py kitdiff <out.diff>      # the whole diff of the skills and agents, new files too, to show the person
@@ -2171,7 +2172,35 @@ def log_judgement(entry: dict) -> None:
     append_line(JUDGEMENTS, json.dumps(entry))
 
 
+def retirable(x: dict, prefix: str, by_person: bool) -> bool:
+    """A live lesson whose text starts with `prefix` — the person's own only when the lesson replacing it is theirs
+    too, so an agent's short prefix never retires what the person said."""
+    return (not x.get("superseded_by") and str(x.get("text", "")).startswith(prefix)
+            and (by_person or x.get("source", "person") != "person"))
+
+
+def task_lessons(task: dict) -> list:
+    """A task's lessons, as lesson_problems holds them to their edits: its findings and its declines (the same dicts,
+    so a mark on one lands in the task)."""
+    return task.get("findings", []) + task.get("declines", [])
+
+
+def supersede(lessons: list, prefix: str, by: str, by_person: bool) -> int:
+    """Marks this task's retirable lessons — its findings and declines — as replaced by the lesson `by`: one recorded
+    with a route or an edit no change can meet is retired, not rewritten, and the log keeps both (kit_health.py reads
+    the replacing row's `supersedes`). Returns how many it marked."""
+    marked = 0
+    for x in lessons:
+        if retirable(x, prefix, by_person):
+            x["superseded_by"] = by
+            marked += 1
+    return marked
+
+
 def cmd_finding(args: argparse.Namespace) -> int:
+    if args.supersedes is not None and not args.supersedes.strip():
+        print("finding: --supersedes names the start of the earlier lesson's text", file=sys.stderr)
+        return 2
     if args.judge and args.caught is None:
         print("--judge needs --caught yes|no", file=sys.stderr)
         return 2
@@ -2202,7 +2231,17 @@ def cmd_finding(args: argparse.Namespace) -> int:
         entry["no_judge"] = args.no_judge
     if args.for_run is not None:
         entry["for_run"] = args.for_run  # recorded late: the run on the target that shipped this lesson's change
+    by_person = args.source == "person"
+    if args.supersedes is not None:
+        if not any(retirable(x, args.supersedes, by_person) for x in task_lessons(task)):
+            print(f"finding: no live lesson of this task starts \"{args.supersedes}\" that this one may retire — "
+                  "nothing to supersede (only the person's own lesson retires one of theirs)", file=sys.stderr)
+            return 2
+        entry["supersedes"] = args.supersedes
     with task_update() as fresh:
+        if args.supersedes is not None:
+            marked = supersede(task_lessons(fresh), args.supersedes, args.text[:70], by_person)
+            print(f"finding: {marked} earlier lesson(s) starting \"{args.supersedes}\" superseded")
         fresh["findings"].append({**entry, **lesson_snapshot(args.route, args.judge)})
     log_judgement(entry)
     print(f"finding recorded ({args.source}) → route: {args.route} — make the edit the route names in this change "
@@ -3113,7 +3152,8 @@ def cmd_status(_: argparse.Namespace) -> int:
     for k in task.get("kit_logs", []):
         print(f"kit change logged at {k['at']}: {k['text']}")
     for f in task["findings"]:
-        print(f"finding ({f['kind']}, {f.get('source', 'person')}): {f['text']} → {f['route']}")
+        print(f"finding ({f['kind']}, {f.get('source', 'person')}): {f['text']} → {f['route']}"
+              + (" — superseded, retired" if f.get("superseded_by") else ""))
     print(f"debug marker in the tree: {'yes' if debug_hits() else 'no'}")
     return 0
 
@@ -3199,7 +3239,8 @@ def cmd_finish(_: argparse.Namespace) -> int:
     print("- Left running: <dev server, simulator, deploy — or nothing>")
     print("## Judge on the target")
     print("- <what only the person can judge: the look, the feel, motion and timing, the words>")
-    routed = [f for f in task["findings"] + task.get("declines", []) if f["route"] != "none"]
+    routed = [f for f in task["findings"] + task.get("declines", [])
+              if f["route"] != "none" and not f.get("superseded_by")]
     if routed:
         print("## Lessons routed (harness → Recording what was learned)")
         for f in routed:
@@ -3577,6 +3618,32 @@ def autonomy_self_test() -> list[tuple[str, bool]]:
     ]
     for name, task, files, rows, want in lessons:
         out.append((f"lessons, {name}", len(lesson_problems(task, files, rows, hash_of=lambda f: "h1")) == want))
+    # supersede(): each case builds its own lessons. Only a text that starts with the prefix is retired, not one that
+    # holds it mid-text; a retired lesson no longer counts; a lesson is marked once; an agent's prefix never retires
+    # the person's lesson, and the person's own does; a decline is retired as a finding is.
+    agents = lambda text, route="skill", **kw: {**lesson(route), "text": text, "source": "agent", **kw}
+    stale, mid = agents("worker at boot", edit="docs/X.md"), agents("the worker at boot", route="doc")
+    out.append(("supersede, marks the text it starts, not one that holds it",
+                supersede([stale, mid], "worker", "w2", False) == 1 and stale.get("superseded_by") == "w2"
+                and "superseded_by" not in mid))
+    retired = {"findings": [agents("worker at boot", edit="docs/X.md", superseded_by="w2")]}
+    out.append(("supersede, a retired lesson is no problem",
+                len(lesson_problems(retired, ["docs/X.md"], rows_for(0), hash_of=lambda f: "h1")) == 0))
+    once, live = agents("worker a", superseded_by="w2"), agents("worker b")
+    out.append(("supersede, marks a lesson once", supersede([once, live], "worker", "w3", False) == 1
+                and once["superseded_by"] == "w2" and live["superseded_by"] == "w3"))
+    persons = {**lesson("doc"), "text": "worker said by the person", "source": "person"}
+    out.append(("supersede, an agent's prefix leaves the person's lesson", supersede([persons], "worker", "w4", False)
+                == 0 and "superseded_by" not in persons))
+    out.append(("supersede, the person's own retires theirs", supersede([persons], "worker", "w5", True) == 1))
+    # The task as cmd_finding reads it: a decline among its lessons is marked in the task itself.
+    declined = {**lesson("doc", kind="decline"), "text": "worker mock", "source": "agent"}
+    task = {"findings": [agents("other")], "declines": [declined]}
+    out.append(("supersede, a task's decline is retired too", supersede(task_lessons(task), "worker", "w6", False)
+                == 1 and task["declines"][0].get("superseded_by") == "w6" and "superseded_by" not in task["findings"][0]))
+    out.append(("supersede, a task with only the person's lesson has nothing an agent may retire",
+                not any(retirable(x, "worker", False) for x in task_lessons(
+                    {"findings": [{**lesson("doc"), "text": "worker, the person's", "source": "person"}]}))))
     mine = lambda **kw: {"kind": "finding", "text": "t", "route": "doc", "source": "person", **kw}
     accountable = [
         ("the person's lesson with its judge", {"findings": [mine(judge="code-reviewer", caught=True)]}, 0),
@@ -4419,6 +4486,11 @@ def main() -> int:
                                    "the lesson was recorded")
     f.add_argument("--for-run", type=int, help="recorded after the code it led to ran on the target: that run's number, "
                                                "as `target` printed it — it closes the gap before that run")
+    f.add_argument("--supersedes", metavar="PREFIX", help="the start of the text of an earlier lesson, in this task, "
+                                                          "that this one replaces — a finding or a decline recorded "
+                                                          "with a route or an edit no change can meet; the earlier "
+                                                          "stays in the log, retired; the person's lessons only by "
+                                                          "a lesson of theirs")
     d = sub.add_parser("dispute")
     d.add_argument("judge", choices=sorted(JUDGES))
     d.add_argument("text")

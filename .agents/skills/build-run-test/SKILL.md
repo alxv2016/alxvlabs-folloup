@@ -186,6 +186,10 @@ stop on `ModuleNotFoundError: serial` before they open the port.
   `console: ready`, or send `help` first and read its answer.
 - **A command kept in a shell variable runs as one word under zsh** (`$W speed 3`) → zsh does not split variables → use a
   shell function or write the command out.
+- **`verify.py target --walk` says the guard logged no walk, though the bench walked after the last edit** → a walk is
+  a `console_word.py` call with `key` among its arguments as the guard logged them (`WALKS` in `.agents/project.py`);
+  a port or words kept in a shell variable are logged as empty arguments, and a walk by other words alone (`archive`,
+  `mock`) is no walk → write the port and the words out, and press at least one `key` on the build under test.
 - **An LVGL host test fails to link after its header comment was edited** → `run.sh` reads the `// host-sources:` line
   only when it is a line of its own, and a re-wrap folded it into the prose → keep `// host-sources:` on its own line,
   outside any wrapped paragraph.

@@ -1,0 +1,469 @@
+// Host test of the live model (components/folloup/live_model.cpp), slice 1, on the computer with no board: the card,
+// the archive, the gauge, Home's drawing and the display's lock are stand-ins the test sets, and the live model's own
+// code — registered through app_hooks as on the device — maps them onto the HomeData and DeviceStatus that Home() and
+// Status() return (FOLLOUP_UI_PORT §19). It checks that the archive's counts reach Home() as badges, the tracker and
+// the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built
+// and not while the mock is forced, that charging is read from the gauge's current at 10 mA or more, that the status
+// task polls the card each 2 s and reads the battery once a minute, and that the `archive` and `card` console words
+// answer. LVGL's headers give the status bar's types; nothing of LVGL is linked.
+// host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp
+// host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
+// Build and run: bash tests/host/run.sh live_model
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/live_model.h"
+#include "../../components/folloup/mock_model.h"
+#include "app_hooks.h"
+#include "devices.h"
+#include "freertos/task.h"
+#include "lvgl_display.h"
+#include "recording_archive_service.h"
+#include "recording_service.h"
+#include "storage_service.h"
+
+namespace archive = recording_archive_service;
+using folloup::Banner;
+
+namespace {
+
+int s_failures = 0;
+int s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+// --- What the stand-ins report, and what they were asked ------------------------------------------------------------
+
+// The card.
+bool s_mounted = false;
+bool s_card_changed = false;  // what the next ReconcileCard returns
+int s_storage_inits = 0;
+int s_card_logs = 0;
+
+// The archive.
+archive::Snapshot s_counts = {};
+bool s_refresh_ok = true;
+int s_archive_inits = 0;
+int s_refreshes = 0;
+archive::EventHandler s_handler = nullptr;
+void *s_handler_context = nullptr;
+std::vector<archive::RecordingTag> s_saved;
+int s_save_fails_at = 0;  // the save (1 on) that fails; 0 never
+bool s_clip_right = true;
+std::vector<std::string> s_transcribed, s_followed, s_completed;
+
+// The gauge.
+bool s_gauge = true;
+esp_err_t s_battery_err = ESP_OK;
+int s_current_ma = 0;
+int s_percent = 50;
+int s_battery_reads = 0;
+
+// Home and the lock.
+lv_obj_t *s_footer = nullptr;
+int s_applies = 0;
+folloup::HomeData s_applied = {};
+int s_locks = 0;
+int s_unlocks = 0;
+
+// The tasks.
+void (*s_status_task)(void *) = nullptr;
+int s_delays = 0;
+int s_delay_limit = 0;
+struct StopTask {};
+
+void Fire()
+{
+    if (s_handler != nullptr) {
+        archive::Event event;
+        event.snapshot = s_counts;
+        s_handler(event, s_handler_context);
+    }
+}
+
+}  // namespace
+
+namespace storage_service {
+esp_err_t Init()
+{
+    ++s_storage_inits;
+    return ESP_OK;
+}
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.initialized = true;
+    snapshot.inserted = s_mounted;
+    snapshot.mounted = s_mounted;
+    return snapshot;
+}
+bool IsMounted() { return s_mounted; }
+bool ReconcileCard() { return s_card_changed; }
+void LogDebugStatus() { ++s_card_logs; }
+}  // namespace storage_service
+
+namespace recording_archive_service {
+void Init() { ++s_archive_inits; }
+void SetEventHandler(EventHandler handler, void *context)
+{
+    s_handler = handler;
+    s_handler_context = context;
+}
+Snapshot GetSnapshot() { return s_counts; }
+// As the archive's own: a scan that reads the card tells the handler, one that fails does not.
+bool Refresh()
+{
+    ++s_refreshes;
+    if (s_refresh_ok) {
+        Fire();
+    }
+    return s_refresh_ok;
+}
+SaveResult SaveClip(const recording_service::RecordedClip &clip, const SaveOptions &options)
+{
+    s_saved.push_back(options.tag);
+    s_clip_right = s_clip_right && clip.sample_rate_hz() == 16000 && clip.duration_ms() == 1000;
+    SaveResult result;
+    result.success = static_cast<int>(s_saved.size()) != s_save_fails_at;
+    result.recording_id = "rec_" + std::to_string(s_saved.size());
+    if (result.success) {
+        Fire();  // the archive rescans after each write
+    }
+    return result;
+}
+SaveResult SaveTranscript(const std::string &recording_id, const std::string &)
+{
+    s_transcribed.push_back(recording_id);
+    Fire();
+    return {};
+}
+bool MarkRecordingFollowUp(const std::string &recording_id, bool, bool)
+{
+    s_followed.push_back(recording_id);
+    Fire();
+    return true;
+}
+bool MarkRecordingCompleted(const std::string &recording_id, bool)
+{
+    s_completed.push_back(recording_id);
+    Fire();
+    return true;
+}
+const char *TagName(RecordingTag tag)
+{
+    return tag == RecordingTag::kTask ? "task" : (tag == RecordingTag::kIdea ? "idea" : "note");
+}
+}  // namespace recording_archive_service
+
+namespace devices {
+Present Found()
+{
+    Present present;
+    present.gauge = s_gauge;
+    return present;
+}
+esp_err_t ReadBattery(Battery *out)
+{
+    ++s_battery_reads;
+    out->current_ma = s_current_ma;
+    out->percent = s_percent;
+    return s_battery_err;
+}
+}  // namespace devices
+
+namespace lvgl_display {
+bool Lock(uint32_t)
+{
+    ++s_locks;
+    return true;
+}
+void Unlock() { ++s_unlocks; }
+}  // namespace lvgl_display
+
+namespace folloup::home {
+lv_obj_t *Footer() { return s_footer; }
+void Apply(const HomeData &data, const widgets::DeviceStatus &)
+{
+    ++s_applies;
+    s_applied = data;
+}
+}  // namespace folloup::home
+
+namespace {
+
+BaseType_t NoteTask(void (*task)(void *), const char *name, void *)
+{
+    if (std::string(name) == "live_status") {
+        s_status_task = task;
+    }
+    return pdPASS;
+}
+
+// The status task's delay: the test lets it run s_delay_limit polls, then ends its loop by throwing.
+void CountDelay(TickType_t ticks)
+{
+    Check(ticks == 2000, "the status task polls each 2 s");
+    if (++s_delays > s_delay_limit) {
+        throw StopTask{};
+    }
+}
+
+void RunStatusTask(int polls)
+{
+    s_delays = 0;
+    s_delay_limit = polls;
+    try {
+        s_status_task(nullptr);
+    } catch (const StopTask &) {
+    }
+}
+
+archive::Snapshot Counts(bool available, int recordings, int notes, int todos, int done, int followups)
+{
+    archive::Snapshot counts;
+    counts.initialized = true;
+    counts.available = available;
+    counts.recording_count = recordings;
+    counts.notes_recording_count = notes;
+    counts.todo_recording_count = todos;
+    counts.completed_todo_count = done;
+    counts.incomplete_todo_count = todos - done;
+    counts.follow_up_recording_count = followups;
+    return counts;
+}
+
+void Boot()
+{
+    app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+}
+
+void TestHomeFromTheArchive()
+{
+    // No card: the no-card banner, no badges, and the archive is not scanned.
+    s_mounted = false;
+    s_counts = Counts(false, 0, 0, 0, 0, 0);
+    Boot();
+    Check(s_storage_inits == 1 && s_archive_inits == 1 && s_handler != nullptr, "kBoardUp starts the card");
+    Check(folloup::HasLive(), "the live data is set at boot");
+    const folloup::HomeData &home = folloup::Home();
+    Check(home.banner == Banner::kNoCard, "no card: the no-card banner");
+    Check(home.notes == -1 && home.todos == -1 && home.followups == -1, "no card: no badges");
+    Check(s_refreshes == 0, "no card: no scan");
+
+    // A card with recordings: the badges and the tracker.
+    s_mounted = true;
+    s_counts = Counts(true, 7, 3, 4, 1, 2);
+    Boot();
+    Check(s_refreshes == 1, "a card at boot is scanned once");
+    Check(home.banner == Banner::kNone, "recordings: no banner");
+    Check(home.notes == 3 && home.todos == 4 && home.followups == 2, "the archive's counts are Home's badges");
+    Check(home.todos_done == 1 && home.todos_total == 4, "the tracker counts the to-dos done");
+
+    // An empty card: the first capture.
+    s_counts = Counts(true, 0, 0, 0, 0, 0);
+    Boot();
+    Check(home.banner == Banner::kFirstCapture, "an empty card: the first-capture banner");
+    Check(home.notes == -1 && home.todos == -1 && home.followups == -1, "an empty card: no badges");
+
+    // A card whose archive was not read: neither banner, no counts.
+    s_refresh_ok = false;
+    s_counts = Counts(false, 0, 0, 0, 0, 0);
+    Boot();
+    Check(home.banner == Banner::kNone, "an archive not read: no banner");
+    Check(home.notes == -1 && home.todos_total == 0, "an archive not read: no counts");
+    s_refresh_ok = true;
+}
+
+void TestCharging()
+{
+    const widgets::DeviceStatus &status = folloup::Status();
+    s_gauge = true;
+    s_battery_err = ESP_OK;
+    s_percent = 64;
+    s_current_ma = 10;
+    Boot();
+    Check(status.battery_percent == 64 && status.charging, "10 mA in: charging");
+    s_current_ma = 9;
+    Boot();
+    Check(!status.charging, "9 mA in: not charging");
+    s_current_ma = -120;
+    Boot();
+    Check(!status.charging, "a current flowing out: not charging");
+    s_percent = 130;
+    s_current_ma = 500;
+    Boot();
+    Check(status.battery_percent == 100 && status.charging, "a level over 100 is held to 100");
+    s_percent = -4;
+    Boot();
+    Check(status.battery_percent == 0, "a level under 0 is held to 0");
+    s_battery_err = ESP_FAIL;
+    Boot();
+    Check(status.battery_percent == -1 && !status.charging, "a failed read: no level, not charging");
+    s_battery_err = ESP_OK;
+    s_gauge = false;
+    Boot();
+    Check(status.battery_percent == -1 && !status.charging, "no gauge: no level, not charging");
+    s_gauge = true;
+    s_percent = 64;
+    s_current_ma = 0;
+    Boot();
+}
+
+void TestArchiveEvents()
+{
+    // Before Home is built, an event fills the data and draws nothing.
+    s_footer = nullptr;
+    s_counts = Counts(true, 5, 5, 0, 0, 0);
+    const int applies = s_applies;
+    Fire();
+    Check(folloup::Home().notes == 5 && s_applies == applies, "before Home is built: the data, no drawing");
+
+    // Once Home is built, an event redraws it with the new counts, under the display's lock.
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_counts = Counts(true, 6, 4, 2, 1, 3);
+    Fire();
+    Check(s_applies == applies + 1, "an archive event redraws Home once");
+    Check(s_applied.notes == 4 && s_applied.todos == 2 && s_applied.followups == 3 && s_applied.todos_done == 1,
+          "Home is drawn with the event's counts");
+    Check(s_locks == s_unlocks, "every lock is released");
+
+    // The mock forced: the data follows, Home is not drawn from it.
+    folloup::ForceMock(true);
+    s_counts = Counts(true, 1, 1, 0, 0, 0);
+    Fire();
+    Check(s_applies == applies + 1, "the mock forced: no redraw");
+    folloup::ForceMock(false);
+    Check(folloup::Home().notes == 1, "the mock let go: the live data is current");
+}
+
+void TestStatusTask()
+{
+    app_hooks::RunBoot(app_hooks::Phase::kReady);
+    Check(s_status_task != nullptr, "kReady starts the status task");
+    if (s_status_task == nullptr) {
+        return;
+    }
+
+    // A card taken out: the poll draws Home with the no-card banner itself.
+    s_mounted = false;
+    s_card_changed = true;
+    int applies = s_applies;
+    RunStatusTask(1);
+    Check(s_applied.banner == Banner::kNoCard && s_applies == applies + 1, "a card taken out: Home shows no card");
+
+    // A card put back and scanned: the scan's event draws Home, once.
+    s_mounted = true;
+    s_counts = Counts(true, 2, 2, 0, 0, 0);
+    const int refreshes = s_refreshes;
+    applies = s_applies;
+    RunStatusTask(1);
+    Check(s_refreshes == refreshes + 1 && s_applies == applies + 1 && s_applied.notes == 2,
+          "a card put back: scanned and drawn once");
+
+    // Swapped for a card whose scan fails: the archive keeps the last card's counts, and Home shows none of them.
+    s_refresh_ok = false;
+    applies = s_applies;
+    RunStatusTask(1);
+    Check(s_applies == applies + 1 && s_applied.notes == -1 && s_applied.todos_total == 0,
+          "a card swapped for one whose scan fails: no counts, not the last card's");
+    Check(s_applied.banner == Banner::kNone, "a card swapped for one whose scan fails: no banner");
+    s_refresh_ok = true;
+    RunStatusTask(1);
+    Check(s_applied.notes == 2, "its scan reads on the next change: the counts are back");
+
+    // The battery is read once a minute: not on the 29th poll, on the 30th.
+    s_card_changed = false;
+    s_current_ma = 40;
+    int reads = s_battery_reads;
+    RunStatusTask(29);
+    Check(s_battery_reads == reads && !folloup::Status().charging, "the battery is not read before a minute");
+    applies = s_applies;
+    RunStatusTask(30);
+    Check(s_battery_reads == reads + 1 && folloup::Status().charging, "a minute on: the battery is read");
+    Check(s_applies == applies + 1, "a changed battery redraws Home");
+    applies = s_applies;
+    reads = s_battery_reads;
+    RunStatusTask(30);
+    Check(s_battery_reads == reads + 1 && s_applies == applies, "an unchanged battery draws nothing");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+void TestConsoleWords()
+{
+    s_mounted = true;
+    s_saved.clear();
+    int refreshes = s_refreshes;
+    int applies = s_applies;
+    Check(app_hooks::RunConsoleWord("archive seed 4"), "`archive seed 4` is a word");
+    using Tag = archive::RecordingTag;
+    Check(s_saved == std::vector<Tag>{Tag::kNote, Tag::kTask, Tag::kIdea, Tag::kNote}, "seed 4: the tags in turn");
+    Check(s_clip_right, "seed: a second of silence at 16 kHz each");
+    Check(s_transcribed == std::vector<std::string>{"rec_1", "rec_3"}, "seed: every other one has words");
+    Check(s_followed == std::vector<std::string>{"rec_3"}, "seed: every third is a follow-up");
+    Check(s_completed.empty(), "seed 4: no to-do done yet");
+    Check(s_refreshes == refreshes + 1 && s_applies == applies + 1, "a seed scans and draws Home once, at its end");
+
+    s_saved.clear();
+    s_transcribed.clear();
+    s_followed.clear();
+    app_hooks::RunConsoleWord("archive seed");
+    Check(s_saved.size() == 6, "`archive seed` alone saves six");
+    Check(s_completed == std::vector<std::string>{"rec_5"}, "seed: every other To-do is done");
+    Check(s_followed == std::vector<std::string>{"rec_3", "rec_6"}, "seed 6: two follow-ups");
+
+    s_saved.clear();
+    app_hooks::RunConsoleWord("archive seed 999");
+    Check(s_saved.size() == 64, "a seed is held to 64");
+    s_saved.clear();
+    app_hooks::RunConsoleWord("archive seed 0");
+    Check(s_saved.size() == 1, "a seed is at least 1");
+
+    s_saved.clear();
+    s_save_fails_at = 2;
+    refreshes = s_refreshes;
+    app_hooks::RunConsoleWord("archive seed 5");
+    Check(s_saved.size() == 2 && s_refreshes == refreshes + 1, "a failed save ends the seed, which still scans");
+    s_save_fails_at = 0;
+
+    s_saved.clear();
+    s_mounted = false;
+    app_hooks::RunConsoleWord("archive seed 3");
+    Check(s_saved.empty(), "no card: no seed");
+    s_mounted = true;
+
+    refreshes = s_refreshes;
+    app_hooks::RunConsoleWord("archive scan");
+    Check(s_refreshes == refreshes + 1, "`archive scan` scans");
+    app_hooks::RunConsoleWord("archive seedfoo");
+    app_hooks::RunConsoleWord("archive");
+    Check(s_refreshes == refreshes + 1 && s_saved.empty(), "`archive seedfoo` and `archive` alone change nothing");
+
+    Check(app_hooks::RunConsoleWord("card") && s_card_logs == 1, "`card` logs the card's state");
+}
+
+}  // namespace
+
+int main()
+{
+    host_stub::g_task_create = NoteTask;
+    host_stub::g_task_delay = CountDelay;
+    folloup::live_model::Install();
+    TestHomeFromTheArchive();
+    TestCharging();
+    TestArchiveEvents();
+    TestStatusTask();
+    TestConsoleWords();
+    std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

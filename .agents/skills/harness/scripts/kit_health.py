@@ -221,10 +221,12 @@ def lessons(log_text: str) -> list:
             rows.append(json.loads(line))
         except ValueError:
             continue
-    # verify.py's supersede(): a later row's `supersedes` is the start of the earlier lesson's text it replaces.
+    # verify.py's supersede(): a later row's `supersedes` is the start of the earlier lesson's text it replaces — and,
+    # as verify.py's retirable() has it, the person's row only when the later row is the person's too.
+    person = lambda row: row.get("source", "person") == "person"
     live = [r for i, r in enumerate(rows)
             if not any(later.get("supersedes") and str(r.get("text", "")).startswith(str(later["supersedes"]))
-                       for later in rows[i + 1:])]
+                       and (person(later) or not person(r)) for later in rows[i + 1:])]
     return [r for r in live if r.get("kind") in ("finding", "decline") and r.get("route") == "rubric"]
 
 
@@ -512,6 +514,14 @@ def self_test() -> int:
         ("a short supersedes prefix retires the lesson it starts", not lessons("\n".join(json.dumps(r) for r in (
             {"kind": "finding", "route": "rubric", "judge": "j", "text": "choreography.md Do 6 still copied, the fix"},
             {"kind": "finding", "route": "skill", "text": "moved", "supersedes": "choreography.md Do 6"})))),
+        ("an agent's supersedes prefix leaves the person's lesson", len(lessons("\n".join(json.dumps(r) for r in (
+            {"kind": "finding", "route": "rubric", "judge": "j", "text": "worker said by the person"},
+            {"kind": "finding", "route": "doc", "text": "worker moved", "source": "agent",
+             "supersedes": "worker"})))) == 1),
+        ("an agent's supersedes prefix retires its own lesson", not lessons("\n".join(json.dumps(r) for r in (
+            {"kind": "finding", "route": "rubric", "judge": "j", "text": "worker at boot", "source": "agent"},
+            {"kind": "finding", "route": "doc", "text": "worker moved", "source": "agent",
+             "supersedes": "worker"})))),
         ("a long supersedes prefix keeps the lesson that replaces it", len(lessons("\n".join(json.dumps(r) for r in (
             {"kind": "finding", "route": "rubric", "judge": "j", "text": "x" * 70 + " the first"},
             {"kind": "finding", "route": "rubric", "judge": "j", "text": "x" * 70 + " the second",

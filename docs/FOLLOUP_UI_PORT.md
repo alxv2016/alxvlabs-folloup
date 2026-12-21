@@ -26,6 +26,7 @@ the port, and where the temporary pieces are.
 | `[P]` | The person's decision, recorded with `verify.py decision`, cited with its date; a brief that restates it is not its source |
 | `[R]` | The plan's recommendation, taken because the person has not decided it |
 | `[HOST]` | Measured on the computer, on LVGL's real renderer and the real fonts, not on the glass |
+| `[FW]` | Read from the firmware's own log on a board |
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -47,6 +48,7 @@ the port, and where the temporary pieces are.
 | 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, the mock variants, and what differs from the approved draw |
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, the mock variants, and what differs from the approved draw |
 | 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, the mock variants, and what differs from the approved draw |
+| 19 | [Porting the logic](#19-porting-the-logic) | The slices and their order, where each service lands, the live model beside the mock, threading on the card, the card's layout, NVS, and the walk each slice ends with |
 
 ---
 
@@ -153,7 +155,8 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks` |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
+| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the `archive` and `card` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, and the `Banner` enum |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -411,6 +414,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
   Welcome's go too: `Welcome()`, `Use(WelcomeVariant)`, `OpenWelcome` and `MarkWelcomeSeen`, and the words `mock o1..o8`; the stored first-run flag replaces `Welcome().seen`. `welcome.cpp` reads whatever replaces them, `settings.cpp`'s `OnSetupGuide` calls `OpenWelcome`, and `folloup.cpp`'s `RunWelcome` and its Home-entered step, `welcome::OpenAtFirstEntry`, go with them.
   Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail` and `wsok|wsnone|wsfail`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
   Time's go too: `Time()`, `Use(TimeVariant)`, `SaveTime`, `FinishTimeSync`, `NetworkTime`, `SetNextSaveFails`, `MarkTimeSaveTold` and `MarkTimeSyncTold`, the zone table `TimeZoneNames`, and the words `mock t1..t10`, `tsok|tsfail`, `tyok|tyfail` and `tnet`; the ported time service sets the clock and the zone and asks the network, and `time_page.cpp` calls whatever replaces them.
+- **The live model's bench pieces go with the mock model in slice 7** (§19). The bench words go: `archive` (with `scan` and `seed`) and
+  `card`. So do `recording_service::MakeSilentClip`, which only the seed calls, and the model's `SetLive`, `HasLive`, `ForceMock` and
+  `MockForced` with the `mock live` word. `archive seed` writes its recordings onto a real card: a seeded card is wiped by Format SD or by hand.
 
 ---
 
@@ -1277,3 +1283,86 @@ None in the glass.
 - Welcome under the recording's sheet and toast.
 - A swipe's at-end sound on card 1 and card 6.
 - **New to the kit:** `CarouselOptions` (the roles of the title and the words, the gap between them, the card it opens on), `CarouselIllustration` and `CarouselLabel`, and `CarouselPicture`, an accessor. Registered in DESIGN (Components → The kit → Carousel).
+
+---
+
+## 19. Porting the logic
+
+**The earlier firmware's services come over in slices, each ending in a walk of real data on the Sticky; the screens do not change.**
+
+### The slices
+
+**Each slice is ported, checked and walked on the glass before the next begins** (`[R]`, the order in which the services depend on each other).
+
+| Slice | The earlier firmware's services | What turns real | Status |
+| --- | --- | --- | --- |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; the lists to come |
+| 2. Time | `timezone_service`, the RTC's read at boot | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's Save | Not started |
+| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
+| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
+| 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
+
+### Rules
+
+1. **Port a service close to the old code, under its old name**, so a line here can be traced to its line there. Each is a shared
+   component in `components/` that the `folloup` feature requires. Its pins come from `board_config.h` and its bus lock from
+   `board::LockSharedBus()`, never the old's own.
+2. **Keep the mock model as the host's data.** Each accessor (`Home()`, `Followups()` and the rest) returns the live data on the device once its
+   slice lands, and the mock's on the host, where the frames are drawn. A `mock` word on the board shows that screen's variant until the next boot;
+   `mock live` gives the live data back.
+3. **Never scan the card on LVGL's task.** The archive's worker lists and counts, and the result reaches a screen under `lvgl_display::Lock()`.
+   A write a screen asks for (Delete, Mark complete) runs on LVGL's task and answers at once, as the screens expect. The refresh runs on
+   that same task and the bus lock is recursive, so a write waits only for another task's hold. The archive rescans after each write, as
+   the old did; how long that holds LVGL's task is measured before the lists' writes go live.
+4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
+   `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
+   turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
+5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds nothing of FolloUp's today (APP_ARCHITECTURE §8). The old archive
+   cached its counts there; the scan at boot replaces the cache. Four things wait on that decision: the zone (slice 2), Wi-Fi's networks (slice 4), the Gemini key (slice 5)
+   and the first-run flag (slice 6). The two secrets also follow the `secrets-handling` skill.
+6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
+   through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
+   only in a build where the service never started, as the hardware test's Storage screen alone.
+
+### The walk
+
+**A slice is done when a bench walk on real data passes**: the bench words write and read the card through the ported code, and the walk
+reaches each screen the slice turned real by `key` words.
+
+- **`archive seed <n>`** saves `n` recordings through the archive's own save path, a second of silence each, the tags and flags in turn.
+  A card then holds data before slice 3 records any. **`archive`** prints the counts the scan found; **`card`** prints the card's state and
+  free space.
+- **The walk checks** the counts on Home against `archive`, and the banner with no card and with an empty one. It also reads how long a
+  scan holds the bus: the log prints it, and it must not stall a refresh.
+- **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms; the
+  boot scan takes 108 ms for 16 recordings and 181 ms for 25; each archive write holds the bus 101 to 186 ms.
+
+### Known gaps of slice 1
+
+**Slice 1 makes Home live and leaves five gaps, each closed later in the slice or by a later one.**
+
+- **Home is live; Follow-ups, Notes, To-dos and Settings' storage still read the mock** until the lists land in this
+  slice; Record reads it until slice 3.
+- **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
+  in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
+  in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
+- **The battery's redraw on Home** — at most once a minute, when the percent or charging changes — waits on a
+  refresh brief and the person's yes.
+- **Format SD holds the bus for the whole format**, never measured; it is measured on a V1.0 before Settings calls
+  `RequestFormatSdCard`, with whether LVGL's task starves meanwhile. No screen reaches it yet.
+- **The status task's 6144 bytes of stack are a guess** until the mark it logs after a card comes or goes is read.
+
+### What the port adds to the old
+
+**Two behaviours the earlier firmware did not have, by the person's yes of 2026-12-21 (`[P]`).**
+
+- **A card put in or taken out after boot is noticed**: the live model reads card detect every 2 s, and
+  `storage_service::ReconcileCard` tries once to mount a card that came, and scans it, or unmounts one that went;
+  Home is redrawn either way. A card whose mount failed is tried again only once it is taken out and put back
+  (`card_detect.h`, which `tests/host/card_detect_test.cpp` checks). A card swapped within one poll keeps its mount
+  until the next read fails and remounts. It plays no sound: Home's redraw is the whole answer. The old noticed a
+  card only at boot.
+- **Charging shows in the status bar** while the gauge reads 10 mA or more flowing in (`live_rules::Charging`), until
+  slice 6 brings the charger's own status. The 10 mA is chosen, not measured.

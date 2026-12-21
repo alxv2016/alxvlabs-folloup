@@ -9,6 +9,12 @@
 #include "home.h"
 #include "lvgl_display.h"
 #include "mock_model.h"
+// The live model is the device's: the host builds this file without the ported services, and its frames draw the mock's
+// (FOLLOUP_UI_PORT §19).
+#if __has_include("recording_archive_service.h")
+#include "live_model.h"
+#define FOLLOUP_LIVE_MODEL 1
+#endif
 #include "notes.h"
 #include "record.h"
 #include "router/router.h"
@@ -398,12 +404,16 @@ int NumberOf(const char *arg, char letter, int count)
     return number <= count ? number - 1 : -1;
 }
 
-// Runs a word's runner under the display's lock; when the lock is not taken it logs that and shows nothing.
-void Locked(const char *word, void (*run)(int value), int value)
+// Runs a word's runner under the display's lock; when the lock is not taken it logs that and shows nothing. A mock word
+// puts the mock's variants in front of the live data only once the lock is held, so a refused lock forces nothing.
+void Locked(const char *word, void (*run)(int value), int value, bool force_mock = false)
 {
     if (!lvgl_display::Lock()) {
         ESP_LOGW(kTag, "mock: the display's lock was not taken; %s not shown", word);
         return;
+    }
+    if (force_mock) {
+        ForceMock(true);
     }
     run(value);
     lvgl_display::Unlock();
@@ -420,16 +430,32 @@ void Locked(const char *word, void (*run)(int value), int value)
 // one Details shows in i4 or starts from i3. Goes with the mock model when the logic is ported (FOLLOUP_UI_PORT §4).
 void ConsoleMock(const char *arg)
 {
+    // `mock live` gives the screens the live data back: every screen above Home goes, and Home is redrawn from it
+    // (FOLLOUP_UI_PORT §19).
+    if (arg != nullptr && std::strcmp(arg, "live") == 0) {
+        if (!HasLive()) {
+            ESP_LOGW(kTag, "mock live: no live data on this build");
+            return;
+        }
+        Locked(arg, [](int) {
+            ForceMock(false);
+            sticky::Close();
+            router::PopToRoot();
+            home::Apply(Home(), Status());
+        }, 0);
+        return;
+    }
+    // Any other word shows the mock's variants in front of the live data until `mock live` or the next boot.
     for (const Numbered &family : kNumbered) {
         if (const int variant = NumberOf(arg, family.letter, family.count); variant >= 0) {
-            Locked(arg, family.run, variant);
+            Locked(arg, family.run, variant, true);
             return;
         }
     }
     for (const Family &family : kFamilies) {
         for (size_t i = 0; i < family.count; ++i) {
             if (arg != nullptr && std::strcmp(arg, family.words[i].word) == 0) {
-                Locked(arg, family.run, family.words[i].value);
+                Locked(arg, family.run, family.words[i].value, true);
                 return;
             }
         }
@@ -450,6 +476,9 @@ void Install()
     app_hooks::OnHomeEntered(welcome::OpenAtFirstEntry);
     record::Install();
     app_hooks::OnConsoleWord("mock", ConsoleMock);
+#ifdef FOLLOUP_LIVE_MODEL
+    live_model::Install();
+#endif
 }
 
 }  // namespace folloup

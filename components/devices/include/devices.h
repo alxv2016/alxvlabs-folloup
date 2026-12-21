@@ -106,6 +106,7 @@ struct Card {
     char name[16] = {};
 };
 // Checks card detect, mounts at /sdcard, reads the size and the root, and unmounts — the shared bus stays up.
+// Never call it while storage_service holds /sdcard (FOLLOUP_UI_PORT §19).
 esp_err_t ProbeCard(Card *out);
 
 }  // namespace devices
