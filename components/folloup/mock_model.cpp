@@ -208,6 +208,7 @@ struct Deck {
 };
 EXT_RAM_BSS_ATTR Deck s_followups;
 bool s_followups_loaded = false;
+FollowupWrite s_followup_delete = FollowupWrite::kDone, s_followup_complete = FollowupWrite::kDone;  // what the variant answers Delete and Mark complete
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
 
@@ -753,33 +754,54 @@ const FollowupsData &Followups()
 
 void Use(FollowupsVariant variant)
 {
-    // In the enum's order: whether the card is in, and the days.
+    // In the enum's order: whether the card is in, the days, and what Delete and Mark complete answer (F5 to F7 refuse, as N9 to N12 and D9 to D12 do).
+    using FW = FollowupWrite;
     static const struct {
         bool card;
         const FollowupDay *days;
         int day_count;
-    } kVariants[] = {{true, kF1Days, 4}, {true, nullptr, 0}, {false, nullptr, 0}, {true, kF4Days, 2}};
+        FW delete_result, complete_result;
+    } kVariants[] = {{true, kF1Days, 4, FW::kDone, FW::kDone},
+                     {true, nullptr, 0, FW::kDone, FW::kDone},
+                     {false, nullptr, 0, FW::kDone, FW::kDone},
+                     {true, kF4Days, 2, FW::kDone, FW::kDone},
+                     {true, kF1Days, 4, FW::kFailed, FW::kDone},
+                     {true, kF1Days, 4, FW::kDone, FW::kFailed},
+                     {true, kF1Days, 4, FW::kNoCard, FW::kNoCard}};
+    static_assert(sizeof(kVariants) / sizeof(kVariants[0]) == static_cast<size_t>(FollowupsVariant::kF7) + 1, "one row for each Follow-ups variant");
     const auto &row = kVariants[static_cast<size_t>(variant)];
     s_followups_loaded = true;
     s_status = &kB1;
     s_followups.data.card = row.card;
     s_followups.Load(row.days, row.day_count);
+    s_followup_delete = row.delete_result;
+    s_followup_complete = row.complete_result;
 }
 
-bool SetFollowupCompleted(const char *recording_id, bool completed)
+FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed)
 {
     (void)Followups();
     FollowupItem *item = s_followups.Find(recording_id);
-    if (item != nullptr) {
-        item->checked = completed;
+    if (item == nullptr) {
+        return FollowupWrite::kFailed;
     }
-    return item != nullptr;
+    if (s_followup_complete != FollowupWrite::kDone) {
+        return s_followup_complete;
+    }
+    item->checked = completed;
+    return FollowupWrite::kDone;
 }
 
-bool DeleteFollowup(const char *recording_id)
+FollowupWrite DeleteFollowup(const char *recording_id)
 {
     (void)Followups();
-    return s_followups.Remove(recording_id);
+    if (s_followups.Find(recording_id) == nullptr) {
+        return FollowupWrite::kFailed;
+    }
+    if (s_followup_delete != FollowupWrite::kDone) {
+        return s_followup_delete;
+    }
+    return s_followups.Remove(recording_id) ? FollowupWrite::kDone : FollowupWrite::kFailed;
 }
 
 const StickyData &Sticky()

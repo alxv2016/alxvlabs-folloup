@@ -21,9 +21,8 @@ constexpr const char *kDeleteTitle = "Delete this to-do?";
 constexpr const char *kTodoDeleted = "To-do deleted";
 constexpr const char *kDeleteFailed = "Couldn\xE2\x80\x99t delete the to-do. Try again.";
 constexpr const char *kCompleted = "Marked complete";
-constexpr const char *kCompleteFailed = "Couldn\xE2\x80\x99t mark complete. Try again.";
 constexpr const char *kIncompleted = "Marked incomplete";
-constexpr const char *kIncompleteFailed = "Couldn\xE2\x80\x99t mark incomplete. Try again.";
+// The refused Mark complete and Mark incomplete are words.h's (kCompleteFailed, kIncompleteFailed): Follow-ups says them too.
 
 // The screen's parts and the acting to-do: the shared RecordingsPage (timeline_page.h), with the steps it shares with Notes.
 RecordingsPage s;
@@ -71,12 +70,12 @@ void TogglePin()
 // the pattern's own "Couldn’t mark complete: no SD card. …" runs to 61 characters and "mark incomplete" to 63, past the 60 a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
 void ToggleDone()
 {
-    const FollowupItem *item = ActingItem(s, Todos().list, s.acting_checked ? kIncompleteFailed : kCompleteFailed);
+    const FollowupItem *item = ActingItem(s, Todos().list, s.acting_checked ? words::kIncompleteFailed : words::kCompleteFailed);
     if (item == nullptr) {
         return;
     }
     const bool want = !item->checked;
-    if (AnswerWrite(s, SetTodoCompleted(s.acting.c_str(), want), want ? kCompleteFailed : kIncompleteFailed, words::kNothingChanged)) {
+    if (AnswerWrite(s, SetTodoCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
         widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
         TellDone(s, want ? kCompleted : kIncompleted);
     }

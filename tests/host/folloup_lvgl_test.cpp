@@ -209,18 +209,19 @@ void TestWords()
     Check(now.banner_first_capture == before.banner_first_capture && s_unlocks == unlocks, "a lock that fails changes nothing and gives nothing back");
 }
 
-// The route and the words for Follow-ups and the Sticky: the boot step registers `followups`; `mock f1|f2|f3|f4` builds the screen afresh in that variant and
+// The route and the words for Follow-ups and the Sticky: the boot step registers `followups`; `mock f1` to `f7` builds the screen afresh in that variant and
 // `mock s1` to `s6` opens the overlay in its variant, closing the one that was up; each takes the lock once.
 void TestFollowupsAndSticky()
 {
-    std::printf("the route `followups` and the words f1 to f4 and s1 to s6\n");
+    std::printf("the route `followups` and the words f1 to f7 and s1 to s6\n");
     Check(router::FindRoute("followups") != nullptr, "the boot step (run in TestInstall) registers the `followups` route");
     struct Follow {
         const char *line;
         int rows;
         bool card;
     };
-    const Follow follows[] = {{"mock f1", 12, true}, {"mock f2", 0, true}, {"mock f3", 0, false}, {"mock f4", 4, true}};
+    const Follow follows[] = {{"mock f1", 12, true}, {"mock f2", 0, true}, {"mock f3", 0, false}, {"mock f4", 4, true},
+                              {"mock f5", 12, true}, {"mock f6", 12, true}, {"mock f7", 12, true}};
     for (const Follow &f : follows) {
         const int locks = s_locks, unlocks = s_unlocks;
         Check(app_hooks::RunConsoleWord(f.line), std::string(f.line) + ": a registered word runs");
@@ -968,8 +969,8 @@ void TestDeckIsolation()
     const folloup::FollowupItem &first = folloup::Followups().days[0].items[0];
     const std::string id_first = first.recording_id;
     const std::string id_second = folloup::Followups().days[0].items[1].recording_id;
-    Check(folloup::SetFollowupCompleted(id_first.c_str(), !first.checked), "Follow-ups: Mark complete is done");
-    Check(folloup::DeleteFollowup(id_second.c_str()), "Follow-ups: Delete is done");
+    Check(folloup::SetFollowupCompleted(id_first.c_str(), !first.checked) == folloup::FollowupWrite::kDone, "Follow-ups: Mark complete is done");
+    Check(folloup::DeleteFollowup(id_second.c_str()) == folloup::FollowupWrite::kDone, "Follow-ups: Delete is done");
     Check(DeckOf(folloup::Followups()) != follow_before, "the writes changed Follow-ups' list");
     Check(DeckOf(folloup::Notes().list) == notes_after, "Follow-ups' writes leave Notes' list unchanged");
 
@@ -990,7 +991,7 @@ void TestDeckIsolation()
     Settle();
     Check(DeckOf(folloup::Todos().list) == todos_after, "mock f1 leaves To-dos' list as it was");
     const folloup::FollowupItem &f_first = folloup::Followups().days[0].items[0];
-    Check(folloup::SetFollowupCompleted(f_first.recording_id, !f_first.checked), "Follow-ups: Mark complete is done once more");
+    Check(folloup::SetFollowupCompleted(f_first.recording_id, !f_first.checked) == folloup::FollowupWrite::kDone, "Follow-ups: Mark complete is done once more");
     Check(DeckOf(folloup::Todos().list) == todos_after, "Follow-ups' writes leave To-dos' list unchanged");
     Check(app_hooks::RunConsoleWord("mock n1"), "mock n1 once more: runs");
     Settle();

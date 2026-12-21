@@ -31,6 +31,7 @@
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "ui.h"
+#include "widgets/toast.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
@@ -41,6 +42,7 @@ namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
+int s_success = 0, s_error = 0;  // the sounds the screen asked for
 }  // namespace
 
 namespace lvgl_display {
@@ -61,7 +63,11 @@ void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
-void PlayCue(Cue) {}
+void PlayCue(Cue cue)
+{
+    s_success += cue == Cue::kSuccess;
+    s_error += cue == Cue::kError;
+}
 }  // namespace lvgl_display
 
 namespace {
@@ -480,6 +486,97 @@ void TestActions()
     Open(folloup::FollowupsVariant::kF1);  // F1 again
 }
 
+std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
+
+// Each refusal of Delete and of Mark complete or Mark incomplete: an error toast in the words that say why, the error sound once and no other, the page and the model as they were, and the focus
+// back on the recording, in the pattern of Notes' and To-dos' (FOLLOUP_UI_PORT §5, the person's yes of 2026-12-21).
+void TestRefusedWrites()
+{
+    struct Row {
+        folloup::FollowupsVariant variant;
+        int index;
+        uint32_t option;  // 1 Mark complete or Mark incomplete, 2 Delete
+        const char *words;
+        const char *frame;
+    };
+    const char *kNothing = "No SD card, so nothing changed. Insert one and try again.";
+    const Row rows[] = {
+        {folloup::FollowupsVariant::kF5, 4, 2, "Couldn\xE2\x80\x99t delete the follow-up. Try again.", "f5_delete_failed"},
+        {folloup::FollowupsVariant::kF6, 4, 1, "Couldn\xE2\x80\x99t mark complete. Try again.", "f6_complete_failed"},
+        {folloup::FollowupsVariant::kF6, 2, 1, "Couldn\xE2\x80\x99t mark incomplete. Try again.", "f6_incomplete_failed"},
+        {folloup::FollowupsVariant::kF7, 4, 2, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "f7_delete_nocard"},
+        {folloup::FollowupsVariant::kF7, 4, 1, kNothing, "f7_complete_nocard"},
+        {folloup::FollowupsVariant::kF7, 2, 1, kNothing, "f7_incomplete_nocard"},
+    };
+    for (const Row &row : rows) {
+        Open(row.variant);
+        Check(widgets::TimelineRows(Tl()) == 12, std::string(row.frame) + ": the page opens on F1's twelve recordings");
+        const int bad0 = s_error, ok0 = s_success;
+        const bool ticked = lv_obj_has_state(Mark(RowOf(row.index)), LV_STATE_CHECKED);
+        const std::string id = folloup::Followups().days[row.index < 4 ? 0 : 1].items[row.index < 4 ? row.index : row.index - 3].recording_id;
+        Ring(row.index);
+        Click(RowOf(row.index));
+        Click(lv_group_get_obj_by_index(lvgl_display::Group(), row.option));
+        if (row.option == 2) {
+            Check(widgets::DialogOpen(), std::string(row.frame) + ": Delete asks first");
+            Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+        }
+        Check(!widgets::SelectSheetOpen() && !widgets::DialogOpen(), std::string(row.frame) + ": the sheet and the dialog have closed");
+        Check(widgets::ToastShowing() && ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0,
+              std::string(row.frame) + ": the error toast says \"" + row.words + "\", with the error sound once (" + ToastWords() + ")");
+        Check(widgets::TimelineRows(Tl()) == 12 && folloup::Followups().day_count == 4 && folloup::Followups().days[0].count == 3 &&
+                  lv_obj_has_state(Mark(RowOf(row.index)), LV_STATE_CHECKED) == ticked && CounterWords() == N(row.index + 1) + " of 12",
+              std::string(row.frame) + ": the page and the model are as they were");
+        Check(lv_group_get_focused(lvgl_display::Group()) == RowOf(row.index), std::string(row.frame) + ": the focus is back on the recording");
+        Check(std::string(folloup::Followups().days[row.index < 4 ? 0 : 1].items[row.index < 4 ? row.index : row.index - 3].recording_id) == id,
+              std::string(row.frame) + ": the same recording stands where it did");
+        SaveFrame(row.frame);
+        int chars = 0;
+        for (const char *c = row.words; *c != '\0'; ++c) {
+            chars += (static_cast<unsigned char>(*c) & 0xC0) != 0x80;  // a character, not a byte: the curly apostrophe is three
+        }
+        Check(chars <= 60, std::string(row.frame) + ": the sentence is " + N(chars) + " characters, within the 60 a toast holds");
+    }
+}
+
+// A recording gone from the model while its sheet is open: Mark complete is answered in the picked option's words, never with silence; the card is in, so no-card would be untrue.
+void TestRefusedGone()
+{
+    for (const bool done : {false, true}) {
+        Open(folloup::FollowupsVariant::kF1);
+        const int bad0 = s_error, ok0 = s_success;
+        const int index = done ? 2 : 0;  // F1's third is completed
+        Ring(index);
+        Click(RowOf(index));
+        const std::string id = folloup::Followups().days[0].items[index].recording_id;
+        folloup::DeleteFollowup(id.c_str());  // behind the screen's back: its rows still show it
+        Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+        const std::string want = done ? "Couldn\xE2\x80\x99t mark incomplete. Try again." : "Couldn\xE2\x80\x99t mark complete. Try again.";
+        Check(widgets::ToastShowing() && ToastWords() == want && s_error == bad0 + 1 && s_success == ok0,
+              std::string(done ? "Mark incomplete" : "Mark complete") + " on a recording the model no longer has: the option's error (" + ToastWords() + ")");
+        Check(widgets::TimelineRows(Tl()) == 12 && lv_obj_has_state(Mark(RowOf(index)), LV_STATE_CHECKED) == done, "the page is as it was");
+    }
+}
+
+// A write that goes through tells nothing: the toast stays out and no sound plays (the page's own change is the answer).
+void TestTakenWriteTellsNothing()
+{
+    Open(folloup::FollowupsVariant::kF1);
+    const int bad0 = s_error, ok0 = s_success;
+    Ring(0);
+    Click(RowOf(0));
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+    Check(!widgets::ToastShowing() && s_error == bad0 && s_success == ok0, "a Mark complete the model takes tells no news and sounds nothing");
+    Open(folloup::FollowupsVariant::kF1);
+}
+
+void TestRefusals()
+{
+    TestRefusedWrites();
+    TestRefusedGone();
+    TestTakenWriteTellsNothing();
+}
+
 // Deleting down to nothing: the last recording of the list, then each that is left, and where the focus lands.
 void TestDeleteLast()
 {
@@ -678,12 +775,12 @@ int main()
     Settle();
     mkdir("build/host/followups", 0755);
     s_geo = std::fopen("build/host/followups/geometry.jsonl", "w");
-
     TestPages();
     TestWalk();
     TestSwipe();
     TestHit();
     TestActions();
+    TestRefusals();
     TestDeleteLast();
     TestEmpty();
     TestStickyTile();

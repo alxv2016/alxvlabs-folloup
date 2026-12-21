@@ -659,8 +659,9 @@ def tree_fingerprint() -> str:
 
 
 def deployed_files() -> list[str]:
-    """The changed files that reach the target — everything but docs and the harness."""
-    return [f for f in changed_files() if not is_kit_or_doc(f) and not f.startswith(HARNESS)]
+    """The changed files that reach the target — everything but docs and the kit. Nothing under .agents/ is flashed,
+    so the judgements and the actions log — data to is_kit_or_doc — never make a walk look older than its code."""
+    return [f for f in changed_files() if not is_kit_or_doc(f) and not f.startswith((".agents/",) + HARNESS)]
 
 
 def deployed_fingerprint() -> str:
@@ -3608,6 +3609,14 @@ def autonomy_self_test() -> list[tuple[str, bool]]:
             out.append((f"walk line, {name}", bool(walk_line(rows, since)) == want))
     finally:
         project.WALKS = walks_set
+    # A line in the judgements or the actions log is not code the target runs: a finding after a walk leaves it standing
+    global changed_files
+    changed_now = changed_files
+    changed_files = lambda: [".agents/evals/judgements.jsonl", ".agents/evals/actions.jsonl", "components/zz/a.cpp"]
+    try:
+        out.append(("deployed files leave out the harness's logs", deployed_files() == ["components/zz/a.cpp"]))
+    finally:
+        changed_files = changed_now
     # The gates: a logged kit change needs no yes, a stale log does not count, and a walk that passed stands for the
     # person's sign-off where the project says so — a walk that failed, or a check that did, never does
     kit_file, seen_file = ".agents/skills/zz/SKILL.md", "zz/screen.c"

@@ -369,7 +369,7 @@ constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords
                                    Of(kRecordTranscriptionWords, RunRecordTranscription), Of(kFormatOutcomeWords, RunFormatOutcome),
                                    Of(kJoinOutcomeWords, RunJoinOutcome), Of(kScanResultWords, RunScanResult), Of(kTimeSaveWords, RunTimeSave),
                                    Of(kTimeSyncWords, RunTimeSync), Of(kTimeNetworkWords, RunTimeNetwork)};
-constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF4) + 1, RunFollowups},
+constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF7) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
                                   {'u', V(SummaryVariant::kU14) + 1, RunSummary},
                                   {'v', V(IdeasVariant::kV13) + 1, RunIdeas},
@@ -409,7 +409,7 @@ void Locked(const char *word, void (*run)(int value), int value)
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8`:
+// The bench word `mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8`:
 // shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record, Settings, Wi-Fi, Time or Welcome in one of the mock model's variants, so the glass can be photographed in each; `tyok` and `tyfail` land
 // the sync Time's Save started with Wi-Fi connected (or t4), `tnet` is the network's time arriving with no press, and `tsok` and `tsfail` arm the next Save with no Wi-Fi to succeed or fail; `gok`, `gfail` and `gnocard` land
 // the outcome of the format Settings' Format SD started (press it and confirm, or g5); `wok`, `wauth`, `wgone` and `wfail` land the outcome of the join Wi-Fi's Connect started (or w8), and `wsok`, `wsnone` and
@@ -435,7 +435,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1|f2|f3|f4|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8)",
              arg != nullptr ? arg : "");
 }
 

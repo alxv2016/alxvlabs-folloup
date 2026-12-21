@@ -247,13 +247,18 @@ const FollowupItem *ActingItem(const RecordingsPage &page, const FollowupsData &
     return item;
 }
 
-bool AnswerWrite(const RecordingsPage &page, IdeaWrite answer, const char *failed, const char *no_card)
+bool AnswerWrite(lv_obj_t *screen, IdeaWrite answer, const char *failed, const char *no_card)
 {
     if (answer != IdeaWrite::kDone) {
-        PageNews(page, widgets::ToastKind::kError, answer == IdeaWrite::kFailed ? failed : no_card);
+        ShowNews(screen, widgets::ToastKind::kError, answer == IdeaWrite::kFailed ? failed : no_card, kFooterToastLowest);
         return false;
     }
     return true;
+}
+
+bool AnswerWrite(const RecordingsPage &page, IdeaWrite answer, const char *failed, const char *no_card)
+{
+    return AnswerWrite(page.root, answer, failed, no_card);
 }
 
 void TellDone(const RecordingsPage &page, const char *done)

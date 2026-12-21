@@ -19,6 +19,10 @@ inline constexpr const char *kContinued = "continued";
 // The Delete dialog's message, and the news the screens that delete, follow up and transcribe tell (FOLLOUP_UI_PORT §10, §11, §12).
 inline constexpr const char *kDeleteMessage = "The recording goes for good.";
 inline constexpr const char *kDeleteNoCard = "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.";
+// Follow-ups' refused Delete, and the refused Mark complete and Mark incomplete To-dos and Follow-ups both tell (FOLLOUP_UI_PORT §5, the person's yes of 2026-12-21).
+inline constexpr const char *kDeleteFollowupFailed = "Couldn\xE2\x80\x99t delete the follow-up. Try again.";
+inline constexpr const char *kCompleteFailed = "Couldn\xE2\x80\x99t mark complete. Try again.";
+inline constexpr const char *kIncompleteFailed = "Couldn\xE2\x80\x99t mark incomplete. Try again.";
 inline constexpr const char *kFollowed = "Added to follow-ups";
 inline constexpr const char *kFollowFailed = "Couldn\xE2\x80\x99t add it to follow-ups. Try again.";
 inline constexpr const char *kFollowNoCard = "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.";

@@ -64,18 +64,24 @@ struct FollowupsData {
     int day_count;
 };
 
+// What a write the screen makes answers: done, refused for no reason the logic knows (the earlier firmware's `DeleteRecording` or `MarkRecordingFollowUp`
+// returning false), or refused because the card is gone.
+enum class IdeaWrite : uint8_t { kDone, kFailed, kNoCard };
+
 // The variants the glass is shown in: F1 populated (12 recordings over four days, three pages, two completed), F2 empty, F3 no card, F4 the
-// extremes (the widest header line, a completed row, "Transcribing…", a day of another year).
-enum class FollowupsVariant : uint8_t { kF1, kF2, kF3, kF4 };
+// extremes (the widest header line, a completed row, "Transcribing…", a day of another year), F5 Delete refused, F6 Mark complete and Mark incomplete refused, F7 the card
+// gone (Delete, Mark complete and Mark incomplete each refused for it). F5 to F7 show F1's list.
+enum class FollowupsVariant : uint8_t { kF1, kF2, kF3, kF4, kF5, kF6, kF7 };
+using FollowupWrite = IdeaWrite;
 
 // Follow-ups reads this, and Status(), and nothing else, so the ported logic replaces the data and no screen changes. It is a working
 // copy of the variant, so the two changes the screen makes — a recording completed or not, a recording deleted — show in it.
 const FollowupsData &Followups();
 void Use(FollowupsVariant variant);
-// Mark complete and Mark incomplete: `checked` is the box. False when no recording has the id.
-bool SetFollowupCompleted(const char *recording_id, bool completed);
-// Delete: the recording goes, and its day with it when it was the day's last. False when no recording has the id.
-bool DeleteFollowup(const char *recording_id);
+// Mark complete and Mark incomplete: `checked` is the box. Answers as Notes' and To-dos' writes do: kFailed for an unknown id, a variant may refuse (F6, F7), changing nothing.
+FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed);
+// Delete: the recording goes, and its day with it when it was the day's last. Answers as above (F5, F7 refuse).
+FollowupWrite DeleteFollowup(const char *recording_id);
 
 // --- The Sticky ---------------------------------------------------------------------------------------------------------------------
 
@@ -174,10 +180,6 @@ struct IdeaItem {
     IdeaWords words_state;
     const char *words;         // the transcript, trimmed; used when words_state is kTranscript
 };
-
-// What a write the screen makes answers: done, refused for no reason the logic knows (the earlier firmware's `DeleteRecording` or `MarkRecordingFollowUp`
-// returning false), or refused because the card is gone.
-enum class IdeaWrite : uint8_t { kDone, kFailed, kNoCard };
 
 // Where a transcription stands (the earlier firmware's `BeginArchivedTranscription` and its pipeline's outcome), and why one failed: for no reason the logic
 // knows, or because Gemini's limit is reached.

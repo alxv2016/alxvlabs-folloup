@@ -85,6 +85,8 @@ const FollowupItem *ActingItem(const RecordingsPage &page, const FollowupsData &
 // A write's answer, the one convention: refused, an error says why — `failed` for no reason the logic knows, `no_card` for the card gone — and false is returned with the screen
 // as it was; done, true, and the caller shows the list (as it now is) and says `done` (TellDone).
 bool AnswerWrite(const RecordingsPage &page, IdeaWrite answer, const char *failed, const char *no_card);
+// The same for Follow-ups, which keeps its own parts: the error toast goes on `screen`.
+bool AnswerWrite(lv_obj_t *screen, IdeaWrite answer, const char *failed, const char *no_card);
 void TellDone(const RecordingsPage &page, const char *done);
 // After a done write, the recording to focus: the one that stands where the acted-on one did (`leaves`: it is gone from the list), or the acted-on one itself.
 int FocusAfter(const RecordingsPage &page, const FollowupsData &data, bool leaves);

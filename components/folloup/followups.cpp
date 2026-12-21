@@ -32,18 +32,19 @@ struct Parts {
     // The recording whose actions are open: its id, copied whole, and where it stands across every day.
     std::string acting;
     int acting_at = -1;
+    bool acting_checked = false;  // its box as the sheet showed it, so a write on a recording gone since is refused in the words of the option that was picked
     bool entered = false;  // the router has entered the screen once; an entry after that is a return from Details
 };
 Parts s;
 
-// Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and a toast would say so.
+// Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and an error toast says why, as Notes' and To-dos' do (AnswerWrite; FOLLOUP_UI_PORT §5):
+// refused for no reason the logic knows, the Delete's own words; the card gone, the sentence the other screens say for it.
 void OnDeleted(bool accepted, void *)
 {
     if (!accepted || s.root == nullptr) {
         return;
     }
-    if (!DeleteFollowup(s.acting.c_str())) {
-        // TOAST: the delete failed — the ux-content-writer's words (FOLLOUP_UI_PORT §7); nothing has changed.
+    if (!AnswerWrite(s.root, DeleteFollowup(s.acting.c_str()), words::kDeleteFollowupFailed, words::kDeleteNoCard)) {
         return;
     }
     const FollowupsData &data = Followups();
@@ -66,16 +67,19 @@ const FollowupItem *Find(const char *id)
 }
 
 // Mark complete or Mark incomplete: the model flips the flag and the row's box follows in place, nothing else moving. If the model did not take it
-// the box stays as it was, and a toast would say so.
+// the box stays as it was and an error toast says why: the words of the option that was picked when the recording is gone from the model, as To-dos' are, and the card-gone
+// sentence To-dos says.
 void ToggleCompleted()
 {
     const FollowupItem *item = Find(s.acting.c_str());
-    const bool want = item != nullptr && !item->checked;
-    if (item == nullptr || !SetFollowupCompleted(s.acting.c_str(), want)) {
-        // TOAST: the change failed — the ux-content-writer's words (FOLLOUP_UI_PORT §7); the box is as it was.
+    if (item == nullptr) {
+        AnswerWrite(s.root, FollowupWrite::kFailed, s.acting_checked ? words::kIncompleteFailed : words::kCompleteFailed, words::kNothingChanged);
         return;
     }
-    widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
+    const bool want = !item->checked;
+    if (AnswerWrite(s.root, SetFollowupCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
+        widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
+    }
 }
 
 void OnPicked(int index, void *)
@@ -106,6 +110,7 @@ void OnOpen(int day, int item, void *)
     const FollowupItem &it = data.days[day].items[item];
     s.acting = it.recording_id;
     s.acting_at = AcrossDays(data, day, item);
+    s.acting_checked = it.checked;
     const std::string title = std::string(data.days[day].label) + ", " + it.time;
     const char *options[3] = {words::kOpen, it.checked ? kMarkIncomplete : kMarkComplete, words::kDelete};
     widgets::ActionsSheet sheet{};
