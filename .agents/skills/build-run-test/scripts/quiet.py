@@ -3,9 +3,9 @@
 error and warning lines it printed, and on a failure the last lines that matter. The full output goes to a log file,
 so a long build log never lands in the agent's context (.agents/AGENT_HARNESS.md §7.2, §18.1).
 
-    python3 .agents/skills/build-run-test/scripts/quiet.py -- npm run build
-    python3 .agents/skills/build-run-test/scripts/quiet.py --name test -- pytest -q
-    python3 .agents/skills/build-run-test/scripts/quiet.py --tail 40 -- xcodebuild -scheme App build
+    python3 .agents/skills/build-run-test/scripts/quiet.py -- python "$IDF_PATH/tools/idf.py" build
+    python3 .agents/skills/build-run-test/scripts/quiet.py --name host -- bash tests/host/run.sh
+    python3 .agents/skills/build-run-test/scripts/quiet.py --tail 40 -- python "$IDF_PATH/tools/idf.py" size
 
 Logs go to .cache/harness/logs/<name>-<time>.log (git-ignored); `--log-dir` puts them elsewhere. The exit status is
 the command's own.

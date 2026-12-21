@@ -1,12 +1,16 @@
 # Rubric — ux-designer
 
-How the [ux-designer](../agents/ux-designer.md) scores an experience in review mode. The verdict, the evidence rules,
-the items X1–X14 and the report's shape travel with the skill, in
-[`ux-designer/references/rubric.md`](../skills/ux-designer/references/rubric.md) (UX_REVIEW_RUBRIC), so the agent and
-the skill work in any repo. This file holds what this project adds: the items learned from what people found in
-testing or on the target ([verify-change](../skills/verify-change/SKILL.md#recording-what-was-learned) → Recording what
-was learned, route `rubric`). A review scores the skill's items and every item here. A new learned item goes here, not
-in the skill or the agent.
+How the [ux-designer](../agents/ux-designer.md) scores FolloUp's experience and its words in review mode — on a UX
+brief, and on every UI change `verify.py run` names it for. The verdict, the evidence rules, the items X1–X14 and the
+report's shape are the skill's, in [`ux-designer/references/rubric.md`](../skills/ux-designer/references/rubric.md)
+(UX_REVIEW_RUBRIC); the words' items C1–C6 and their quality score the `ux-content` skill's, in
+[`ux-content/references/rubric.md`](../skills/ux-content/references/rubric.md) (UX_CONTENT_RUBRIC). This file holds what
+FolloUp adds: the items learned from what the person found on the glass or in a draft
+([harness](../skills/harness/SKILL.md#recording-what-was-learned) → Recording what was learned, route `rubric`). Each
+item is a flow, structure, behaviour or word the person said no to or found wrong — from `verify.py decline` or
+`verify.py finding --route rubric --judge ux-designer` — and the ux-designer reads them before its next brief or string
+table as well as in review. A review scores the skills' items and every item here. A new learned item goes here, not in
+a skill or the agent.
 
 ## Learned
 
@@ -15,11 +19,30 @@ in the skill or the agent.
 
 ## Quality
 
-The ux-designer scores its dimensions as [HARNESS §12](../HARNESS.md#12-quality-taste-and-weights) says; its anchors are in `.agents/evals/anchors/ux-designer/`. The ux-designer's review scores what the change touches, and `verify.py audit` scores the whole product.
+The ux-designer scores its dimensions as [HARNESS §12](../HARNESS.md#12-quality-taste-and-weights) says; its anchors
+are in `.agents/evals/anchors/ux-designer/`. The experience's five — `flow`, `learnability`, `errors`, `feedback`,
+`model` — come from UX_REVIEW_RUBRIC §5; the words' four — `clear`, `short`, `human`, `next-step` — from
+UX_CONTENT_RUBRIC §5, with the measured proxies of `ux_proxies.py`. The words' four are `na` when no string changed; a
+change to words alone still scores `learnability`, `errors` and `feedback`, which the words carry, so at least 60 % of
+the weight is scored (HARNESS §12.2). The ux-designer's review scores what the change touches, and `verify.py audit`
+scores the whole product.
+
+| Dimension | What it scores | Anchors: a 0, 2 and 4 |
+| --- | --- | --- |
+| `flow` | The task's path by key and by touch: the fewest presses, screens and refreshes from intent to done (UX_REVIEW_RUBRIC §5) | [flow.md](../evals/anchors/ux-designer/flow.md) |
+| `learnability` | The next step obvious on the glass, with Welcome the one place that teaches the keys (UX_REVIEW_RUBRIC §5) | [learnability.md](../evals/anchors/ux-designer/learnability.md) |
+| `errors` | Errors prevented, and recovered from on the glass (UX_REVIEW_RUBRIC §5) | [errors.md](../evals/anchors/ux-designer/errors.md) |
+| `feedback` | Every press answered by the glass or a sound; status visible when it matters (UX_REVIEW_RUBRIC §5) | [feedback.md](../evals/anchors/ux-designer/feedback.md) |
+| `model` | Consistency with FolloUp's model: the same thing named, placed and behaving the same across screens (UX_REVIEW_RUBRIC §5) | [model.md](../evals/anchors/ux-designer/model.md) |
+| `clear` | Each string one meaning, the important words first, DESIGN.md's word list (C2, C4) | [clear.md](../evals/anchors/ux-designer/clear.md) |
+| `short` | As few words as hold the meaning, within the element's room on the glass (C2, C6) | [short.md](../evals/anchors/ux-designer/short.md) |
+| `human` | FolloUp's voice: calm, plain and warm, sentence case, never blaming (C2) | [human.md](../evals/anchors/ux-designer/human.md) |
+| `next-step` | An error, a wait, an empty state or news says what happened and what to do (C3) | [next-step.md](../evals/anchors/ux-designer/next-step.md) |
 
 ## Taste
 
-The ux-designer reads every row below before it scores; [HARNESS §12.3](../HARNESS.md#123-the-persons-taste) says how a row is recorded and promoted.
+The ux-designer reads every row below before it scores; [HARNESS §12.3](../HARNESS.md#123-the-persons-taste) says how
+a row is recorded and promoted.
 
 | Item | Since | From the person | Dimension | Anchor |
 | --- | --- | --- | --- | --- |

@@ -90,7 +90,7 @@ void CancelOnSlideOff(lv_obj_t *obj)
 void PressedLookForTouchOnly(lv_obj_t *control)
 {
     if (control != nullptr) {
-        lv_obj_add_event_cb(control, OnPressed, LV_EVENT_PRESSED, nullptr);
+        lv_obj_add_event_cb(control, OnPressed, LV_EVENT_PRESSED, nullptr);  // input-exception: the pressed look, never the action — the control acts on its own CLICKED
     }
 }
 

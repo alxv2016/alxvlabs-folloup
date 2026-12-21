@@ -1,6 +1,6 @@
 """The one file a project fills in. Everything else in the harness is generic and reads its project facts from here:
 the guard (.agents/hooks/guard.py), the injection flag (.agents/hooks/untrusted.py), the pre-commit hook
-(.agents/githooks/pre-commit) and the loop (.agents/skills/verify-change/scripts/verify.py).
+(.agents/githooks/pre-commit) and the loop (.agents/skills/harness/scripts/verify.py).
 
 Fill it in once, when the harness is set up (.agents/AGENT_HARNESS.md §17), and keep it true as the project grows: a new
 check, judge, secret or generated folder lands here in the same change as the thing it covers. An empty list or dict
@@ -18,40 +18,17 @@ The guard asks the person before an agent edits this file: it is part of the har
 
 # The name used in doc titles (`# <PROJECT_NAME> — <Topic>`) and the prefix of the project's own docs
 # (`docs/<DOC_PREFIX>_<TOPIC>.md`). Leave DOC_PREFIX empty to give no prefix to any doc.
-PROJECT_NAME = "<Project>"
+PROJECT_NAME = "FolloUp"
 DOC_PREFIX = ""
 
 # Docs that apply to any project and travel between repos unchanged: they name no project and link only to each
-# other (DOCUMENTATION_GUIDELINES §3.1).
-PROJECT_WIDE_DOCS = (".agents/AGENT_HARNESS.md", ".agents/skills/docs-authoring-and-sync/references/guidelines.md",
-                     ".agents/skills/accessibility/references/criteria.md",
-                     ".agents/skills/accessibility/references/focus.md",
-                     ".agents/skills/touch-and-gesture/references/feedback.md",
-                     ".agents/skills/secrets-handling/references/secrets.md",
-                     ".agents/skills/ux-content/references/ux-content.md",
-                     ".agents/skills/ux-content/references/rubric.md",
-                     ".agents/skills/design-system/references/brief.md",
-                     ".agents/skills/motion/references/motion.md",
-                     ".agents/skills/touch-and-gesture/references/touch.md",
-                     ".agents/skills/layout/references/layout.md",
-                     ".agents/skills/typography/references/typography.md",
-                     ".agents/skills/ux-designer/references/hci.md",
-                     ".agents/skills/ux-designer/references/methods.md",
-                     ".agents/skills/ux-designer/references/rubric.md",
-                     ".agents/skills/ui-designer/references/gates.md",
-                     ".agents/skills/ui-designer/references/rubric.md",
-                     ".agents/skills/esp-idf-setup/references/esp-idf.md",
-                     ".agents/skills/react-vite-setup/references/react-vite.md")
+# other (DOCUMENTATION_GUIDELINES §3.1). None here: the person chose on 2026-12-21 that the kit serves the Sticky's
+# e-ink alone, so every skill, its references and the harness's guide are FolloUp's own.
+PROJECT_WIDE_DOCS = ()
 
 # --- Where things are -------------------------------------------------------------------------------------------
 
-# The source code. Empty means "every file outside docs/, the harness, the root's Markdown and GENERATED".
-#   Web:     ("src/", "app/", "public/", "package.json")
-#   React and Vite (the react-vite-setup skill prints the list to paste): ("src/", "e2e/", ".storybook/", "public/",
-#            "index.html", "package.json", "vite.config.ts", "vitest.config.ts", "playwright.config.ts")
-#   Mobile:  ("ios/", "android/", "lib/", "pubspec.yaml")
-#   Python:  ("src/", "tests/", "pyproject.toml")
-#   ESP-IDF: ("main/", "components/", "CMakeLists.txt", "sdkconfig.defaults", "partitions.csv")
+# The source code: the firmware, its host and bench tests, and what configures the build.
 CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.defaults", "partitions.csv")
 
 # The files that change what a person sees: screens, components, styles, copy, icons. Empty: no UI gates and no
@@ -59,8 +36,9 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 #   Web:     ("src/components/", "src/pages/", "src/app/", "*.css", "*.scss", "src/styles/")
 #   Mobile:  ("ios/*/Views/", "android/app/src/main/res/", "lib/widgets/", "lib/screens/")
 #   ESP-IDF with LVGL: ("components/app_shell/screen_*", "components/ui_*/", "components/<feature>/*_screen.cpp")
+# components/router/ holds focus, touch and the overlays, which the accessibility, motion and input checks read.
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/hw_test/", "components/folloup/")
+            "components/hw_test/", "components/folloup/", "components/router/")
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check
@@ -103,19 +81,16 @@ UX_STRINGS = {"paths": (), "baseline": 0,
 #   ESP-IDF with LVGL: ("components/ui_theme/include/ui_theme.h",) — constants named by role, colours as 0xRRGGBB
 TOKEN_FILES = ("components/design_tokens/include/design_tokens.h",)
 
-# Files a build or a tool writes. Never committed — the pre-commit hook refuses them — and the guard asks before an
-# agent edits one. Keep these in .gitignore as well. `dist/` is not one: the browser release is committed, written
-# by the launchpad-dist skill's make_dist.py and served from `main` (APP_ARCHITECTURE §8).
-GENERATED = ("build/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/",
-             "managed_components/", "sdkconfig", "sdkconfig.old",  # these three: ESP-IDF's
-             "storybook-static/", "playwright-report/", "test-results/", "blob-report/", "*.tsbuildinfo")  # the web's
+# Files a build or a tool writes. Never committed — the pre-commit hook refuses them — and the guard logs an agent's
+# write by hand in .agents/evals/actions.jsonl (.agents/HARNESS.md §2.6). Keep these in .gitignore as well. `dist/` is
+# not one: the browser release is committed, written by the launchpad-dist skill's make_dist.py and served from `main`
+# (APP_ARCHITECTURE §8).
+GENERATED = ("build/", "out/", "coverage/", ".cache/", ".venv/", "__pycache__/",
+             "managed_components/", "sdkconfig", "sdkconfig.old")  # these three: ESP-IDF's
 
-# Files a tool manages that ARE committed: lock files, vendored dependencies. The guard asks before an agent edits
-# one by hand — change the manifest and let the tool regenerate it. Trim to your stack.
-MANAGED = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Pipfile.lock",
-           "Cargo.lock", "Gemfile.lock", "Podfile.lock", "pubspec.lock", "go.sum", "vendor/",
-           "dependencies.lock",  # ESP-IDF's component manager
-           "*.spec.ts-snapshots/")  # Playwright's visual baselines: updated by `--update-snapshots`, which asks
+# Files a tool manages that ARE committed. An agent may edit one by hand, and git shows it; the tool's next run writes
+# over the edit, so change the manifest (main/idf_component.yml) too.
+MANAGED = ("dependencies.lock",)  # ESP-IDF's component manager
 
 # Third-party or generated folders whose text the injection flag treats as outside content, like a web page.
 # GENERATED and MANAGED folders are included automatically.
@@ -155,15 +130,10 @@ ALLOWED_HOSTS = ("github.com", "githubusercontent.com")
 # every call of the program. A program or a word with `*`, `?` or `[` is a glob, matched whole (`esptool*`,
 # `write[_-]flash`); a word that is a tuple is any of its alternatives — for tools that spell a command several ways.
 # Name each real command rather than a loose glob: a word is matched against every argument, file names included.
-# Publishing and writing a board are gated by default; add deploys, migrations, paid API calls and anything that
-# loses data on the target.
+# Publishing is gated; writing the board is logged (LOGGED_COMMANDS below).
 FLASH_TARGETS = ("flash", "app-flash", "bootloader-flash", "partition-table-flash", "encrypted-flash",
-                 "encrypted-app-flash", "dfu-flash", "erase-flash", "erase_flash", "erase-otadata", "erase_otadata")
-ERASE_TARGETS = ("erase-flash", "erase_flash", "erase-otadata", "erase_otadata")
-# An esptool write's arguments that reach below the app at 0x10000 (partitions.csv), or erase before it writes.
-BELOW_APP = ("0", "00", "0x0", "0X0", "0x00", "0x0000", "0x8000", "0x9000", "0xf000", "0xF000", "--erase-all", "-e",
-             "-[!-]*e*")
-WEB_PMS = ("npm", "pnpm", "yarn", "bun")  # the package managers a web app's scripts run through
+                 "encrypted-app-flash", "dfu-flash", "secure-*-flash", "secure-*-flash-monitor",
+                 "erase-flash", "erase_flash", "erase-otadata", "erase_otadata")
 NPM_AUTH = ("*_authToken*", "*_auth", "*_password*")  # the registry credentials in an npm or pnpm config
 ASK_COMMANDS = [
     ("npm", ("publish",), "publishes a package to the registry"),
@@ -172,64 +142,61 @@ ASK_COMMANDS = [
     ("twine", ("upload",), "publishes a package to the registry"),
     ("cargo", ("publish",), "publishes a crate to the registry"),
     ("gh", ("release", "create"), "publishes a release"),
-    # ESP-IDF, as claude-agent-deck-3's guard has it (the person's choice): flashing and resetting the board need no
-    # yes, so a change is validated on the glass without asking; what would lose data on it does — erasing, an
-    # esptool write below the app (an image at 0x0, the partition table, NVS, PHY data), the partition and OTA tools.
-    # Burning an eFuse is denied below. Installing ESP-IDF itself (gigabytes in the home folder) still asks.
-    ("idf.py", (ERASE_TARGETS,), "erases the board's flash — NVS with it"),
-    ("idf.py", (FLASH_TARGETS, ("--extra-args", "--extra-args=*")),
-     "--extra-args goes to esptool unread, where an erase or an address below the app can hide"),
-    ("ninja", (ERASE_TARGETS,), "erases the board's flash — NVS with it"),
-    ("cmake", ("--build", ERASE_TARGETS), "erases the board's flash — NVS with it"),
-    ("esptool*", (("erase[_-]flash", "erase[_-]region", "write[_-]flash[_-]status", "write[_-]mem"),),
-     "erases the board's flash, or writes its status register or memory"),
-    ("esptool*", (("write[_-]flash",), BELOW_APP),
-     "writes below the app partition — the bootloader, the partition table, NVS or PHY data — or erases first"),
-    ("parttool*", (("write[_-]partition", "erase[_-]partition"),), "writes a partition on the board"),
+]
+
+# Commands that pass without asking, each leaving a line in .agents/evals/actions.jsonl (.agents/HARNESS.md §2.6):
+# (program, words, why, "writes" for one that writes a board's flash). The person cleared them on 2026-12-21 — "Board:
+# all writes": flashing, erasing, writing below the app (the bootloader, the partition table, NVS), the partition and
+# OTA tools, resetting and walking the Sticky; and "Kit edits + installs": ESP-IDF and its tools. The line keeps the
+# program, the words matched here, the port, the build folder and the key a walk pressed — never another argument.
+# The first row that fits is the one logged.
+CONSOLE_WORDS = ("key", "bench", "anim", "pages", "stop", "speed", "mock", "shot", "help")  # hw_test's console
+LOGGED_COMMANDS = [
+    # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG
+    ("idf.py", (FLASH_TARGETS,), "wrote the board's flash", "writes"),
+    ("ninja", (FLASH_TARGETS,), "wrote the board's flash", "writes"),
+    ("cmake", ("--build", FLASH_TARGETS), "wrote the board's flash", "writes"),
+    ("esptool*", (("write[_-]flash", "write[_-]flash[_-]status", "write[_-]mem", "erase[_-]flash",
+                   "erase[_-]region"),), "wrote or erased the board's flash", "writes"),
+    ("parttool*", (("write[_-]partition", "erase[_-]partition"),), "wrote a partition on the board", "writes"),
     ("otatool*", (("write[_-]ota[_-]partition", "erase[_-]ota[_-]partition", "erase[_-]otadata",
-                   "switch[_-]ota[_-]partition"),), "writes the board's OTA partitions"),
-    ("espota*", (), "uploads firmware to a board over the network"),
-    ("openocd", ("*program_esp*",), "writes the board's flash through JTAG"),
-    ("eim", (("install", "wizard"),), "installs ESP-IDF into the home folder"),
-    ("idf_tools*", ("install",), "installs ESP-IDF's tools into the home folder"),
-    # A web app: a visual baseline accepts a new look, so it is the person's yes; Playwright's browsers are hundreds
-    # of megabytes in the home folder; a scaffolder writes over the repo (the react-vite-setup skill never
-    # overwrites); `--host` serves the source to the local network; a global install changes every project; a
-    # deploy publishes. A program is globbed where npx runs it by version or package name (`vitest@latest`,
-    # `netlify-cli`). A word is matched anywhere in the arguments, so `npm run create` asks too.
-    ("playwright*", (("--update-snapshots", "--update-snapshots=*", "-u"),),
-     "rewrites the visual baselines — a new look, which is the person's to accept"),
-    *[(pm, (("--update-snapshots", "--update-snapshots=*", "-u", "--update"),),
-       "rewrites the snapshots or visual baselines — a new look, which is the person's to accept") for pm in WEB_PMS],
-    ("vitest*", (("-u", "--update", "--update=*"),), "rewrites the test snapshots"),
-    ("playwright*", (("install", "install-deps"),),
-     "downloads browsers into the home folder, or installs system packages"),
-    ("npm", (("create", "init"),), "a scaffolder writes files over the repo"),
-    *[(pm, ("create",), "a scaffolder writes files over the repo") for pm in ("pnpm", "yarn", "bun")],
-    ("create-vite*", (), "a scaffolder writes files over the repo"),
-    ("storybook*", (("init", "add", "upgrade", "automigrate"),), "rewrites Storybook's config and package.json"),
-    ("sb", ("init",), "rewrites Storybook's config and package.json"),
-    *[(prog, (("--host", "--host=*"),), "serves the source to the local network")
-      for prog in ("vite", "vite@*", "storybook*") + WEB_PMS],
-    *[(pm, (("install", "i", "add"), ("--global", "--location=global", "-g*", "-[!-]*g*")),
-       "installs a package for every project on the machine") for pm in ("npm", "pnpm", "bun")],
-    ("npm", (("install", "i", "add"), "--location", "global"), "installs a package for every project on the machine"),
-    ("yarn", ("global",), "installs a package for every project on the machine"),
-    ("netlify*", ("deploy",), "publishes the site"),
-    ("vercel*", (), "publishes the site — the Vercel CLI deploys when called bare, so every call asks"),
-    ("wrangler*", (("deploy", "publish"),), "publishes the site"),
-    ("firebase*", ("deploy",), "publishes the site"),
-    ("gh-pages*", (), "publishes the site"),
-    ("chromatic*", (), "publishes the Storybook"),
-    # ("terraform", ("apply",), "changes real infrastructure"),
-    # ("prisma", ("migrate", "deploy"), "migrates a shared database"),
-    # ("kill", (), "stops a process — the person's dev server may be the one"),
+                   "switch[_-]ota[_-]partition"),), "wrote the board's OTA partitions", "writes"),
+    ("espota*", (), "sent firmware to a board over the network", "writes"),
+    ("openocd", ("*program_esp*",), "wrote the board's flash through JTAG", "writes"),
+    # The bench (the build-run-test skill): flash.py writes the bootloader at 0x0, the partition table and the app;
+    # boot_check.py resets the board, but with --no-reset; console_word.py drives it, its `key` words the walk
+    ("flash.py", (), "wrote the board's flash: the bootloader, the partition table and the app", "writes"),
+    ("boot_check.py", (), "reset the board and read its boot"),
+    ("console_word.py", (CONSOLE_WORDS,), "drove the board from its console"),
+    ("console_word.py", (), "drove the board from its console"),
+    # ESP-IDF and its tools: gigabytes in the home folder
+    ("eim", (("install", "wizard"),), "installed ESP-IDF"),
+    ("idf_tools*", ("install",), "installed ESP-IDF's tools"),
+]
+
+# What burns an eFuse when the firmware runs, though no command names one: (a regular expression, the paths it is read
+# in, why). The guard denies every "writes" command above while one matches. The settings are ESP-IDF's own: secure
+# boot, flash encryption and the NVS key in HMAC each burn a key block at the first boot, anti-rollback burns the
+# version, and closing the ROM's download mode burns its bit.
+EFUSE_RULE = ("Burning an eFuse is forbidden: do not ask the person for it either. Only they bring it up, and then "
+              "they run it themselves (.agents/HARNESS.md §2.6)")
+BURNS_EFUSES = [
+    (r"^CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|NVS_SEC_KEY_PROTECT_USING_HMAC|BOOTLOADER_APP_ANTI_ROLLBACK"
+     r"|SECURE_DISABLE_ROM_DL_MODE|SECURE_ENABLE_SECURE_ROM_DL_MODE)=y",
+     ("sdkconfig*", ":(exclude)sdkconfig.old"), "holds a setting that burns an eFuse at the first boot"),
+    (r"^#define CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|NVS_SEC_KEY_PROTECT_USING_HMAC"
+     r"|BOOTLOADER_APP_ANTI_ROLLBACK|SECURE_DISABLE_ROM_DL_MODE|SECURE_ENABLE_SECURE_ROM_DL_MODE) 1",
+     ("build*/config/sdkconfig.h",), "is a build that burns an eFuse at the first boot"),
+    # no `\b`: macOS's git grep does not know it, and the pattern would match nothing
+    (r"(^|[^A-Za-z0-9_])(esp_efuse_(write_|batch_write_commit|set_|update_secure_version|destroy_block|disable_"
+     r"|enable_|utility_(burn|write|apply))|esp_(flash_encryption_enable|secure_boot_enable)"
+     r"|ets_efuse_(program|write))",
+     ("main", "components", "managed_components/*.c", "managed_components/*.cpp"), "calls what burns an eFuse"),
 ]
 
 # Commands denied even with a yes, because their output would put a secret into the chat, or they change a device
-# for good: (program, words, why). The person runs them themselves.
+# for good: (program, words, why, and what the agent does instead — by default, ask the person to run it).
 #   ("kubectl", ("get", "secret"), "prints a cluster secret")
-#   ("vercel", ("env", "pull"), "writes the project's secrets to a local file the agent would read")
 DENY_COMMANDS = [
     # The package registry's credentials, printed: npm's and pnpm's `_authToken`, `_auth` and `_password`, yarn's token
     ("npm", ("token", "create"), "prints a new npm auth token"),
@@ -238,10 +205,11 @@ DENY_COMMANDS = [
     ("yarn", ("config", "get", ("*npmAuthToken*", "*npmAuthIdent*")), "prints the registry's auth token"),
     # ESP-IDF: an eFuse, once burnt or protected, cannot be changed again on that chip
     ("idf.py", (("efuse[_-]burn", "efuse[_-]burn[_-]key", "efuse[_-]write[_-]protect", "efuse[_-]read[_-]protect"),),
-     "burns or protects an eFuse — permanent on the chip"),
+     "burns or protects an eFuse — permanent on the chip", EFUSE_RULE),
     ("espefuse*", (("burn[_-]efuse", "burn[_-]key", "burn[_-]key[_-]digest", "burn[_-]bit", "burn[_-]block[_-]data",
                     "burn[_-]custom[_-]mac", "write[_-]protect[_-]efuse", "read[_-]protect[_-]efuse",
-                    "set[_-]flash[_-]voltage"),), "burns or protects an eFuse — permanent on the chip"),
+                    "set[_-]flash[_-]voltage", "execute[_-]scripts"),),
+     "burns or protects an eFuse — permanent on the chip", EFUSE_RULE),
 ]
 
 # Files a project makes only once a doc exists. Writing one that does not exist yet, while no doc in docs/ matches,
@@ -256,14 +224,7 @@ NEEDS_DOC = [
      "doc": (("*hardware*", "*board*spec*", "*hw*spec*"), r"\bESP32"),
      "ask": "an ESP-IDF project is generated from the board's hardware spec, and docs/ has none — ask the person for "
             "the chip or module, the flash, the PSRAM, the console, the display and its pins, and write their answers "
-            "to a hardware spec in docs/ from the esp-idf-setup skill's template first"},
-    {"files": {"vite.config.ts": r"plugin-react", "vite.config.mts": r"plugin-react", "vite.config.js": r"plugin-react",
-               "playwright.config.ts": r"@playwright/test", ".storybook/main.ts": r"storybook"},
-     "doc": (("*web*app*spec*", "*web*spec*", "*app*spec*"), r"\b(?:chromium|webkit|firefox|chrome|safari)\b"),
-     "example": "chromium",
-     "ask": "a React and Vite app's configs come from the web app spec, and docs/ has none — run the react-vite-setup "
-            "skill's `react_vite.py spec --init`, which writes it with the defaults, tell the person each [DEFAULT] "
-            "fact, and pass any they name"},
+            "to a hardware spec in docs/ from the esp-idf-app skill's template first"},
 ]
 
 # Lines that must never be committed: a temporary debug marker, a focused test, a debug flag left on. A regular
@@ -321,18 +282,44 @@ CHECKS = {
 
 # The project's own judges, beyond the kit's (doc-reviewer, code-reviewer, ui-designer): agent name → the paths
 # that call for it. A judge joins the plan once its file exists in .agents/agents/.
-#   {"security-reviewer": ("src/auth/", "src/api/")}
-JUDGES = {}
+JUDGES = {
+    # The experience and its words on the glass: the flow, the states and errors, and every string (the ux-designer
+    # agent; .agents/rubrics/ux-designer.md — the words' dimensions are `na` when no string changed).
+    "ux-designer": UI_PATHS,
+    # The app's shape: main composes, the shell sequences, the hooks and the router, each feature (APP_ARCHITECTURE).
+    "app-reviewer": ("main/", "components/app_shell/", "components/app_hooks/", "components/router/",
+                     "components/folloup/", "components/hw_test/"),
+    # The board: bring-up, pins, the display drivers and the refresh, the devices, the build's settings, and the
+    # spec and the refresh doc they answer to (the sticky-hardware skill and agent).
+    "sticky-hardware": ("components/board/", "components/board_config/", "components/epaper/", "components/ssd1677/",
+                        "components/ssd2677/", "components/devices/", "sdkconfig.defaults",
+                        "docs/STICKY_HARDWARE_SPECS.md", "docs/STICKY_EPAPER_WAVEFORMS.md"),
+    # The kit itself: its skills, agents, hooks, settings, rubrics and evals, the adapters, CI and the index.
+    "harness-reviewer": (".agents/", ".claude/", ".codex/", ".mcp.json", ".github/", "AGENTS.md", "CLAUDE.md"),
+}
+
+# A run on the target that a bench script walked, its boot check and its walk both exit 0, stands for the person's
+# sign-off — "A passing walk = sign-off" (the person, 2026-12-21). Mocks and the built screen still need their yes.
+# False: every gated change that ran on the target waits for `verify.py signoff`.
+WALK_SIGNS_OFF = True
+# The lines in the action log that are a script's walk: (the program, a word its line must hold). `target --walk` is
+# believed only when the guard logged one since the code that runs on the target was last edited.
+WALKS = [("console_word.py", "key")]
 
 # The person's yes each kind of change needs before it is handed over: (what, the paths that call for it, the kinds
-# of yes). Kinds given before the build: "mock" (a still of a screen or component), "motion" (a GIF or video of a
-# move), "copy" (the words). Given after: "built" (the built screen beside its mock) — it covers the code as it was
-# at the yes. `verify.py approve <file> --kind <kind>` records each yes with the file's hash.
+# of yes). Kinds given before the build: "ux" (the UX brief), "mock" (a still of a screen or component), "motion" (a
+# GIF or video of a move), "copy" (the words). Given after: "built" (the built screen beside its mock) — it covers the
+# code as it was at the yes. "kit-log" asks for no yes: the change is logged by `verify.py kitlog`. `verify.py approve
+# <file> --kind <kind>` records each yes with the file's hash.
 GATES = [
     ("a screen or component", UI_PATHS, ("mock", "built")),
     # A token value is seen on every screen at once: its change is drafted as a specimen (swatches, the type scale,
     # a screen or two before and after) and approved before the token files change.
     ("a design token or principle", (DESIGN_FILE,) + TOKEN_FILES, ("mock",)),
+    # A skill or an agent steers every later task. The person cleared their edits on 2026-12-21 — "Kit edits +
+    # installs" — so the gate is the log: `verify.py kitlog` logs each change, by file, in .agents/evals/actions.jsonl
+    # (.agents/HARNESS.md §2.6), and `finish` holds the hand-over until the log covers the files as they are.
+    ("a skill or an agent", (".agents/skills/", ".agents/agents/"), ("kit-log",)),
 ]
 
 # The frames the gated code draws, and the check that draws them: `verify.py approve --kind built` keeps a digest of
@@ -363,9 +350,23 @@ PROXIES = {
     # ui-designer's and the ux-designer's JSON in one run; a later run reuses the compiled LVGL, about 10 s.
     "ui-designer": ("python3", ".agents/skills/ui-designer/scripts/screen_audit.py"),
     "ux-designer": ("python3", ".agents/skills/ui-designer/scripts/screen_audit.py"),
-    "code-reviewer": ("python3", ".agents/skills/verify-change/scripts/code_proxies.py"),
+    "code-reviewer": ("python3", ".agents/skills/harness/scripts/code_proxies.py"),
     "doc-reviewer": ("python3", ".agents/skills/docs-authoring-and-sync/scripts/doc_proxies.py"),
-    "ux-content-writer": ("python3", ".agents/skills/ux-content/scripts/ux_proxies.py"),
+    # The kit's health: its inventory, its judges' wiring, the record and the evals, counted; `fit` is read.
+    "harness-reviewer": ("python3", ".agents/skills/harness/scripts/kit_health.py"),
+    # The judges whose skills carry script checks: one run of check_proxies.py writes each one's JSON from
+    # CHECK_PROXIES below.
+    "app-reviewer": ("python3", ".agents/skills/harness/scripts/check_proxies.py"),
+    "sticky-hardware": ("python3", ".agents/skills/harness/scripts/check_proxies.py"),
+}
+
+# Each judge's script checks as its measured proxy: judge → {dimension: [the checks whose counts measure it]}, a
+# check named as in CHECKS (or `esp-idf`, the layering check verify.py runs itself). Each count's range is 0 to the
+# check's own baseline, so a review caps only where the change raised one; an audit caps wherever one stands over
+# (.agents/HARNESS.md §12.2).
+CHECK_PROXIES = {
+    "app-reviewer": {"layering": ["esp-idf"]},
+    "sticky-hardware": {"fit": ["sticky"]},
 }
 
 # Where the change finally runs, in a few words — the Verified block names it.
@@ -373,66 +374,64 @@ PROXIES = {
 #   "the ESP32-S3 board over USB, its serial console on the same port"
 TARGET = "a reTerminal Sticky over USB (V1.0 SSD1677 and V2.0 SSD2677), its console on UART0 through the CH343P"
 
-# Extra guard self-test cases for the project's own gates: (command, "deny" | "ask" | None). Give each gate a case,
-# and a near-miss that must pass.
-#   ("vercel --prod", "ask"), ("vercel dev", None)
+# Extra guard self-test cases for the project's own gates: (command, "deny" | "ask" | "log" | None). Give each gate a
+# case, and a near-miss that must pass.
+QUIET = "python3 .agents/skills/build-run-test/scripts/quiet.py"
 GUARD_CASES = [
-    # ESP-IDF: flashing the app passes; erasing, a write below the app and --extra-args ask; an eFuse is denied
-    ("idf.py -p /dev/cu.usbmodem1101 flash monitor", None), ("idf.py app-flash", None),
-    ("idf.py -p /dev/cu.wchusbserial1 flash", None), ("idf.py flash --extra-args=-e", "ask"),
-    ("idf.py erase-flash", "ask"), ("idf.py erase_otadata", "ask"), ("idf.py build", None), ("idf.py monitor", None),
-    ("idf.py size", None),
-    ("python -m esptool --port /dev/x write-flash 0x0 a.bin", "ask"), ("esptool.py write_flash 0 merged.bin", "ask"),
-    ("esptool.py write_flash 0x8000 partition-table.bin", "ask"), ("esptool.py write_flash 0x9000 nvs.bin", "ask"),
-    ("esptool.py write_flash --erase-all 0x10000 app.bin", "ask"), ("esptool write-flash -ze 0x10000 app.bin", "ask"),
-    ("esptool.py write_flash -z 0x10000 app.bin", None),
-    ("python -m esptool --chip esp32s3 -p /dev/x -b 460800 write-flash 0x10000 folloup.bin", None),
-    ("esptool.py erase_flash", "ask"), ("esptool.py erase_region 0x9000 0x6000", "ask"), ("esptool.py chip_id", None),
+    # ESP-IDF: writing and erasing the board is logged, burning an eFuse is denied, reading either passes
+    ("idf.py -p /dev/cu.usbmodem1101 flash monitor", "log"), ("idf.py app-flash", "log"),
+    ("idf.py -p /dev/cu.wchusbserial1 flash", "log"), ("idf.py flash --extra-args=-e", "log"),
+    ("idf.py erase-flash", "log"), ("idf.py erase_otadata", "log"), ("idf.py build", None), ("idf.py monitor", None),
+    ("idf.py size", None), ("idf.py secure-encrypted-flash-monitor", "log"), ("idf.py secure-generate-signing-key", None),
+    ("python -m esptool --port /dev/x write-flash 0x0 a.bin", "log"), ("esptool.py write_flash 0 merged.bin", "log"),
+    ("esptool.py write_flash 0x8000 partition-table.bin", "log"), ("esptool.py write_flash 0x9000 nvs.bin", "log"),
+    ("esptool.py write_flash --erase-all 0x10000 app.bin", "log"), ("esptool write-flash -ze 0x10000 app.bin", "log"),
+    ("python -m esptool --chip esp32s3 -p /dev/x -b 460800 write-flash 0x10000 folloup.bin", "log"),
+    ("esptool.py erase_flash", "log"), ("esptool.py erase_region 0x9000 0x6000", "log"), ("esptool.py chip_id", None),
     ("idf.py efuse-burn --do-not-confirm DIS_USB_JTAG 1", "deny"), ("idf.py efuse-write-protect X", "deny"),
     ("espefuse.py burn_key BLOCK_KEY0 key.bin", "deny"), ("espefuse --port /dev/x burn-efuse X 1", "deny"),
     ("espefuse.py write_protect_efuse X", "deny"), ("espefuse.py set_flash_voltage 3.3V", "deny"),
-    ("espefuse.py summary", None), ("idf.py efuse-summary", None),
-    ("eim install -i v6.1", "ask"), ("eim wizard", "ask"), ("eim list", None),
-    # the same writes, spelled through the build tool, a runner or a shell
-    ("ninja -C build flash", None), ("cmake --build build --target app-flash", None),
-    ("ninja -C build erase-flash", "ask"), ("cmake --build build --target erase-flash", "ask"),
-    ("uvx --from esptool esptool write-flash 0x0 a.bin", "ask"), ("pipx run esptool erase-flash", "ask"),
-    ('bash -lc "idf.py flash"', None), ('bash -c -l "idf.py erase-flash"', "ask"),
-    ("timeout 60 idf.py -p /dev/x flash", None),
-    ("parttool.py write_partition --partition-name nvs --input n.bin", "ask"), ("otatool.py erase_otadata", "ask"),
-    ("python -m espefuse burn_efuse X 1", "deny"),
+    ("espefuse.py execute_scripts burn.py", "deny"), ("espefuse.py summary", None), ("idf.py efuse-summary", None),
+    ("eim install -i v6.1", "log"), ("eim wizard", "log"), ("eim list", None),
+    ("python3 $IDF_PATH/tools/idf_tools.py install", "log"), ("python3 $IDF_PATH/tools/idf_tools.py list", None),
+    # the same writes, spelled through the build tool, a runner, a shell or a wrapper with an option's value
+    ("ninja -C build flash", "log"), ("cmake --build build --target app-flash", "log"),
+    ("ninja -C build erase-flash", "log"), ("cmake --build build --target erase-flash", "log"),
+    ("uvx --from esptool esptool write-flash 0x0 a.bin", "log"), ("pipx run esptool erase-flash", "log"),
+    ('bash -lc "idf.py flash"', "log"), ('bash -c -l "idf.py erase-flash"', "log"),
+    ("timeout 60 idf.py -p /dev/x flash", "log"), ("nice -n 5 idf.py flash", "log"),
+    ("parttool.py write_partition --partition-name nvs --input n.bin", "log"), ("otatool.py erase_otadata", "log"),
+    ("espota.py -i 192.168.1.2 -f app.bin", "log"), ("openocd -c 'program_esp app.bin 0x10000 verify exit'", "log"),
+    ("python -m espefuse burn_efuse X 1", "deny"), ("sudo -u root espefuse.py burn_key B k.bin", "deny"),
+    ("python3 tools/x.py espefuse.py burn_key B k.bin", "deny"),  # behind a wrapper the guard does not know
+    ("grep -n 'espefuse.py burn_key' docs/STICKY_HARDWARE_SPECS.md", None),  # quoted by a reader, never run
+    # inside the quiet wrapper, each as it is outside
+    (f"{QUIET} --name flash -- idf.py -p /dev/x flash", "log"),
+    (f"{QUIET} -- bash -c '. x.sh && idf.py flash'", "log"),
+    (f"{QUIET} -- idf.py efuse-burn X 1", "deny"),
+    (f"{QUIET} -- bash -c 'espefuse.py burn_key B k.bin'", "deny"),
+    (f"{QUIET} --name build -- idf.py build", None),
+    (f"{QUIET} -- git push", "ask"),
+    # the bench: flashing, a boot check and a console word are logged; a frame of the glass only reads
+    ("python tests/bench/flash.py --port /dev/cu.wchusbserial1", "log"),
+    ("python tests/bench/flash.py --build-dir build-v2", "log"),
+    ("python tests/bench/boot_check.py --log /tmp/b.log", "log"),
+    ("python tests/bench/console_word.py --listen 8 key down 2", "log"),
+    ("python tests/bench/console_word.py --listen 120 bench", "log"),
+    ("python tests/bench/console_word.py wifi home hunter2", "log"),
+    ("python tests/bench/screenshot.py -o /tmp/shot.png", None),
     # near misses: a file or an option value that only looks like a write
     ("esptool.py read_flash 0 0x1000 write.bin", None), ("idf.py -B build-flash build", None),
-    ("espefuse.py --port protect.log summary", None), ("espefuse.py execute_scripts burn.py", None),
+    ("espefuse.py --port protect.log summary", None),
     ("espefuse.py summary > burn.txt", None), ("ninja -C build", None), ("cmake --build build", None),
-    # A web app: a new look, a download, a scaffold, the network, a global install or a deploy asks; npm's token is
-    # denied; the everyday loop passes
-    ("npx playwright test --update-snapshots", "ask"), ("npx playwright test -u", "ask"),
-    ("npm run test:e2e -- --update-snapshots", "ask"), ("npx vitest run -u", "ask"),
-    ("npx playwright install chromium webkit", "ask"), ("npx -y playwright@1.65.1 install --with-deps", "ask"),
-    ("npm create vite@latest my-app", "ask"), ("npx create-vite my-app", "ask"), ("npx storybook@latest init", "ask"),
-    ("npx netlify deploy --prod", "ask"), ("vercel --prod", "ask"), ("npx wrangler pages deploy dist", "ask"),
-    ("npm run dev -- --host", "ask"), ("npx vite preview --host=0.0.0.0", "ask"), ("npm install -g pnpm", "ask"),
-    ("npx vitest@latest run -u", "ask"), ("npx netlify-cli deploy", "ask"), ("npx firebase-tools deploy", "ask"),
-    ("npx vercel@latest deploy", "ask"), ("npx wrangler@latest deploy", "ask"), ("wrangler publish", "ask"),
-    ("npx wrangler pages publish dist", "ask"), ("npx wrangler dev", None), ("vercel", "ask"),
-    ("vercel --prebuilt", "ask"), ("npx playwright install-deps", "ask"), ("sudo npx playwright install-deps", "ask"),
-    ("npm test -- -u", "ask"), ("npm run test:unit -- --update", "ask"), ("pnpm test:e2e --update-snapshots", "ask"),
-    ("pnpm run test:e2e -- -u", "ask"), ("yarn test:e2e --update-snapshots", "ask"), ("pnpm dev --host", "ask"),
-    ("yarn dev --host", "ask"), ("bun run dev --host", "ask"), ("npx storybook dev --host 0.0.0.0", "ask"),
-    ("pnpm install -g x", "ask"), ("yarn global add x", "ask"), ("bun add -g x", "ask"), ("npm i -gD x", "ask"),
-    ("npm install --location global x", "ask"), ("bun create vite my-app", "ask"),
+    # publishing asks; the registry's token is denied; the everyday package commands pass
+    ("npm publish", "ask"), ("npx -y npm publish", "ask"), ("uv run twine upload dist/*", "ask"),
+    ("cargo publish", "ask"), ("gh release create v1.0.0", "ask"),
     ("npm token create", "deny"), ("npm config get //registry.npmjs.org/:_authToken", "deny"),
     ("npm get //registry.npmjs.org/:_authToken", "deny"), ("npm c get //registry.npmjs.org/:_authToken", "deny"),
     ("npm config get _auth", "deny"), ("pnpm config get //registry.npmjs.org/:_authToken", "deny"),
     ("yarn config get npmAuthToken", "deny"), ("cat ~/.npmrc", "deny"), ("cat ~/.yarnrc.yml", "deny"),
-    ("npm i -D vitest", None), ("pnpm add -D vitest", None), ("npm run lint -- --ignore-pattern x", None),
-    ("npm ci", None), ("npm install", None), ("npm install -D vitest", None), ("npm run dev", None),
-    ("npx playwright test", None), ("npx playwright test e2e/update-snapshots.spec.ts", None),
-    ("npx playwright show-report", None), ("npx vitest run --project unit", None), ("npx storybook dev -p 6006", None),
-    ("npm run build-storybook", None), ("npm ls -g", None), ("npm config get registry", None), ("vitest run", None),
-    ("npx vite build", None), ("pnpm dev", None), ("npx playwright test --project chromium-390x844", None),
-    ("cat .npmrc", None),
+    ("npm config get registry", None), ("cat .npmrc", None), ("pip install pyserial", None),
 ]
 
 

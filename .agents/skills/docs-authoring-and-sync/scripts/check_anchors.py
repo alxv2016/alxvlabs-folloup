@@ -152,7 +152,8 @@ def main():
                 n.add(num.group(1))
         anchors[os.path.normpath(f)] = heading_anchors(f)
         name = doc_name(f)
-        nums[name] = nums.get(name, set()) | n
+        if name:  # a reference with no title line (front matter first) has no name to be cited by
+            nums[name] = nums.get(name, set()) | n
         for s in h2:
             if rows and s not in rows:
                 hits.append(f'{f}: ## #{s} is not in the contents table')

@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds, runs, tests and screenshots this project, and takes evidence from the target — the install, the dev server or simulator, the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the tests, screenshots at the sizes that matter, and what may run on the target without asking. Use when building, starting the app, running tests, taking a screenshot, setting up a fresh clone, or when the build or the app will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's bench, anim, pages, key and mock words, screenshot.py's one-bit frame), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -25,37 +25,53 @@ win if this skill and a doc disagree — fix the skill.
 1. **Run long commands through the quiet wrapper** — `python3 .agents/skills/build-run-test/scripts/quiet.py --
    <command>`; it prints the result and the error lines and keeps the log in `.cache/harness/logs/`
    (AGENT_HARNESS §7.2).
-2. **Run what may run without asking** — `reconfigure`, `build`, `size`, the layering and Sticky checks, and reading a
-   board's console with `idf.py -p <port> monitor` when the person has the board on that port.
-3. **Flash the app as the task needs, without asking** — say what is flashed, to which port, and what you will check;
-   "build only" or "don't flash" from the person wins. Erasing, a write below the app and an eFuse are the person's:
-   the guard asks (HARNESS §2).
-4. **A request to look authorises looking only** — reading the console is not permission to flash.
-5. **Report what was seen apart from what is suspected** — the console's lines, and the person's words about the
+2. **Run what may run without asking** — `reconfigure`, `build`, `size`, the layering and Sticky checks, the host
+   tests, and reading a board's console with `idf.py -p <port> monitor` when the person has the board on that port.
+3. **Flash, erase, write below the app, reset and walk a Sticky without asking; the guard logs each** — the person's
+   standing yes, 2026-12-21 (AGENTS.md rule 14; [HARNESS §2.6](../../HARNESS.md#26-logged-with-no-approval)). Each
+   leaves a line in `.agents/evals/actions.jsonl`; git holds no trace of a board. Write
+   no more than the work needs, say what was flashed, to which port and what you checked, and put the shipping build
+   back before the hand-over. An erase or a write over `nvs` at `0x9000` loses what NVS holds — nothing of FolloUp's
+   today (APP_ARCHITECTURE §8) — so say so after one. "Build only" or "don't flash" from the person wins.
+4. **Let a walk by the bench scripts that passed stand for the person's sign-off** — `flash.py`, then `boot_check.py`
+   exiting 0 with the panel line and every device `ok`, then `console_word.py`'s key presses to the changed screen and
+   `screenshot.py`'s frame, recorded with `verify.py target … --health-exit 0 --walk "<what>" --walk-exit 0`. The yes
+   on a mock and on the built screen is still the person's, and what only the glass shows — ghosting, the greys'
+   dither, a partial left part-way, the buzzer's note — goes on the "Judge on the target" list (HARNESS §9).
+5. **A request to look authorises looking only** — read the console first, `boot_check.py --no-reset`; a reset
+   restarts the firmware and loses the state being asked about.
+6. **Report what was seen apart from what is suspected** — the console's lines, and the person's words about the
    glass.
-6. **Mark a temporary debug line with `DEBUG-TEMP`**, and take it out before the hand-over — the pre-commit hook and
+7. **Mark a temporary debug line with `DEBUG-TEMP`**, and take it out before the hand-over — the pre-commit hook and
    `verify.py finish` refuse it.
-7. **On a regression, build the last known-good commit first**, then bisect.
-8. **Test on a V1.0 and a V2.0 board** when the change touches the glass, sleep or power — the controllers differ
+8. **On a regression, build the last known-good commit first**, then bisect.
+9. **Test on a V1.0 and a V2.0 board** when the change touches the glass, sleep or power — the controllers differ
    (STICKY_HARDWARE_SPECS §4.5).
 
 ### Never
 
+- **Burn an eFuse or any one-time memory, or ask to** — by a command (`espefuse`, `idf.py efuse-burn`), by a setting
+  that burns one at the first boot (secure boot, flash encryption, NVS's HMAC scheme), or by a controller's OTP
+  program command. The guard denies it; only the person brings it up (AGENTS.md rule 14; HARNESS §2.2).
 - **Paste a full build log into the chat** — the wrapper's summary and the log's path.
-- **Stop a process you did not start** — the person's serial monitor may be the one holding the board's port.
-- **Install ESP-IDF yourself** — tell the person the `eim` command (the esp-idf-setup skill).
+- **Stop a process you did not start** — the person's serial monitor may be the one holding the board's port; the
+  bench scripts borrow it from the agent deck's bridge.
+- **Retry a flash or a read in a loop when the board stops answering** — stop and ask the person for a replug or the
+  reset pinhole.
+- **Install ESP-IDF yourself** — tell the person the `eim` command (the [`esp-idf-app`](../esp-idf-app/SKILL.md)
+  skill).
 
 ## Procedure
 
 ### A fresh clone
 
 ```sh
-python3 .agents/skills/esp-idf-setup/scripts/esp_idf.py doctor   # ESP-IDF 6.1.1 present? Else: eim install -i v6.1.1
+python3 .agents/skills/esp-idf-app/scripts/esp_idf.py doctor     # ESP-IDF 6.1.1 present? Else: eim install -i v6.1.1
 . ~/.espressif/tools/activate_idf_v6.1.1.sh                       # the line doctor prints; idf.py is a shell function
 idf.py set-target esp32s3                                          # once; writes sdkconfig from sdkconfig.defaults
 idf.py reconfigure                                                 # fetches LVGL and esp_lvgl_port, writes the lock
 git config core.hooksPath .agents/githooks                         # the person runs this once per clone
-python3 .agents/skills/verify-change/scripts/verify.py doctor
+python3 .agents/skills/harness/scripts/verify.py doctor
 ```
 
 ### Build and test
@@ -66,7 +82,7 @@ counts toward the three failed builds that stop the run.
 ```sh
 . ~/.espressif/tools/activate_idf_v6.1.1.sh                       # each new shell; else IDF_PATH and python are missing
 python3 .agents/skills/build-run-test/scripts/quiet.py -- python "$IDF_PATH/tools/idf.py" build
-python3 .agents/skills/esp-idf-setup/scripts/esp_idf.py check       # the layering, E1–E5
+python3 .agents/skills/esp-idf-app/scripts/esp_idf.py check         # the layering, E1–E5
 python3 .agents/skills/sticky-hardware/scripts/sticky_check.py      # pins and the shared bus
 bash tests/host/run.sh                                              # the host tests, a few seconds, no board
 ```
@@ -89,10 +105,11 @@ After a change to `sdkconfig.defaults`: `rm sdkconfig && idf.py reconfigure`, th
 
 The bench scripts in `tests/bench/` run with ESP-IDF's Python (`~/.espressif/tools/python/v6.1/venv/bin/python`, which
 has pyserial and esptool). Each finds the Sticky by its CH343P (`1a86:55d3`), or takes `--port`, and borrows the port
-from the agent deck's bridge for its run — never stop the bridge. The `bench-runner` agent runs these steps.
+from the agent deck's bridge for its run — never stop the bridge. The `bench-runner` agent runs these steps. None asks
+the person: the guard logs each flash, erase and reset to `.agents/evals/actions.jsonl` (Do 3).
 
 ```sh
-python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; no yes needed
+python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
 python tests/bench/console_word.py help             # the firmware's console: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], shot
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
@@ -111,7 +128,16 @@ board off — the power latch lets go — so check it on USB.
 
 Record every flash with `verify.py target --where "<V1.0 | V2.0> on <port>" --build "<commit> + working tree"
 --health-exit <boot_check's exit>` — each one, not only the last: `finish` refuses two flashes of changed firmware with
-no finding or decision recorded between ([`verify-change`](../verify-change/SKILL.md) Do 13).
+no finding or decision recorded between ([`harness`](../harness/SKILL.md) Do 13).
+
+### A walk that signs off
+
+A walk is the bench scripts reaching the changed screen and showing it, with nothing typed by the person: `flash.py`,
+`boot_check.py` exiting 0, `console_word.py --listen <s> key <up|down|ok> <n>` to the screen (one extra press per
+fresh screen for the ring), `screenshot.py` of each state, each frame opened and described. Record it with
+`--walk "<the screens and states reached>" --walk-exit 0` on the `verify.py target` line; both exits are the scripts'
+own. It stands for the person's sign-off (Do 4); a walk that failed, or a change only the ink shows, goes to the person
+with `verify.py signoff` in their words.
 
 ### Screenshots
 
@@ -170,8 +196,10 @@ stop on `ModuleNotFoundError: serial` before they open the port.
 
 | Topic | Where |
 | --- | --- |
-| The loop these steps sit in | [`verify-change`](../verify-change/SKILL.md) |
+| The loop these steps sit in | [`harness`](../harness/SKILL.md) |
 | Quiet output, token use | [AGENT_HARNESS §7.2, §18](../../AGENT_HARNESS.md#72-inside-a-skill) |
-| What asks the person | [HARNESS §2](../../HARNESS.md#2-the-guard) |
-| ESP-IDF's install and versions | [`esp-idf-setup`](../esp-idf-setup/SKILL.md) |
+| What asks the person, and what is logged | [HARNESS §2](../../HARNESS.md#2-the-guard), [§2.6](../../HARNESS.md#26-logged-with-no-approval) |
+| The sign-off and a walk that stands for it | [HARNESS §9](../../HARNESS.md#9-the-person-in-the-loop) |
+| What NVS holds, and which flash erases it | [APP_ARCHITECTURE §8](../../../docs/APP_ARCHITECTURE.md#8-browser-flashing) |
+| ESP-IDF's install and versions | [`esp-idf-app`](../esp-idf-app/SKILL.md) |
 | The board's bring-up and traps | [`sticky-hardware`](../sticky-hardware/SKILL.md) |

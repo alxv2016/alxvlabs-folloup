@@ -2,7 +2,7 @@
 
 What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` judge. The rhythm of space: what is glued together, what is set apart, and whether every value comes from the scale. Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
-**The rules it is held to: [LAYOUT §7.1](../../../skills/layout/references/layout.md#71-the-ladder)** — pair gap < inset ≤ group gap < section gap — with the scale (§7.3) and no one-off values (§7.5).
+**The rules it is held to: [LAYOUT §7.1](../../../skills/design-system/references/layout.md#71-the-ladder)** — pair gap < inset ≤ group gap < section gap — with the scale (§7.3) and no one-off values (§7.5).
 
 **Measured proxies — built.** The screen audit, `screen_audit.py`: a pair's gap against the gap round its group (at most 1 : 2, LAYOUT §7.1), a lone label nearer one of its neighbours (LAYOUT §7.3), and padding, margins and gaps off DESIGN.md's spacing tokens (LAYOUT §7.5). `verify.py proxies --judge ui-designer` runs them; a value out of its range caps this dimension at 2.
 

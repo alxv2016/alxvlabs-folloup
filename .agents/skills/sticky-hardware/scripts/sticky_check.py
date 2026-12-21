@@ -61,7 +61,7 @@ CODE_TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/
 
 
 def const_name(signal: str) -> str:
-    """The constant esp-idf-setup generates for a signal: `EP_SCK` → `kEpSck`."""
+    """The constant esp-idf-app generates for a signal: `EP_SCK` → `kEpSck`."""
     return "k" + "".join(w.capitalize() for w in signal.lower().split("_"))
 
 

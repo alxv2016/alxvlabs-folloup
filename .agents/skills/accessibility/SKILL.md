@@ -1,196 +1,195 @@
 ---
 name: accessibility
 description: >-
-  The accessibility floors every screen meets, from WCAG 2.2 AA, carried in the skill (references/criteria.md) with how to meet and test each on the web, iOS, Android and embedded ESP-IDF devices with an LVGL screen — text contrast 4.5:1 and 3:1 for large text and non-text measured against the colour actually painted, with contrast.py; colour never the only signal; text that resizes and reflows, or a large-text mode where nothing scales it; names, roles and labels; keyboard, encoder and key access, focus order, visible focus, modals and hidden content (LVGL groups and focus states); target size, converted to panel pixels from the pixel density; a plain alternative to every gesture and drag, actions on release, hover never the only path; tooltips that can be dismissed and hovered; time limits, autoplay, flashing and reduced motion, as the platform's setting or the product's own; forms, errors and status messages; closed functionality under EN 301 549 (no screen reader: visible words, sound and haptics, speech where needed) and physical controls; status lights that never rely on colour or flash; the focus model every input shares, carried in references/focus.md — the focus position apart from the ring, a tap shows no ring while a keyboard or encoder does, where the next step starts, screens and modals opening and closing and focus back to the opener, keeping focus in view, the ring's craft, what takes focus, who takes an input, the input mapping, building it once; the walks the person does on the target; and a11y_check.py for the patterns code can show, in web, native and C/C++ LVGL files. Portable — the folder works in any repo. Use when designing or reviewing a screen, picking a colour pair, putting text or an icon over a fill or an image, making a control, a form, a gesture, a tooltip or an animation, wiring an encoder or buttons to a screen, or asked "is this accessible?" or "does this pass contrast?".
+  The accessibility floors every FolloUp screen meets on the reTerminal Sticky's 480 × 800 e-paper glass — four grey levels, partial and full refreshes, the UP, DOWN and OK keys, GT911 touch, a buzzer, no screen reader, no speech, no haptics — from WCAG 2.2 AA read for closed functionality under EN 301 549, carried in the skill (references/criteria.md) with how to meet and test each in the firmware — text 4.5:1 and non-text 3:1 measured as the glass paints them on each refresh and as a dither's average, with contrast.py (--refresh partial|full, dithers by name); grey never the only signal; sizes at 235 ppi, nothing under caption's 26 px, a large-text mode; the visible word as each control's name; every action by the three keys, focus order, the ring outside on LV_STATE_FOCUS_KEY, overlays and hidden content (one LVGL group per screen and overlay); the 64 px target on GT911, acting on the lift, slide-off, a key path for the swipe and every gesture; holding OK, a double press and key repeat as timings; no time limits; nothing animates, and a full refresh's flash never back to back; errors in words with sound; the status line and the toast seen and heard without focus; no screen reader, so visible words and the buzzer's six sounds, no instructions but Welcome, and DESIGN.md's conformance table; the three keys found by touch; every criterion mapped; the focus model in references/focus.md — the position apart from the ring, the first press only rings, a touch takes the ring off and keeps the place, overlays and focus back to the opener, the page turned to the ring, the ring's reach and room, what takes focus, who takes an input, building it once in the router; the walks on a V1.0 and a V2.0; and a11y_check.py for the patterns FolloUp's LVGL C++ can show. Use when designing or reviewing a FolloUp screen, picking a grey or a dither for words or a mark, making a control or an overlay, wiring a key or a touch to a screen, adding a hold, a timer or a refresh, or asked "is this accessible?" or "does this pass contrast?".
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # Accessibility
 
-The floors every screen meets, and how to check each one. The floors and their reasons are WCAG 2.2 at level AA, with
-the platforms' own guidelines where they ask for more and EN 301 549 where a product has no accessibility API, kept in
-this skill at
-[references/criteria.md](references/criteria.md) (cited `ACCESSIBILITY §n`), with the focus model that meets the
-focus floors at [references/focus.md](references/focus.md) (cited `FOCUS §n`); this page indexes them — each rule is
-one line citing the § that holds it — and holds the steps: the Procedure and the Checks. A reference wins if this page
-and it disagree — fix this page.
+The floors every FolloUp screen meets on the reTerminal Sticky, and how to check each one. The floors and their
+reasons are WCAG 2.2 at level AA, read for a device with no accessibility API under EN 301 549's closed-functionality
+clauses, kept in this skill at [references/criteria.md](references/criteria.md) (cited `ACCESSIBILITY §n`), with the
+focus model that meets the focus floors at [references/focus.md](references/focus.md) (cited `FOCUS §n`); this page
+indexes them — each rule is one line citing the § that holds it — and holds the steps: the Procedure and the Checks.
+A reference wins if this page and it disagree — fix this page.
 
-**Platforms.** Each rule is stated once for every platform; how to meet it on one is labelled in the references —
-**Web**, **iOS**, **Android**, **Embedded (ESP-IDF, LVGL)** — and a rule here names a platform only where its case
-differs. A project that sets a floor above AA writes it in its design brief (`DESIGN.md` in
-the agent-harness kit), and that floor wins over both.
+**The device.** An ESP32-S3R8 draws with LVGL 9 on a 3.97-inch 800 × 480 e-paper glass, held portrait at 480 × 800,
+235 ppi — an SSD1677 on a V1.0 board, an SSD2677 on a V2.0. The glass shows four greys only on a greyscale full
+refresh; every other refresh is one bit a pixel, so a grey reaches a UI element only as a dither, and nothing animates
+(DESIGN → Colors, DESIGN → Motion). The inputs are three keys — UP, DOWN and OK, the power key — and the GT911 touch
+glass; the feedback is the glass and a buzzer's six sound words. There is no screen reader, speaker, haptic motor or
+system setting. The design that meets these floors is [DESIGN.md](../../../DESIGN.md), with its conformance table in
+DESIGN → Accessibility → Conformance, and a floor it sets above AA wins over this skill's.
 
-**Portable.** This folder is self-contained and links to nothing outside itself (it names the rest of a kit in
-backticks): the criteria, the focus model, the contrast script and the accessibility check ([scripts/](scripts/)).
-Copy it into any repo's `.agents/skills/` (or `.claude/skills/`) and it works there: `a11y_check.py` reads
-`UI_PATHS` from `.agents/project.py` when the repo has one, and scans every tracked UI file — web, native, and C or
-C++ for an LVGL screen — when it does not, and says so when it read none; `contrast.py` needs nothing. They need git
-and Python 3.9+. In the agent-harness kit, the `ui-designer` skill applies these floors at its three gates,
-`design-system` keeps the product's colour pairs, and `verify.py run` runs both scripts' self-tests and, once
-`UI_PATHS` is set, the accessibility check on the UI files.
+**In this repo.** `a11y_check.py` reads the C and C++ files `UI_PATHS` in `.agents/project.py` names, and says so when
+it read none; `contrast.py` needs nothing, and the `design-system` skill's design check takes its contrast formula from
+it. Both need git and Python 3.9+. The `ui-designer` skill applies these floors at its three gates; `design-system`
+keeps the pairs in STICKY_DESIGN_TOKENS §2.2; `input-and-feedback` holds what each key and touch does and how the buzzer
+answers it; `motion` holds the refresh and finds anything that animates; and the `harness` skill's `verify.py run` runs
+both scripts' self-tests and the accessibility check on the UI files.
 
 ## When to use
 
-- Picking a text, icon or border colour against a background; text over a fill, a gradient or an image.
-- Making a control: a button, a link, an input, a toggle, a custom component; a form and its errors.
-- Adding a gesture, a drag, a long press, a hover state or a tooltip.
-- Ordering focus; hiding or disabling something; opening a dialog, a sheet or a menu; showing a toast.
-- Adding an animation, a transition, autoplay, a loop, a timeout or anything that flashes.
-- Wiring an encoder, buttons or a keypad to a screen; deciding what a device with no screen reader shows, sounds and
-  offers in its own settings; sizing text and targets on a small panel.
+- Picking a grey or a dither for words, a mark, an edge or the ring; checking a pair on both refreshes.
+- Making a control or an overlay: a button, a row, a toggle, a range slider, a roller, a text input, the select sheet,
+  a dialog, the keyboard; an entry and its errors.
+- Wiring UP, DOWN, OK or a touch to a screen; a swipe; a hold; a key observer.
+- Ordering focus; hiding or disabling a control; opening or closing an overlay; saying news in the status line or a
+  toast.
+- Adding a timer, a self-update, a wait, a sound, or anything that asks for a full refresh.
+- Deciding what FolloUp shows and sounds with no screen reader; sizing words and targets; keeping the conformance table.
 - Reviewing a screen or a mock, or asked "is this accessible?" or "does this pass contrast?".
 
 ## Rules
 
 ### Do
 
-1. **Give text 4.5:1 against what is painted under it, and large text 3:1** — large is 24 px regular or 18.66 px bold
-   and up (WCAG 1.4.3; ACCESSIBILITY §2).
-2. **Give non-text 3:1** — icons that carry meaning, control borders, focus indicators, chart marks, a toggle's state
-   (WCAG 1.4.11; ACCESSIBILITY §2).
-3. **Measure against the colour actually painted**, in every state and every theme — a translucent fill composited
-   over what is behind it, the worst part of an image under the text (ACCESSIBILITY §2).
-4. **Make every action reachable with a keyboard alone — or the device's encoder or keys alone**, with no trap; on
-   LVGL, every control in a group bound to the input (WCAG 2.1.1, 2.1.2; ACCESSIBILITY §5).
-5. **Keep focus in reading order, always visible, never hidden by a sticky header or a toast** — the view order is the
-   visual order (web: no positive tabindex; LVGL: the order added to the group, the ring on both `LV_STATE_FOCUSED`
-   and `LV_STATE_FOCUS_KEY`) (WCAG 2.4.3, 2.4.7, 2.4.11; ACCESSIBILITY §5; FOCUS §7). The one way out is an exception
-   the project's design doc registers with its reason, its scope and when the cover ends, accepted by the person.
-6. **Give every control a name a screen reader says, containing its visible label** — an icon-only button named for
-   its action; inputs keep a visible label, not only a placeholder; with no screen reader, the visible label is the
-   name (WCAG 4.1.2, 2.5.3, 3.3.2; ACCESSIBILITY §4, §9, §14).
-7. **Make targets at least 24 × 24 px, and aim for the platform's 44 pt or 48 dp unless the design brief sets its
-   own size**, with no two overlapping; on a panel, n × ppi ÷ 160 pixels (WCAG 2.5.8; 2.5.5 at AAA;
-   ACCESSIBILITY §1, §6).
-8. **Never use colour as the only signal** — an error has an icon or words, a link in text has an underline, a chart
-   has labels or patterns (WCAG 1.4.1; ACCESSIBILITY §2).
-9. **Let text resize to 200 % and reflow at 320 px wide**, and never block pinch zoom; where nothing can scale the
-   text, offer a large-text mode with a capital H at 0.7° at the viewing distance (WCAG 1.4.4, 1.4.10, 1.4.12;
-   EN 301 549 5.1.4; ACCESSIBILITY §3).
-10. **Follow the person's reduced-motion setting — the platform's, or the product's own where there is none: remove
-    travel, keep the change of state** — a move becomes a fade or nothing, while motion the person drives and a wait
-    indicator keep moving; above AA, adopted by default (WCAG 2.3.3 at AAA; ACCESSIBILITY §1, §8).
-11. **Give images that carry meaning a text alternative; hide decorative ones** (WCAG 1.1.1; ACCESSIBILITY §4).
-12. **Mark structure in the code, not only in the look** — headings, lists, landmarks, table headers, the screen's
-    title and language (WCAG 1.3.1, 2.4.2, 3.1.1; ACCESSIBILITY §4).
-13. **Give every gesture and every drag a plain alternative** — a tap or click for one pointer, a named action for a
-    screen reader, and on a device with an encoder or keys, a control they reach (WCAG 2.5.1, 2.5.7;
-    ACCESSIBILITY §6).
-14. **Fire an action on release, over the control** — sliding off cancels, and a cancelled gesture commits nothing;
-    on LVGL, act on `LV_EVENT_CLICKED` and clear `LV_OBJ_FLAG_PRESS_LOCK` where sliding off must cancel (WCAG 2.5.2;
-    ACCESSIBILITY §6).
-15. **Show on keyboard focus and on touch whatever hover shows**, gating hover by what the input can do (WCAG 2.1.1;
-    ACCESSIBILITY §6).
-16. **Make what appears on hover or focus dismissible with Escape, hoverable, and lasting** until the person leaves it
-    (WCAG 1.4.13; ACCESSIBILITY §7).
-17. **Take hidden things out of the focus order and the accessibility tree**; a modal takes focus in, closes on
-    Escape and back, and returns focus to its opener (WCAG 2.4.3; ACCESSIBILITY §5; FOCUS §5).
-18. **Make a composite widget one stop, moved within by its own keys** — web and keyboards: one Tab stop with arrows
-    inside; LVGL with an encoder: one group stop, changed in edit mode — and keep single-key shortcuts off while
-    typing (WCAG 2.1.1, 2.1.4; ACCESSIBILITY §5; FOCUS §8).
-19. **Announce a change that appears without moving focus** — a toast, "Saved", a result count — through a live
-    region or the platform's announcement; with no screen reader, shown near focus with a sound or haptic (WCAG 4.1.3;
-    ACCESSIBILITY §10).
-20. **Let every time limit pause, extend or switch off**, and pause any toast while hovered, focused or pressed; on a
-    device, in its own settings (WCAG 2.2.1; ACCESSIBILITY §8).
-21. **Name each field's purpose for autofill, name each error in words under its field, and let paste and password
-    managers work** (WCAG 1.3.5, 3.3.1, 3.3.3, 3.3.8; ACCESSIBILITY §9).
-22. **Work in both orientations, and give any device-motion action an on-screen control** (WCAG 1.3.4, 2.5.4;
-    ACCESSIBILITY §6).
-23. **Caption video, describe it, and let sound be stopped; word instructions and links so they stand alone; keep
-    navigation, names and help the same on every screen** (WCAG 1.2.1–1.2.5, 1.3.3, 1.4.2, 1.4.5, 2.4.4, 2.4.5, 3.1.2,
-    3.2.3, 3.2.4, 3.2.6; ACCESSIBILITY §13).
-24. **Where there is no screen reader, carry on screen and in sound the names, states and outcomes a reader would say, not the instructions** — a word on every
-    control, state drawn by more than colour, a sound or haptic for each action and error, a spoken mode where the
-    product's brief decides it needs one, and accessibility settings reached without the ability they make up for
-    (EN 301 549 5.1, 5.2; ACCESSIBILITY §14).
-25. **Make physical controls work without sight, grasping, force or two at once** — every knob action also by touch or
-    a press, keys told apart by touch, a toggle's state felt or heard, key repeat adjustable or off (EN 301 549
-    5.5–5.9, 8.4.2; ACCESSIBILITY §14).
-26. **Keep the focus position apart from the ring** — a tap or click moves focus with no ring, a keyboard, encoder or
-    key shows it, and hiding the ring keeps the place (WCAG 2.4.7; FOCUS §1, §3).
-27. **Start the next step from where the person last was** — the control or point tapped, else what is in view; a
-    scroll or a drag leaves no starting point, and a drag drops the ring (FOCUS §4).
-28. **Open screens and sheets with no ring; move focus into a modal a key opened; close only the topmost overlay per
-    press of Escape or back; hand focus back to the opener, or on when it is gone** (WCAG 2.1.2, 2.4.3, 3.2.1;
-    FOCUS §5).
-29. **Scroll to focus only for the inputs that cannot see** — with a margin and clear of pinned bars; focus a touch
-    moved scrolls nothing (WCAG 2.4.11; FOCUS §6).
-30. **Draw the ring as an outline with room around it, apart from selection and from edit mode** (WCAG 2.4.7;
-    2.4.13 at AAA; FOCUS §7).
-31. **Make only controls stops, hand focus on before a focused control hides or goes, and never move focus on a change
-    of state; a message that asks nothing takes no focus** (WCAG 2.4.3, 3.2.1; FOCUS §8, §9).
-32. **Give each input one job on every screen, decided once in one input model** — owners in a fixed order; on a
-    device, the order wraps and a first press with no ring only shows it (FOCUS §2, §10, §11).
-33. **Check typed text when it is committed, never on every keystroke** — the error itself is Do 21's
-    (ACCESSIBILITY §9).
-34. **Give a status light more than colour, put what it says on the screen too, and blink it at most 3 times a
-    second** (WCAG 1.4.1, 2.3.1; ACCESSIBILITY §2, §8).
-35. **On a closed device with no assistive technology, let the interface imply its use, and declare what cannot be
-    met** — show use by the look (a pressable control, a ring, an open state that looks open); teach the key
-    conventions once, at first use and on one help screen in the same place; hint only at what is unusual and not
-    implied, in one short line beside the control; pair every sound with a visual cue (EN 301 549 5.1.5); keep every
-    duty a closed device can meet — focus never trapped (5.1.6.2), controls found by touch (5.5.2), text size (5.1.4),
-    key repeat adjustable (5.7), no two keys at once (5.9), a toggle's state felt or seen (5.6.1); and write a
-    conformance table (Supports, Partially supports, Does not support, Not applicable, a reason each) beside the
-    design brief (EN 301 549 5.1.3.1, 11.4.1.2.2, 11.4.1.3.2; WCAG2ICT closed functionality; WCAG 3.3.2, 3.2.6, 2.1.2;
-    ACCESSIBILITY §14).
+1. **Give text 4.5:1 against what is painted under it, on both refreshes** — large text, 24 px regular or 18.66 px
+   bold converted to the glass, may take 3:1, though DESIGN.md paints every word black on white or white on black
+   (WCAG 1.4.3; ACCESSIBILITY §2).
+2. **Give non-text 3:1** — the ring, control edges, a toggle's thumb, a slider's fill and knob, a glyph that carries
+   meaning; a track's dither edge is no boundary (WCAG 1.4.11; ACCESSIBILITY §2).
+3. **Measure as the glass paints it** — a solid grey through each refresh (`contrast.py --refresh partial` and
+   `--refresh full`), a dither as its pattern's average, a translucent style composited and then thresholded
+   (ACCESSIBILITY §2).
+4. **Make every action reachable with UP, DOWN and OK alone**, with no trap — every control a stop in its screen's or
+   overlay's group, bound to the keys by the router (WCAG 2.1.1, 2.1.2; ACCESSIBILITY §5).
+5. **Keep focus in reading order, always visible, never hidden by the status bar, the band or the footer** — the order
+   controls join the group, the ring on `LV_STATE_FOCUS_KEY` (WCAG 2.4.3, 2.4.7, 2.4.11; ACCESSIBILITY §5; FOCUS §7).
+   The one way out is an exception DESIGN → Exceptions registers with its reason, its scope and when the cover ends —
+   the toast's.
+6. **Put a word on every control that carries meaning — with no screen reader, the visible word is its only name** —
+   a glyph has a word beside it or on the screen it opens, but for DESIGN → Exceptions' glyphs; a field keeps a visible
+   label, not only a placeholder (WCAG 2.5.3, 3.3.2, 4.1.2; ACCESSIBILITY §4, §9, §14).
+7. **Make every touch target `spacing.target`, 64 px, with no two overlapping** — a control drawn smaller pads its hit
+   area to 64 (WCAG 2.5.8; ACCESSIBILITY §1, §6).
+8. **Never let grey be the only signal** — chosen is an inversion, focus the ring, an error a mark and words, a
+   disabled control its reason in words (WCAG 1.4.1; ACCESSIBILITY §2).
+9. **Set nothing under `caption`, 26 px; wrap words people read; and keep the large-text mode's room** — a capital H
+   at 0.7° at the viewing distance (WCAG 1.4.4, 1.4.10; EN 301 549 5.1.4; ACCESSIBILITY §3).
+10. **Animate nothing; there is no reduced-motion setting because every change is already one step** — the end state
+    carries the meaning in one refresh, a self-update comes no faster than every 5 s, a wait shows still words
+    (WCAG 2.2.2, 2.3.1; 2.3.3 is AAA; ACCESSIBILITY §8).
+11. **Give a glyph or image that carries meaning a word; give decoration none** (WCAG 1.1.1; ACCESSIBILITY §4).
+12. **Show structure by the type roles and the spacing, and give every screen a `headline` title no other screen
+    shares** (WCAG 1.3.1, 2.4.2, 2.4.6; ACCESSIBILITY §4).
+13. **Give every swipe and drag a key path** — UP and DOWN turn the page a swipe turns; OK then UP and DOWN set a
+    slider (WCAG 2.5.1, 2.5.7; ACCESSIBILITY §6).
+14. **Fire a tap on the lift, over the control** — act on `LV_EVENT_CLICKED`; slide-off cancels at the lift, through
+    the router; a cancelled swipe turns nothing (WCAG 2.5.2; ACCESSIBILITY §6).
+15. *Does not apply on the Sticky — the GT911 has no hover* (ACCESSIBILITY §7).
+16. *Does not apply on the Sticky — there are no tooltips on hover* (ACCESSIBILITY §7).
+17. **Take hidden things out of the group**; an overlay takes focus in, closes by Cancel, and returns focus to its
+    opener (WCAG 2.4.3; ACCESSIBILITY §5; FOCUS §5).
+18. **Make a value control one stop, opened and closed by OK** — a range slider, a roller, a text view; never an
+    editing mode the keys cannot leave (WCAG 2.1.1, 2.1.2; ACCESSIBILITY §5; FOCUS §2, §8).
+19. **Say a change that appears without moving focus in the status line, with its sound** — `sound.success` or
+    `sound.error` as the words are set, info silent (WCAG 4.1.3; ACCESSIBILITY §10).
+20. **Time nothing to leave** — a status line stays until the next change of screen or its caller retracts it, a
+    toast's outcome until the next press; a password's last character is the one exception (WCAG 2.2.1;
+    ACCESSIBILITY §8).
+21. **Name each error in words where the person is, with what to do next; ask for an entry in the fewest presses**
+    (WCAG 3.3.1, 3.3.3, 3.3.8; ACCESSIBILITY §9).
+22. **Keep the one portrait orientation the keys are placed for, and give any function that listens to motion a key
+    path and a setting that turns it off** (WCAG 1.3.4, 2.5.4; ACCESSIBILITY §6).
+23. **Let no sound play longer than `sound.max`, word instructions so they never rest on shape or place, and keep the
+    footer, names and Help the same on every screen** (WCAG 1.2.1–1.2.5, 1.3.3, 1.4.2, 1.4.5, 2.4.4, 3.2.3, 3.2.4, 3.2.6;
+    ACCESSIBILITY §13).
+24. **With no screen reader, carry on the glass and in sound the names, states and outcomes a reader would say, not
+    the instructions** — a word on every control, state drawn by more than grey, a sound word for each outcome, and
+    accessibility settings reached without the ability they make up for (EN 301 549 5.1, 5.2; ACCESSIBILITY §14).
+25. **Make the keys work without sight, grasping, force or two at once** — told apart by their place, no action only
+    by two keys together, key repeat adjustable or off (EN 301 549 5.5–5.9, 8.4.2; ACCESSIBILITY §14).
+26. **Keep the focus position apart from the ring** — a key shows the ring, a touch takes it off, and hiding the ring
+    keeps the place (WCAG 2.4.7; FOCUS §1, §3).
+27. **Start the next press from where the person last was** — the control a finger last pressed, else the focused
+    control in view, else the first in view; a swipe leaves no starting point (FOCUS §4).
+28. **Open screens with no ring; move focus into an overlay as it opens; close only the topmost overlay per Cancel;
+    hand focus back to the opener, or on when it is gone** (WCAG 2.1.2, 2.4.3, 3.2.1; FOCUS §5).
+29. **Turn the page to a focused stop for the keys only, at once, with the ring's reach in view** — a touch turns
+    nothing (WCAG 2.4.11; FOCUS §6).
+30. **Draw the ring outside the control with room around it — in every clipping parent and at the glass's edge — apart
+    from chosen, pressed and open for editing** (WCAG 2.4.7; 2.4.13 at AAA; FOCUS §7).
+31. **Make only controls and pages of facts stops, hand focus on before a focused control hides or goes, and never
+    move focus on a change of state; a message that asks nothing takes no focus** (WCAG 2.4.3, 3.2.1; FOCUS §8, §9).
+32. **Give each key one job on every screen, decided once in the router and the key read** — owners in a fixed order,
+    holding OK first; the order wraps, and a first press with no ring only rings (FOCUS §2, §10, §11).
+33. **Check an entry when it is committed, never on every key** — the error itself is Do 21's (ACCESSIBILITY §9).
+34. **Say on the glass what a status light says** — the charge LED's colour is the status bar's battery and charging
+    state; a light the firmware drives has more than colour and blinks at most 3 times a second (WCAG 1.4.1, 2.3.1;
+    ACCESSIBILITY §2, §8).
+35. **Let the interface imply its use, teach the key conventions once in Welcome, and declare what cannot be met** —
+    a button looks pressable, a roller shows its neighbours, an open control has its heavier ring; no key legend or hint
+    on any other screen; every sound paired with words (EN 301 549 5.1.5); every duty a closed device can meet kept —
+    focus never trapped (5.1.6.2), the keys found by touch (5.5.2), text size (5.1.4), key repeat adjustable (5.7), no
+    two keys at once (5.9), a toggle's state seen (5.6.2); and DESIGN.md's conformance table kept current from the
+    criterion map (EN 301 549 5.1.3.1, 11.4.1.2.2, 11.4.1.3.2; WCAG2ICT closed functionality; WCAG 3.3.2, 3.2.6, 2.1.2;
+    ACCESSIBILITY §14, §15).
+36. **Give every function reached by holding OK or a double press an untimed path, or make its time a setting —
+    generous by default, kept across restarts** (WCAG 2.1.1, 2.2.1; EN 301 549 5.7, 5.8; ACCESSIBILITY §8, §14;
+    FOCUS §2).
 
 ### Never
 
-- **Call an element exempt from contrast unless it is disabled, decorative or a logotype** — a placeholder, a hint, a
-  caption and a timestamp all carry meaning (WCAG 1.4.3, 1.4.11; ACCESSIBILITY §2).
-- **Dim text with opacity to make it secondary** — use a colour whose painted value passes (ACCESSIBILITY §2).
-- **Remove the focus outline without a replacement at 3:1** — a CSS `outline: none`, or an LVGL outline or border set
-  to 0 on a focus state (WCAG 2.4.7; ACCESSIBILITY §5).
-- **Make an enabled control look disabled**, or a disabled one look enabled; a disabled control's reason is on screen
+- **Call an element exempt from contrast unless it is disabled, decorative or a logotype** — a timestamp, the status
+  bar's clock, a count badge's digits and a reason in `caption` all carry meaning (WCAG 1.4.3, 1.4.11;
+  ACCESSIBILITY §2).
+- **Dim text with opacity, or paint `scale.primary.1` or `.2` solid on a word** — the blend and the grey threshold to
+  black or white on a partial; use a role whose painted value passes (ACCESSIBILITY §2).
+- **Put words on the dark dither, or white words on any dither** — 3.5:1 (ACCESSIBILITY §2).
+- **Remove the focus ring without a replacement at 3:1** — an outline or border set to 0 on a focus state
+  (WCAG 2.4.7; ACCESSIBILITY §5).
+- **Make an enabled control look disabled**, or a disabled one look enabled; a disabled control's reason is on the glass
   (ACCESSIBILITY §9).
-- **Let content move, loop or autoplay for more than 5 s with no way to pause it** — a loading indicator shown while
-  nothing else can be done is essential and exempt (WCAG 2.2.2; ACCESSIBILITY §8).
-- **Flash anything more than 3 times a second** (WCAG 2.3.1; ACCESSIBILITY §8).
-- **Put anything a person needs only behind a hover, a long press, a swipe or a tooltip** (WCAG 2.1.1, 2.5.1, 1.4.13;
-  ACCESSIBILITY §6, §7).
-- **Use a styled container where a platform control exists** — it is not focused, keyed or announced (WCAG 4.1.2;
-  ACCESSIBILITY §4).
-- **Print instructions as a stand-in for a screen reader** — the standard asks for speech or touch; and never restate
-  a convention on each screen, for "too much instruction can be as harmful as too little" (Understanding 3.3.2; Do 35).
-- **Work round an unmeetable criterion with imitation, or claim "Supports" for 4.1.2 or 4.1.3 on closed software** — declare it;
-  the standard says Not applicable (Do 35).
-- **Claim a walk passed from reading code** — the walks are the person's, on the target (ACCESSIBILITY §11).
+- **Animate anything, or ask for two full refreshes back to back** (WCAG 2.2.2, 2.3.1; ACCESSIBILITY §8).
+- **Put anything a person needs only behind a swipe, a touch hold, a double press or a hold of OK** (WCAG 2.1.1, 2.5.1;
+  ACCESSIBILITY §6, §8).
+- **Use a plain `lv_obj` with a callback where the kit has a widget** — it is not focused, keyed, ringed or drawn in its
+  states (ACCESSIBILITY §4).
+- **Give a hold of OK another job on any screen** — it records, and never goes back or cancels (FOCUS §10).
+- **Draw a key legend, a hint or an instruction on any screen but Welcome** — the standard asks for speech or touch,
+  and "too much instruction can be as harmful as too little" (Understanding 3.3.2; Do 35).
+- **Work round an unmeetable criterion with imitation, or claim "Supports" for 4.1.2 or 4.1.3** — declare it; the
+  standard says Not applicable (Do 35).
+- **Claim a walk passed from reading code or a host test** — the walks are the person's, on the glass (ACCESSIBILITY §11).
 
 ## Procedure
 
 ### Checking a colour pair
 
 ```sh
-python3 .agents/skills/accessibility/scripts/contrast.py "<fg>" "<bg>"            # text: floor 4.5
-python3 .agents/skills/accessibility/scripts/contrast.py --min 3 "<fg>" "<bg>"    # large text, icons, borders, focus
+python3 .agents/skills/accessibility/scripts/contrast.py --refresh partial "<fg>" "<bg>"   # text, as most frames paint it
+python3 .agents/skills/accessibility/scripts/contrast.py --refresh full "<fg>" "<bg>"      # text, on a greyscale full refresh
+python3 .agents/skills/accessibility/scripts/contrast.py --min 3 "<fg>" dither-light      # a mark on the band
 ```
 
-1. Take the colours the screen paints — the value in the theme in use (light and dark both), in each state, and
-   composited (`#rrggbbaa` over its background) when translucent.
-2. Run the pair; a FAIL is a finding, and the fix is a colour whose painted value passes, never a smaller floor.
-3. Write each pair down where the project keeps them. In the agent-harness kit: the mock's values file at
-   `ui-designer`'s first gate, and a pair the product keeps painting as a row in DESIGN.md's contrast pairs, which the
-   design check recomputes on every change.
+1. Take the roles the screen paints, from STICKY_DESIGN_TOKENS §2.1 — in each state, and composited (`#rrggbbaa` over
+   its ground) when translucent. A dither fill is named, never its hex: `dither-dark`, `dither-light`, `eighth`,
+   `eighth-diamond`, `sixteenth`.
+2. Run the pair on both refreshes; a FAIL is a finding, and the fix is a role whose painted value passes, never a
+   smaller floor.
+3. A pair the product keeps painting is a row in STICKY_DESIGN_TOKENS §2.2, with DESIGN.md's front matter in the same
+   change, which the design check recomputes; a mock's pairs go in its values file at the `ui-designer`'s first gate.
 
 ### Deciding a screen's accessibility, before it is built
 
 For each screen or component, settle and write down, beside the mock:
 
-1. **Contrast** — every text and non-text pair, in each state and theme (Do 1–3).
-2. **Focus order** — the list of stops in reading order; where focus goes when a modal opens and closes, and when the
-   focused thing goes away; which inputs show the ring and where the first step starts (Do 5, Do 17, Do 26–31).
-3. **Names** — each control's accessible name, each image's alternative, what is decorative (Do 6, Do 11).
-4. **Targets** — each target's size with its hit area, and the gaps between them (Do 7).
-5. **Alternatives** — for each gesture, drag, long press and hover: the tap, the visible control and the
-   screen-reader action that does the same (Do 13, Do 15).
-6. **Motion** — what reduced motion does to each move, and which moves are driven or show a wait (Do 10).
-7. **Announcements and time** — what is announced, and what pauses or never times out (Do 19, Do 20).
-8. **With no screen reader** — the word on each control, the sound or haptic for each action and error, whether the
-   product needs a spoken mode, and which settings it offers in place of the system's: large text, reduced motion,
-   time limits (Do 24, Do 25).
+1. **Contrast** — every word and mark on its ground, in each state, on both refreshes (Do 1–3).
+2. **Focus order** — the stops in reading order, pages of facts included; where focus goes when an overlay opens and
+   closes, and when the focused thing goes away (Do 5, Do 17, Do 26–31).
+3. **Words** — the word on each control, each glyph's word or its exception, what is decorative, the screen's title
+   (Do 6, Do 11, Do 12).
+4. **Inputs** — what UP, DOWN and OK do on it, which control opens for editing, each swipe's key path, each target's
+   64 px, and anything timed (Do 7, Do 13, Do 18, Do 32, Do 36).
+5. **Refreshes** — what changes in one refresh, what self-updates and how often, whether it asks for a full refresh
+   (Do 10).
+6. **Status and time** — what is said in the status line or a toast, with which sound, and that nothing leaves on a
+   timer (Do 19, Do 20, Do 34).
+7. **With no screen reader** — the sound for each outcome, that no instruction is drawn, and which settings it needs
+   (Do 24, Do 25, Do 35).
 
 ### Checking the code
 
@@ -199,104 +198,100 @@ python3 .agents/skills/accessibility/scripts/a11y_check.py            # every UI
 python3 .agents/skills/accessibility/scripts/a11y_check.py <file> …   # the files a change touched
 ```
 
-It finds what a pattern shows: the focus outline removed, pinch zoom blocked, a positive tabindex, an image with no
-alternative, a page with no language, media that autoplays with no controls, a `<div>` or `<span>` with a click
-handler and no role, an Android image with no description, and animation with no reduced-motion handling (A1–A9);
-in C and C++ for an LVGL screen, an outline or border zeroed on a focus state with no other focus style (A10), text
-dimmed with `text_opa` (A11), and an encoder or keypad input with no group bound to it (A12). A sanctioned hit
-carries `a11y-exception` on its line with the reason. It prints how many UI files it read, and says so plainly when
-it read none — a pass over no files checked nothing.
+It reads FolloUp's LVGL C and C++ and finds what a pattern shows: an outline or border zeroed on a focus state with no
+other focus style (A10), text dimmed with `text_opa` (A11), a keypad or encoder input with no group bound to it (A12),
+and an action on a touch hold, `LV_EVENT_LONG_PRESSED` (A14); A1–A9 and A13 are reserved numbers, never reused. A
+sanctioned hit carries `a11y-exception` on its line with the reason. It prints how many UI files it read, and says so
+plainly when it read none — a pass over no files checked nothing.
 
-Its limits: the outline checks are per file and the reduced-motion and group checks per tree, so one rule anywhere
-clears them; a role without a tab stop and key handling passes; the markup checks read web markup and Android XML, so
-Swift and Kotlin views get little from it; the LVGL checks read direct style calls with literal values, so a style
-built in one place and added for a focus state elsewhere passes, and an action bound to `LV_EVENT_PRESSED` is left to
-the walks, since the same event rightly carries press feedback. A pass says nothing about focus order, names that
-make sense, contrast over images, gestures or motion — the walks find those. Run the platform's own auditor too; LVGL
-has none (ACCESSIBILITY §12).
+Its limits: the outline check is per file and the group check per tree, so one rule anywhere clears them; it reads
+direct style calls with literal values, so the ring built in `ui` and added for a focus state elsewhere passes; an
+action bound to `LV_EVENT_PRESSED` is left to the walks, since the same event rightly carries the pressed look. A pass
+says nothing about focus order, words that make sense, contrast as drawn, holding OK or the flash — the screen audit,
+the host tests and the walks find those (ACCESSIBILITY §12). Anything that animates is the `motion` skill's check.
 
 ### Walking a screen
 
-The walks are in ACCESSIBILITY §11: keyboard, screen reader, zoom and reflow, reduced motion, and touch; on an
-embedded device, the encoder and keys, light and angle, hands, and without looking where it speaks. An agent lists the
-walks a change needs and hands them to the person for the target; it never claims one passed from code.
+The walks are in ACCESSIBILITY §11: the keys, holding OK and key repeat, touch, both refreshes, flashing, light and
+angle, hands, and sound — on a V1.0 and a V2.0. An agent lists the walks a change needs and hands them to the person,
+or to the `bench-runner` to reach the screen with `key up|down|ok`; it never claims one passed from code.
 
 ## Checks
 
-- [ ] (script) Every text pair 4.5:1, large text and non-text 3:1 — `contrast.py`, against the painted colour, in each
-  state and theme
+- [ ] (script) Every word 4.5:1 and every mark and edge 3:1 — `contrast.py` on both refreshes, a dither by name, in
+  each state
 - [ ] (script) No pattern that breaks a floor in the UI files — `a11y_check.py`
-- [ ] Focus order follows reading order; focus visible at 3:1 and never hidden; modals return focus (Do 5, Do 17)
-- [ ] Every control has a name containing its label; inputs keep a visible label (Do 6)
-- [ ] Targets at least 24 × 24 px, aiming for the platform's size, none overlapping (Do 7)
-- [ ] No meaning carried by colour alone (Do 8)
-- [ ] Text resizes to 200 % and reflows at 320 px; zoom never blocked (Do 9)
-- [ ] Images that carry meaning have an alternative; decoration hidden; structure, title and language in code
-  (Do 11, Do 12)
-- [ ] Every gesture, drag, long press and hover has a plain alternative; actions fire on release (Do 13–15)
-- [ ] Hover and focus content dismissible, hoverable, lasting (Do 16)
-- [ ] Reduced motion handled; driven motion and waits keep moving; nothing flashes; nothing loops without a pause
-  (Do 10, Never)
-- [ ] Composite widgets one stop — a Tab stop, or a group stop changed in edit mode; single-key shortcuts off while
-  typing (Do 18)
-- [ ] Status changes announced; time limits pause (Do 19, Do 20)
-- [ ] Fields name their purpose; errors in words under their field; paste works; both orientations (Do 21, Do 22)
-- [ ] Media captioned and described; instructions and links stand alone; navigation, names and help consistent (Do 23)
-- [ ] With no screen reader: a word on every control, sound or haptic per action and error, the product's own large
-  text, reduced-motion and time settings, a spoken mode where the brief needs one (Do 24)
-- [ ] Physical controls: every knob action also by touch or press, keys told apart by touch, no two-at-once, repeat
-  adjustable (Do 25)
-- [ ] A tap shows no ring, a key or detent does; hiding the ring keeps the place; the next step starts from the last
-  tap or from what is in view (Do 26, Do 27)
-- [ ] Screens open with no ring; modals take focus in, close one level per press and hand focus back (Do 28)
-- [ ] Focus scrolled into view for the blind inputs only, clear of pinned bars; the ring an outline with room, apart
-  from selection and edit mode (Do 29, Do 30)
-- [ ] Only controls are stops; focus handed on before a control goes; no focus moved by a state change; a toast
-  takes no focus (Do 31)
-- [ ] Each input one job everywhere, in one input model (Do 32)
-- [ ] Typed text checked when committed, never on every keystroke (Do 33)
-- [ ] Status lights: more than colour, said on the screen too, at most 3 blinks a second (Do 34)
-- [ ] The walks handed to the person for the target — never claimed from code
+- [ ] Focus order follows reading order; the ring outside, 21:1, never covered but by the toast; overlays return focus
+  (Do 5, Do 17)
+- [ ] A word on every control that carries meaning; every field a visible label; every screen a `headline` title
+  (Do 6, Do 11, Do 12)
+- [ ] Every touch target 64 px, none overlapping (Do 7)
+- [ ] No meaning carried by grey alone, in the partial-refresh form (Do 8)
+- [ ] Nothing under `caption`; words wrap; room for the large-text mode (Do 9)
+- [ ] Nothing animates; self-updates every 5 s or slower; a wait in still words; no full refresh added where a partial
+  serves (Do 10, Never)
+- [ ] Every swipe and drag has a key path; taps act on the lift; slide-off cancels (Do 13, Do 14)
+- [ ] Value controls one stop, opened and closed by OK (Do 18)
+- [ ] Outcomes said in the status line with their sound; nothing timed to leave (Do 19, Do 20)
+- [ ] Errors in words with what to do; entry in the fewest presses (Do 21, Do 33)
+- [ ] One orientation; no function on motion without a key path and an off setting (Do 22)
+- [ ] No sound past `sound.max`; instructions never by shape or place; the footer, names and Help the same everywhere
+  (Do 23)
+- [ ] With no screen reader: a word on every control, a sound word per outcome, settings reached without the ability
+  they make up for (Do 24)
+- [ ] The keys told apart by place, no two at once, repeat adjustable (Do 25)
+- [ ] A key shows the ring and a touch takes it off; the place kept; the first press only rings (Do 26, Do 27, Do 32)
+- [ ] Screens open with no ring; overlays take focus in, close one level per Cancel and hand focus back (Do 28)
+- [ ] The page turned to the ring for the keys only; the ring with room, apart from chosen, pressed and open for
+  editing (Do 29, Do 30)
+- [ ] Only controls and pages of facts are stops; focus handed on before a control goes; the status line and the toast
+  take no focus (Do 31)
+- [ ] Holding OK and a double press have an untimed path or a timing setting (Do 36)
+- [ ] No instruction but in Welcome; DESIGN.md's conformance table current (Do 35)
+- [ ] The walks handed to the person for a V1.0 and a V2.0 — never claimed from code
 
 ## Traps
 
-- **Passes in the mock, fails on the screen** → the mock measured the colour, the screen paints it at 60 % opacity over
-  a photo → measure the composited colour (Do 3).
-- **Passes in light, fails in dark** → the pair was checked in one theme → check every theme the product ships.
-- **A grey hint text fails at 3.9:1** → secondary text is not exempt → take the next colour step down.
-- **A custom control is skipped by Tab** → a styled `div` with no role or tab stop → use the platform's control.
-- **A sheet closes by dragging only** → people who cannot drag are stuck in it → a visible close button, Escape and
-  back (Do 13).
-- **A row's actions appear on hover, and a phone never shows them** → hover gated by width, not input → show them on
-  touch and on focus (Do 15).
-- **A drawer is hidden with opacity 0 and Tab still walks into it** → invisible is not hidden → `inert` or the
-  platform's hidden state (Do 17).
-- **Reduced motion turns every animation off, and a dragged sheet stops following the finger** → a blanket reset →
-  remove travel only, keep driven motion (Do 10).
-- **A toast says "Saved" and the screen reader says nothing** → the live region was added with the message → it exists
-  before the message arrives (Do 19).
-- **The ring shows for a tap but not for the encoder, or a restyled ring never appears** → focus styled on
-  `LV_STATE_FOCUSED` alone, and the theme's `LV_STATE_FOCUS_KEY` style outranks it → style both states (Do 5).
-- **The encoder walks onto a control nobody can see** → an object at opacity 0, off the panel or on another screen
-  stays in the group; LVGL skips only hidden and disabled ones → remove it from the group, or one group per screen
-  (Do 17).
-- **Sliding a finger off a button and lifting still presses it** → `LV_OBJ_FLAG_PRESS_LOCK`, set on every child object
-  by default → clear it where sliding off must cancel, or make the action undoable (Do 14).
-- **A hint on every screen so it is accessible** → it is clutter and not non-visual access → teach once, declare the
-  gap (Do 35).
-- **The contrast pair passes in the token file and fails on the glass** → an RGB565 panel truncates each channel, or
-  the panel washes out in daylight → recheck the truncated values, and walk it in light (Do 3).
+- **Passes in the mock, fails on the glass** → the mock measured the token, and a partial thresholds the grey to black
+  or white, or the dither reads under the words → measure on both refreshes, the dither by name (Do 3).
+- **Dark grey supporting words vanish on the chosen row** → `text-secondary` on black is 2.82:1 on a greyscale frame and
+  1:1 on a partial → words on a fill are `text-on-fill` (ACCESSIBILITY §2).
+- **A word on the band breaks up though its average passes** → it was drawn without the keyline → `ui::AddKeyline`
+  (ACCESSIBILITY §2).
+- **A custom control is skipped by the keys** → a plain `lv_obj` with a callback, in no group → build it from the kit,
+  made while its screen's group is the default (Do 4).
+- **The first press after arriving opens something the person never saw focused** → the press reached LVGL with no
+  ring on the glass → the router's first press only rings (Do 32).
+- **A ring given back after an overlay closes never draws** → left to `lv_group_focus_obj`, which takes the GT911 as
+  the input → the router sets `LV_STATE_FOCUS_KEY` itself (FOCUS §3).
+- **The ring is cut at a list's edge** → the container clips → `ui::LetRingOut`; the screen audit finds it (Do 30).
+- **A key press scrolls the page in a run of partials** → `LV_OBJ_FLAG_SCROLL_ON_FOCUS` kept, which scrolls with
+  `LV_ANIM_ON` → `ui::ShowWhenFocused` (Do 29).
+- **The keys walk onto a control nobody can see** → an object at opacity 0, or moved off the glass, stays in the
+  group; LVGL skips only hidden and disabled ones → hide it, or hand focus on first (Do 17).
+- **A pressed look shows under OK** → LVGL sets `LV_STATE_PRESSED` for the keypad's enter too →
+  `router::PressedLookForTouchOnly` (FOCUS §12).
+- **Sliding a finger off a row and lifting still presses it** → the root's press lock keeps the press on the control →
+  the router's slide-off at the lift (Do 14).
+- **A recording starts when the person meant to press OK** → a slow press reached the hold's 1 s → the hold's length a
+  setting, or recording an untimed path too (Do 36).
+- **A hint on a screen so it is accessible** → clutter, not non-visual access, and the person's rule forbids it → teach
+  once in Welcome, declare the gap (Do 35).
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
-| The floors, with how to meet and test each per platform | [references/criteria.md](references/criteria.md) |
+| The floors, with how to meet and test each on the Sticky, and every criterion mapped | [references/criteria.md](references/criteria.md) |
+| The focus model for the three keys and touch | [references/focus.md](references/focus.md); the WAI-ARIA Authoring Practices Guide (*Developing a Keyboard Interface*, *Dialog (Modal) Pattern*) |
+| FolloUp's design: greys, dithers, type, motion, sound, focus and input, accessibility and its conformance table | [DESIGN.md](../../../DESIGN.md) |
+| The roles on both refreshes and the contrast pairs; the ring outside; paging and the swipe | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) §2, §9, §10 |
+| Screens, the router, focus, slide-off, the pressed look, overlays, the status line | [APP_ARCHITECTURE](../../../docs/APP_ARCHITECTURE.md) §7 |
+| The refresh, the full refresh and the wait between two | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) §3.4 |
+| The keys, the GT911, the IMU, the charge LED | [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md) §3, §6.3, §9 |
 | WCAG 2.2, the success criteria cited here | The W3C's WCAG 2.2 Recommendation and its Understanding documents |
-| Keyboard patterns for menus, dialogs, tabs, listboxes | The W3C's WAI-ARIA Authoring Practices Guide |
-| The focus model, for every input | [references/focus.md](references/focus.md); the WAI-ARIA Authoring Practices Guide (*Developing a Keyboard Interface*, *Dialog (Modal) Pattern*); the HTML Standard (sequential focus navigation starting point, `autofocus`); CSS Selectors Level 4 (`:focus-visible`) |
-| Target sizes, reduced motion and assistive tech on the platforms | Apple Human Interface Guidelines (Accessibility); Material Design and Android Developers (Accessibility); MDN (`prefers-reduced-motion`, ARIA live regions) |
+| WCAG read for software that is not the web | The W3C's WCAG2ICT (closed functionality) |
 | Closed functionality, operable parts and mechanical controls | ETSI EN 301 549 V3.2.1, clauses 5, 8 and 11 |
-| Closed software, the conformance report and instructions | WCAG2ICT 2.2 (closed functionality); Understanding 3.3.2 and 2.4.6; Section 508 402.2 and 407.4; the ITI VPAT 2.x and Section508.gov's ACR guide; NN/g on instructional overlays; Pebble's button guide |
-| Groups, input devices, focus states and style precedence on LVGL | LVGL's documentation (Input devices: Groups, Encoder, Keypad; Styles: States) and headers (`lv_group.h`, `lv_indev.h`, `lv_obj_style.h`, `lv_event.h`); Espressif's `esp_lvgl_port` README (encoder and navigation buttons) |
+| Closed software, the conformance report and instructions | WCAG2ICT 2.2; Understanding 3.3.2 and 2.4.6; Section 508 402.2 and 407.4; the ITI VPAT 2.x and Section508.gov's ACR guide |
+| Groups, the keypad, focus states and style precedence on LVGL | LVGL 9's documentation (Input devices: Groups, Keypad; Styles: States) and headers (`lv_group.h`, `lv_indev.h`, `lv_obj_style.h`, `lv_event.h`) |
 | The contrast formula | WCAG 2.2's definitions of contrast ratio and relative luminance — `contrast.py` |

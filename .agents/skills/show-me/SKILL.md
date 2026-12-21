@@ -1,20 +1,24 @@
 ---
 name: show-me
 description: >-
-  Makes every picture the work needs, at the lowest fidelity that answers the question — a diagram (a Mermaid flow, sequence or state diagram drawn in one small HTML page and opened, or a text view for code: pseudocode, a call tree, a file tree, a short diff), a sketch (a screen as labelled grey boxes, a new feature beside the real frames already on disk), or a mock (a screen at the target's real size in the project's tokens and fonts, with a spacing-overlay copy and a values file). The one place the ux-designer and the ui-designer draw from, and the person can ask it for a diagram or a mock at any time. A picture approves nothing by itself; whether a mock needs the person's yes is the ui-designer's gates' to say. Portable — the folder works in any repo. Use when the person says /show-me, "show me", "draw it", "mock it up" or "what does that look like", when the ux-designer maps a flow or a new feature, when the ui-designer drafts a screen for gate 1, or when a flow, a structure or a change would be judged quicker as a picture than as prose.
+  Makes every picture FolloUp's work needs, at the lowest fidelity that answers the question — a diagram (a Mermaid flow, sequence or state diagram drawn in one small HTML page and opened, or a text view for code: pseudocode, a call tree, a file tree, a short diff), a sketch (a screen as labelled grey boxes beside the real frames already on disk — the host frames in build/host/** and the glass's frames from tests/bench/screenshot.py), or a mock (a screen at the reTerminal Sticky's 480 × 800, one to one, in its partial-refresh form at one bit a pixel and its full-refresh form in four levels, rendered on LVGL's real widgets from a scratch copy of the code in DESIGN.md's tokens and Bitcount compiled at one bit a pixel, with a spacing-overlay copy and a values file, and an approved mock kept in .cache/mocks/<screen>/). The one place the ux-designer and the ui-designer draw from, and the person can ask it for a diagram or a mock at any time. A picture approves nothing by itself; whether a mock needs the person's yes is the ui-designer's gates' to say. Use when the person says /show-me, "show me", "draw it", "mock it up" or "what does that look like", when the ux-designer maps a flow or a new feature, when the ui-designer drafts a screen for gate 1, or when a flow, a structure or a change would be judged quicker as a picture than as prose.
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # Show me
 
 The one skill that makes pictures: a diagram to see how something works, a sketch to see where something new goes,
-a mock to see how a screen will look. Pick the lowest fidelity that answers the question; each step up costs more.
+a mock to see how a screen will look on the Sticky's glass. Pick the lowest fidelity that answers the question; each
+step up costs more.
 
-**Portable.** This folder is self-contained: the page that draws diagrams and lays out frames is
-[references/template.html](references/template.html). A project's colours, type, sizes and screens come from its own
-design brief (`DESIGN.md`), its token files and the frames it already renders, never from this skill. When a mock
-needs the person's yes is the `ui-designer` skill's gates' to say; when a flow needs it, the `ux-designer`'s brief.
+The page that draws diagrams and lays out frames is [references/template.html](references/template.html). A mock's
+greys, type, sizes and screens come from [DESIGN.md](../../../DESIGN.md), the token header and the frames the firmware
+already renders, never from this skill. When a mock needs the person's yes is the `ui-designer` skill's gates' to say;
+when a flow needs it, the `ux-designer`'s brief.
+
+**The glass.** 480 × 800 portrait, one to one, at 235 ppi — the 800 × 480 panel turned on its side (DESIGN → Layout →
+The one glass). A partial refresh paints one bit a pixel, greys as their dithers; a full refresh paints four levels.
 
 ## When to use
 
@@ -36,27 +40,28 @@ needs the person's yes is the `ui-designer` skill's gates' to say; when a flow n
    | --- | --- | --- | --- |
    | Diagram | How it works, in what order, who calls whom, which file holds what | Text views in the reply for code; a Mermaid diagram drawn in the page for flows | Seconds |
    | Sketch | Where something new goes, beside what exists | The page: real frames from disk, the new part as a labelled grey box | A minute |
-   | Mock | How a screen will look | The screen at the target's real size in the project's tokens and fonts, a spacing-overlay copy, a values file | Minutes |
+   | Mock | How a screen will look on the glass | The screen at 480 × 800 in its partial and full forms, on LVGL's real widgets, in DESIGN.md's tokens and Bitcount, a spacing-overlay copy, a values file | Minutes |
 
 2. **Pick the view inside a diagram by the question** — pseudocode for logic, a call tree for who calls what, a
    shallow file tree with notes for where things live, a short `diff` for what a code change moves, a Mermaid
    flowchart for steps and paths, a sequence diagram for who talks to whom, a state diagram for modes.
 3. **Show every picture as a picture** — Mermaid's source reads as code in a chat, so draw it in the page
-   ([references/template.html](references/template.html)), open it (`open` on macOS, `xdg-open` on Linux, `start` on
-   Windows), and hand it over as a link with its absolute path. Text views for code stay in the reply.
+   ([references/template.html](references/template.html)), open it (`open`), and hand it over as a link with its
+   absolute path. Text views for code stay in the reply.
 4. **A complex flow is an overview, then detail** — 5 to 8 boxes for the whole, then one small diagram per busy step,
    each under a heading and one line of context; one idea per diagram, about 15 boxes at most, split past that; error
    paths and alternatives in a diagram of their own; related steps grouped in a labelled subgraph.
 5. **Draw anything new as new** — in a diagram, a dashed box labelled "New"; in a sketch, a grey box with its parts as
    plain words. A diagram or sketch never draws a screen that does not exist yet as a design; that is a mock.
-6. **Use only frames already on disk** in a diagram or a sketch — the project's screenshots, a host render, an earlier
-   mock — each named in its caption.
-7. **Make a mock as the target shows it** (Making a mock, below) — at its real size, in its real tokens and fonts,
-   every state that changes the layout, a values file beside it, and the spacing overlays on a copy.
+6. **Use only frames already on disk** in a diagram or a sketch — the host frames in `build/host/**`, the glass's
+   frames from `tests/bench/screenshot.py`, a mock in `.cache/mocks/` — each named in its caption.
+7. **Make a mock as the glass shows it** (Making a mock, below) — at 480 × 800 in its partial and full forms, on LVGL's
+   real widgets, in DESIGN.md's tokens and Bitcount compiled, every state that changes the layout, a values file beside
+   it, and the spacing overlays on a copy.
 8. **Keep every picture outside the tracked tree** — the session's scratchpad, or `build/` where it is ignored. A
    diagram's or sketch's footer says "Explains; approves nothing." **A mock the person approves is copied, with its
-   values file and sources, to an ignored folder that outlives the session, such as `.cache/mocks/<screen>/`** — the
-   system empties a temp scratchpad within days, and the build reads the approved draft later.
+   values file and sources, to `.cache/mocks/<screen>/`, which is ignored and outlives the session** — the system
+   empties a temp scratchpad within days, and the build reads the approved draft later.
 9. **Place each picture next to the short text it supports**, keeping only the steps, calls, files, states and
    elements the question needs.
 
@@ -67,8 +72,11 @@ needs the person's yes is the `ui-designer` skill's gates' to say; when a flow n
 - **Treat a diagram or a sketch as a design to approve**, or a mock as approved because it exists — a yes is the
   person's, recorded by the gates that need it.
 - **Answer a question about the look with a diagram, or a question about how it works with a mock.**
-- **Build, flash or deploy the product to make a diagram or a sketch** — they use what is on disk. A mock draws in the
-  project's tokens with the cheapest renderer that shows the target truly.
+- **Flash the Sticky to make a diagram or a sketch** — they use what is on disk. A mock renders on the host, never on
+  the board.
+- **Draw a mock in a font, size or grey the glass cannot show** — a browser font, a smooth grey on a partial, a size
+  Bitcount is not compiled at; the mock lies about the glass.
+- **Draw a key legend or an instruction in a mock of any screen but Welcome** (DESIGN → Accessibility).
 - **Commit a picture, or put it in the repo** — a doc that needs a diagram writes its own Mermaid.
 
 ## Making a diagram
@@ -81,44 +89,51 @@ needs the person's yes is the `ui-designer` skill's gates' to say; when a flow n
 
 ## Making a sketch
 
-1. List the real screens around the new part, and find their frames on disk.
+1. List the real screens around the new part, and find their frames on disk — the `host` check's frames in
+   `build/host/**` (`*_partial.pgm`, `*_full.pgm`, the screen audit's PNGs in `build/host/audit/`), a frame of the glass
+   the `bench-runner` took, or a kept mock.
 2. Copy the template; put the frames in its frame row, in the order a person meets them, each captioned; put the new
    part between them as a grey box labelled "New — sketch", its contents as plain words.
 3. Open it and hand over its path. A sketch that grows into a design question becomes a mock.
 
 ## Making a mock
 
-1. **Read first** — the project's design brief (its principles, tokens, components and the screens nearby), the
-   brief the mock follows (a UX brief for a new flow), and the skills its parts call for: `layout`, `typography`,
-   `accessibility`, `ux-content`; motion goes to the `motion` skill, a gesture to `touch-and-gesture`.
-2. **Draw it where it costs nothing** — in the scratchpad, at the target's real sizes, in the project's real tokens
-   and type, never as a change to the product:
-   - **Web** — a static page that loads the project's token file, at each breakpoint the product supports.
-   - **iOS, Android** — a frame at the device sizes the product supports, in the platform's text sizes.
-   - **Embedded (ESP-IDF, LVGL)** — a frame at the panel's resolution, pixel for pixel, in the fonts compiled into
-     the firmware; a host build of the UI on LVGL renders it in the real widgets. Judge it also at the panel's
-     physical size, and on its shape when it is round or has cut corners.
-   - **A design file** — a frame exported from it, when the person designs there.
-3. **Draw every state that changes the layout** — empty, loading, error, long text, the largest text size; the layout
-   at each tier where it changes.
-4. **Write the values file beside it** — `<screen>_mock<n>.md`: each element's component, its tokens (colour role,
-   type role, spacing, radius), its states, the focus order, each text's contrast against what is painted under it,
-   the accessibility decisions, the layout spec tier by tier (regions, navigation, panes, margins, spacing, density,
-   what survives a resize), and each text's role, emphasis, measure, wrap and numbers.
+1. **Read first** — DESIGN.md (its principles, tokens, components and the screens nearby), the brief the mock follows
+   (a UX brief for a new flow), and the skills its parts call for: `design-system` with its layout and typography
+   rules, `accessibility`, `ux-content`; what a change redraws goes to the `motion` skill, how a key or touch behaves to
+   `input-and-feedback` (INPUT §8, the input spec). For a port, the old FolloUp screen's code and its items
+   (FOLLOUP_UI_PORT).
+2. **Render it on the host, where it costs nothing** — from a scratch copy of the repo in the scratchpad, never as a
+   change to the product: a host program on LVGL that builds the screen from the kit's real widgets and DESIGN.md's
+   tokens in Bitcount compiled at one bit a pixel, and writes the frame at 480 × 800, one to one, as the glass would
+   receive it — the way the `host` tests in `tests/host/` draw theirs. Write each state as the partial form (one bit a
+   pixel; greys as their dithers, a grey text or line solid) and the full form (four levels). Reach each state by the
+   keys or the widget's own call, never by a value forced on a widget, and name any value the render had to set
+   (DESIGN_GATES §4). For viewing, a copy scaled up by a whole factor, nearest neighbour; judge it also at the glass's
+   physical size, from where the Sticky hangs.
+3. **Draw every state that changes the layout** — empty, waiting, error, success, the longest string, the large-text
+   room, a list on its first and a later page, the ring on a stop at each edge.
+4. **Write the values file beside it** — `<screen>_mock<n>.md`: each element's widget, its tokens (grey role, type role,
+   spacing, stroke, radius), its states, the focus order and the input map, each text's contrast against what the
+   glass paints under it on each refresh, the accessibility decisions, the layout spec (regions, pages, spacing by role,
+   the ring's room), and each text's role, emphasis, wrap, numbers and glyph ranges.
 5. **Draw the spacing overlays on a copy beside the clean frame, never over it** — margins (the space between
-   elements) in yellow or orange hatching, padding (the space inside an element) in green, each band labelled with
-   its px and, where there is room, its role or token. A built sheet gets the same, on a copy of the built frame.
-6. **Look at it yourself, then show it** — fix every contrast failure first; save `<screen>_mock<n>.png` with its
-   values file; a change is a new mock, `n + 1`.
+   elements) in yellow or orange hatching, padding (the space inside an element) in green, each band labelled with its
+   px and, where there is room, its role or token. A built sheet gets the same, on a copy of the host frame.
+6. **Look at it yourself, then show it** — fix every contrast failure on both refreshes first; save
+   `<screen>_mock<n>.png` (partial and full) with its values file; a change is a new mock, `n + 1`.
 7. **Ask open questions with concrete outcomes** — "a sheet or a full screen?", with a mock of each when it matters.
+8. **Keep an approved mock** — copy it, its values file and its sources to `.cache/mocks/<screen>/` (Do 8).
 
 ## Checks
 
 - [ ] The fidelity is the lowest that answers the question, and the person asked for the picture or said yes to it
 - [ ] A diagram: one idea, about 15 boxes at most, an overview before detail; drawn in the page and opened
 - [ ] Anything new is drawn as new; every frame shown is on disk and named
-- [ ] A mock: real size, real tokens and fonts, every layout state, a values file, an overlay copy beside the clean
-      frame, contrast fixed before it was shown
+- [ ] A mock: 480 × 800, partial and full forms, rendered on LVGL's real widgets in DESIGN.md's tokens and Bitcount
+      compiled, every layout state, a values file, an overlay copy beside the clean frame, contrast fixed on both
+      refreshes before it was shown
+- [ ] An approved mock copied with its values and sources to `.cache/mocks/<screen>/`
 - [ ] Every picture is outside the tracked tree, handed over as a link with its absolute path
 
 ## Traps
@@ -128,13 +143,22 @@ needs the person's yes is the `ui-designer` skill's gates' to say; when a flow n
   with a line saying why, or open the page once online.
 - **A sketch is read as a design** → a new part was drawn as pixels, or the footer was dropped → a grey box labelled
   "New — sketch", and keep the footer.
-- **A mock looks right on the monitor and small on the target** → it was judged at the monitor's size → judge it at
-  the target's physical size too.
+- **A mock looks right on the monitor and small at the Sticky** → it was judged scaled up → judge it at the glass's
+  physical size too.
+- **A mock reads in grey and the glass shows it broken** → only the full form was drawn → draw the partial form beside
+  it, one bit a pixel; a screen that reads only in the full form fails.
+- **The mock's words fit and the glass's wrap** → the mock was drawn in another font or size → render on LVGL with
+  Bitcount compiled at its size.
+- **The approved mock is gone when the build starts** → it stayed in a temp scratchpad the system emptied → copy it to
+  `.cache/mocks/<screen>/` on the yes (Do 8).
 - **The overlays hide the design** → they were drawn on the only frame → draw them on a copy beside it.
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
+| The glass, the greys, the type, the components | [DESIGN.md](../../../DESIGN.md) |
+| Each role on both refreshes, the token header | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |
+| The gates a mock passes | The `ui-designer` skill, `references/gates.md` |
 | The technique of the smallest visual that makes the point | Inspired by [HumanLayer's show-me](https://github.com/humanlayer/skills/tree/main/plugins/show-me) |
 | Mermaid's diagram types and syntax | [Mermaid](https://mermaid.js.org/intro/) |

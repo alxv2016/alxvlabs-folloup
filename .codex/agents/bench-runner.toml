@@ -1,6 +1,6 @@
 # Codex's definition of the kit's agent (.agents/HARNESS.md §3.2, §8): the instructions are the kit's own; the model is
 # the session's, the effort the agent's.
 name = "bench-runner"
-description = "Flashes a reTerminal Sticky, checks its boot, benchmarks the refresh and takes the glass's frame"
-developer_instructions = "Read .agents/agents/bench-runner.md and follow it. It reports and fixes nothing."
-model_reasoning_effort = "low"
+description = "Flashes a reTerminal Sticky (V1.0 SSD1677 or V2.0 SSD2677), checks its boot, walks a change by the keys and takes the glass's frame; a passing walk on a clean boot stands for the sign-off; puts the shipping build back"
+developer_instructions = "Read .agents/agents/bench-runner.md and follow it. It reports and fixes nothing: it edits no firmware, docs or kit. It flashes, erases, writes below the app and resets without asking, each logged, and never burns an eFuse nor asks to (AGENTS.md rule 14)."
+model_reasoning_effort = "medium"

@@ -1,9 +1,9 @@
 ---
 name: docs-authoring-and-sync
 description: >-
-  Creates, writes, restructures and keeps true the docs in docs/, carrying the documentation guidelines with it (references/guidelines.md) so the folder works in any repo — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
+  Creates, writes, restructures and keeps true FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), the refresh (STICKY_EPAPER_WAVEFORMS), the token mapping (STICKY_DESIGN_TOKENS), the kit's port (STICKY_UI_KIT_PORT), the firmware's shape (APP_ARCHITECTURE), the screens' port (FOLLOUP_UI_PORT) — and the rules kept in the kit, carrying the documentation guidelines (references/guidelines.md) — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # Docs authoring and sync
@@ -12,15 +12,14 @@ How every doc in `docs/` is created, written, kept in step with the code, and re
 rules and their reasons are DOCUMENTATION_GUIDELINES (GUIDELINES below), kept in this skill at
 [references/guidelines.md](references/guidelines.md); this page indexes them — each rule is one line citing the § that
 holds it — and is the home of the steps the guidelines point to: the Procedure and the Checks. The guidelines win if
-this page and they disagree — fix this page. In the agent-harness kit, the `doc-writer` agent creates and writes docs
-with this skill and the `doc-reviewer` checks them (`.agents/agents/`).
+this page and they disagree — fix this page. The `doc-writer` agent creates and writes docs with this skill, and its
+curate mode proposes closing the open items new results answer; the `doc-reviewer` checks them (`.agents/agents/`).
 
-**Portable.** This folder is self-contained, and links to nothing outside itself (it names the rest of a kit in
-backticks): the guidelines, a template per doc type
-([references/templates/](references/templates/)), the doc scaffolder and the doc checks
-([scripts/](scripts/)). Copy it into any repo's `.agents/skills/` (or `.claude/skills/`) and it works there: the
-scripts read `PROJECT_NAME`, `DOC_PREFIX` and the code's paths from `.agents/project.py` when the repo has one, and
-fall back to their defaults when it does not ([scripts/_config.py](scripts/_config.py)). They need git and Python 3.9+.
+**What it carries.** The guidelines, a template per doc type ([references/templates/](references/templates/)), the doc
+scaffolder and the doc checks ([scripts/](scripts/)). The scripts read `PROJECT_NAME`, `DOC_PREFIX`,
+`PROJECT_WIDE_DOCS` and the code's paths from `.agents/project.py` ([scripts/_config.py](scripts/_config.py)); they
+need git and Python 3.9+. FolloUp's docs are cited by their whole names — `STICKY_HARDWARE_SPECS §4.5`,
+`FOLLOUP_UI_PORT §16` — and DESIGN.md's unnumbered sections by name, `DESIGN.md → Motion`.
 
 ## When to use
 
@@ -93,8 +92,8 @@ GUIDELINES §2, §3 and §4 hold the rules these steps follow.
    the blocks for its type, in §3.3 order, and lists it in README's Documentation section in one line — the summary,
    or the purpose's first sentence. It never overwrites a doc.
 4. **Gather the facts before writing** — read the code, config and design files it describes; ask the person for what
-   only they know (why a decision was made, what the target showed). A fact you could not verify is an open item,
-   tagged `[?]`, never a guess written as fact (GUIDELINES §4.5).
+   only they know (why a decision was made, what the glass showed on a V1.0 or a V2.0). A fact you could not verify
+   is an open item, tagged `[?]`, never a guess written as fact (GUIDELINES §4.5).
 5. **Fill every `<…>`** — one fact per bullet, the rule first and its reason after, names in backticks, a unit on every
    number, a source tag on every figure (GUIDELINES §3.6, §4.2, §5). Draw any flow in Mermaid (§6.1).
 6. **Drop the blocks that stayed empty**, and add a contents table once the doc passes ~150 lines (GUIDELINES §3.3,
@@ -127,7 +126,7 @@ GUIDELINES §8 holds the rules these steps follow.
 4. **Rewrite** into the §3 structure.
 5. **Check the map** — every item at its destination; nothing missing without a §4.6 reason.
 6. **Report** moved and removed items in the commit message ("Nothing dropped" when true) — see the
-   `commit-message` skill, where the repo has one.
+   [`commit-message`](../commit-message/SKILL.md) skill.
 7. **Fix inbound links and `§n` citations** (Keeping docs true, step 3).
 
 ### Length and splitting

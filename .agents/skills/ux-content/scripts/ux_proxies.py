@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The ux-content-writer judge's measured proxies: the UI strings ux_lint.py reads, measured against the room their
-element has, and the share of them its rules flag. A proxy outside its range caps its quality dimension at 2; it never
-fails a run.
+"""The ux-designer judge's measured proxies for the words on the Sticky's glass: the UI strings ux_lint.py reads,
+measured against the room their element has, and the share of them its rules flag. A proxy outside its range caps its
+quality dimension at 2; it never fails a run.
 
     python3 .agents/skills/ux-content/scripts/ux_proxies.py          # the change: the strings on its changed lines
     python3 .agents/skills/ux-content/scripts/ux_proxies.py --all    # every UI file whole: the whole-product audit
@@ -22,8 +22,11 @@ Measures, by dimension (the keys of .agents/evals/weights.json):
   human      the share with U2, U3, U4, U7, U12 or U14 ("please", "!", "oops", title case, "the user", capitals) — none
   next-step  the share with U6 ("Error" as a title) — none
 The rules are ux_lint.py's (UX_CONTENT §n there); the strings are those its reader finds with the project's calls, and for
-the room also a `HalfButton` call where a project has one, and the config fields `title`, `action` and `cancel`. Writes
-.cache/harness/proxies/ux-content-writer.json — {"judge", "at", "scope": "change" | "product" | "files", "metrics":
+the room also a `HalfButton` call where a project has one, and the config fields `title`, `action` and `cancel`.
+The ux-designer judges the experience and the words in one review, so its proxy is the screen audit
+(.agents/skills/ui-designer/scripts/screen_audit.py), which measures the flow and adds these four dimensions to the same
+file through collect(). Run alone, this script writes the words' metrics alone to
+.cache/harness/proxies/ux-designer.json — {"judge", "at", "scope": "change" | "product" | "files", "metrics":
 [{"dimension", "name", "value", "range": [lo, hi], "ok", "where", "base"?, "offenders"?, "base_offenders"?}]} — and
 prints a summary. In the change's scope each metric names its `offenders`, "file: string", beside HEAD's in the same
 files whole (`base_offenders`), so verify.py caps only a string the change made worse; a string moved within its file
@@ -47,7 +50,8 @@ ux_lint = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ux_lint)
 ROOT = ux_lint.ROOT
 PROXIES = ROOT / ".cache/harness/proxies"
-JUDGE = "ux-content-writer"
+JUDGE = "ux-designer"
+WORDS = ("clear", "short", "human", "next-step")  # the four dimensions this script measures
 
 DIMENSION_OF = {"U1": "clear", "U5": "clear", "U9": "clear", "U11": "clear", "U13": "clear",
                 "U2": "human", "U3": "human", "U4": "human", "U7": "human", "U12": "human", "U14": "human",
@@ -313,19 +317,15 @@ def self_test() -> int:
     return 1 if failures else 0
 
 
-def main(argv: list) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("files", nargs="*", help="files to read (default: the UI files changed against HEAD)")
-    parser.add_argument("--all", action="store_true", help="every UI file")
-    parser.add_argument("--self-test", action="store_true")
-    args = parser.parse_args(argv)
-    if args.self_test:
-        return self_test()
+def collect(paths: list | None = None, every: bool = False) -> dict:
+    """The words' metrics in the scope asked for: `paths` whole ("files"), every UI file (`every`, "product"), or the
+    strings on the lines the change wrote ("change"). Returns {"scope", "files", "strings", "measured", "metrics",
+    "in_scope"} — what main() writes, and what the screen audit adds to the ux-designer's file."""
     ui_files, _ = ux_lint.select(ux_lint.tracked_files(), ux_lint.load_settings())
-    scope, lines_of = ("files" if args.files else "product" if args.all else "change"), None
-    if args.files:
-        files = args.files
-    elif args.all:
+    scope, lines_of = ("files" if paths else "product" if every else "change"), None
+    if paths:
+        files = list(paths)
+    elif every:
         files = ui_files
     else:
         changed = set(git("diff", "--name-only", "HEAD").split()) | set(git("ls-files", "--others",
@@ -342,12 +342,27 @@ def main(argv: list) -> int:
         metrics = with_base(metrics, keys, head_keys, proxies(*head))
     # What was measured, file by file: empty, the change wrote no string a person reads.
     in_scope = [f for f in files if sum(measure([f], lines_of)[0::3])] if strings or measured else []
+    return {"scope": scope, "files": files, "strings": strings, "measured": measured, "metrics": metrics,
+            "in_scope": in_scope}
+
+
+def main(argv: list) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*", help="files to read (default: the UI files changed against HEAD)")
+    parser.add_argument("--all", action="store_true", help="every UI file")
+    parser.add_argument("--self-test", "--test", dest="self_test", action="store_true")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    got = collect(args.files, args.all)
+    scope, files, strings, measured, metrics = (got["scope"], got["files"], got["strings"], got["measured"],
+                                                got["metrics"])
     PROXIES.mkdir(parents=True, exist_ok=True)
     path = PROXIES / f"{JUDGE}.json"
     at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     path.write_text(json.dumps({"judge": JUDGE, "at": at, "scope": scope, "scope_what": "the UI strings on the lines "
-                                "the change wrote", "in_scope": in_scope, "metrics": metrics}, indent=1,
-                               ensure_ascii=False) + "\n")
+                                "the change wrote", "in_scope": got["in_scope"], "dimensions": list(WORDS),
+                                "metrics": metrics}, indent=1, ensure_ascii=False) + "\n")
     outside = [m for m in metrics if not m["ok"]]
     print(f"{JUDGE} ({scope}): {len(files)} UI files, {strings} strings, {measured} in sized elements; {len(metrics)} metrics, "
           f"{len(outside)} outside their range — {path.relative_to(ROOT)}"

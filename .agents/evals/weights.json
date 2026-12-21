@@ -29,24 +29,40 @@
     },
     "ux-designer": {
       "flow": {
-        "label": "Task flow, fewest steps",
-        "weight": 25
-      },
-      "learnability": {
-        "label": "Learnability, the next step obvious",
-        "weight": 20
-      },
-      "errors": {
-        "label": "Error prevention and recovery",
-        "weight": 20
-      },
-      "feedback": {
-        "label": "Feedback and status",
+        "label": "Flow",
         "weight": 15
       },
+      "learnability": {
+        "label": "Learnability",
+        "weight": 15
+      },
+      "errors": {
+        "label": "Errors",
+        "weight": 15
+      },
+      "feedback": {
+        "label": "Feedback",
+        "weight": 10
+      },
       "model": {
-        "label": "Consistency with the product's model",
-        "weight": 20
+        "label": "Model",
+        "weight": 10
+      },
+      "clear": {
+        "label": "Clear",
+        "weight": 10
+      },
+      "short": {
+        "label": "Short",
+        "weight": 5
+      },
+      "human": {
+        "label": "Human",
+        "weight": 5
+      },
+      "next-step": {
+        "label": "Next step",
+        "weight": 15
       }
     },
     "code-reviewer": {
@@ -93,22 +109,70 @@
         "weight": 15
       }
     },
-    "ux-content-writer": {
-      "clear": {
-        "label": "Clear, one meaning",
-        "weight": 30
+    "app-reviewer": {
+      "layering": {
+        "label": "Layering",
+        "weight": 25
       },
-      "short": {
-        "label": "Short",
+      "lifecycle": {
+        "label": "Lifecycle",
         "weight": 20
       },
-      "human": {
-        "label": "Human, the product's voice",
+      "threading": {
+        "label": "Threading",
         "weight": 20
       },
-      "next-step": {
-        "label": "Says what happened and what to do",
+      "hardware": {
+        "label": "Shared hardware",
+        "weight": 20
+      },
+      "fit": {
+        "label": "Fit",
+        "weight": 15
+      }
+    },
+    "sticky-hardware": {
+      "safety": {
+        "label": "Safety",
         "weight": 30
+      },
+      "spec": {
+        "label": "Spec",
+        "weight": 25
+      },
+      "bring-up": {
+        "label": "Bring-up",
+        "weight": 20
+      },
+      "evidence": {
+        "label": "Evidence",
+        "weight": 15
+      },
+      "fit": {
+        "label": "Fit",
+        "weight": 10
+      }
+    },
+    "harness-reviewer": {
+      "inventory": {
+        "label": "Inventory",
+        "weight": 20
+      },
+      "wiring": {
+        "label": "Wiring",
+        "weight": 25
+      },
+      "record": {
+        "label": "Record",
+        "weight": 25
+      },
+      "evals": {
+        "label": "Evals",
+        "weight": 15
+      },
+      "fit": {
+        "label": "Fit",
+        "weight": 15
       }
     }
   },
@@ -945,6 +1009,123 @@
         "state": 5,
         "medium": 5
       }
+    },
+    {
+      "at": "2026-12-21T12:11:44",
+      "judge": "ux-designer",
+      "dimension": null,
+      "from": {
+        "flow": 25,
+        "learnability": 20,
+        "errors": 20,
+        "feedback": 15,
+        "model": 20
+      },
+      "to": {
+        "flow": 15,
+        "learnability": 15,
+        "errors": 15,
+        "feedback": 10,
+        "model": 10,
+        "clear": 10,
+        "short": 5,
+        "human": 5,
+        "next-step": 15
+      },
+      "why": "defined by the person",
+      "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges",
+      "weights": {
+        "flow": 15,
+        "learnability": 15,
+        "errors": 15,
+        "feedback": 10,
+        "model": 10,
+        "clear": 10,
+        "short": 5,
+        "human": 5,
+        "next-step": 15
+      }
+    },
+    {
+      "at": "2026-12-21T12:11:44",
+      "judge": "app-reviewer",
+      "dimension": null,
+      "from": {},
+      "to": {
+        "layering": 25,
+        "lifecycle": 20,
+        "threading": 20,
+        "hardware": 20,
+        "fit": 15
+      },
+      "why": "defined by the person",
+      "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges",
+      "weights": {
+        "layering": 25,
+        "lifecycle": 20,
+        "threading": 20,
+        "hardware": 20,
+        "fit": 15
+      }
+    },
+    {
+      "at": "2026-12-21T12:11:44",
+      "judge": "sticky-hardware",
+      "dimension": null,
+      "from": {},
+      "to": {
+        "safety": 30,
+        "spec": 25,
+        "bring-up": 20,
+        "evidence": 15,
+        "fit": 10
+      },
+      "why": "defined by the person",
+      "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges",
+      "weights": {
+        "safety": 30,
+        "spec": 25,
+        "bring-up": 20,
+        "evidence": 15,
+        "fit": 10
+      }
+    },
+    {
+      "at": "2026-12-21T12:11:44",
+      "judge": "harness-reviewer",
+      "dimension": null,
+      "from": {},
+      "to": {
+        "inventory": 20,
+        "wiring": 25,
+        "record": 25,
+        "evals": 15,
+        "fit": 15
+      },
+      "why": "defined by the person",
+      "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges",
+      "weights": {
+        "inventory": 20,
+        "wiring": 25,
+        "record": 25,
+        "evals": 15,
+        "fit": 15
+      }
+    },
+    {
+      "at": "2026-12-21T12:11:45",
+      "judge": "ux-content-writer",
+      "dimension": null,
+      "from": {
+        "clear": 30,
+        "short": 20,
+        "human": 20,
+        "next-step": 30
+      },
+      "to": null,
+      "why": "dropped by the person",
+      "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges — ux-content-writer folded into ux-designer, its four dimensions carried there",
+      "weights": {}
     }
   ]
 }

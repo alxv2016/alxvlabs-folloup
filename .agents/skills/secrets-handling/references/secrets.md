@@ -1,230 +1,256 @@
 # Secrets
 
-How a product handles the secrets it holds for its users — API keys, account and session tokens, refresh tokens,
-pairing keys, TLS private keys, signing keys. It covers where each comes from, where it lives, how much of it a screen,
-a field or a log may show, and how long a working copy lives. It also covers how a development console and bench
-credentials stay out of what ships, how a repo is searched for one, and what to do after a leak. People read it to decide how a feature treats a
-secret; coding agents read it, through the `secrets-handling` skill, before they touch one.
+How FolloUp's firmware on the reTerminal Sticky handles the secrets it holds for the person: the Wi-Fi password, the
+Gemini API key, and the keys a shipped image would carry if the person ever chose flash encryption or secure boot. For
+each it says where it comes from, where it lives on the ESP32-S3R8, how much of it the e-paper glass or the serial log
+may show, and how long a working copy lives. It also says how the bench console and bench credentials stay out of what
+ships, why no agent burns an eFuse, how the repo is searched for a secret, and what to do after a leak. People read it
+to decide how a feature treats a secret; coding agents read it, through the `secrets-handling` skill, before they touch
+one.
 
 **Where it lives.** In the `secrets-handling` skill, beside the steps and the check that apply it —
-[its SKILL.md](../SKILL.md). The skill folder is self-contained: copy it into any repo's `.agents/skills/` and this
-reference and the scan come with it. **The project's inventory** — which secrets it holds, where each is stored, how
-much of each may be shown, which files hold the bench's copies, which service issues each and how to rotate it — lives
-in the project's own docs, never here.
+[its SKILL.md](../SKILL.md). **FolloUp's inventory** — which secrets it holds, where each is stored and how much of each
+may be shown — is kept in its docs: what NVS keeps is APP_ARCHITECTURE §8, the password field and its wipe
+STICKY_DESIGN_TOKENS §11.4 and §11.5, the Wi-Fi screen FOLLOUP_UI_PORT §16. A doc wins over this reference, and this
+reference over the skill's page.
 
 **What it does not cover.** The agent's own safety — never reading a credential file or a `.env`, never committing a
-key-shaped string — belongs to the agent-harness kit's guard and pre-commit hook. This doc covers what the product
-does with its users' secrets; where it names the agent, it is only for what an agent writes into the product.
-
-**Platforms.** Each principle is stated once, for every platform. How a platform builds it is labelled **Web**,
-**iOS**, **Android** or **Embedded (ESP-IDF)**, in a bold lead or a table column. Embedded means firmware built with
-ESP-IDF.
+key-shaped string — belongs to the harness's guard and pre-commit hook. This doc covers what the firmware does with
+the person's secrets; where it names the agent, it is only for what an agent writes into the firmware or does to a
+board.
 
 **Stability.** Cite this doc as `SECRETS §n`. Do not renumber; add new material under the next free number.
 
 | § | Section | Look here for |
 | --- | --- | --- |
-| 1 | [Where a secret comes from](#1-where-a-secret-comes-from) | From the person at run time; never in the source, the build or the shipped app; public build-time variables |
-| 2 | [Where a secret lives](#2-where-a-secret-lives) | Storage treated as readable; cookies, the Keychain, the Android Keystore, NVS encryption, flash encryption |
-| 3 | [Showing a secret](#3-showing-a-secret) | A short prefix only to tell two apart, otherwise length or state; what shows nothing |
-| 4 | [Entering a secret](#4-entering-a-secret) | The field opens empty with the preview as placeholder; shape-checking a pasted token; the password field |
-| 5 | [Working copies](#5-working-copies) | Wiping a buffer, the narrowest scope, core dumps and crash reports |
-| 6 | [Writing a secret to storage](#6-writing-a-secret-to-storage) | A context the store allows; flash writes and stacks in external RAM |
-| 7 | [Development consoles and debug builds](#7-development-consoles-and-debug-builds) | A console that accepts secrets, off in source and in shipped builds; the build that runs on the target |
-| 8 | [Logs, crash reports and support data](#8-logs-crash-reports-and-support-data) | Never past the prefix; who reads a log; screenshots and bug reports |
-| 9 | [Bench and CI credentials](#9-bench-and-ci-credentials) | Ignored files by exact name, the home folder, the environment, a CI secret store; `.env.example` |
-| 10 | [Signing keys](#10-signing-keys) | A vendor's sample key is public; where a release key lives |
+| 1 | [Where a secret comes from](#1-where-a-secret-comes-from) | From the person at run time; never in the source, Kconfig, `sdkconfig`, a header or the image |
+| 2 | [Where a secret lives](#2-where-a-secret-lives) | NVS, plain or encrypted, as the person's recorded decision; what encryption costs on the Sticky |
+| 3 | [Showing a secret](#3-showing-a-secret) | State only on the glass; the glass keeps its last image with no power |
+| 4 | [Entering a secret](#4-entering-a-secret) | The kit's keyboard and password field, the mask and the reveal, the setup page, shape-checking the Gemini key |
+| 5 | [Working copies](#5-working-copies) | The field's fixed buffer and `mbedtls_platform_zeroize`, `wifi_config_t` on the stack, the frames the drivers keep |
+| 6 | [Writing a secret to storage](#6-writing-a-secret-to-storage) | Flash writes from a task with an internal-RAM stack |
+| 7 | [Development consoles and debug builds](#7-development-consoles-and-debug-builds) | The bench console on UART0, which takes no secret; a word that would, behind its own switch |
+| 8 | [Logs, crash reports and support data](#8-logs-crash-reports-and-support-data) | Never past the state; the serial log through the CH343P; frames of the glass |
+| 9 | [Bench and CI credentials](#9-bench-and-ci-credentials) | Ignored files by exact name, the home folder, the environment; bench Wi-Fi sent at run time |
+| 10 | [Signing keys](#10-signing-keys) | A vendor's sample key is public; FolloUp signs nothing today |
 | 11 | [Finding a secret in the repo](#11-finding-a-secret-in-the-repo) | Key-shaped strings, counting without printing, what a scan cannot see |
-| 12 | [After a leak](#12-after-a-leak) | Stop and tell, rotate first, re-enter, then clean up; what rewriting history does not undo |
+| 12 | [After a leak](#12-after-a-leak) | Stop and tell, rotate first, re-enter, then clean up |
+| 13 | [Wi-Fi and the Gemini key](#13-wi-fi-and-the-gemini-key) | The keyboard step, the access point's setup page, where the Wi-Fi driver keeps them, forgetting a network |
+| 14 | [Flash encryption, secure boot and eFuses](#14-flash-encryption-secure-boot-and-efuses) | What each protects, why no agent burns an eFuse or asks to, what a release refuses |
 
 ---
 
 ## 1. Where a secret comes from
 
-**Every secret comes from the person at run time** — typed on the device or in the app, handed over by pairing or a
-sign-in flow, or read from the environment by a server or a bench tool. None is in the source, a build option, a
-header, a fixture or the shipped app.
+**Every secret comes from the person at run time** — typed on the Sticky's keyboard, entered on the setup page the
+Sticky's access point serves, or read from the environment by a bench tool. None is in the source, a Kconfig default,
+`sdkconfig` or `sdkconfig.defaults`, a header, a host test's fixture or the firmware image.
 
-- **A secret built into what ships is public** — everyone who has the bundle, the app or the firmware image has the
-  secret, and it cannot be rotated without a new release.
-- **A secret that belongs to the product, not the person** — a service key the app calls with — stays on a server the
-  product runs; the app gets a short-lived token from that server, or calls through it.
-- **A key that has to ship in a client** (a maps or analytics key meant to be public) is restricted at the service — to
-  the app's signature, bundle ID or web origin — and treated as public.
+- **A secret built into the image is public** — everyone who has the image, the three parts in `dist/` that the
+  `launchpad-dist` skill publishes, or a Sticky and a flash reader, has it, and it cannot be rotated without a new
+  release flashed to every board.
+- **A Kconfig string option holding a secret puts it in `sdkconfig`, the generated `sdkconfig.h` and the image** —
+  ESP-IDF's examples take a Wi-Fi password that way to stay short; FolloUp never does (§13). `make_dist.py` refuses a
+  release whose configuration holds a Wi-Fi name or password (APP_ARCHITECTURE §8).
+- **An NVS image flashed with the firmware ships its contents** to every board flashed with it; a release holds no NVS
+  image, and the three parts are written around NVS so the person's saved secrets survive an update (APP_ARCHITECTURE
+  §8).
+- **The Gemini key is the person's own**, typed on the setup page; FolloUp never ships a key of its own for a service.
 
-| Platform | Where a secret comes from | What ships to everyone |
-| --- | --- | --- |
-| **Web** | The server's environment variables or a secret manager, read by server code only | Every file sent to the browser. A build tool's public variables are inlined into the bundle at build time: Vite's `VITE_` prefix, Next.js's `NEXT_PUBLIC_` |
-| **iOS** | Sign-in, pairing or the person's entry, at run time | The app binary and its resources, `Info.plist` included |
-| **Android** | Sign-in, pairing or the person's entry, at run time | The APK or bundle — resources, `BuildConfig` fields and native libraries included |
-| **Embedded (ESP-IDF)** | Typed on the device, provisioning or pairing, at run time | The firmware image: string constants, `sdkconfig` values and any NVS partition image flashed with it |
-
-Sources: Vite, "Env Variables and Modes"; Next.js, "Environment Variables"; Android Developers, "Security tips"
-(API keys).
+Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Generator Utility".
 
 ---
 
 ## 2. Where a secret lives
 
-**Treat every place a secret is stored as readable, unless the platform itself encrypts it, and say in the project's
-docs which it is.** Encrypt only with the platform's own encryption; a scheme the product invents holds its key next to
-the data.
+**Treat every place a secret is stored on the Sticky as readable by anyone holding the board and a USB cable, unless
+the chip itself encrypts it.** Say in FolloUp's docs which it is. Encrypt only with the chip's own encryption; a
+scheme the firmware invents keeps its key next to the data.
 
-- **Why:** a settings file, unencrypted flash or a browser's storage can be read by anyone who holds the device, a
-  backup of it, or a script running in the page.
+- **NVS holds nothing of FolloUp's today** (APP_ARCHITECTURE §8). The first feature that stores the Wi-Fi password or
+  the Gemini key in NVS records the person's decision on its store in that section, in the same change.
+- **Plain NVS is the person's decision, recorded, never a default an agent picks.** Without NVS encryption, anyone with
+  the board, the CH343P and `esptool read-flash` can read, change, erase or add entries. No button is needed, since
+  the CH343P's DTR and RTS put the chip in download mode (STICKY_HARDWARE_SPECS §1.1). When the person chooses plain
+  NVS, APP_ARCHITECTURE §8 names it readable and says why.
+- **Both ways to encrypt NVS burn an eFuse, which no agent does or asks for (§14)** — so on this repo an agent stores a
+  secret only in plain NVS, by the person's recorded decision. The person turns encryption on outside the agent's
+  work if they ever choose to:
 
-| Platform | Store a secret in | Never in | What to know |
+| Scheme | Setting | Where its keys come from | What it burns |
 | --- | --- | --- | --- |
-| **Web** | A session token in a cookie set by the server with `HttpOnly`, `Secure` and `SameSite`, under a `__Host-` name where the app allows; a server's secrets in its environment or a secret manager | `localStorage`, `sessionStorage`, IndexedDB or a cookie readable by script | One cross-site scripting flaw reads everything a script can reach. `HttpOnly` keeps a cookie from `document.cookie`; `Secure` sends it only over HTTPS; `SameSite` decides whether it goes with cross-site requests; `__Host-` requires `Secure`, `Path=/` and no `Domain` |
-| **iOS** | The Keychain, with the most restrictive `kSecAttrAccessible` class the feature allows | `UserDefaults`, a plist or a file in the app's container | `UserDefaults` is stored on disk unencrypted. `kSecAttrAccessibleWhenUnlocked` is the default; `kSecAttrAccessibleAfterFirstUnlock` is for access in the background; `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` for the most sensitive items. A class ending `ThisDeviceOnly` is not migrated to another device from a backup |
-| **Android** | A key in the Android Keystore (StrongBox where the device has it and the threat model calls for it), and the secret encrypted with it — through the platform's `Cipher` or Tink — in the app's private storage | Plain `SharedPreferences`, a file, or external storage | Jetpack Security's `security-crypto` (`EncryptedSharedPreferences`, `EncryptedFile`, `MasterKey`) is deprecated in favour of the platform APIs and direct use of the Keystore. Keystore key material never enters the app's process. A Keystore key stays on its device, so a secret restored from a backup to another device cannot be decrypted: exclude it from backup, or ask for it again when decryption fails |
-| **Embedded (ESP-IDF)** | NVS with NVS encryption on | NVS without encryption, a plain partition, or a file system on flash | Without NVS encryption, anyone with the flash chip can read, change, erase or add entries. NVS encryption has two schemes: the HMAC scheme (`CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC`) derives its keys from an eFuse key and needs no flash encryption, on chips with the HMAC peripheral; the flash-encryption scheme (`CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC`) keeps its keys in an `nvs_keys` partition that flash encryption protects. Flash encryption in development mode still lets new plaintext firmware be flashed, which can read the data back; a shipped device uses release mode, with secure boot so only signed firmware runs |
+| HMAC | `CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC`, with `CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID` | Derived at run time from an eFuse key with purpose `HMAC_UP` | `nvs_flash_init()` generates and burns the key on the first boot when the block is empty |
+| Flash encryption | `CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC` | An `nvs_keys` partition, protected by flash encryption | Flash encryption's own key and its eFuses (§14) |
 
-- **Encryption at rest does not stop erasure** — ESP-IDF's NVS encryption, for one, has no tamper resistance against
-  erase; a product that must notice a wiped secret checks for it.
-- **Burning eFuses is irreversible** — enabling flash encryption, secure boot or the HMAC key is a step the person
-  takes, on a plan from the platform's docs, never an agent.
+- **`idf.py erase-flash` does not undo either** — an HMAC key lives in eFuse, not flash, and derives the same keys
+  after an erase.
+- **Encryption at rest does not stop erasure** — a feature that must notice a wiped secret checks for it.
+- **The microSD card is readable by anyone who takes it out.** It shares SPI2_HOST with the panel
+  (STICKY_HARDWARE_SPECS §1.2) and holds recordings; no secret is written to it, and no file on it names one.
 
-Sources: MDN, `Set-Cookie`; OWASP, HTML5 Security Cheat Sheet (local storage); Apple, `UserDefaults` and "Restricting
-keychain item accessibility"; Android Developers, "Android Keystore system", "Security tips" and the Jetpack Security
-release notes; ESP-IDF Programming Guide, "Non-Volatile Storage Library" (Security, Tampering, and Robustness), "NVS
-Encryption", "Flash Encryption", "Secure Boot v2".
+Sources: ESP-IDF Programming Guide, "Non-Volatile Storage Library" (Security, Tampering, and Robustness), "NVS
+Encryption", "Flash Encryption".
 
 ---
 
 ## 3. Showing a secret
 
-**Show at most a short prefix — 8 to 12 characters, then `…` — and only where the person must recognise which secret
-is saved; show any other secret by its length or its state only ("saved", "none").**
+**The glass shows a saved secret by its state only — joined or not, a key saved or none — never a character of it.** A
+typed secret shows only what the password field's mask allows while it is typed (§4).
 
-- **Why:** a prefix lets the person tell two keys apart; more of it narrows a guess, and every character shown lands in
-  every screenshot and shared log.
-- **A refresh token, a session token, a pairing key, a password and a private key show nothing of themselves** —
-  nobody tells two of them apart by sight.
-- **A prefix that a service fixes for every key tells nothing apart** — count only the characters after it toward
-  what is useful, and stay within the 12.
-- **The project's docs name each secret's display** — prefix length, length only, or state only — and every screen and
-  log follows that one entry.
+- **Why:** the Wi-Fi password and the Gemini key are told apart by the network's name and by whether Gemini answers,
+  never by sight; every character shown lands in every photo of the glass and every frame `screenshot.py` takes.
+- **FolloUp's state marks are the status bar's**: the Wi-Fi glyph, which says connected, not connected or phone setup,
+  and the Gemini star, shown while Gemini is ready (FOLLOUP_UI_PORT §5, §15). The network's name is not a secret and is
+  shown.
+- **The glass keeps its last image with no power.** A revealed password left on screen stays on the Sticky through
+  sleep and power-off until the next refresh covers it. A screen that reveals a secret masks it again before it
+  leaves, and the next screen's refresh covers the field.
+- **A partial refresh can leave a faint ghost of what it replaced** (STICKY_EPAPER_WAVEFORMS §6); the field's mask
+  redraws over the clear character as a partial, so a ghost after a long password is a gate-3 look on both boards
+  (STICKY_DESIGN_TOKENS §11.4).
+- **The setup page follows the same rule**: a saved key's field shows its state, never its value or a prefix.
 
 ---
 
 ## 4. Entering a secret
 
-**A saved secret's field opens empty, with the saved secret's preview (§3) as its placeholder; the saved value is
-never put back into a widget.** Leaving it empty keeps the saved secret; typing replaces it.
+**A secret is typed on the kit's keyboard into the password input, or on the access point's setup page. Its field
+opens empty, and the saved value is never put back into a widget.** Leaving it empty keeps the saved secret; typing
+replaces it.
 
-- **Why:** a field filled with the value puts it in the view tree, the accessibility tree, screenshots and the
-  clipboard's reach.
-- **Shape-check a pasted token on entry where its format is documented** — length, character set, the service's fixed
-  prefix — and refuse a bad one at the field with a clear message, so a mistyped token fails there, not later with no
-  clear error.
-- **Trim surrounding whitespace before the check** — a paste often carries a newline.
-- **Use the platform's password field type for a secret** — `type="password"` on the web, secure text entry on iOS, a
-  password input type on Android — with a control to reveal it while typing.
-- **Embedded (ESP-IDF):** a secret typed on a device's screen is masked after each character; one handed over by
-  pairing or provisioning travels over the encrypted channel that protocol defines.
+- **Why:** a field filled with the value puts it on the glass, in LVGL's object tree, in the drivers' frames (§5) and in
+  every frame the bench takes.
+- **The Wi-Fi password is typed on the keyboard step** — a secured network chosen opens the kit's keyboard with
+  `widgets::MakePasswordInput` in its slot, titled with the network's name; Connect joins at once and Cancel discards
+  the typed text (FOLLOUP_UI_PORT §16).
+- **The mask**: the field draws `•` for every character but the last, which stays in the clear for
+  `motion.password-reveal` (1500 ms) or until the next press; the eye reveals the whole while it is pressed
+  (STICKY_DESIGN_TOKENS §11.4). That is the only clear text a secret ever has on the glass.
+- **The Gemini key is long and typed on the setup page**, from a phone or a computer joined to the Sticky's access
+  point. The page uses the browser's password field and is served only while the person has the access point on
+  (§13).
+- **Shape-check the Gemini key on entry** — a Google API key is `AIza` and 35 more of `[A-Za-z0-9_-]` — and refuse a bad
+  one on the page with a clear message, so a mistyped key fails there, not later as "Gemini not ready". Trim surrounding
+  whitespace before the check: a paste often carries a newline.
+- **A Wi-Fi password has no shape to check** beyond WPA's 8 to 63 characters; whether the keyboard's Connect takes an
+  empty or short password is an open item for the ported Wi-Fi service (FOLLOUP_UI_PORT §7).
 
 ---
 
 ## 5. Working copies
 
-**Wipe a working copy as soon as its use ends** — a buffer a secret is copied into for one request is cleared after it, and no copy lives longer than its use.
+**Wipe a working copy as soon as its use ends** — a buffer a secret is copied into for one use is cleared after it,
+and no copy lives longer than its use.
 
-- **Why:** memory is read back by a crash dump, a core dump, a debugger or the next use of a reused buffer.
-- **Embedded (ESP-IDF):** clear with `mbedtls_platform_zeroize()` (mbedTLS, bundled with ESP-IDF); a plain `memset`
-  before `free` can be removed by the compiler. A core dump, when enabled, saves task stacks and registers to flash or
-  the serial port — a secret on a stack goes with it.
-- **Web, iOS, Android:** a string cannot be wiped in JavaScript, Swift or Kotlin. Keep the secret in the narrowest
-  scope, hold it in a byte array (`Uint8Array`, `Data`, `ByteArray`) that can be filled with zeros where the API
-  allows, and drop every reference after use.
-- **Keep secrets out of crash and analytics payloads** — a crash reporter that captures memory, breadcrumbs or request
-  bodies captures the secret with them (§8).
+- **Why:** memory is read back by a core dump, a debugger or the next use of a reused buffer.
+- **Clear with `mbedtls_platform_zeroize()`** (mbedTLS, bundled with ESP-IDF); a plain `memset` before `free` can be
+  removed by the compiler. The widgets component wraps it as `detail::SecureZero` (`internal/secure_zero.h`).
+- **The password field keeps its text in a fixed buffer, never a `std::string`** — a string that grows reallocates and
+  leaves its old buffer, the password in it, unwiped; a buffer that never moves is wiped where it stands
+  (STICKY_DESIGN_TOKENS §11.5, `components/widgets/src/internal/text_input_state.h`). The host test
+  `tests/host/text_input_lvgl_test.cpp` checks each path that ends the field wipes it.
+- **LVGL's label keeps its own copy of what it draws** — bullets while masked, so only the revealed state leaves the
+  password in LVGL's heap (STICKY_DESIGN_TOKENS §11.5).
+- **The display drivers keep the last frame they sent** (`previous_` in `ssd1677.cpp` and `ssd2677.cpp`, in PSRAM); a
+  revealed character lives there as pixels until a frame covering it is sent, which is one more reason the mask comes
+  back before a screen leaves (§3).
+- **A `wifi_config_t` or a credential buffer on the stack is wiped before the function returns** — after
+  `esp_wifi_set_config()` has copied it.
+- **A core dump, when enabled, saves task stacks and registers** to flash or the serial port; a secret on a stack goes
+  with it. Keep secrets off long-lived stacks, and read a core dump before it leaves the bench.
 
 ---
 
 ## 6. Writing a secret to storage
 
-**Write a secret to storage from a context the store allows; on a platform where that is restricted, route the write
-there.**
+**Write a secret to flash from a task with an internal-RAM stack, commit, and check every return value.**
 
-- **Embedded (ESP-IDF):** a flash write — NVS included — disables the cache, and external RAM is unreachable while it
-  is off. A task whose stack is in external RAM (PSRAM) must not write to flash: write from a task with an internal-RAM
-  stack, or route flash operations through the `espressif/esp_flash_dispatcher` component. Task stacks are in internal
-  RAM by default; this applies once a project places stacks in PSRAM (`xTaskCreateWithCaps()` with
-  `MALLOC_CAP_SPIRAM`, a static stack in PSRAM, or `CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM`).
-- **Android:** Keystore operations can take time; run them off the main thread.
-- **Web, iOS:** no restriction of this kind.
+- **A flash write — NVS included — disables the cache, and PSRAM is unreachable while it is off.** The Sticky's 8 MB of
+  octal PSRAM holds the drivers' frames and LVGL's buffers (`CONFIG_SPIRAM_USE_MALLOC`); a task whose stack is in
+  PSRAM must not write to flash. Write from a task with an internal-RAM stack, or route flash operations through the
+  `espressif/esp_flash_dispatcher` component.
+- **`xTaskCreate` puts a stack in internal RAM**; the rule bites once a stack is placed in PSRAM
+  (`xTaskCreateWithCaps()` with `MALLOC_CAP_SPIRAM`, a static stack in PSRAM, or
+  `CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM`). No FolloUp task does that today.
+- **Commit after the write** (`nvs_commit()`), and check every return value: a write that failed leaves the old secret,
+  or none, and the screen that took it says the save failed, never that it worked.
+- **Never write a secret from LVGL's task while it holds the lock for long** — a flash write stalls the refresh; hand
+  the write to the service that owns the store.
 
-Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement); Android Developers, "Android
-Keystore system".
+Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement).
 
 ---
 
 ## 7. Development consoles and debug builds
 
-**A console, menu or endpoint that accepts or reveals secrets is off in source and in every shipped build; a build
-flag turns it on for the bench, never an edit to the switch.**
+**The bench console takes no secret and reveals none. A word that would — set a password, save a key, join a network
+— is off in source and in every shipped build, turned on by a Kconfig switch with `default n`, never by an edit to the
+switch.**
 
-- **Why:** a shipped image that takes a secret over its serial line or a debug endpoint hands it to anyone with a
-  cable or a network path.
-- **Embedded (ESP-IDF):** a Kconfig option with `default n`, turned on only in a bench defaults file layered in with
-  `SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench"`. The defaults files apply only when `sdkconfig` is created
-  or for an option it does not yet hold, so a project's existing `sdkconfig` keeps the bench value until it is
-  regenerated — build a release from a clean configuration and check which build the device runs.
-- **Web:** no debug route or verbose error page in the production build; a feature flag that exposes one is off in
-  production configuration.
-- **iOS, Android:** a debug menu is compiled only into debug builds (`#if DEBUG`, a debug build type or source set), not
-  hidden behind a gesture in the release build.
+- **FolloUp's console is the `hw_test` feature's**, on UART0 through the CH343P (`sdkconfig.defaults`:
+  `CONFIG_ESP_CONSOLE_UART_DEFAULT`), and it runs in every build: `bench`, `anim`, `pages`, `stop`, `speed`, `key`,
+  `sound`, `shot`, `help`, and the words a feature adds through `app_hooks::OnConsoleWord` (the `folloup` feature's
+  `mock` words). None takes a secret, and a new word that would goes behind its own switch.
+- **Why:** a shipped image that takes a secret over its serial line hands it to anyone with a USB-C cable.
+- **The console echoes an unknown line in its warning** (`console: unknown command "…"`), so a secret typed at the
+  console by mistake lands in the serial log; type secrets only where a field takes them.
+- **A switch's bench value lives in a bench defaults file** layered in with
+  `SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench"`. The defaults apply only when `sdkconfig` is created or for
+  an option it does not yet hold, so an existing `sdkconfig` keeps the bench value until it is regenerated. Build each
+  overlay in its own folder with its own `sdkconfig` (`idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig
+  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build`), and build a release from `build/` and the
+  untracked `sdkconfig`, which `make_dist.py` checks against `sdkconfig.defaults` (APP_ARCHITECTURE §8).
 
 ---
 
 ## 8. Logs, crash reports and support data
 
-**Never log a secret whole or past its prefix (§3); log its length or state instead.**
+**Never log a secret, or any part of it; log its length or state instead** — "joined", "key saved", "key refused".
 
-- **Why:** a log is shared, copied into bug reports and kept far longer than the secret's use.
-- **Android:** the system log is a shared resource readable by any app with `READ_LOGS`; keep secrets and personal data
-  out of it, and limit logging in release builds.
-- **Embedded (ESP-IDF):** the serial log goes to whoever holds the cable and to every monitor capture.
-- **Web:** server request logs, proxy logs and error trackers record headers and bodies — redact `Authorization`,
-  cookies and secret fields before they are written.
-- **A screenshot, a screen recording, a bug report and a support bundle follow the same rule** — a screen that shows a
-  secret shows only what §3 allows.
-
-Sources: Android Developers, "Security tips" (logging).
+- **Why:** the serial log goes to whoever holds the cable, to every `boot_check.py` and monitor capture, and into bug
+  reports kept far longer than the secret's use.
+- **ESP-IDF's Wi-Fi and HTTP libraries can print what they send at debug level** — a request's headers, a key in a
+  URL. Keep library log levels at warning or above outside a bench build, and read a library's debug output before it
+  is shared.
+- **A Gemini request carries the key** in a header or the URL; never log the request line or its headers whole.
+- **A frame of the glass follows the same rule** — `screenshot.py`'s one-bit PNG, a photo of the Sticky, a bug report:
+  a screen that shows a secret shows only what §3 and §4 allow. Mask the field before a bench frame is taken.
 
 ---
 
 ## 9. Bench and CI credentials
 
-**A bench or test credential lives in a file the repo ignores by its exact name, in the person's home folder outside
-the tree, or in an environment variable; a CI credential lives in the CI's secret store.** A bench tool takes it by a
-flag or the environment and echoes none of it.
+**A bench credential — the bench network's password, a test Gemini key — lives in a file the repo ignores by its exact
+name, in the person's home folder outside the tree, or in an environment variable.** A CI credential lives in the CI's
+secret store. A bench tool takes it by a flag or the environment and echoes none of it.
 
 - **Why:** a file inside the tree is one `git add` from a commit.
+- **Bench Wi-Fi reaches a Sticky at run time**, never through a build: a bench tool reads it from the environment or an
+  ignored file and sends it over a console word behind its switch (§7) or the setup page, so no image carries it.
+- **Never in `sdkconfig.defaults`, a bench defaults file or `sdkconfig`** — each ends up in the image.
 - **Ignore by exact name and commit the template beside it** — `.env` ignored, `.env.example` committed with
-  placeholder values, so a new clone knows which variables to set.
+  placeholder values, so a new clone knows which variables to set. `.gitignore` already ignores `.env`, `.env.*` and
+  key files, and keeps `.env.example`.
 - **Never rename an ignored file** — only the names `.gitignore` lists are ignored; a renamed copy is committed with
   the next `git add`.
-- **Web:** Vite's `.env.*.local` files are meant for local secrets; keep `*.local` in `.gitignore`.
-- **Use test accounts with the least access the bench needs**, so a leaked bench credential reaches little.
-
-Sources: Vite, "Env Variables and Modes"; Next.js, "Environment Variables".
+- **A CI that builds the firmware or runs the host tests needs no credential.**
+- **Use a bench network and a test key with the least access the bench needs**, so a leaked bench credential reaches
+  little.
 
 ---
 
 ## 10. Signing keys
 
-**Never sign anything shipped with a vendor's sample or development key** — it is public and shared by everyone who
-has the vendor's SDK.
+**FolloUp signs nothing today: secure boot is off, and a release is three unsigned parts.** Should the person ever
+choose secure boot (§14), these rules hold.
 
-- **Generate a release key for the product, keep it outside the repo** — in a hardware token, the platform's managed
-  signing, or a secret store — and back it up where the person can recover it; a lost signing key can stop updates.
-- **Embedded (ESP-IDF):** a secure boot signing key for production is generated with OpenSSL or another standard tool
-  (ESP-IDF's `idf.py secure-generate-signing-key` takes its randomness from the host OS), and its path in `sdkconfig`
-  points outside the tree or to an ignored file.
-- **iOS, Android:** the release signing identity or upload key stays in the platform's signing service or the person's
-  keychain, never in the repo.
+- **Never sign anything shipped with a vendor's sample or development key** — it is public and shared by everyone who
+  has the vendor's SDK.
+- **The person generates the signing key with a standard tool** (OpenSSL, or `idf.py secure-generate-signing-key`,
+  which takes its randomness from the host OS). The person keeps it outside the repo — a hardware token, a signing
+  service or a secret store — and backs it up; a lost signing key stops every update to boards that trust it.
+- **Its path in `sdkconfig` (`CONFIG_SECURE_BOOT_SIGNING_KEY`) points outside the tree or to an ignored file.**
 
 Sources: ESP-IDF Programming Guide, "Secure Boot v2" (generating the signing key).
 
@@ -239,17 +265,19 @@ Sources: ESP-IDF Programming Guide, "Secure Boot v2" (generating the signing key
 - **`grep -n` and `git grep` print the matching line**; `grep -l` and `grep -c` print only names and counts.
 - **Nothing a file contains reaches the scan's output** — only paths, pattern ids, counts and line numbers; the place
   is opened in an editor.
-- **A key-shaped pattern finds keys with a known shape** — a private key header, a cloud provider's or a service's
-  token by its fixed prefix, a JSON Web Token, a URL carrying a password, and a name ending in a credential word
-  (`DB_PASSWORD`, `OPENAI_API_KEY`, `JWT_SECRET`) assigned a value.
-- **What a pattern scan does not see** — a secret with no fixed shape, a value split across lines or encoded, a
-  letters-only password short enough to pass for a word, a binary file, and a file too large to read; a pass is a
-  floor, never a review.
-- **Placeholders are not secrets** — `changeme`, `example`, `<…>`, `${…}`, a translated label such as `"Passwort"`, and
-  a vendor's documented example key ending in `EXAMPLE` are not counted, so a hit stays worth reading.
-- **A sanctioned hit carries `secret-exception` on its line with the reason** — a vendor's published test value, say;
-  the files that hold the scan's patterns on purpose are skipped whole.
-- **Every project adds the shapes of its own secrets** — a service's token prefix and length — beside the common ones.
+- **A key-shaped pattern finds keys with a known shape** — a private key header, a Google API key (the Gemini key's
+  shape, `AIza…`), another service's token by its fixed prefix, a JSON Web Token, a URL carrying a password. It also
+  finds a name ending in a credential word assigned a value: `CONFIG_ESP_WIFI_PASSWORD` in `sdkconfig`, a
+  `wifi_config_t`'s `.password`, a `#define` of a Wi-Fi password or a PSK, `GEMINI_API_KEY`.
+- **What a pattern scan does not see:** a secret with no fixed shape, a Kconfig `default` on a line apart from its
+  option's name, and a value split across lines or encoded. It also misses a letters-only password short enough to
+  pass for a word, a binary file (an NVS image, a frame of the glass) and a file too large to read. A pass is a floor,
+  never a review.
+- **Placeholders are not secrets** — `changeme`, `example`, `<…>`, `${…}`, a translated label, and a vendor's
+  documented example key ending in `EXAMPLE` are not counted, so a hit stays worth reading.
+- **A sanctioned hit carries `secret-exception` on its line with the reason**; the files that hold the scan's patterns
+  on purpose are skipped whole.
+- **FolloUp adds the shapes of its own secrets** in `SECRET_PATTERNS` in `.agents/project.py`, beside the common ones.
 
 Steps: the `secrets-handling` skill's Checks ([its SKILL.md](../SKILL.md)).
 
@@ -258,18 +286,76 @@ Steps: the `secrets-handling` skill's Checks ([its SKILL.md](../SKILL.md)).
 ## 12. After a leak
 
 **Stop and tell the person, rotate the secret first, re-enter the new one, then clean up.** A secret that reached a
-commit, a log, a screenshot, a prompt or a bug report is compromised from that moment.
+commit, a log, a frame of the glass, a prompt, a bug report or a release is compromised from that moment.
 
 | Step | What | Why |
 | --- | --- | --- |
-| 1. Stop and tell | Which secret, where it appeared, and when | The person owns the account and decides what follows |
-| 2. Rotate first | Revoke the secret with the service that issued it and make a new one | Once revoked, the leaked copy opens nothing, wherever it is |
-| 3. Re-enter | Put the new value where the product takes it; for a leaked device token, unpair and pair again | Whether the service revokes the old token on re-pairing is the service's to say |
-| 4. Clean up | Remove the secret from the file, log or screenshot | Cleaning without rotating leaves the leaked copy valid |
+| 1. Stop and tell | Which secret, where it appeared, and when | The person owns the network and the Gemini account, and decides what follows |
+| 2. Rotate first | Change the router's password; revoke the Gemini key in Google AI Studio and make a new one | Once revoked, the leaked copy opens nothing, wherever it is |
+| 3. Re-enter | Type the new password on the Wi-Fi screen's keyboard step, and the new key on the setup page | The Sticky keeps the old value until it is replaced |
+| 4. Clean up | Remove the secret from the file, log or frame; for a release, publish one without it | Cleaning without rotating leaves the leaked copy valid |
 
+- **A secret in a release is on every board flashed with it and in every copy of `dist/`** — rotate it first, then
+  publish a release that no longer carries it.
 - **Rewriting git history is the person's decision and does not un-leak a pushed secret** — clones and forks keep it,
-  cached views and pull requests can still reach the commits, and anyone with an old clone can push it back; rewriting
-  also changes every later commit's hash and drops signatures.
-- **The steps are a recommendation; the person confirms each account step** with the service that issued the secret.
+  cached views and pull requests can still reach the commits, and anyone with an old clone can push it back.
+  Rewriting also changes every later commit's hash and drops signatures.
+- **The steps are a recommendation; the person confirms each account step** with whoever issued the secret.
 
 Sources: GitHub Docs, "Removing sensitive data from a repository".
+
+---
+
+## 13. Wi-Fi and the Gemini key
+
+**The Wi-Fi password and the Gemini key come from the person at run time — the keyboard step, or the access point's
+setup page — are kept by the Wi-Fi driver and the service that owns them in NVS, are never shown or logged, and can be
+forgotten.**
+
+- **The access point opens on the person's action** — Settings' Access point toggle (FOLLOUP_UI_PORT §15) — and the
+  status bar says phone setup while it is on, so a Sticky in use never takes new credentials from a stranger unseen.
+  Its own password, if it has one, is per board, never one constant compiled into every image.
+- **The Wi-Fi driver keeps the station's configuration in NVS by default** (`esp_wifi_set_config()` with
+  `WIFI_STORAGE_FLASH`, `esp_wifi_set_storage()`'s default); that store is plain NVS unless the person chose
+  encryption (§2). With `WIFI_STORAGE_RAM` the driver keeps nothing, and the service stores its own copy.
+- **Never in Kconfig, `sdkconfig`, a header or the image** — ESP-IDF's examples' `CONFIG_EXAMPLE_WIFI_PASSWORD` is for
+  examples (§1).
+- **The network name is shown; the password and the key only by their state** (§3), and neither is logged (§8).
+- **Provisioning over BLE or a SoftAP with ESP-IDF's `network_provisioning` and protocomm security 2** is the
+  alternative to a setup page; security 0 and 1 are off by default from ESP-IDF 6.0, and turning either on is a
+  decision with a reason.
+- **Forgetting a network erases its credentials** — `esp_wifi_restore()` for the driver's stored configuration — and a
+  factory reset erases every secret FolloUp stored.
+
+Sources: ESP-IDF Programming Guide, "Wi-Fi Driver" (Wi-Fi NVS flash), migration guide 6.0 "Provisioning".
+
+---
+
+## 14. Flash encryption, secure boot and eFuses
+
+**Flash encryption keeps the flash unreadable off the chip; secure boot lets only signed code run on it. Both burn
+eFuses, which cannot be undone on that ESP32-S3. No agent burns an eFuse, flashes a build that would, or asks the
+person to — the guard denies it outright.**
+
+| Concern | Flash encryption | Secure boot v2 |
+| --- | --- | --- |
+| Protects | The flash's contents — code and every partition marked `encrypted` — from being read off the chip | The chip from running a bootloader or app not signed by a trusted key |
+| Key | Generated on the chip on its first encrypted boot and kept in a read-protected eFuse, by default | The person's signing key, off the board; the chip holds its public key's digest in eFuse |
+| Development mode | New firmware can still be flashed over serial | — |
+| Release mode | Flashing over the ROM's serial path is closed; updates come only by OTA, which FolloUp has none of | Every image must be signed |
+
+- **Why no agent goes near it:** a burned key block, a closed download path or a release-mode Sticky is permanent, and
+  a Sticky that cannot be flashed over its CH343P is lost to the bench. The person decided, 2026-12-21, that
+  flashing, erasing and writing below the app pass without asking. An eFuse stays denied, and asking for it is no way
+  round the denial.
+- **Enabling from firmware burns on the first boot** — a bootloader built with `CONFIG_SECURE_FLASH_ENC_ENABLED`,
+  `CONFIG_SECURE_BOOT` or the NVS HMAC scheme (§2) encrypts and burns as soon as it runs on a board. Flashing such a
+  build is the same act as burning by hand, and an agent never sets those options.
+- **Reading is fine** — `idf.py efuse-summary` and `espefuse summary` only read, and the guard allows them.
+- **A release refuses both** — `make_dist.py` stops on flash encryption or secure boot in the configuration
+  (APP_ARCHITECTURE §8), so a browser flash never turns them on for the person by surprise.
+- **The display controllers' one-time memory is the same kind of act** — the SSD1677's and SSD2677's OTP-programming
+  commands are refused by the `sticky-hardware` skill's command check, as an eFuse is by the guard.
+
+Sources: ESP-IDF Programming Guide, "Flash Encryption", "Secure Boot v2", "Security Features Enablement Workflows",
+"eFuse Manager".

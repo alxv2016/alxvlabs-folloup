@@ -1,19 +1,18 @@
 # Documentation Guidelines
 
-How to write, restructure, and maintain **every doc in `docs/`** of a project, whatever it is built with — a web app,
-a mobile app, a design system, a service, a library, firmware. The goal is **complete and scannable**: everything a
-designer or developer needs is written down, and a coding agent finds it without reading the whole doc. Shorter is
-not the goal — findable is.
+How to write, restructure, and maintain **every doc in `docs/`** of FolloUp, the ESP-IDF firmware for the reTerminal
+Sticky — the board's spec, the refresh, the firmware's shape, the screens' port and the token mapping — and the rules
+kept in the kit. The goal is **complete and scannable**: everything a designer or developer needs is written down, and
+a coding agent finds it without reading the whole doc. Shorter is not the goal — findable is.
 
-These guidelines are product-neutral. A project fills in two names once: its **doc prefix** (`<PREFIX>`, a short code
-for the product) and its **project name** (`<Project>`, used in titles). The doc checks read both from
-`.agents/project.py` (`DOC_PREFIX`, `PROJECT_NAME`) when the repo has one.
+FolloUp's docs take no `<PREFIX>` (`DOC_PREFIX` is empty in `.agents/project.py`, which the doc checks read). The
+topic's first word names its subject — `STICKY_` for the board and the glass (`STICKY_HARDWARE_SPECS`,
+`STICKY_EPAPER_WAVEFORMS`, `STICKY_DESIGN_TOKENS`, `STICKY_UI_KIT_PORT`), `FOLLOUP_` for FolloUp's own screens
+(`FOLLOUP_UI_PORT`), none for the firmware's shape (`APP_ARCHITECTURE`). A doc is cited by its whole name.
 
 **Where they live.** In the `docs-authoring-and-sync` skill, beside the steps, templates and checks that apply them —
-[its SKILL.md](../SKILL.md). The skill folder is self-contained: copy it into any repo's `.agents/skills/` and these
-guidelines, the doc scaffolder and the doc checks come with it. In a repo with the agent harness, AGENT_HARNESS
-(`.agents/AGENT_HARNESS.md`) describes the harness these guidelines are part of: knowledge in docs, workflow in the kit
-(§1).
+[its SKILL.md](../SKILL.md). AGENT_HARNESS (`.agents/AGENT_HARNESS.md`) describes the harness these guidelines are
+part of: knowledge in docs, workflow in the kit (§1).
 
 **Stability.** Cite this doc as `DOCUMENTATION_GUIDELINES §n`, or `GUIDELINES §n` for short. Do not renumber; add new
 material under the next free number.
@@ -79,10 +78,10 @@ Each doc is one of the types in this table, which sets how it opens and what it 
 
 | Type | Typical docs | Opens with | Must also contain |
 | --- | --- | --- | --- |
-| Rules and reference | `DESIGN.md` (the design brief), `UI_GUIDELINES`, `CONTENT_STYLE`, `CODING_CONVENTIONS`, `DOCUMENTATION_GUIDELINES` | Rules (Do / Never) | Task lookup, reference tables, traps, exceptions, the reason behind each rule |
-| Interface | `PLATFORM_SPECS` (screen sizes, devices, browsers), `API` (an external service's contract), `HARDWARE_SPECS` | Critical constraints | Tables of values with their sources; stable `§n` cited from code |
-| System explanation | `APP_ARCHITECTURE`, `NAVIGATION`, `DATA_MODEL`, `STATE_AND_STORAGE`, `AUTH`, `OFFLINE`, `NOTIFICATIONS` | The shape of the system and its contracts | How it works, decisions and the alternatives that don't work, measurements, traps; in the architecture doc, the technology stack (§4.7) |
-| Configuration | `CONFIG` (environment settings, feature flags, build settings, dependency versions) | The settings that matter | The reason for every non-default setting |
+| Rules and reference | `DESIGN.md` (the design brief), `STICKY_DESIGN_TOKENS`, `DOCUMENTATION_GUIDELINES` | Rules (Do / Never) | Task lookup, reference tables, traps, exceptions, the reason behind each rule |
+| Interface | `STICKY_HARDWARE_SPECS` (the board: pins, buses, power, sleep), `API` (an external service's contract, such as Gemini's) | Critical constraints | Tables of values with their sources; stable `§n` cited from code |
+| System explanation | `APP_ARCHITECTURE`, `STICKY_EPAPER_WAVEFORMS`, `FOLLOUP_UI_PORT` | The shape of the system and its contracts | How it works, decisions and the alternatives that don't work, measurements, traps; in the architecture doc, the technology stack (§4.7) |
+| Configuration | `CONFIG` (`sdkconfig.defaults` settings, `partitions.csv`, managed component versions) | The settings that matter | The reason for every non-default setting |
 | Working notes | `OPEN_ITEMS` | Open items, grouped by what unblocks them | Status per item, and the findings an open item still needs. Open items only: when one closes, its outcome moves into the doc that owns the topic and the item is deleted (§4.3) |
 | Requirements | `<FEATURE>_REQUIREMENTS` | Status banner | Requirements, conflicts with today's design, what to measure or test first |
 
@@ -99,9 +98,12 @@ A doc that mixes types opens with the type most readers come for.
   the repo, or none at all.
 - **A project-wide doc drops the prefix**: `docs/<TOPIC>.md`, titled `# <Topic>`. It applies to any repo and any product
   — the agent-harness guide, say — so it names no project and links only to the other project-wide docs beside it; it
-  names a rule kept in a skill by its path, in backticks, so the link survives a copy. A project-wide doc kept in a
-  skill, like these guidelines, links only within its skill's folder, which travels with it. What this repo does with it
-  goes in a project doc that links to it; the project-wide doc never links back.
+  names a rule kept in a skill by its path, in backticks, so the link survives a copy. A reference kept in a `portable`
+  skill links only within its skill's folder, which travels with it. What this repo does with it goes in a project doc
+  that links to it; the project-wide doc never links back.
+- **A reference kept in a `project` skill is the project's own** — the skill's `metadata: scope:` says which — so it
+  may name the project and link to `docs/`, `DESIGN.md` and other skills, as these guidelines and every FolloUp skill
+  do. The doc check S1 reads each skill's scope from its `SKILL.md`.
 - **The design brief is `DESIGN.md` at the repo root**, titled `# <Project> — Design`, beside `README.md` and
   `AGENTS.md`: people and agents look for it there by name. It holds the product's principles and every design token
   by role with its value per theme, follows these guidelines like any doc, and is cited `DESIGN §n`.
@@ -262,8 +264,9 @@ For its topic, a doc captures the items below.
 - **Restate values when they help a reader choose, understand, or check** — token scales, breakpoints, timing
   constants, settings, routes. Name the token, symbol or setting and link the file.
 - **Keep restated tables complete** and update them in the same change as the code (§7).
-- **Cite the file a person edits, not a generated one**: the token source, not the built CSS; the manifest
-  (`package.json`, `pyproject.toml`) for the declared version range, the lock file for the resolved one.
+- **Cite the file a person edits, not a generated one**: DESIGN.md's front matter and `design_tokens.h`, never a
+  generated font or image file; `sdkconfig.defaults`, never `sdkconfig`; the manifest (`main/idf_component.yml`) for
+  the declared version range, the lock file (`dependencies.lock`) for the resolved one.
 - **A stack table names the major version and links the manifest**; the exact version lives only in the manifest and
   the lock file, so the doc never drifts with an update. List the pieces a reader chooses among, must not replace, or
   might misuse — never every dependency the manifest already lists.
@@ -285,8 +288,9 @@ For its topic, a doc captures the items below.
 | `[D]` | Derived — calculated from cited values, not measured |
 | `[?]` | Unverified — tracked as an open item |
 
-- **Measurement conditions**: the build (debug or release) and the commit, the device or browser and its version, the
-  OS, the network, the data set, the method (a profiler, a stopwatch, an analytics query) and how many runs.
+- **Measurement conditions**: the build and the commit, the board (V1.0 SSD1677 or V2.0 SSD2677), the waveform or
+  preset, the temperature the SHT40 read, USB or battery, the managed components' versions, the method (the console's
+  `bench`, a stopwatch, a photo of the glass) and how many runs.
 - **Mark anything unverified** (`[?]`, "unverified") and track it as an open item.
 - **A tuned constant's comment carries its method, date and value** — `// <value>: <how measured>, <date>,
   <conditions>, <runs>` — not "placeholder" or "feels right". A value nobody has measured says so (`[?]`,
@@ -317,7 +321,7 @@ apply to the product is skipped; one that does is never left only in code or a d
 
 | Fact | Usually owned by |
 | --- | --- |
-| Target platforms, devices, browsers and screen sizes, with the oldest supported version of each | Interface |
+| The target board, its revisions and what differs between them (the display controller, the glass's finish), the panel's size and grey levels | Interface |
 | The technology stack: each language and its standard, framework, runtime and key library, by the part that uses it; why each was chosen and what it is not used for (§4.4) | System explanation — the architecture doc |
 | Toolchain and runtime versions; each pinned dependency and why it is pinned — the exact version lives in the manifest | Configuration |
 | Every non-default setting and feature flag, with its reason | Configuration |

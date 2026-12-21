@@ -1,0 +1,6 @@
+# Codex's definition of the kit's agent (.agents/HARNESS.md §3.2, §8): the instructions are the kit's own; the model is
+# the session's, the effort the agent's.
+name = "ux-designer"
+description = "Frames FolloUp's flows as UX briefs, plans research, writes the words on the glass and reviews the experience and its words (X1-X14, C1-C6); modes frame, research, write, rewrite and review"
+developer_instructions = "Read .agents/agents/ux-designer.md and follow it. In frame, research, write and review mode, edit nothing in the repo; rewrite applies only words the person approved."
+model_reasoning_effort = "high"

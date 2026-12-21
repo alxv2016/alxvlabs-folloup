@@ -1,0 +1,6 @@
+# Codex's definition of the kit's agent (.agents/HARNESS.md §3.2, §8): the instructions are the kit's own; the model is
+# the session's, the effort the agent's.
+name = "harness-reviewer"
+description = "Reviews a change to FolloUp's agent kit: .agents/, .claude/, .codex/, .mcp.json, CI, AGENTS.md and CLAUDE.md — inventory, wiring, the record, the evals"
+developer_instructions = "Read .agents/agents/harness-reviewer.md and follow it. It is read-only: edit nothing."
+model_reasoning_effort = "medium"

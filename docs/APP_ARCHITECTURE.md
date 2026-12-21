@@ -51,7 +51,7 @@ built.
 
 ## 2. Rules
 
-**Each part keeps to its job; `verify.py run` (or the `esp-idf-setup` skill's check) fails the layering rules
+**Each part keeps to its job; `verify.py run` (or the `esp-idf-app` skill's check) fails the layering rules
 E1–E5.**
 
 ### Do
@@ -90,7 +90,7 @@ E1–E5.**
 ## 4. Adding a feature
 
 **A feature is a component with an `Install()` in its own namespace, and one line in `main/app_features.def`; the
-`esp-idf-setup` skill holds the steps.**
+`esp-idf-app` skill holds the steps.**
 
 - **`components/hw_test` is the shape to copy for a bench feature, and `components/folloup` for a FolloUp screen**. Each has a `CMakeLists.txt` that
   requires only what the feature uses, and a `<name>.cpp` whose `<name>::Install()` registers with `app_hooks`. The `folloup` feature registers home's

@@ -1,198 +1,224 @@
 ---
 name: design-system
-description: The project's design system, decided in DESIGN.md at the repo root — its principles, and every token (colour, type, space, radius, elevation, layers, motion, layout) by semantic role with a value per theme — and carried into code by the token files. Carries how a brief is written (references/brief.md — roles, colour kinds and pairs, complete themes and dark ordering, type that holds across states, layout stability, radius, surfaces and elevation, layers, decoration, motion tokens, components and their states, exceptions, tokens on the web, iOS, Android and an embedded ESP-IDF device with an LVGL screen — a C/C++ header of constexpr values by role with shared lv_style_t styles built from them, fonts compiled per size with their glyph ranges, a theme as a product setting restyled at run time, colour depth and RGB565 banding, AMOLED against LCD, depth without shadows) and a starter DESIGN.md that passes the checks. Screens take values from tokens by role, never as literals; themes are a second set of values for the same roles; components are reused before new ones are made; exceptions are registered with their reason. Owns the design check (DESIGN.md's contrast pairs against their floors, its ratios, every pair its kinds call for, a value in every theme, solid surfaces, its tokens present in code, in CSS or C spelling) and the token check (a colour literal in a UI file — web, native, and C/C++ with LVGL, where only a number in a colour's place counts). Portable — the folder works in any repo. Use when reading or changing DESIGN.md, adding or changing a token, a theme, a component or a style, when a screen needs a value the scale does not have, when setting up DESIGN.md for a new project, when moving a design file's styles into code or a device's token header, or when the design check fails.
+description: FolloUp's design system on the reTerminal Sticky's 480 × 800 e-paper glass, decided in DESIGN.md at the repo root in Google's DESIGN.md format — its principles, and every token by role in its YAML front matter (the four grey levels and the three sparse dithers, Bitcount type, spacing on a 4 px base, strokes, radius, elevation as a hard dithered offset, motion as steps, the buzzer's six sounds, components) — restated with each role's value on a full and a partial refresh in docs/STICKY_DESIGN_TOKENS.md and carried into the firmware by components/design_tokens/include/design_tokens.h, read through the ui theme (ui::Level, ui::Fill, ui::Font, the one focus ring) and the widgets kit; applied with its layout rules (references/layout-rules.md and layout.md — the one glass and its regions, the status bar, the content and the footer, spacing by role, room for the focus ring's 8 px reach, pages in place of scroll, LVGL flex and grid) and typography rules (references/typography-rules.md and typography.md — roles from the Bitcount scale compiled at one bit a pixel, the 26 px floor, 24 characters of body a line, hierarchy by size, weight, inversion and space, never grey alone), with the layout and typography checks. Carries how the brief is written and kept (references/brief.md — the front matter and Google's sections, roles and kinds, both refreshes as the two value sets, dithers in place of greys, type as compiled Bitcount sizes and glyph ranges, the panel's pixels and the focus ring's room, concentric corners, depth by outline and offset, overlays by the router, the refresh as the motion, components as shared styles and one builder, exceptions, the token header and token_parity.py). Screens take values from tokens by role, never as literals; a grey on a UI element is a dither; components are reused before new ones are made; exceptions are registered with their reason. Owns the design check (each contrast pair on both refreshes against its floor, its ratios, every pair its kinds call for, run on STICKY_DESIGN_TOKENS §2) and the token check (a colour literal in a C or C++ UI file). Use when reading or changing DESIGN.md, adding or changing a token, a grey, a dither, an elevation level, a component or a style, when a screen needs a value the scale does not have, compiling a Bitcount size or a glyph range, laying out a screen on the glass (regions, spacing, the ring's reach, pages, the footer), choosing a text's role, its emphasis or its digits, or when the design, token, layout or typography check fails.
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # Design system
 
-How a screen takes its values: from tokens, by role, decided in one place. That place is the project's own
-**`DESIGN.md`** at the repo root — its design brief, which the person writes or updates for their product. It holds the
-product's principles, every token by role with its value in each theme, the contrast pairs, the components, the
-floors above AA and the exceptions; this page names each by what it holds (in the starter's numbering: §1, §2–§7,
-§2.2, §8, §9, §10 — a brief numbered otherwise is cited by its own numbers). The values in any example DESIGN.md are
-not this skill's; it reads whatever brief the project has. How a brief is written, and why, is kept in this skill at
+How a FolloUp screen on the reTerminal Sticky takes its values: from tokens, by role, decided in one place. That place
+is **[DESIGN.md](../../../DESIGN.md)** at the repo root, in Google's DESIGN.md format — every value in its YAML front
+matter, the sections in Google's order (Overview, Colors, Typography, Layout, Elevation & Depth, Shapes, Motion, Voice &
+Content Strategy, Components, Do's and Don'ts), then Focus and input, Accessibility, Exceptions and Open items; this page
+cites a section by its heading path (`DESIGN → Colors → Roles`). How the firmware implements it — each role on a full
+and a partial refresh, the contrast proof, the fonts, the token header, the refresh policy — is
+[STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md). How a brief is written and kept, and why, is
 [references/brief.md](references/brief.md) (cited `DESIGN_BRIEF §n`); this page indexes it in one-line rules and holds
-the steps and the checks. The product's DESIGN.md wins over the reference, and the reference over this page — fix
-this page.
+the steps and the checks. DESIGN.md wins over the reference, and the reference over this page — fix this page.
 
-**Portable.** This folder is self-contained and links to nothing outside itself (it names the rest of a kit in
-backticks): the reference, a starter brief ([references/templates/DESIGN.md](references/templates/DESIGN.md)), and
-the design and token checks ([scripts/](scripts/)). Copy it into any repo's `.agents/skills/` (or `.claude/skills/`)
-and it works there: the scripts read `DESIGN_FILE`, `TOKEN_FILES` and `UI_PATHS` from `.agents/project.py` when the
-repo has one, and fall back to `DESIGN.md`, no token files and every tracked UI file when it does not
-([scripts/_config.py](scripts/_config.py)). The contrast formula is the `accessibility` skill's when it sits beside
-this one, and the same WCAG formula otherwise. They need git and Python 3.9+. In the agent-harness kit, `verify.py
-run` runs both checks, and the `ui-designer` skill and agent apply these rules at their gates.
+**The glass.** 480 × 800 portrait at 235 ppi, one to one, on a 3.97-inch e-paper panel — an SSD1677 on a V1.0
+board, an SSD2677 on a V2.0 — that shows four grey levels on a greyscale full refresh and one bit a pixel on every
+other ([STICKY_HARDWARE_SPECS §2](../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts)). It is driven by the UP,
+DOWN and OK buttons, the GT911 touch panel and the buzzer; no screen reader runs and nothing vibrates. Nothing animates:
+the refresh is the motion ([STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md)).
+
+**Its layout and type rules.** Laying out a screen on the glass is
+[references/layout-rules.md](references/layout-rules.md), with its reasons in [references/layout.md](references/layout.md)
+(`LAYOUT §n`). Setting type from the Bitcount scale is [references/typography-rules.md](references/typography-rules.md),
+with its reasons in [references/typography.md](references/typography.md) (`TYPOGRAPHY §n`). The scripts read
+`DESIGN_FILE`, `TOKEN_FILES` and `UI_PATHS` from `.agents/project.py` ([scripts/_config.py](scripts/_config.py)); the
+contrast formula is the `accessibility` skill's. `verify.py run` runs the checks, and the `ui-designer` skill and agent
+apply these rules at their gates.
 
 ## When to use
 
 - Before any UI work — read DESIGN.md's principles and the tokens the change touches.
-- Adding or changing a colour, type size, spacing step, radius, shadow, layer, duration, easing or breakpoint.
-- Adding a theme (dark mode, high contrast, a brand), or a component's states (hover, pressed, focus, disabled).
+- Adding or changing a grey, a dither, a type role, a spacing step, a stroke, a radius, an elevation level, a motion
+  timing or a sound.
+- Adding a component or a component's state (focused, open for editing, chosen, pressed, disabled, busy).
 - A screen needs a value the scale does not have.
-- Setting up DESIGN.md for a new project, or moving styles from a design file into code.
-- Carrying tokens to a device: the C/C++ token header, the LVGL styles, the compiled fonts, the panel's colour depth.
-- The design check (`D1`–`D6`) or the token check (`T1`) fails.
+- Carrying a token into the firmware: DESIGN.md's front matter, STICKY_DESIGN_TOKENS's tables, the token header, the ui
+  theme's styles, a compiled Bitcount size.
+- The design check (`D1`–`D6`), the token check (`T1`) or `tests/host/token_parity.py` fails.
+- Laying out a screen — its regions, spacing by role, the focus ring's room, how many rows a page holds, the footer;
+  the layout check fails: [references/layout-rules.md](references/layout-rules.md).
+- Choosing type for a screen — a text's role, hierarchy, pairing, emphasis, digits, glyph ranges, the 26 px floor;
+  the typography check fails: [references/typography-rules.md](references/typography-rules.md).
 
 ## Rules
 
 ### Do
 
-1. **Read DESIGN.md first** — the principles decide between two good options; where the brief ranks them, the higher-ranked wins
-   (DESIGN_BRIEF §2).
-2. **Take every colour, size, space, radius, shadow, layer and duration from a token** — a screen never holds a
-   literal (DESIGN_BRIEF §3).
-3. **Use semantic roles at the call site** — `color.text.secondary`, `space.lg`, not `grey-600` or `16px`; a primitive
-   ramp lives only in the token files (DESIGN_BRIEF §3).
-4. **Decide a token in DESIGN.md, then carry it to the token files, in the same change** (DESIGN_BRIEF §3, §15).
-5. **Make a theme a second column of values for the same roles, complete in every cell**, with dark accents re-chosen
-   by lightness on the same hue (DESIGN_BRIEF §5).
-6. **Give a new colour role its kind in DESIGN.md's colour roles, then every pair its kind calls for in its contrast
-   pairs, with its floor and its ratio per theme**, before any screen uses it (DESIGN_BRIEF §4).
-7. **Give every interactive state its token** — rest, hover, pressed, focus, disabled, selected; never an opacity
-   trick on text, and never a state that changes a size (DESIGN_BRIEF §4, §7).
-8. **Register every exception** — `token-exception` on its code line and a row in DESIGN.md's exceptions (DESIGN_BRIEF §14).
-9. **Compute a nested radius** — inner = outer − the gap between them, so corners stay concentric (DESIGN_BRIEF §8).
-10. **Reuse a component before making one; move a one-off into the shared components on its second caller**, and give
-    it a row in DESIGN.md's components (DESIGN_BRIEF §13).
-11. **Draft a token change as a specimen and take the person's yes before the brief or the token files change** — the
-    old and new values side by side on the screens that use them. A token is seen on every screen at once.
-12. **Paint surfaces and fills solid**; only a scrim or an exempt role is translucent (DESIGN_BRIEF §4).
-13. **Give a surface at most a step in surface colour and a shadow**, an edge only where the shadow cannot read, and
-    anything a person can press a boundary at 3:1 (DESIGN_BRIEF §9).
-14. **Keep dark surfaces ordered lighter as they rise, with every raised edge visible** (DESIGN_BRIEF §5, §9).
-15. **Stack layers by the brief's named order**, overlays at the top level of the screen (DESIGN_BRIEF §10).
+1. **Read DESIGN.md first** — its principles, in order, decide between two good options (DESIGN → Overview →
+   Principles; DESIGN_BRIEF §2).
+2. **Take every grey, size, space, stroke, radius and timing from a token** — a screen never holds a literal
+   (DESIGN_BRIEF §3; STICKY_DESIGN_TOKENS §1).
+3. **Use roles at the call site** — `kColorTextSecondary`, `kSpacingItem`, `ui::Type::kLabel`; never
+   `kColorScalePrimary1`, `16` or a Bitcount primitive. Only the hardware test's type scale page shows the primitives
+   (DESIGN_BRIEF §3, §6).
+4. **Decide a token in DESIGN.md's front matter, then STICKY_DESIGN_TOKENS's tables, then the header, in one change**
+   (DESIGN_BRIEF §3, §15; STICKY_DESIGN_TOKENS §1 Do 6).
+5. **Design every frame in its partial-refresh form first** — a partial refresh draws two levels, so it is how the
+   glass looks most of the time; the full refresh is the second value set (DESIGN_BRIEF §5).
+6. **Give a new colour role its kind, then every pair its kind calls for in STICKY_DESIGN_TOKENS §2.2, with its floor
+   and its ratio on both refreshes**, before any screen uses it (DESIGN_BRIEF §4).
+7. **Paint a grey on a UI element as its dither, with `ui::Fill`** — never level 1 or 2 solid; text and lines take
+   `ui::Level` and draw solid black or white (DESIGN_BRIEF §4, §11).
+8. **Set words on a dither only in black, only on the light dither or `chrome`, each with the keyline** — never on the
+   dark dither (DESIGN_BRIEF §4, §9).
+9. **Give every interactive state its look from the brief** — the ring for focus, the 6 px ring open for editing,
+   inversion for chosen, P-fill or P-edge for a touch's press, the sparse dither for disabled; none changes a size
+   (DESIGN → Components → States; DESIGN_BRIEF §4, §7).
+10. **Register every exception** — `token-exception` on its code line and a subsection under DESIGN → Exceptions with
+    its reason (DESIGN_BRIEF §14).
+11. **Keep every corner concentric** — a nested radius is the outer less the gap, a ring's corner the control's radius
+    plus its reach (DESIGN → Shapes → Corners; DESIGN_BRIEF §8).
+12. **Reuse a widget from `components/widgets` before making one; move a one-off into the kit on its second caller**,
+    with its entry in DESIGN → Components → The kit (DESIGN_BRIEF §13).
+13. **Draft a token change as a specimen and take the person's yes before DESIGN.md or the header changes** — the old
+    and new values side by side, at 480 × 800, in both refresh forms, on the screens that use them.
+14. **Show depth with an outline and a hard offset in its elevation level's dither (`ui::AddOffset`)**, never a blur, a
+    gradient or solid black (DESIGN → Elevation & Depth; DESIGN_BRIEF §9).
+15. **Open a sheet, a dialog or the keyboard as a router overlay**, in the brief's order, and draw a toast over what it
+    covers (APP_ARCHITECTURE §7; DESIGN_BRIEF §10).
 16. **Reserve the box for anything that arrives late, and design every data view in its four states** — loading,
     empty, error, full, each the size of full (DESIGN_BRIEF §7, §13).
-17. **Show the right theme on the first frame and declare it to the platform** (DESIGN_BRIEF §5).
-18. **Name the panel a product ships on when it has one, choose its values for it, and judge them on it** — the
-    colour depth, the panel type, the lowest brightness; a gradient or a near-black step seen only on a computer
-    screen is not checked (DESIGN_BRIEF §4, §11).
-19. **Make every type role a font the product can draw** — on a device, a compiled font at that size and weight,
-    holding every glyph the product's strings use (DESIGN_BRIEF §6).
-20. **Choose each control by what it does, from the brief's components** — a typed value is a field, a few choices a
-    switch, segmented control or radio set, many a list or picker, an action a button; an action that cannot be
-    undone is its own button in the danger role, never a list row, and asks first (DESIGN_BRIEF §13); the
-    confirmation's first focus is `FOCUS §5`'s and its words `UX_CONTENT §5`'s.
+17. **Judge every value on the glass of a V1.0 and a V2.0** — a dither, a stroke, a disabled word, a 26 px caption;
+    a computer screen shows neither the panel's white nor its ghosts (DESIGN_BRIEF §4, §17).
+18. **Make every type role a Bitcount size compiled at one bit a pixel**, holding every glyph its strings use, cut by
+    `components/ui/fonts/bitcount/make_fonts.sh` (DESIGN_BRIEF §6; STICKY_DESIGN_TOKENS §3).
+19. **Choose each control by what it does, from the kit** — a toggle for on and off, a segment or a select sheet for a
+    choice, a roller for a sequence, a field and the keyboard for typed text, a button for an action; a destructive
+    action is the action button in a dialog that opens on Cancel (DESIGN_BRIEF §13; `FOCUS §5`; `UX_CONTENT §5`).
 
 ### Never
 
-- **A literal colour, size, layer or duration in a screen** — the token check finds colours; read for the rest
+- **A literal grey, size, space, stroke or timing in a screen** — the token check finds colours; read for the rest
   (DESIGN_BRIEF §16).
-- **A token named for its value** (`blue`, `sixteen`) at a call site — the name outlives the value (DESIGN_BRIEF §3).
+- **A token named for its value** (`kBlack`, `kSixteen`) at a call site — the name outlives the value
+  (DESIGN_BRIEF §3).
 - **A new token for one screen** — use the scale, or register an exception (DESIGN_BRIEF §3, §14).
-- **Opacity on text to make it secondary** — a role whose painted colour passes (DESIGN_BRIEF §4).
-- **A value in the token files that DESIGN.md does not have**, or a contrast ratio in DESIGN.md written by hand without
-  running the check (DESIGN_BRIEF §15).
-- **Stacked depth cues, a second decorative gradient on a screen, or a fade over content that scrolls**
-  (DESIGN_BRIEF §9, §11).
+- **A solid grey on a UI element, or grey as the only difference between two things** — the next partial refresh turns
+  it black or white (DESIGN_BRIEF §4).
+- **A translucent fill, an anti-aliased fill edge on a dither, a blur or a gradient** — the glass draws one bit, and a
+  blend becomes a halo or a band (DESIGN_BRIEF §9, §11).
+- **A per-object `lv_obj_set_style_*` call that restyles a kit widget** — its states come from its shared styles
+  (DESIGN_BRIEF §13).
+- **A value in the header that DESIGN.md does not have**, or a ratio in STICKY_DESIGN_TOKENS §2.2 written by hand
+  without running the design check (DESIGN_BRIEF §15).
 - **Change a principle without the person** — the principles are theirs; propose the change and its reason.
 
 ## Procedure
 
-`V` is `python3 .agents/skills/verify-change/scripts/verify.py` in the agent-harness kit.
+`V` is `python3 .agents/skills/harness/scripts/verify.py`.
 
 ### Adding or changing a token
 
-1. Read the scale it belongs to in DESIGN.md; a step that exists wins over a new one.
-2. Draft a specimen in the scratchpad — the old and new values side by side on the screens that use the token — and
-   take the person's yes (`V approve <file> --kind mock` in the kit) (Do 11).
-3. Change the row in DESIGN.md: the value per theme, the use.
-4. For a colour, update every contrast-pair row that names it — run the design check and write the ratios it computes.
-5. Carry the value to the token files, named after the role (DESIGN_BRIEF §15).
-6. Run the checks — the design check, the token check, the project's build (`V run` in the kit).
+1. Read the scale it belongs to in DESIGN.md's front matter; a step that exists wins over a new one.
+2. Draft a specimen in the scratchpad — the old and new values side by side on the screens that use the token, at
+   480 × 800, in its full- and partial-refresh forms — and take the person's yes (`V approve <file> --kind mock`)
+   (Do 13).
+3. Change the token in DESIGN.md's front matter and the section that says what it is for.
+4. For a colour, change its row in STICKY_DESIGN_TOKENS §2.1 and every pair that names it in §2.2 — run the design
+   check on that doc and write the ratios it computes (DESIGN_BRIEF §16).
+5. Carry the value to `design_tokens.h`, named by its path (STICKY_DESIGN_TOKENS §6): a colour as its level with the
+   hex in a comment; a type role as a compiled Bitcount size, cut from the recipe in `make_fonts.sh`.
+6. Run the checks — `V run`, which runs the design check, the token check, the build and `bash tests/host/run.sh`
+   (`token_parity.py`) — and see the change on the glass.
 
-### Setting up DESIGN.md for a new project
+### Adding a component
 
-1. Copy the starter: `cp .agents/skills/design-system/references/templates/DESIGN.md DESIGN.md` — it passes the
-   design check as it stands; keep its section numbers and table shapes (DESIGN_BRIEF §1).
-2. Write the principles with the person: five or fewer, each a rule, what it means in practice, and why.
-3. Replace the example values with the product's — from the design file, or drafted and approved as a specimen. Give
-   every colour role its kind; the check lists each pair the kinds call for that has no row.
-4. In the kit, set `DESIGN_FILE` and `TOKEN_FILES` in `.agents/project.py` — the CSS, the native token files, or a
-   device's token header (an exact file, a folder ending `/`, or a glob); then run the checks.
+1. Look in DESIGN → Components → The kit and `components/widgets` for one that does the job (Do 12, Do 19).
+2. A component the kit lacks is decided in DESIGN.md first — what it is for, its states, what it is not for — and
+   drawn as a mock through the `ui-designer` skill's gate 1.
+3. Build it in `components/widgets` from the ui theme's shared styles and the header's tokens, one builder function,
+   every state from the same styles (DESIGN_BRIEF §13).
 
-### Moving styles from a design file
+### Moving styles from a design file or the agent deck
 
-1. List the design file's styles (colours, text styles, effects) and match each to a DESIGN.md token by role.
-2. A style with no token is a question for the person: a new token, an existing one, or an exception.
-3. Never paste the design file's raw values into a screen.
+1. List the source's values and match each to a DESIGN.md token by role; a widget ported from the agent deck keeps
+   its size in millimetres, at 235 ppi (STICKY_DESIGN_TOKENS §9).
+2. A value with no token is a question for the person: a new token, an existing one, or an exception.
+3. Never paste a source's raw values into a screen; a shadow becomes an elevation level's offset, a colour a level or
+   a dither (DESIGN_BRIEF §9).
 
 ## Checks
 
 Run from the repo root:
 
 ```sh
-python3 .agents/skills/design-system/scripts/design_check.py              # D1–D6: DESIGN.md against its floors and the code
-python3 .agents/skills/design-system/scripts/design_check.py --file F     # another brief, such as the starter
+python3 .agents/skills/design-system/scripts/design_check.py --file docs/STICKY_DESIGN_TOKENS.md  # D1, D2, D4–D6: the pairs on both refreshes
 python3 .agents/skills/design-system/scripts/token_check.py               # T1: colour literals in UI files
+python3 .agents/skills/design-system/scripts/layout_check.py              # G4, G6: the UI files (layout-rules.md §4)
+python3 .agents/skills/design-system/scripts/typography_check.py          # Y8: the UI files (typography-rules.md §4)
 python3 .agents/skills/design-system/scripts/design_check.py --test       # each check's own cases
 python3 .agents/skills/design-system/scripts/token_check.py --test
+python3 .agents/skills/design-system/scripts/layout_check.py --test
+python3 .agents/skills/design-system/scripts/typography_check.py --test
+bash tests/host/run.sh                                                    # token_parity.py: the front matter against the header
 ```
 
-Each run prints how many files it read; a run that read none says so and proves nothing.
+Each run prints how many files it read; a run that read none says so and proves nothing. Run with no `--file`, the
+design check reads DESIGN.md itself, which holds no kit tables, and says so: the tables it proves are
+STICKY_DESIGN_TOKENS §2's, the `design-tokens` check in `.agents/project.py` (DESIGN_BRIEF §1, §16).
 
-- [ ] (script) **D1 contrast pair under its floor** — every contrast pair, in every theme; no floor under its
-  kind's; none on a translucent background — 0 hits
+- [ ] (script) **D1 contrast pair under its floor** — every pair in STICKY_DESIGN_TOKENS §2.2, on both refreshes; no
+  floor under its kind's — 0 hits
 - [ ] (script) **D2 ratio written wrong** — each ratio within 0.05 of the computed one — 0 hits
-- [ ] (script) **D3 token missing from the token files** — every token DESIGN.md names, and every colour value with
-  its exact digits (`#6B7280` in CSS, `0x6B7280` in C and C++), is in the token files — 0 hits; skipped while there
-  are none
-- [ ] (script) **D4 contrast pair missing** — every pair the colour kinds call for has a row in the contrast pairs — 0 hits
-- [ ] (script) **D5 theme value missing** — every colour has a value in every theme column — 0 hits
+- [ ] (script) **D4 contrast pair missing** — every pair the kinds call for has a row — 0 hits
+- [ ] (script) **D5 refresh value missing** — every colour has a value on both refreshes — 0 hits
 - [ ] (script) **D6 translucent surface or fill** — 0 hits
-- [ ] (script) **T1 colour literal outside the tokens** — `token_check.py`; in C and C++, a number in a colour's
-  place (`lv_color_hex(0x…)`, `lv_color_make(…)`, `LV_COLOR_MAKE(…)`, `lv_palette_*`, a colour-named call) — 0 hits
-  (`BASELINE` in the script)
-- [ ] Roles, not scale steps, at every call site (Do 3); every number in a changed style is a token (Do 2)
-- [ ] Every state has its token and keeps its size (Do 7); every exception in DESIGN.md's exceptions (Do 8)
-- [ ] No stacked depth cues; pressable things keep a 3:1 boundary; dark overlays' edges visible (Do 13, Do 14)
-- [ ] The change follows DESIGN.md's principles (Do 1)
-- [ ] A token change has the person's yes on its specimen (Do 11)
-- [ ] On a device: the change seen on the panel — gradients, near-black steps, the lowest brightness (Do 18); every
-  type role a compiled font with the glyphs its strings use (Do 19)
-- [ ] Each control fits what it does; an irreversible action is a danger-role button, never a list row, that asks
-  first (Do 20)
+- [ ] (script) **D3 token missing from the token files** — in FolloUp, `token_parity.py` holds the front matter and
+  the header equal both ways instead (DESIGN_BRIEF §16) — 0 failures
+- [ ] (script) **T1 colour literal outside the tokens** — a number in a colour's place (`lv_color_hex(0x…)`,
+  `lv_color_make(…)`, `lv_palette_*`, a colour-named call, a label recolour) — 0 hits (`BASELINE` in the script)
+- [ ] Roles, not primitives, at every call site (Do 3); every number in a changed style is a token (Do 2)
+- [ ] Every grey on a UI element a dither; words on a dither black, on the light dither or `chrome`, keylined (Do 7,
+  Do 8)
+- [ ] Every state has its look and keeps its size (Do 9); every exception under DESIGN → Exceptions (Do 10)
+- [ ] Depth an outline and an offset; no blur, gradient or translucent fill (Do 14)
+- [ ] The change follows DESIGN.md's principles (Do 1); a token change has the person's yes on its specimen (Do 13)
+- [ ] The change seen on the glass of a V1.0 and a V2.0, in its partial-refresh form (Do 5, Do 17); every type role
+  a compiled Bitcount size with the glyphs its strings use (Do 18)
 
 ## Traps
 
-- **The token check passes and a screen still has a literal** → it finds colours only; spacing, sizes, layers and
-  durations are read for → look at every number in a changed style.
-- **D3 says a token is missing, but it is in the CSS** → its name there is spelled differently in a way the check
-  cannot match (`--fg-2` for `color.text.secondary`) → name the code token after the role.
-- **A dark theme looks muddy** → the theme swapped scale steps, not roles, or mirrored the accent → define each role's
-  dark value and add its pairs to the contrast pairs (Do 5).
-- **A menu disappears into the dark canvas** → its only depth cue was a black shadow → a lighter surface or a faint
-  edge (Do 14).
-- **A selected tint goes grey in dark** → it was a translucent accent over the surface → a solid role with its own
-  pairs (Do 12).
-- **The design file and the code disagree** → two hand-kept copies with DESIGN.md skipped → DESIGN.md decides; fix the
-  copy that is not it.
-- **D3 says a colour is missing, but the C header has it** → it is written with other digits — an alpha byte in
-  front (`0xFF6B7280`) or a value rounded for the panel → write the brief's exact digits, `0x6B7280`
-  (DESIGN_BRIEF §15).
-- **A gradient is smooth in the mock and stepped on the device** → the panel runs at RGB565 and LVGL does not dither
-  → a shorter lightness span or a dithered image, judged on the panel (Do 18).
-- **A new weight of a font draws differently from its siblings** → its file came from another source or release (a
-  static download beside instances cut from the variable font) → cut every weight from one source with one recipe,
-  and record the source, its version and the tool beside the font build (Do 19).
-- **A label shows boxes or gaps on the device** → its glyphs are not in the compiled font's ranges → add them to the
-  font and name the ranges in DESIGN.md (Do 19).
-- **The theme switch leaves some widgets in the old colours** → they hold local styles set once, or the shared
-  styles changed without a redraw → restyle through the shared styles and call `lv_obj_report_style_change`
-  (DESIGN_BRIEF §5).
+- **The harness says the specimen's yes came after the build** → DESIGN.md and the header were written first and the
+  specimen drawn from them → draft new tokens in a scratch copy of the header, draw the specimen from it, and write
+  DESIGN.md and the real header only after the person's yes.
+- **The token check passes and a screen still has a literal** → it finds colours only; spacing, sizes, strokes and
+  timings are read for → look at every number in a changed style.
+- **`token_parity.py` fails on a token that is in both files** → the header's symbol is not the path's
+  (`colors.text-primary` → `kColorTextPrimary`), or a sparse colour's level was taken from its hex → name it by the
+  path; a sparse colour's level follows the token it names (STICKY_DESIGN_TOKENS §6).
+- **A grey row turns black after the next tap** → it was painted level 1 solid, which a partial refresh thresholds →
+  `ui::Fill`, the dither (Do 7).
+- **A word on a dither is ragged or vanishes in places** → no keyline, so the dots touch its strokes → the keyline
+  under its ink (`ui::AddKeyline`) (Do 8).
+- **A white halo rings a dithered shape** → its edge was anti-aliased, and the glass reads the blend as white → a
+  one-bit mask, a hard edge (DESIGN → Elevation & Depth → Dither).
+- **A disabled control reads as enabled on a greyscale refresh** → a sparse code is read as white there, as the chrome
+  is → the reason in `caption` beside it carries the state (DESIGN → Components → States → Disabled).
+- **A label shows a box on the glass** → its characters are outside the Bitcount fonts' glyph ranges → add them to
+  `make_fonts.sh`'s ranges and name them in STICKY_DESIGN_TOKENS §3 (Do 18).
+- **A new Bitcount weight draws differently from its siblings** → it came from another release or was not cut from the
+  variable font with the same instancer → cut every weight from one source with one recipe (STICKY_DESIGN_TOKENS §3).
+- **A dialog's offset cannot be seen over a card** → level 3's dither over a dithered ground → the keyline and the
+  outline carry the edge there; check it on the glass (DESIGN → Elevation & Depth → Elevation).
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
-| How a brief is written, and why | [references/brief.md](references/brief.md) |
-| A starter brief that passes the checks | [references/templates/DESIGN.md](references/templates/DESIGN.md) |
+| How the brief is written, and why | [references/brief.md](references/brief.md) |
+| FolloUp's brief | [DESIGN.md](../../../DESIGN.md) |
+| The tokens in the firmware, both refreshes, the contrast proof, the fonts, the header | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |
+| The glass, its refreshes and their costs | [STICKY_HARDWARE_SPECS §2](../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts), [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
 | The settings the scripts read | [scripts/_config.py](scripts/_config.py) |
-| Colour roles, tonal elevation, shape scale | Material Design 3 (Color, Elevation, Shape) |
-| Semantic colours, dark mode, materials | Apple Human Interface Guidelines (Color, Dark Mode, Materials) |
+| The brief's format | Google Labs, DESIGN.md specification (`version: alpha`) |
+| Colour roles, shape scale | Material Design 3 (Color, Shape) |
 | Contrast floors | WCAG 2.2 (1.4.3, 1.4.11) |
-| Styles, themes, fonts and colour formats on a device | LVGL 9 documentation (Styles, Themes, Fonts, Colors) and its `Kconfig` (`LV_COLOR_DEPTH`, `LV_GRADIENT_MAX_STOPS`, `LV_USE_DRAW_SW_COMPLEX_GRADIENTS`) |
-| Token files across platforms | The W3C Design Tokens Community Group format |
+| Laying out a screen: the rules, the steps, the layout check | [references/layout-rules.md](references/layout-rules.md), [references/layout.md](references/layout.md) (`LAYOUT`) |
+| Type on a screen: the rules, the steps, the typography check | [references/typography-rules.md](references/typography-rules.md), [references/typography.md](references/typography.md) (`TYPOGRAPHY`) |
+| Styles, fonts, colour formats and layers on the device | LVGL 9 documentation (Styles, Fonts, Colors, Display layers) and `lv_font_conv` |

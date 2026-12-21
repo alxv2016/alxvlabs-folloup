@@ -3,10 +3,16 @@
 or `DESIGN.md` in a repo without the kit — scripts/_config.py) stays true to itself and to the code.
 
     python3 .agents/skills/design-system/scripts/design_check.py              # DESIGN.md against its floors and code
-    python3 .agents/skills/design-system/scripts/design_check.py --file F     # another brief, such as the template
+    python3 .agents/skills/design-system/scripts/design_check.py --file F     # another doc's tables, no D3
     python3 .agents/skills/design-system/scripts/design_check.py --test       # the check's own cases
 
-It reads two kinds of table in DESIGN.md:
+On FolloUp, DESIGN.md is in Google's DESIGN.md format: its tokens are YAML front matter, and it holds none of the
+tables below, so a run on it says so and checks nothing. The tables are docs/STICKY_DESIGN_TOKENS.md's — each colour
+role on a full and a partial refresh, and the contrast pairs — checked by `--file docs/STICKY_DESIGN_TOKENS.md`
+(CHECKS "design-tokens" in .agents/project.py). D3's work, the front matter against design_tokens.h, is
+tests/host/token_parity.py's (DESIGN_BRIEF §16).
+
+It reads two kinds of table in a brief:
 
   - a token table — a header row `| Token | <Theme> | <Theme> | … |`, then rows `` | `color.x` | `#hex` | `#hex` | … ``
     (one value per theme). Any table whose header starts `| Token |` names tokens: colour, type, space, radius, motion.
@@ -301,9 +307,6 @@ def self_test() -> int:
         cases += [((code_hits(brief, named, code, "t") == []) == ok, what)]
     cases += [(code_hits({"color.bg": {"Light": "#FFF"}}, {"color.bg"}, "kColorBg = 0xFFFFFF;", "t") == [],
                "D3: #FFF matches its C spelling 0xFFFFFF")]
-    template = Path(__file__).resolve().parent.parent / "references" / "templates" / "DESIGN.md"
-    if template.is_file():
-        cases += [(brief_hits(template) == 0, "the DESIGN.md template passes the design check")]
     failed = [what for ok, what in cases if not ok]
     for what in failed:
         print(f"FAIL  {what}")
@@ -316,6 +319,9 @@ def brief_hits(path: Path, code: bool = False, quiet: bool = True) -> int:
     say = (lambda *a: None) if quiet else report
     where = path.name if quiet else str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     colours, pairs, names = parse(path.read_text())
+    if not quiet and not colours and not pairs and not names:
+        print(f"{where} holds no token table and no contrast-pairs table — D1 to D6 had no rows to test; a brief in "
+              f"Google's DESIGN.md format keeps them in a supporting doc, checked with --file")
     blanks = list(BLANKS)
     under, wrong = check_pairs(colours, pairs, where)
     say("D1", "contrast pair under its floor", under)

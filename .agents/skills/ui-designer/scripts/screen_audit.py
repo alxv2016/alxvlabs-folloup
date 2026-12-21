@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The screen audit: builds and runs tests/host/screen_audit_lvgl_test.cpp — every screen, the UI kit page a glass-full at a
 time and its overlays, drawn by the firmware's own code on LVGL's renderer — and prints what it measured for the
-ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and the ux-designer judge (flow).
+ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and the ux-designer judge (flow, and the
+words' clear, short, human and next-step from the ux-content skill's ux_proxies.py, in the same scope: with_words).
 
     python3 .agents/skills/ui-designer/scripts/screen_audit.py              # the change: the screens it touched
     python3 .agents/skills/ui-designer/scripts/screen_audit.py --all        # every screen: the whole-product audit
@@ -14,7 +15,8 @@ change touched (against HEAD): each screen is mapped to the function in componen
 (SCREENS), and a function is touched when the change wrote in it or it calls one that is — across files by the names the
 UI's headers declare, so a widget change touches every screen that uses that widget. A change to the shared foundation
 (EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; a change to no UI source touches none, and the
-program is not even built — no UI cap applies. With --all, every metric is kept.
+program is not even built — no screen cap applies, and only the words a change wrote are measured. With --all, every
+metric is kept.
 
 The program writes .cache/harness/proxies/ui-designer.json and ux-designer.json — `{"judge", "at", "scope": "change" |
 "product", "screens": [...], "metrics": [{"dimension", "name", "value", "range": [lo, hi], "ok", "where", "screens"}]}` —
@@ -50,7 +52,7 @@ ROOT = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_outp
             or ".")
 PROXIES = ROOT / ".cache/harness/proxies"
 JUDGES = ("ui-designer", "ux-designer")
-_spec = importlib.util.spec_from_file_location("code_proxies", ROOT / ".agents/skills/verify-change/scripts/code_proxies.py")
+_spec = importlib.util.spec_from_file_location("code_proxies", ROOT / ".agents/skills/harness/scripts/code_proxies.py")
 code_proxies = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(code_proxies)  # its C/C++ function reader, comments and strings blanked
 
@@ -60,6 +62,7 @@ HW_TEST = "components/hw_test/hw_test.cpp"
 # Each screen the audit names (its kScreens and its views) → the functions in hw_test.cpp it is built from — the route's
 # factory, which names its create, enter and leave callbacks — and any file that is wholly its own.
 SCREENS = {
+    # Home's builder is app_hooks::BuildHome, in the foundation (EVERY_SCREEN), so a change to it touches every screen.
     "home": {"roots": ("BuildHome",), "files": ("components/app_shell/screen_home.cpp",
                                                 "components/app_shell/screen_home.h")},
     "display": {"roots": ("DisplayScreen",)}, "four greys": {"roots": ("GraysScreen",)},
@@ -215,6 +218,29 @@ def scope_to_change(data: dict, screens: set, why: str) -> dict:
 def write(judge: str, data: dict) -> None:
     PROXIES.mkdir(parents=True, exist_ok=True)
     (PROXIES / f"{judge}.json").write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+
+
+UX_PROXIES = ROOT / ".agents/skills/ux-content/scripts/ux_proxies.py"
+
+
+def with_words(data: dict, every: bool) -> dict:
+    """The ux-designer's results with the words' four dimensions (clear, short, human, next-step) added from the
+    ux-content skill's ux_proxies.collect(), in the same scope: the ux-designer judges the flow and the words in one
+    review, and verify.py runs one proxy for it — this one. The words' own files join `in_scope`. With no ux_proxies.py,
+    or when it fails, the results are returned as they are and the words are scored on reading alone."""
+    if not UX_PROXIES.is_file():
+        return data
+    try:
+        spec = importlib.util.spec_from_file_location("ux_proxies", UX_PROXIES)
+        words = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(words)
+        got = words.collect(None, every)
+    except Exception as e:  # noqa: BLE001 — the words' proxy never fails the screen audit
+        print(f"ux-designer: the words were not measured ({type(e).__name__}: {e}); they are scored on reading alone")
+        return data
+    kept = [m for m in data.get("metrics", []) if m.get("dimension") not in words.WORDS]
+    scope = list(data.get("in_scope") or []) + [f for f in got["in_scope"] if f not in (data.get("in_scope") or [])]
+    return {**data, "metrics": kept + got["metrics"], "in_scope": scope}
 
 
 # --- The base: every screen as HEAD draws it, so verify.py caps only what the change made worse --------------------
@@ -593,10 +619,24 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
     check([m["base"] for m in got] == [2, None], f"merged places taken once: a second merged copy is new: "
                                                  f"{[m['base'] for m in got]}")
     check(with_base({"metrics": []}, base)["base_commit"] == "abc", "the results name the base they were held against")
+    # The words join the ux-designer's results: the flow kept, the words' four dimensions added once, however often run.
+    if UX_PROXIES.is_file():
+        flow = {"dimension": "flow", "name": "presses to reach a screen", "value": 4, "range": [0, 10], "ok": True,
+                "where": "home → wifi"}
+        once = with_words({"judge": "ux-designer", "at": "x", "metrics": [flow], "in_scope": ["home"]}, False)
+        twice = with_words(once, False)
+        checks[0] += 2
+        check(flow in once["metrics"] and once["in_scope"][0] == "home" and not problems(once),
+              f"the words keep the flow's metric and the screens in scope: {once['in_scope'][:2]}")
+        check(len(twice["metrics"]) == len(once["metrics"]), "the words are added once, however often the audit runs")
     real = (ROOT / HW_TEST).read_text(errors="replace") if (ROOT / HW_TEST).is_file() else ""
     defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(real)}
+    # A root the foundation defines (Home's, in app_hooks) is touched with every screen, so it need not be in HW_TEST.
+    for base in ROOT.glob("components/app_hooks/*.cpp"):
+        defined |= {n.split("::")[-1] for n, *_ in code_proxies.functions(base.read_text(errors="replace"))}
     missing = sorted({r for spec in SCREENS.values() for r in spec["roots"]} - defined)
-    check(not real or not missing, f"every screen's root is a function in {HW_TEST}: missing {missing}")
+    check(not real or not missing, f"every screen's root is a function in {HW_TEST} or the foundation: missing "
+                                   f"{missing}")
 
 
 def main(argv: list) -> int:
@@ -617,10 +657,11 @@ def main(argv: list) -> int:
         if not screens:
             at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             for judge in JUDGES:
-                write(judge, {"judge": judge, "at": at, "scope": "change", "screens": [], "in_scope": [], "why": why,
-                              "scope_what": "the screens whose sources (screens, widgets, tokens, routes) the change "
-                                            "touched", "metrics": []})
-            print("no UI cap applies: nothing measured, nothing built")
+                data = {"judge": judge, "at": at, "scope": "change", "screens": [], "in_scope": [], "why": why,
+                        "scope_what": "the screens whose sources (screens, widgets, tokens, routes) the change "
+                                      "touched", "metrics": []}
+                write(judge, with_words(data, False) if judge == "ux-designer" else data)
+            print("no screen cap applies: nothing measured, nothing built")
             return 0
     if not args.no_build:
         t0 = time.time()
@@ -648,6 +689,9 @@ def main(argv: list) -> int:
         if not args.all:
             data = scope_to_change(data, screens, why)
             data = with_base(data, base[judge]) if base.get(judge) else data
+        if judge == "ux-designer":
+            data = with_words(data, args.all)
+        if not args.all or judge == "ux-designer":
             write(judge, data)
         print("\n".join(summarise(data, args.every)))
     return status

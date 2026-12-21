@@ -13,12 +13,12 @@ the parts' datasheets. The schematic wins over the device guide for wiring; wher
 does, the board wins, and the disagreement is an open item (§10). Related:
 [the hardware block diagram](../STICKY_assets/images/reTerminal_Sticky_Hardware_Diagram.png),
 [the 3D model](https://files.seeedstudio.com/wiki/reterminal_sticky/res/reTerminal_Sticky_3D.stp) (STEP, 27 MB — kept out of git; a local copy goes in `STICKY_assets/drawings/`), and
-[ESP_IDF_SETUP](../.agents/skills/esp-idf-setup/references/esp-idf.md) — how a firmware project is generated from
+[ESP_IDF_SETUP](../.agents/skills/esp-idf-app/references/esp-idf.md) — how a firmware project is generated from
 this spec. Steps — bring-up, display work, sleep and power-off, the pin check: the `sticky-hardware` skill
 ([.agents/skills/sticky-hardware/SKILL.md](../.agents/skills/sticky-hardware/SKILL.md)).
 
 **Stability.** Code comments cite this doc's `§n`. Do not renumber; add new material under the next free number. A
-value changes here first, then in `components/board_config` — never only in code. The `esp-idf-setup` skill reads the
+value changes here first, then in `components/board_config` — never only in code. The `esp-idf-app` skill reads the
 Firmware facts and Pins tables by their rows, wherever they sit.
 
 | Tag | Meaning |

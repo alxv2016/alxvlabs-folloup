@@ -1,0 +1,6 @@
+# Codex's definition of the kit's agent (.agents/HARNESS.md §3.2, §8): the instructions are the kit's own; the model is
+# the session's, the effort the agent's.
+name = "sticky-hardware"
+description = "Builds, reviews and diagnoses reTerminal Sticky firmware: bring-up, a driver or pin, the e-paper refresh on SSD1677 and SSD2677, sleep, wake and power-off, battery and charging; keeps the hardware spec true"
+developer_instructions = "Read .agents/agents/sticky-hardware.md and follow it. In review and diagnose mode, edit nothing. It never burns an eFuse or a controller's OTP, nor asks to (AGENTS.md rule 14)."
+model_reasoning_effort = "high"

@@ -1,6 +1,6 @@
-# `<Project>` — Harness
+# FolloUp — Harness
 
-This repo's agent harness, in full. It covers what the guard denies, allows and asks about, case by case, and what each
+This repo's agent harness, in full. It covers what the guard denies, asks about, logs and allows, case by case, and what each
 coding agent's runtime enforces. It names the checks and judges each change calls for, what the hand-over gate refuses
 and what the injection flag reads. It lists what the pre-commit hook and CI refuse, the model and effort each agent
 runs on, every point where the person is needed, and the reminder when an agent stops on unchecked work. For anyone working in this repo,
@@ -10,17 +10,17 @@ holds the whole of it. The design behind it, for any project: [AGENT_HARNESS](AG
 **Source of truth.** [`.agents/project.py`](project.py) (the project's lists), [`guard.py`](hooks/guard.py) (`GATED`,
 `NEVER`, `HARNESS_PATHS` and its self-test cases), [`untrusted.py`](hooks/untrusted.py),
 [`pre-commit`](githooks/pre-commit), [`checks.yml`](../.github/workflows/checks.yml),
-[`verify.py`](skills/verify-change/scripts/verify.py) (`plan()`, `JUDGES`, `gate_problems()`, `cmd_finish`), the
+[`verify.py`](skills/harness/scripts/verify.py) (`plan()`, `JUDGES`, `gate_problems()`, `cmd_finish`), the
 adapters [`.claude/settings.json`](../.claude/settings.json) and [`.codex/`](../.codex), and each agent's frontmatter in
 [`.agents/agents/`](agents). Where this doc and that code disagree, the code is current and this doc is wrong; the
-guard's self-test cases are its policy's examples. Steps: the [`verify-change`](skills/verify-change/SKILL.md) skill.
+guard's self-test cases are its policy's examples. Steps: the [`harness`](skills/harness/SKILL.md) skill.
 
 **Stability.** Cite this doc as `HARNESS §n`. Do not renumber; add new material under the next free number.
 
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Rules](#1-rules) | What holds for every agent here, whatever the guard says |
-| 2 | [The guard](#2-the-guard) | How it reads a command; what it denies, allows without approval, and asks about |
+| 2 | [The guard](#2-the-guard) | How it reads a command; what it denies, allows without approval, asks about, and logs in place of asking; the person's standing yes |
 | 3 | [Runtimes](#3-runtimes) | Claude Code's hooks and Read denies; Codex's sandbox, proxy and trust |
 | 4 | [Checks and judges by path](#4-checks-and-judges-by-path) | What `verify.py run` runs and which judges it names for the files a change touches |
 | 5 | [The hand-over gate](#5-the-hand-over-gate) | What `verify.py finish` refuses, the Verified block |
@@ -41,12 +41,13 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
 ### Do
 
 1. **Run every change through `verify.py`** — `start`, `run`, the judges `run` names, `finish` — and hand over only
-   when `finish` exits 0 ([`verify-change`](skills/verify-change/SKILL.md)).
+   when `finish` exits 0 ([`harness`](skills/harness/SKILL.md)).
 2. **Stop at exit 3** — three failed builds or tests in a row mean the plan is wrong; ask the person.
 3. **Ask the person when the guard asks** — a block is a rule from AGENTS.md; never reword or split a command to get
    past it.
-4. **Record the person's yes with `verify.py approve`, naming the file they approved** — a mock, a motion study, the
-   copy, the built screen (§9); their sign-off on the target with `verify.py signoff`.
+4. **Record the person's yes with `verify.py approve`, and their no with `verify.py decline`, naming the file** — a
+   UX brief, a mock, a motion study, the copy, the built screen (§9); their sign-off on the Sticky with `verify.py
+   signoff`, or a bench walk that passed (§9).
 5. **Keep a lesson in the repo** — `verify.py finding`, routed to a check, a rubric, a guard rule, a skill or a doc;
    an agent's own memory is one person's on one machine.
 6. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`.** A
@@ -57,30 +58,48 @@ guard's self-test cases are its policy's examples. Steps: the [`verify-change`](
    auto mode a background agent's ask is approved for it, and two agents edited repo files by script on 2026-12-13.
    An in-place edit of a repo file and a path after a `cd` the guard cannot follow still ask. The time those prompts
    cost is measured in the finding in `.agents/evals/judgements.jsonl`.
+7. **Log every change to a skill or an agent with `verify.py kitlog`**, by file, in plain words, and show the person
+   the same lines — the guard lets the edit through without asking, and `finish` holds the hand-over until the log
+   covers the files as they are (§2.6).
 
 ### Never
 
-- **Change the controls without the person** — the guard, the git hooks, the adapters, `project.py` and the hooks
-  path all ask (§2.4).
-- **Record a review a judge did not give, a yes the person did not say, or a target result nobody saw.**
+- **Change the controls without the person** — the guard, the git hooks, the adapters, `project.py`, the rubrics, the
+  evals, verify.py and the hooks path all ask (§2.4).
+- **Give the person's standing yes for them** — `verify.py autonomy grant` records their words, and the guard asks
+  them for it (§2.7).
+- **Record a review a judge did not give, a yes or a no the person did not say, or a walk nobody ran.**
 - **Put a token, a key, a password or a person's data in a finding** — `.agents/evals/judgements.jsonl` is committed.
 
 ---
 
 ## 2. The guard
 
-[`guard.py`](hooks/guard.py) runs before every tool call, in Claude Code and in Codex, and answers deny, ask or
-nothing. It catches accidents, not an agent set on getting round it; the pre-commit hook, CI and the person's review
-stand behind it.
+[`guard.py`](hooks/guard.py) runs before every tool call, in Claude Code and in Codex, and answers deny, ask, log or
+nothing. A log passes with no prompt and leaves a line in `.agents/evals/actions.jsonl` (§2.6). Where two rules meet
+in one command the stronger wins: deny, then an ask a standing yes cannot pass, then any ask, then a log. It catches
+accidents, not an agent set on getting round it; the pre-commit hook, CI and the person's review stand behind it.
 
 ### 2.1 How it reads a command
 
-- **By program, not by word.** A shell command is split into its simple commands, wrappers peeled (`sudo`, `env`,
-  `command`, `exec`, `time`, `nohup`, `xargs`, `npx`, `noglob`, `nocorrect`, `uv run`, `poetry run`, `npm exec`, a
-  leading `VAR=value`),
-  `bash -c "…"` opened, each judged by the program it runs and its arguments — so `grep "git push" docs/` or a commit
-  message naming one is not blocked.
+#### Commands
+
+- **By program, not by word.** A shell command is split into its simple commands. Wrappers are peeled (`sudo`, `env`,
+  `command`, `exec`, `time`, `nohup`, `nice`, `timeout`, `caffeinate`, `xargs`, `npx`, `noglob`, `nocorrect`, `uv run`,
+  `poetry run`, `npm exec`, the kit's own `quiet.py --`, a shell keyword such as `do` or `then`, a leading
+  `VAR=value`), and `bash -c "…"`, `sh <<< "…"` and `eval "…"` are opened. Each command is judged by the program it runs
+  and its arguments — so `grep "git push" docs/` or a commit message naming one is not blocked. Where a wrapper's option may
+  take a value (`sudo -u root x`, `nice -n 5 x`), the command is judged both ways and the stronger answer holds.
 - **A heredoc's body is data**, unless it is fed to `bash`, `sh` or `zsh`.
+- **A path is resolved where the shell runs it** — the call's own folder, or where one `cd` left the shell (§2.5).
+- **A NUL in a path ends it**, as it does for the shell, so a path can never crash the guard.
+- **The harness paths are matched ignoring case** — a case-insensitive disk (macOS, Windows) takes `.AGENTS/project.py`
+  for `.agents/project.py`.
+- **A guard that crashes lets the call through** — both agents treat a hook error as non-blocking — and says why on
+  stderr; `verify.py doctor` runs its self-test.
+
+#### Writes
+
 - **Files are judged when written** through the edit tools, Codex's `apply_patch`, a redirect (`>`, `>>`, `>|`, `&>`,
   `&>>`, `<>`, and `>& file`), `tee`, or a `cp`, `mv`, `ln`, `install` or `rsync` destination, `sed` or `perl` in place on
   the file (`-i`, `-Ei`, `-i.bak`, `-pi`, `--in-place`), `truncate`, or an inline script — Python, Node, Ruby, Perl,
@@ -90,25 +109,30 @@ stand behind it.
 - **A script that writes a file of the repo's own is refused** (§1 Do 6) — inline, or a file outside the repo run by
   path. It counts a quoted path on a write call's line, or bound to a name that line uses
   (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell; after one it cannot follow (§2.5), a repo
-  file from the call's folder is refused, any other path asks. A harness file asks; so does `sed -i` or `perl -i`. GENERATED output such as `.cache/` passes. Not read:
+  file from the call's folder is refused, any other path asks. A harness file asks; so does `sed -i` or `perl -i`.
+  GENERATED output such as `.cache/` passes. Not read:
   `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
   a new root file named by a relative path.
+
+#### Moves and deletes
+
 - **A move's sources are judged too**, as it takes them away — `mv`, `git mv`, and `rsync` with
-  `--remove-source-files` or `--remove-sent-files`. A protected source asks, and so does one in the repo moved out of
-  it (`mv AGENTS.md ../m`). A link in the repo asks when moved, wherever it goes. `-t` and any prefix of
-  `--target-directory` ask, as the target comes first. `unlink`, `rmdir` and `shred` are judged as an `rm` is.
+  `--remove-source-files` or `--remove-sent-files`. A harness source asks; one in the repo moved out of it
+  (`mv AGENTS.md ../m`) is judged as a delete (§2.6). A link in the repo asks when moved, wherever it goes. `-t` and
+  any prefix of `--target-directory` ask, as the target comes first.
+- **Deletes are judged by what they take away** — `rm`, `unlink`, `rmdir`, `trash`, `shred`, `git rm`, `rsync --del*`,
+  and `find -delete` or `find -exec rm`, which are judged by the folder they start in; from the repo's root, a find
+  whose every `-name` keeps clear of the harness and `.git` is logged, any other asks. A glob is expanded as the shell
+  would, up to 2,000 paths.
+
+#### Not judged
+
 - **The guard does not judge these:** a path a script builds from parts, a script kept in the repo, `touch`, `dd`,
-  `find -delete` and `find -exec`, `gzip`, `bzip2` and `xz` (they replace their source), `zip -m`,
-  `tar --remove-files`, `patch`, `ed`, `ex`, `awk -i inplace`, `git apply`, and a command behind `nice`. Nor does it
-  catch an `rm` or `unlink` of a repo link that points outside the repo, which it judges by the link's target; an
-  abbreviated rsync option such as `--remove-source`; or a file named only by digits before a redirect, as in
-  `mv a 2 > log`, which it reads as `2>`. The pre-commit hook and the person's review stand behind them.
-- **A path is resolved where the shell runs it** — the call's own folder, or where one `cd` left the shell (§2.5).
-- **A NUL in a path ends it**, as it does for the shell, so a path can never crash the guard.
-- **The harness paths are matched ignoring case** — a case-insensitive disk (macOS, Windows) takes `.AGENTS/project.py`
-  for `.agents/project.py`.
-- **A guard that crashes lets the call through** — both agents treat a hook error as non-blocking — and says why on
-  stderr; `verify.py doctor` runs its self-test.
+  `gzip`, `bzip2` and `xz` (they replace their source), `zip -m`, `tar --remove-files`, `patch`, `ed`, `ex`,
+  `awk -i inplace` and `git apply`. Nor does it catch an `rm` or `unlink` of a repo link that points outside the
+  repo, which it judges by the link's target; an abbreviated rsync option such as `--remove-source`; or a file named
+  only by digits before a redirect, as in `mv a 2 > log`, which it reads as `2>`. The pre-commit hook and the
+  person's review stand behind them.
 
 ### 2.2 Denied
 
@@ -119,54 +143,58 @@ the person runs it themselves, as the table lists.
 | --- | --- |
 | `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.config/gh`, `~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.npmrc`, `~/.yarnrc.yml`, the keychain | Credentials an injected instruction would go after |
 | `.env` files (not `.env.example`, `.sample`, `.template`); `*.pem`, `*.p12`, `*.pfx`, `*.key`; `id_rsa`-style keys — by any tool or command | Secrets kept beside the code |
-| `SECRET_FILES` in `project.py`: `<the project's secret files>` | `<why>` |
+| `SECRET_FILES` in `project.py`: none yet — FolloUp keeps no secret file in the repo; the Wi-Fi password and the Gemini key come from the person at run time ([`secrets-handling`](skills/secrets-handling/SKILL.md)) | — |
 | `DENY_COMMANDS` in `project.py`: printing a package registry's credentials (`npm token create`; `npm` or `pnpm` `config get`, `c get` or `get` of `…_authToken`, `…_auth` or `…_password`; `yarn config get npmAuthToken` or `npmAuthIdent`); `~/.npmrc` and `~/.yarnrc.yml`, which hold them, are credential paths | The registry's token publishes as the person |
-| `DENY_COMMANDS` in `project.py`: burning or protecting an eFuse (`idf.py efuse-burn*`, `idf.py efuse-*-protect`, `espefuse* burn*`, `espefuse* *protect*`, `espefuse* set*flash*voltage`), `<commands that print a secret>` | An eFuse cannot be changed again on that chip; `<why>` |
+| `DENY_COMMANDS` in `project.py`: burning or protecting an eFuse (`idf.py efuse-burn*`, `efuse-*-protect`; `espefuse* burn*`, `*protect*`, `set*flash*voltage`, `execute*scripts`) — never asked for: only the person brings it up, and then they run it themselves | An eFuse cannot be changed again on that chip |
+| A board write — every `LOGGED_COMMANDS` entry marked `writes`, §2.6 — while `BURNS_EFUSES` in `project.py` matches: an `sdkconfig` that enables secure boot, flash encryption, the NVS HMAC key, anti-rollback or a locked download mode; a build's `sdkconfig.h` that does; or `main/`, `components/` or a managed component that calls an `esp_efuse_write*`, `esp_flash_encryption_enable`, `esp_secure_boot_enable` or the like | That image burns an eFuse at its first boot; an agent never flashes it |
 
 **Denied until corrected** — a call the agent mends itself, not a secret; the deny says what to ask the person and
 what to write, and the corrected call goes on:
 
 - **A new skill or agent written with no `scope:` of `portable` or `project` in its frontmatter** — the person is
-  asked "portable or project?" and their answer written; the corrected call is then asked (§2.4).
+  asked "portable or project?" and their answer written; the corrected call is then asked (§2.4). Every skill and
+  agent here is `project`: the person chose Sticky e-ink only on 2026-12-21.
 - **A file `NEEDS_DOC` in `project.py` holds** — a new ESP-IDF project's `CMakeLists.txt` (one that includes
   `project.cmake`), `sdkconfig.defaults` or `main/idf_component.yml`, while no doc in `docs/` named like a hardware spec
   names an ESP32 chip outside a template's `<…>` placeholders. The person is asked for the board's facts, which are
-  written to a spec from the `esp-idf-setup` skill's template; then the files can be written. Only a file that does not
+  written to a spec from the `esp-idf-app` skill's template; then the files can be written. Only a file that does not
   exist yet is held; from the shell, where the content cannot be read, it asks instead — except `CMakeLists.txt`, which
-  is held only once its content shows it is ESP-IDF's.
-- **The second rule in `NEEDS_DOC`** — a new React and Vite app's `vite.config.ts` (`.mts`, `.js`) that uses the React
-  plugin, `playwright.config.ts` or `.storybook/main.ts`, while no doc in `docs/` named like a web app spec names a
-  browser engine. The agent runs the `react-vite-setup` skill's `spec --init`, which writes the spec with the
-  defaults, and tells the person each one; then the files can be written. A shell write is not judged: each file's
-  rule looks at its content.
+  is held only once its content shows it is ESP-IDF's. FolloUp's files exist and its spec is
+  [STICKY_HARDWARE_SPECS](../docs/STICKY_HARDWARE_SPECS.md), so the rule holds nothing here today.
 
 ### 2.3 Allowed, with no approval
 
-- **Reading, building, testing, running the app** — the routine loop; a gate the person clicks through all day trains
-  them to approve without reading.
-- **A fetch from the allowed hosts** — `ALLOWED_HOSTS` in `project.py`: `github.com`, `githubusercontent.com`,
-  `<the project's registries and docs>`; a subdomain matches its host.
-- **A request to this machine** — `localhost`, `127.0.0.1`, `[::1]`: the dev server's health check and API.
+- **Reading, building, testing, running the host tests** — the routine loop; a gate the person clicks through all day
+  trains them to approve without reading.
+- **A fetch from the allowed hosts** — `ALLOWED_HOSTS` in `project.py`: `github.com` and `githubusercontent.com`; a
+  subdomain matches its host.
+- **A request to this machine** — `localhost`, `127.0.0.1`, `[::1]`.
 - **Deleting under the temp directories** — the scratchpad's drafts.
+- **Editing a skill or an agent, or a `MANAGED` file such as `dependencies.lock`, with the edit tools** — git shows
+  the change; a skill or an agent is logged with `verify.py kitlog` before the hand-over (§2.6).
+- **Reading the board's console** — `idf.py monitor`, the bench scripts' reads.
 
 ### 2.4 Asks the person
 
-The guard stops and asks the person before each action in this table; their yes lets it through.
+The guard stops and asks the person before each action in this table; their yes lets it through. Under the person's
+standing yes (§2.7) an ask marked **held** still asks; every other one passes and is logged.
 
 | Asks before | Why |
 | --- | --- |
-| `git commit`, `push`, `--no-verify`, `core.hooksPath`; discarding changes — `reset --hard`, `checkout --` or `.`, `restore` of the work tree, `stash drop` or `clear`; `git rm`, `git clean` | The person's to decide (AGENTS.md rule 7) |
-| `rm` outside the temp directories | Files lost |
+| `git commit` and `git push` (**held**); `--no-verify` and `core.hooksPath` (**held**) | The person's to decide (AGENTS.md rule 7); the hooks stand behind the guard |
+| Discarding changes or history — `reset --hard`, `checkout --` or `.`, `restore` of the work tree, `stash drop` or `clear`, `reflog expire`, `gc --prune`, `update-ref -d`, `worktree remove --force`; `git clean` but a dry run | Work git could not give back |
+| Deleting outside the repo and the temp directories; deleting the repo itself, its `.git` or a harness file; an `rm` of a path the shell builds (§2.5), a relative `rm` after a `cd` the guard cannot follow, an `rm` of a path in `build/` that names a variable | Files lost that git does not hold |
 | A fetch from any other host, or any upload — `curl -d`, `-F`, a non-GET method; `ssh`, `scp`, `nc`, a remote `rsync` | Data leaving the machine |
-| Writing `GENERATED` paths (`build/`, `out/`, `node_modules/`, …) or `MANAGED` files (lock files, vendored code) | A tool writes them; change the source or the manifest |
-| `ASK_COMMANDS` in `project.py`: publishing (`npm publish`, `twine upload`, `cargo publish`, `gh release create`), `<deploys, migrations, paid calls>` | Outward-facing or irreversible |
-| `ASK_COMMANDS` for a board: erasing it (`idf.py erase*`, `esptool* erase*`), an esptool write below the app (`write*flash` at `0x0`, `0x8000`, `0x9000`, `0xf000`, or with an erase), `idf.py` flashing with `--extra-args`, the partition and OTA tools; installing ESP-IDF (`eim install`). Flashing the app and resetting the board pass with no yes, as in claude-agent-deck-3 — the person's choice. A word or program with `*` is a glob | Erasing loses NVS and the stored settings; a write below the app can leave the board unbootable; an install is gigabytes outside the repo |
-| `ASK_COMMANDS` for a web app (`WEB_PMS`: npm, pnpm, yarn, bun): updating snapshots or visual baselines (`playwright* --update-snapshots` or `-u`; a package manager's `--update-snapshots`, `-u` or `--update`; `vitest* -u`); installing Playwright's browsers or their system packages (`playwright* install`, `install-deps`); a scaffolder (`npm create` or `init`, `pnpm`, `yarn` or `bun create`, `create-vite*`, `storybook* init`, `add`, `upgrade` or `automigrate`); `--host` on `vite`, `storybook*` or a package manager; a global install (`-g` alone or in a cluster, `--global`, `--location global`, `yarn global`); a deploy (`netlify* deploy`, every `vercel*` call — it deploys when called bare — `wrangler* deploy` or `publish`, `firebase* deploy`, `gh-pages*`, `chromatic*`). A program with `*` takes npx's `@version` and package names; a word is matched anywhere, so `npm run init` asks too | A baseline is a new look, the person's to accept; browsers are hundreds of megabytes outside the repo; a scaffolder writes over files; the rest reach past the machine |
+| `ASK_COMMANDS` in `project.py`: publishing — `npm`, `pnpm` or `yarn publish`, `twine upload`, `cargo publish`, `gh release create` | Outward-facing; a Seeed registry entry goes out through the person ([`launchpad-dist`](skills/launchpad-dist/SKILL.md)) |
 | A branch switch or merge that rewrites the kit | Codex's sandbox cannot write `.agents/` or `.claude/`; git would stop halfway |
-| Writing the skills, agents, rubrics, hooks, git hooks, `project.py`, `.claude/settings.json`, `.codex/`, `.github/workflows/` | The harness itself |
-| Creating a skill or agent — its prompt names the scope it carries, so the person confirms it was theirs; from the shell, where the content cannot be read — a new skill's file or folder, or a copy into the skills or agents folder — it asks the question. With no scope, it is denied first (§2.2) | Its scope, `portable` or `project`, is the person's choice ([AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills)) |
+| Writing the guard, the git hooks, `project.py`, the rubrics, `.agents/evals/`, the harness's own scripts (`skills/harness/scripts/`), `.claude/settings.json`, `.codex/`, `.github/workflows/`, and the loop's state in `.cache/harness/` (`task.json`, `snapshots/`, `history/`, `autonomy.json` — **held**) | The controls themselves, and the records of what the person said |
+| `sed -i` or `perl -i` on a file of the repo | A script's edit the guard reads only as text (§1 Do 6) |
+| The `verify.py` commands that record the person's words — `approve`, `decline`, `signoff`, `accept`, `taste`, `rate` (**held**), `weight` — and `autonomy grant` (**held**) | Only the person says them; the prompt is where they do |
+| Creating a skill or agent — its prompt names the scope it carries, so the person confirms it was theirs; from the shell, where the content cannot be read — a new skill's file or folder, or a copy into the skills or agents folder — it asks the question (**held**). With no scope, it is denied first (§2.2) | Its scope, `portable` or `project`, is the person's choice ([AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills)) |
+| A `NEEDS_DOC` file written from the shell, where its rule needs no look at the content (**held**) | The spec comes first |
 
-- **For Codex an ask is a deny that says to ask the person** — Codex parses a hook's `ask` but does not act on it.
+- **For Codex an ask is a deny that says to ask the person** — Codex parses a hook's `ask` but does not act on it, and
+  a log passes as in Claude Code.
 
 ### 2.5 Where a command runs
 
@@ -192,6 +220,62 @@ the call's own folder, or where one `cd` left the shell. `located_segments` and 
 - **A path is resolved before it is called a temp path**, so `/tmp/x/../../Users` is not one.
 - **A shell function or alias that moves the shell is not seen**, as the guard reads only the command's text. So
   `cd /tmp && myfn && rm -rf src` passes when `myfn` is a function that runs `cd` back into the repo.
+
+### 2.6 Logged, with no approval
+
+**What the person cleared passes with no prompt and leaves one line in
+[`.agents/evals/actions.jsonl`](evals/actions.jsonl)** — committed, so each action can be traced to a session after
+the chat is gone. Git shows an edit; this log shows what git does not: a board written, a file deleted, a tool
+installed. The person decided it on 2026-12-21, and their words on which approvals to stop follow.
+
+> Board: all writes · Repo deletes + generated · Kit edits + installs · A passing walk = sign-off
+
+and, asked whether commits should still wait for them: "Yes, keep asking". An eFuse stays denied either way (§2.2).
+
+| Logged | What the line keeps |
+| --- | --- |
+| `LOGGED_COMMANDS` marked `writes` — `idf.py`, `ninja` or `cmake --build` flashing or erasing (`flash`, `app-flash`, `bootloader-flash`, `partition-table-flash`, `encrypted-*`, `dfu-flash`, `secure-*-flash`, `erase-flash`, `erase-otadata`); `esptool*` `write-flash`, `write-mem`, `erase-flash`, `erase-region`; `parttool*` and `otatool*` writes and erases; `espota*`; `openocd` `program_esp*`; the bench's `flash.py` | What it did, the port (`-p`), the build folder (`-B`), the partition — never the rest of the command |
+| `LOGGED_COMMANDS` that touch the board without writing it — `boot_check.py` (a reset and the boot read), `console_word.py` (the bench words, `key`, `shot`, `mock`, …) | What it did and the word sent — never a value after it, which may be a Wi-Fi password |
+| Installing ESP-IDF — `eim install` or `wizard`, `idf_tools* install` | What it installed |
+| Deleting files in the repo — `rm`, `unlink`, `rmdir`, `trash`, `shred`, `git rm`, `rsync --del*`, a `find` from the root whose names keep clear of the harness and `.git`, a move out of the repo | Each path, and whether git holds it (`not_in_git`) — a path git does not hold is lost for good |
+| Deleting a branch — `git branch -d` or `-D` | The branch; its commits stay in the reflog |
+| Writing a `GENERATED` path by hand — `build/`, `out/`, `managed_components/`, `sdkconfig`, … (`.cache/` passes with no line) | The path |
+| Editing a skill or an agent — logged by `verify.py kitlog`, not by the guard: `finish` holds the hand-over until a line covers the files as they are | Each file and what it now does, in plain words; `verify.py kitdiff <out>` writes the whole diff |
+
+- **A line never holds the command's text** — a console word or an argument may carry a secret, and the log is
+  committed.
+- **A denied call leaves no line**, and neither does an ask under Codex, which is a deny there.
+- **A log that cannot be written is said on stderr** and never holds the call.
+- **A walk stands for the sign-off** — `WALK_SIGNS_OFF` in `project.py`: a run recorded with `verify.py target …
+  --health-exit 0 --walk "<script and words>" --walk-exit 0`, after the last edit to the code it runs, is the person's
+  sign-off on the Sticky (§9), once the guard logged a walk (`WALKS`: `console_word.py key`) since that edit. The
+  exits are the agent's word; that a walk ran is the guard's line. What a frame cannot show — the refresh's flash, ghosting, the buzzer — stays on the Verified block's
+  "Judge on the target" list.
+
+### 2.7 The person's standing yes
+
+**The person stops the asks for a session with one answer, which records this command.**
+
+```sh
+python3 .agents/skills/harness/scripts/verify.py autonomy grant "<their words>" --hours 12
+```
+
+The guard asks them for that command, and their yes is the grant. It is kept in `.cache/harness/autonomy.json` with
+their words, the time of the grant and its end — 12 hours unless `--hours` says otherwise, never more than 24 — and a
+line in `actions.jsonl`. A file that cannot be read, has no words, or claims more than a day is no grant.
+
+- **While it holds, an ask passes and is logged** with `"standing": true`, the reason it would have asked
+  (`would_ask`) and when the grant ends.
+- **A held ask still asks** — a commit, a push, `--no-verify`, `core.hooksPath`, creating a skill or agent and its
+  scope, a `NEEDS_DOC` shell write, `autonomy.json` itself, `autonomy grant`, and the commands that record the
+  person's words (`approve`, `decline`, `signoff`, `accept`, `taste`, `rate`). `weight` passes and is logged.
+- **A deny stays a deny** — a credential, a secret file, a registry token, an eFuse, a script's write to a repo file.
+- **`verify.py autonomy`** prints the grant and its end; **`verify.py autonomy revoke`** ends it and logs that.
+- **`verify.py doctor` and `finish` show the grant** with the person's words and its end; `finish` lists every action
+  that passed on it this task, so the hand-over names each one.
+- **Why it exists:** the person asked for it, 2026-12-21 — "Can you stop asking me for approval in this session and
+  be autonomous to complete theses changes", then "yes add it". A grant is a session's, not the repo's: it lives in
+  the git-ignored `.cache/` and ends by itself.
 
 ---
 
@@ -228,25 +312,27 @@ the call's own folder, or where one `cd` left the shell. `located_segments` and 
 | Touched | Checks | Judges |
 | --- | --- | --- |
 | `docs/`, the root's Markdown, `.agents/` | `docs` (doc lint, anchors and § citations — with no nameless `§` or line number in code and the kit's scripts — links, the doc scaffolder's self-test) | `doc-reviewer` |
-| The code (`CODE_PATHS`; when empty, everything outside docs, the harness and `GENERATED`) | `docs` (code comments cite docs); each `CHECKS` entry whose `when` matches — `<build, test, lint>` | `code-reviewer`, `doc-reviewer` |
-| `docs/STICKY_HARDWARE_SPECS.md`, `components/`, `main/`, the `sticky-hardware` skill | `sticky` (the spec's pins against `board_config.h`; the shared-bus and pin rules in C/C++) and `sticky-selftest` (the script's own cases) — both `CHECKS` entries | `doc-reviewer`; `code-reviewer` for the code |
-| `components/lvgl_display/`, `components/ui/`, `components/widgets/`, `components/design_tokens/`, `DESIGN.md`, `tests/host/` | `host` (the host tests: `tests/host/run.sh` builds each `*_test.cpp` with the computer's compiler and runs it, and links a `*_lvgl_test.cpp` with LVGL's own sources from `managed_components/`; it also runs `tests/host/token_parity.py`, DESIGN.md's front matter against the token header; counts toward the retry limit) | `code-reviewer` |
+| The code (`CODE_PATHS`: `main/`, `components/`, `tests/`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv`) | `docs` (code comments cite docs); `build` (`idf.py build`, a `CHECKS` entry; counts toward the retry limit) | `code-reviewer`, `doc-reviewer` |
+| `docs/STICKY_HARDWARE_SPECS.md`, `components/`, `main/`, the `sticky-hardware` skill | `sticky` (the spec's pins against `board_config.h`; the shared-bus and pin rules in C/C++; the SSD2677's OTP-burning opcodes) and `sticky-selftest` (the script's own cases) — both `CHECKS` entries | `doc-reviewer`; `code-reviewer` for the code |
+| `components/lvgl_display/`, `components/ui/`, `components/widgets/`, `components/design_tokens/`, `components/folloup/`, `components/router/`, `DESIGN.md`, `tests/host/` | `host` (the host tests: `tests/host/run.sh` builds each `*_test.cpp` with the computer's compiler and runs it, and links a `*_lvgl_test.cpp` with LVGL's own sources from `managed_components/`; it also runs `tests/host/token_parity.py`, DESIGN.md's front matter against the token header; counts toward the retry limit) | `code-reviewer` |
 | `dist/`, `README.md`, the `launchpad-dist` skill | `dist` (`make_dist.py --check`: `dist/` against its manifest — each part's size and SHA-256, the Launchpad TOML, both READMEs, no firmware change since its commit; it passes while no `dist/` exists) and `dist-selftest` (the script's own cases, on a change to the skill) — both `CHECKS` entries | `doc-reviewer` |
-| `DESIGN.md`, `UI_PATHS`, `TOKEN_FILES`, the `design-system` skill | `design` (the design check of DESIGN.md and its self-test, which checks the starter brief too; the token check once `TOKEN_FILES` is set) | `ui-designer` for all but the skill |
-| `UI_PATHS`, the `accessibility` skill | `a11y` (the contrast script's and the accessibility check's self-tests; the accessibility check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
-| `UI_PATHS`, the `motion` skill | `motion` (the motion check's self-test; the motion check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
-| `UI_PATHS`, the `touch-and-gesture` skill | `touch` (the touch check's self-test; the touch check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
-| `UI_PATHS`, the `layout` skill | `layout` (the layout check's self-test; the layout check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
-| `UI_PATHS`, the `typography` skill | `typography` (the typography check's self-test; the typography check on the UI files once `UI_PATHS` is set) | `ui-designer` for `UI_PATHS` |
-| `main/`, `components/`, `CMakeLists.txt`, the `esp-idf-setup` skill | `esp-idf` (the setup script's self-test; the layering rules E1–E5 once `main/app_features.def` exists) | `code-reviewer` for code |
-| `src/`, the `react-vite-setup` skill | `react-vite` (the setup script's self-test; the layering rules W1–W5 in a React and Vite app — a `package.json` with React beside a `vite.config`) | `code-reviewer` for code |
-| The `ux-designer` skill | `scope`, and the doc checks of its references — no script reads an experience | `ux-designer` in review mode, when asked |
-| `UX_STRINGS` paths (else `UI_PATHS`), the `ux-content` skill | `ux` (the string check's self-test; the strings against U1–U14 once paths are set) | `ux-content-writer` in review mode, when asked |
+| `DESIGN.md`, `UI_PATHS`, `TOKEN_FILES` (`design_tokens.h`), the `design-system` skill | `design` (the design check of DESIGN.md and its self-test; the token check of `design_tokens.h`); `design-tokens` (the design check of `docs/STICKY_DESIGN_TOKENS.md`, a `CHECKS` entry, on DESIGN.md or that doc) | `ui-designer` for all but the skill |
+| `UI_PATHS` (`components/app_shell/screen_*`, `ui/`, `widgets/`, `lvgl_display/`, `hw_test/`, `folloup/`, `router/`), the `accessibility` skill | `a11y` (the contrast script's and the accessibility check's self-tests; the accessibility check on the UI files) | `ui-designer`, `ux-designer` for `UI_PATHS` |
+| `UI_PATHS`, the `motion` skill | `motion` (the motion check's self-test; the motion check on the UI files) | `ui-designer`, `ux-designer` for `UI_PATHS` |
+| `UI_PATHS`, the `input-and-feedback` skill | `input` (the input check's self-test; the input check on the UI files — touch, the UP, DOWN and OK keys, the buzzer) | `ui-designer`, `ux-designer` for `UI_PATHS` |
+| `UI_PATHS`, the `design-system` skill | `layout` and `typography` (the self-tests of the design-system skill's layout and typography checks; each check on the UI files) | `ui-designer`, `ux-designer` for `UI_PATHS` |
+| `main/`, `components/`, `CMakeLists.txt`, the `esp-idf-app` skill | `esp-idf` (the app script's self-test; the layering rules E1–E5, as `main/app_features.def` exists) | `code-reviewer`; `app-reviewer` and `sticky-hardware` by their paths, below |
+| `UX_STRINGS` paths (else `UI_PATHS`), the `ux-content` skill | `ux` (the string check's self-test; the strings against U1–U14) | `ux-designer`, which judges the flow and the words in one review |
+| The `ux-designer` skill | `scope`, and the doc checks of its references — no script reads an experience | — |
 | Every change | `secrets` (`secret_scan.py` on the change — counts, never the match; its self-test when the skill changes) | — |
 | The `ui-designer` skill | `sheets` (the self-tests of the gate-2 sheet's scripts, `frame_diff.py` and `side_by_side.py`) | — |
-| `.agents/skills/`, `.agents/agents/` | `scope` (every skill and agent carries `metadata: scope:`, and a portable one depends only on what it may — [AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills); its frontmatter would parse as YAML: closed, and no plain value holding a colon and a space, or a space and a hash — fold a long description with `>-`) | — |
-| `.agents/hooks/`, `.agents/githooks/`, `project.py`, `verify-change`, `.claude/settings.json`, `.codex/`, `.github/` | `harness` (the guard's, the flag's and the loop's self-tests, the pre-commit hook on the index) | — |
-| `JUDGES` in `project.py` | — | `<the project's own judges>` |
+| `.agents/rubrics/`, `.agents/evals/judgements.jsonl` | `rubrics` (each Learned table well formed, each lesson in the log routed and owned: a rubric lesson names its judge, a lesson from the person says whether a judge looked) | — |
+| `.agents/skills/`, `.agents/agents/` | `scope` (every skill and agent carries `metadata: scope:` — here `project`, by the person's choice; its frontmatter would parse as YAML: closed, and no plain value holding a colon and a space, or a space and a hash — fold a long description with `>-`) | — |
+| `.agents/hooks/`, `.agents/githooks/`, `project.py`, the `harness` skill, `.claude/settings.json`, `.codex/`, `.github/` | `harness` (the guard's, the flag's and the loop's self-tests, `kit_health.py`'s and `check_proxies.py`'s, the pre-commit hook on the index) | — |
+| `main/`, `components/app_shell/`, `app_hooks/`, `router/`, `folloup/`, `hw_test/` — `JUDGES` in `project.py` | — | `app-reviewer`: layering, lifecycle, threading, the hardware's use, fit |
+| `components/board/`, `board_config/`, `epaper/`, `ssd1677/`, `ssd2677/`, `devices/`, `sdkconfig.defaults`, `docs/STICKY_HARDWARE_SPECS.md`, `docs/STICKY_EPAPER_WAVEFORMS.md` — `JUDGES` | — | `sticky-hardware`: the panel's and the board's safety, the spec, bring-up, evidence |
+| `UI_PATHS` — `JUDGES` | — | `ux-designer`: the flow and the words |
+| `.agents/`, `.claude/`, `.codex/`, `.mcp.json`, `.github/`, `AGENTS.md`, `CLAUDE.md` — `JUDGES` | — | `harness-reviewer`: the kit's inventory, its wiring, its records, its evals |
 
 - **Every check exits 1 over its baseline** — a count over it, a test that fails.
 - **A judge joins the plan once its file exists** in `.agents/agents/`.
@@ -254,7 +340,7 @@ the call's own folder, or where one `cd` left the shell. `located_segments` and 
   reads, so a fix elsewhere leaves it standing; `finish` names only the judges whose files moved. A comment or
   whitespace edit does not move them (§13). The records the loop writes itself, in `.agents/evals/`, are left out of
   every fingerprint (§12.4).
-- **Three failures in a row of a counted check — `"counts": True` in `CHECKS`: here, `build` — exit 3.** A lint, a
+- **Three failures in a row of a counted check — `"counts": True` in `CHECKS`: here, `build` and `host` — exit 3.** A lint, a
   doc check, a self-test or a blocking review is fixed and run again without spending an attempt.
 - **Each judge scores against its rubric**, `.agents/rubrics/<judge>.md` — for the `ui-designer`, its skill's
   `references/rubric.md` plus the items learned here, in its file: the Verdict rule, the evidence each result
@@ -280,10 +366,11 @@ the call's own folder, or where one `cd` left the shell. `located_segments` and 
 | The task's first draft's yes given after the first run that built it: the first run whose gated files differ from what they held at `start`, so a change an earlier task left uncommitted does not count; a task or run recorded before the loop kept that content falls back to the first run that touched a gated file | §9 |
 | A later draft's yes with no run after it whose gated files, in any gate's paths, differ from the last run before the yes (`built_after`; a token-only draft builds no screen file) | §9 |
 | A `built` yes on code that changed since, unless its frames are byte-identical | §9, §13 |
-| A run on the target with no sign-off for the code as it ran | §9 |
+| A run on the target with no sign-off for the code as it ran, and no walk that passed on it (`WALK_SIGNS_OFF`) | §2.6, §9 |
+| A skill or an agent changed with no `verify.py kitlog`, or changed after the last one (the `kit-log` gate in `GATES`) | §2.6 — the person traces each kit edit by its line |
 
-The person's `decision "no visible change: <why>"` lifts the last five rows; `"design given: <where>"` lifts the two
-draft rows.
+The person's `decision "no visible change: <why>"` lifts the screen gate's rows and the target's; `"design given:
+<where>"` lifts the two draft rows. Neither lifts the kit log.
 
 ```markdown
 ## Verified
@@ -292,12 +379,17 @@ draft rows.
 - Review: <judge> pass — quality <n>/100 (bar <bar>)
 - Accepted below the bar by the person: <judge> at <n>/100 — <their words>
 - Approved by the person: <kind> <file>
-- Target: <build> on <where>; health check exit <n> — <what was read>
+- Target: <build> on <where>; health check exit <n>; walk "<script and words>" exit <n> (logged: <the guard's line>) — <what was read>
 - Decided by the person: <text>
 - Signed off on the target by the person: <their words>
-- Screens: <view> → [<screenshot>](<path>), checked: <what> (or "no screen changed")
+- No sign-off asked: built, run and walked on the target, which stands for it (.agents/HARNESS.md §9)
+- Declined by the person: <kind> <file> — <their words>
+- Skills and agents changed, logged: <each file and what it now does>
+- Standing yes from the person, until <time>: "<their words>"
+- Passed on the standing yes, not asked: <time>: <what the guard would have asked>
+- Screens: <view> → [<frame>](<path>), checked: <what> (or "no screen changed")
 - Not done: <step and why>
-- Left running: <dev server, simulator, deploy — or nothing>
+- Left running: <the bench bridge, a monitor — or nothing>
 ## Judge on the target
 - <what only the person can judge: the look, the feel, motion and timing, the words>
 ## Lessons routed
@@ -345,10 +437,10 @@ Each agent's frontmatter sets `model` and `effort`; Codex's TOML repeats the eff
 
 | Agent | Model | Effort | Why |
 | --- | --- | --- | --- |
-| `code-reviewer`, `ui-designer` | `sonnet` | `high` | Applies rules to a diff, or designs against them; a miss costs a round on the target |
-| `doc-reviewer`, `open-items-curator` | `sonnet` | `medium` | Mostly scripts and greps, then light judgment |
-| `doc-writer` | `sonnet` | `medium` | Writes from verified facts to fixed rules; the template and the checks carry the form |
-| `target-runner`, `bench-runner` | `haiku` | `low` | Runs scripts and reports what they printed |
+| `code-reviewer`, `app-reviewer`, `sticky-hardware`, `ui-designer`, `ux-designer` | `sonnet` | `high` | Applies rules to a diff, or designs against them; a miss costs a round on the Sticky, and on the panel's side a damaged glass |
+| `doc-reviewer`, `harness-reviewer` | `sonnet` | `medium` | Mostly scripts and greps, then light judgment |
+| `doc-writer` | `sonnet` | `medium` | Writes from verified facts to fixed rules; the template and the checks carry the form; its curate mode matches open items to results |
+| `bench-runner` | `sonnet` | `medium` | Flashes, walks and reads the Sticky; a passing walk now stands for the person's sign-off (§2.6), so what it reports must be read, not only relayed |
 
 Move a judge up a tier when calibration shows it missing findings it has items for (AGENT_HARNESS §18.2).
 
@@ -369,16 +461,20 @@ Move a judge up a tier when calibration shows it missing findings it has items f
 | A change of those files with no visible effect | Says so | `verify.py decision "no visible change: <why>"` |
 | Anything the guard asks about | Approves the call, or runs it | The tool's own prompt |
 | A judge flags what the person has settled | Decides | `verify.py decision "<what>"` — judges read it in `status` |
-| The change on the target | Judges the look, feel, motion and words | `verify.py signoff "<their words>"`, kept against the code as it ran; what they report wrong, `verify.py finding` |
+| A draft they say no to | Says no, and why | `verify.py decline <file> "<their words>" --kind <kind> --route <route> [--judge <judge>]` — that file is never approved, and the lesson is routed |
+| The change on the Sticky | Nothing, when a bench walk passes on the code as it is — the person's choice of 2026-12-21, "A passing walk = sign-off" (§2.6); otherwise judges the look, the refresh, the keys and the words at the glass | `verify.py target … --walk "<script and words>" --walk-exit 0`, or `verify.py signoff "<their words>"`, kept against the code as it ran; what they report wrong, `verify.py finding` |
+| A change to a skill or an agent | Reads its line; asks for the diff when they want it | `verify.py kitlog "<file: what it now does; …>"`; `verify.py kitdiff <out>` (§2.6) |
+| Stopping the asks for a session | Says so, and answers the one prompt for the grant | `verify.py autonomy grant "<their words>"` (§2.7) |
 | A look, a word or a flow they find good or poor | Says so, with an image where they have one | `verify.py taste "<their words>" --judge <j> --dimension <d> [--anchor <file>]` (§12.3) |
 | A judge's quality score under the bar | Accepts it, or asks for the work to be raised | `verify.py accept <judge> "<their words>"` |
-| How much a dimension counts | Sets its weight, or scores a file themselves | `verify.py weight …`, `verify.py rate …` (§12.3) |
+| How much a dimension counts | Sets its weight, gives a judge its dimensions or drops them, or scores a file themselves | `verify.py weight …`, `verify.py rate …` (§12.1, §12.3) |
 
-- **Only the person's own words name an approved file** — a request, a silence or a judge's pass is not a yes.
+- **Only the person's own words name an approved file** — a request, a silence or a judge's pass is not a yes; a
+  passing walk stands for the sign-off on the Sticky only, and only because the person chose so.
 - **An approval keeps the file's hash**: `status` and `finish` say when the file changed after the yes.
 - **The sign-off holds for the code as it ran** — `signoff` refuses with nothing run on the target or with the code
-  changed since; a doc edit, or a comment or whitespace edit in code, leaves it standing (§13). With no run on the
-  target, the Verified block says why.
+  changed since; a doc edit, or a comment or whitespace edit in code, leaves it standing (§13). A walk holds on the
+  same terms. With no run on the target, the Verified block says why.
 
 ### 9.1 The design gates
 
@@ -414,6 +510,12 @@ progress. It asks once per tree: the next stop on the same tree goes through.
 | Only what the change adds caps a score | A refactor through old debt is not held for it (SonarQube's Clean as You Code) | Caps from everything in scope — the person accepts the same old debt on every change |
 | Three failures in a row stop the loop | A third failure means the plan is wrong | No limit — an agent keeps editing the same mistake |
 | `judgements.jsonl` is committed | A lesson lasts beyond one person's machine and is calibrated against | Per-user memory — no judge, no other agent, no other person sees it |
+| What the person cleared is logged, not asked (§2.6) | The person chose it on 2026-12-21: a prompt they click through all day trains them to approve without reading, and a committed line still traces each board write, delete and install to its session | Asking every time — the board work stalls on each flash; allowing in silence — nothing traces a lost file or an erased board |
+| A line never holds the command | A console word may carry a Wi-Fi password, and the log is committed | The whole command — a secret in git history |
+| A walk that passes stands for the sign-off | The person chose it on 2026-12-21; the bench scripts drive the real input path and take the glass's frame, and the walk is held to the code as it is | The person at the glass for every change — the board waits on them; a walk with no guard line — an exit the agent typed, with nothing run |
+| The standing yes is the person's, for a session, and some asks are held (§2.7) | It removes the prompts they asked to stop, while a commit, a push and their own words stay theirs, and it ends by itself | A rule in `project.py` — permanent, and an agent could change it; a yes in the chat — an agent's report of it is not the person |
+| Skills and agents are edited freely and logged by file | The person chose it on 2026-12-21; git shows the diff, and the kit log names what each file now does | An ask on every skill edit — a kit change of twenty files is twenty prompts |
+| An eFuse is denied, not asked | It changes the chip for good, and an ask is approved for a background agent in auto mode | An ask — one yes in a long session burns it |
 
 ---
 
@@ -426,19 +528,23 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 
 ### 12.1 Dimensions, weights and anchors
 
-**Each judge scores four to six dimensions, weighted to 100, each against its anchors.**
+**Each judge scores five to nine dimensions, weighted to 100, each against its anchors.**
 
 | Judge | Dimensions, with their starting weights | Rubric's Quality section |
 | --- | --- | --- |
 | `ui-designer` | `hierarchy` 20, `spacing` 20, `consistency` 15, `balance` 15, `state` 15, `medium` 15 | [UI_REVIEW_RUBRIC §5](skills/ui-designer/references/rubric.md#5-quality) |
-| `ux-designer` | `flow` 25, `learnability` 20, `errors` 20, `feedback` 15, `model` 20 | [UX_REVIEW_RUBRIC §5](skills/ux-designer/references/rubric.md#5-quality) |
+| `ux-designer` | `flow` 15, `learnability` 15, `errors` 15, `feedback` 10, `model` 10, `clear` 10, `short` 5, `human` 5, `next-step` 15 — the flow and the words in one review | [UX_REVIEW_RUBRIC §5](skills/ux-designer/references/rubric.md#5-quality), [ux-designer → Quality](rubrics/ux-designer.md#quality) |
 | `code-reviewer` | `correctness` 25, `simplicity` 20, `robustness` 20, `tests` 20, `fit` 15 | [code-reviewer → Quality](rubrics/code-reviewer.md#quality) |
 | `doc-reviewer` | `answer-first` 25, `accuracy` 25, `concise` 20, `complete` 15, `plain` 15 | [doc-reviewer → Quality](rubrics/doc-reviewer.md#quality) |
-| `ux-content-writer` | `clear` 30, `short` 20, `human` 20, `next-step` 30 | [UX_CONTENT_RUBRIC §5](skills/ux-content/references/rubric.md#5-quality) |
+| `app-reviewer` | `layering` 25, `lifecycle` 20, `threading` 20, `hardware` 20, `fit` 15 | [app-reviewer → Quality](rubrics/app-reviewer.md#quality) |
+| `sticky-hardware` | `safety` 30, `spec` 25, `bring-up` 20, `evidence` 15, `fit` 10 | [sticky-hardware → Quality](rubrics/sticky-hardware.md#quality) |
+| `harness-reviewer` | `inventory` 20, `wiring` 25, `record` 25, `evals` 15, `fit` 15 | [harness-reviewer → Quality](rubrics/harness-reviewer.md#quality) |
 
 - **[`evals/weights.json`](evals/weights.json) holds the weights** — per judge they sum to 100, each 5–40 — and
   `history`, every change with the person's words. `verify.py doctor` checks the sums, the bounds and that every
-  dimension has its anchors.
+  dimension has its anchors. The person sets one weight with `verify.py weight --judge <j> --dimension <d> --set <n>
+  --words "<their words>"`, gives a judge its whole set with `--define "dim=weight:Label; …"`, and drops a judge's
+  weights with `--drop`; each is logged in `history`.
 - **[`evals/anchors/<judge>/<dimension>.md`](evals/anchors/) holds what a 0, 2 and 4 look like**, with real examples;
   images in `evals/anchors/img/`, kept small. The `ui-designer`'s 4s are the person's references (six components for
   type, Carbon and Atlassian for spacing); its 1s are this product's type pairings and spacing overlay before the study.
@@ -448,8 +554,8 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
   and `judgements.jsonl` are written to a temp file and `os.replace`d over, under an `fcntl.flock` kept in
   `.cache/harness/locks/`, so two judges recording at once never tear a file or lose a row. The guard asks the person
   before any other edit or shell write to `.agents/evals/` (§2).
-- **A judge with dimensions and no paths is asked, never named by `run`** — the `ux-designer` and the
-  `ux-content-writer`; once it has reviewed in a task, `finish` holds its score to the bar too.
+- **A judge with dimensions and no paths is asked, never named by `run`**; once it has reviewed in a task, `finish`
+  holds its score to the bar too. Every judge here has paths (§4).
 
 ### 12.2 Scoring a review
 
@@ -491,10 +597,11 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 
   | Judge | Script | Dimensions it can cap |
   | --- | --- | --- |
-  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`), and a word a window cuts, which `balance` does not count as a left edge (a word its view clips shows only what the cut leaves, so it starts wherever the cut falls, as `CheckCut` already sets a scrolled-out word aside); bare, only the screens whose sources the change touched — each screen mapped to the `hw_test.cpp` function that builds it, a widget's change reaching every screen that calls it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow` |
-  | `code-reviewer` | [`code_proxies.py`](skills/verify-change/scripts/code_proxies.py) — the changed functions against HEAD, `--all` every function | `simplicity`, `fit`, `robustness`, `tests` |
+  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`), and a word a window cuts, which `balance` does not count as a left edge (a word its view clips shows only what the cut leaves, so it starts wherever the cut falls, as `CheckCut` already sets a scrolled-out word aside); bare, only the screens whose sources the change touched — each screen mapped to the `hw_test.cpp` function that builds it, a widget's change reaching every screen that calls it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow`; and, merged from the ux-content skill's [`ux_proxies.py`](skills/ux-content/scripts/ux_proxies.py) into `ux-designer.json` — the strings on the changed lines of the changed UI files, `--all` every one — `clear`, `short`, `human`, `next-step` |
+  | `code-reviewer` | [`code_proxies.py`](skills/harness/scripts/code_proxies.py) — the changed functions against HEAD, `--all` every function | `simplicity`, `fit`, `robustness`, `tests` |
   | `doc-reviewer` | [`doc_proxies.py`](skills/docs-authoring-and-sync/scripts/doc_proxies.py) — the changed sections and lines of the changed docs, `--all` every doc whole | `plain`, `answer-first`, `accuracy`, `concise` |
-  | `ux-content-writer` | [`ux_proxies.py`](skills/ux-content/scripts/ux_proxies.py) — the strings on the changed lines of the changed UI files, `--all` every one | `short`, `clear`, `human`, `next-step` |
+  | `app-reviewer`, `sticky-hardware` | [`check_proxies.py`](skills/harness/scripts/check_proxies.py) — the counts of the checks `CHECK_PROXIES` names, at the base and now: `esp-idf`'s layering for the `app-reviewer`, `sticky`'s for the `sticky-hardware` | `layering`; `fit` |
+  | `harness-reviewer` | [`kit_health.py`](skills/harness/scripts/kit_health.py) — the kit against HEAD, `--all` the whole kit and its history: every agent and skill indexed, every judge whole, every lesson and kit edit logged, every anchor sourced | `inventory`, `wiring`, `record`, `evals` |
 
 - **Below the bar, `review` lists the dimensions at 2 or under, highest weight first**, and the judge says what would
   raise each.
@@ -640,5 +747,5 @@ Critique's LGTM with comments and CodeRabbit's incremental reviews.
 - **`selfcheck` comes before the judges.** It runs the doc proxies on the changed docs and the string proxies (or the
   string check) on the changed UI. It also checks the changed code lines against 120 characters and runs the anchor
   check. It prints only what caps, so carried debt is never a nit. The builders run it first: the `ui-designer` in
-  build mode, the `doc-writer` in write mode and the agent itself ([`verify-change`](skills/verify-change/SKILL.md)).
+  build mode, the `doc-writer` in write mode and the agent itself ([`harness`](skills/harness/SKILL.md)).
 - **`start` clears the last task's snapshots**, so no delta reaches back into another task.

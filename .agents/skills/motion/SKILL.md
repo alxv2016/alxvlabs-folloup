@@ -1,205 +1,180 @@
 ---
 name: motion
-description: How motion in a product is decided, drafted, built, debugged and reviewed, carried in the skill (references/motion.md) — whether to animate at all (frequency, purpose, budget, keyboard changes land at once), choosing a curve by the journey and a duration by size and distance, nothing growing from nothing, growing from the trigger and leaving the way it came, one clock per object and short ordered staggers, retargeting from where it is, springs and direct manipulation, cheap properties and the frame budget, the reduced variant of every move, the motion brief interview before a motion study, the debugging loop from symptom to cause, the review of a motion change, and a glossary — the principles for every platform, with guidance labelled for the web, iOS, Android and embedded ESP-IDF devices with an LVGL display (path callbacks and duration tokens, the area redrawn each frame, the refresh period, the bus, layers and draw buffers, retargeting an lv_anim, reduced motion as a product setting, measuring on the panel); plus motion_check.py for the patterns code can show, in web, native and C/C++ files. Values come from the project's own DESIGN.md. Portable — the folder works in any repo. Use when deciding whether or how something should move, drafting a motion study, building or fixing a transition, an animation, a hover or press state, a stagger, a spring or a drag hand-off, when motion feels slow, cheap, janky or jumps, when reviewing a motion change, or asked "what's it called when…".
+description: How change reaches FolloUp's e-paper glass on the reTerminal Sticky, where nothing animates and the refresh is the motion, carried in the skill (references/motion.md) — whether a change is worth a refresh at all (frequency, purpose, a key landing at once, the still frame carrying everything), no curves and no durations (every motion token is steps(1, start)) and the places LVGL animates by default turned off (LV_ANIM_ON scrolls, scroll on focus, a switch's anim_duration, momentum, screen-load animations, spinners, a blinking caret), the delays that remain as tokens (the wait's words after 1 s, self-updates no faster than 5 s, the clock, the password reveal, the held key's 600 and 500 ms), the press look on a touch (P-fill, P-edge, its own partial, what it costs on a V1.0 and a V2.0, OK never drawing it), one change in one refresh, input kept and replayed during a refresh (the OK gate, a held key at the glass's pace, a refresh never dropped), the refresh budget in place of a frame budget (partial, scans, new screen, full and greyscale refreshes on the SSD1677 and the SSD2677, the twenty partials, the keyboard's counting, the V1.0's clean-up, ghosts and prints), safe by design with no reduced-motion setting (a full refresh as a flash, never back to back), the refresh brief, debugging on the glass, the review of a change that redraws, and a glossary; plus motion_check.py for what the firmware's LVGL code can show (LV_ANIM_ON, scroll on focus, anything set to animate, literal durations, linear travel, fades, animated sizes). Use when deciding how a change shows on the glass, building or fixing a screen change, a press look, a page turn, a wait or a self-updating value, when the glass shows steps, ghosts, flashes too often or a tap feels slow, when reviewing a change that redraws, or asked "what's it called when…".
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # Motion
 
-How a product's motion is decided and checked. The principles and their reasons are kept in this skill at
-[references/motion.md](references/motion.md) (cited `MOTION §n`); this page indexes them in one-line rules and holds
-the steps: the motion brief, the study, the build, the debugging loop and the review. The values — the product's
-durations, curves, scales, its ceiling on how long a move may run, and what each surface does when it enters and
-leaves — are the project's own, in its `DESIGN.md`; that file wins over the reference, and the reference over this
-page.
+How change reaches FolloUp's e-paper glass, where nothing animates and the refresh is the motion. The principles and
+their reasons are kept in this skill at [references/motion.md](references/motion.md) (cited `MOTION §n`); this page
+indexes them in one-line rules and holds the steps: the refresh brief, the build, the debugging loop and the review.
+The decisions are FolloUp's own: [DESIGN.md](../../../DESIGN.md#motion) → Motion holds them,
+[STICKY_DESIGN_TOKENS §5](../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) how the firmware keeps them,
+and [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) how each controller refreshes and what it
+costs. Those win over the reference, and the reference over this page.
 
-**Platforms.** The rules below hold on every platform. Guidance for one platform is labelled **Web**, **iOS**,
-**Android** or **Embedded (ESP-IDF, LVGL)** here and in the reference; an embedded display's frame budget is MOTION
-§7.1.
+**The target.** The reTerminal Sticky: an ESP32-S3R8 and a 3.97-inch e-paper glass of 480 × 800 in portrait, one to
+one at 235 ppi — the SSD1677 on V1.0, the SSD2677 on V2.0, one image for both — drawn by LVGL 9 in one-bit frames, with
+GT911 touch, the UP, DOWN and OK keys, and the buzzer. The figures are STICKY_EPAPER_WAVEFORMS §4's.
 
-**Portable.** This folder is self-contained and links to nothing outside itself (it names the rest of a kit in
-backticks): the reference and the motion check ([scripts/motion_check.py](scripts/motion_check.py)). Copy it into any
-repo's `.agents/skills/` (or `.claude/skills/`) and it works there: the check reads `UI_PATHS` from
-`.agents/project.py` when the repo has one, and scans every tracked UI file when it does not — web, native, and C or
-C++ for firmware, outside vendored folders such as `node_modules/` and `managed_components/`. It needs git and Python
-3.9+. It reads the project's `DESIGN.md` for values and never assumes them; with no brief, it asks the person for the
-few values a change needs and proposes adding them to one. In the agent-harness kit, the `ui-designer` skill and agent
-apply it at their gates, the `accessibility` skill holds the floors on motion, and `verify.py run` runs the check.
+**Builds on.** What a press, a hold and a swipe mean, and what the buzzer says, are the `input-and-feedback` skill's;
+the floor on flashing is the `accessibility` skill's; the tokens are the `design-system` skill's. In the kit, the
+`ui-designer` skill and agent apply this skill at their gates, and `verify.py run` runs the check.
 
 ## When to use
 
-- Deciding whether something should move, or how — before drawing a motion study.
-- Building or changing a transition, an animation, a hover or press state, a stagger, a spring, a drag's release.
-- Motion feels slow, lifeless, cheap or janky, jumps, skips its exit or misfires on hover.
-- Reviewing a change that moves anything.
-- Naming an effect — "what's it called when…" (MOTION §12).
+- Deciding how a change shows on the glass — a screen change, a page turn, a selection, a wait, a value that updates
+  itself.
+- Building or changing anything that redraws, a press look, or a call that LVGL would animate by default.
+- The glass shows a change in steps, ghosts, prints, fades, flashes full too often, or a tap feels slow.
+- Reviewing a change that redraws.
+- Naming an effect on the glass — "what's it called when…" (MOTION §12).
 
 ## Rules
 
 ### Do
 
-1. **Decide whether it moves before how** — frequency first; anything met many times a session changes instantly
+1. **Let nothing animate: a change is the next frame, and the refresh is the motion** (MOTION §1; DESIGN → Motion →
+   Nothing animates).
+2. **Decide by frequency and purpose whether a change is worth a refresh, and give the frequent ones the cheapest**
    (MOTION §1).
-2. **Give every move a purpose** — feedback, origin, a changed state, softening, or explaining; otherwise no motion
+3. **Land a key at once** — the ring reaches its new control in the next refresh, never through a place between
    (MOTION §1).
-3. **Land keyboard-driven changes at once** — focus and selection never trail the key (MOTION §1).
-4. **Pick the curve by the journey, then the duration by size and distance** — from the project's named curves and
-   durations, never an ad-hoc value (MOTION §2, §3).
-5. **Make exits shorter than entrances, and start feedback within a tenth of a second**, with no delay before a
-   response (MOTION §3).
-6. **Grow from near full size and from the trigger; leave the way you came** — direction encodes navigation, mirrored
-   right to left (MOTION §4).
-7. **Keep one object one object** — an item opening into a view expands from where it sits (MOTION §4).
-8. **Give a press a felt response, a hover a smaller one, and move a hovered element's content, never the element**
-   (MOTION §4).
-9. **Move one object on one clock, enter one container once, and keep a stagger short, ordered and never blocking**
-   (MOTION §5).
-10. **Retarget from where it is; let drags track the finger and spring from the release velocity** (MOTION §6).
-11. **Animate only cheap properties, named one by one, and keep content visible if the animation never runs**
-    (MOTION §7).
-12. **Measure on the device people hold, in the build they get** — a mid-range phone in a release build; on an
-    embedded device, the production board and `sdkconfig` — before calling motion smooth (MOTION §7).
-13. **Design the reduced variant of every move** — travel goes, the change of state stays, driven motion and waits
-    keep moving (MOTION §8; the `accessibility` skill holds the floors).
-14. **Fill the motion brief before drawing the study**, one question at a time, each with a recommended answer
-    (MOTION §9).
-15. **Debug by recording, scrubbing slowed down and changing one thing at a time, curve before duration**
-    (MOTION §10).
-16. **Embedded (ESP-IDF, LVGL): keep the area that changes each frame small** — a small thing moving is cheap, a
-    full-screen fade, scale or rotation is not; know the refresh period, the bus and the buffer mode (MOTION §7.1).
-17. **Embedded (ESP-IDF, LVGL): give every `lv_anim_t` the brief's path and duration, and retarget it from its
-    current value** — `lv_anim_start` replaces the running one (MOTION §2, §3, §6).
-18. **Embedded (ESP-IDF, LVGL): build every move's reduced variant in the one helper that starts animations** — a
-    short fade or a cut in place of travel; the setting it reads is the `accessibility` skill's (MOTION §8).
-19. **Embedded (ESP-IDF, LVGL): judge motion on the panel** — the performance monitor, the redrawn areas, a
-    slow-motion recording of the screen; never a screenshot or the simulator (MOTION §10).
+4. **Make the still frame carry the whole change** — in words, glyphs and states, never in a sequence of frames
+   (MOTION §1).
+5. **Turn off every place LVGL animates by default** — scroll with `LV_ANIM_OFF`, scroll on focus off, a switch's
+   `anim_duration` 0, momentum off on a band a finger drags, screens loaded with no transition (MOTION §2).
+6. **Take every delay from a motion token in `design_tokens.h`** — the wait's words, a self-update, the clock, the
+   password reveal, the held key's repeat (MOTION §3).
+7. **Answer a press with the tick first; give a touch its press look in a frame of its own, and act once it lands**
+   (MOTION §4; DESIGN → Motion → Press).
+8. **Keep the press look a touch's alone — through `router::PressedLookForTouchOnly`; OK and a hold never draw it, an
+   ignored press ticks only** (MOTION §4).
+9. **Land one change in one refresh** — a surface with its content in place, no second wave, no stagger (MOTION §5).
+10. **Keep every press made during a refresh; move UP and DOWN to the latest place; gate a second OK; step a held key
+    only once its frame has landed** (MOTION §6).
+11. **Never drop a refresh: one that must wait, waits, and shows the latest state** (MOTION §6).
+12. **Count a change's refreshes on both boards before building it** — what it adds to the twenty, whether a V1.0
+    scans it, whether it is a new screen's two partials (MOTION §7, §7.1).
+13. **Keep slow work off LVGL's task, and stop what a covered screen updates by itself** (MOTION §7).
+14. **Draw grey on a screen that takes input as a dither**; keep the greyscale full refresh for an image on a still
+    screen (MOTION §7).
+15. **Keep full refreshes to the occasions DESIGN.md names, and never two back to back** (MOTION §8).
+16. **Fill the refresh brief before the screen's mock is approved**, one question at a time, each with a recommended
+    answer (MOTION §9).
+17. **Judge on the glass of a V1.0 and a V2.0** — by eye or in a photograph, at arm's length and after use; never from
+    a frame the firmware sends (MOTION §10).
 
 ### Never
 
-- **Animate on first paint something that was already there**, or replay a one-time introduction (MOTION §1).
-- **Start an arrival, a hover or a press with a slow-starting curve** — an exit may accelerate (MOTION §2).
-- **Grow an entrance from zero scale** (MOTION §4).
-- **Animate every property, or a layout property** — width, height, top, left, margin, padding (MOTION §7).
-- **Restart a retriggerable move from its first frame** (MOTION §6).
-- **Use a duration, curve or scale the project's DESIGN.md does not name** — propose it there first.
-- **Claim motion feels right from code or a still** — feel, speed and smoothness are seen on the target, in motion.
-- **Embedded (ESP-IDF, LVGL): leave something that travels on the linear path** — `lv_anim_init`'s default and every
-  `lv_screen_load_anim` slide (MOTION §2).
-- **Embedded (ESP-IDF, LVGL): fade the whole screen** — both screens drawn and every pixel blended and sent, each
-  frame (MOTION §7.1).
-- **Embedded (ESP-IDF, LVGL): do slow work in the LVGL task** — it stops every animation (MOTION §7).
+- **Animate anything** — a slide, a fade, a scale, a spinner, a blinking caret, a marquee, a progress animation
+  (MOTION §1, §2).
+- **Pass `LV_ANIM_ON`, or turn scroll on focus back on** — a partial for every step (MOTION §2, §7.1).
+- **Scroll by pixel** — a page turns whole, by the keys or one swipe (MOTION §7.1; DESIGN → Layout → Paging).
+- **Write a duration or a delay as a number at the call** (MOTION §3).
+- **Draw the press look for OK, a hold, a key on the keyboard, a list view's or a sheet's row, or the mic**
+  (MOTION §4).
+- **Update a screen by itself faster than every 5 s, or while an overlay covers it** (MOTION §7, §8).
+- **Redraw the whole screen for a small change** — each extra partial brings the full refresh nearer (MOTION §7.1).
+- **Put a decorative gradient, fade or blur on the glass** — it collapses to black or white at the next partial
+  (MOTION §7.1).
+- **Claim the glass looks right from code, a host test or a screenshot** — ghosts, prints and fades are seen on the
+  ink.
 
 ## Procedure
 
-### Deciding motion — the brief
+### Deciding how a change shows — the refresh brief
 
-1. **Read before asking** — the two states and the trigger, the project's DESIGN.md motion tokens and its rules for how
-   each surface enters and leaves, what sibling surfaces do, how reduced motion is handled (MOTION §9).
-2. **Ask frequency and purpose first** — either can end the brief at "no motion", which is a complete answer: record
-   it as a decision.
-3. **Settle the rest one question at a time, each with your recommendation** — properties, origin and direction,
-   interruption, feel (a reference or a choice between two, never a number), reduced motion, edges. An unanswered
-   question takes the recommendation, marked *assumed*.
-4. **Write the brief** beside the study as `<screen>_motion<n>.md`; no field blank.
-
-### Drafting the study
-
-1. **Draw the move at real speed** in the project's tokens — a GIF or a video, the full and the reduced variant side by
-   side, plus a slowed copy for reading the curve.
-2. **Show it with its brief and take the person's yes** — in the kit, `verify.py approve <file> --kind motion`. A still
-   cannot approve timing.
-3. **For a gesture, prototype it on the device** — a video approves timing, not how a drag feels under the finger.
+1. **Read before asking** — the two states and the trigger, DESIGN.md's motion and sound tokens, what sibling screens
+   do, and what each refresh costs (MOTION §7.1).
+2. **Ask frequency and purpose first** — either can end the brief at "no change on the glass", which is a complete
+   answer: record it as a decision.
+3. **Settle the rest one question at a time, each with your recommendation** — the area, the refresh on each board,
+   the press look and its sound, waits, edges. An unanswered question takes the recommendation, marked *assumed*.
+4. **Write the brief** beside the screen's mock as `<screen>_motion<n>.md`; no field blank. The person approves it
+   with the mock — in the kit, `verify.py approve <file> --kind motion`.
 
 ### Building and fixing
 
-1. **Build from the approved study's values**, each a token from DESIGN.md; a change of timing is a new study.
-2. **Run the motion check** (below) and the project's own checks.
-3. **When it feels wrong, run the debugging loop** (MOTION §10): reproduce on the target, record, scrub, name the
-   symptom, change one variable, compare. Record each cause found as a lesson.
+1. **Build from the approved brief**, every delay a token, every scroll `LV_ANIM_OFF`.
+2. **Run the motion check** (below), the host tests that hold the press, keys and refresh rules
+   (`bash tests/host/run.sh` — `press_lvgl_test`, `key_rules_test`, `glass_rules_test`), and the project's own checks.
+3. **When the glass looks wrong, run the debugging loop** (MOTION §10): reproduce on the board, watch the glass or
+   photograph it, name the symptom, change one thing, compare. Record each cause found as a lesson.
 
-### Reviewing a motion change
+### Reviewing a change that redraws
 
-1. **Walk every moving thing through the review categories** (MOTION §11): purpose and frequency, easing and duration,
-   space and origin, choreography, interruption, rendering, reduced motion, cohesion.
-2. **Leave alone what is right by design**; **rank accessibility first**; prefer removing over adding.
-3. **Report missed opportunities apart from faults**, each with its purpose.
-4. **Hand the feel to the person** — what to watch on the target, at full speed and with reduced motion on.
+1. **Walk every redraw through the review categories** (MOTION §11): purpose and frequency, nothing animates, delays,
+   the press, one refresh, input in flight, cost, safe by design.
+2. **Leave alone what is right by design**; **rank accessibility first**; prefer fewer refreshes over more.
+3. **Hand the glass to the person** — what to watch on a V1.0 and a V2.0, and after a day's use.
 
 ## Checks
 
 ```sh
 python3 .agents/skills/motion/scripts/motion_check.py            # every UI file, against the baseline
 python3 .agents/skills/motion/scripts/motion_check.py <file> …   # the files a change touched
+python3 .agents/skills/motion/scripts/motion_check.py --test     # the self-test
 ```
 
-- [ ] (script) **M1** every property animates — 0 hits
-- [ ] (script) **M2** an entrance from zero scale — 0 hits
-- [ ] (script) **M3** an ease-in curve where it may start an arrival, a hover or a press — 0 hits
-- [ ] (script) **M4** a layout property animated — a transition list, a keyframe, `transition-[…]` — 0 hits
-- [ ] (script) **M5** a hovered element that moves itself — 0 hits
-- [ ] (script) **M6** smooth scrolling with no reduced-motion check — 0 hits
-- [ ] (script) **M7** Embedded: a duration written as a number — `lv_anim_set_duration(&a, 300)`, a style
-  transition's, `lv_obj_fade_in`'s or `lv_screen_load_anim`'s time — 0 hits
-- [ ] (script) **M8** Embedded: something that travels on the linear path — an `lv_anim_t` moving x, y or translate
-  with no path or `lv_anim_path_linear`, an `lv_screen_load_anim` slide — 0 hits
-- [ ] (script) **M9** Embedded: a full-screen opacity fade — a FADE screen load, `lv_obj_fade_in/out` on the screen or
-  the top layer — 0 hits
-- [ ] The run read the UI files you expected — its last line counts the files it read, by kind (web, native,
-  C/C++); a named file it "cannot be read" or that is "not a UI file" is not counted; "read no UI files" means
-  nothing was checked
-- [ ] Every move has a frequency and a purpose in its brief (Do 1, Do 2)
-- [ ] Curves and durations are the project's tokens, exits shorter (Do 4, Do 5)
-- [ ] Origin, direction and one object throughout (Do 6, Do 7)
-- [ ] Retargets, never restarts; drags track the finger (Do 10)
-- [ ] A reduced variant designed and watched with the setting on (Do 13)
-- [ ] The feel handed to the person for the target — never claimed from code
-- [ ] Embedded: the area redrawn each frame seen small (`LV_USE_REFR_DEBUG`) and the frame rate measured on the panel
-  (Do 16, Do 19)
-- [ ] Embedded: every move's reduced variant built in the one helper and watched with the setting on (Do 18)
+- [ ] (script) **M7** a duration written as a number in an LVGL call — 0 hits
+- [ ] (script) **M8** something that travels on the linear path — an `lv_anim_t` moving x, y or translate with no
+  path, an `lv_screen_load_anim` slide — 0 hits
+- [ ] (script) **M9** a full-screen opacity fade — 0 hits
+- [ ] (script) **M10** a scale, rotation or size animated — 0 hits
+- [ ] (script) **M11** `LV_ANIM_ON` anywhere, or scroll on focus turned on — 0 hits
+- [ ] (script) **M12** something set to animate — `lv_anim_start`, a timeline, a spinner, a fade, a style transition,
+  a screen-load animation, an `anim_duration` that is not 0 — 0 hits, or a bench animation marked
+- [ ] The run read the UI files you expected — its last line counts the C and C++ files it read; "read no UI files"
+  means nothing was checked
+- [ ] Every redraw has a frequency and a purpose in its brief, and the still carries the change (Do 1, 2, 4)
+- [ ] Every delay is a token; no self-update under 5 s; a covered screen holds its updates (Do 6, 13)
+- [ ] The press look a touch's alone, its frame before the press acts; OK never draws it (Do 7, 8)
+- [ ] One change in one refresh; presses during a refresh kept and replayed (Do 9, 10)
+- [ ] The change's refreshes counted on a V1.0 and a V2.0 (Do 12)
+- [ ] Full refreshes only on DESIGN's occasions, never back to back (Do 15)
+- [ ] The glass handed to the person — never claimed from code (Do 17)
 
-M2 and M3 skip an exit — a CSS rule whose selector names leaving (exit, leave, out, dismiss; never a state such as
-closed, which also governs the arrival), elsewhere a line that does; M5 reads only a rule whose last selector is the
-hovered element; M6 is per file and ignores a query in a comment; the web checks read CSS, Tailwind classes and JS
-objects, the native ones SwiftUI and Compose names. M7–M9 read C and C++ files (`.c`, `.cc`, `.cpp`, `.cxx`, `.h`,
-`.hh`, `.hpp`, `.hxx`) and skip their comments, never a `/*` inside a string, and the web and native rules do not run
-there; M7 passes a duration of 0 and any argument that names something; M8 reads one `lv_anim_t` from
-`lv_anim_init` to `lv_anim_start` in one file, sees a path set by `lv_anim_set_path_cb` (`name`, `ns::Name`,
-`&name`) or `a.path_cb =`, knows only LVGL's own x, y and translate setters (bare, `&`-taken or cast) — a
-project-defined exec callback such as `anim_x_cb` is not followed — and skips a loop; M9 cannot see a hand-written
-opacity animation on a full-screen object. A sanctioned hit carries `motion-exception` on its line with
-the reason. The check cannot see a curve that feels wrong, a missing origin, a restart instead of a retarget or a
-dropped frame — the study, the recording and the target find those.
+M1–M6 are reserved numbers, never reused. The check reads C and C++ files (`.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`,
+`.hpp`, `.hxx`) in `UI_PATHS` and skips their comments, never a `/*` inside a string. M7 passes a duration of 0 and any
+argument that names something. M8 reads one `lv_anim_t` from `lv_anim_init` to `lv_anim_start` in one file and knows
+only LVGL's own x, y and translate setters. M10 knows only LVGL's own setters and an `lv_style_prop_t` array. M11 reads
+the `LV_ANIM_ON` token in code, never in a comment or a string. M12 passes an `anim_duration` of a literal 0 only. A
+sanctioned hit carries `motion-exception` on its line with the reason — the hardware test's benchmark bar is the kind
+meant. The check cannot see a redraw larger than the change, a self-update written as an `lv_timer` period, a pressed
+frame a change did not need, a ghost or a print — the brief, the review and the glass find those.
 
 ## Traps
 
-- **The drawer jumps when tapped twice quickly** → a keyframe timeline restarts on each toggle → a transition that
-  retargets from the current position (Do 10).
-- **The menu feels slow though its duration is short** → an ease-in curve holds back the first frames → a decelerate
-  curve (Do 4).
-- **A card flickers on hover** → the card itself translates out from under the pointer → move its content (Do 8).
-- **Content is missing with reduced motion on** → the resting style hides it and only the animation reveals it → put
-  the hidden state in the animation's start (Do 11).
-- **It is smooth on the laptop and stutters on the phone** → measured on a fast machine in a debug build → a release
-  build on a mid-range phone (Do 12).
-- **The list takes a second to appear** → a long stagger across every item → a short step, the lead first, the rest
-  together (Do 9).
-- **Embedded: a panel moves at constant speed and stops dead** → the `lv_anim_t` has no path set, so it runs
-  `lv_anim_path_linear` → the brief's decelerate path (Do 17).
-- **Embedded: a retriggered move jumps back before it runs** → the new `lv_anim_t` starts from the original start
-  value → start from the current value; `lv_anim_start` replaces the running one (Do 17).
-- **Embedded: small moves are smooth and screen changes stutter** → a full-screen change redraws and sends every pixel,
-  more than the bus carries in one refresh period → a cut or a shorter slide, buffers in internal DMA RAM (Do 16).
-- **Embedded: every animation freezes for a moment** → slow work in the LVGL task → move it to another task (MOTION §7).
+- **A page turn shows the list sliding in steps** → the band scrolled with `LV_ANIM_ON` → `LV_ANIM_OFF`, one jump to
+  the page's first row (Do 5).
+- **Focus moving down a long page scrolls it in several refreshes** → LVGL's scroll on focus, which animates → leave
+  it off and use `ui::ShowWhenFocused` (Do 5).
+- **A switch's knob draws three or four frames across** → the theme's `anim_duration` on the switch → set it to 0
+  (Do 5).
+- **The glass flashes full after a handful of taps** → each tap that acts is two partials on a V2.0 and three on a
+  V1.0, so the twenty come sooner → count the press look's frame in the brief (Do 12).
+- **The old page's ghost stays after a screen change on a V1.0** → the new screen drawn by one partial → two partials
+  through white, as the display does on `LV_EVENT_SCREEN_LOADED` (MOTION §10).
+- **A second OK acts on what the first one opened before the person saw it** → it was taken before the first OK's
+  frame landed → the OK gate (`OkGate` in `key_rules.h`) ticks it and drops it (Do 10).
+- **A held DOWN runs past the row the person wanted** → steps sent faster than the glass draws them → `KeyRepeat`
+  steps only once the last frame has landed (Do 10).
+- **A screen's own values redraw behind a sheet** → its timer runs while covered → pause it in `OnCovered(true)` and
+  read at once when uncovered (Do 13).
+- **The screenshot is clean but the glass ghosts** → `screenshot.py` sends the frame asked for, not the ink → judge
+  the glass (Do 17).
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
 | The principles, the brief, debugging, review, glossary | [references/motion.md](references/motion.md) |
-| Purpose, easing, duration, transitions, springs | Material Design 3 (Motion); Apple Human Interface Guidelines (Motion) |
-| Fluid, interruptible motion and springs | Apple WWDC 2018, "Designing Fluid Interfaces"; WWDC 2023, "Animate with springs" |
-| Response times | Nielsen Norman Group, "Response Times: The 3 Important Limits" |
-| Rendering cost | MDN, "CSS and JavaScript animation performance"; web.dev, "How to create high-performance CSS animations" |
-| Embedded: animations, paths, style transitions, layers | LVGL 9 source and docs — `lv_anim.h`, `lv_anim.c`, `lv_style.h`, `lv_obj_style.c`, `lv_display.c`, "Draw layers", `lv_conf.h` (`LV_DEF_REFR_PERIOD`, `LV_USE_PERF_MONITOR`, `LV_USE_REFR_DEBUG`); renamed functions in its `api_map` headers |
-| Embedded: the frame budget on an ESP chip | Espressif, "LCD & LVGL Performance" (esp_lvgl_port); ESP-FAQ, LCD; ESP-Techpedia, "SPI/QSPI Interface Screen Related Issues Summary" |
+| FolloUp's motion, press, waits and sound | [DESIGN.md](../../../DESIGN.md#motion) → Motion |
+| The refresh rules as the firmware keeps them | [STICKY_DESIGN_TOKENS §5](../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) |
+| Each controller's refreshes, presets, measurements and traps | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
+| Screens, the press look in code, slide-off, overlays | [APP_ARCHITECTURE §7](../../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) |
+| Animations, paths, scrolls, style transitions | LVGL 9 source and docs — `lv_anim.h`, `lv_anim.c`, `lv_obj_scroll.h`, `lv_style.h`, `lv_display.c`; renamed functions in its `api_map` headers |
+| Flashing | WCAG 2.2 — 2.3.1 Three Flashes or Below Threshold |

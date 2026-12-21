@@ -7,17 +7,20 @@ and no token files until one is named there — scripts/_config.py) and scans ev
     python3 .agents/skills/design-system/scripts/token_check.py FILE …     # some files, no baseline
     python3 .agents/skills/design-system/scripts/token_check.py --test     # the check's own cases
 
-What it finds, by language (DESIGN_BRIEF §15):
+On FolloUp every colour is a level or a fill code from components/design_tokens/include/design_tokens.h, drawn
+through `ui::Level` and `ui::Fill`, so a colour written anywhere else on a screen is a hit (DESIGN_BRIEF §15).
 
-  - Web, iOS, Android and the rest: hex colours (`#1a73e8`, `#fff`), `rgb()`, `rgba()`, `hsl()` and `hsla()` calls,
-    and `0xFF1A73E8`-style colour integers.
-  - C and C++ (`.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.hxx`; LVGL on an ESP-IDF device), with
+What it finds, by language:
+
+  - C and C++ (`.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.hxx`; the firmware's LVGL screens), with
     comments blanked first: a number given to LVGL's colour constructors (`lv_color_hex(0x1A73E8)`,
     `lv_color_hex3(0xF00)`, `lv_color_make(26, 115, 232)`, `lv_color32_make(…)`, `LV_COLOR_MAKE(…)`), LVGL's built-in
     palette (`lv_palette_main(…)`, `_lighten`, `_darken`), a bare `0xRRGGBB` or `0xAARRGGBB` passed to a call whose
     name says colour (`SetTextColor(0x1A73E8)`), and a label recolour (`"a #ff0000 red# word"`) on a
     `lv_label_set_text…` line or in a file that calls `lv_label_set_recolor(…, true)`. A bare `0x…` anywhere else — an
     address, a mask, a register value — and a `#123456` in other text are not colours and never a hit.
+  - Any other text file UI_PATHS matches (a script, a JSON file): hex colours (`#1a73e8`, `#fff`), `rgb()`, `rgba()`,
+    `hsl()` and `hsla()` calls, and `0xFF1A73E8`-style colour integers.
 
 A line that carries `token-exception` is skipped: it is a sanctioned exception, registered with its reason in
 DESIGN.md's exceptions. Prints one line per hit, then a count and how many files it read; a whole-tree run over

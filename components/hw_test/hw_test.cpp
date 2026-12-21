@@ -1411,7 +1411,7 @@ void CreateClock(lv_obj_t *screen, lv_group_t *, void *)
 
 // --- Welcome ----------------------------------------------------------------------------------------------------
 
-// The carousel as onboarding would use it: four cards, one at a time; a swipe or Back and Next turn them, Skip and Done leave. The words are illustrative; real onboarding copy is the ux-content-writer's.
+// The carousel as onboarding would use it: four cards, one at a time; a swipe or Back and Next turn them, Skip and Done leave. The words are illustrative; real onboarding copy is the ux-designer's.
 constexpr widgets::CarouselCard kWelcomeCards[] = {
     {"Say it, and it is kept", "Hold the AI button and speak. FolloUp writes down what you said."},
     {"What matters stays in view", "The follow-ups you pin stay on the glass, even while FolloUp sleeps."},
@@ -1693,7 +1693,7 @@ void CreateMicrophone(lv_obj_t *screen, lv_group_t *, void *)
 // A screen with one task: a choice that applies at once. The rows are one group (they share a parent), so choosing one clears the
 // others and says so with one change; the screen stays, the status line says what is set, and there is no Save: choosing another
 // is the undo (DESIGN → Components → The kit, Radio row). Nothing is stored — this is a bench screen — so the choice lasts until
-// the next boot. The status words are placeholders for the ux-content-writer.
+// the next boot. The status words are placeholders for the ux-designer.
 struct Reminder {
     const char *name;
     const char *said;

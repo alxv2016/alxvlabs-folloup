@@ -63,10 +63,16 @@ is_wide() { printf '%s\n' "$PROJECT_WIDE" | grep -qxF "$1"; }
 named() { case "$PROJECT_NAME" in "<"*|"") return 1 ;; *) return 0 ;; esac; }
 
 # S1: every doc has a title. The project's own docs (prefixed, DESIGN.md and the kit's HARNESS.md) carry the project's title once
-# PROJECT_NAME is set. A project-wide doc (GUIDELINES §3.1) names no project and links only to its siblings in docs/.
+# PROJECT_NAME is set. A project-wide doc (GUIDELINES §3.1) names no project and links only to its siblings in docs/; kept in a
+# `portable` skill, only within the skill's folder. A reference in a `project` skill may name the project and link anywhere in the repo.
+skill_scope() {  # the `scope:` in the front matter of the SKILL.md beside a reference, e.g. .agents/skills/x/references/y.md → project
+    local d="${1#.agents/skills/}"
+    awk 'NR==1&&$0!="---"{exit} NR>1&&$0=="---"{exit} /^[[:space:]]*scope:/{print $2;exit}' ".agents/skills/${d%%/*}/SKILL.md" 2>/dev/null
+}
 s1() {
     for f in "${DOCS[@]}"; do
         head -1 "$f" | grep -q '^# ' || { echo "$f: no title on line 1"; continue; }
+        case "$f" in .agents/skills/*) [ "$(skill_scope "$f")" = project ] && continue ;; esac
         if is_wide "$f"; then
             named && grep -nF "$PROJECT_NAME" "$f" | sed "s|^|$f:|"
             # In docs/, a project-wide doc links only to its siblings; kept in a skill, only within the skill's folder.

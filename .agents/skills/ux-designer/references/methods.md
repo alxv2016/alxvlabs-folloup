@@ -7,10 +7,11 @@ severity, measuring usability, and what an agent can and cannot do itself. Peopl
 the `ux-designer` skill, before they frame a flow, plan a study or review an experience.
 
 **Where it lives.** In the `ux-designer` skill, beside [its SKILL.md](../SKILL.md), the principles in
-[hci.md](hci.md) (HCI) and the review items in [rubric.md](rubric.md) (UX_REVIEW_RUBRIC). The skill folder stands alone — copy it into any repo's `.agents/skills/` and these come with it.
+[hci.md](hci.md) (HCI) and the review items in [rubric.md](rubric.md) (UX_REVIEW_RUBRIC).
 
-**Platforms.** The methods are about people and hold on every platform; testing on a device in the hand, a watch on
-the wrist or a panel on a wall is done on that device, in its setting.
+**The device.** The methods are about people; FolloUp's are tried on a reTerminal Sticky, in its setting — on a desk, a
+fridge or a wall, read at a glance from where the person stands, driven by touch and UP, DOWN and OK, answered by the
+buzzer, with every change costing a refresh.
 
 **Stability.** Cite this doc as `UX_METHODS §n`. Do not renumber; add new material under the next free number.
 
@@ -176,8 +177,10 @@ walkthrough"). The four questions follow.
 - **Quantitative studies need about 20 people**; card sorting about 15 (same source).
 - **The simplest study takes about three days** — plan, test five people, analyse and recommend (Nielsen Norman Group,
   "Usability Testing 101").
-- **Test on the target, in its setting** — a phone in the hand, a watch on the wrist, a panel where it is mounted;
-  include people who use assistive technology (the `accessibility` skill holds the walks).
+- **Test at the glass, where the Sticky hangs** — on a V1.0 and a V2.0, in the room's light, at the distance it is read
+  from, by the keys and by touch; include people with low vision, a tremor or little grip, and people who use the keys
+  without looking. The Sticky has no screen reader, so its closed functionality is walked by the `accessibility`
+  skill's walks.
 - **A/B tests and analytics measure what people do at scale** — they answer which and how many, never why.
 
 ## 8. Severity
@@ -228,12 +231,12 @@ an existing screen looks. It is a scratch file, `<flow>_ux<n>.md`, from the skil
 | Part | Holds |
 | --- | --- |
 | Outcome | The problem, for whom, and how success is measured |
-| People and context | Who, their job to be done, where and on what device and input, how often |
+| People and context | Who, their job to be done, where the Sticky hangs and how far it is read from, keys or touch, how often |
 | Tasks | The top tasks, each with its frequency and risk |
-| Flow | Entry points, steps, decisions, exits, and back, as a list or a Mermaid flowchart |
+| Flow | Entry points, steps, decisions, exits, and back, as a list or a Mermaid flowchart; each top task's presses and refreshes |
 | Structure | Where it lives in the product, the navigation to it, the labels |
 | Interaction model | Direct manipulation, a form, a wizard, a command; the conceptual model in one sentence; defaults |
-| States | Empty, loading, partial, error, success, offline, and the first and last moments |
+| States | Empty, waiting, partial, error, success, no Wi-Fi, no SD card, asleep, and the first and last moments; the sound each outcome gives |
 | Errors | Slips and mistakes to prevent, what can be undone, what asks first |
 | Principles applied | Each decision with the heuristic or law behind it, and any trade-off |
 | Evidence | What is known from research, and what is an assumption |

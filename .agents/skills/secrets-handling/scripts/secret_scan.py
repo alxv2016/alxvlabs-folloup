@@ -24,13 +24,16 @@ The patterns (SECRETS §11):
   npm          an npm token (`npm_`) or an `_authToken=` in an .npmrc
   url          a URL carrying a password (`scheme://user:password@host`)
   literal      a name that ends in a credential word (password, passphrase, secret, secret_key, api_key, access_key,
-               private_key, token — so DB_PASSWORD, OPENAI_API_KEY, JWT_SECRET, apiKey) assigned a quoted value of 8
-               or more characters, in code, JSON or YAML
+               private_key, token, and for Wi-Fi and provisioning psk, wifi_pass and pop — so GEMINI_API_KEY,
+               CONFIG_ESP_WIFI_PASSWORD, `.password` in a `wifi_config_t`) assigned a quoted value of 8 or more
+               characters, in C, code, `sdkconfig`, JSON or YAML
   env          the same names at the start of a line, unquoted, in .env or YAML style (`PASSWORD=…`, `token: …`)
+  define       the same names as a C or C++ macro given a quoted value (`#define WIFI_PASSWORD "…"`)
 plus the project's own: SECRET_PATTERNS in `.agents/project.py`, a list of (regex, what) pairs, read when the repo has
 the agent-harness kit; none when it does not.
 
-Not counted: a value that is a placeholder — `undefined`, `changeme`, `example`, `<…>`, `${…}`, `%…%`, `{…}`, `*…`, a
+Not seen: a Kconfig `default` on a line apart from its option's name, a secret with no fixed shape. Not counted: a value
+that is a placeholder — `undefined`, `changeme`, `example`, `<…>`, `${…}`, `%…%`, `{…}`, `*…`, a
 word of letters only shorter than 16 (`"Passwort"`, an i18n label) — and any match ending in `EXAMPLE` (AWS's documented
 example key). A line that carries `secret-exception` is skipped — write the reason beside it. Files that hold the scan's
 patterns on purpose are skipped: this script, and the paths in SECRET_PATTERN_HOMES or PATTERN_HOMES in
@@ -83,7 +86,10 @@ def value_ok(m) -> bool:
 
 # Every quantifier is bounded and each pattern is anchored on a fixed prefix or a line start, so a long line costs
 # linear time (no catastrophic backtracking).
-CRED = r"(?:password|passwd|passphrase|secret_?key|secret|api_?key|access_?key|private_?key|token)"
+# The credential words a name ends in; psk, wifi_pass and pop (a provisioning proof of possession) are the
+# embedded ones.
+CRED = r"(?:password|passwd|passphrase|secret_?key|secret|api_?key|access_?key|private_?key|token|psk|wifi_?pass" \
+       r"|(?<![a-z])pop)"
 COMMON = [
     ("private-key", r"-----BEGIN (?:[A-Z0-9]{2,10} ){0,3}PRIVATE KEY-----", "a private key header"),
     ("github", r"(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{36,251}|github_pat_[A-Za-z0-9_]{60,251})(?![A-Za-z0-9_])",
@@ -107,6 +113,8 @@ COMMON = [
     ("env", r"(?i)^[ \t]{0,20}(?:export[ \t]{1,5}|-[ \t]{1,5})?[A-Za-z0-9_.-]{0,60}?" + CRED +
             r"(?:=|:[ \t]{1,5})(?P<v>[^\s\"'#,;()\[\]{}]{8,200})[ \t]{0,20}(?:#.{0,500})?$",
      "a credential assigned unquoted (.env or YAML)"),
+    ("define", r"(?i)^[ \t]{0,20}#[ \t]{0,5}define[ \t]{1,5}[A-Za-z0-9_]{0,60}?" + CRED +
+               r"[ \t]{1,20}\(?[ \t]{0,5}\"(?P<v>[^\"\s]{8,200})\"", "a credential defined as a C macro"),
 ]
 
 
@@ -394,6 +402,15 @@ def _fixtures() -> list:
         ("env", "DB_PASS" + "WORD=" + val, "pass" + "word = user.password"),
         ("env", "export API" + "_TOKEN=" + val + "  # bench", "  pass" + "word: form.password,"),
         ("env", "  pass" + "word: " + val, "PASS" + "WORD=" + "changeme"),
+        ("literal", "CONFIG_ESP_WIFI_PASS" + 'WORD="' + val + '"', "CONFIG_ESP_WIFI_SS" + 'ID="' + val + '"'),
+        ("literal", "    .pass" + 'word = "' + val + '",', '    .ss' + 'id = "' + val + '",'),
+        ("literal", "WIFI_P" + 'SK = "' + val + '"', "WIFI_PS" + 'K_LEN = "' + val + '"'),
+        ("literal", "const char *p" + 'op = "' + val + '";', "stack.lp" + 'op = "' + val + '"'),
+        ("literal", "EXAMPLE_WIFI_PA" + 'SS="' + val + '"', "EXAMPLE_WIFI_PA" + 'SS="' + "<your password>" + '"'),
+        ("literal", "GEMINI_API" + '_KEY="' + val + '"', "gemini_api" + "_key_len = '" + "changeme" + "'"),
+        ("define", "#def" + "ine WIFI_PASS" + 'WORD "' + val + '"', "#def" + "ine WIFI_PASS" + "WORD_MAX_LEN 64"),
+        ("define", "  #  def" + "ine API_TO" + 'KEN ("' + val + '")', "#def" + "ine TOKEN" + '_URL "' + val + '"'),
+        ("define", "#def" + "ine BENCH_P" + 'SK "' + val + '"', "#def" + "ine BENCH_P" + 'SK "' + "changeme" + '"'),
     ]
 
 
@@ -531,6 +548,7 @@ def self_test() -> int:
         "a://" + "b" * 20000, "a://b:" * 3300, "x://" * 5000, ("pass" + "word='") * 2200,
         ("to" + "ken=" + "\"") + "a" * 20000, "a " * 10000, "a_" * 10000 + "pass" + "word=x",
         "pass" + "word=" + "a" * 20000, "export " + "a" * 20000 + "token=" + "b" * 300, "a" * 20000,
+        "#def" + "ine " + "a" * 20000, "#def" + "ine " + "a_" * 30 + "pop " * 5000, "#def" + "ine P" + "SK \"" * 3000,
     ]
     start = time.monotonic()
     scan_lines([(i, line) for i, line in enumerate(worst, 1)], patterns)

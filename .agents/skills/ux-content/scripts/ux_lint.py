@@ -875,12 +875,12 @@ def self_test() -> int:
     def linear(name: str, make, n: int) -> bool:
         """Scanning n repeats costs about four times n // 4, as a linear scan does; a quadratic one costs sixteen.
         A ratio, not seconds: a shared CI runner runs several times slower than a laptop, and a fixed limit in
-        seconds failed there on a linear scan. Under NOISE the run is too short to measure, and passes. Measured twice
-        before it fails: one sample slowed by the other checks running beside it failed a linear scan once, and a
-        quadratic scan fails both."""
+        seconds failed there on a linear scan. Under NOISE the run is too short to measure, and passes. Each size is
+        the fastest of three runs, and the whole is measured twice before it fails: a single run slowed by the other
+        checks running beside it failed a linear scan, and a quadratic scan fails every way."""
         def once() -> bool:
-            small = timed(lambda: scan_text(name, make(n // 4), cfg))
-            big = timed(lambda: scan_text(name, make(n), cfg))
+            small = min(timed(lambda: scan_text(name, make(n // 4), cfg)) for _ in range(3))
+            big = min(timed(lambda: scan_text(name, make(n), cfg)) for _ in range(3))
             return big < NOISE or big < GROWTH * max(small, NOISE / 4)
         return once() or once()
 

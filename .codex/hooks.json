@@ -31,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/skills/verify-change/scripts/verify.py\" unverified --hook",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/skills/harness/scripts/verify.py\" unverified --hook",
             "timeout": 20,
             "statusMessage": "Harness: checking the tree was verified"
           }

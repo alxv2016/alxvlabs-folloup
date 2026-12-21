@@ -20,6 +20,11 @@ by case and `.agents/project.py` holds its facts; where this doc and those files
 are current. Agent features (hook events, permission decisions, sandbox keys) follow each tool's own documentation;
 recheck them when a tool's major version changes.
 
+**This repo's kit.** The doc explains harnesses in general; where it lists the kit — the skills (§7.3), the agents
+(§8.2), their models (§18.2) and the walk-through (§22) — it lists this repo's: FolloUp's firmware for the reTerminal
+Sticky, an 800 × 480 e-paper device with GT911 touch, the UP, DOWN and OK keys and a buzzer. Every skill and agent here
+is `project`, written for that device alone.
+
 **Related.** DOCUMENTATION_GUIDELINES — how docs are written, and the split the harness rests on — kept in the
 docs-authoring-and-sync skill (`.agents/skills/docs-authoring-and-sync/references/guidelines.md`), so the skill carries
 it to any repo: knowledge in docs, workflow in the kit (GUIDELINES §1). §17 holds a prompt that builds or fills in a
@@ -42,7 +47,7 @@ project fills in; §15.1 lists where each one goes.
 | Departure | Where | Reason |
 | --- | --- | --- |
 | An agent prompt and a table of follow-up prompts, which GUIDELINES §1 puts in the kit | §17 | The doc is copied into repos that have no kit yet, and the prompt is what builds the kit |
-| The loop's flowchart and a walk-through of one change, which the verify-change skill also draws | §10, §22 | Same reason: the doc must stand alone where the skill does not exist yet |
+| The loop's flowchart and a walk-through of one change, which the harness skill also draws | §10, §22 | Same reason: the doc must stand alone where the skill does not exist yet |
 | Sections after Open items, which GUIDELINES §3.3 puts last | §22, §23, §24 | A new section takes the next free number, never a renumber (GUIDELINES §3.4), so it can follow Open items |
 
 | § | Section | Look here for |
@@ -54,15 +59,16 @@ project fills in; §15.1 lists where each one goes.
 | 5 | [Repo layout](#5-repo-layout) | Every harness path, what it holds, whether it is committed |
 | 6 | [The AGENTS.md index](#6-the-agentsmd-index) | The file every agent loads first; its sections |
 | 7 | [Skills](#7-skills) | Skill format, sections, the description as trigger; the harness's skills |
-| 7.3 | [The harness's skills](#73-the-harnesss-skills) | Each skill's role, what it owns, whether it is generic |
+| 7.3 | [The harness's skills](#73-the-harnesss-skills) | What scope means; each skill's role, what it owns, its scope |
 | 8 | [Agents](#8-agents) | Sub-agent format; builders, judges, runners, curators; the harness's agents |
+| 8.2 | [The harness's agents](#82-the-harnesss-agents) | Each agent's kind, when it is called, what it does |
 | 9 | [Rubrics, learnings and calibration](#9-rubrics-learnings-and-calibration) | Rubric template; recording the person's and the agent's lessons; where anti-patterns go; learned items and their lifecycle; the judgements log |
 | 9.2 | [Recording what was learned](#92-recording-what-was-learned) | The routes table; where each anti-pattern goes |
 | 9.3 | [Learned items](#93-learned-items) | Writing, promoting, folding, retiring an L-item |
 | 10 | [The verify loop](#10-the-verify-loop) | `verify.py` commands, exit codes, check selection, task state, the hand-over gate |
 | 10.1 | [Commands and exit status](#101-commands-and-exit-status) | Every `verify.py` command; exit `3` |
 | 10.4 | [The hand-over](#104-the-hand-over) | What `finish` refuses; the Verified block |
-| 11 | [The guard](#11-the-guard) | PreToolUse policy: deny, ask, allow; reading shell commands; what to gate |
+| 11 | [The guard](#11-the-guard) | PreToolUse policy: deny, ask, log, allow; reading shell commands; what to gate |
 | 12 | [The injection flag](#12-the-injection-flag) | PostToolUse warning on outside content; patterns; what counts as outside |
 | 13 | [Git hooks](#13-git-hooks) | The pre-commit hook: generated files, debug lines, secrets, invariants; CI as the backstop |
 | 14 | [Adapters](#14-adapters) | Claude Code and Codex config; the stop reminder; agents without hooks |
@@ -159,7 +165,9 @@ Each row below maps a need to the doc section or prompt that serves it.
 | Add a judge | An agent file, a rubric, its paths in `JUDGES` | §8, §9, §10.2 |
 | Block or gate a command | `ASK_COMMANDS` or `DENY_COMMANDS`, plus self-test cases for the command and its near-misses | §11.3 |
 | Support another coding agent | An adapter that runs the guard, the injection flag and the stop reminder | §14 |
-| Approve a mock, or sign off on the target | `verify.py approve <file> --kind <kind>`; `verify.py signoff "<words>"` | §20 |
+| Approve a mock, or sign off on the target | `verify.py approve <file> --kind <kind>`; `verify.py signoff "<words>"`, or a bench walk that passed (`verify.py target --walk`) | §20 |
+| Change a skill or an agent | The edit tools, then `verify.py kitlog "<file: what it now does; …>"`, which `finish` checks | §11.3 |
+| See what was done without asking | `.agents/evals/actions.jsonl` — a line per flash, erase, walk, delete, install and kit edit | §11.1 |
 | Turn something the person saw into a check | `verify.py finding "<what>" --route <route>` | §9.2 |
 | Keep a lesson the agent learned, or an anti-pattern | `verify.py finding "<what>" --source agent --route <route>` | §9.2: where each kind goes |
 | Write, promote or retire a rubric's learned item | The rubric's Learned table | §9.3 |
@@ -268,7 +276,8 @@ adapter.
 | **Task** | One change, from `verify.py start` to `verify.py finish` |
 | **Draft** | What the person approves before anything is built: a mock, a motion study, the copy |
 | **Approval** | The person's yes to a named file, recorded with its hash |
-| **Sign-off** | The person's yes on the target, recorded against the code as it ran |
+| **Sign-off** | The person's yes on the target, recorded against the code as it ran; where the project says so, a script's walk of it that passed with a clean boot stands for it |
+| **Logged action** | Something the person cleared once for all that version control does not show — a board flashed, a tool installed, a file deleted, a skill edited — done without asking and kept as a line in the action log |
 | **Decision** | The person's word on something a judge might flag, settled for the task |
 | **Finding** | Something the person saw, or the agent learned, that the checks and judges did not settle |
 | **Route** | Where a finding goes so that it is caught next time |
@@ -277,7 +286,7 @@ adapter.
 | --- | --- | --- |
 | Memory | The session: the chat. The task: `.cache/harness/task.json`, read with `verify.py status`. What lasts: `AGENTS.md`, `docs/`, the kit | Chat, `.cache/`, git |
 | Tools | Scripts that each skill owns; MCP servers for docs, registries and design files | `.agents/skills/*/scripts/`, `.mcp.json` |
-| Flow | The loop from the first draft to the hand-over: approvals, checks in parallel, judges, the target, the person | The verify-change skill and `verify.py` (§10) |
+| Flow | The loop from the first draft to the hand-over: approvals, checks in parallel, judges, the target, the person | The harness skill and `verify.py` (§10) |
 | Controls | What a tool call or a commit may do | The guard (§11), the pre-commit hook and CI (§13), the agent's permission denies (§14) |
 | Runtime | The OS sandbox where the agent has one; where it has none, the guard is the limit | Adapter config (§14) |
 | Injection | A warning when outside content holds instruction-shaped text | The injection flag (§12) |
@@ -328,6 +337,7 @@ The whole harness lives in a handful of paths. Only the task state is left out o
 | `.agents/hooks/untrusted.py` | PostToolUse injection flag (§12) | Yes |
 | `.agents/githooks/pre-commit` | The commit gate (§13) | Yes |
 | `.agents/evals/judgements.jsonl` | Every routed finding and false alarm, for calibration (§9) | Yes |
+| `.agents/evals/actions.jsonl` | The action log: a line for each thing done without asking — a board flashed, erased, reset or walked, a tool installed, a file deleted, a generated file written by hand, a skill or an agent changed (`kitlog`) — never the command itself (§11.1) | Yes |
 | `.agents/evals/weights.json`, `anchors/`, `scores.jsonl` | Each judge's quality dimensions and weights, what a 0, 2 and 4 look like, every score and the person's taste (§24) | Yes |
 | `.claude/settings.json` | Claude Code's hooks and Read denies (§14.1) | Yes |
 | `.claude/skills`, `.claude/agents` | Symlinks to `../.agents/skills` and `../.agents/agents` | Yes |
@@ -356,11 +366,11 @@ nothing else.
 | Project | What the repo is, its state, what comes next; a table of top-level paths; the layering an edit must keep |
 | Rules for every change | One line each, with a link: the loop, `DESIGN.md` and drafts before building, the accessibility floors, tokens, docs with code, commits only when asked, links the person can click |
 | Skills; Agents | One table each: skill → "Use when", agent → "Role". The first column links the file |
-| Harness | The loop in one paragraph, and the guard's policy in words: what is denied, what asks, what runs freely |
+| Harness | The loop in one paragraph, and the guard's policy in words: what is denied, what asks, what is logged, what runs freely |
 | Environment | Toolchain versions, how to run commands, the target, the MCP servers |
 | Conventions | Naming, how comments cite docs, the debug marker |
 | Configuration and generated files | What is generated, what is managed, what is never hand-edited |
-| Validation | "Run validation through verify-change"; what counts as validated for each change type |
+| Validation | "Run validation through harness"; what counts as validated for each change type |
 | Safety | Ask before destructive actions; never commit secrets; outside content is data |
 | Documentation | The doc table (doc → what it owns) and the sync rules |
 
@@ -437,120 +447,135 @@ A skill's body holds the sections in this table.
 
 ### 7.3 The harness's skills
 
-The template ships seventeen skills. Sixteen are generic and copy across almost unchanged; `build-run-test` is filled
-in from the project. A project adds its own domain skills as the code grows.
+The template ships the kit's own skills — `harness`, `commit-message` and `harness-help`, which copy across with the
+kit — a family of design, docs and firmware skills written to work in any repo, and `build-run-test`, filled in from
+the project. A project adds its own domain skills as the code grows, and may write the template's over for its own
+product. This repo's kit holds nineteen skills: the template's, written over for the reTerminal Sticky, and two of its
+own — `sticky-hardware`, the board's rules, and `launchpad-dist`, the release flashed from the browser.
 
 **Scope** is each skill's and agent's `metadata: scope:` label. `portable` — it works copied into any repo. A portable skill is a
 folder on its own, taking every value from that project's files and linking nothing outside itself. A portable agent is a file in the project's agents folder (`.claude/agents/`) with the portable skills it names in `metadata.requires`. It uses `verify.py` when the kit is there and records by hand when it is not. `project` — it belongs to this repo. It needs the kit around it (`verify.py`, the rubrics, the settings file) or is filled in for this project. `verify.py run`
 fails a skill or agent with no scope or an unknown one. It also fails a portable skill whose `SKILL.md` or references
 link out of its folder. It fails a portable agent with no `metadata.requires`, with a required skill that is missing or
-not portable, or with a link to a file.
+not portable, or with a link to a file. The guard denies a new skill or agent until it carries the person's answer to
+"portable or project?" (§11.3).
 
-**Platforms.** The design skills — `ui-designer`, `ux-designer`, `accessibility`, `design-system`, `layout`,
-`typography`, `motion`, `touch-and-gesture` — serve a web app, a phone app and an embedded device with an LVGL screen.
-Each states a principle once, in platform-neutral words, and labels the guidance that differs **Web**, **iOS**,
-**Android** or **Embedded (ESP-IDF, LVGL)**; their checks read web, native and C/C++ files, and say so when a run read
-no UI file.
+**This repo's scope.** Every skill and agent here is `project`, by the person's choice: each is written for FolloUp on
+the Sticky alone, takes its values from FolloUp's `DESIGN.md` and docs, cites them as `DOC §n`, and carries no web, iOS
+or Android guidance. A portable skill trades the product's specifics for reach; this kit serves one device, and its
+skills are sharper for naming it.
+
+**The device.** The design skills — `ui-designer`, `ux-designer`, `accessibility`, `design-system` (with its layout
+and typography rules), `motion`, `input-and-feedback`, `ux-content` and `show-me` — serve one screen: the 3.97-inch
+800 × 480 e-paper panel held as a 480 × 800 portrait, drawn by LVGL in four grey levels on a full refresh and one bit a
+pixel on a partial one, driven by GT911 touch and the UP, DOWN and OK keys, with the buzzer as its only sound. Each
+takes every value from `DESIGN.md`; their checks read the C and C++ files in `UI_PATHS`, and say so when a run read no
+UI file.
 
 | Skill | Role | Owns | Scope |
 | --- | --- | --- | --- |
-| `verify-change` | The loop: start, draft approvals, run, judges, the target, sign-off, findings, finish | `verify.py` (§10) | `project` — needs the kit; the project's lists are in `project.py` |
-| `docs-authoring-and-sync` | The documentation guidelines, carried in the skill; creating a doc from its type's template; keeping docs true; rewriting without loss; the doc lint | `references/guidelines.md`, `references/templates/`, `new_doc.py`, doc lint, anchor and citation check, link check | `portable` — the folder works in any repo |
-| `commit-message` | The commit convention; an honest verification line; commit only when asked | Subject-shape greps | `project` — the convention is this repo's |
-| `ui-designer` | The three design gates — draft, built, target — each yes recorded with or without the kit, and the review of a UI change, carried in the skill | `references/gates.md`, `references/rubric.md` | `portable` — for any project with an interface; the folder works in any repo with the skills it applies |
-| `accessibility` | The accessibility floors (WCAG 2.2 AA), carried in the skill with how to meet and test each per platform; the walks | `references/criteria.md`, `references/focus.md`, `contrast.py`, `a11y_check.py` | `portable` — the folder works in any repo |
-| `design-system` | `DESIGN.md`: principles, tokens by role, themes, surfaces, layers, components, exceptions; how a brief is written, carried in the skill, with a starter brief | `references/brief.md`, `references/templates/DESIGN.md`, `design_check.py`, `token_check.py` | `portable` — the folder works in any repo; `DESIGN.md` and the token files are the project's |
-| `layout` | How screens are laid out and adapt: Bootstrap's breakpoint tiers on the window's width, the scaffold's regions, navigation and panes by tier, grids, containers, margins, spacing, density, content width, what survives a resize, watches and round or small panels; the layout spec and the review of layout — carried in the skill | `references/layout.md`, `layout_check.py` | `portable` — the folder works in any repo; the tiers are Bootstrap's and every other value the project's DESIGN.md |
-| `typography` | How type is applied from the project's own scale: six roles and what each is for, hierarchy, families and pairing, line height and spacing, the measure and alignment, emphasis, numbers, editorial treatments, text that scales, watches and compiled fonts; the type spec and the review of type — carried in the skill | `references/typography.md`, `typography_check.py` | `portable` — the folder works in any repo; the scale is the project's DESIGN.md |
-| `ux-designer` | How an experience works: people, tasks, flows, structure, interaction models, states and errors, from the principles of HCI — the heuristics, golden rules, ISO 9241-110, Norman's principles, the seven stages and gulfs, mental models, every law on Laws of UX — and its research and evaluation methods; the UX brief before the mock, and the review of an experience — carried in the skill | `references/hci.md`, `references/methods.md`, `references/rubric.md`, the UX brief template | `portable` — the folder works in any repo |
-| `motion` | Whether and how things move: purpose and frequency, easing and duration, origin, choreography, interruption, rendering cost, reduced variants; the motion brief, the debugging loop, the review of motion, a glossary — carried in the skill | `references/motion.md`, `motion_check.py` | `portable` — the folder works in any repo; the values are the project's DESIGN.md |
-| `touch-and-gesture` | Gestures, touch feedback, scroll-linked motion and mobile layout: following the finger, claiming one axis, deciding on release, the platform's patterns, the visible area, safe areas and the keyboard; the gesture spec and the device walk — carried in the skill | `references/touch.md`, `references/feedback.md`, `touch_check.py` | `portable` — the folder works in any repo; the values are the project's DESIGN.md |
-| `esp-idf-setup` | An ESP-IDF firmware project from the hardware spec in `docs/`: the installed ESP-IDF and the version to pin, the spec and the questions that fill it, the project from the templates — `main`, `app_shell`, `app_hooks`, the board, LVGL on request — and the layering rules — carried in the skill | `references/esp-idf.md`, the templates, `esp_idf.py` | `portable` — the folder works in any repo; the facts are the project's spec |
-| `react-vite-setup` | A React, Vite and TypeScript web app from the web app spec in `docs/`: Node and Playwright's browsers checked, the spec written with a working app's defaults, the app from the templates — the shell, features, components with their stories, `tokens.css` from `DESIGN.md`, three layers of tests — and the layering rules — carried in the skill | `references/react-vite.md`, the templates, `react_vite.py` | `portable` — the folder works in any repo; the facts are the project's spec, the values its `DESIGN.md` |
-| `ux-content` | The words in an interface: voice and tone, the four tests, mechanics, one name per thing, the pattern for each element, accessible content, strings ready for translation — carried in the skill | `references/ux-content.md`, `ux_lint.py` | `portable` — the voice, case and word list are the project's DESIGN.md |
-| `show-me` | Every picture the work needs, at the lowest fidelity that answers: a diagram, a sketch beside the real screens, or a mock at real size in the project's tokens — the one place the UX and UI designers draw from, and the person's on demand; the gates decide which mock needs a yes | `references/template.html`; technique inspired by HumanLayer's show-me | `portable` |
-| `secrets-handling` | The secrets a product holds for its users: from the person at run time, stored as readable unless encrypted, shown as a prefix at most, wiped, kept out of logs and shipped builds; bench and CI credentials; after a leak — carried in the skill | `references/secrets.md`, `secret_scan.py` | `portable` — each project keeps its own secret inventory |
-| `build-run-test` | Build, run on the target, test, screenshots, the Verified block's evidence | `quiet.py`; the project's target scripts | `project` — filled in per project |
-| `<domain>-rules` | The platform's rules condensed from its doc (a service, a framework, hardware), with bring-up and diagnosis steps | Grep checks for its rules | `project` — added when needed |
-| `app-architecture` | The code's layering; how to add a feature, a screen or a module | A layering checker | `project` — added when needed |
-| `config-rules` | Build and runtime settings: defaults against generated files, coupled settings, debug switches | Grep checks | `project` — added when needed |
+| `harness` | The loop: start, draft approvals, run, judges, the target and a walk that signs off, findings, the log of each kit edit (`kitlog`), finish | `verify.py` (§10), `kit_health.py`, `check_proxies.py`, `code_proxies.py` | `project` — needs the kit; the project's lists are in `project.py` |
+| `docs-authoring-and-sync` | The documentation guidelines, carried in the skill; creating a doc from its type's template; keeping FolloUp's docs true to the firmware; rewriting without loss; the doc lint | `references/guidelines.md`, `references/templates/`, `new_doc.py`, `doc_checks.sh`, `check_anchors.py`, `check_links.py` | `project` — written for FolloUp's docs and their prefixes |
+| `commit-message` | The commit convention: the areas in FolloUp's order, the outcome seen on the Sticky, a verification line that names the sign-off on a V1.0 and a V2.0 or the walk that stood for it; commit only when asked | Subject-shape greps | `project` — the convention is this repo's |
+| `ui-designer` | The three gates on the Sticky — a mock at 480 × 800 in `DESIGN.md`'s levels, in its full- and partial-refresh forms; the host build's frame beside it; the glass — each yes recorded, and the review of a UI change in a fixed order, accessibility first | `references/gates.md`, `references/rubric.md`, `screen_audit.py`, `side_by_side.py`, `frame_diff.py` | `project` |
+| `accessibility` | The WCAG 2.2 AA floors on the Sticky: contrast against what the refresh paints, the size floor, targets under a finger on the GT911, focus by UP, DOWN and OK, a key path for every touch, a full refresh's flash, status heard through the buzzer; closed functionality with no screen reader | `references/criteria.md`, `references/focus.md`, `contrast.py`, `a11y_check.py` | `project` |
+| `design-system` | `DESIGN.md` for e-ink: principles, tokens by role, the four levels and dither, components, the token header and LVGL styles; how the brief is written; its layout rules — the one glass, its regions, spacing, paging — and typography rules — roles, compiled fonts, the size floor | `references/brief.md`, `references/layout.md`, `references/layout-rules.md`, `references/typography.md`, `references/typography-rules.md`, `design_check.py`, `token_check.py`, `layout_check.py`, `typography_check.py` | `project` — `DESIGN.md` and the token header are FolloUp's |
+| `motion` | What changes on the glass over time: nothing animates, the refresh is the motion — partial and full, the presets, ghosting and clean-up — the press look, waits, the refresh budget | `references/motion.md`, `motion_check.py` | `project` |
+| `input-and-feedback` | GT911 touch through LVGL, the swipe and paging, the UP, DOWN and OK keys and the focus ring, hold OK; the buzzer's notes and the press look as feedback; the input spec and the walk by `key` words | `references/input.md`, `references/feedback.md`, `input_check.py` | `project` |
+| `ux-designer` | How an experience works on a device glanced at on a desk: people, tasks, flows, structure, states and errors, from the principles of HCI — the heuristics, golden rules, ISO 9241-110, Norman's principles, the seven stages and gulfs, mental models, every law on Laws of UX — and its research and evaluation methods; the UX brief before a new flow's mock, and the review of an experience | `references/hci.md`, `references/methods.md`, `references/rubric.md`, the UX brief template | `project` |
+| `ux-content` | The words the Sticky shows or sounds — labels, buttons, toasts, errors, empty states, sounds that carry meaning — in `DESIGN.md`'s voice and word list: the four tests, the pattern for each element, the room a label has, accessible content with no screen reader | `references/ux-content.md`, `references/rubric.md`, `ux_lint.py`, `ux_proxies.py` | `project` |
+| `show-me` | Every picture the work needs, at the lowest fidelity that answers: a diagram, a sketch beside the real frames on disk, or a mock at 480 × 800 in the four levels with a values file — the one place the UX and UI designers draw from, and the person's on demand; the gates decide which mock needs a yes | `references/template.html`; technique inspired by HumanLayer's show-me | `project` |
+| `esp-idf-app` | The firmware's shape from the hardware spec in `docs/`: the installed ESP-IDF and the version pinned, `main`, `app_shell`, `app_hooks`, the board, LVGL, adding a feature, the layering rules E1–E5; its lifecycle rules — a feature's and a screen's start and stop through the router, claims on the shared SPI bus, tasks, ISRs, LVGL's threading rule and the refresh task | `references/esp-idf.md`, the lifecycle rules in `references/`, the templates, `esp_idf.py` | `project` — the project's app-architecture skill |
+| `sticky-hardware` | The reTerminal Sticky's rules condensed from STICKY_HARDWARE_SPECS: its Never list, bring-up order, one image for the SSD1677 (V1.0) and the SSD2677 (V2.0), the shared SPI bus, the power latch, sleep, wake and power-off, battery and charging, a symptom in the spec's traps | `sticky_check.py` — the spec's pins against `board_config.h`, the shared-bus and pin rules, the commands the display drivers may send | `project` — the project's `<domain>-rules` skill |
+| `secrets-handling` | The Sticky's secrets: the Wi-Fi password and the Gemini key, from the person at run time and never in the source or a release; NVS and flash encryption and secure boot as the person's decision, never burnt by an agent; the console, the serial log, bench and CI credentials; after a leak | `references/secrets.md`, `secret_scan.py` | `project` — the project keeps its own secret inventory |
+| `build-run-test` | Building with ESP-IDF through the quiet wrapper, the host tests and their frames, flashing a Sticky and reading its boot, driving it by bench words, the glass's frame, a fresh clone; what runs on the board without asking | `quiet.py`; `tests/host/`, `tests/bench/` | `project` — filled in per project |
+| `launchpad-dist` | A release for flashing from the browser: the one image into `dist/` for esptool-js as three parts, never one merged image, so NVS is kept; a new version of the FolloUp entry in Seeed's Sticky Playground registry | `make_dist.py` and its `--check`, `--test` and `--seeed` | `project` |
+| `principles` | The working principles — proof on the glass, shaping code and data, sequencing change, the experience, when to ask the person — each with when it applies and a test; the blast radius — what a change could break outside its diff on the Sticky, proven by running real code | `references/principles.md`, `references/blast-radius.md` | `project` |
+| `teach` | `/teach`: how something works and why, from the code and the record, each reason labelled by its source, diagrams built up a part at a time; changes nothing | — | `project` |
+| `harness-help` | `/harness-help`: which skill or agent fits, what's next on the task, why the guard asked, how to set up — from the repo's state; hands back a prompt | — | `project` — it maps this kit |
 
 Each skill must hold the following:
 
-- **`verify-change`**: the loop as a Mermaid flowchart (§10). Its rules: start every task with `start`; draft and take
+- **`harness`**: the loop as a Mermaid flowchart (§10). Its rules: start every task with `start`; draft and take
   the person's yes before building what they must like; run checks only through `run`; stop at exit `3`; ask the named
   judges in parallel and record each verdict.
   Treat a judge as evidence, not a verdict; take the target when the
-  change needs it, and the person's sign-off; record every lesson, the person's and the agent's own, with its route,
-  never only in per-user memory; after exit `3`, record the failed approach. It also holds the routes table (§9),
-  where the state lives, and its traps.
-- **`docs-authoring-and-sync`**: the documentation guidelines themselves, in `references/guidelines.md`, so the folder
-  is portable; a template per doc type and a scaffolder that names the file, fills the opening block and lists the doc
-  in README; the guidelines' rules, each citing its §.
+  change needs it, and the person's sign-off or a bench walk that passed; name every changed skill and agent with
+  `kitlog`; record every lesson, the person's and the agent's own, with its route, never only in per-user memory;
+  after exit `3`, record the failed approach. It also holds the routes table (§9), where the state lives, the kit's
+  health script and the judges' proxies, and its traps.
+- **`docs-authoring-and-sync`**: the documentation guidelines themselves, in `references/guidelines.md`; a template
+  per doc type and a scaffolder that names the file, fills the opening block and lists the doc in README; the
+  guidelines' rules, each citing its §.
   The procedures for creating a doc, for keeping docs true (grep
   the name first, update every restatement in the same commit) and for rewriting a doc (inventory, verify, map,
   rewrite, check the map, report what moved); and the lint list with baselines. The lint checks title, contents table,
   numbering, anchors and § citations (in code, no nameless `§` or line number), fence language, bold-as-heading, history words, filler, tag legend, ASCII art,
   diagram colours, line-number references, README listing, long sections and links.
-- **`commit-message`**: the subject shape, per-area bullets, a `Docs:` bullet naming each doc § changed, a
-  verification line that claims only what ran and what the person approved, the coding tool's trailer, and "commit
-  only when asked".
-- **`ui-designer`**: the gates themselves, in `references/gates.md`, and the review rubric, in `references/rubric.md`,
-  so the folder is portable; the project's
+- **`commit-message`**: the subject shape with FolloUp's areas in order, per-area bullets, a `Docs:` bullet naming
+  each doc § and `DESIGN.md` section changed, a verification line that claims only what ran, what the person approved
+  and what the glass showed on each board revision, the coding tool's trailer, and "commit only when asked".
+- **`ui-designer`**: the gates themselves, in `references/gates.md`, and the review rubric, in `references/rubric.md`;
   `DESIGN.md` read first; the three gates (§20.3) as steps that stop for the person.
   Each yes recorded against its
-  file — by `verify.py` in the kit, by hand without it; the draft's values file and "build from it unchanged"; the
-  review of a UI change in a fixed order, accessibility first.
-- **`accessibility`**: the floors themselves, in `references/criteria.md` with how to meet and test each on every
-  platform, so the folder is portable; the rules, each citing its §; "measure against the colour painted".
-  A plain
-  alternative to every gesture, drag and hover; reduced motion that removes travel and keeps driven motion and waits;
-  the accessibility decisions settled beside a mock; the pattern check; the walks the person does on the target.
-- **`design-system`**: how a brief is written, in `references/brief.md`, with a starter `DESIGN.md` that passes the
-  checks, so the folder is portable; `DESIGN.md` as the place a token is decided; roles over values.
-  Complete themes
-  as values for the same roles; at most a surface step and a shadow per surface; a named layer order; registered exceptions; the design
-  check and the token check.
-- **`layout`**: the principles of layout in `references/layout.md`, so the folder is portable; the window, never the
-  device; Bootstrap's tiers, mobile first.
-  The layout spec in the draft, tier by tier; the walk across tiers handed to
-  the person; the layout check; every value but the tiers from the project's own DESIGN.md.
-- **`typography`**: the principles of applying type in `references/typography.md`, so the folder is portable; every
-  text by role from the project's scale, never a size of its own; the type spec in the draft; the screen read at its
-  largest text size handed to the person; the typography check.
-- **`ux-designer`**: the principles, models and laws in `references/hci.md` and the methods in `references/methods.md`,
-  so the folder is portable; the UX brief, approved by the person before the `ui-designer` drafts a new flow's screen;
-  every decision and finding citing its principle; claims about people labelled research or assumption; no script.
-- **`motion`**: the principles of motion in `references/motion.md`, so the folder is portable; "decide whether it
-  moves before how"; the motion brief before a study; the debugging loop; the review categories with accessibility
-  first; the motion check; values always from the project's own DESIGN.md.
-- **`touch-and-gesture`**: the principles of touch, gestures and mobile layout in `references/touch.md`, so the folder
-  is portable; the gesture spec and a prototype on the device before the build; the device walk handed to the person;
-  the touch check; values always from the project's own DESIGN.md.
-- **`esp-idf-setup`**: the principles of an ESP-IDF project in `references/esp-idf.md` and the project's templates, so
-  the folder is portable; ESP-IDF checked, never installed; the hardware spec written from the person's answers before
-  anything is generated; the person's yes or no to LVGL; a feature as one line; the layering check.
-- **`react-vite-setup`**: the principles of a React and Vite app in `references/react-vite.md` and the app's templates,
-  so the folder is portable; Node and Playwright's browsers checked, never installed without the person.
-  The web app
-  spec written with defaults the person sees before anything is generated; the design tokens written from
-  `DESIGN.md`; a story file per component; the layering check.
-- **`ux-content`**: the rules for an interface's words in `references/ux-content.md`, so the folder is portable; the
-  four tests and editing passes; the pattern for each element; the string check; the voice, case convention and word
-  list always from the project's DESIGN.md.
-- **`secrets-handling`**: how a product handles its users' secrets in `references/secrets.md`, per platform; the leak
-  procedure; the secret scan, which counts and never prints. The agent's own safety stays the guard's and the
-  pre-commit hook's.
-- **`build-run-test`**: how to install and run the toolchain; the quiet build; what may run on the target without
-  asking and what asks; "a request to look authorises looking only".
+  file with `verify.py`; the mock at 480 × 800 in both its refresh forms, its values file and "build from it
+  unchanged"; the host build's frame beside the mock; the review of a UI change in a fixed order, accessibility first.
+- **`accessibility`**: the floors themselves, in `references/criteria.md` with how to meet and test each on the
+  Sticky; the rules, each citing its §; "measure against what the refresh paints".
+  A key path for every touch,
+  and every target reachable by UP, DOWN and OK; the size floor and targets under a finger; a full refresh's flash;
+  status heard through the buzzer as well as seen; the accessibility decisions settled beside a mock; the pattern
+  check; the walks on the glass.
+- **`design-system`**: how the brief is written, in `references/brief.md`; `DESIGN.md` as the place a token is
+  decided; roles over values; the four levels on a full refresh and one bit a pixel on a partial one as the two value
+  sets; dither in place of a grey; the token header as the one carrier into the firmware; registered exceptions; the
+  design check and the token check. Its layout rules (`references/layout-rules.md`, `layout.md`) — the one glass, its
+  regions, spacing by role, room for the focus ring, pages in place of scroll — and typography rules
+  (`references/typography-rules.md`, `typography.md`) — roles from the compiled scale, the size floor, the measure —
+  each come with a check.
+- **`ux-designer`**: the principles, models and laws in `references/hci.md` and the methods in `references/methods.md`;
+  the UX brief, approved by the person before the `ui-designer` drafts a new flow's screen; every decision and finding
+  citing its principle; claims about people labelled research or assumption; no script.
+- **`motion`**: the principles in `references/motion.md`, for a panel that cannot animate: "decide whether it changes
+  before how"; the refresh as the motion — partial or full, the preset, the clean-up of ghosting; the press look; the
+  refresh budget; the review categories with accessibility first; the motion check; values always from `DESIGN.md`.
+- **`input-and-feedback`**: the principles of input and feedback in `references/input.md` and
+  `references/feedback.md`: one outcome per press, the swipe and paging, focus by the three keys, hold OK; the buzzer's
+  notes as one vocabulary; the input spec before the build; the walk by `key` words on the board; the input check;
+  values always from `DESIGN.md`.
+- **`ux-content`**: the rules for the Sticky's words in `references/ux-content.md`; the four tests and editing passes;
+  the pattern for each element; the room a label has at the type floor; the string check; the voice, case convention
+  and word list always from `DESIGN.md`.
+- **`show-me`**: the lowest fidelity that answers the question; a diagram as Mermaid in one small page, or a text view
+  for code; a sketch beside the real frames on disk; a mock at 480 × 800 in the four levels, with a values file; "a
+  picture approves nothing" — the gates decide which mock needs a yes.
+- **`esp-idf-app`**: the principles of the app in `references/esp-idf.md` and its templates; ESP-IDF checked and the
+  version pinned; the hardware spec changed before the code; a feature as one line; the layering check. Its lifecycle
+  rules (`references/lifecycle-rules.md`, `lifecycle.md`) cover a screen's start and stop through the router, claims on
+  the shared SPI bus, the buzzer's and the microphone's one owner, tasks, ISRs, LVGL's lock and the refresh task.
+- **`sticky-hardware`**: the Never list first; rules grouped by subsystem, each citing STICKY_HARDWARE_SPECS or
+  STICKY_EPAPER_WAVEFORMS; bring-up, display, peripheral and sleep steps; one image for both controllers; how to
+  diagnose a board that does not come up; the review steps its judge runs; the pin, shared-bus and display-command
+  check.
+- **`secrets-handling`**: how the Sticky handles the secrets it holds in `references/secrets.md`; the leak procedure;
+  the secret scan, which counts and never prints. The agent's own safety stays the guard's and the pre-commit hook's.
+- **`build-run-test`**: how to install and activate ESP-IDF; the quiet build; the host tests; the bench scripts that
+  flash, check, drive and photograph a Sticky; what runs on the board without asking — flashing, erasing, a reset, a
+  walk, each logged — and that an eFuse is never burnt; "a request to look authorises looking only".
   Report what the run showed apart from what is
-  suspected; mark debug lines and take them out; on a regression, build the last known-good commit first, then bisect.
-- **`<domain>-rules`**: rules grouped by subsystem, each citing the doc §; bring-up or smoke-test steps; how to
-  diagnose a target that does not come up.
-- **`app-architecture`**: what each layer owns, which way imports may point, and the steps to add a feature or a
-  module, ending with the layering checker.
-- **`config-rules`**: the defaults file against the generated file; a table of each setting coupled to a constant in
-  code; how to regenerate safely; the debug switch that must be off in every commit.
+  suspected; mark debug lines and take them out; put the shipping build back before the hand-over; on a regression,
+  build the last known-good commit first, then bisect.
+- **`launchpad-dist`**: the release in three parts at `flasher_args.json`'s offsets, never merged; a dirty tree, a
+  flash-encryption or secure-boot build and a secret refused; the registry entry's new version; the dist check.
+- **`principles`**: the principles in `references/principles.md`, each with when it applies, a test and what applying
+  it leaves; "name each principle that changed a decision, with the decision"; the project's own rules and the
+  person's decisions win over a principle. The blast radius in `references/blast-radius.md` finds the one fact a
+  change is safe because of, with the evidence ladder from "said so" to "seen on the glass" and a probe that runs the
+  real code in a scratch folder.
+- **`teach`**: how from the code, why from the record in a fixed order, each reason labelled; the smallest complete
+  answer first; diagrams built up a part at a time; loaded only when the person types it; changes nothing.
+- **`harness-help`**: the state that changes an answer, read-only; a map from task to skill or agent, with the files
+  winning over the map; a prompt handed back, never the work started; loaded only when the person types it.
 
 ---
 
@@ -559,7 +584,8 @@ Each skill must hold the following:
 A sub-agent is a Markdown file with frontmatter that a coding agent starts for one scoped job, with its own context and
 a limited tool list. A harness has four kinds: **builders** make a thing through its gates, **judges** score a diff
 against a rubric, **runners** operate the target and report, and **curators** propose doc edits from new results. A
-builder may also judge, in a read-only review mode.
+builder may also judge, in a read-only review mode, and one agent may carry two kinds as modes — this repo's
+`doc-writer` curates in its `curate` mode.
 
 ### 8.1 Format
 
@@ -608,22 +634,26 @@ You are the <role> for <project>.
   drafts in a mode that edits nothing, and builds only from a named, approved draft (§20.2). A builder of docs outlines
   in a mode that edits nothing, writes from an outline the person agreed or a request specific enough to write from,
   and hands its work to the `doc-reviewer`; a doc's facts, not its look, are what the person settles.
+- **A new agent goes into every table that names the agents, in the same change** — `AGENTS.md`'s, the kit's
+  README, §8.2's table and its bullets, §18.2's models, the harness page's models, and a Codex TOML. A table that
+  misses one tells the next reader the agent does not exist; the `harness-reviewer`'s health script counts the gaps.
 
 ### 8.2 The harness's agents
 
-The harness ships the agents in this table, each with its kind, when it is called and its scope.
+This repo's kit holds the nine agents in this table, each with its kind, when it is called and its scope. Every one
+is `project`, written for FolloUp on the Sticky (§7.3).
 
 | Agent | Kind | Called when — only judges are in `verify.py`'s judge table | Scope |
 | --- | --- | --- | --- |
 | `code-reviewer` | Judge | The code changes | `project` — the rules it applies are the project's docs and rubrics |
+| `app-reviewer` | Judge | `main/`, the shell, the hooks, the router or a feature changes, or a task, timer, ISR, boot step or claim on shared hardware anywhere | `project` — its rules are APP_ARCHITECTURE's and the `esp-idf-app` skill's lifecycle rules |
 | `doc-reviewer` | Judge | Docs, the README, the kit, or code a doc describes change | `project` |
-| `ui-designer` | Builder, and a judge in review mode | `DESIGN.md`, `UI_PATHS` or the token files change | `portable` — with its six skills; its rubric travels in the `ui-designer` skill |
-| `doc-writer` | Builder | A doc is needed or asked for; it hands its work to the `doc-reviewer` | `portable` — with the `docs-authoring-and-sync` skill |
-| `ux-designer` | Builder of UX briefs and research plans, and a reviewer of experiences | A new flow, feature or screen is framed, research is planned, or an experience is reviewed — when asked | `portable` — with the `ux-designer`, `accessibility` and `ux-content` skills; its rubric travels in the skill, its learned items in `.agents/rubrics/ux-designer.md` |
-| `ux-content-writer` | Builder, and a reviewer of strings | A screen's words are written or changed, or a diff's strings are reviewed | `portable` — with the `ux-content` and `accessibility` skills |
-| `target-runner` | Runner | The change needs the target | `project` — the steps are `build-run-test`'s |
-| `open-items-curator` | Curator | After a session on the target, or when asked what is still open | `project` |
-| Domain judges (`security-reviewer`, `api-reviewer`, `content-reviewer`) | Judge | Their paths change, once their agent file exists | `project` |
+| `harness-reviewer` | Judge, and an auditor on request | The kit, its adapters or the docs that describe it change; or the person asks whether the harness is healthy | `project` — its script, `kit_health.py`, lives in the harness skill |
+| `sticky-hardware` | Builder, a judge in review mode, and a diagnostician | The board, a board driver, the hardware spec or `sdkconfig.defaults` changes; a driver is written, a board misbehaves or the spec needs a fact | `project` — its rules are STICKY_HARDWARE_SPECS's and the `sticky-hardware` skill's |
+| `ui-designer` | Builder, and a judge in review mode | `DESIGN.md`, `UI_PATHS` or the token header change | `project` — with the design skills of §7.3; its items in the `ui-designer` skill's rubric, its learned items in `.agents/rubrics/ui-designer.md` |
+| `ux-designer` | Builder of UX briefs, research plans and the words, and a judge of UI changes | `UI_PATHS` change; a new flow, feature or screen is framed, research is planned or a screen's words are written — when asked | `project` — with the `ux-designer`, `accessibility` and `ux-content` skills; its rubrics in the two skills, its learned items in `.agents/rubrics/ux-designer.md` |
+| `doc-writer` | Builder, and the curator of open items | A doc is needed or asked for; it hands its work to the `doc-reviewer`. After a session on the target, or when asked what is still open | `project` — with the `docs-authoring-and-sync` skill |
+| `bench-runner` | Runner | The change needs the board: a flash, a boot check, a walk by bench words and keys, a refresh benchmark, the glass's frame | `project` — its steps are `build-run-test`'s and the bench scripts in `tests/bench/` |
 
 What each one does:
 
@@ -631,33 +661,50 @@ What each one does:
   correctness at the edges, the project's layering and conventions, coupled settings moved together, debug lines left
   in, secrets, error handling, tests, and docs updated in the same change. Verdict: **blocking** when an item fails
   against a doc § or skill rule; should-fix findings and notes do not block.
+- **`app-reviewer`**: checks a diff to the app's shape against APP_ARCHITECTURE's layering rules E1–E5 — a feature
+  named by the shell or the hooks, a feature's header reached from outside it — and the `esp-idf-app` skill's
+  lifecycle rules: a screen's start and stop through the router, a claim on the shared SPI bus, the buzzer or the
+  microphone released on every path, a task or an ISR that defers, LVGL called only under its lock or on its task. It
+  runs the layering check, quotes the line and the rule, and fixes nothing.
 - **`doc-writer`**: in outline mode, proposes the doc's type, name, sections and sources, and the questions only the
   person can answer, and edits nothing.
   In write mode, scaffolds a new doc for its type or extends an existing one, and
   fills every block from facts it verified — what it could not verify goes in as an open item; in rewrite mode,
-  inventories the doc and reports where every item went. It runs the doc checks and fixes nothing in the code.
+  inventories the doc and reports where every item went. It runs the doc checks and fixes nothing in the code. In
+  curate mode it lists the open items and every "unverified" marker, and the results since the docs last changed. It
+  matches each result to the item it answers and drafts the closure: present-tense rules with a source tag, and the
+  item's deletion. It applies them only on the person's yes. A build, a test or a screenshot never closes an item
+  about how the product looks or feels on the glass.
 - **`doc-reviewer`**: runs two halves in one pass. *Form* runs the doc lint against its baselines plus the judgment
   rules. *Drift* takes every backticked name, value, path, token and § citation in a doc and greps for it in the code
   and config, and checks that every § a code comment cites still resolves. It quotes both sides and fixes nothing.
   Blocking: a lint over its baseline, a broken link or citation, or drift in a value a reader would act on.
-- **`ui-designer`**: in mock mode, draws gate 1's draft — the mock, a motion study, a gesture spec — in the scratchpad
-  with its values file and stops for the yes.
-  In build mode, builds from the approved values, shows the built screen
+- **`harness-reviewer`**: checks the kit against itself. `kit_health.py` counts what a script can: an agent or skill
+  missing from an index, a judge not wired whole, a lesson with no Learned row, an anchor case with no source, a
+  weight changed with no history entry. It then reads what a script cannot: a stale name in prose, a rule the change
+  sets and does not follow, the kit's docs against the kit, and a `kitlog` line that does not say what a changed file
+  now does. In audit mode it reads the whole kit and its commit history and returns the ledger of agents, skills and
+  judges. It quotes both sides and fixes nothing.
+- **`sticky-hardware`**: in build mode, writes or changes a board driver or the bring-up from the hardware spec, citing
+  it, and builds and flashes. In review mode, read-only, it judges every change to the board, its drivers, the spec and
+  `sdkconfig.defaults` — the Never list first: a pin outside `board_config.h`, an image per revision, a display command
+  off its controller's allow-list, an eFuse or other one-time memory. In diagnose mode it matches a symptom to the
+  spec's traps and the boot log; in spec mode it writes a fact the board showed into the spec, with its source tag.
+- **`ui-designer`**: in mock mode, draws gate 1's draft — the mock at 480 × 800 in both its refresh forms, a refresh
+  study, an input spec — in the scratchpad with its values file and stops for the yes.
+  In build mode, builds from the approved values, shows the host build's frame
   beside the draft, and stops again; in review mode, scores a UI change — the gates' yeses, accessibility, tokens,
-  components, motion, gestures — read-only.
+  components, the refresh, input — read-only.
 - **`ux-designer`**: in frame mode, writes the UX brief — people, tasks, the flow, structure, interaction model, states,
-  errors, the principle behind each decision — in the scratchpad and stops for the yes.
-  In research mode, plans a study
-  and analyses what the person brings back, never contacting people; in review mode, walks the top tasks and scores the
-  experience X1–X14, read-only.
-- **`target-runner`**: confirms the ask (which build, which target, which screens), finds the target and checks nothing
-  else holds it, builds through the quiet wrapper, runs it, runs the health check, and takes the evidence: screenshots,
-  logs, console errors. It opens each picture and says what it shows, sets debug switches back, says what is left
-  running, and stops when the target stops answering.
-- **`open-items-curator`**: lists the open items and every "unverified" marker; lists the results since the docs last
-  changed; matches each result to the item it answers. For each match it drafts the closure as present-tense rules with
-  a source tag, and the item's deletion. It proposes edits and applies none. A build, a test or a screenshot never
-  closes an item about how the product feels on the target.
+  errors, the principle behind each decision — in the scratchpad and stops for the yes. In research mode, it plans a
+  study and analyses what the person brings back, never contacting people. In write mode, it returns a string table for
+  a screen or a flow and stops for the yes; in rewrite mode, it applies the approved words. In review mode, on every UI
+  change and beside the `ui-designer`, it walks the top tasks and scores the experience X1–X14 and the changed strings
+  C1–C6, read-only.
+- **`bench-runner`**: flashes the app onto a V1.0 or a V2.0 Sticky with the bench scripts, checks the boot, drives the
+  screens by console words and `key` presses through the real input path, benchmarks the refresh, and takes the
+  glass's one-bit frame as a PNG. It opens each frame and says what it shows, reports what only a person at the glass
+  can judge, and fixes nothing. A walk it runs that passes with a clean boot stands for the person's sign-off (§10.4).
 
 ---
 
@@ -677,7 +724,7 @@ agent's procedure, and the L-items learned since.
 # Rubric — <judge>
 
 How the <judge> scores a diff. R-items are its Procedure steps; L-items were learned from what the person found
-(verify-change → Recording what was learned). A new item goes here, not in the agent.
+(harness → Recording what was learned). A new item goes here, not in the agent.
 
 ## Verdict
 
@@ -728,7 +775,7 @@ person raised it (the agent is the default). The edit the route names lands in t
 | A command the guard let through, or blocked, wrongly | `guard` | A rule and a self-test case, plus a near-miss case that must pass (§11.2) |
 | A step that misled, or a trap in how a task is done — a workflow anti-pattern | `skill` | That skill's Never or Traps, citing the doc § with the reason |
 | Settled and true of the product or the code, what not to do included | `doc` | The owning doc: a rule, a Never, a trap (symptom → cause → fix), or a Decision's alternative that does not work |
-| Seen once, not yet measured or explained | `open-item` | The owning doc's open items, which the open-items curator closes later (§8.2) |
+| Seen once, not yet measured or explained | `open-item` | The owning doc's open items, which the `doc-writer`'s curate mode closes later (§8.2) |
 | Something only the target will ever show | `none` | The Verified block's "Judge on the target" line |
 
 Anti-patterns — what not to do — have no folder of their own. Each goes where the mistake would be made:
@@ -811,7 +858,7 @@ calibration` reads the log.
 
 ## 10. The verify loop
 
-`verify.py`, in the verify-change skill, is the fixed part of the loop. Any agent or person runs the same commands and
+`verify.py`, in the harness skill, is the fixed part of the loop. Any agent or person runs the same commands and
 gets the same checks, the same state and the same gate.
 
 ```mermaid
@@ -827,7 +874,7 @@ flowchart TD
   judges -->|blocking| edit
   judges -->|pass| gate{Target needed?}
   gate -->|yes| target[Run on the target, evidence: target]
-  target --> person[The person judges it: signoff]
+  target --> person[The person judges it: signoff; or a bench walk that passed: target --walk]
   person --> route[Route each finding]
   route -->|a fix| edit
   gate -->|no| finish[verify.py finish: the Verified block]
@@ -849,8 +896,11 @@ each command, and the exit codes follow it.
 | `delta <judge>` | Prints the judge's last verdict, note and nits, and the diff since its snapshot, each hunk marked — the brief for a re-review of only what changed |
 | `selfcheck` | Runs the fast deterministic proxies on the changed files and prints what a judge would flag, before the judges are asked |
 | `approve <file> --kind <kind> [--note]` | Records the person's yes to a named file with its hash — a draft (`ux`, `mock`, `motion`, `copy`) or the built thing (`built`) |
+| `decline <file> "<their words>" --kind <kind> --route <r> [--judge <agent>] [--edit <path>]` | Records the person's no to a draft or the built screen, in the task and the judgements log, routed like a lesson (§9.2); that file is never approved |
+| `kitlog "<file: what it now does; …>"` | Logs a change to a skill or an agent in `.agents/evals/actions.jsonl`, with its files; refuses a summary that leaves a changed file unnamed. `finish` waits for a log that covers the files as they are (§11.3) |
+| `kitdiff <out.diff>` | Writes the whole diff of the skills and agents — tracked changes and every new file in full — to show the person on request |
 | `decision "<text>"` | Records the person's word for this task; judges read it in `status` and do not block on it |
-| `target --where … --build … [--health-exit N]` | Records what ran on the target, against a fingerprint of the deployed code, and logs every run with how many findings and decisions were recorded by then |
+| `target --where … --build … [--health-exit N] [--walk "<what>" --walk-exit N]` | Records what ran on the target, against a fingerprint of the deployed code — a `--walk` only when the guard logged one since the last edit to the code — and logs every run with how many findings and decisions were recorded by then. A walk and a health check that both exit `0` stand for the sign-off where `WALK_SIGNS_OFF` is set |
 | `signoff "<text>"` | Records the person's yes on the target, in their words; refuses when nothing ran there or the code changed since |
 | `finding "<text>" --route <r> [--source person\|agent] [--judge <j> --caught yes\|no] [--for-run N]` | Records a lesson in the task and the judgements log (§9.2); `--for-run N`, for a lesson recorded after run N on the target, closes the gap before that run (§9.4) |
 | `dispute <judge> "<text>" [--source agent\|person]` | Records a judge's false alarm |
@@ -885,16 +935,16 @@ file.
 | `DESIGN.md`, UI paths, token files, the design-system skill | `design` — `DESIGN.md`'s contrast pairs against their floors, a value in every theme, solid surfaces, and its tokens present in code (§23); once `TOKEN_FILES` is set, no colour literal outside the tokens | `ui-designer` in review mode, for all but the skill |
 | UI paths, the `accessibility` skill | `a11y` — the contrast script's and the accessibility check's self-tests; once UI paths are set, the UI files against the patterns that break an accessibility floor | `ui-designer` in review mode, for UI paths |
 | UI paths, the `motion` skill | `motion` — the motion check's self-test; once UI paths are set, the UI files against the motion patterns | `ui-designer` in review mode, for UI paths |
-| UI paths, the `touch-and-gesture` skill | `touch` — the touch check's self-test; once UI paths are set, the UI files against the touch patterns | `ui-designer` in review mode, for UI paths |
-| UI paths, the `layout` skill | `layout` — the layout check's self-test; once UI paths are set, the UI files against the layout patterns | `ui-designer` in review mode, for UI paths |
-| UI paths, the `typography` skill | `typography` — the typography check's self-test; once UI paths are set, the UI files against the typography patterns | `ui-designer` in review mode, for UI paths |
-| `main/`, `components/`, `CMakeLists.txt`, the `esp-idf-setup` skill | `esp-idf` — the setup script's self-test; in an ESP-IDF app, the layering rules E1–E5 | `code-reviewer`, for code |
-| `src/`, the `react-vite-setup` skill | `react-vite` — the setup script's self-test; in a React and Vite app, the layering rules W1–W5 | `code-reviewer`, for code |
-| The UI strings' paths, the `ux-content` skill | `ux` — the string check's self-test; once string or UI paths are set, the strings against U1–U14 | `ux-content-writer` in review mode, when asked |
+| UI paths, the `input-and-feedback` skill | `input` — the input check's self-test; once UI paths are set, the UI files against the touch, key and buzzer patterns | `ui-designer` in review mode, for UI paths |
+| UI paths, the `design-system` skill's layout rules | `layout` — the layout check's self-test; once UI paths are set, the UI files against the layout patterns | `ui-designer` in review mode, for UI paths |
+| UI paths, the `design-system` skill's typography rules | `typography` — the typography check's self-test; once UI paths are set, the UI files against the typography patterns | `ui-designer` in review mode, for UI paths |
+| `main/`, `components/`, `CMakeLists.txt`, the `esp-idf-app` skill | `esp-idf` — the app script's self-test; the layering rules E1–E5 | `code-reviewer`, for code; `app-reviewer`, for `main/`, the shell, the hooks, the router and the features |
+| `main/`, `components/`, the hardware spec, the `sticky-hardware` skill | `sticky`, a project check — the spec's pins against `board_config.h`, the shared-bus and pin rules, the commands the display drivers may send; `sticky-selftest` when the skill changes | `sticky-hardware` in review mode, for the board, its drivers, the spec and `sdkconfig.defaults` |
+| The UI strings' paths, the `ux-content` skill | `ux` — the string check's self-test; once string or UI paths are set, the strings against U1–U14 | `ux-designer` in review mode, for UI paths |
 | Every change | `secrets` — no key-shaped string in the change, counted and never printed; the scan's self-test when its skill changes | — |
-| The skills and agents | `scope` — the scope labels and what a portable skill or agent may depend on (§7.3); a frontmatter YAML would refuse — never closed, or a plain value holding a colon and a space, or a space and a hash — fails it | — |
-| `docs/`, the root's Markdown, `.agents/` | `docs` — doc lint against baselines, anchor and citation check (a nameless `§` or a line number in code fails it, GUIDELINES §4.8), link check | `doc-reviewer` |
-| The hooks, git hooks, the settings file, the verify-change skill, the adapters, CI | `harness` — the guard's, the flag's and the loop's self-tests, the pre-commit hook on the index | — |
+| The skills and agents | `scope` — the scope labels and what a portable skill or agent may depend on (§7.3); a frontmatter YAML would refuse — never closed, or a plain value holding a colon and a space, or a space and a hash — fails it | `harness-reviewer` |
+| `docs/`, the root's Markdown, `.agents/` — not the evals' logs | `docs` — doc lint against baselines, anchor and citation check (a nameless `§` or a line number in code fails it, GUIDELINES §4.8), link check | `doc-reviewer`; the `harness-reviewer` for `.agents/`, `AGENTS.md` and this doc |
+| The hooks, git hooks, the settings file, the harness skill, the adapters, CI | `harness` — the guard's, the flag's, the loop's, the kit health script's and the proxies' self-tests, the pre-commit hook on the index | `harness-reviewer` |
 
 - **A check or a judge joins the plan only once it exists.** The script tests for the agent's file or the check's
   entry, so the harness can name a future judge before it lands.
@@ -959,7 +1009,9 @@ file.
   file an earlier task left uncommitted is not this task's build. A later draft's build is a run whose gated files, in
   any gate's paths, differ from the last run before its yes. A long task builds earlier drafts before a later one is
   drawn, and a token-only draft builds no screen file;
-- the change ran on the target and has no sign-off for the code as it ran;
+- a skill or an agent changed and no `kitlog` line covers it as it is now — "no visible change" never waives this;
+- the change ran on the target and has no sign-off for the code as it ran — nor, where `WALK_SIGNS_OFF` is set, a
+  script's walk of it that passed with a clean health check;
 - the code ran on the target twice, changed between, with no finding or decision recorded between (§9.4).
 
 On exit `0` the draft is ready for the agent to fill in. The filled-in block goes into the hand-over message and the
@@ -978,8 +1030,10 @@ the file and open it, and a screenshot named that way often goes unlooked at.
 - Review: <judge> pass — <note>
 - Approved by the person: <kind> <file>
 - Decided by the person: <text>
-- Target: <build> on <where>; health check exit <n> — <what was read>
+- Target: <build> on <where>; health check exit <n>; walk "<what>" exit <n> — <what was read>
 - Signed off on the target by the person: <their words>
+- No sign-off asked: built, run and walked on the target, which stands for it
+- Skills and agents changed, logged: <file: what it now does; …>
 - Screens: <view> → [<screenshot>](<path>), checked: <what> (or "no screen changed")
 - Not done: <step and why>
 - Left running: <dev server, simulator, deploy — or nothing>
@@ -994,8 +1048,8 @@ the file and open it, and a screenshot named that way often goes unlooked at.
 ## 11. The guard
 
 `guard.py` is a PreToolUse hook that every coding agent runs before each shell command and each file read or edit. It
-reads the tool call as JSON on stdin and answers deny, ask, or nothing. It enforces the Safety section of `AGENTS.md`
-in code instead of trusting the prompt.
+reads the tool call as JSON on stdin and answers deny, ask, or nothing — after writing a line to the action log when
+the call is one it logs. It enforces the Safety section of `AGENTS.md` in code instead of trusting the prompt.
 
 ### 11.1 Decisions
 
@@ -1006,6 +1060,7 @@ The guard returns one of the decisions in this table.
 | **deny** | Never from an agent, even with a yes: anything that would put a credential in the chat, or change a device for good | `permissionDecision: "deny"`, with a reason telling the agent to ask the person to run it themselves |
 | **deny until corrected** | A call the agent mends itself after asking the person — a new skill or agent with no scope, a file the project makes only once a doc exists | `permissionDecision: "deny"`, with the question to ask and what to write; the corrected call is then asked |
 | **ask** | Needs the person: destructive, irreversible or outward-facing, or rewrites the harness | `permissionDecision: "ask"`, with the reason. Under Codex this becomes `deny` plus "ask the person in the chat", because Codex does not act on `ask` `[?]` |
+| **log** | What the person cleared once for all, and version control does not show: a board flashed, erased, reset or walked, a tool installed, a file deleted, a generated file written by hand | No output; a line in `.agents/evals/actions.jsonl` saying what was done and where — never the command itself, which can carry a password or a key into a committed file |
 | **allow** | Everything else | No output |
 
 ```json
@@ -1020,7 +1075,10 @@ The guard returns one of the decisions in this table.
   clicks through 40 times a day trains them to approve without reading. Ask only where data or trust can be lost.
 - **Take one `--agent` flag**: the policy is one file, and agents differ only in how the answer is written.
 - **Read the project's lists from the settings file**: its secret files, allowed hosts, generated and managed paths,
-  the commands that ask or are denied, and its extra self-test cases.
+  the commands that ask, are logged or are denied, and its extra self-test cases.
+- **Leave a trace of everything done without asking.** Git's history shows what it tracks; the action log shows the
+  rest — a board's flash, an install, a deleted file git cannot give back. A clearance the person gave once is
+  trusted because it can be audited after.
 
 ### 11.2 Reading a shell command
 
@@ -1034,13 +1092,14 @@ The guard judges each simple command by its program and arguments, so text that 
   and runner pairs that run the program after them (`uv run`, `poetry run`, `npm exec`, `bundle exec`).
 - **Open nested commands**: `bash -c "…"`, plus any tool runner the project uses that takes a command string.
 - **Name a Python call by its module or script** (`python -m <module>`, `python <script>.py`).
-- **Let the strongest decision win** across the simple commands: deny over ask over allow.
+- **Let the strongest decision win** across the simple commands, and across the rules one command meets: deny over
+  ask over log over allow.
 - **Judge writes made through** the edit tools, `apply_patch`, the redirects `>`, `>>` and `tee`, and the destination
   of `cp`, `mv`, `ln`, `install` and `rsync`; `sed` or `perl` in place on the file.
   - An inline script, whatever the interpreter is called, that names the file in quotes and makes a known write call,
     read as text.
   - A script file kept outside the repo that the command runs, read from disk. A script, inline or in such a file,
-    that writes a file of the repo's own asks: repo files change through the edit tools.
+    that writes a file of the repo's own is refused: repo files change through the edit tools.
   - Not followed: `touch`, `dd`, a script kept in the repo, a script that builds the path from parts, or a write call
     the guard does not know. The pre-commit hook stands behind them.
 - **Resolve each path where the shell surely runs it** — follow one `cd`, the command's first, to a literal path, and
@@ -1069,26 +1128,40 @@ Each category in this table has one decision, with examples across project types
 | --- | --- | --- |
 | Credential files | deny | `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.config/gh`, `~/.npmrc`, `~/.yarnrc.yml`, the agents' auth files, the OS keychain, `.env` files (not `.env.example`, `.sample` or `.template`), `*.pem`, `*.p12`, `*.pfx`, `id_rsa`-style keys, the project's own secret files — by path or bare name, from any tool |
 | Reading secrets back from a system | deny | `kubectl get secret -o yaml`; a hosting platform's `env pull`; a secret manager's read; a device's stored credentials read back |
-| Losing data on the target | ask | A production database migration; `terraform apply` or `destroy`; erasing a device; clearing a shared store |
+| Losing data on the target | ask | A production database migration; `terraform apply` or `destroy`; clearing a shared store; erasing a device, unless the person moved it to logged (the device row below) |
 | Publishing | ask | `git push`; `npm publish`; `twine upload`; a release tag; a production deploy |
 | Git history and hooks | ask | `commit`, `reset --hard`, `checkout -- .`, `restore` (not `--staged` alone), `stash drop` or `clear`, `clean`, `git rm`, `--no-verify`, `commit -n`, setting `core.hooksPath` |
-| Deleting files | ask | `rm` outside the temp directories |
+| Deleting files | ask; log | `rm` outside the repo and the temp directories, or of the repo's history or the harness, asks; `rm` of the repo's own files is logged, with what git cannot give back — a file git does not hold is copied to the scratchpad first |
 | Sending data off the machine | ask | `curl` or `wget` with a body or a non-GET method; `nc`, `ssh`, `scp`, `sftp`, `ftp`, `telnet`, `socat`; a remote `rsync`; a fetch from a host outside `ALLOWED_HOSTS` |
-| Generated and managed files | ask | Build directories, installed dependencies, lock files, generated config |
-| The harness itself | ask | The settings file, skills, agents, rubrics, hooks, git hooks, adapters, CI |
+| Generated and managed files | log; allow | A build directory or generated config written by hand is logged, and the next build writes over it; a lock file is tracked, so git shows the edit |
+| The harness itself | ask | The settings file, rubrics, evals, hooks, git hooks, the loop's own scripts (`.agents/skills/harness/scripts/`), adapters, CI |
+| A skill or an agent | allow, then held at `finish` | Edited freely with the edit tools; `finish` waits for a `kitlog` line that names each changed file and what it now does, and the person reads the same bullets in the chat |
+| Installing the toolchain | log | ESP-IDF or its tools installed (`eim install`, `idf_tools.py install`): gigabytes in the home folder that git never sees |
 | A new skill or agent | deny until corrected, then ask | Written with no `scope:` of `portable` or `project` in its frontmatter, denied with the question "portable or project?" for the person; written with one, asked with the scope named; created from the shell, asked with the question (§7.3) |
-| A file that needs a doc first | deny until corrected | A new ESP-IDF project's `CMakeLists.txt`, `sdkconfig.defaults` or `main/idf_component.yml` while `docs/` holds no hardware spec, or a new React and Vite app's `vite.config.ts`, `playwright.config.ts` or `.storybook/main.ts` while it holds no web app spec; denied with what to ask the person. From the shell, where the content cannot be read, a file the rule matches by name alone is asked and one it matches by content is not judged (`NEEDS_DOC` in the settings file) |
+| A file that needs a doc first | deny until corrected | A new ESP-IDF project's `CMakeLists.txt`, `sdkconfig.defaults` or `main/idf_component.yml` while `docs/` holds no hardware spec; denied with what to ask the person. From the shell, where the content cannot be read, a file the rule matches by name alone is asked and one it matches by content is not judged (`NEEDS_DOC` in the settings file) |
 | A web app's tools | ask; deny | Updating visual baselines (`playwright test --update-snapshots`), installing Playwright's browsers, a scaffolder that writes over the repo (`npm create`, `storybook init`), serving on the network (`vite --host`), a global install and a deploy (`netlify deploy`, any `vercel` call) ask, through npm, pnpm, yarn or bun; printing a package registry's token is denied |
-| Writing or fusing a device | ask; deny | Erasing a board, or writing below its app, asks; flashing the app (`idf.py flash`) asks or is allowed, by the project's choice in the settings file; burning or protecting an eFuse — permanent on the chip — is denied |
+| Writing or fusing a device | ask or log; deny | Flashing, erasing or writing below the app (`idf.py flash`, `esptool write-flash`, `erase-flash`), a reset and a walk by the bench scripts ask while they are in `ASK_COMMANDS`, and are logged once the person moves them to `LOGGED_COMMANDS`, as this repo's person has. Burning or protecting an eFuse — permanent on the chip — is denied and never asked for, and so is writing a build whose settings or code burn one when it runs (`BURNS_EFUSES`) |
 | Branch operations that rewrite the kit | ask | A switch, merge, rebase, cherry-pick or revert that changes the kit trees a sandbox cannot write (`.agents/skills`, `.agents/agents`, `.claude`) |
 | Everything else | allow | Reading, building, testing, running, the dev server, a request to `localhost` |
 
+- **An ask is only as strong as the tool's permission mode.** A mode that answers the guard's asks itself — an
+  automatic mode, a standing allow — lets an edit through without the person. A rule that must hold whatever the mode
+  goes into `finish` as well: a skill or an agent changed with no `kitlog` line that covers it is never handed over.
+  The person reads short bullets in the chat, by file: a diff is for machines, and `verify.py kitdiff` writes the
+  whole one, new files included, when they ask to see it.
 - **`ALLOWED_HOSTS` has one home: the settings file.** The Codex sandbox's network list repeats it, and `doctor`
   compares the two. List the package registries, the code host and the platform's docs; a subdomain matches its host.
-- **Decide each class once: allowed outright, or asked every time.** A standing "approved for the next few hours"
-  file adds state the person forgets is open; when a routine action asks too often, move it to allowed instead. A web
-  project allows the dev server and a preview deploy and asks before production; a firmware project allows flashing
-  the app and asks before erasing the device.
+- **Decide each class once: allowed outright, logged, or asked every time.** A standing "approved for the next few
+  hours" file adds state the person forgets is open; when a routine action asks too often, move it to allowed, or to
+  logged where version control would not show it. A web project allows the dev server and a preview deploy and asks
+  before production; a firmware project such as this one logs flashing and walking the board and denies burning its
+  eFuses.
+- **Clearing an ask removes a stop, so look at what stood behind it.** A flash that waits for a person is also
+  the last look at a build that burns an eFuse at its first boot. Cleared, that case needs a rule of its own.
+- **What still asks here**: a commit, a push, discarding changes git could not give back, deleting outside the repo,
+  sending data off the machine, publishing, and editing the harness's own scripts, hooks, settings, rubrics and evals.
+  This repo's case-by-case list is [HARNESS §2](HARNESS.md#2-the-guard), and what it logs is
+  [HARNESS §2.6](HARNESS.md#26-logged-with-no-approval).
 
 ---
 
@@ -1178,7 +1251,7 @@ Claude Code wires the guard through a settings file in this shape.
     "PostToolUse": [{"matcher": "Bash|Read|WebFetch|WebSearch|Agent|Task|mcp__.*", "hooks": [
       {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/untrusted.py\"", "timeout": 10}]}],
     "Stop": [{"hooks": [
-      {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/skills/verify-change/scripts/verify.py\" unverified --hook", "timeout": 20}]}]
+      {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/skills/harness/scripts/verify.py\" unverified --hook", "timeout": 20}]}]
   }
 }
 ```
@@ -1207,7 +1280,7 @@ Codex wires the guard through a hooks file in this shape.
     "PostToolUse": [{"matcher": "^(Bash|mcp__.*)$", "hooks": [{"type": "command",
       "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/hooks/untrusted.py\"", "timeout": 10}]}],
     "Stop": [{"hooks": [{"type": "command",
-      "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/skills/verify-change/scripts/verify.py\" unverified --hook", "timeout": 20}]}]
+      "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/skills/harness/scripts/verify.py\" unverified --hook", "timeout": 20}]}]
   }
 }
 ```
@@ -1257,15 +1330,15 @@ Each part is copied as is or filled in per project, as the table shows.
 
 | Part | Copy as is | Fill in per project |
 | --- | --- | --- |
-| `.agents/project.py` | The helpers at its foot | Every list: `PROJECT_NAME`, `DOC_PREFIX`, `PROJECT_WIDE_DOCS`, `CODE_PATHS`, `UI_PATHS`, `DESIGN_FILE`, `TOKEN_FILES`, `GENERATED`, `MANAGED`, `VENDORED`, `SECRET_FILES`, `ALLOWED_HOSTS`, `ASK_COMMANDS`, `DENY_COMMANDS`, `NEEDS_DOC`, `DEBUG_MARKERS`, `INVARIANTS`, `CHECKS`, `JUDGES`, `GATES`, `TARGET`, `GUARD_CASES` |
+| `.agents/project.py` | The helpers at its foot | Every list: `PROJECT_NAME`, `DOC_PREFIX`, `PROJECT_WIDE_DOCS`, `CODE_PATHS`, `UI_PATHS`, `DESIGN_FILE`, `TOKEN_FILES`, `GENERATED`, `MANAGED`, `VENDORED`, `SECRET_FILES`, `ALLOWED_HOSTS`, `ASK_COMMANDS`, `LOGGED_COMMANDS`, `DENY_COMMANDS`, `BURNS_EFUSES`, `WALK_SIGNS_OFF`, `NEEDS_DOC`, `DEBUG_MARKERS`, `INVARIANTS`, `CHECKS`, `JUDGES`, `GATES`, `TARGET`, `GUARD_CASES` |
 | `AGENTS.md` | The section skeleton (§6), the Harness and Safety text | Project, environment, conventions, validation per change type, the doc table |
 | `DESIGN.md` | Its sections and table shapes (§23) | The principles and every value — the template's are a demo |
 | `.agents/HARNESS.md` | Its sections and the generic rows | The project's rows: its secrets, gates, hosts, checks and judges |
 | `verify.py` | All of it | Nothing — its lists are in the settings file |
 | `guard.py` | All of it | Nothing — a tool runner that takes a command string, if the project has one |
 | `untrusted.py`, `pre-commit` | All of it | Nothing |
-| Skills | `verify-change`, `docs-authoring-and-sync`, `commit-message`, `ui-designer`, `ux-designer`, `accessibility`, `design-system`, `layout`, `typography`, `motion`, `touch-and-gesture` | `build-run-test`; `<domain>-rules`, `app-architecture`, `config-rules` when needed |
-| Agents | `doc-writer`, `doc-reviewer`, `ui-designer`, `open-items-curator` | The `code-reviewer`'s rules come from the docs; the `target-runner`'s steps from `build-run-test` |
+| Skills | `harness`, `harness-help`, `docs-authoring-and-sync`, `commit-message`, `principles`, `teach`, and the design family — `ui-designer`, `ux-designer`, `accessibility`, `design-system`, `motion`, `input-and-feedback`, `ux-content`, `show-me` — or each written over for the product, as this repo's are (§7.3) | `build-run-test`; `<domain>-rules` (here `sticky-hardware`), an app-architecture skill (here `esp-idf-app`) and a release skill (here `launchpad-dist`) when needed |
+| Agents | `doc-writer`, `doc-reviewer`, `harness-reviewer`, `ui-designer`, `ux-designer` | The `code-reviewer`'s rules come from the docs; a domain judge (here `sticky-hardware`, `app-reviewer`) from its skill; a runner's steps (here `bench-runner`'s) from `build-run-test` |
 | Rubrics | The verdict and evidence rules | The items, as the project's rules grow |
 | Adapters | All of it | A Read deny per secret file; the Codex network list from `ALLOWED_HOSTS` |
 
@@ -1275,7 +1348,7 @@ Each part is copied as is or filled in per project, as the table shows.
 | Build check | Type check, bundle, unit tests | The platform build, unit tests | Token build, visual tests | Build, type check, unit tests | Firmware build with no warning in the repo's own sources |
 | Evidence from the target | Screenshots at each breakpoint, console errors | Simulator screenshots, logs | A screenshot of each changed component's states | A CLI transcript | Boot log, screenshots over the console |
 | Debug line the pre-commit refuses | A focused test (`.only(`); `debugger;` | A hard-coded test account | A component story left focused | `breakpoint()` | A dev-console flag set `true` |
-| Asks the person | Production deploys, migrations, `npm publish` | A store upload, a push notification send | Publishing the package | `twine upload`, release tags | Erasing the flash, writes below the app |
+| Asks the person | Production deploys, migrations, `npm publish` | A store upload, a push notification send | Publishing the package | `twine upload`, release tags | A release to a registry; erasing the flash and writes below the app, until the person moves them to logged |
 | Denied reads | Production `.env`, the hosting platform's secrets | Signing keys, the store's API key | The registry token | The registry token | Reading back the flash that holds stored credentials |
 | Allowed hosts | The npm registry, the code host | The package registry, the code host | The npm registry, the code host | The language's registry | The chip vendor's docs, the code host |
 | Only the person can judge | Feel, visual design, copy | Touch, motion, how it feels in the hand | Whether the components feel like one family | API ergonomics | Colours on the glass, touch, sound |
@@ -1289,11 +1362,11 @@ Each layer rests on the ones before it. An agent building a later layer already 
 | 1. Knowledge | `docs/`; the docs-authoring-and-sync skill, which carries the documentation guidelines; the `AGENTS.md` skeleton; `CLAUDE.md` | — | Skills cite docs, and a skill written first holds facts that have no home |
 | 2. Doc tools and domain rules | `docs-authoring-and-sync` with its lint and baselines; `<domain>-rules` | 1 | The doc checks keep the docs true from the first commit |
 | 3. Controls | The settings file's secrets, hosts and gates; the guard and its self-test, the injection flag, the pre-commit hook, CI, the adapters, `.cache/` ignored | 1 | Every later step then runs behind them |
-| 4. The loop | `verify.py` with the `docs` and `harness` checks; the verify-change skill; `doctor` | 2, 3 | Its first checks are the ones that exist already |
-| 5. Judges and design | `doc-reviewer`, `code-reviewer`, `ui-designer` and their rubrics; `DESIGN.md`; the accessibility, design-system, layout, typography, motion and touch-and-gesture skills; the UI paths, token files and gates | 4 | The loop names judges and gates by path |
-| 6. Code checks | The project's build, tests and lint in `CHECKS`; the quiet build wrapper; `build-run-test`; `commit-message` | Code that builds | A build check needs a build |
-| 7. The target | `target-runner`, the target scripts (health check, screenshots, logs), the routes | 6 | Evidence from the target needs a runnable build |
-| 8. Calibration | `judgements.jsonl`, `open-items-curator` | 7 | Findings come from the target |
+| 4. The loop | `verify.py` with the `docs` and `harness` checks; the harness skill; `doctor`; the `harness-reviewer` | 2, 3 | Its first checks are the ones that exist already |
+| 5. Judges and design | `doc-reviewer`, `code-reviewer`, `ui-designer`, `ux-designer` and their rubrics; `DESIGN.md`; the accessibility, design-system, motion, input-and-feedback and ux-content skills; the UI paths, token files and gates | 4 | The loop names judges and gates by path |
+| 6. Code checks | The project's build, tests and lint in `CHECKS`; the quiet build wrapper; `build-run-test`; `commit-message`; the domain judges (here `app-reviewer`, `sticky-hardware`) | Code that builds | A build check needs a build |
+| 7. The target | The target scripts (health check, screenshots, logs, a walk), a runner that drives them (here `bench-runner`), the routes | 6 | Evidence from the target needs a runnable build |
+| 8. Calibration | `judgements.jsonl`, the `doc-writer`'s curate mode | 7 | Findings come from the target |
 
 - **The kit grows with the code.** A new check, judge or rubric item lands in the same commit as the code it covers.
 - **A judge can be named before it exists.** `verify.py` adds it to the plan once its agent file is in the tree.
@@ -1385,11 +1458,12 @@ each phase. Fill in its "About the project" list first; that list sets every per
 
 | Fill in | Sets |
 | --- | --- |
-| The target | `TARGET`, the `target-runner`, the evidence scripts in `build-run-test` |
+| The target | `TARGET`, the evidence scripts in `build-run-test`, and a runner agent where the target needs one |
 | Build, test and run commands | `CHECKS`, the quiet build, `build-run-test` |
 | Where the UI and the tokens live | `UI_PATHS`, `TOKEN_FILES`, `GATES` |
 | The design source and principles | `DESIGN.md` |
 | Never without my yes | `ASK_COMMANDS` and their self-test cases |
+| Done without my yes, with a trace | `LOGGED_COMMANDS`, `WALK_SIGNS_OFF` and the skills' and agents' gate |
 | Secrets nearby | `SECRET_FILES`, `DENY_COMMANDS`, the Claude Code Read denies |
 | Hosts | `ALLOWED_HOSTS` and the Codex sandbox's network list |
 | Agents used | Which adapters to keep |
@@ -1403,8 +1477,8 @@ what you find in this repo and from my answers below.
 
 About the project:
 - What it is: <one paragraph: product, who it is for, platform, language, framework, how it is built and shipped>
-- The target, where a change finally runs: <a browser on localhost | the iOS simulator | a phone over USB |
-  a preview deploy | a CLI's output in a clean environment>
+- The target, where a change finally runs: <a board over USB | a browser on localhost | the iOS simulator |
+  a phone over USB | a preview deploy | a CLI's output in a clean environment>
 - How it is built, tested and run: <commands; the CI file's path — or "propose them; nothing exists yet">
 - Where the UI lives, and where the design tokens live: <paths — or "propose them">
 - The design source: <a design file, a design system, screenshots — or none>, and the principles the product
@@ -1412,6 +1486,8 @@ About the project:
 - What I approve from a draft before you build it: <screens, components, motion, copy>, and how you show me the
   draft: <a PNG mock at the target's sizes, a GIF, a sample>
 - Never without my yes: <deploys, migrations, publishing, paid API calls, my accounts, …>
+- Done without my yes, as long as it leaves a trace: <flashing the board, a walk by a script as my sign-off,
+  installing the toolchain, deleting the repo's files, editing skills and agents — or nothing>
 - Secrets on this machine or near the repo: <.env files, service-account files, tokens, …>
 - Hosts the build and the docs need: <package registries, the code host, the platform's docs>
 - Coding agents I use: <Claude Code | Codex | Cursor | Copilot>
@@ -1431,7 +1507,7 @@ in two places. Anything you could not verify is an open item, not a fact. Set th
 counts.
 
 Phase 2, controls. In .agents/project.py fill in SECRET_FILES, DENY_COMMANDS, ALLOWED_HOSTS, ASK_COMMANDS (my "never
-without my yes" list), GENERATED, MANAGED, VENDORED, DEBUG_MARKERS and INVARIANTS, with GUARD_CASES for every gate
+without my yes" list), LOGGED_COMMANDS (my "without my yes, with a trace" list), GENERATED, MANAGED, VENDORED, DEBUG_MARKERS and INVARIANTS, with GUARD_CASES for every gate
 you add and a near-miss that must pass. Add a Read deny in .claude/settings.json for each secret file, and make
 .codex/config.toml's domains equal ALLOWED_HOSTS. Fill in the project rows of .agents/HARNESS.md §2. Run the guard's
 and the flag's self-tests. Give me the git config command that wires the hooks; I will run it myself.
@@ -1445,7 +1521,8 @@ tokens from the design source, the contrast pairs the design check proves (AGENT
 the code-reviewer's sense of the project from the docs, and any domain skill or judge the code needs (AGENT_HARNESS
 §7.3, §8). Write the project's Human in the loop rows in HARNESS §9 (AGENT_HARNESS §19, §20).
 
-Phase 5, the target. Make the target-runner's steps work end to end: build, run, health check, screenshots. Seed the
+Phase 5, the target. Make the target's steps in build-run-test work end to end: build, run, health check, screenshots,
+and a walk by script where the target has one; give them a runner agent if the target needs its own. Seed the
 open items. Walk one small UI change through all three gates with me (AGENT_HARNESS §22), and record what we learn.
 
 While you work:
@@ -1511,21 +1588,25 @@ The tokens go to the costs in this table, and the last column says how to cut ea
 ### 18.2 Model and effort per agent
 
 Each agent gets a model and an effort level in its definition, by role. Effort is the weight: how long the model
-reasons before it answers.
+reasons before it answers. The table gives a role's default and when to move it; this repo's nine agents all run on
+`sonnet`, at `high` for the builders and judges whose miss reaches the glass or the board — `ui-designer`,
+`ux-designer`, `sticky-hardware`, `code-reviewer`, `app-reviewer` — and `medium` for `doc-writer`, `doc-reviewer`,
+`harness-reviewer` and `bench-runner` ([HARNESS §8](HARNESS.md#8-models-and-effort-per-agent)).
 
 | Role | Model | Effort | Why |
 | --- | --- | --- | --- |
 | Main session: plans, writes the change, coordinates | `opus`; `fable` for long-horizon or hard design work; `sonnet` for routine changes | `medium`; `high` for verification-heavy work | It carries the whole task. Claude Code's cost guidance says Sonnet handles most coding tasks well for less than Opus |
 | `code-reviewer` (judge) | `sonnet`; `opus` where a miss is expensive — security, payments, data loss | `high` | Applies rules to a diff; a missed finding costs a full cycle on the target |
 | `ui-designer` (builder and judge) | `sonnet`; `opus` for a new visual language | `high` | Designs against the rules and judges against them |
+| `app-reviewer` (judge) | `sonnet` | `high` | Reads lifecycle and threading across files — a claim released on every path, LVGL called under its lock — where a miss hangs the board, not a test |
+| `sticky-hardware` (builder and judge) | `sonnet` | `high` | Writes drivers to the spec and judges board changes against its Never list; a missed command or pin can harm the panel or keep the board from powering off |
 | `doc-reviewer` (judge) | `sonnet` | `medium` | Mostly runs scripts and greps, then judges form |
-| `target-runner` | `haiku` | `low` | Runs scripts and reports what they printed; the scripts hold the logic. Hands back a failure it cannot explain |
-| `open-items-curator` | `sonnet` | `medium` | Matches results to items and drafts edits |
+| `harness-reviewer` (judge) | `sonnet` | `medium` | Runs the kit health script, then greps and reads the kit against itself |
+| `bench-runner` (runner) | `sonnet` | `medium` | Runs the bench scripts and reads the boot log and the glass's frame; telling a clean boot from a trap's symptom, and saying what a frame shows, needs more than a scripted runner's reading |
 | Search and exploration | `haiku` | `low` | Finds code and returns a conclusion |
 | Docs research | `haiku`; `sonnet` where sources conflict | `low` or `medium` | Fetches and condenses |
-| `doc-writer` (builder) | `sonnet` | `medium` | Writes from verified facts to fixed rules; the template and the checks carry the form |
-| `ux-designer` (builder and reviewer) | `sonnet`; `opus` for a new product's flows | `high` | Reasons about people and tasks against named principles; the brief template and the rubric carry the structure |
-| `ux-content-writer` (builder and reviewer) | `sonnet` | `medium` | Writes and checks words against fixed rules and the product's voice; the string check carries the mechanics |
+| `doc-writer` (builder) | `sonnet` | `medium` | Writes from verified facts to fixed rules, and matches results to open items; the template and the checks carry the form |
+| `ux-designer` (builder and judge) | `sonnet`; `opus` for a new product's flows | `high` | Reasons about people and tasks against named principles, and writes and checks words against fixed rules and the product's voice; the brief template, the rubrics and the string check carry the structure |
 
 The tiers cost in this order, cheapest first: `haiku`, `sonnet`, `opus`, `fable`, with an order of magnitude or more
 between the ends. Cached input costs a small fraction of fresh input. The provider's pricing page has the current
@@ -1546,11 +1627,11 @@ Claude Code — a sub-agent's frontmatter:
 
 ```yaml
 ---
-name: target-runner
-description: Builds, runs and checks the target, and reports what it saw. Use when a change needs the target.
+name: bench-runner
+description: Flashes a reTerminal Sticky, checks its boot, walks it by bench words and keys, and reports what it saw. Use when a change needs the board.
 tools: Read, Grep, Glob, Bash
-model: haiku
-effort: low
+model: sonnet
+effort: medium
 maxTurns: 30
 ---
 ```
@@ -1558,10 +1639,10 @@ maxTurns: 30
 Codex — a custom agent is a TOML file in `.codex/agents/`; it points at the kit's Markdown definition:
 
 ```toml
-name = "target-runner"
-description = "Runs the change on the target and reports what it saw"
-developer_instructions = "Read .agents/agents/target-runner.md and follow it. It reports and fixes nothing."
-model_reasoning_effort = "low"
+name = "bench-runner"
+description = "Flashes and walks a reTerminal Sticky, and reports what it saw"
+developer_instructions = "Read .agents/agents/bench-runner.md and follow it. It reports and fixes nothing."
+model_reasoning_effort = "medium"
 ```
 
 - **In Codex, unset fields inherit the parent's**, a model set without an effort gets that model's default effort, and
@@ -1640,11 +1721,14 @@ hand-over.
 | Setting up | Wires the git hooks; trusts the project in Codex | `doctor` reports; the guard asks before an agent sets the hooks path |
 | Before building something they must like — a screen, a component, motion, copy | Approves a draft: a mock, a GIF, the words | The skill that does the work (§20.1); `verify.py approve`, which `finish` checks |
 | After the build, before the target | Approves the built thing beside its draft | `verify.py approve --kind built` |
-| Before a gated command | Says yes, or runs it themselves; never for a credential | The guard (§11) |
+| Before a gated command | Says yes, or runs it themselves; never for a credential or an eFuse | The guard (§11) |
+| Once, for a class of action | Clears it for good — here flashing, erasing, resetting and walking the board, installing ESP-IDF, deleting the repo's files, writing a generated file by hand — and reads the trace when they want | The guard's log class and `.agents/evals/actions.jsonl` (§11.1) |
 | When the loop fails 3 times in a row | Chooses the next approach | `verify.py run` exits `3` |
-| When a judge and the agent disagree | Settles it | `verify.py decision`, `verify.py dispute`; the verify-change skill |
-| On the target | Judges what only a person can: look, feel, motion, words | `verify.py signoff`, which `finish` checks for a gated change that ran there |
-| Closing an open item about the target | Reports what they saw on it | The open-items curator never closes one from a build or a screenshot |
+| When a judge and the agent disagree | Settles it | `verify.py decision`, `verify.py dispute`; the harness skill |
+| When they say no to a draft | Says what is wrong, in their words | `verify.py decline`, routed — most often a learned item the builder reads before its next draft (§9.2, §9.3) |
+| A change to a skill or an agent | Reads its summary in the chat, short bullets by file; asks for the diff when they want it | `verify.py kitlog`, which `finish` checks; `verify.py kitdiff` for the whole diff (§11.3) |
+| On the target | Judges what only a person can: look, feel, the refresh, words | `verify.py signoff`, which `finish` checks for a gated change that ran there; a bench walk that passed with a clean boot stands for it where the project says so (`WALK_SIGNS_OFF`), as it does here |
+| Closing an open item about the target | Reports what they saw on it | The `doc-writer`'s curate mode never closes one from a build or a screenshot |
 | Committing and publishing | Asks for each commit and each push | The guard asks for `git commit` and `git push`; the commit-message skill |
 | Their per-user memory | Agrees before an agent trims or rewrites it | §19 |
 
@@ -1662,7 +1746,7 @@ flowchart TD
   side -->|a change| draft
   target --> judge[The person judges it on the target]
   judge -->|a change| draft
-  judge -->|yes: signoff| done[Done]
+  judge -->|yes: signoff, or a bench walk that passed| done[Done]
 ```
 
 What counts as the person's yes, how a draft is made and how the build is held to it are the `ui-designer` skill's,
@@ -1692,7 +1776,8 @@ A UI skill or agent carries the gates in its own steps, so no session skips them
 A screen, component or style passes three gates — a draft, the built screen beside it, the target — each its own step
 with its own yes; the gates themselves are the `ui-designer` skill's (DESIGN_GATES §1). The harness records them:
 gate 1's yes with `approve --kind mock|motion|copy`
-— after a UX brief's with `--kind ux` for a new flow — gate 2's with `approve --kind built`, gate 3's with `signoff`.
+— after a UX brief's with `--kind ux` for a new flow — gate 2's with `approve --kind built`, gate 3's with `signoff`,
+or, where `WALK_SIGNS_OFF` is set, with `target --walk` for a bench walk that passed with a clean boot.
 
 - **The gates' paths live in the settings file** (`GATES`: by default the UI paths, with a mock and a built yes, and
   `DESIGN.md` with the token files, with a specimen's yes), so `finish` knows which changes need which yes.
@@ -1720,25 +1805,27 @@ when it is checked against that documentation, or seen in a session with that to
 ## 22. A design change, end to end
 
 One change, walked from the ask to the commit, with what the agent runs and what the person sees at each step. The
-ask: "Give the settings rows more breathing room and a bigger tap target." `V` is
-`python3 .agents/skills/verify-change/scripts/verify.py`.
+ask: "Give the Follow-ups list's rows more breathing room and a bigger target." `V` is
+`python3 .agents/skills/harness/scripts/verify.py`.
 
 | Step | The agent | The person sees |
 | --- | --- | --- |
-| 1. Start | Loads `ui-designer`, `accessibility`, `design-system`; reads `DESIGN.md` — Principle 2 (accessible by default), `space.*`, `size.target`, the contrast pairs; runs `V start "settings rows: spacing and tap target"` | Nothing yet |
-| 2. Draft | Takes a screenshot of the screen today, draws `settings_mock1.png` at phone and desktop sizes in the real tokens, writes `settings_mock1.md` — each row's tokens, its 44 px target, the focus order, each text's contrast | The mock beside today's screen, and the open questions: "one line of help text, or none?" |
-| 3. Yes | The person says "mock 1, with no help text". The agent draws `settings_mock2.png` without it | The new mock; they say "yes to mock 2". The agent runs `V approve settings_mock2.png --kind mock` |
-| 4. Build | Edits the row component from `settings_mock2.md`'s values only; runs `V run` — the design check, the build, the tests, the doc lint | A short line per check: PASS |
-| 5. Judges | Asks `ui-designer` (review mode), `code-reviewer`, `doc-reviewer` in parallel; records each with `V review` | Nothing, unless a judge blocks |
-| 6. Built | Screenshots the built screen, puts it beside the mock as `settings_side1.png` | The side-by-side; they say yes. `V approve settings_side1.png --kind built` |
-| 7. Target | Runs it on the phone (`target-runner`), reads the screenshots, records `V target --where "phone over USB" --build dev` | The app on their phone; they scroll and tap |
-| 8. Sign-off | The person says "feels right, the chevrons look heavy". The agent records `V signoff "rows feel right"` and `V finding "chevron weight reads heavy at 44 px rows" --route doc` | The finding goes into `DESIGN.md` as a rule, in the same change |
-| 9. Finish | `V finish` exits 0; the agent fills in the Verified block | The hand-over: what ran, what they approved, what only they judged |
+| 1. Start | Loads `ui-designer`, `accessibility`, `design-system`; reads `DESIGN.md` — Principle 1 (accessible by default), `spacing.list-row-height`, `spacing.target`, the focus ring's room, the contrast floors; runs `V start "follow-ups rows: spacing and target"` | Nothing yet |
+| 2. Draft | Takes the host build's frame of the screen today, draws `followups_mock1.png` at 480 × 800 in the real tokens, in its full- and partial-refresh forms, and writes `followups_mock1.md` — each row's tokens, its 80 px row and 64 px target, the focus order by UP, DOWN and OK, each text's contrast on both refreshes | The mock beside today's frame, and the open questions: "one line of detail under each title, or none?" |
+| 3. Yes | The person says "mock 1, with no detail line". The agent draws `followups_mock2.png` without it | The new mock; they say "yes to mock 2". The agent runs `V approve followups_mock2.png --kind mock` |
+| 4. Build | Edits the row from `followups_mock2.md`'s values only; runs `V run` — the design, layout, typography, accessibility and input checks, the firmware build, the host tests that draw the frames, the doc lint | A short line per check: PASS |
+| 5. Judges | Asks `ui-designer` and `ux-designer` (review mode), `code-reviewer`, `app-reviewer`, `doc-reviewer` in parallel; records each with `V review` | Nothing, unless a judge blocks |
+| 6. Built | Puts the host build's frame beside the mock as `followups_side1.png` | The side-by-side; they say yes. `V approve followups_side1.png --kind built` |
+| 7. Target | The `bench-runner` flashes a V1.0 and a V2.0 Sticky, checks each boot, walks to the list by `key` words and down its rows, and takes the glass's frame — each flash and walk a line in the action log, none asked. The agent opens the frames and records `V target --where "V1.0 and V2.0 Stickies over USB" --build dev --health-exit 0 --walk "follow-ups: open, four rows down, OK" --walk-exit 0` | The frames of both glasses in the hand-over |
+| 8. Sign-off | The walk passed with a clean boot, so no sign-off is asked. The person looks at the glass anyway and says "the chevrons look heavy at this row height". The agent records `V finding "chevron weight reads heavy on 80 px rows" --route doc` | The finding goes into `DESIGN.md` as a rule, in the same change |
+| 9. Finish | `V finish` exits 0; the agent fills in the Verified block | The hand-over: what ran, what they approved, what the walk showed, what only they can judge on the glass |
 | 10. Commit | Only when asked, in the commit-message format | The guard asks before `git commit`; they say yes |
 
 - **Every yes is the person's own words, recorded against a file.** Had the agent built before step 3, `finish` would
   refuse: the mock's yes would come after the first run that built the change.
 - **Had they changed their mind at step 6**, the change would go back to a new mock (gate 1), not a quiet edit.
+- **A walk stands for the sign-off, not for the person's eye.** It shows the rows reach and focus on the glass; how
+  they look there is still the person's to say, and anything they say is a lesson recorded like any other.
 - **The lesson from step 8 outlives the chat**: it is a rule in `DESIGN.md`, a row in `judgements.jsonl`, and — if a
   judge should have caught it — an L-item in that judge's rubric.
 
@@ -1778,9 +1865,12 @@ the design skills and the `ui-designer` read it before any UI work. Agents desig
 - **A change to it is a design change.** The `ui-designer` judges it, and the gate in `GATES` asks for the person's
   yes on a specimen — swatches, the type scale, a screen or two before and after — before the token files change. The
   principles are the person's: an agent proposes a change to one, and the person decides.
+- **This repo's `DESIGN.md` follows Google's DESIGN.md spec instead of these table shapes.** Its tokens sit in its YAML
+  front matter, its sections are unnumbered and cited by name (`DESIGN.md → Motion`), and its colour roles and
+  contrast pairs on both refreshes are tabled in STICKY_DESIGN_TOKENS, which the design check reads in its place.
 - **The template ships a demo** with real, passing values, so the checks have something to run on from the first
-  commit. A new project writes its own over it, keeping the sections and the table shapes. The design-system skill
-  carries a smaller starter (`references/templates/DESIGN.md`) for a repo that takes the skill without the template.
+  commit. A new project writes its own over it, keeping the sections and the table shapes. FolloUp's is filled, so
+  this repo's design-system skill carries no starter.
 
 ---
 

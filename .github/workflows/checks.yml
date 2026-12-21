@@ -26,18 +26,20 @@ jobs:
         run: |
           python3 .agents/hooks/guard.py --test
           python3 .agents/hooks/untrusted.py --test
-          python3 .agents/skills/verify-change/scripts/verify.py --test
+          python3 .agents/skills/harness/scripts/verify.py --test
+          python3 .agents/skills/harness/scripts/kit_health.py --test
+          python3 .agents/skills/harness/scripts/check_proxies.py --test
           python3 .agents/skills/docs-authoring-and-sync/scripts/new_doc.py --test
           python3 .agents/skills/design-system/scripts/design_check.py --test
           python3 .agents/skills/design-system/scripts/token_check.py --test
           python3 .agents/skills/accessibility/scripts/contrast.py --test
           python3 .agents/skills/accessibility/scripts/a11y_check.py --test
           python3 .agents/skills/motion/scripts/motion_check.py --test
-          python3 .agents/skills/touch-and-gesture/scripts/touch_check.py --test
-          python3 .agents/skills/layout/scripts/layout_check.py --test
-          python3 .agents/skills/typography/scripts/typography_check.py --test
-          python3 .agents/skills/esp-idf-setup/scripts/esp_idf.py --test
-          python3 .agents/skills/react-vite-setup/scripts/react_vite.py --test
+          python3 .agents/skills/input-and-feedback/scripts/input_check.py --test
+          python3 .agents/skills/design-system/scripts/layout_check.py --test
+          python3 .agents/skills/design-system/scripts/typography_check.py --test
+          python3 .agents/skills/esp-idf-app/scripts/esp_idf.py --test
+          python3 .agents/skills/sticky-hardware/scripts/sticky_check.py --test
           python3 .agents/skills/secrets-handling/scripts/secret_scan.py --test
           python3 .agents/skills/ux-content/scripts/ux_lint.py --test
           python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test

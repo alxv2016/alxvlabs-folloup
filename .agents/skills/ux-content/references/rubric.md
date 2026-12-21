@@ -1,16 +1,16 @@
 # UX Content Review Rubric
 
-How a review of an interface's words is scored — by the `ux-content-writer` agent in review mode, or anyone following
-the `ux-content` skill's review: the verdict, the evidence each result needs, one item per step of the review, the
-report's shape, and the quality score beside the verdict. People read it to know what a content review will pass or
-block; coding agents read it before they score one.
+How a review of the words on FolloUp's glass is scored — by the `ux-designer` agent in review mode, beside its review of
+the experience, or by anyone following the `ux-content` skill's review. It holds the verdict and the evidence each result
+needs, one item per step of the review, the report's shape, and the quality score beside the verdict. People read it to
+know what a content review will pass or block; coding agents read it before they score one.
 
 **Where it lives.** In the `ux-content` skill, beside [its SKILL.md](../SKILL.md) and the rules it scores, in
-[ux-content.md](ux-content.md) (UX_CONTENT). A project may add items it learned from what the person found on the
-target; they live with the project (in the agent-harness kit, the Learned and Taste tables in
-`.agents/rubrics/ux-content-writer.md`), and a review scores them too.
+[ux-content.md](ux-content.md) (UX_CONTENT). Items learned from what the person found on the Sticky live in the Learned
+and Taste tables of `.agents/rubrics/ux-designer.md`, and a review scores them too.
 
-**Stability.** Cite this doc as `UX_CONTENT_RUBRIC §n` and an item by its number, `C1`–`C6`. Never renumber an item; a new one takes the next free number.
+**Stability.** Cite this doc as `UX_CONTENT_RUBRIC §n` and an item by its number, `C1`–`C6`. Never renumber an item; a
+new one takes the next free number.
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -26,12 +26,14 @@ target; they live with the project (in the agent-harness kit, the Learned and Ta
 
 **A review blocks when a changed string breaks a floor or misleads; everything else is advice.**
 
-- **blocking** — a string check hit on a changed line, or a control with no accessible name. Also an error or a
-  status that says nothing the person can act on, or claims success before it happened. Also a string cut off or
-  drawn with a glyph the font does not hold, and words shipped without the person's yes where the words are the change.
+- **blocking** — a string check hit on a changed line. Also a glyph that carries meaning with no word on the glass and no
+  exception in DESIGN → Exceptions: with no screen reader, the visible word is its only name. Also an error or a status
+  that says nothing the person can act on, or claims success before it happened. Also a string cut off, or drawn with a
+  glyph Bitcount Single is not compiled with. Also a key legend or an instruction on any screen but Welcome, and words
+  shipped without the person's yes where the words are the change.
 - **pass** — every item passes, is n/a or unsure; a should-fix finding or a note does not block.
-- **Never blocking** — a decision the person recorded (in the kit, `verify.py status`); the product's voice and case
-  convention as its design brief sets them; the control or layout around the words, which are the `ui-designer`
+- **Never blocking** — a decision the person recorded (`verify.py status`); FolloUp's voice, case and word list as
+  DESIGN → Voice & Content Strategy sets them; the control or layout round the words, which are the `ui-designer`
   review's.
 
 ## 2. Evidence
@@ -40,9 +42,9 @@ target; they live with the project (in the agent-harness kit, the Learned and Ta
 
 | Result | Shows |
 | --- | --- |
-| fail | The file and line, the string quoted, the rule (`UX_CONTENT §n`, or `ACCESSIBILITY §n` for a floor) and a rewrite |
-| pass | What was read or run: the strings checked, the string check's command and its count |
-| unsure | What could not be settled, and what would settle it: the panel, a screen reader, the person |
+| fail | The file and line, the string quoted, the rule (`UX_CONTENT §n`, `DESIGN → <section>`, or `ACCESSIBILITY §n` for a floor) and a rewrite |
+| pass | What was read or run: the strings checked, the string check's command and its count, the room each string had |
+| unsure | What could not be settled, and what would settle it: the host frame, the glass, the person |
 | n/a | Why the item does not touch this change |
 
 ## 3. Items
@@ -53,10 +55,10 @@ target; they live with the project (in the agent-harness kit, the Learned and Ta
 | --- | --- | --- |
 | C1 | The string check: no hit (U1–U14) on a changed line (ux-content Checks) | 1 |
 | C2 | The four tests: each changed string purposeful, short, human and of one meaning, the important words first (UX_CONTENT §2) | 2 |
-| C3 | The element's pattern: a button named for its result, an error that says what happened and what to do, an empty state with one next action, success said only once it happened (UX_CONTENT §5) | 2 |
-| C4 | Consistency: one name for one thing, one verb for one action, across the product and its word list (UX_CONTENT §4) | 3 |
-| C5 | Accessible content: every icon-only control named as its action, every status read alone, inclusive and translatable (UX_CONTENT §6) | 4 |
-| C6 | Room: the longest translation fits and wraps rather than cuts; on a device, every character in the font's glyph range (UX_CONTENT §2.4, §3.4) | 4 |
+| C3 | The element's pattern: a button one verb for its result, an error that says what happened and what to do, an empty state that names what is empty and never how to fill it, success said only once it happened, a wait that says what is happening (UX_CONTENT §5) | 2 |
+| C4 | Consistency: one name for one thing, one verb for one action, across FolloUp and DESIGN's word list — Record, never "capture"; Follow-up, Sticky, Vibe check, Summary as DESIGN names them (UX_CONTENT §4) | 3 |
+| C5 | Accessible content: every glyph that carries meaning has a word or its exception, every status and toast read alone with the outcome first and its sound by its kind, no key legend or instruction outside Welcome, inclusive words (UX_CONTENT §6) | 4 |
+| C6 | Room: the string fits its element's room in Bitcount at its role's size — a button's 22, 10 or 6 characters of `label`, the status line's 54 of `caption`, the toast's three lines of 23 — and wraps rather than cuts; every character in the compiled glyph ranges (UX_CONTENT §2.4, §3.4) | 4 |
 
 ## 4. The report
 
@@ -74,8 +76,8 @@ Verdict: pass | blocking — <n> blocking, <n> should-fix, <n> unsure
 - <blocking | should-fix | note> — `file:line` — "<string>" — rule (UX_CONTENT §n) — rewrite; most severe first;
   "No findings" when clean
 
-## Judge on the target
-- <voice and tone, how the words read on the real screen, what a screen reader speaks>
+## Judge on the glass
+- <voice and tone, how the words read on the glass at a glance from where the Sticky hangs, on a V1.0 and a V2.0>
 ```
 
 ## 5. Quality
@@ -89,14 +91,19 @@ words or accepts the score by name.
 | --- | --- | --- |
 | `clear` | Clear, one meaning: the important words first, in the person's words (C2, C4) | 30 |
 | `short` | Short: as few words as hold the meaning, within the room (C2, C6) | 20 |
-| `human` | Human, the product's voice: plain and calm, speaking to the person, never blaming (C2) | 20 |
+| `human` | Human, FolloUp's voice: calm, plain and warm, speaking to the person, never blaming (C2) | 20 |
 | `next-step` | Says what happened and what to do next (C3) | 30 |
 
-- **The ux-content-writer's scoring follows the kit's HARNESS §12**, with the dimensions above. Outside the kit, the project keeps the ux-content-writer's weights, anchors and taste beside its rubric.
-- A ux-content-writer review scores what the change touches; `verify.py audit` scores the whole product.
-- Evidence for the ux-content-writer is the strings quoted. `na` fits a dimension the change cannot touch, such as `next-step` for a change that touches only labels.
+- **The judge's scoring follows HARNESS §12**, with these four beside the experience's five (UX_REVIEW_RUBRIC §5); the
+  weights here are a starting split among the words' four, and `.agents/evals/weights.json` sets them.
+- A review of the words scores what the change touches; `verify.py audit` scores the whole product.
+- Evidence for the words is the strings quoted. `na` fits a dimension the change cannot touch, such as `next-step` for
+  a change that touches only labels.
+- **The measured proxies** are [ux_proxies.py](../scripts/ux_proxies.py)'s: the strings over their room, and the share
+  with a hit of each dimension's rules. The screen audit adds them to the ux-designer's results, so one run caps both
+  halves of the review.
 
-The ux-content-writer's report ends with this block, after the Rubric table. In the kit, `verify.py review ux-content-writer <verdict> --score
+The words' scores join the review's Score block, after the Rubric table. `verify.py review ux-designer <verdict> --score
 dim=n,… --note "dim: why; …"` records it and computes the score.
 
 ```text

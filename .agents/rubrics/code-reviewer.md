@@ -4,7 +4,7 @@ How the [code-reviewer](../agents/code-reviewer.md) scores a diff to the code: t
 needs, and the items. R-items are its Procedure steps, each resting on the project's own rules — AGENTS.md, the docs'
 Do and Never lists, the skills the touched files call for. L-items were learned from what the person found on the
 target, recorded with `verify.py finding --route rubric`
-([verify-change](../skills/verify-change/SKILL.md#recording-what-was-learned) → Recording what was learned). A new item
+([harness](../skills/harness/SKILL.md#recording-what-was-learned) → Recording what was learned). A new item
 goes here, not in the agent.
 
 ## Verdict

@@ -2,7 +2,7 @@
 
 What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` judge. Which text leads and which follows, and how a title pairs with its description, a label with its value. Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
-**The rules it is held to: [TYPOGRAPHY §17](../../../skills/typography/references/typography.md#17-pairing-type-in-a-component)** — a pair's size step, its weights, the secondary never heavier, and hierarchy without colour or fine sizes (§17.3).
+**The rules it is held to: [TYPOGRAPHY §17](../../../skills/design-system/references/typography.md#17-pairing-type-in-a-component)** — a pair's size step, its weights, the secondary never heavier, and hierarchy without colour or fine sizes (§17.3).
 
 **Measured proxies — built.** The screen audit, `screen_audit.py`: the type sizes on each view (at most 3), each text pair's size ratio (1.0–1.5) and weight order (the secondary never heavier), and that a pair differs by size or weight at all (TYPOGRAPHY §17.1, §17.3). `verify.py proxies --judge ui-designer` runs them; a value out of its range caps this dimension at 2.
 

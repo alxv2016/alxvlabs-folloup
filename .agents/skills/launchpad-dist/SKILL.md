@@ -108,9 +108,10 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
    emptied for the new version.
 6. `npm test` and `npm run validate` in the clone.
 7. The device test on a V1.0 and a V2.0, from `firmware/<version>/`'s parts with `tests/bench/flash.py --build-dir`
-   pointed at a folder holding them and a `flash_args` of their offsets (a write below the app: the person's yes),
-   then `boot_check.py`; the person walks home and a hardware-test screen with the buttons and touch, restarts the
-   device, unplugs and replugs USB; a second install. The results into the README's record.
+   pointed at a folder holding them and a `flash_args` of their offsets — a write below the app, which needs no yes
+   and leaves a line in `.agents/evals/actions.jsonl` (AGENTS.md rule 14) — then `boot_check.py`; the bench scripts
+   walk Home and a hardware-test screen with the keys, and the person tries touch, restarts the device, unplugs and
+   replugs USB; a second install. The results into the README's record.
 8. Commit in the clone (`feat: add FolloUp <version>`); on the person's word, push to `origin` and open the pull
    request against Seeed's `main` with their template filled in, titled `Update FolloUp <version>`.
 

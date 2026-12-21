@@ -1,6 +1,6 @@
 # Codex's definition of the kit's agent (.agents/HARNESS.md §3.2, §8): the instructions are the kit's own; the model is
 # the session's, the effort the agent's.
 name = "doc-writer"
-description = "Creates and writes the docs in docs/ to the documentation guidelines"
-developer_instructions = "Read .agents/agents/doc-writer.md and follow it. In outline mode, edit nothing."
+description = "Creates and writes FolloUp's docs in docs/ from verified facts about the reTerminal Sticky, and curates their open items against new results; modes outline, write, rewrite and curate"
+developer_instructions = "Read .agents/agents/doc-writer.md and follow it. In outline and curate mode, edit nothing."
 model_reasoning_effort = "medium"

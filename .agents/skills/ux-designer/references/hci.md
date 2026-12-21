@@ -8,14 +8,15 @@ every law on Laws of UX with the decision it informs. People read it to make a U
 
 **Where it lives.** In the `ux-designer` skill, beside the steps that apply it — [its SKILL.md](../SKILL.md) — with the
 research and evaluation methods in [methods.md](methods.md) (UX_METHODS) and the review items in
-[rubric.md](rubric.md) (UX_REVIEW_RUBRIC). The skill folder is self-contained: copy it into any repo's
-`.agents/skills/` and these come with it. The product's own principles, in its design brief (`DESIGN.md` in the
-agent-harness kit), win over this reference where they rank two good options; the screen, its tokens and its
-components are the `ui-designer` skill's; the accessibility floors, the words and the motion are the `accessibility`,
-`ux-content` and `motion` skills'.
+[rubric.md](rubric.md) (UX_REVIEW_RUBRIC). Where two good options compete, FolloUp's own principles in
+[DESIGN.md](../../../../DESIGN.md) rank them. The screen, its tokens and its components belong to the `ui-designer`
+skill. The accessibility floors belong to `accessibility`, the words to `ux-content`, change on the glass to `motion`,
+and the input to `input-and-feedback`.
 
-**Platforms.** The principles are about people and hold on every platform — the web, iOS, Android, a watch, an
-embedded device with a screen, encoder and buttons. Where a principle lands differently on one, the bullet says so.
+**The device.** The principles are about people. This reference applies them to one device: the reTerminal Sticky,
+an always-on 480 × 800 e-paper glass in four grey levels. It is read at a glance from a desk, a fridge or a wall. GT911
+touch and three keys (UP, DOWN, OK) drive it, and a buzzer answers; it has no screen reader. Every change on the glass
+costs a refresh, in time and in battery. Where a principle lands differently on it, the bullet says so.
 
 **Stability.** Cite this doc as `HCI §n`. Do not renumber; add new material under the next free number.
 
@@ -68,7 +69,7 @@ Group, "10 Usability Heuristics for User Interface Design").
 | H1 | Visibility of system status | Keep people informed of what is going on, with timely feedback |
 | H2 | Match between the system and the real world | Speak the person's language; follow real-world conventions and natural mappings |
 | H3 | User control and freedom | A clearly marked way out of an unwanted state — undo, redo, cancel |
-| H4 | Consistency and standards | The same word or action means the same thing; follow platform and industry conventions |
+| H4 | Consistency and standards | The same word or action means the same thing; follow the Sticky's conventions and DESIGN's word list |
 | H5 | Error prevention | Remove error-prone conditions, or check and confirm before committing |
 | H6 | Recognition rather than recall | Make elements, actions and options visible, so people need not remember them |
 | H7 | Flexibility and efficiency of use | Accelerators for experts — shortcuts, tailoring frequent actions — that novices never need |
@@ -122,7 +123,7 @@ Everyday Things*, as described on Wikipedia and by Nielsen Norman Group.)
 | Mapping | The relationship between a control and its effect | Controls laid out like what they change; up means more |
 | Feedback | Full, continuous information about the result of an action | A pressed state, progress, the changed value, a confirmation |
 | Constraints | Limits that make wrong actions impossible or unlikely | A date picker that cannot pick an impossible date; a disabled action |
-| Conceptual model | A coherent story of how the system works, shown through its image | A cart that holds items, a folder that holds files |
+| Conceptual model | A coherent story of how the system works, shown through its image | An idea that becomes a to-do, a note kept in view as a Sticky |
 
 - **Signifiers are the designer's job** — an affordance nobody can see is a feature nobody uses; Norman added the term
   in the 2013 edition to make that distinction.
@@ -153,8 +154,9 @@ Each phase of an action has the stages, the gulf and the narrowing shown in this
 
 - **Continuous representation of the objects of interest, with rapid, reversible, incremental actions and feedback**
   (Ben Shneiderman, 1982, as described on Wikipedia, "Direct manipulation interface").
-- **Seeing the result while acting reduces errors** — dragging a crop handle shows the crop; how a drag behaves under
-  the finger is the `touch-and-gesture` skill's.
+- **Seeing the result while acting reduces errors** — where the result can be seen. On the Sticky's glass nothing
+  follows the finger: a swipe turns one whole page on the lift and a slider steps, each in one refresh, so the result is
+  shown when the act ends, never during it (INPUT §7, the `input-and-feedback` skill).
 - **Direct manipulation suits spatial, visual, reversible work; a form or a command suits precise values, many items
   at once, and repetition** — choose the interaction model by the task (UX brief, the `ux-designer` skill).
 
@@ -186,7 +188,10 @@ Each phase of an action has the stages, the gulf and the narrowing shown in this
   "Keystroke-level model", rules 0–4).
 - **The times are for a mouse and a keyboard.** For touch, the Touch-Level Model (Rice and Lartigue, 2014) keeps K,
   H, M and R and adds tap, swipe, drag, pinch, zoom, rotate, tilt, distraction and an initial act (same source); its
-  times are not carried here. On a watch's crown or a device's encoder and buttons, time the operators on the device.
+  times are not carried here. On the Sticky, time the operators on the board: K is a press of UP, DOWN or OK or a tap,
+  P and H do not occur, and R is the refresh each press causes — a partial's measured time on each controller, a full
+  refresh's longer one (STICKY_EPAPER_WAVEFORMS §4) — counted wherever the person waits for the glass. A task's count is
+  its presses and its refreshes, by the keys and by touch.
 - **Its limits** — expert, error-free, routine tasks only; execution time only, never the time to learn; a
   root-mean-square error of 21% (same source). A count compares designs; it never replaces watching
   people (UX_METHODS §6).
@@ -211,8 +216,8 @@ Each phase of an action has the stages, the gulf and the narrowing shown in this
 
 | Law (Laws of UX) | Says | Decide with it |
 | --- | --- | --- |
-| Law of Proximity | Objects near each other are grouped | Related controls together, groups apart — the spacing is the `layout` skill's |
-| Law of Similarity | Similar elements are seen as related | Things that work alike look alike; a link never looks like plain text |
+| Law of Proximity | Objects near each other are grouped | Related controls together, groups apart — the spacing is the `design-system` skill's layout rules |
+| Law of Similarity | Similar elements are seen as related | Things that work alike look alike; a row that opens a screen carries its chevron, a static row none |
 | Law of Common Region | A shared, bounded area groups elements | A card, a section background or a border shows what belongs together |
 | Law of Uniform Connectedness | Visually connected elements read as more related | A line, a frame or a shared colour ties steps or items together |
 | Law of Prägnanz | Complex images are read as the simplest form | Simple, regular shapes and structures are understood and remembered |
@@ -223,7 +228,7 @@ Each phase of an action has the stages, the gulf and the narrowing shown in this
 Source: Laws of UX (Jon Yablonski), each law's page.
 
 - **The Gestalt laws are how layout communicates structure** — the grouping is decided here; the spacing and surfaces
-  that draw it are the `layout` and `design-system` skills'.
+  that draw it are the `design-system` skill's.
 
 ## 8. Memory and cognitive load
 
@@ -234,9 +239,10 @@ Source: Laws of UX (Jon Yablonski), each law's page.
 - **Working memory holds about four to seven chunks, each fading after 20 to 30 seconds** (Laws of UX, Working
   Memory) — Miller's "seven, plus or minus two" is not a design limit to justify, such as "seven menu items" (Laws of
   UX, Miller's Law).
-- **Chunk content into meaningful groups** — a phone number in groups, a long form in sections, a page in modules with
-  clear hierarchy (Laws of UX, Chunking).
-- **Recognition rather than recall** — show the options, recent items, what the person viewed (visited links, breadcrumbs);
+- **Chunk content into meaningful groups** — a time in hours and minutes, settings in sections, a list in pages of
+  rows with clear hierarchy (Laws of UX, Chunking).
+- **Recognition rather than recall** — show the options, recent items, where the person is (a screen's title, the
+  page they are on);
   a menu is recognition, a command line is recall (Nielsen Norman Group, "Memory Recognition and Recall in User
   Interfaces").
 - **Carry information across screens** — a comparison table, a summary before submit, the details of what is being
@@ -276,17 +282,18 @@ Source: Laws of UX (Jon Yablonski), each law's page.
 
 - **Fitts's law: the time to reach a target depends on its distance and size** — large enough targets, ample spacing,
   and the controls of a task near where attention is (Laws of UX, Fitts's Law; Paul Fitts, 1954). The minimum target
-  is the `accessibility` skill's floor; on a device with an encoder, distance is steps of focus, and the frequent
-  action is few steps away.
+  is the `accessibility` skill's floor, 64 px on the Sticky; by the keys, distance is presses of UP and DOWN, and the
+  frequent action is few presses away.
 - **The Doherty threshold: a response within 400 ms keeps people and system at the same pace** — feedback within that
-  time; perceived performance (progress, a skeleton, optimistic updates) when the work takes longer; a progress
-  indicator makes a wait tolerable (Laws of UX, Doherty Threshold; Doherty and Thadani, 1982). Feedback on a press
-  comes sooner still — the `touch-and-gesture` and `motion` skills hold its timing.
-- **Parkinson's law: a task expands into the time it is given** — make tasks shorter than people expect: autofill,
-  remembered details, fewer fields (Laws of UX, Parkinson's Law).
-- **Postel's law: be liberal in what you accept, conservative in what you send** — accept the many ways people enter a
-  phone number, a date or a card, normalise it, set clear limits, and say plainly what the system understood (Laws of UX,
-  Postel's Law).
+  time; a wait shown in words when the work takes longer (Laws of UX, Doherty Threshold; Doherty and Thadani, 1982). On
+  the Sticky a partial refresh alone takes most of that budget, so the buzzer's tick answers a press within 100 ms,
+  before the glass changes, and the glass follows in one refresh — the `input-and-feedback` and `motion` skills hold the
+  timing.
+- **Parkinson's law: a task expands into the time it is given** — make tasks shorter than people expect: remembered
+  details, sensible defaults, fewer steps (Laws of UX, Parkinson's Law).
+- **Postel's law: be liberal in what you accept, conservative in what you send** — accept a time set from either end of
+  its range, a Wi-Fi password however it is typed, normalise it, set clear limits, and say plainly what the device
+  understood (Laws of UX, Postel's Law).
 
 ## 11. Motivation and the memory of an experience
 

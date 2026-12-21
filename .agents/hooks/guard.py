@@ -8,24 +8,34 @@ software instead of trusting the prompt (.agents/HARNESS.md §2; .agents/AGENT_H
 
 Reads the tool call as JSON on stdin (`tool_name`, `tool_input`, `cwd`). A shell command is split into its simple
 commands, each judged by its program and arguments — so `grep "git push" docs/` or a commit message that names a
-gated command is not blocked. `bash -c "…"` is opened and judged inside; wrappers (`sudo`, `env`, `npx`, `uv run`, …)
-are peeled. It decides:
+gated command is not blocked. `bash -c "…"`, `sh <<< "…"` and `eval "…"` are opened and judged inside; wrappers
+(`sudo`, `env`, `nice`, `npx`, `uv run`, the kit's own quiet.py, a shell keyword such as `do` or `then`, …) are peeled,
+and where a wrapper's option may take a value (`sudo -u root x`, `nice -n 5 x`) the command is judged both ways. It
+decides:
 
   deny  — never from an agent, even with a yes: what would put a credential in the chat (credential files and
           folders, the keychain, `.env` files, private keys, the project's SECRET_FILES) and the project's
-          DENY_COMMANDS — those, and commands that change a device for good, such as burning an eFuse;
+          DENY_COMMANDS — those, and commands that change a device for good, such as burning an eFuse, and a board
+          write while the build holds a setting or a call that burns one (BURNS_EFUSES); a script that writes a file
+          of the repo's own;
   deny until corrected — a call the agent mends itself, after asking the person: a new skill or agent written with
           no `scope:` of `portable` or `project` in its frontmatter (the corrected call is then asked), and a file
-          the project's NEEDS_DOC holds until a doc exists — a new ESP-IDF project while docs/ has no hardware spec,
-          a new React and Vite app's configs while it has no web app spec;
-  ask   — needs the person: a commit, a push, discarding changes, deleting files outside the temp directories,
-          skipping or moving the git hooks, sending data off the machine or fetching from a host outside
-          ALLOWED_HOSTS, writing generated or managed files, a branch switch or merge that rewrites the kit, editing
-          the harness itself or its evals (.agents/evals/), the verify.py commands that record the person's words
-          (approve, signoff, accept, taste, weight, rate), creating a skill or agent (its prompt names the scope it will carry, or asks for one),
-          a NEEDS_DOC file written from the shell when its rule needs no look at the content, and the project's
-          ASK_COMMANDS — flashing a board, installing browsers and updating visual baselines among them;
-  allow — everything else, with no output: reading, building, testing, running the app.
+          the project's NEEDS_DOC holds until a doc exists — a new ESP-IDF project while docs/ has no hardware spec;
+  ask   — needs the person: a commit, a push, discarding changes or history, `git clean`, deleting files outside the
+          repo and the temp directories, deleting the repo, its .git or the harness, a path the shell builds for an
+          `rm` or a write, a relative `rm` or write after a `cd` the guard cannot follow, skipping or moving the git
+          hooks, sending data off the machine or fetching from a host outside ALLOWED_HOSTS, a branch switch or merge
+          that rewrites the kit, editing the harness's settings, hooks, rubrics, evals (.agents/evals/) or own scripts
+          (.agents/skills/harness/scripts/), `sed -i` or `perl -i` on a file of the repo, the verify.py commands that
+          record the person's words (approve, decline, signoff, accept, taste, weight, rate), creating a skill or agent
+          (its prompt names the scope it will carry, or asks for one), a NEEDS_DOC file written from the shell when its
+          rule needs no look at the content, and the project's ASK_COMMANDS — publishing;
+  log   — passes without asking, and leaves a line in .agents/evals/actions.jsonl: what the person cleared and git does
+          not show (HARNESS §2.6) — the project's LOGGED_COMMANDS (writing, erasing, resetting and walking a board,
+          installing ESP-IDF and its tools), deleting files in the repo, deleting a branch, writing a generated file
+          by hand;
+  allow — everything else, with no output: reading, building, testing, running the app, and editing what git tracks
+          with the edit tools — a skill but for the harness's own scripts, an agent, a lock file among them.
 
 For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" but does not act on it.
 
@@ -38,7 +48,7 @@ is approved for a background agent in auto mode. A script's relative path resolv
 shell; after one it cannot follow, a repo file from the call's own folder is refused and any other path asks. A path
 built from parts in the script, a script in the repo and an unknown write call are not followed; nor are `touch`, `dd` and the rest
 HARNESS §2.1 lists. A move's sources count as writes, and one moved
-out of the repo asks. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
+out of the repo is logged as a delete. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
 resolved where the shell runs it. That is the call's own folder, or where the command's first `cd` left it when `&&`
 joins everything after that cd; anywhere else the place is unknown, and a relative path asks. located_segments and
 cd_target hold the rule; HARNESS §2.5 states it. A path the shell builds asks for an `rm` and a write.
@@ -53,12 +63,16 @@ The project's facts — secrets, hosts, gates, generated paths — come from .ag
 from __future__ import annotations
 
 import fnmatch
+import functools
+import glob
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,10 +83,19 @@ TEMP_DIRS = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 OPERATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
 WRAPPERS = {"sudo", "command", "exec", "time", "nohup", "env", "xargs", "npx", "bunx", "pipx", "uvx", "noglob",
-            "nocorrect"}
+            "nocorrect", "nice", "ionice", "caffeinate", "stdbuf", "arch", "setsid", "watch", "script", "parallel",
+            "chronic", "doas", "builtin", "ssh-agent", "unbuffer"}
+# The kit's script that runs the command after its own options and `--`: quiet.py [--name N] [--tail N] -- <command>.
+# Unpeeled, the guard would judge quiet.py and let any command inside it pass.
+SCRIPT_WRAPPERS = {"quiet.py"}
 # A runner and its subcommand that run the program after them: `uv run x`, `poetry run x`, `npm exec x`.
 RUNNERS = {("uv", "run"), ("poetry", "run"), ("pipenv", "run"), ("bundle", "exec"), ("npm", "exec"),
            ("pnpm", "exec"), ("yarn", "dlx"), ("pnpm", "dlx"), ("pipx", "run"), ("hatch", "run"), ("pdm", "run")}
+# Programs whose words are text: a denied command among them is quoted, not run.
+READERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "cat", "sed", "awk", "git", "ls", "head",
+           "tail", "wc", "vim", "nano", "open", "code", "less", "man", "which", "verify.py", "npm", "pnpm", "yarn",
+           "bun"}
+DELETERS = {"rm", "unlink", "rmdir", "trash", "shred"}
 COPIERS = {"cp", "mv", "ln", "install", "rsync"}
 PYTHON = re.compile(r"python[\d.]*|\$\{?PY\}?")
 # The kit agents load. Codex's sandbox will not write .agents/, even inside the repo.
@@ -100,39 +123,117 @@ GATED = {
 }
 # Denied even with a yes: the result would land in the chat.
 NEVER = {"secret", "keychain"}
-# verify.py's commands that record the person's own words — their yes, their sign-off, their acceptance of a score,
-# their taste, a weight and their rating: the person answers the prompt, so an agent cannot record them alone. The
-# rest (review, finding, decision, run, status, finish, proxies, audit, …) are the loop's own and pass.
+# verify.py's commands that record the person's own words — their yes, their no, their sign-off, their acceptance of a
+# score, their taste, a weight and their rating: the person answers the prompt, so an agent cannot record them alone.
+# The rest (review, finding, decision, kitlog, run, status, finish, proxies, audit, …) are the loop's own and pass.
+# `dispute` passes too: it records a judge's false alarm, the agent's own call on a review, never the person's words.
 PERSON_WORDS = {"approve": "records the person's yes on a draft or the built screen",
+                "decline": "records the person's no to a draft, which blocks approving that file for good",
                 "signoff": "records the person's sign-off on the target",
                 "accept": "records the person's acceptance of a quality score below the bar",
                 "taste": "records the person's taste, which moves the anchors and the weights",
                 "weight": "sets a quality weight, the person's to set",
                 "rate": "records the person's own score of a file"}
 
+# What the guard asks about when an agent edits it. A skill and an agent are not here: the person cleared their edits
+# on 2026-12-21, and `verify.py kitlog` logs each (HARNESS §2.6) — but the harness's own scripts, which decide when
+# work is finished and hold that log, are.
+AUTONOMY = ".cache/harness/autonomy.json"
 HARNESS_PATHS = [
     (".agents/project.py", "the harness's project settings"),
-    (".agents/skills/", "the harness's skills"),
-    (".agents/agents/", "the harness's agents"),
     (".agents/rubrics/", "the harness's rubrics — a learned item lands through verify.py finding, with the person"),
     (".agents/evals/", "the evals — the weights, anchors, scores and judgements hold the person's words and the "
-                       "judges' scores; verify.py writes them, by the commands that record each"),
-    (".claude/skills/", "the harness's skills"),
-    (".claude/agents/", "the harness's agents"),
+                       "judges' scores, and actions.jsonl what was done without asking; verify.py and the guard write "
+                       "them"),
     (".agents/hooks/", "the harness's guard"),
     (".agents/githooks/", "the harness's git hooks"),
+    (".agents/skills/harness/scripts/", "the harness's own scripts — they decide when work is finished and hold the "
+                                        "log of every other kit edit"),
     (".claude/settings.json", "the harness's Claude Code adapter"),
     (".codex/", "the harness's Codex adapter"),
     (".github/workflows/", "the CI backstop"),
+    # the rest of .cache/ is scratch; these hold what the hand-over gate reads
+    (".cache/harness/task.json",
+     "the task's record — the person's yeses, the reviews, the target — is verify.py's to write"),
+    (".cache/harness/snapshots/", "what each judge read at its review; verify.py writes it"),
+    (".cache/harness/history/", "the earlier tasks' records; verify.py writes them"),
+    (AUTONOMY, "the person's standing yes is theirs to give, with `verify.py autonomy grant`"),
 ]
+
+# Asks a standing yes never turns into a log (HARNESS §2.7): the commit and the push the person keeps, what skips or
+# moves the git hooks that stand behind them, the commands that record the person's own words, the standing yes
+# itself, and a new skill's or agent's scope. Held by their reasons, which `held` registers.
+HELD: set[str] = set()
 
 
 def ask(why: str) -> tuple[str, str]:
     return "ask", f"Needs the person's yes: {why} (AGENTS.md → Safety)."
 
 
-def deny(why: str) -> tuple[str, str]:
-    return "deny", f"Blocked by the harness guard: {why}. Ask the person to run it themselves."
+def held(result: tuple[str, str]) -> tuple[str, str]:
+    """An ask that a standing yes leaves an ask."""
+    HELD.add(result[1])
+    return result
+
+
+def deny(why: str, then: str = "Ask the person to run it themselves") -> tuple[str, str]:
+    return "deny", f"Blocked by the harness guard: {why}. {then}."
+
+
+# What the person cleared and git does not show, kept as it is judged and written by main() once the call is let
+# through: .agents/evals/actions.jsonl, committed with the next change (HARNESS §2.6).
+ACTIONS = ROOT / ".agents/evals/actions.jsonl"
+TRACE: list[dict] = []
+
+
+def log(what: str, **facts) -> tuple[str, str]:
+    """The call passes and its line is kept. `facts` never holds the command itself: a console word may carry a Wi-Fi
+    password, and the log is committed."""
+    TRACE.append({"what": what, **facts})
+    return "log", what
+
+
+def write_trace(agent: str, asked: bool) -> None:
+    """One line an action, appended in one write so two agents never tear a line. A log that cannot be written is said
+    on stderr and never holds the call."""
+    stamp = datetime.now().isoformat(timespec="seconds")
+    rows = [{"at": stamp, "agent": agent, "kind": "action", **t, **({"asked": True} if asked else {})}
+            for i, t in enumerate(TRACE) if t not in TRACE[:i]]
+    if not rows:
+        return
+    try:
+        with open(ACTIONS, "a") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows))
+    except OSError as e:
+        print(f"harness guard: the action log was not written: {e!r}", file=sys.stderr)
+
+
+GRANT_MOST_HOURS = 24
+
+
+def standing_grant(now: datetime | None = None, path: Path | None = None) -> dict | None:
+    """The person's standing yes, while it holds: `.cache/harness/autonomy.json`, written by `verify.py autonomy
+    grant`, with their words, when they gave it and when it ends — never more than a day after it was given. A file
+    that cannot be read, or that claims more, is no grant."""
+    try:
+        g = json.loads((path or ROOT / AUTONOMY).read_text())
+        granted, expires = datetime.fromisoformat(g["granted"]), datetime.fromisoformat(g["expires"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    now = now or datetime.now()
+    if not isinstance(g.get("words"), str) or not g["words"].strip() or not granted <= now < expires \
+            or (expires - granted).total_seconds() > GRANT_MOST_HOURS * 3600:
+        return None
+    return g
+
+
+def under_grant(result: tuple[str, str] | None, grant: dict | None) -> tuple[str, str] | None:
+    """An ask becomes a logged pass while the person's standing yes holds — but a held ask (HELD) stays an ask, and a
+    deny stays a deny."""
+    if not grant or not result or result[0] != "ask" or result[1] in HELD:
+        return result
+    return log("passed under the person's standing yes", standing=True, would_ask=result[1],
+               until=grant.get("expires"))
 
 
 def gate(key: str) -> tuple[str, str]:
@@ -168,10 +269,16 @@ def logical_lines(command: str):
 # shlex keeps a run of punctuation as one token — `);`, `;(`, `)|` — so a run is split into the shell's operators,
 # longest first, and `(true); rm -rf src` is two commands, not `true` with arguments.
 PUNCT_RUN = re.compile(r"[();<>|&]+")
-SHELL_OPS = re.compile(r"&>>|<<-|&&|\|\||;;|\|&|&>|>>|>\||>&|<<|<&|<>|[();<>|&]")
+SHELL_OPS = re.compile(r"&>>|<<<|<<-|&&|\|\||;;|\|&|&>|>>|>\||>&|<<|<&|<>|[();<>|&]")
+# find's `\(`, `\)` and `\;` are its arguments, and would read as the shell's own operators.
+FIND_WORDS = (("\\(", " -lparen "), ("\\)", " -rparen "), ("\\;", " -endexec "), ("';'", " -endexec "),
+              ('";"', " -endexec "))
 
 
 def tokens(line: str) -> list[str]:
+    if re.search(r"\bfind\b", line):
+        for written, word in FIND_WORDS:
+            line = line.replace(written, word)
     lex = shlex.shlex(line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:
@@ -202,8 +309,11 @@ BODIES = CONTROL | {"for", "select", "case", "function", "coproc", "repeat", "fo
 UNFOLLOWED = {"cd", "chdir", "pushd", "popd", "builtin", "eval", "source", "exec", "trap", "emulate"}
 
 
-def peel(words: list[str]) -> list[str]:
-    """The command's words with control words, wrappers, runners and `VAR=value` prefixes peeled."""
+def peels(words: list[str], depth: int = 0) -> list[list[str]]:
+    """The command's words with control words, wrappers, runners, the kit's quiet.py, `function f` and `VAR=value`
+    prefixes peeled — first as they most likely read, then, where a wrapper's option may have taken the next word as
+    its value (`sudo -u root x`, `nice -n 5 x`, `script -q /dev/null x`), with that word taken too."""
+    alternatives: list[list[str]] = []
     while words:
         if words[0] in CONTROL:
             words = words[1:]
@@ -214,19 +324,36 @@ def peel(words: list[str]) -> list[str]:
             while words and words[0].startswith("-"):
                 words = words[2:] if words[0] in ("-s", "-k", "--signal", "--kill-after") else words[1:]
             words = words[1:]  # the duration
-        elif words[0] in WRAPPERS or re.match(r"[A-Za-z_]\w*=", words[0]):
+        elif program(words)[0] in SCRIPT_WRAPPERS:  # its options, each with a value, then `--` or the command itself
+            words = program(words)[1]
+            while words and words[0].startswith("-") and words[0] != "--":
+                words = words[1:] if "=" in words[0] else words[2:]
+            words = words[1:] if words[:1] == ["--"] else words  # a later `--` is the command's own: `git commit -- x`
+        elif words[0] == "function":  # `function f { git push; }`
+            words = words[2:]
+        elif os.path.basename(words[0]) in WRAPPERS or re.match(r"[A-Za-z_]\w*=", words[0]):
             words = words[1:]
-            while words and words[0].startswith("-"):  # `npx -y x`, `env -i x`, `sudo -u u x` (its value stays)
-                words = words[1:]
+            if words and words[0].startswith("-"):
+                while words and words[0].startswith("-"):  # `npx -y x`, `env -i x`
+                    words = words[1:]
+                if depth < 3:  # wrapper upon wrapper would branch without end; the hook has 10 s
+                    alternatives += peels(words[1:], depth + 1)
         else:
             break
-    return words
+    return [words] + [a for a in alternatives if a]
+
+
+def peel(words: list[str]) -> list[str]:
+    """The command's words peeled, as they most likely read (peels)."""
+    return peels(words)[0]
 
 
 def shell_script(words: list[str]) -> str | None:
-    """The script a peeled `bash -c "…"` runs, or None for any other command."""
+    """The script a peeled `bash -c "…"` or `sh <<< "…"` runs, or None for any other command."""
     if not words or os.path.basename(words[0]) not in ("bash", "sh", "zsh"):
         return None
+    if "<<<" in words[:-1]:  # `sh <<< 'git push'`
+        return words[words.index("<<<") + 1]
     # `-c` alone or in a cluster of short flags: `bash -c`, `bash -lc`, `sh -ec`
     flag = next((i for i, w in enumerate(words[1:-1], 1) if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", w)), None)
     # the first word after the flags: `bash -c -l "…"`
@@ -234,14 +361,16 @@ def shell_script(words: list[str]) -> str | None:
 
 
 def unwrap(words: list[str]):
-    words = peel(words)
-    if not words:
-        return
-    script = shell_script(words)
-    if script is not None:
-        yield from segments(script)
-    else:
-        yield words
+    for peeled in peels(words):
+        if not peeled:
+            continue
+        script = shell_script(peeled)
+        if script is not None:
+            yield from segments(script)
+        elif os.path.basename(peeled[0]) == "eval":
+            yield from segments(" ".join(peeled[1:]))
+        else:
+            yield peeled
 
 
 def cd_target(words: list[str], here: str, line: str = "") -> str | None:
@@ -277,12 +406,16 @@ def located_segments(command: str, cwd: str):
             if tok not in OPERATORS:
                 words.append(tok)
                 continue
-            peeled = peel(list(words))
-            script = shell_script(peeled)
-            if script is not None:
-                yield from located_segments(script, here) if here else ((w, None) for w in segments(script))
-            elif peeled:
-                yield peeled, here
+            readings = peels(list(words))
+            peeled = readings[0]
+            for reading in readings:
+                script = shell_script(reading)
+                if script is not None:
+                    yield from located_segments(script, here) if here else ((w, None) for w in segments(script))
+                elif reading and os.path.basename(reading[0]) == "eval":  # its words run as code, where is unknown
+                    yield from ((w, None) for w in segments(" ".join(reading[1:])))
+                elif reading:
+                    yield reading, here
             if first and words[:1] == ["cd"]:
                 here = cd_target(words, here, line) if tok == "&&" else None
                 followed = here is not None
@@ -322,25 +455,27 @@ def repo_path(path: str, cwd: str) -> str | None:
 
 
 def check_path(path: str, cwd: str, shell: bool = True) -> tuple[str, str] | None:
-    """Writing this path needs the person: the harness, a generated or a managed file. `shell` is a write whose
-    content cannot be read; the edit tools' content is judged before this, in decide()."""
+    """Writing this path needs the person — the harness's settings, hooks, own scripts, rubrics and evals — or is
+    logged: a generated file, which git does not hold. A skill, an agent and a managed file pass: git shows the edit.
+    `shell` is a write whose content cannot be read; the edit tools' content is judged before this, in decide()."""
     rel = repo_path(path, cwd)
     if rel is None:
         return None
     if unit := new_unit(path, cwd, folder=True):  # created from the shell, where the content cannot be read
-        return "ask", f"Needs the person's yes to create the {unit[0]} `{unit[1]}`: {SCOPE_QUESTION}."
+        return held(("ask", f"Needs the person's yes to create the {unit[0]} `{unit[1]}`: {SCOPE_QUESTION}."))
     folded = rel.casefold()  # a case-insensitive disk takes `.AGENTS/project.py` for `.agents/project.py`
     if UNIT_FOLDERS.match(folded):
-        return "ask", f"Needs the person's yes to add to {rel}: a new skill's or agent's {SCOPE_QUESTION}."
+        return held(("ask", f"Needs the person's yes to add to {rel}: a new skill's or agent's {SCOPE_QUESTION}."))
     if shell and not os.path.exists(ROOT / rel) and (why := needs_doc(rel, None)):  # content unread
-        return "ask", f"Needs the person's yes to create {rel}: {why} (HARNESS §2.2)."
+        return held(("ask", f"Needs the person's yes to create {rel}: {why} (HARNESS §2.2)."))
+    if AUTONOMY.startswith(folded.rstrip("/") + "/"):  # a copy into the folder may land on the standing yes
+        return held(("ask", f"Needs the person's yes to write into {rel}: {HARNESS_PATHS[-1][1]}."))
     for prefix, why in HARNESS_PATHS:
         if folded == prefix or (prefix.endswith("/") and folded.startswith(prefix)):
-            return "ask", f"Needs the person's yes to edit {rel}: {why}."
-    if project.matches(rel, project.GENERATED):
-        return "ask", f"Needs the person's yes to edit {rel}: a build or a tool writes it."
-    if project.matches(rel, project.MANAGED):
-        return "ask", f"Needs the person's yes to edit {rel}: a tool manages it — change the manifest instead."
+            result = ("ask", f"Needs the person's yes to edit {rel}: {why}.")
+            return held(result) if prefix == AUTONOMY else result
+    if project.matches(rel, project.GENERATED) and not folded.startswith(".cache/"):  # .cache/ is the kit's scratch
+        return log("wrote a generated file by hand", path=rel)
     return None
 
 
@@ -400,25 +535,36 @@ def rewrites_protected(target: str, cwd: str, merge: bool) -> bool:
     return out.returncode == 0 and bool(out.stdout.strip())
 
 
-def check_git(args: list[str], cwd: str) -> tuple[str, str] | None:
+def check_git(args: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
     i, opts = 0, []
     while i < len(args) and args[i].startswith("-"):
         if args[i] in ("-c", "-C") and i + 1 < len(args):
             opts.append(args[i + 1])
+            cwd = os.path.join(cwd, os.path.expanduser(args[i + 1])) if args[i] == "-C" else cwd
             i += 2
         else:
             i += 1
     if any(o.startswith("core.hooksPath") for o in opts):
-        return gate("hooks")
+        return held(gate("hooks"))
     sub, rest = (args[i], args[i + 1:]) if i < len(args) else ("", [])
     if "--no-verify" in rest or (sub == "commit" and "-n" in rest):
-        return gate("no-verify")
+        return held(gate("no-verify"))
     if sub == "commit":
-        return ask("records a commit — commit only when the person asked")
+        return held(ask("records a commit — commit only when the person asked"))
     if sub == "config" and "core.hooksPath" in rest and "--get" not in rest:
-        return gate("hooks")
-    if sub in ("rm", "clean"):
-        return ask("deletes files")
+        return held(gate("hooks"))
+    if sub == "rm":
+        return check_rm(rest, cwd, lost)
+    if sub == "clean" and any(a == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a) for a in rest):
+        return None
+    if (sub, rest[:1]) == ("reflog", ["expire"]) or (sub == "gc" and any(a.startswith("--prune") for a in rest)) \
+            or (sub == "update-ref" and "-d" in rest) or (sub == "worktree" and rest[:1] == ["remove"]
+                                                          and ({"-f", "--force"} & set(rest))):
+        return ask("discards history or changes git could not give back")
+    if sub == "branch" and {"-D", "--delete", "-d"} & set(rest):  # its commits stay in the reflog
+        return log("deleted a branch", args=" ".join(a for a in rest if not a.startswith("-")))
+    if sub == "clean":  # what it deletes is in no argument, so no line could name it
+        return ask("deletes every file git does not hold")
     plain = [a for a in rest if not a.startswith("-")]
     creates = {"-b", "-B", "-c", "-C", "--orphan"} & set(rest)
     if sub in ("checkout", "switch") and plain and not creates and "--" not in rest and "." not in plain \
@@ -432,7 +578,7 @@ def check_git(args: list[str], cwd: str) -> tuple[str, str] | None:
             or (sub == "stash" and rest[:1] in (["drop"], ["clear"])):
         return ask("discards changes")
     if sub == "push":
-        return ask("publishes to the remote")
+        return held(ask("publishes to the remote"))
     return None
 
 
@@ -453,22 +599,116 @@ def built_path(path: str) -> bool:
     return bool(SHELL_BUILT.search(path))
 
 
+def holds_harness(rel: str) -> bool:
+    """The repo itself, its .git, or what the guard asks about (HARNESS_PATHS) — the path, or a folder over it."""
+    folded = rel.casefold().rstrip("/")
+    return folded in ("", ".") or any(
+        (folded + "/").startswith(p) or folded == p or p.startswith(folded + "/")
+        for p in (".git/", *(prefix for prefix, _ in HARNESS_PATHS)))
+
+
+def not_in_git(rels: list[str]) -> list[str]:
+    """The files under these paths that git cannot give back as they are now: changed, untracked or ignored."""
+    if not rels:
+        return []
+    out = subprocess.run(["git", "-C", str(ROOT), "--literal-pathspecs", "status", "--porcelain", "--ignored", "--",
+                          *rels], capture_output=True, text=True).stdout
+    return [line[3:] for line in out.splitlines()]
+
+
+MOST_PATHS = 2000  # more than this in one word is asked about: git's command line, and the hook's 10 s, are finite
+
+
 def check_rm(args: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
-    """`lost`: a `cd` the guard could not follow ran before, so `cwd` is a guess and a relative path asks."""
-    for t in (a.split("\x00")[0] for a in args if not a.startswith("-")):  # a NUL ends a path, as for the shell
+    """Deleting in the repo passes and is logged, a line for each word, with the files git cannot give back — a
+    generated file apart, which a build makes again (HARNESS §2.6). The repo itself, its .git and the harness ask; so
+    do a path the shell builds, a path outside the repo and the temp directories, and — `lost`, after a `cd` the guard
+    could not follow — a relative path."""
+    words = [a.split("\x00")[0] for a in args if not a.startswith("-")]  # a NUL ends a path, as for the shell
+    if not words:  # `find … | xargs rm`
+        return log("ran a delete on paths from a pipe, which the guard cannot read")
+    results = []
+    for t in words:
         if built_path(t):
-            return ask("deletes a path the shell builds when it runs ($VAR, $(…), backticks, `~-`, a brace list), "
-                       "which the guard cannot resolve")
+            results.append(ask("deletes a path the shell builds when it runs ($VAR, $(…), backticks, `~-`, a brace "
+                               "list), which the guard cannot resolve"))
+            continue
         if TMPDIR_LED.match(t):
             continue
         if lost and not t.startswith(("/", "~")):
-            return ask("deletes files after a `cd` the guard cannot follow, so it cannot tell where")
-        if repo_path(t, cwd) is not None:  # the repo's own files ask, even in a repo cloned under a temp directory
-            return ask("deletes files in the repo")
-        # resolved, so `/tmp/x/../../Users` is not a temp path
-        if not os.path.realpath(os.path.join(cwd, os.path.expanduser(t))).startswith(TEMP_DIRS):
-            return ask("deletes files outside the temp directories")
-    return None
+            results.append(ask("deletes files after a `cd` the guard cannot follow, so it cannot tell where"))
+            continue
+        inside: list[str] = []
+        for p in (glob.glob(os.path.join(glob.escape(cwd), os.path.expanduser(t))) if is_glob(t) else []) or [t]:
+            # the link itself is deleted, never what it points at: only its folder is resolved
+            full = os.path.normpath(os.path.join(cwd, os.path.expanduser(p)))
+            rel = repo_path(os.path.dirname(full), cwd)
+            if full == str(ROOT) or repo_path(full, cwd) == ".":
+                results.append(ask("deletes the repo"))
+            elif rel is not None:
+                rel = os.path.normpath(os.path.join(rel, os.path.basename(full)))
+                if holds_harness(rel):
+                    results.append(ask(f"deletes {rel} — the repo's history or the harness"))
+                else:
+                    inside.append(rel)
+            elif not os.path.realpath(full).startswith(TEMP_DIRS):  # resolved: `/tmp/x/../../Users` is no temp path
+                results.append(ask("deletes files outside the repo and the temp directories"))
+        if len(inside) > MOST_PATHS:
+            results.append(ask(f"deletes {len(inside)} paths at once"))
+        elif inside:
+            gone = not_in_git([r for r in inside if not project.matches(r, project.GENERATED)
+                               and not project.matches(r + "/", project.GENERATED)])
+            results.append(log("deleted from the repo", path=inside[0] if len(inside) == 1 else t, **(
+                {"paths": len(inside)} if len(inside) > 1 else {}), **(
+                {"not_in_git": gone[:20], "not_in_git_count": len(gone)} if gone else {})))
+    return strongest(results)
+
+
+def finds_only_plain(args: list[str]) -> bool:
+    """Whether a find from the repo's root keeps to names the harness and .git do not have: each `-name` pattern is
+    matched against theirs. No `-name`, or one negated or beside an `-o`, may match anything."""
+    names = [b for a, b in zip(args, args[1:]) if a in ("-name", "-iname")]
+    if not names or {"!", "-not", "-o", "-or", ","} & set(args):  # a `-type` alone narrows nothing
+        return False
+    files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", *(p for p, _ in HARNESS_PATHS)],
+                           capture_output=True, text=True).stdout.split("\n")
+    theirs = {part for f in files for part in f.split("/")} | {part for p, _ in HARNESS_PATHS for part in p.split("/")}
+    theirs |= {".git", "HEAD", "config", "index", "objects", "refs", "packed-refs", "logs", "x.pack", "x.idx"}
+    return not any(fnmatch.fnmatch(t.casefold(), n.casefold()) for t in theirs if t for n in names)
+
+
+def check_find(args: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
+    """`find … -delete` or `-exec rm`: judged by the folder it starts in, as rm on that folder would be — but the
+    repo's root, where it is logged while its names keep clear of the harness and .git."""
+    runs = [i for i, (a, b) in enumerate(zip(args, args[1:]))
+            if a in ("-exec", "-execdir", "-ok", "-okdir") and (os.path.basename(b) in DELETERS or (
+                os.path.basename(b) in ("bash", "sh", "zsh")
+                and re.search(r"\b(rm|unlink|rmdir)\b", " ".join(args[i:]))))]
+    if "-delete" not in args and not runs:
+        return None
+    own = []
+    for i in (i for i in runs if os.path.basename(args[i + 1]) in DELETERS):
+        for a in args[i + 2:]:
+            if a in ("+", "-endexec"):
+                break
+            own += [a] if a != "{}" and not a.startswith("-") else []
+    results = [check_rm(own, cwd, lost) if own else None]  # `-exec rm .git`: a path of its own
+    starts, rest = [], list(args)
+    while rest and re.fullmatch(r"-[HLPEXdsxf]+|-O\d|-D", rest[0]):  # find's own options come before its folders
+        rest = rest[2:] if rest[0] == "-D" else rest[1:]
+    for a in rest:
+        if a.startswith(("-", "(", "!")):
+            break
+        starts.append(a)
+    for s in starts or ["."]:
+        if not built_path(s) and (os.path.realpath(os.path.join(cwd, s)) + "/").startswith(TEMP_DIRS) and not (
+                lost and not s.startswith(("/", "~"))):
+            continue
+        if not built_path(s) and not lost and repo_path(s, cwd) == "." and finds_only_plain(args):
+            results.append(log("deleted what find matched in the repo", path="."))
+        else:
+            results.append(check_rm([s], cwd, lost))
+    return strongest(results)
 
 
 def is_glob(word: str) -> bool:
@@ -482,14 +722,84 @@ def word_in(word, args: list[str]) -> bool:
     return any(any(fnmatch.fnmatchcase(a, w) for a in args) if is_glob(w) else w in args for w in alts)
 
 
-def check_project(prog: str, args: list[str]) -> tuple[str, str] | None:
+# The arguments an action's line may keep: what says which board, which build and which key a walk pressed, never a
+# free word — a Wi-Fi password is one. The word a gate matched, the value after one of these, and an address.
+TRACE_NEXT = {"-p", "--port", "-B", "--build-dir", "--partition-name", "key"}
+
+
+def traced_args(words, args: list[str]) -> str:
+    kept = [a for i, a in enumerate(args) if any(word_in(w, [a]) for w in words) or a in TRACE_NEXT
+            or (i and args[i - 1] in TRACE_NEXT) or re.fullmatch(r"0x[0-9a-fA-F]+", a)]
+    return " ".join(kept)
+
+
+def build_inputs(args: list[str], cwd: str) -> list[str]:
+    """What idf.py or flash.py is told to build from or flash, past the defaults: a settings file (`-DSDKCONFIG=`,
+    `-DSDKCONFIG_DEFAULTS=a;b`) and a build folder's own settings (`-B`, `--build-dir`)."""
+    files = []
+    for a, b in zip(args, args[1:] + [""]):
+        if m := re.match(r"(?:-D)?SDKCONFIG(?:_DEFAULTS)?=(.*)", a):
+            files += m.group(1).split(";")
+        elif a in ("-B", "--build-dir"):
+            files.append(os.path.join(b, "config/sdkconfig.h"))
+    return [f for f in (os.path.join(cwd, os.path.expanduser(f)) for f in files if f) if os.path.isfile(f)]
+
+
+@functools.lru_cache(maxsize=None)  # two flashes in a command search once; the guard's process judges one call
+def searched(root: str, pattern: str, paths: tuple[str, ...]) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", root, "grep", "--no-index", "-lE", pattern, "--", *paths],
+                          capture_output=True, text=True)
+
+
+def burns_efuses(cwd: str, args: list[str] = ()) -> str | None:
+    """A setting in the build, or a call in the source, that burns an eFuse when the firmware runs (BURNS_EFUSES in
+    project.py): flashing it changes the chip for good though no command names an eFuse. Read in the repo and in the
+    folder the command runs in or names with `-C`, which may be a scratch copy of the tree; `--no-index` reads ignored
+    files, as the build's are, and needs no repo. A check that cannot run holds the flash: the chip cannot be put
+    back."""
+    args = list(args)
+    named = [os.path.join(cwd, os.path.expanduser(b)) for a, b in zip(args, args[1:]) if a in ("-C", "--project-dir")]
+    given = build_inputs(args, (named or [cwd])[-1])
+    for pattern, paths, why in getattr(project, "BURNS_EFUSES", []):
+        for f in given:
+            try:
+                if re.search(pattern, Path(f).read_text(errors="replace"), re.M):
+                    return f"{f} {why}"
+            except OSError as e:
+                return f"the settings file {f} could not be read for what burns an eFuse ({e!r})"
+        for root in dict.fromkeys(os.path.realpath(r) for r in (str(ROOT), cwd, *named) if os.path.isdir(r)):
+            try:
+                out = searched(root, pattern, tuple(paths))
+            except OSError as e:
+                return f"the check for a build that burns an eFuse did not run ({e!r})"
+            if out.returncode > 1:
+                return f"the check for a build that burns an eFuse failed ({out.stderr.strip()[:120]})"
+            if out.returncode == 0 and out.stdout.strip():
+                return f"{out.stdout.split()[0]} {why}"
+    return None
+
+
+def check_project(prog: str, args: list[str], cwd: str) -> tuple[str, str] | None:
     """The project's own gates, from .agents/project.py. A program may be a glob (`esptool*`); a word may be a glob or
-    a tuple of alternatives, for a tool that spells one command several ways (`burn_efuse`, `burn-efuse`)."""
-    for table, decide in ((project.DENY_COMMANDS, deny), (project.ASK_COMMANDS, ask)):
-        for name, words, why in table:
-            if (fnmatch.fnmatchcase(prog, name) if is_glob(name) else prog == name) and all(
-                    word_in(w, args) for w in words):
-                return decide(why)
+    a tuple of alternatives, for a tool that spells one command several ways (`burn_efuse`, `burn-efuse`). A denied
+    command behind a wrapper the guard does not know is denied too; a logged command that writes the board is denied
+    while the build would burn an eFuse."""
+    def rows(table):
+        return [row for row in table if (fnmatch.fnmatchcase(prog, row[0]) if is_glob(row[0]) else prog == row[0])
+                and all(word_in(w, args) for w in row[1])]
+    for _, _, why, *then in rows(project.DENY_COMMANDS):
+        return deny(why, *then)
+    if prog not in READERS:  # behind a wrapper the guard does not know: any word may be the program
+        for i, a in enumerate(args):
+            for name, words, why, *then in project.DENY_COMMANDS:
+                if fnmatch.fnmatchcase(os.path.basename(a), name) and all(word_in(w, args[i + 1:]) for w in words):
+                    return deny(why, *then)
+    for _, _, why in rows(project.ASK_COMMANDS):
+        return ask(why)
+    for _, words, why, *writes in rows(getattr(project, "LOGGED_COMMANDS", [])):
+        if writes and (burn := burns_efuses(cwd, args)):
+            return deny(burn, project.EFUSE_RULE)
+        return log(why, program=prog, args=traced_args(words, args))
     return None
 
 
@@ -573,86 +883,89 @@ def own_name_in_repo(path: str, cwd: str) -> bool:
 
 
 def check_move(args: list[str], cwd: str, lost: bool) -> tuple[str, str] | None:
-    """A move's sources, which it takes away (`mv`, `git mv`, `rsync --remove-source-files`): each judged as a write,
-    and one in the repo moved out of it asks; a link is judged by its own name. GNU's `-t DIR`, or any prefix of
+    """A move's sources, which it takes away (`mv`, `git mv`, `rsync --remove-source-files`): each judged as a write;
+    one that is the repo, its .git or the harness, or a folder over them, asks; one in the repo moved out of it is gone
+    from it, and is judged as a delete; a link is judged by its own name. GNU's `-t DIR`, or any prefix of
     `--target-directory`, puts the target first, so the guard cannot tell sources from target and asks."""
     if any(re.fullmatch(r"-[A-Za-z]*t[A-Za-z]*", a) or (len(a.split("=")[0]) >= 3
                                                         and "--target-directory".startswith(a.split("=")[0]))
            for a in args):
         return ask("moves files with `-t`, so the guard cannot tell what is moved where")
     plain = [a for a in args if not a.startswith("-")]
-    if plain and (r := check_write(plain[-1], cwd, lost)):  # the target; `git mv` has no copier's check
-        return r
+    results = [check_write(plain[-1], cwd, lost)] if plain else []  # the target; `git mv` has no copier's check
     target_in_repo = repo_path(plain[-1], cwd) is not None if plain else True
     for s in plain[:-1]:
-        if r := check_write(s, cwd, lost):
-            return r
+        results.append(check_write(s, cwd, lost))
         if os.path.islink(os.path.join(cwd, os.path.expanduser(s)).rstrip("/")) and own_name_in_repo(s, cwd):
-            return ask("moves a link in the repo")
-        if repo_path(s, cwd) is not None and not target_in_repo:
-            return ask("moves files out of the repo")
-    return None
+            results.append(ask("moves a link in the repo"))
+        elif (rel := repo_path(s, cwd)) is not None and not built_path(s):
+            if holds_harness(rel):
+                results.append(ask(f"moves {rel} — the repo's history or the harness"))
+            elif not target_in_repo:  # gone from the repo, like a delete
+                results.append(check_rm([s], cwd, lost))
+    return strongest(results)
 
 
 def check_segment(words: list[str], cwd: str, lost: bool = False) -> tuple[str, str] | None:
     """One simple command, its paths resolved against `cwd` — where a `cd` before it left the shell. `lost`: the guard
-    cannot be sure where it runs, so `cwd` is the call's own and an `rm` or a write of a relative path asks."""
+    cannot be sure where it runs, so `cwd` is the call's own and an `rm` or a write of a relative path asks. Every rule
+    that fits the command is judged, and the strongest answer stands: an action that is only logged never hides a
+    write in the same command that asks."""
     prog, args = program(words)
     if names_secret(words, cwd):
         return gate("secret")
     if prog == "security" and args[:1] and re.match(r"find-.*-password|dump-keychain|export", args[0]):
         return gate("keychain")
-    if r := check_project(prog, args):
-        return r
-    if r := check_net(prog, args):
-        return r
+    results = [check_project(prog, args, cwd), check_net(prog, args)]
     for i, w in enumerate(words):
         target = words[i + 1] if i + 1 < len(words) else None
         writes = w in REDIRECTS or w == "<>" or (w == ">&" and target and not re.fullmatch(r"\d+-?|-", target))
         if target and (writes or (prog == "tee" and w == "tee")):  # `>& file` writes the file; `>&2` a descriptor
-            if r := check_write(target, cwd, lost):
-                return r
+            results.append(check_write(target, cwd, lost))
     args = operands(args)
     plain = [a for a in args if not a.startswith("-")]
     for t in plain if prog == "tee" else plain[-1:] if prog in COPIERS else []:
-        if r := check_write(t, cwd, lost):
-            return r
+        results.append(check_write(t, cwd, lost))
     if prog == "git" and "mv" in args:
         moved = args[args.index("mv") + 1:]
     elif prog == "rsync" and any(a.startswith(("--remove-source-files", "--remove-sent-files")) for a in args):
         moved = args
     else:
         moved = args if prog == "mv" else None
-    if moved is not None and (r := check_move(moved, cwd, lost)):
-        return r
-    if prog in ("unlink", "rmdir", "shred"):  # each takes a file away, as `rm` does
-        return check_rm(args, cwd, lost)
+    if moved is not None:
+        results.append(check_move(moved, cwd, lost))
+    if prog == "rsync" and plain and any(a.startswith("--del") for a in args):  # what it deletes, it deletes there
+        results.append(check_rm(plain[-1:], cwd, lost))
+    if prog in DELETERS:
+        results.append(check_rm(args, cwd, lost))
+    if prog == "find":
+        results.append(check_find(args, cwd, lost))
     if prog == "truncate":
-        for a in plain:
-            if r := check_write(a, cwd, lost):
-                return r
+        results += [check_write(a, cwd, lost) for a in plain]
     if in_place(prog, args):
         files = [a for a in args if a and not a.startswith("-")]  # `sed -i ''`: the empty suffix is no file
         if not any(a in ("-e", "-f") or a.startswith(("--expression", "--file")) for a in args):
             files = files[1:]  # the script, whose `$` is an anchor, not a variable
-        for a in files:
-            if r := check_write(a, cwd, lost) or in_place_write(prog, a, cwd):
-                return r
+        results += [check_write(a, cwd, lost) or in_place_write(prog, a, cwd) for a in files]
     if prog == "git":
-        return check_git(args, cwd)
-    if prog == "rm":
-        return check_rm(args, cwd, lost)
+        results.append(check_git(args, cwd, lost))
     if prog == "verify.py":
-        return check_verify(args)
-    return None
+        results.append(check_verify(args))
+    return strongest(results)
 
 
 def check_verify(args: list[str]) -> tuple[str, str] | None:
-    """verify.py's subcommand — its first argument that is not a flag — when it records the person's words."""
-    sub = next((a for a in args if not a.startswith("-")), "")
+    """verify.py's subcommand — its first argument that is not a flag — when it records the person's words, or gives
+    their standing yes (`autonomy grant`; `autonomy revoke` and the state pass)."""
+    plain = [a for a in args if not a.startswith("-")]
+    sub = plain[0] if plain else ""
+    if sub == "autonomy" and plain[1:2] == ["grant"]:
+        return held(ask("`verify.py autonomy grant` gives the person's standing yes — the person answers this prompt; "
+                        "never reword the command to get round it"))
     if sub in PERSON_WORDS:
-        return ask(f"`verify.py {sub}` {PERSON_WORDS[sub]} — the person answers this prompt; never reword the "
-                   "command to get round it")
+        result = ask(f"`verify.py {sub}` {PERSON_WORDS[sub]} — the person answers this prompt; never reword the "
+                     "command to get round it")
+        return result if sub == "weight" else held(result)
     return None
 
 
@@ -778,7 +1091,7 @@ def source_write(path: str, cwd: str) -> tuple[str, str] | None:
     if rel is None or rel == "." or project.matches(rel, project.GENERATED):
         return None
     if r := check_path(path, cwd):
-        return r[0], f"{r[1]} — written by a script, which the guard reads only as text"
+        return by_script(r)
     return ("deny", f"Blocked by the harness guard: a script writes {rel}, a file of the repo. Change it with the Edit "
                     "or Write tool, which the guard checks — a script writes only the scratchpad and the build's "
                     "output (AGENTS.md rule 12; HARNESS §1 Do 6).")
@@ -800,7 +1113,7 @@ def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
         for path in quoted_paths(text):
             for place in places:
                 if r := check_path(path, place or cwd):
-                    found.append((r[0], f"{r[1]} — written by a script, which the guard reads only as text"))
+                    found.append(by_script(r))
     # The script's own writes are read last and win: a refusal there stands over the quoted paths' ask.
     for body, here_list in ([(text, places)] if inline else []) + [(b, [h]) for b, h in script_files(command, cwd)]:
         for path in written_paths(body):
@@ -817,9 +1130,20 @@ def check_script_writes(command: str, cwd: str) -> tuple[str, str] | None:
     return strongest(found)
 
 
+def by_script(r: tuple[str, str]) -> tuple[str, str]:
+    """A path's verdict when a script writes it, said so; a held ask stays held, and a log keeps its line."""
+    if r[0] == "log":
+        return r
+    out = (r[0], f"{r[1]} — written by a script, which the guard reads only as text")
+    return held(out) if r[1] in HELD else out
+
+
 def strongest(results) -> tuple[str, str] | None:
+    """A deny, else an ask a standing yes leaves an ask (HELD), else any ask, else what is only logged; the first of
+    its kind."""
     results = [r for r in results if r]
-    return next((r for r in results if r[0] == "deny"), results[0] if results else None)
+    return next((r for kind, hold in (("deny", False), ("ask", True), ("ask", False), ("log", False))
+                 for r in results if r[0] == kind and (not hold or r[1] in HELD)), None)
 
 
 def check_command(command: str, cwd: str) -> tuple[str, str] | None:
@@ -931,8 +1255,8 @@ def check_new_unit(tool: str, args: dict, paths: list[str], cwd: str) -> tuple[s
             results.append(("deny", f"Blocked by the harness guard: the new {kind} `{name}` — {why}; "
                                     f"{SCOPE_QUESTION} — {SCOPE_HOW}."))
         else:
-            results.append(("ask", f"Creating the {kind} `{name}` as `{scope}` — confirm the scope is the person's "
-                                   f"choice (AGENT_HARNESS §7.3)."))
+            results.append(held(("ask", f"Creating the {kind} `{name}` as `{scope}` — confirm the scope is the "
+                                        f"person's choice (AGENT_HARNESS §7.3).")))
     return strongest(results)
 
 
@@ -962,7 +1286,7 @@ def decide(call: dict) -> tuple[str, str] | None:
 
 
 def answer(result: tuple[str, str] | None, agent: str) -> None:
-    if result is None:
+    if result is None or result[0] == "log":  # a logged action passes: main() keeps its line
         return
     decision, reason = result
     if decision == "ask" and agent == "codex":
@@ -986,16 +1310,56 @@ CASES = [
     ("git restore src/app.ts", "ask"),
     ("git stash drop", "ask"),
     ("git clean -fd", "ask"),
-    ("git rm docs/old.md", "ask"),
+    ("git clean -n", None),
+    ("git clean --dry-run -d", None),
+    ("git reflog expire --expire=now --all", "ask"),
+    ("git gc --prune=now", "ask"),
+    ("git update-ref -d refs/heads/x", "ask"),
+    ("git worktree remove --force ../wt", "ask"),
+    ("git branch -D old-pass", "log"),
+    ("git branch -d old-pass", "log"),
+    ("git branch new-pass", None),
+    ("git rm docs/old.md", "log"),
+    ("git rm -r .agents/hooks", "ask"),
+    ("git -C /private/tmp/x/other rm a.txt", None),
     ("git commit -F - <<EOF\nkit: x\nEOF\ngit push", "ask"),
     ("cat > /tmp/x <<-EOF\n\tdata\n\tEOF\ngit push", "ask"),
     ("bash <<EOF\ngit push\nEOF", "ask"),
     ("cat <<EOF | bash\ngit push\nEOF", "ask"),
     ('bash -c "git push origin main"', "ask"),
     ("env GIT_DIR=.git git push", "ask"),
-    # deleting files
-    ("rm -rf src/components", "ask"),
-    ("rm docs/old.md", "ask"),
+    # opened and peeled: a here-string, eval, a function's body, a wrapper whose option takes a value
+    ("sh <<< 'git push'", "ask"),
+    ("cat <<< 'x' > /tmp/y; git push", "ask"),
+    ("eval 'git push'", "ask"),
+    ("function f { git push; }", "ask"),
+    ("sudo -u root git push", "ask"),
+    ("nice -n 5 git push", "ask"),
+    ("script -q /dev/null git push", "ask"),
+    ("caffeinate -i git push", "ask"),
+    # deleting files: logged in the repo, asked for the repo itself, its .git, the harness, or outside the temp dirs
+    ("rm -rf src/components", "log"),
+    ("rm docs/old.md", "log"),
+    ("rm -rf build", "log"),
+    ("rm -rf .git", "ask"),
+    ("rm -rf .agents", "ask"),
+    ("rm -rf .agents/hooks", "ask"),
+    ("rm .agents/skills/harness/scripts/verify.py", "ask"),
+    ("rm -rf .agents/skills/zz-old", "log"),
+    ("rm -rf .", "ask"),
+    (f"rm -rf {_R}", "ask"),
+    ("rm -rf ~/Documents/x", "ask"),
+    ("find . -name '*.orig' | xargs rm", "log"),
+    ("find build -name '*.o' -delete", "log"),
+    ("find . -name '*.orig' -delete", "log"),
+    ("find . -name 'project.py' -delete", "ask"),
+    ("find . -delete", "ask"),
+    ("find .agents -name x -exec rm {} \\;", "ask"),
+    ("find /private/tmp/x -name '*.png' -delete", None),
+    ("find docs -name '*.md' -print", None),
+    ("rsync -a --delete docs/ /private/tmp/x/", None),
+    ("rsync -a --delete /private/tmp/x/ docs/", "log"),
+    ("trash docs/x.md", "log"),
     ("rm -rf /private/tmp/claude-501/x/scratchpad/mock", None),
     ("rm -rf $TMPDIR/x", None),
     # the command's first cd, then `&&`, moves the paths after it: a scratch delete relative to it passes
@@ -1023,17 +1387,20 @@ CASES = [
     ("rm -rf /tmp/a\x00b; cat ~/.aws/credentials", "deny"),
     ("cd /tmp && rm -rf a\x00b", None),
     ("rm -rf ${TMPDIR:-.}/src", "ask"),  # the default may be anywhere
-    ("noglob rm -rf src", "ask"),
+    ("noglob rm -rf src", "log"),
+    ("rm -rf build/$f", "ask"),  # a path the shell builds asks, though its folder is plain
     # a write to a path the shell builds asks with no cd before it too; `$TMPDIR/…` is the temp dir
     ("echo x > $PWD/build/n", "ask"),
     ("echo x > \"$PWD/.agents/project.py\"", "ask"),
     ("echo x | tee $HOME/repo/x.txt", "ask"),
     ("echo x > \"$TMPDIR/out.txt\"", None),
     ("echo x > /tmp/out.txt 2>&1", None),
-    # a move takes its sources away: out of the repo, a protected source, a built source or `-t` asks
-    ("mv AGENTS.md ../m", "ask"),
-    ("mv docs/a.md ~/x.md", "ask"),
+    # a move takes its sources away: out of the repo it is logged as a delete; the harness, a built source or `-t` asks
+    ("mv AGENTS.md ../m", "log"),
+    ("mv docs/a.md ~/x.md", "log"),
     ("mv .agents/project.py .agents/project.bak", "ask"),
+    ("mv .agents /private/tmp/x/", "ask"),
+    ("mv .git /private/tmp/x/", "ask"),
     ("mv $X/a /tmp/b", "ask"),
     ("mv -t /tmp docs/a.md", "ask"),
     ("mv --target-directory=/tmp docs/a.md", "ask"),
@@ -1042,10 +1409,10 @@ CASES = [
     ("mv -f /tmp/a/x.png /tmp/b/", None),
     ("cd /tmp && mv a b", None),
     # a redirect is not an operand: `2>&1` never stands for the target, `2>/dev/null` never for a source
-    ("mv docs/a.md /tmp/x 2>&1", "ask"),
-    ("mv docs/a.md ../x >&2", "ask"),
-    ("mv docs/a.md ~/x &> log", "ask"),
-    ("mv docs/a.md /tmp/x 2>&1 | tail -1", "ask"),
+    ("mv docs/a.md /tmp/x 2>&1", "log"),
+    ("mv docs/a.md ../x >&2", "log"),
+    ("mv docs/a.md ~/x &> log", "log"),
+    ("mv docs/a.md /tmp/x 2>&1 | tail -1", "log"),
     ("mv /tmp/a /tmp/b 2>/dev/null", None),
     ("mv /tmp/a /tmp/b &>/dev/null", None),
     ("mv /tmp/a /tmp/b < /dev/null", None),
@@ -1058,13 +1425,13 @@ CASES = [
     # GNU takes any prefix of a long option; the other ways a file leaves the repo
     ("mv --target-dir=/tmp docs/a.md", "ask"),
     ("mv --t=/tmp docs/a.md", "ask"),
-    ("git mv docs/a.md /tmp/q", "ask"),
+    ("git mv docs/a.md /tmp/q", "log"),
     ("git mv docs/a.md .agents/project.py", "ask"),
     ("git mv docs/a.md docs/b.md", None),
-    ("rsync -a --remove-source-files docs/ /tmp/x/", "ask"),
+    ("rsync -a --remove-source-files docs/ /tmp/x/", "log"),
     ("rsync -a docs/ /tmp/x/", None),
-    ("unlink AGENTS.md", "ask"),
-    ("rmdir docs/x", "ask"),
+    ("unlink AGENTS.md", "log"),
+    ("rmdir docs/x", "log"),
     ("shred -u .agents/project.py", "ask"),
     ("truncate -s 0 .agents/project.py", "ask"),
     ("unlink /tmp/x", None),
@@ -1126,21 +1493,28 @@ CASES = [
     ("(cd /private/tmp/x && rm -rf y); rm -rf src", "ask"),  # the subshell's cd ends at its `)`
     ("(cd /private/tmp/x && rm -rf y)", "ask"),  # `(…)` leaves the place unknown
     ("bash -c \"cd /private/tmp/x && rm -rf y\"", None),
-    ("bash -c \"cd /private/tmp/x\" && rm -rf src", "ask"),
+    ("bash -c \"cd /private/tmp/x\" && rm -rf src", "log"),  # the cd moved its own shell; src is the repo's
     ("cd .agents && echo x > project.py", "ask"),  # a write after a cd lands where the cd left it
-    ("cd .agents/skills/verify-change && sed -i '' 's/a/b/' SKILL.md", "ask"),
+    ("cd .agents/skills/harness && sed -i '' 's/a/b/' SKILL.md", "ask"),
     ("cd /private/tmp/x && echo x > build/y.txt", None),
     ("cd ~ && cat .aws/credentials", "deny"),  # a credential named relative to the cd
     ("(true); rm -rf src", "ask"),  # `);` is two operators, not an argument of `true`
     ("rm -rf /private/tmp/x/../../../Users/x", "ask"),  # resolved before it is called a temp path
-    # generated, managed and harness files
-    ("echo x > build/x.txt", "ask"),
-    ("echo x | tee out/x.txt", "ask"),
-    ("cp x.json package-lock.json", "ask"),
+    # generated files are logged; a managed file, a skill and an agent pass; the harness asks
+    ("echo x > build/x.txt", "log"),
+    ("echo x | tee out/x.txt", "log"),
+    ("echo x > .cache/scratch.txt", None),
+    ("cp x.json dependencies.lock", None),
+    ("cp /private/tmp/x/SKILL.md .agents/skills/motion/SKILL.md", None),
     ("echo x >> .agents/hooks/guard.py", "ask"),
     ("cp settings.json .claude/settings.json", "ask"),
+    ("echo x > .agents/skills/harness/scripts/verify.py", "ask"),
+    ("echo '{}' > .cache/harness/task.json", "ask"),
+    ("echo '{}' > .cache/harness/autonomy.json", "ask"),
+    ("cp /private/tmp/x/autonomy.json .cache/harness/", "ask"),
+    ("idf.py flash > .agents/project.py", "ask"),  # a logged flash never hides the write beside it
     # a script writing a protected file
-    ("sed -i '' 's/a/b/' .agents/skills/verify-change/SKILL.md", "ask"),
+    ("sed -i '' 's/a/b/' .agents/skills/harness/SKILL.md", "ask"),
     ("perl -pi -e 's/a/b/' .agents/project.py", "ask"),
     # an in-place edit of any file of the repo asks, as a script's write does (HARNESS §1 Do 6)
     ("sed -i 's/a/b/' docs/AGENT_HARNESS.md", "ask"),
@@ -1150,9 +1524,10 @@ CASES = [
     ("sed -i '' 's/a/b/' /private/tmp/x/y.txt", None),
     ("cd /private/tmp/x && sed -i 's/a/b/' words.h", None),
     ("sed -n '1,5p' components/folloup/words.h", None),
-    ("python3 - <<'EOF'\np='.agents/skills/verify-change/SKILL.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF", "ask"),
+    # a skill is a file of the repo's own now, so a script's write to one is refused like any other (Do 6)
+    ("python3 - <<'EOF'\np='.agents/skills/harness/SKILL.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF", "deny"),
     ("python3 - <<'EOF'\nfrom pathlib import Path\nPath(\".agents/hooks/guard.py\").write_text('x')\nEOF", "ask"),
-    ("python3 -c \"open('build/out.txt','w').write('x')\"", "ask"),
+    ("python3 -c \"open('build/out.txt','w').write('x')\"", "log"),
     ("node -e \"require('fs').writeFileSync('.codex/config.toml','x')\"", "ask"),
     # a script writing a file of the repo's own is refused — an ask is approved for a background agent in auto mode;
     # one that reads the repo and writes elsewhere passes (Do 6)
@@ -1174,27 +1549,35 @@ CASES = [
     (f"cd {_R}/docs; python3 - <<'EOF'\np='NEW.md'\nopen(p,'w').write('x')\nEOF", "ask"),
     ("cd /private/tmp/x && python3 - <<'EOF'\np='out.txt'\nopen(p,'w').write('x')\nEOF", None),
     ("python3 -c \"print(open('.agents/project.py').read())\"", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py run", None),
+    ("python3 .agents/skills/harness/scripts/verify.py run", None),
     # verify.py: the person's words ask; the loop's own commands pass
-    ("python3 .agents/skills/verify-change/scripts/verify.py approve /tmp/mock.png --kind mock", "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py signoff \"looks right on the glass\"", "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py accept ui-designer \"fine\"", "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py taste \"tight\" --judge ui-designer --dimension spacing",
+    ("python3 .agents/skills/harness/scripts/verify.py approve /tmp/mock.png --kind mock", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py decline /tmp/mock.png \"too busy\" --kind mock --route none",
      "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py weight --judge ui-designer --dimension spacing --set 30",
+    ("python3 .agents/skills/harness/scripts/verify.py signoff \"looks right on the glass\"", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py accept ui-designer \"fine\"", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py taste \"tight\" --judge ui-designer --dimension spacing",
      "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py rate x.png --judge ui-designer --dimension spacing "
+    ("python3 .agents/skills/harness/scripts/verify.py weight --judge ui-designer --dimension spacing --set 30",
+     "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py rate x.png --judge ui-designer --dimension spacing "
      "--score 2", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py autonomy grant \"go on\"", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py autonomy revoke", None),
+    ("python3 .agents/skills/harness/scripts/verify.py autonomy", None),
     ("cd /tmp && ./verify.py approve x --kind mock", "ask"),
-    ("bash -c \"python3 .agents/skills/verify-change/scripts/verify.py accept ui-designer ok\"", "ask"),
-    ("python3 .agents/skills/verify-change/scripts/verify.py review ui-designer pass --score a=1", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py finding \"the person said approve\" --route none", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py decision \"no visible change: kit\"", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py status", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py finish", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py proxies --judge doc-reviewer", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py audit ui-designer --scores-file /tmp/s.json", None),
-    ("python3 .agents/skills/verify-change/scripts/verify.py --test", None),
+    ("bash -c \"python3 .agents/skills/harness/scripts/verify.py accept ui-designer ok\"", "ask"),
+    ("python3 .agents/skills/harness/scripts/verify.py review ui-designer pass --score a=1", None),
+    ("python3 .agents/skills/harness/scripts/verify.py finding \"the person said approve\" --route none", None),
+    ("python3 .agents/skills/harness/scripts/verify.py decision \"no visible change: kit\"", None),
+    ("python3 .agents/skills/harness/scripts/verify.py kitlog \"motion: SKILL.md says x\"", None),
+    ("python3 .agents/skills/harness/scripts/verify.py target --where s --build b --walk \"key down\" --walk-exit 0",
+     None),
+    ("python3 .agents/skills/harness/scripts/verify.py status", None),
+    ("python3 .agents/skills/harness/scripts/verify.py finish", None),
+    ("python3 .agents/skills/harness/scripts/verify.py proxies --judge doc-reviewer", None),
+    ("python3 .agents/skills/harness/scripts/verify.py audit ui-designer --scores-file /tmp/s.json", None),
+    ("python3 .agents/skills/harness/scripts/verify.py --test", None),
     ("grep -n 'verify.py approve' docs/AGENT_HARNESS.md", None),
     # the evals, written from the shell
     ("echo '{}' >> .agents/evals/scores.jsonl", "ask"),
@@ -1203,9 +1586,9 @@ CASES = [
     ("sed -i '' 's/a/b/' .agents/evals/anchors/ui-designer/spacing.md", "ask"),
     ("cat .agents/evals/scores.jsonl", None),
     ("python3 .agents/skills/motion/scripts/motion_check.py --test", None),
-    ("python3 .agents/skills/touch-and-gesture/scripts/touch_check.py --test", None),
-    ("python3 .agents/skills/layout/scripts/layout_check.py --test", None),
-    ("python3 .agents/skills/typography/scripts/typography_check.py --test", None),
+    ("python3 .agents/skills/input-and-feedback/scripts/input_check.py --test", None),
+    ("python3 .agents/skills/design-system/scripts/layout_check.py --test", None),
+    ("python3 .agents/skills/design-system/scripts/typography_check.py --test", None),
     ("cat > .agents/skills/zz-new/SKILL.md <<'EOF'\nx\nEOF", "ask"),  # a new skill from the shell: the scope question
     ("sed -Ei 's/a/b/' .agents/project.py", "ask"),
     ("sed -i.bak 's/a/b/' .agents/project.py", "ask"),
@@ -1219,7 +1602,7 @@ CASES = [
     ("python3 -c \"open('.agents/project.py','r+').write('x')\"", "ask"),
     ("python3 -c \"import os; os.replace('a','.agents/project.py')\"", "ask"),
     ("python3 -c \"open(\\\".agents/project.py\\\",\\\"w\\\").write('x')\"", "ask"),
-    ("python3 -c \"open('Cargo.lock','w').write('x')\"", "ask"),
+    ("python3 -c \"open('dependencies.lock','w').write('x')\"", "deny"),  # a managed file is the repo's own too
     ("python3 -c \"open('/private/tmp/x.json','w').write(open('.agents/project.py').read())\"", "ask"),  # noise, pinned
     ("cat ~/.ssh/id_rsa; python3 -c \"open('a/\x00b','w')\"", "deny"),  # a NUL never crashes the guard
     ("ls node_modules/x && cat nodes.txt", None),
@@ -1274,14 +1657,22 @@ CASES = [
     ("ls node_modules/.bin", None),
 ] + list(project.GUARD_CASES)
 PATH_CASES = [
-    ("build/index.html", "ask"),
-    ("node_modules/x/index.js", "ask"),
-    ("package-lock.json", "ask"),
+    ("build/index.html", "log"),
+    ("sdkconfig", "log"),
+    ("managed_components/x/x.c", "log"),
+    (".cache/mocks/x.png", None),  # the kit's scratch
+    ("dependencies.lock", None),  # managed: git shows the edit
     (".agents/project.py", "ask"),
     (".agents/hooks/guard.py", "ask"),
-    (".agents/skills/verify-change/SKILL.md", "ask"),
-    (".agents/agents/doc-reviewer.md", "ask"),
+    (".agents/skills/harness/SKILL.md", None),
+    (".agents/skills/harness/scripts/verify.py", "ask"),
+    (".agents/skills/harness/scripts/kit_health.py", "ask"),
+    (".agents/agents/doc-reviewer.md", None),
+    (".agents/skills/zz-new/SKILL.md", "ask"),  # a new skill from the shell: the scope question
     (".agents/rubrics/doc-reviewer.md", "ask"),
+    (".cache/harness/task.json", "ask"),
+    (".cache/harness/snapshots/code-reviewer/x.c", "ask"),
+    (".cache/harness/autonomy.json", "ask"),
     (".codex/hooks.json", "ask"),
     (".claude/settings.json", "ask"),
     (".agents/evals/judgements.jsonl", "ask"),  # verify.py writes it; an agent's edit asks
@@ -1294,6 +1685,181 @@ PATH_CASES = [
     ("src/app.ts", None),
     ("/private/tmp/claude-501/scratch.txt", None),
 ]
+
+
+def action_cases() -> list[tuple[str, bool]]:
+    """What a logged action's line holds, when one is written, and the eFuse hold — in a repo of the test's own, so the
+    real log and the real build never change the result."""
+    global ROOT, ACTIONS, searched
+    import tempfile
+    cached, searched = searched, searched.__wrapped__  # its files change between one case and the next
+    out, saved = [], (ROOT, ACTIONS)
+    quiet = ".agents/skills/build-run-test/scripts/quiet.py --"
+    with tempfile.TemporaryDirectory() as tmp:
+        ROOT = Path(os.path.realpath(tmp))
+        ACTIONS = ROOT / "actions.jsonl"
+        subprocess.run(["git", "init", "-q", str(ROOT)], capture_output=True)
+        (ROOT / "new.txt").write_text("x")
+
+        def line(command: str) -> str:
+            TRACE.clear()
+            check_command(command, str(ROOT))
+            write_trace("claude", asked=False)
+            text = ACTIONS.read_text() if ACTIONS.exists() else ""
+            if ACTIONS.exists():
+                ACTIONS.unlink()
+            return text
+        try:
+            flash = line("idf.py -B build -p /dev/x flash")
+            out += [("a flash's line names its port and build", '"-B build -p /dev/x flash"' in flash),
+                    ("one command, one line", flash.count("\n") == 1),
+                    ("a walk's line names the key it pressed",
+                     '"key down"' in line("python3 tests/bench/console_word.py key down 2")),
+                    ("a console word's free words never reach the log",
+                     "hunter2" not in line("python3 tests/bench/console_word.py wifi home hunter2")),
+                    ("a bench flash names its build folder",
+                     '"--build-dir build-v2"' in line("python3 tests/bench/flash.py --build-dir build-v2")),
+                    ("a wrapped flash is logged", "flash" in line(f"python3 {quiet} idf.py flash"))]
+            for name, text, where in (("a secure boot setting", "CONFIG_SECURE_BOOT=y\n", "sdkconfig.defaults"),
+                                      ("flash encryption", "CONFIG_SECURE_FLASH_ENC_ENABLED=y\n", "sdkconfig"),
+                                      ("the NVS key in HMAC", "CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y\n",
+                                       "sdkconfig"),
+                                      ("a built secure boot", "#define CONFIG_SECURE_BOOT 1\n",
+                                       "build/config/sdkconfig.h"),
+                                      ("a call that burns", "  esp_efuse_write_field_bit(X);\n", "main/a.cpp")):
+                f = ROOT / where
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text)
+                (ROOT / ".gitignore").write_text("sdkconfig\nbuild/\n")  # as the repo has them
+                got = [check_command(c, str(ROOT)) for c in ("idf.py flash", f"python3 {quiet} idf.py flash",
+                                                             "esptool.py write_flash 0 a.bin",
+                                                             "python3 tests/bench/flash.py")]
+                out += [(f"{name} holds every flash", all(g and g[0] == "deny" for g in got)),
+                        (f"{name} never holds a build", check_command("idf.py build", str(ROOT)) is None),
+                        (f"{name} never holds a boot check", (check_command(
+                            "python3 tests/bench/boot_check.py", str(ROOT)) or ("",))[0] == "log")]
+                f.unlink()
+            for name, text in (("secure boot off", "# CONFIG_SECURE_BOOT is not set\n"),
+                               ("what the chip supports", "CONFIG_SOC_SECURE_BOOT_SUPPORTED=y\n")):
+                (ROOT / "sdkconfig").write_text(text)
+                got = check_command("idf.py flash", str(ROOT))
+                out.append((f"{name} holds no flash", bool(got) and got[0] == "log"))
+            with tempfile.TemporaryDirectory() as copy:  # a scratch copy of the tree, outside any repo
+                (Path(copy) / "sdkconfig").write_text("CONFIG_SECURE_BOOT=y\n")
+                (Path(copy) / "burn.cfg").write_text("CONFIG_SECURE_BOOT=y\n")
+                for name, command, where in (
+                        ("run in it", "idf.py flash", copy),
+                        ("after a cd", f"cd {copy} && idf.py flash", str(ROOT)),
+                        ("named with -C", f"idf.py -C {copy} flash", str(ROOT)),
+                        ("a settings file named", f"idf.py -DSDKCONFIG_DEFAULTS={copy}/burn.cfg flash", str(ROOT))):
+                    got = check_command(command, where)
+                    out.append((f"a scratch copy that burns holds its flash: {name}", bool(got) and got[0] == "deny"))
+            saved_rules, project.BURNS_EFUSES = project.BURNS_EFUSES, [("(", ("sdkconfig",), "x")]
+            try:
+                got = check_command("idf.py flash", str(ROOT))
+            finally:
+                project.BURNS_EFUSES = saved_rules
+            out.append(("a check that fails holds the flash", bool(got) and got[0] == "deny"))
+            gone = line("rm new.txt")
+            out += [("a deletion's line names the file", '"path": "new.txt"' in gone),
+                    ("and what git cannot give back", '"not_in_git": ["new.txt"]' in gone),
+                    ("a read leaves no line", line("ls new.txt") == "")]
+            for i in range(300):
+                (ROOT / f"many{i}.txt").write_text("x")
+            began = time.monotonic()
+            many = line("rm many*.txt")
+            out += [("a glob is one line with its count", many.count("\n") == 1 and '"paths": 300' in many),
+                    ("and is judged well inside the hook's 10 s", time.monotonic() - began < 2)]
+        finally:
+            (ROOT, ACTIONS), searched = saved, cached
+            TRACE.clear()
+    return out
+
+
+def grant_cases() -> list[tuple[str, bool]]:
+    """The person's standing yes (HARNESS §2.7): an ask becomes a logged pass while it holds — never a held ask nor a
+    deny — and stops when it ends; a grant file that claims more than a day, or no words, is no grant."""
+    import tempfile
+    now = datetime(2026, 12, 21, 12, 0, 0)
+    grant = {"words": "be autonomous", "granted": "2026-12-21T10:00:00", "expires": "2026-12-21T22:00:00"}
+    out = []
+
+    def under(command: str, g):
+        TRACE.clear()
+        return under_grant(check_command(command, str(ROOT)), g)
+
+    def kind(r):
+        return r and r[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "autonomy.json"
+
+        def held_by(content) -> dict | None:
+            f.write_text(json.dumps(content) if isinstance(content, dict) else content)
+            return standing_grant(now, f)
+        active = held_by(grant)
+        out += [("a grant holds until it ends", active is not None),
+                ("a grant ends at its expiry", standing_grant(datetime(2026, 12, 21, 22, 0, 1), f) is None),
+                ("a grant not yet given holds nothing", standing_grant(datetime(2026, 12, 21, 9, 0, 0), f) is None),
+                ("a grant of more than a day is none",
+                 held_by({**grant, "expires": "2026-12-22T10:00:01"}) is None),
+                ("a grant with no words is none", held_by({**grant, "words": " "}) is None),
+                ("a torn grant file is none", held_by("{") is None)]
+    TRACE.clear()
+    logged = under("rm -rf .agents/hooks", active)
+    out += [("an ask becomes a log under a grant", kind(logged) == "log"),
+            ("and its line says it stood on the grant, with the ask's reason",
+             any(t.get("standing") and "harness" in t.get("would_ask", "") for t in TRACE)),
+            ("an ask stays an ask with no grant", kind(under("rm -rf .agents/hooks", None)) == "ask"),
+            ("an ask stays an ask once the grant ended",
+             kind(under("rm -rf .agents/hooks", standing_grant(datetime(2026, 12, 22, 0, 0, 0), f))) == "ask"),
+            ("a commit still asks under a grant", kind(under('git commit -m "x"', active)) == "ask"),
+            ("a push still asks under a grant", kind(under("git push", active)) == "ask"),
+            ("skipping the hooks still asks", kind(under('git commit --no-verify -m x', active)) == "ask"),
+            ("a commit beside a grantable ask still asks",
+             kind(under("rm -rf .agents/hooks && git commit -m x", active)) == "ask"),
+            ("the person's yes still asks",
+             kind(under("python3 .agents/skills/harness/scripts/verify.py approve x --kind mock", active)) == "ask"),
+            ("their sign-off still asks",
+             kind(under("python3 .agents/skills/harness/scripts/verify.py signoff \"ok\"", active)) == "ask"),
+            ("a weight may pass under a grant", kind(under(
+                "python3 .agents/skills/harness/scripts/verify.py weight --judge x --dimension y --set 20",
+                active)) == "log"),
+            ("a grant never grants itself", kind(under(
+                "python3 .agents/skills/harness/scripts/verify.py autonomy grant \"more\"", active)) == "ask"),
+            ("the grant file is never written by hand under it",
+             kind(under("echo '{}' > .cache/harness/autonomy.json", active)) == "ask"),
+            ("a deny stays a deny", kind(under("espefuse.py burn_key B k.bin", active)) == "deny"),
+            ("a credential stays denied", kind(under("cat ~/.ssh/id_rsa", active)) == "deny"),
+            ("a script's write stays denied",
+             kind(under("python3 -c \"open('docs/APP_ARCHITECTURE.md','w').write('x')\"", active)) == "deny"),
+            ("a new skill's scope still asks", kind(under_grant(decide({"cwd": str(ROOT), "tool_name": "Write",
+                                                                         "tool_input": {
+                "file_path": ".agents/skills/zz-new/SKILL.md",
+                "content": "---\nname: zz-new\nmetadata:\n  scope: project\n---\n"}}), active)) == "ask"),
+            ("a pass stays a pass", under("ls", active) is None)]
+    TRACE.clear()
+    return out
+
+
+SCRAPS = """git push commit -m x rm -rf find . -delete -exec {} \\; + \\( \\) cd .. - $X /tmp docs .git idf.py
+ build -C -B -D -DSDKCONFIG=a;b -- quiet.py python3 -c "os.remove('a')" bash 'rm x' <<< <<EOF EOF && | ; ( ) ()
+ { } function eval nice -n 5 env A=1 S=/tmp/x $S mv rsync --delete truncate \x00 a\x00b ' " * [ ` esptool.py
+ xargs clean branch tee > sudo -u timeout ~nobody/x -name -O2 pushd unlink curl http:// 127.0.0.1 -d verify.py
+ approve autonomy grant flash.py console_word.py key""".replace("\n", "").split(" ")
+
+
+def crash_cases(count: int = 1500) -> list[tuple[str, bool]]:
+    """Commands made of scraps, the same each run: a guard that crashes lets the call through, so none may."""
+    import random
+    pick, crashed = random.Random(90), []
+    for _ in range(count):
+        command = " ".join(pick.choice(SCRAPS) for _ in range(pick.randint(1, 12)))
+        try:
+            check_command(command, str(ROOT))
+        except Exception as e:  # noqa: BLE001 — any crash is the failure
+            crashed.append(f"{command!r}: {e!r}")
+    TRACE.clear()
+    return [(f"no scrap of a command crashes the guard {crashed[:1]}", not crashed)]
 
 
 def self_test() -> int:
@@ -1331,9 +1897,12 @@ def self_test() -> int:
         if (got and got[0]) != want:
             bad += 1
             print(f"FAIL  edit {path}: want {want}, got {got and got[0]}")
-    patch = "*** Begin Patch\n*** Update File: node_modules/x.js\n@@\n*** End Patch\n"
+    patch = "*** Begin Patch\n*** Update File: build/x.js\n@@\n*** End Patch\n"
     tool_cases = [
-        ({"tool_name": "apply_patch", "tool_input": {"command": patch}}, "ask"),
+        ({"tool_name": "apply_patch", "tool_input": {"command": patch}}, "log"),
+        ({"tool_name": "Edit", "tool_input": {"file_path": "dependencies.lock"}}, None),
+        ({"tool_name": "Edit", "tool_input": {"file_path": ".agents/skills/harness/scripts/verify.py"}}, "ask"),
+        ({"tool_name": "Write", "tool_input": {"file_path": ".cache/harness/autonomy.json", "content": "{}"}}, "ask"),
         ({"tool_name": "Read", "tool_input": {"file_path": "~/.ssh/id_rsa"}}, "deny"),
         ({"tool_name": "Grep", "tool_input": {"pattern": "x", "path": "~/.aws"}}, "deny"),
         ({"tool_name": "Glob", "tool_input": {"pattern": "~/.ssh/*"}}, "deny"),
@@ -1358,7 +1927,7 @@ def self_test() -> int:
                                                                 "\n+---\n+name: zz-new\n+---\n*** End Patch\n"}},
          "deny"),
         ({"tool_name": "Write", "tool_input": {"file_path": ".agents/skills/zz-new/references/x.md",
-                                               "content": "# X\n"}}, "ask"),  # the harness ask, not the scope one
+                                               "content": "# X\n"}}, None),  # a reference is no unit: git shows it
         # one file's scope never speaks for another's; every new unit is judged, a deny outweighs an ask
         ({"tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: .agents/agents/zz-new.md"
                                                                 "\n+---\n+name: x\n+---\n*** Add File: src/x.md\n+---\n"
@@ -1395,10 +1964,10 @@ def self_test() -> int:
          "deny"),
         ({"tool_name": "Write", "tool_input": {"file_path": ".agents/agents/zz-new.md", "content": None}}, "deny"),
         ({"tool_name": "Write", "tool_input": {"file_path": ".agents/agents/zz-new.md", "content": 123}}, "deny"),
-        ({"tool_name": "Write", "tool_input": {"file_path": ".agents/agents/README.md", "content": "# x"}}, "ask"),
+        ({"tool_name": "Write", "tool_input": {"file_path": ".agents/agents/README.md", "content": "# x"}}, None),
         # an existing skill or agent keeps the plain harness ask
-        ({"tool_name": "Write", "tool_input": {"file_path": ".agents/skills/motion/SKILL.md", "content": "x"}}, "ask"),
-        ({"tool_name": "Edit", "tool_input": {"file_path": ".claude/agents/doc-writer.md"}}, "ask"),
+        ({"tool_name": "Write", "tool_input": {"file_path": ".agents/skills/motion/SKILL.md", "content": "x"}}, None),
+        ({"tool_name": "Edit", "tool_input": {"file_path": ".claude/agents/doc-writer.md"}}, None),
         ({"tool_name": "Edit", "tool_input": {"file_path": ".agents/agents/zz-new.md"}}, "deny"),
         ({"tool_name": "Bash", "tool_input": {"command": "cp -r .agents/skills/motion .agents/skills/zz-new"}}, "ask"),
         ({"tool_name": "Bash", "tool_input": {"command": "cp -r ../other/skills/motion .claude/skills/"}}, "ask"),
@@ -1492,7 +2061,13 @@ def self_test() -> int:
                 bad += 1
                 print(f"FAIL  script file {command[:80]!r}: want {want}, got {got}{', too slow' if slow else ''}")
         os.chmod(Path(tmp, "locked.py"), 0o600)
-    total = len(CASES) + len(cd_cases) + len(PATH_CASES) + len(tool_cases) + len(doc_cases) + len(file_cases)
+    more = action_cases() + grant_cases() + crash_cases()
+    for name, ok in more:
+        if not ok:
+            bad += 1
+            print(f"FAIL  {name}")
+    total = len(CASES) + len(cd_cases) + len(PATH_CASES) + len(tool_cases) + len(doc_cases) + len(file_cases) \
+        + len(more)
     print(f"guard self-test: {total - bad}/{total} cases pass")
     return 1 if bad else 0
 
@@ -1502,7 +2077,10 @@ def main() -> int:
         return self_test()
     agent = sys.argv[sys.argv.index("--agent") + 1] if "--agent" in sys.argv else "claude"
     try:
-        answer(decide(json.load(sys.stdin)), agent)
+        result = under_grant(decide(json.load(sys.stdin)), standing_grant())
+        answer(result, agent)
+        if TRACE and not (result and (result[0] == "deny" or (result[0] == "ask" and agent == "codex"))):
+            write_trace(agent, asked=bool(result and result[0] == "ask"))
     except Exception as e:  # noqa: BLE001 — a broken guard must say so, not wedge the agent
         print(f"harness guard error, call let through: {e!r}", file=sys.stderr)
         return 1

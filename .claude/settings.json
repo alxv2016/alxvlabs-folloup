@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/skills/verify-change/scripts/verify.py\" unverified --hook",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/skills/harness/scripts/verify.py\" unverified --hook",
             "timeout": 20
           }
         ]

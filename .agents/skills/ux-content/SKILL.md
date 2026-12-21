@@ -1,49 +1,51 @@
 ---
 name: ux-content
-description: How the words in an interface are written — every label, button, title, message, hint and accessible name — carried in the skill (references/ux-content.md), with the principles for every platform and guidance labelled for the web, iOS, Android and embedded ESP-IDF devices with an LVGL screen — one voice and a tone set by the moment; the four tests and editing passes (purposeful, short, human, one meaning); the important words first, plain words, length heuristics and room for the longest translation, a label's width on a small panel and LVGL's label long modes; sentence case, and Apple's title case labelled iOS; punctuation, numbers, units, dates from a formatter, abbreviations, and every character a glyph the compiled font holds; one name per thing, a word list, naming a feature or a setting, the verbs each input takes; the pattern for each element — titles, buttons, links, fields, settings, confirmations, errors, empty states, success and status, progress, notifications, permission requests, onboarding, tooltips; accessible content — the WCAG criteria that govern words, names a screen reader speaks, status messages read alone, cognitive accessibility, inclusive language, strings ready for translation; plus ux_lint.py, which reads the UI strings in web, iOS, Android and C/C++ LVGL files and flags generic buttons, "please", exclamation marks, blame, "Error" titles, title case, all capitals, three full stops, "e.g.", "successfully", "click here", "the user" and "enable". Builds on the accessibility skill's floors for names, forms, errors and status messages. The product's voice, case convention and word list come from its own DESIGN.md. Portable — the folder works in any repo. Use when writing or changing any UI string — a label, a button, a title, an error, a toast, a dialog, an empty state, a notification, a hint, an accessible name — naming a feature or a setting, reviewing a screen's words or a diff that changes strings, or building a voice or a word list.
+description: How the words on FolloUp's glass are written — every title, label, button, row, status line, toast, dialog, error, empty state and wait on the reTerminal Sticky's 480 × 800 e-paper panel, read at a glance, set in Bitcount Single at one bit a pixel, with touch and the UP, DOWN and OK keys, a buzzer with six sounds and no screen reader — carried in the skill (references/ux-content.md); FolloUp's voice, sentence case and word list from DESIGN.md → Voice & Content Strategy (Idea, To-do, Note, Follow-up, Sticky, Vibe check, Summary; Record, never "capture"); the four tests and editing passes (purposeful, short, human, one meaning); the important words first, plain words, and the room each element has in Bitcount (a button's 22, 10 or 6 characters of label, the status line's 54 of caption, the toast's three lines, 24 characters of body a line), wrapping rather than cutting and LVGL's label long modes; punctuation with "…" and "’" in the glyph ranges, numbers and units, dates from the RTC in DESIGN's forms; one name per thing and per key; the pattern for each element — a button one verb for its result, a destructive dialog's title and verb, an error that says what happened and what to do, an empty state that names what is empty and never how to fill it, a wait that says what is happening, success only once it happened, news in the status line or a toast with its sound by kind, Welcome the one screen that teaches the keys and no key legend anywhere else; accessible content with no screen reader — the visible word as the name, status read alone with the outcome first, cognitive accessibility, inclusive language, strings ready for translation; plus ux_lint.py, which reads the UI strings in FolloUp's C++ and flags generic buttons, "please", exclamation marks, blame, "Error" titles, title case, all capitals, three full stops, "e.g.", "successfully", "click here", "the user" and "enable", and ux_proxies.py, which measures each string against its element's room for the ux-designer judge. Builds on the accessibility skill's floors. Use when writing or changing any string on the glass, naming a feature or a setting, writing an error, a status line, a toast or an empty state, reviewing a screen's words or a diff that changes strings, or adding a term to DESIGN's word list.
+user-invocable: false
 metadata:
-  scope: portable
+  scope: project
 ---
 
 # UX content
 
-How the words on every screen are written — clearly, briefly, in one voice — and how they work for everyone. The
-rules and their reasons are kept in this skill at [references/ux-content.md](references/ux-content.md) (cited
-`UX_CONTENT §n`); this page indexes them in one-line rules and holds the steps: writing the words for a screen,
-reviewing them, and the string check. The product's own content decisions — its voice traits, its case convention,
-its word list, the verbs its inputs take, the characters its fonts hold — come from the project's own `DESIGN.md` (or
-a file it names); that file wins over the reference, and the reference over this page.
+How the words on every FolloUp screen are written — clearly, briefly, in one voice — and how they work for everyone on
+a glass with no screen reader. The rules and their reasons are kept in this skill at
+[references/ux-content.md](references/ux-content.md) (cited `UX_CONTENT §n`); this page indexes them in one-line rules
+and holds the steps: writing the words for a screen, reviewing them, and the string check. FolloUp's own content
+decisions — its voice, sentence case, word list, how a button is labelled, its dates and numbers — are
+[DESIGN.md](../../../DESIGN.md) → Voice & Content Strategy; that section wins over the reference, and the reference over
+this page.
 
-**Platforms.** The rules below hold on every platform. The reference labels where guidance differs — **Web**,
-**iOS**, **Android**, **Embedded (ESP-IDF, LVGL)** — notably Apple's title case on iOS (UX_CONTENT §3.1), the verbs
-each input takes (UX_CONTENT §4.3), and on a device's small panel the room a label has, the glyphs its fonts hold and
-words carried with no screen reader (UX_CONTENT §2.4, §3.4, §6.1).
+**The device.** The reTerminal Sticky: a 3.97-inch e-paper glass, 480 × 800 portrait, read in a glance from a fridge, a
+desk or a wall. Words are Bitcount Single at one bit a pixel, compiled with only the glyphs it was given; `label` is 18
+px a character and `caption` 16. The inputs are touch on the GT911 and three keys — UP, DOWN and OK — and the buzzer's six
+sounds carry the outcome's kind; there is no screen reader, so the visible word is each control's only name. Every word
+that changes is a partial refresh.
 
-**Portable.** This folder is self-contained and links to nothing outside itself (it names the rest of a kit in
-backticks): the reference and the string check ([scripts/ux_lint.py](scripts/ux_lint.py)). Copy it into any repo's
-`.agents/skills/` (or `.claude/skills/`) and it works there: the check reads `UX_STRINGS` from `.agents/project.py`
-when the repo has one, and with no kit scans every tracked file that can hold UI strings — web, Swift, Kotlin and
-Java, Android XML, Apple `.strings`, and C and C++. It needs git and Python 3.9+.
+**The scripts.** [scripts/ux_lint.py](scripts/ux_lint.py), the string check, reads `UX_STRINGS` from
+`.agents/project.py` — the C++ files of `components/folloup`, `components/hw_test` and the widgets kit, with the calls
+that carry words (`widgets::Make…`, `ui::NewLine`, `router::Say`, LVGL's own). [scripts/ux_proxies.py](scripts/ux_proxies.py)
+measures each string against the room its element has (UX_CONTENT §2.4) and the share each rule flags; the screen
+audit adds its numbers to the `ux-designer` judge's results (UX_CONTENT_RUBRIC §5). Both need git and Python 3.9+.
 
-**Builds on.** The `accessibility` skill owns the floors the words serve — that every control has a name containing
-its visible words (`ACCESSIBILITY §4`), that a field has a visible label and typed text is checked on commit with the
-problem said beside the field (`ACCESSIBILITY §9`), that a status reaches a screen reader (`ACCESSIBILITY §10`), that
-instructions and links never rest on sense or place alone and one function has one name (`ACCESSIBILITY §13`), and
-what a device with no screen reader does instead: it teaches key conventions once, hints only at the unusual and never swaps visible instructions for a screen reader (`ACCESSIBILITY §14`). Its focus reference says where a message
-puts focus (`FOCUS §9`). The `touch-and-gesture` skill's feedback reference says when pending, done and failed show,
-and that success is said only once it happened (`FEEDBACK §3`, `FEEDBACK §5`). The `design-system` skill's brief
-chooses the control and the look of a destructive action and its confirmation (`DESIGN_BRIEF §13`). This skill writes
-the words on them and does not restate the floors. In the agent-harness kit, the `ui-designer` skill and agent apply
-it at their gates, and `verify.py run` runs the check.
+**Builds on.** The `accessibility` skill owns the floors the words serve — every control carries a word that is its
+name (`ACCESSIBILITY §4`), a field has a visible label and an entry is checked on commit (`ACCESSIBILITY §9`), a status
+is seen and heard where the person is (`ACCESSIBILITY §10`), keys are named and one function has one name
+(`ACCESSIBILITY §13`), and what a device with no screen reader does instead (`ACCESSIBILITY §14`). Its focus reference
+says where a message puts focus (`FOCUS §9`). The `input-and-feedback` skill's feedback reference says when pending, done
+and failed show (`FEEDBACK §3`, `FEEDBACK §5`), and DESIGN → Motion → Sound which sound each outcome makes. The
+`design-system` skill's brief chooses a destructive action's dialog and its first focus (`DESIGN_BRIEF §13`) and the
+glyph ranges Bitcount is compiled with (`DESIGN_BRIEF §6`). This skill writes the words on them and does not restate the
+floors. The `ux-designer` agent applies it in its write, rewrite and review modes — it writes the words and judges them
+on every UI change — and the `ui-designer` skill records the person's yes on a copy draft; `verify.py run` runs the check.
 
 ## When to use
 
-- Writing or changing any string a person reads or hears: a label, a button, a title, a caption, an error, a toast, a
-  dialog, an empty state, a notification, a hint.
-- Naming a feature, a setting or a screen; choosing between two words for one thing.
-- Writing an accessible name for an icon-only control, or a status message that is announced.
+- Writing or changing any string on the glass: a title, a label, a button, a row, a status line, a toast, a dialog, an
+  error, an empty state, a wait, a Welcome card.
+- Naming a feature, a setting or a screen; choosing between two words for one thing; adding a term to DESIGN's word list.
+- Choosing the word a glyph carries, or writing news to be understood at a glance.
 - Reviewing a screen's or a flow's words, or a diff that changes strings.
-- Setting up a voice, a case convention or a word list in the design brief.
 
 ## The four tests
 
@@ -55,97 +57,105 @@ Every string is purposeful, short, human and means one thing — and is edited i
 | Purpose | Does it help the person do what they came to do, here? | Cut what serves no decision; add the missing next step or reason |
 | Short | Can a word go without losing meaning? | Filler, "please", "successfully", "you can", repetition |
 | Human | Would a person say it aloud? | "An error occurred" → what happened |
-| One meaning | Could it be misread under stress? | Specific verbs, one term per thing, no double negative |
+| One meaning | Could it be misread at a glance? | Specific verbs, one term per thing, no double negative |
 
 ## Rules
 
 ### Do
 
-1. **Put the words that carry the meaning first** — people read the first few words of a line and decide
-   (UX_CONTENT §2.1).
-2. **Use the common word and the present tense, active voice, addressed to "you"** — no idioms, no jargon a person
-   must learn (UX_CONTENT §1.3, §2.3).
-3. **Set the tone by the moment** — plain and calm when something failed, brief for the routine, serious before
-   something that cannot be undone (UX_CONTENT §1.2).
-4. **Use sentence case, and no full stop on a label, button, title or one-line status** — or Apple's title case where
-   the design brief says the product follows it on iOS (UX_CONTENT §3.1, §3.2).
-5. **Give every measured number its unit, and dates and numbers from the locale's formatter** — on a device, from its
-   clock, time zone and language setting (UX_CONTENT §3.3).
-6. **Give each thing one name everywhere, and keep the verbs of a flow the same in every flow** (UX_CONTENT §4.1).
+1. **Put the words that carry the meaning first** — the glass is glanced at from across a room, and the first words may
+   be all that is read (UX_CONTENT §2.1).
+2. **Use the common word and the present tense, active voice, addressed to "you"** — no idioms, no jargon, nothing
+   about how the firmware is built (UX_CONTENT §1.3, §2.3).
+3. **Set the tone by the moment, in DESIGN's calm, plain and warm voice** — plain when something failed, brief for the
+   routine, serious before something that cannot be undone (UX_CONTENT §1.1, §1.2).
+4. **Use sentence case, and no full stop on a label, button, title, row or one-line status** (UX_CONTENT §3.1, §3.2).
+5. **Give every measured number its unit, and dates and times from the RTC in DESIGN's forms** — "Today, 8:12",
+   "Yesterday", "Mon 17 Nov"; "80%" (UX_CONTENT §3.3).
+6. **Give each thing, each key and each action one name everywhere — DESIGN's word list — and keep a flow's verbs the
+   same in every flow** (UX_CONTENT §4.1).
 7. **Name a feature or a setting for what the person gets; describe a setting by what happens when it is on**
    (UX_CONTENT §4.2, §5.5).
-8. **Use the verb every input can follow; an input's own verb only where it is the only way in** — "press" a button,
-   "turn" a knob, "tap" only where touch is all there is (UX_CONTENT §4.3).
-9. **Label a button with the verb of its result, and the object only where the screen has not named it**
-   (UX_CONTENT §5.2).
-10. **Confirm only what cannot be undone, as the specific action asked, with the verb on the button and a safe way
-    out** — the confirmation's control and first focus are `DESIGN_BRIEF §13`'s (UX_CONTENT §5.6).
-11. **Write an error as what happened, why if known, and what to do, beside the problem, with the fix one action
-    away** — when it is checked and where it sits are `ACCESSIBILITY §9`'s (UX_CONTENT §5.7).
-12. **Give an empty state what will be here and one next action** (UX_CONTENT §5.8).
-13. **Say what was done in a success, past tense, only once it happened, and only where the person cannot already
-    see it** (UX_CONTENT §5.9; `FEEDBACK §5`).
-14. **Word every accessible name as the action, starting with the visible words, without its role** (UX_CONTENT §6.2).
-15. **Write a status or an error to be understood when announced, or glimpsed, alone** (UX_CONTENT §6.3).
-16. **Leave room for the longest translation, wrap rather than cut, and never build a sentence from fragments**
-    (UX_CONTENT §2.4, §6.6).
-17. **On a device, put every character the strings use in the fonts' glyph ranges** — "…", "’", "°" — rather than
-    dropping the rule the character serves (UX_CONTENT §3.4).
-18. **Keep the product's word list current** — a new term is added with the words not to use and its meaning, in the
-    change that brings it in (UX_CONTENT §4.1).
+8. **Name a button in one word for its result** — "Save", "Keep", "Discard", "Record", "Delete" — a second word only
+   where one is unclear, never restating the title, never "OK" (UX_CONTENT §5.2).
+9. **Fit a button's words on one line in its room** — 22 characters of `label` full width, 10 for a half or a dialog's,
+   6 for a third; shorten, never cut or wrap (UX_CONTENT §2.4).
+10. **Confirm only what cannot be undone, in a dialog: the title the specific action asked, one verb, and Cancel** —
+    "Delete this note?" — "Delete"; it opens on Cancel (UX_CONTENT §5.6).
+11. **Write an error as what happened and what to do next** — "Couldn’t save the time. Try again." — where the
+    screen says news, with `sound.error` as its words are set (UX_CONTENT §5.7).
+12. **Make an empty state say what is empty, or why, and never how to fill it** — "No notes yet", "No SD card"
+    (UX_CONTENT §5.8).
+13. **Say what was done in a success, past tense, only once it happened, and only where the glass does not already show
+    it** — "Marked complete", with `sound.success` (UX_CONTENT §5.9).
+14. **Say a wait as what is happening, with "…"** — "Transcribing…", never "Loading" (UX_CONTENT §5.10).
+15. **Write news to be understood glimpsed alone, the outcome first, within its room** — the status line's two lines
+    of 27, the toast's three of about 23 (UX_CONTENT §6.3).
+16. **Give every glyph that carries meaning a word for its action**, or keep it to DESIGN → Exceptions' closed set
+    (UX_CONTENT §6.2).
+17. **Wrap words people read rather than cut them, and never build a sentence from fragments** — one string with a
+    placeholder: "Couldn’t connect to %s" (UX_CONTENT §2.4, §6.6).
+18. **Put every character the strings use in Bitcount's glyph ranges** — "…", "’", "–" — rather than dropping the rule
+    the character serves (UX_CONTENT §3.4).
+19. **Keep DESIGN's word list current** — a new term joins it with the words not to use and its meaning, in the change
+    that brings it in (UX_CONTENT §4.1).
 
 ### Never
 
 - **A generic button where the action has a name** — OK, Yes, No, Submit, Confirm (UX_CONTENT §5.2).
 - **Blame, alarm or jokes in an error** — "invalid", "illegal", "Oops", "Error" as a title, an exclamation
   (UX_CONTENT §5.7).
-- **"Please" in an instruction, or "sorry" for a routine fault** (UX_CONTENT §7.5).
-- **"Click here", "Learn more" alone, or a link whose words do not say where it goes** (UX_CONTENT §5.3).
-- **A placeholder as the only label** — on LVGL, an `lv_textarea`'s placeholder text included (UX_CONTENT §5.4).
-- **A direction, a colour or a shape as the only way to find a control** — name it (UX_CONTENT §4.3).
-- **Something essential only in a toast or an empty state** — both disappear (UX_CONTENT §5.9).
-- **Words cut to fit a box** — a label that ends in dots or scrolls when it must be read (UX_CONTENT §2.4).
-- **All capitals for words** (UX_CONTENT §3.1).
-- **A hint or instruction string where the interaction is implied or a convention** — "UP or DOWN steps", "OK
-  chooses", "Hold OK to go back" on a screen; a finding unless the interaction is unusual for the product and not
-  implied. One short line, beside its control (UX_CONTENT §5.14, ACCESSIBILITY Do 35).
-- **A readability score as the test of interface text** — test the words with people (UX_CONTENT §7.4).
+- **An exclamation mark anywhere** — DESIGN's voice has none (UX_CONTENT §3.2).
+- **"Please" in an instruction, "we" for FolloUp, or "sorry" for a routine fault** (UX_CONTENT §1.3, §7.5).
+- **A key legend or an instruction on any screen but Welcome** — "UP or DOWN steps", "OK keeps", "Hold OK cancels",
+  "Tap each corner mark", in a footer, sheet, roller, dialog, empty state or caption; the hardware-test and bench
+  screens included; a legend the code draws is a defect to remove (UX_CONTENT §5.14; DESIGN → Accessibility).
+- **"How to fill it" in an empty state** — "Hold OK to record a note" (UX_CONTENT §5.8).
+- **A placeholder as the only label** — an `lv_textarea`'s placeholder included (UX_CONTENT §5.4).
+- **A direction, a shape or a place as the only way to find a control** — name it or its key (UX_CONTENT §4.3).
+- **Something essential only in a toast or an empty state** (UX_CONTENT §5.8, §5.9).
+- **Words cut to fit a box** — `LV_LABEL_LONG_MODE_DOTS` on words that must be read, or a scrolling label, which is
+  motion (UX_CONTENT §2.4).
+- **All capitals for words** — UP, DOWN and OK, the keys' printed names, on Welcome alone (UX_CONTENT §3.1).
+- **A readability score as the test of interface words** — test the words with people, on the glass (UX_CONTENT §7.4).
 
 ## Procedure
 
 ### Writing the words for a screen or a flow
 
-1. **Know the moment** — who reads it, what they are doing, how they likely feel, what is at stake; the product's
-   voice, case convention and word list from its design brief (UX_CONTENT §1).
+1. **Know the moment** — who reads it, from where, what they are doing, what is at stake; DESIGN → Voice & Content
+   Strategy for the voice, the word list and the labels (UX_CONTENT §1).
 2. **Write what you would say to the person**, then shape it to the element's pattern (UX_CONTENT §5).
 3. **Edit in the four passes** — purpose, short, human, one meaning.
-4. **Check each name against the word list and the rest of the product**; add a new term to the list.
-5. **Read every string aloud, and every status as if announced alone**; write the accessible name of each icon-only
-   control (UX_CONTENT §6.2, §6.3).
-6. **Check the room** — the string fits the space with the translation allowance and wraps rather than cuts; on a
-   device, measured in the real font on the panel, with every glyph in the font (UX_CONTENT §2.4, §3.4, §6.6).
-7. **Return a string table**: element, string, its accessible name where it differs, its length, and why it is worded
-   so where that is not obvious. In the kit, the person's yes on the words is recorded as the `ui-designer` skill's
-   copy draft.
+4. **Check each name against DESIGN's word list and the rest of FolloUp**; add a new term to the list.
+5. **Read every string aloud, and every status as if glimpsed alone**; give each glyph that carries meaning its word
+   (UX_CONTENT §6.2, §6.3).
+6. **Check the room** — each string against its element's room in UX_CONTENT §2.4, in the host build where it is close;
+   it wraps rather than cuts, and every glyph is in Bitcount (UX_CONTENT §2.4, §3.4).
+7. **Return a string table**: element, string, its length against its room, its sound where it is news, and why it is
+   worded so where that is not obvious. The person's yes on the words is recorded as the `ui-designer` skill's copy
+   draft (`verify.py approve <file> --kind copy`).
 
 ### Reviewing a screen's words or a diff
 
 1. **Run the string check on the changed files** (below) and read every hit on a changed line.
 2. **Read each changed string through the four tests and its element's pattern** (UX_CONTENT §5).
-3. **Check consistency against the rest of the product**: the same thing, the same name; the same action, the same
-   verb (UX_CONTENT §4.1).
-4. **Check the accessible names, the status messages and the translation allowance** (UX_CONTENT §6).
-5. **Report each finding with the string, the rule (`UX_CONTENT §n`) and a rewrite.** Voice, tone and whether a word
-   helps are judgment — the reviewer's, never the script's.
+3. **Check consistency against the rest of FolloUp**: the same thing, the same name; the same action, the same verb;
+   DESIGN's word list (UX_CONTENT §4.1).
+4. **Check the glyphs' words, the news, the room and the glyph ranges** (UX_CONTENT §2.4, §3.4, §6).
+5. **Report each finding with the string, the rule (`UX_CONTENT §n` or `DESIGN → <section>`) and a rewrite.** Voice,
+   tone and whether a word helps are judgment — the reviewer's, never the script's.
 6. **Score it against [references/rubric.md](references/rubric.md)** (UX_CONTENT_RUBRIC): the verdict, items C1–C6,
-   and the quality score beside the verdict, each dimension 0–4 against the project's anchors.
+   and the quality score, each dimension 0–4 against `.agents/evals/anchors/`.
 
 ## Checks
 
 ```sh
-python3 .agents/skills/ux-content/scripts/ux_lint.py            # every file UX_STRINGS names, against its baseline
-python3 .agents/skills/ux-content/scripts/ux_lint.py <file> …   # the files a change touched, every hit
-python3 .agents/skills/ux-content/scripts/ux_lint.py --test      # the self-test
+python3 .agents/skills/ux-content/scripts/ux_lint.py              # every file UX_STRINGS names, against its baseline
+python3 .agents/skills/ux-content/scripts/ux_lint.py <file> …     # the files a change touched, every hit
+python3 .agents/skills/ux-content/scripts/ux_lint.py --test       # the self-test
+python3 .agents/skills/ux-content/scripts/ux_proxies.py           # the changed strings against their room
+python3 .agents/skills/ux-content/scripts/ux_proxies.py --self-test
 ```
 
 - [ ] (script) **U1** a generic button word where the action has a name — 0 hits, or an information-only "OK" marked
@@ -154,64 +164,72 @@ python3 .agents/skills/ux-content/scripts/ux_lint.py --test      # the self-test
 - [ ] (script) **U4** "oops", "uh-oh" or "whoops" — 0 hits
 - [ ] (script) **U5** "invalid" or "illegal" — 0 hits
 - [ ] (script) **U6** "Error" as a title or a prefix — 0 hits
-- [ ] (script) **U7** title case — 0 hits, or the brief follows Apple's title case (`"case": "title"`)
+- [ ] (script) **U7** title case — 0 hits
 - [ ] (script) **U8** three full stops — 0 hits
 - [ ] (script) **U9** "e.g.", "i.e.", "etc.", "and/or" or "via" — 0 hits
 - [ ] (script) **U10** "successfully" — 0 hits
 - [ ] (script) **U11** "click here", "tap on" or "click on" — 0 hits
 - [ ] (script) **U12** "the user" — 0 hits
 - [ ] (script) **U13** "enable", "disable" or "toggle" for something a person switches — 0 hits
-- [ ] (script) **U14** words in all capitals, counting letters only — 0 hits, or the term listed in `names` (common
-  acronyms such as LED, USB, PIN, AM and PM never count)
+- [ ] (script) **U14** words in all capitals, counting letters only — 0 hits, or the term in `names` (common acronyms
+  such as USB, SD, PIN, AM and PM never count)
+- [ ] (script) No string over its element's room (ux_proxies.py)
 - [ ] Each changed string passes the four tests and its element's pattern
-- [ ] One name for each thing and one verb for each action across the product; the word list updated
-- [ ] Every icon-only control has a name; every status reads alone
-- [ ] Every string fits with its translation allowance, and wraps rather than cuts
-- [ ] The words read on the screen or the device they appear on — needs the person
+- [ ] One name for each thing and each key, one verb for each action; DESIGN's word list updated
+- [ ] Every glyph that carries meaning has a word, or is in DESIGN → Exceptions; every status reads alone, outcome first
+- [ ] No key legend or instruction outside Welcome
+- [ ] Every glyph the strings use is in Bitcount's compiled ranges
+- [ ] The words read on the glass at a glance — needs the person
 
-The check reads the strings it can find: every string literal at the own level of a call `calls` names — each
-argument, so a message box's title and text are both read, but never a literal inside a nested call — the literal
-after an assignment `calls` names, the text between tags in markup and JSX, and Android's `<string>` resources
-(inline tags and CDATA read through, `translatable="false"` skipped). A small lexer reads each file, so comments,
-regular expressions, interpolation, raw and triple-quoted strings and C's adjacent literals are read as the language
-reads them; files are UTF-8, or UTF-16 with its byte-order mark. Its settings, from `UX_STRINGS` in
-`.agents/project.py` (a single string counts as one item): `paths` (the files to read; empty falls back to
-`UI_PATHS`, and with no kit every tracked file of a known kind outside vendored and generated folders), `calls`
-(regular expressions that replace its defaults for the web, iOS, Android and LVGL), `names` (proper nouns and
-acronyms that keep their capitals), `baseline` (the hits accepted today) and an optional `case` (`"title"` turns U7
-off). It reports the hits, the strings checked and the files read, and says "nothing was checked" when it read no
-files or found no UI strings in them. A hit is a string to look at, not always a fault; a sanctioned one carries
-`ux-exception` on its line with the reason. It cannot read a string built at run time, one kept in a table it was
-not told about, `stringResource` or `lv_tr` keys (it reads the resource files instead), or whether a word helps.
+The check reads the strings it can find in C and C++: every string literal at the own level of a call `calls` names —
+each argument, so a dialog's title and message are both read, but never a literal inside a nested call — and the literal
+after an assignment `calls` names, or each literal of a `{…}` list (a button matrix's map, a table of rows). A small lexer
+reads each file, so comments, character literals, raw strings and C's adjacent literals are read as the language reads
+them; files are UTF-8, so "…" and "’" read as written. Its settings, from `UX_STRINGS` in `.agents/project.py`: `paths`
+(the files to read; empty falls back to `UI_PATHS`), `calls` (regular expressions that replace its LVGL defaults),
+`names` (proper nouns and acronyms that keep their capitals — FolloUp, Gemini, Wi-Fi, ALXV Labs), `baseline` (the hits
+accepted today) and an optional `case`. It reports the hits, the strings checked and the files read, and says "nothing
+was checked" when it read no files or found no UI strings. A hit is a string to look at, not always a fault; a sanctioned
+one carries `ux-exception` on its line with the reason. It cannot read a string built at run time, whether a glyph is in
+Bitcount, or whether a word helps.
 
 ## Traps
 
-- **The fix makes it longer than the space** → the English fitted, the rewrite does not → wrap or rethink the element;
-  never cut the words to a box (UX_CONTENT §2.4).
-- **"Save" on a button, "Saved" in its toast and "Stored" in the help** → three words for one action → the word list
-  (UX_CONTENT §4.1).
+- **The fix makes it longer than the room** → the old words fitted, the rewrite does not → a shorter word on a button,
+  a second line for words people read; never cut to a box (UX_CONTENT §2.4).
+- **A hint creeps back as "help"** → an empty state or a sheet gets "Press OK to…" because the screen felt bare →
+  name what is true and leave the key to Welcome (UX_CONTENT §5.8, §5.14).
+- **"Save" on a button, "Saved" in its toast and "Stored" in the README** → three words for one action → DESIGN's word
+  list (UX_CONTENT §4.1).
 - **A friendly error is still a vague one** → "Hmm, something's not right" names nothing → what failed and what to do
   (UX_CONTENT §5.7).
-- **A visible label and an accessible name that disagree** → a voice-control user says what they see and nothing
-  happens → the visible words start the name (UX_CONTENT §6.2).
-- **A status that makes sense only next to the screen** → "Done!" heard alone tells a screen-reader user nothing →
-  name the outcome (UX_CONTENT §6.3).
-- **A sentence built from pieces** → it cannot be translated → one whole string with placeholders (UX_CONTENT §6.6).
-- **"Saving…" shows a box on the device** → the font was compiled without U+2026 → add it to the glyph range; three
-  full stops is the wrong fix (UX_CONTENT §3.4).
-- **A device label ends in dots** → `LV_LABEL_LONG_MODE_DOTS` on text that must be read → wrap it and give it the
-  lines, or shorten the words (UX_CONTENT §2.4).
-- **A guide's rule taken as universal** → Apple's title case on the web, or a car screen's character limit on a
-  phone → the platform's convention, decided in the brief, and UX_CONTENT §7.5's choices.
+- **A glyph nobody can name** → no screen reader speaks it, and Welcome calls it something else → a word with it, or
+  its row in DESIGN → Exceptions, and the same word everywhere (UX_CONTENT §6.2).
+- **News that makes sense only next to the screen** → "Done" glimpsed alone tells the person nothing → name the
+  outcome first (UX_CONTENT §6.3).
+- **Success sounded for a request merely sent** → the toast said "Saved" before the SD card answered → words and
+  `sound.success` once the write returned (UX_CONTENT §5.9).
+- **A sentence built from pieces** → "Connected to " + name cannot be translated → one string with a placeholder
+  (UX_CONTENT §6.6).
+- **"Saving…" shows a box on the glass** → Bitcount was compiled without U+2026 → add it to the glyph range; three full
+  stops is the wrong fix (UX_CONTENT §3.4).
+- **A label ends in three dots** → `LV_LABEL_LONG_MODE_DOTS` on words that must be read → wrap it and give it the lines,
+  or shorten the words; dots are for a name the person typed, whole one press away (UX_CONTENT §2.4).
+- **A guide's rule taken as FolloUp's** → a phone's title case, a hint beside a control, an empty state with "one next
+  action" → DESIGN's convention, and UX_CONTENT §7.5's choices.
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
 | The rules, the patterns, accessible content, and every source with what it gave | [references/ux-content.md](references/ux-content.md) |
-| Voice, tone, writing, alerts, buttons, notifications, accessibility labels, case on iOS | Apple Human Interface Guidelines (Writing and the component pages); Apple Style Guide; WWDC19, WWDC22, WWDC25 and WWDC26 sessions on writing |
+| How a content review is scored | [references/rubric.md](references/rubric.md) |
+| FolloUp's voice, word list, labels, dates and numbers | [DESIGN.md](../../../DESIGN.md) → Voice & Content Strategy |
+| No legend, Welcome teaches the keys, the conformance table | [DESIGN.md](../../../DESIGN.md) → Accessibility |
+| The status line, the toast, the dialog, the keyboard | [DESIGN.md](../../../DESIGN.md) → Components → The kit |
+| The six sounds and when each plays | [DESIGN.md](../../../DESIGN.md) → Motion → Sound |
+| Voice, tone, writing, alerts, buttons | Apple Human Interface Guidelines (Writing and the component pages); Apple Style Guide; WWDC22, WWDC25 and WWDC26 sessions on writing |
 | Sentence case, plain words, errors, buttons, fields | Microsoft Writing Style Guide; Material; GOV.UK Design System; Shopify Polaris; Atlassian; Mailchimp |
-| The criteria that govern words; cognitive accessibility; translation | WCAG 2.2 Understanding; W3C, Making content usable for people with cognitive and learning disabilities; W3C Internationalization |
+| The criteria that govern words; closed functionality; cognitive accessibility; translation | WCAG 2.2 Understanding; ETSI EN 301 549 clause 5.1; W3C, Making content usable for people with cognitive and learning disabilities; W3C Internationalization |
 | How people read; errors, confirmations, placeholders | Nielsen Norman Group |
-| Strings, plurals and formatters on each platform | MDN (`Intl`); Apple Developer (String Catalogs); Android Developers (string resources) |
-| Labels, placeholders, message boxes, fonts and translation on a device | LVGL 9 documentation and headers (`lv_label.h`, `lv_textarea.h`, `lv_msgbox.h`, `lv_translation.h`, `lv_conf_template.h`) |
+| Labels, placeholders, fonts and translation | LVGL 9 documentation and headers (`lv_label.h`, `lv_textarea.h`, `lv_translation.h`, `lv_conf_template.h`) |

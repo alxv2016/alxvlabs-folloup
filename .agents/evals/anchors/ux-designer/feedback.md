@@ -2,7 +2,7 @@
 
 What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` judge. Whether every action is answered and the system's status is visible. Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
-**Measured proxies — none.** The judge scores this dimension on its reading alone; feedback within ~100 ms is the touch-and-gesture skill's floor.
+**Measured proxies — none.** The judge scores this dimension on its reading alone; feedback within ~100 ms is the input-and-feedback skill's floor (FEEDBACK §3, its `references/feedback.md`; one outcome per press is INPUT §3, `references/input.md`).
 
 **How to use it.** Find the level the work sits nearest, quote the evidence — a file and line, a screenshot, a measured value — and give 1 or 3 when it sits between two. The person's own examples, under From the person, outrank the ones written here.
 

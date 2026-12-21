@@ -6,9 +6,14 @@ or block; coding agents read it, through the `ux-designer` skill and agent, befo
 built experience.
 
 **Where it lives.** In the `ux-designer` skill, beside [its SKILL.md](../SKILL.md), the principles in
-[hci.md](hci.md) (HCI) and the methods in [methods.md](methods.md) (UX_METHODS). A project may add items it learned
-from what people found in testing or on the target; they live with the project (in the agent-harness kit, the Learned
-table in `.agents/rubrics/ux-designer.md`), and a review scores them too.
+[hci.md](hci.md) (HCI) and the methods in [methods.md](methods.md) (UX_METHODS). The items FolloUp learned from what
+people found at the glass live in the Learned table of [.agents/rubrics/ux-designer.md](../../../rubrics/ux-designer.md),
+and a review scores them too. The same review reads the words on the glass against
+[UX_CONTENT_RUBRIC](../../ux-content/references/rubric.md) C1–C6.
+
+**The device.** Every item is read for a person who glances at the reTerminal Sticky's 480 × 800 e-paper glass from a
+desk, a fridge or a wall, drives it by touch and by UP, DOWN and OK, and hears the buzzer. That person has no screen reader and waits
+for a refresh whenever the glass changes.
 
 **Stability.** Cite this doc as `UX_REVIEW_RUBRIC §n`; cite an item by its number, `X1`–`X14`. Do not renumber; add an
 item under the next free number.
@@ -51,19 +56,19 @@ item under the next free number.
 
 | Item | Looks for |
 | --- | --- |
-| X1 | People and task: the brief names who, their job, the top tasks and the context of use — device, input, setting — and the change serves them (HCI §1; UX_METHODS §3, §4) |
-| X2 | The flow is complete: every entry point, step, decision, exit and back path; no dead end; the top tasks take the fewest steps (HCI §2 H3; UX_METHODS §10) |
-| X3 | Status and feedback: every action answered, within 400 ms or with a visible wait, a press sooner still (the `touch-and-gesture` skill's timing); the result shown in the person's terms; the gulf of evaluation narrow (HCI §2 H1, §5.1, §10) |
+| X1 | People and task: the brief names who, their job, the top tasks and the context of use — where the Sticky hangs, the distance it is read from, keys or touch — and the change serves them (HCI §1; UX_METHODS §3, §4) |
+| X2 | The flow is complete: every entry point, step, decision, exit and back path — Back, Cancel or Skip on the glass, since no key goes back; no dead end; the top tasks take the fewest presses and refreshes, by the keys and by touch (HCI §2 H3, §5.3; UX_METHODS §10) |
+| X3 | Status and feedback: every press ticked within 100 ms before the glass changes, the glass following in one refresh, a longer wait shown in still words and its outcome said with its sound (the `input-and-feedback` skill, FEEDBACK); the result shown in the person's terms; the gulf of evaluation narrow (HCI §2 H1, §5.1, §10) |
 | X4 | Mental model and conventions: the conceptual model in one sentence, matching what people expect from similar products; a broken convention has its reason (HCI §6, §9 Jakob's law) |
 | X5 | Control and closure: a way out of every state, undo where it can be, a clear end that says the task is done (HCI §2 H3, §3 S4, S6, S7) |
-| X6 | Consistency: the same action, word and place for the same thing across the flow and the platform (HCI §2 H4, §3 S1) |
+| X6 | Consistency: the same action, word and place for the same thing across the flow and FolloUp's other screens, each key one job everywhere, DESIGN's word list (HCI §2 H4, §3 S1) |
 | X7 | Errors: slips prevented by constraints, defaults and forgiving input; mistakes by conventions and previews; confirmation only for what cannot be undone; recovery that keeps the input (HCI §12, §10 Postel's law) |
 | X8 | Memory and load: recognition over recall, information carried across steps, content chunked, extraneous load removed (HCI §8) |
 | X9 | Choices and complexity: few choices where speed matters, a recommended option, progressive disclosure at most two levels deep, complexity carried by the system (HCI §8, §9 Hick's, Tesler's laws) |
-| X10 | Efficiency: frequent actions near and large, defaults and autofill, accelerators for experts that novices never need (HCI §2 H7, §10 Fitts's, Parkinson's laws) |
-| X11 | Attention and grouping: related things grouped, one primary action distinct, nothing important styled like an ad, a change that matters cued (HCI §7) |
+| X10 | Efficiency: frequent actions few presses away and large, sensible defaults, accelerators that novices never need — holding OK records from anywhere — and no refresh the task does not need (HCI §2 H7, §10 Fitts's, Parkinson's laws) |
+| X11 | Attention and grouping: related things grouped, one primary action distinct, a change that matters cued in black and white, never by grey alone, and the glass calm between changes (HCI §7) |
 | X12 | Motivation and the ending: progress shown honestly, the peak and the end designed, no pressure against the person's interest (HCI §1, §11) |
-| X13 | Help in context: guidance at the moment of need, never an up-front tour to sit through (HCI §2 H10, §11 paradox of the active user) |
+| X13 | Help in context: the screen says what is true and the controls carry their own words; the keys are taught once, in Welcome, and no key legend or instruction appears anywhere else (DESIGN → Accessibility; HCI §2 H10, §11 paradox of the active user) |
 | X14 | Evidence: each claim about people backed by research or labelled an assumption; the research that would settle each open question named; one agent's severity labelled as one rater's (UX_METHODS §11) |
 
 ## 4. The report
@@ -102,18 +107,24 @@ person raises the work or accepts the score by name.
 | `feedback` | Feedback and status: every action answered, every wait shown, the result in the person's terms (X3) | 15 |
 | `model` | Consistency with the product's model: one concept, word and key meaning one thing everywhere (X4, X6) | 20 |
 
-- **The ux-designer's scoring follows the kit's HARNESS §12**, with the dimensions above. Outside the kit, the project keeps the ux-designer's weights, anchors and taste beside its rubric.
+- **The ux-designer's scoring follows HARNESS §12**, with the dimensions above. The same judge reviews the words, so
+  the `ux-content` skill's four — `clear`, `short`, `human`, `next-step` (UX_CONTENT_RUBRIC §5) — join them, `na` when
+  no string changed, and `.agents/evals/weights.json` splits the 100 across all nine.
 - A ux-designer review scores what the change touches; `verify.py audit` scores the whole product.
-- Evidence for the ux-designer is the step of the flow and what a person would experience there.
+- Evidence for the experience is the step of the flow and what a person would experience there; for the words, the
+  strings quoted.
+- **The measured proxies** are the `ui-designer` skill's screen audit (`screen_audit.py`, `flow`: the presses to reach a changed
+  screen and its stops), with [ux_proxies.py](../../ux-content/scripts/ux_proxies.py)'s measures of the words
+  added to them — one run caps both halves.
 
-The ux-designer's report ends with this block, after the Rubric table. In the kit, `verify.py review ux-designer <verdict> --score
+The ux-designer's report ends with this block, after the Rubric table. `verify.py review ux-designer <verdict> --score
 dim=n,… --note "dim: why; …"` records it and computes the score.
 
 ```text
 ## Score — quality <n>/100 (bar <bar>)
 | Dimension | Weight | Score | Evidence |
 | --- | --- | --- | --- |
-| flow … model | <weight> | 0–4 / na (capped: <metric>) | <the step, what a person would experience; the anchor held against> |
+| flow … model (… next-step) | <weight> | 0–4 / na (capped: <metric>) | <the step, what a person would experience, or the strings quoted; the anchor held against> |
 
 To raise: <dimension> — <what would lift it>   (below the bar only)
 ```

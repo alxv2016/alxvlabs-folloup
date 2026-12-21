@@ -4,7 +4,7 @@ How the [doc-reviewer](../agents/doc-reviewer.md) scores docs or a diff: the ver
 the items. R-items are its check families — the script checks as one, each judgment check of the form half, each drift
 step; the Procedure step column names the half and its step. L-items are what it should have caught and the person
 found, recorded with `verify.py finding --route rubric`
-([verify-change](../skills/verify-change/SKILL.md#recording-what-was-learned) → Recording what was learned). A new item
+([harness](../skills/harness/SKILL.md#recording-what-was-learned) → Recording what was learned). A new item
 goes here, not in the agent.
 
 ## Verdict

@@ -1,19 +1,21 @@
 # Design Brief
 
-How a product's design brief is written and kept: one file, `DESIGN.md` at the repo root. It decides the principles
-and every design token by role with a value per theme, and the rules for colour, themes, type, space, radius,
-surfaces, layers, decoration, motion, components and exceptions that keep screens consistent. People read it to know
-how to decide a value; coding agents read it, through the `design-system` skill, before they change a token or build
-a screen.
+How FolloUp's design brief is written and kept for the reTerminal Sticky's e-paper glass. The brief is one file,
+`DESIGN.md` at the repo root, that decides the principles and every design token by role. Its rules for colour, the two
+refreshes, type, space, radius, depth, layers, decoration, motion, sound, components and exceptions keep screens
+consistent. The same values reach the firmware through a C++ token header, the ui theme's shared LVGL styles and the
+compiled Bitcount fonts. People read it to know how to decide a value; coding agents read it, through the
+`design-system` skill, before they change a token or build a screen.
 
-**Where it lives.** In the `design-system` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md)
-— with a starter brief to copy ([templates/DESIGN.md](templates/DESIGN.md)). The skill folder is self-contained: copy
-it into any repo's `.agents/skills/` and this reference, the template, the design check and the token check come with
-it. The product's own values and choices live in its `DESIGN.md`, cited `DESIGN §n`, and win over this reference.
+**Where it lives.** In the `design-system` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
+FolloUp's own values and choices live in [DESIGN.md](../../../../DESIGN.md), cited by heading path
+(`DESIGN → Colors → Roles`), and win over this reference. How the firmware implements them is
+[STICKY_DESIGN_TOKENS](../../../../docs/STICKY_DESIGN_TOKENS.md).
 
-**Platforms.** Each rule is written for every platform. Guidance that holds on one platform only carries its label —
-**Web**, **iOS**, **Android**, **Embedded (ESP-IDF, LVGL)** for a device that draws its own screen with LVGL — in a
-bold lead or a table row.
+**The device.** A 480 × 800 portrait glass at 235 ppi, one to one, on a 3.97-inch e-paper panel — SSD1677 on a V1.0 board,
+SSD2677 on a V2.0 — with four grey levels on a greyscale full refresh and one bit a pixel on every other refresh. LVGL 9
+draws it on an ESP32-S3; the UP, DOWN and OK buttons, the GT911 touch panel and a buzzer drive it, with no screen reader
+and no haptics.
 
 **Stability.** Cite this doc as `DESIGN_BRIEF §n`. Do not renumber; add new material under the next free number.
 
@@ -23,421 +25,414 @@ bold lead or a table row.
 
 | § | Section | Look here for |
 | --- | --- | --- |
-| 1 | [The brief](#1-the-brief) | What DESIGN.md holds, its sections and the table shapes the check reads |
+| 1 | [The brief](#1-the-brief) | What DESIGN.md holds: Google's format, its front matter, its sections; where the checked tables live |
 | 2 | [Principles](#2-principles) | How the product's tie-breakers are written |
 | 3 | [Tokens and roles](#3-tokens-and-roles) | Naming by role, primitives, one owner per value |
-| 4 | [Colour](#4-colour) | Kinds, pairs, states, solid surfaces, status hues, icons; the panel a device draws on |
-| 5 | [Themes](#5-themes) | Complete themes, dark ordering, re-chosen accents, the first frame |
-| 6 | [Type](#6-type) | A scale by role, weights that hold across states, numbers, fonts |
-| 7 | [Space, size and stability](#7-space-size-and-stability) | The spacing scale, targets, reserved boxes, states that keep size |
-| 8 | [Radius](#8-radius) | A small scale by component size, concentric corners |
-| 9 | [Surfaces and elevation](#9-surfaces-and-elevation) | At most a surface step and a shadow, borders against elevation, shadows, hairlines, image edges |
-| 10 | [Layers](#10-layers) | A named stacking order |
-| 11 | [Gradients and decoration](#11-gradients-and-decoration) | When a gradient, a fade or a glass material earns its place |
-| 12 | [Motion tokens](#12-motion-tokens) | Durations, easings and the feedback ladder as tokens |
+| 4 | [Colour](#4-colour) | Four levels, dithers, kinds and pairs, states, words on a dither; the glass |
+| 5 | [The two refreshes](#5-the-two-refreshes) | The full and the partial refresh as the brief's two value sets; designing for the partial first |
+| 6 | [Type](#6-type) | A scale of roles, each a Bitcount size compiled at one bit; weights; figures; glyphs |
+| 7 | [Space, size and stability](#7-space-size-and-stability) | The 4 px scale, the panel's pixels, the ring's room, the target, reserved boxes, states that keep size |
+| 8 | [Radius](#8-radius) | A small scale by component size, concentric corners and rings |
+| 9 | [Surfaces and elevation](#9-surfaces-and-elevation) | Depth by outline and a hard dithered offset; the keyline |
+| 10 | [Layers](#10-layers) | Overlays by the router; the order a sheet, a dialog, the keyboard and a toast stand in |
+| 11 | [Gradients and decoration](#11-gradients-and-decoration) | No gradient, no blur; a dither is the only grey |
+| 12 | [Motion tokens](#12-motion-tokens) | Steps, delays, the refresh as the motion, the feedback ladder, sound |
 | 13 | [Components and states](#13-components-and-states) | Reuse, states, the four states of a data view; choosing a control by what it does; actions that cannot be undone |
 | 14 | [Exceptions](#14-exceptions) | A value off the scale, registered with its reason |
-| 15 | [Tokens in code](#15-tokens-in-code) | Carrying the brief to the web, iOS, Android and an embedded device (ESP-IDF, LVGL) |
+| 15 | [Tokens in code](#15-tokens-in-code) | The C++ token header, levels, the ui theme, compiled fonts, `token_parity.py` |
 | 16 | [The checks](#16-the-checks) | What the scripts prove, and what is left to read |
-| 17 | [Layout tokens](#17-layout-tokens) | Breakpoint tiers, margins, gutters, the container's cap, pane widths, the measure, density levels |
+| 17 | [Layout tokens](#17-layout-tokens) | The glass, the regions, margins, row heights, the focus ring, the line, pages |
 
 ---
 
 ## 1. The brief
 
-**One file decides how the product looks: `DESIGN.md` at the repo root.** It sits beside `AGENTS.md` — that file is
-how to work in the repo, this one is what the product should look and feel like.
+**One file decides how FolloUp looks: `DESIGN.md` at the repo root, in Google's DESIGN.md format** — the open
+specification Google Labs publishes for a design system in plain text
+([google-labs-code/design.md](https://github.com/google-labs-code/design.md), `version: alpha`). It sits beside
+`AGENTS.md` — that file is how to work in the repo, this one is what the product should look and feel like.
 
-| § | Holds |
+**The YAML front matter holds every token value; the Markdown sections below it say how to apply them.** Google's spec
+calls the tokens normative and the prose their context.
+
+| Front matter key | Holds in FolloUp | Token names it gives |
+| --- | --- | --- |
+| `version`, `name`, `description` | `alpha`; ALXV Labs FolloUp; a line on what it is | — |
+| `colors` | The four levels (`scale.primary`), the three sparse dithers (`scale.sparse`), and every role as a reference to one of them | `colors.<role>` |
+| `typography` | The Bitcount primitives (`scale-30-bold`) and each role written out with its primitive named beside it | `typography.<role>` |
+| `rounded`, `spacing` | The radius scale; the spacing scale, the gaps by role, the strokes and every fixed size | `rounded.<step>`, `spacing.<name>` |
+| `elevation` | Each level's outline, offset dither, distance and keyline | `elevation.<n>` |
+| `motion`, `sound` | Each timing as a step with its delay; the buzzer's six sounds as notes | `motion.<name>`, `sound.<name>` |
+| `components` | Each component's tokens, as references | `components.<name>` |
+
+| Section, in Google's order | Holds in FolloUp |
 | --- | --- |
-| 1 | Principles — the tie-breakers, numbered |
-| 2 | Colour — roles with a kind and a value per theme (2.1); every contrast pair with its floor and ratios (2.2) |
-| 3–7 | Type, space and size, radius and elevation with the layer order and any decoration, motion, layout — each a token table |
-| 8 | Components — what each is for, its states, what it is not for |
-| 9 | Accessibility — the floors the product meets above WCAG 2.2 AA |
-| 10 | Exceptions — values allowed off the scale, with the reason |
-| 11 | Open items — what is not settled, and what would settle it |
+| Overview | Brand and character; the principles, numbered (§2) |
+| Colors | The four levels, the roles, the contrast floors |
+| Typography, Layout, Elevation & Depth, Shapes, Motion | Face, scale and roles, reading; the one glass, regions, spacing, paging; flat on white, elevation, dither; strokes, corners; nothing animates, press, waits, sound |
+| Voice & Content Strategy | Voice, the word list, labels and states, dates and numbers — the `ux-content` skill reads it |
+| Components | The kit, and every state (§13) |
+| Do's and Don'ts | Each principle in practice |
+| Focus and input, Accessibility, Exceptions, Open items | FolloUp's own sections after Google's: the buttons and touch, hit areas; the floors above WCAG 2.2 AA and conformance; each value allowed off the scale, with its reason (§14); what is not settled |
 
-- **Keep the table shapes; the design check reads them.** A token table's header starts `| Token |`; the colour table
-  adds a `Kind` column and one column per theme (`| Token | Kind | Light | Dark | Use |`); the pairs table is
-  `| Foreground | Background | Floor | <Theme> | … |`.
-- **Write each colour as hex in the token tables** — the value the checks measure. A product that authors in another
-  space (OKLCH, a palette tool) keeps its source there and writes the resulting hex here. The token files spell it
-  the platform's way (§15).
-- **The numbers in this table are the starter's**; a product's brief may number its sections otherwise, and the
-  checks read the table shapes, never the numbers. Skills cite a section by what it holds.
-- **Number every section and never renumber** — skills, rubrics and code comments cite `DESIGN §n`.
-- **Start from the template** ([templates/DESIGN.md](templates/DESIGN.md)); it passes the design check as it stands.
+- **Write every value once, in the front matter.** A section names a token and says what it is for; a value a section
+  repeats must match it.
+- **Keep Google's section names and order, unnumbered** — Google's tools find a section by its name. Skills and code
+  comments cite a section by heading path: `DESIGN → Motion → Press`.
+- **DESIGN.md holds no kit tables; STICKY_DESIGN_TOKENS §2 restates the colours for the design check.** Its role table
+  is `| Token | Kind | Full refresh | Partial refresh | Use |` and its pairs table
+  `| Foreground | Background | Floor | Full refresh | Partial refresh |` — the two refreshes are the value sets the
+  check reads (§5, §16). The two change in the same change.
+- **Write each colour as quoted hex** — `"#555555"`, quoted so YAML does not read the `#` as a comment; a role is a
+  reference to its level (`"{colors.scale.primary.1}"`).
+- **Write the front matter as block mappings** — one `key: value` a line, nested by two spaces, a comment after `#`.
+  `tests/host/token_parity.py` reads it with Python's standard library.
+- **Google's linter runs on DESIGN.md** — `npx @google/design.md lint DESIGN.md` checks references, sections, their
+  order and each component's contrast (STICKY_DESIGN_TOKENS §7); it fetches from npm, so the guard asks first.
 
 ## 2. Principles
 
-**Five or fewer, numbered; when two options both pass the rules, the lower-numbered principle decides.**
+**A few, numbered; when two options both pass the rules, the lower-numbered principle decides.**
 
-- **Write each as a rule, what it means on a screen, and why** — "Accessible by default" with "contrast pairs come from
-  §2.2" beside it, not a value word like "delightful".
+- **Write each as a rule and why, with what it means on a screen** — "Black and white first" with "every screen reads
+  in pure black and white, and grey only adds to it" beside it, not a value word like "delightful".
+- **FolloUp's are in DESIGN → Overview → Principles** — accessible by default, black and white first, still and changed
+  sparingly, glanceable and calm, one system, corners concentric.
 - **The person owns the principles.** An agent proposes a change with its reason and never edits one alone.
 - **A principle broken on purpose is a recorded decision**, never a silent exception.
 
 ## 3. Tokens and roles
 
-**A screen names a role — what the value is for — and the brief gives the role its value in each theme.**
+**A screen names a role — what the value is for — and the brief gives the role its value.**
 
-- **Name by role, not by value** — `color.text.secondary`, `space.lg`, `radius.md`; never `grey-600`, `sixteen` or
-  `blue`. The name outlives the value, and a theme changes values without touching a screen.
-- **A primitive ramp, if the product keeps one, lives only in the token files**, aliased by the roles; no ramp step is
-  named at a call site (Material Design 3, colour roles; Apple HIG, semantic colours).
-- **One owner per value.** The brief decides it; the token files carry it; a design file is a source for intent, never
-  a second owner.
-- **A new token answers a need the scale cannot meet on more than one screen.** One screen's odd value is an
-  exception (§14), not a token.
+- **Name by role, not by value** — `colors.text-secondary`, `spacing.item`, `rounded.lg`; never `grey`, `sixteen` or
+  `black` at a call site. The name outlives the value.
+- **The primitives live in the front matter and the header only** — `colors.scale.primary.*`, `colors.scale.sparse.*`,
+  `typography.scale-*`, the bare spacing steps; the roles refer to them, and a screen names a role. The hardware test's
+  type scale page is the one screen that shows primitives (DESIGN → Exceptions → The hardware-test demo).
+- **One owner per value.** DESIGN.md decides it; the header carries it; a design file or the agent deck is a source for
+  intent, never a second owner.
+- **A new token answers a need the scale cannot meet on more than one screen.** One screen's odd value is an exception
+  (§14), not a token.
 
 ## 4. Colour
 
-**Every colour role has a kind, and every pair its kind calls for is written with its floor and checked in every
-theme.**
+**The glass has four grey levels and no colour; every colour role has a kind, and every pair its kind calls for is
+written with its floor and checked on both refreshes.**
 
 | Kind | Painted | Floor | Paired |
 | --- | --- | --- | --- |
-| surface | As a background for content | — | Under every text and non-text role |
-| text | As words, or an icon that carries meaning | 4.5 | On every surface |
-| non-text | As borders, separators, the focus ring | 3 | On every surface |
-| fill | As a control's solid background | — (3 when the fill is the control's only boundary: give it `non-text` too) | Under every on-fill role |
-| on-fill | As words and icons on a fill | 4.5 | On every fill |
-| scrim, exempt | Behind overlays; disabled, decorative, logotypes | none | Not paired |
+| surface | As a background for words: `background` | — | Under every text and non-text role |
+| text | As words, or a glyph that carries meaning | 4.5 | On every surface |
+| non-text | As outlines, dividers, the focus ring | 3 | On every surface |
+| fill | As a control's solid black face: `surface-action`, `surface-chosen`, `surface-pressed`, `surface-on`, `badge` | — | Under every on-fill role |
+| on-fill | As words and glyphs on a fill: `text-on-fill` | 4.5 | On every fill |
+| exempt | A dither fill, an offset, the keyline, a disabled control's words, a mark paired by hand with its one surface | none | Not paired by the kinds; a mark's pair is filed by hand |
 
-- **Floors are WCAG 2.2's**: 4.5:1 for text, 3:1 for non-text (1.4.3, 1.4.11); a brief may raise one, never lower it.
-- **Every interactive state is its own role value** — rest, hover, pressed, focus, disabled, selected — never an
-  opacity trick on text, whose painted colour then depends on what is under it. Two states may share a value when they
-  look the same (hover and pressed on a phone-first product), never a computed one.
-- **A selected or on state carries a shape** — a checkmark, a leading bar, a filled switch — not only a tint, which
-  is colour alone (WCAG 1.4.1); and never a ring, which reads as focus.
-- **The focus ring is drawn outside its control with a gap**, so it is measured against the surface, never the
-  control's fill — the only way a focus colour equal to the accent still shows on an accent button.
-- **A surface or fill is solid.** A tint behind content (a selected row, a status banner) is its own solid role, not a
-  translucent accent laid over the surface; a translucent tint goes grey on dark and has no fixed colour to check.
-  Only a scrim or an exempt role is translucent (D6).
-- **Status hues stay apart from the accent** — when success shares the accent's hue, "the primary action" and "it
-  worked" look alike; words and icons still carry the meaning (WCAG 1.4.1).
-- **Icons take the text role they sit with**, so they follow the theme (web: `currentColor`; iOS: template rendering;
-  Android: tint from the theme; Embedded (ESP-IDF, LVGL): a symbol-font icon takes the label's `text_color`, an
-  image icon `image_recolor` at full `image_recolor_opa`).
-- **A hover colour may be derived while drafting** (mixing the base with the surface), but the result is written as
-  the role's value, so the check can measure it.
-- **When the product ships on one known panel, the brief names it and its values are chosen for it.** A browser or a
-  phone shows the product on many screens; a device shows it on one, and the panel changes what a value looks like.
+- **Floors are WCAG 2.2's**: 4.5 : 1 for text, 3 : 1 for non-text (1.4.3, 1.4.11); the brief may raise one, never
+  lower it.
+- **A level is a value, a dither is a pattern.** `scale.primary` 0 to 3 are the panel's levels; `scale.sparse` are one
+  black pixel in sixteen, in eight and in eight staggered, which no level holds. Every grey on a UI element is a dither
+  locked to the glass's pixels, which every refresh keeps; the true greys are for images on a still screen, drawn with a
+  greyscale full refresh (DESIGN → Colors → The four levels).
+- **Text and lines are never dithered** — a grey text or line role draws solid, level 1 black and level 2 white — but a
+  disabled control's words, which are their sparse dither, still one bit a pixel.
+- **Words on a dither are black, on the light dither or `chrome` only, each with the keyline** — white words on the dark
+  dither average 3.5 : 1, under the floor, and their edges break up (DESIGN → Elevation & Depth → Dither). A dither's
+  ratio is taken against its average in linear light `[D]`.
+- **Every interactive state has its own look, never an opacity trick** — focus is the ring, outside; chosen is
+  inversion; a press is P-fill or P-edge, inside, for a touch only; disabled is a sparse dither, exempt, with the
+  reason in words (DESIGN → Components → States). Inversion never means focus, except the menu row's recorded
+  exception.
+- **A chosen or on state carries a shape** — a black face, a check, a dot, a thumb's side — never a grey alone
+  (WCAG 1.4.1).
+- **The focus ring is drawn outside its control with white between**, so it is measured against `background`, 21 : 1,
+  whatever the control's face.
+- **A surface or fill is opaque.** A translucent fill blends to other greys and draws solid; only an exempt role is
+  ever a pattern over another.
+- **No colour carries meaning; words do.** There is no status hue: an outcome is said in words, with a glyph and a
+  sound (DESIGN → Motion → Sound).
+- **Glyphs take the text role they sit with**, drawn at one bit; a glyph on a dither takes the keyline.
+- **The ratios are the levels', an upper bound on the glass** — e-paper's white is paper grey and its black is not ink
+  black, which is why words are only ever black on white or white on black (DESIGN → Colors → Contrast floors).
 
-| Embedded (ESP-IDF, LVGL): the panel | What the brief decides |
+| The glass | What the brief decides |
 | --- | --- |
-| Colour depth | The depth the display is driven at (`LV_COLOR_DEPTH`; `LV_COLOR_FORMAT_DEFAULT` in LVGL releases after 9.5). At 16-bit RGB565, LVGL keeps the top 5 bits of red and blue and 6 of green, so each value moves by up to 7 levels per channel, a grey takes a green or magenta tint (`#767676` paints `#737573`), and near-black surface steps can merge `[D]`. Surface steps stay far enough apart to survive it; a pair near its floor is measured again on the painted value, which moves a ratio by about 0.1 `[D]` |
-| AMOLED | A black pixel is unlit: it draws no current and shows true black, so the dark canvas is `#000000` and every raised surface a lighter step (§5). A static, bright element — a status bar, a logo, a clock face — ages its pixels unevenly (burn-in): the brief keeps static elements dim, moves or dims them over time, and names when the screen sleeps |
-| LCD | The backlight lights every pixel, so black is a dark grey, saves no power, and a dark canvas gains nothing over a near-black one; viewing angle shifts contrast, so pairs keep margin above their floors |
-| Brightness | A brightness setting scales every colour; the brief names the lowest level the product allows, and the darkest surface steps and the `non-text` pairs are checked on the device at that level, where an AMOLED panel crushes near-black steps together |
+| Levels | Two bits a pixel in the controller's RAM for a greyscale full refresh; one bit for a partial or mono refresh, where a level under 2 is black and 2 or more white (STICKY_HARDWARE_SPECS §2) |
+| Dithers | Each fill code `ui::Fill` gives (`kDitherDark` `0x56`, `kDitherLight` `0xAB`, `kDitherSixteenth`, `kDitherEighth`) and the pattern the one-bit packing draws (STICKY_DESIGN_TOKENS §4.1) |
+| Ghosting | Partial refreshes leave traces that build up, so the brief names when a full refresh clears the glass (§12) |
+| Two boards | The V1.0's glossy glass and the V2.0's matte draw the same frame differently; a value is judged on both |
 
-## 5. Themes
+## 5. The two refreshes
 
-**A theme is a second column of values for the same roles — complete, checked, and chosen on the first frame.**
+**FolloUp has one theme and two value sets: each role's value on a greyscale full refresh and on a partial refresh.**
+STICKY_DESIGN_TOKENS §2.1 gives both columns, and the design check reads them as it would two themes.
 
-- **Every role has a value in every theme column** (D5), and every image, illustration and embedded widget has a
-  version per theme. Half a dark mode — a white dropdown on dark — is worse than none (Apple HIG, Dark Mode).
-- **In dark, lighter means higher**: the canvas is darkest and each raised layer is lighter, the topmost lightest; an
-  inverted order makes overlays sink (Material Design 3, tonal elevation; Apple HIG, base and elevated backgrounds).
-- **Dark accents are re-chosen per role, on the same hue, by moving lightness** — a mirrored light step turns text
-  pastel and tints vanish; draining saturation changes the brand into a duller colour.
-- **The product declares to the platform exactly the themes it has**, so native controls, scrollbars and autofill
-  match (web: `color-scheme`; iOS: the interface style; Android: the DayNight theme).
-- **The right theme is on the first frame, and switching themes is one change, not every colour animating at its own
-  pace** — a flash of the wrong theme reads as broken (MDN, `prefers-color-scheme`).
-- **Embedded (ESP-IDF, LVGL): there is no system appearance to follow or declare.** A theme is a product setting,
-  stored on the device (in NVS) and read before the first screen is built; the display stays dark until that first
-  frame is drawn. Switching restyles at run time: the shared `lv_style_t`s take the other theme's values and
-  `lv_obj_report_style_change(NULL)` redraws every object that uses them, or the LVGL theme is initialised again
-  (`lv_theme_default_init(…, dark, …)` restyles the display it is given). A single-theme device writes one column.
-- **Embedded (ESP-IDF, LVGL): on an AMOLED panel, dark is often the product's only theme** — black pixels draw no
-  current and do not heat the panel, so a light theme costs battery and age (§4, the panel table).
+- **Design every frame in its partial-refresh form first** — most frames are partial, so a screen must read in pure
+  black and white (DESIGN → Overview → Principles, 2).
+- **Every role has a value on both refreshes** (D5), and every pair is checked on both: `text-secondary` is 7.46 : 1 on a
+  greyscale frame and 21 : 1 after a partial one, which turns it black (STICKY_DESIGN_TOKENS §2.2).
+- **A greyscale full refresh reads every sparse code as white** — the chrome's fill and a disabled control's words
+  vanish there, so neither is the only sign of anything (DESIGN → Exceptions → The chrome on a greyscale refresh).
+- **There is no dark theme, no high-contrast theme and no theme setting** — black on white is the product, and the
+  glass is read in sunlight and on a dim desk alike.
+- **The frame left on the glass before sleep is designed** — it stays with no power, so it is drawn with a full
+  refresh and reads as a finished screen (DESIGN → Overview → Principles, 4).
 
 ## 6. Type
 
-**A small scale of text roles — size, line height, weight, use — that follows the person's text-size setting.** How
-each role is applied on a screen — which role goes where, hierarchy, the measure, emphasis — is the `typography`
-skill's.
+**A small scale of text roles, each one a Bitcount Single size compiled into the firmware at one bit a pixel.** How each
+role is applied on a screen — which role goes where, hierarchy, the line, emphasis, the 26 px floor — is the typography
+rules' ([typography-rules.md](typography-rules.md)).
 
-- **Name text by role** — `text.title`, `text.body`, `text.label`, `text.caption` — with its size and line height.
-- **Carry type in a unit that scales** — `rem` on the web, Dynamic Type text styles on iOS, `sp` on Android — so text
-  reaches 200 % (WCAG 1.4.4).
-- **A role's weight is the same in every state**: hover, pressed and selected never change it, since a heavier weight
+- **Name text by role** — `hero`, `display`, `headline`, `body`, `label`, `title`, `caption`, `caption-strong`,
+  `caption-regular`, `caption-loose` — each one primitive with its size, line and weight (DESIGN → Typography → Scale and
+  roles).
+- **The type scale is the list of fonts compiled into the firmware.** `lv_font_conv` 1.5.3 converts each size and
+  weight to C arrays at one bit a pixel, kept in flash, so a stroke is solid black on every refresh and no font engine
+  runs on the device (STICKY_DESIGN_TOKENS §3).
+- **Every size is a multiple of 10 px but the smallest, 26** — Bitcount's cell is a tenth of the em, so its cells fall on
+  whole pixels; a size between draws them unevenly. The header's `static_assert` holds it.
+- **Weights 600 and 700, and 400 at 26 and 30 px only** — a lighter weight breaks up at one bit a pixel; below 50 px the
+  600 and 700 look alike, so size carries the hierarchy there.
+- **A compiled font holds only the glyphs it is given** — ASCII and · ° × – — ’ • … at 26 to 80 px, figures and the
+  colon from 100 px; Bitcount has no arrows. A character outside the ranges draws LVGL's placeholder box. Every string
+  FolloUp shows is drawn from these ranges (STICKY_DESIGN_TOKENS §3, §8).
+- **A role's weight is the same in every state**: focus, a press and a choice never change it, since a heavier weight
   is a wider word and the layout moves.
-- **Numbers that update use tabular figures** so a counter or a timer does not jitter. Web: `font-variant-numeric: tabular-nums`;
-  SwiftUI: `monospacedDigit()`; Android: the `tnum` font feature. Embedded (ESP-IDF, LVGL): a compiled font carries the
-  face's default digits, so choose a face whose default digits share one width, or give each digit a fixed box.
-- **Web: a web font is loaded so it does not shift the layout**: only the weights used, the first view's fonts first,
-  and a fallback with matched metrics (web.dev, "Best practices for fonts"; MDN, `size-adjust`).
-- **Embedded (ESP-IDF, LVGL): the type scale is the list of fonts compiled into the firmware.** LVGL's built-in
-  engine draws a font converted ahead of time (`lv_font_conv`) to C arrays at one size and one bit depth, kept in
-  flash, so each role's size and weight is its own font (`text.title` → a 28 px semibold font) and every font costs
-  flash. The brief lists each compiled font beside its role: face, size, weight, bits per pixel (4 for smooth edges
-  on a colour panel, 1 for a monochrome one), and the glyph ranges it holds.
-- **Embedded (ESP-IDF, LVGL): a compiled font holds only the glyphs it is built with** — the ranges and symbols the
-  converter took — and a missing glyph draws as a box (`LV_USE_FONT_PLACEHOLDER`) or nothing, unless the font's
-  `fallback` font has it. Every string the product shows, in every language it ships, is drawn from the fonts'
-  ranges; the brief names them.
-- **Embedded (ESP-IDF, LVGL): the person's text size is a product setting, if the product has one** — a choice
-  between compiled sets of fonts, or a run-time engine (`tiny_ttf`, FreeType) that renders any size at a cost in RAM
-  and time. With no setting, the scale is sized for the panel's density and viewing distance.
+- **Every character is 0.6 em wide** — Bitcount is monospaced, so a changing number keeps its width with no tabular
+  setting.
+- **There is no text-size setting** — the scale is sized for 235 ppi read at a glance from where the device hangs, above
+  the 26 px floor.
+- **Record each font's source and recipe** — the Bitcount instances, their `wght` and axes, the instancer, the
+  converter and its options (`make_fonts.sh`), so a later size is cut the same way.
 
 ## 7. Space, size and stability
 
-**A spacing scale on a fixed base, a minimum target, and boxes that never move once the person is reading.**
+**A spacing scale on a 4 px base, counted in the glass's own pixels, and boxes that never move once the person is
+reading.**
 
-- **One base, a few steps** — a 4 px or 8 px base. How the steps are applied — proximity, margins, gutters, gaps,
-  density — is the `layout` skill's.
-- **Name spacing tokens by role** — inset (with squish and stretch), stack, inline, pair gap, group gap, section gap
-  and layout margin — each a step of the scale, with pair gap < inset ≤ group gap < section gap (LAYOUT §7.1, §7.2).
-- **No one-off values** — a value used once is mapped onto the scale or registered as an exception with its reason
-  (§14; LAYOUT §7.5).
-- **A minimum hit area as a token** (`size.target`), at or above WCAG's 24 px; a small control grows its hit area
-  without growing its drawing, and two hit areas never overlap.
-- **Everything that arrives late has its box reserved** — media with a known aspect ratio, a deferred component with a
-  placeholder of its size, a late banner laid over content rather than pushed into it (web.dev, "Cumulative Layout
-  Shift").
-- **A state change never changes a size** — a label that swaps to "Saving…" keeps its control's width; a selected
-  row keeps its height.
-- **Embedded (ESP-IDF, LVGL): a pixel is the panel's own pixel**, at a density the brief knows — there is no CSS
-  pixel, point or dp in between. The brief records the panel's resolution and density, and sets `size.target` and
-  the type scale from physical size (millimetres at that density) and the viewing distance, then writes them in px.
+- **One base, a few steps** — `xs` 4, `sm` 8, `md` 16, `lg` 24, `xl` 32, `2xl` 48. How the steps are applied —
+  proximity, margins, gaps, density — is the layout rules' ([layout-rules.md](layout-rules.md)).
+- **Name spacing tokens by role** — `pair-sm`, `pair-md`, `pair-lg`, `item`, `group`, `section`, `edge` — each a step of
+  the scale, with pair gap < item ≤ group < section (LAYOUT §7.1, §7.2).
+- **No one-off values.** Map a value used once onto the scale, or register it as an exception with its reason (§14;
+  LAYOUT §7.5).
+- **A pixel is the glass's own pixel**, at 235 ppi — 0.108 mm, so 1 mm is 9.25 px `[D]`. There is no CSS pixel, point or
+  dp in between; a widget ported from the agent deck keeps its size in millimetres (STICKY_DESIGN_TOKENS §9).
+- **The focus ring has a reach** — a 4 px stroke 4 px out, 8 px past the control (`kFocusRingReach`), 10 px for the
+  6 px editing ring — and the gaps and margins that hold it are at least that (LAYOUT §7.4).
+- **Every touch target is `spacing.target`, 64 px — 6.9 mm** — a control drawn smaller pads its hit area to it, and two
+  hit areas never overlap (DESIGN → Layout → Spacing).
+- **Everything that arrives late has its box reserved** — the status band's row before any news, a reading from the
+  battery or the clock, a toast laid over content rather than pushed into it.
+- **A state change never changes a size** — a button's 3 px edge is reserved on every variant; "Summarizing…" keeps the
+  button's width; a chosen row keeps its height.
 
 ## 8. Radius
 
 **A small radius scale assigned by component size, and corners that nest.**
 
-- **Radius by size of thing** — small for tags, medium for controls and rows, large for cards and sheets — not one
-  generous radius on everything (Material Design 3, shape scale).
-- **A nested corner is concentric: inner = outer − the gap between the edges**, rounded down to a radius token, 0
-  under the smallest; a repeated outer radius pinches the gap at the corner.
-- **Past a wide gap, the two surfaces stop reading as nested**, and the inner one takes its component's own radius;
-  the brief names the space step where that starts (the starter uses `space.xl`).
+- **Radius by size of thing.** Small things take `rounded.sm` 4 (stickies, tags) or `md` 8 (an inset item, a checkbox).
+  Buttons, chips, rows and cards take `lg` 12. A segment's track and a text input take `xl` 16. A bottom sheet's top
+  corners take `2xl` 32, and a pill takes `full` (DESIGN → Shapes → Corners).
+- **A nested corner is concentric: inner = outer − the gap between the edges**, never the same radius twice; a child
+  inset by the parent's radius or more is square.
+- **A ring's corner is the control's radius plus its reach** — 20 outside and 16 inside round a `rounded.lg` control,
+  8 outside round a square one — so the ring shares the control's corner centre (DESIGN → Overview → Principles, 6).
+- **A rounded fill's edge is one bit** — its edge pixels draw black or white, never a blend.
 
 ## 9. Surfaces and elevation
 
-**Each surface shows its depth with at most a step in surface colour and a shadow, from a short ladder of named
-levels; a line that carries meaning stays a border.**
+**Depth on the glass is a line and a hard offset, never a blur or a gradient; a line that carries meaning stays an
+outline.**
 
 | Cue | For | Contrast |
 | --- | --- | --- |
-| Elevation (a shadow) | Cards, menus, sheets, dialogs over the canvas | None needed — it is depth, not information |
-| A step in surface colour | Grouped content on the canvas; raised layers in dark | None needed |
-| A border | A field's outline, a divider that separates meaning | 3:1 (WCAG 1.4.11) |
-| A faint edge | A non-interactive raised surface in dark where a shadow cannot read; an image against a matching surface | None — a role of kind `exempt`; never the only boundary of something a person can press |
+| An outline | A control's edge, a raised surface's boundary | 3 : 1 (WCAG 1.4.11) — black on white, 21 : 1 |
+| A hard offset in an elevation level's dither | A toast (level 1), a bottom sheet (2), a dialog (3) | None — decoration, exempt; never the only sign of anything |
+| The keyline | A white `stroke.hairline` round an offset's outer edge, and round every word and mark on a dither | None — invisible on white, an edge on a dither |
+| A divider | The rule between rows, where the screen has one | 3 : 1 |
 
-- **A surface takes at most a step in surface colour and a shadow**; an edge joins them only where the shadow cannot
-  read (in dark). Edge plus shadow plus tint plus gradient reads as decoration (Material Design 3, elevation).
-- **Anything a person can press keeps a boundary at 3:1** — a border, or a fill that passes on its surface — even when
-  it is also raised (WCAG 1.4.11).
-- **A raised container takes elevation; a control's outline and a meaningful divider take the border role** — a card
-  with only a border has no depth, and a field with only a shadow has no visible boundary.
-- **Elevation is a short ladder of named levels**, rising in offset and blur more than in darkness — a darker shadow
-  looks dirty, a softer wider one looks farther.
-- **A shadow is translucent**, so it composites over any background; an opaque grey is tuned to one surface only.
-- **A convincing shadow often has two layers** — a tight contact shadow and a wide ambient one; a single large blur
-  can read as a glow (Material Design, key and ambient light).
-- **These shadow rules are written web-first; the intent carries to every platform** — a ladder of levels, one light
-  direction, a visible edge in dark. Android draws elevation from one value per level and iOS sets a layer's shadow,
-  so each level maps to the platform's own way of drawing it.
-- **Embedded (ESP-IDF, LVGL): depth is a surface step and an edge before it is a shadow.** A shadow costs frame time
-  (what it costs: `MOTION §7.1`), and on a black AMOLED canvas a dark shadow cannot read at all. The elevation ladder
-  on a device is surface steps and a faint edge; a shadow level is allowed only where a measurement shows the panel holds its frame rate with it.
-- **All shadows share one light direction**, the same offset sign on every level.
-- **An interactive raised surface changes only its elevation on hover or press**, and only that property animates.
-- **In dark, every raised surface's edge stays visible** — by a lighter surface, a faint light edge, or both — checked
-  on every menu, popover, sheet and dialog, including where one overlaps a card.
-- **Hairlines are the device's thinnest crisp line** on dense screens, from a border-width token.
-- **Photos and screenshots get a faint neutral edge inside their bounds** — translucent black in light, translucent
-  white in dark, never a tinted grey — so they hold their shape against a near-matching surface.
+- **Denser is higher** — level 1 the eighth, level 2 the light dither, level 3 the dark dither; a dialog can stand over a
+  sheet, so it takes the heavier offset (DESIGN → Elevation & Depth → Elevation).
+- **One distance and one keyline for every level** — `spacing.overlay-offset` 6 px and a 2 px keyline, 8 px from the box,
+  inside what a ring's container lets out.
+- **Direction belongs to the surface** — a floating box's offset falls down and to the right; a sheet's rises from its
+  one exposed edge.
+- **A raised surface's boundary is its outline**, `stroke.strong`, black on white; where its offset cannot be told from
+  the ground, the outline and the keyline carry the edge.
+- **A full-glass overlay draws neither** — the keyboard has no edge to lift off.
+- **`ui::AddOffset` draws every level from one table**, `kElevation0` to `kElevation3` (STICKY_DESIGN_TOKENS §4.1).
 
 ## 10. Layers
 
-**Stacking order is a named scale, decided in the brief beside elevation; no ad-hoc large numbers in code.**
+**Stacking order is decided once, in the brief and the router; in LVGL it is the object tree, a screen and its
+overlays.**
 
-- **Name each layer by what sits there** — raised content, sticky headers, menus, the scrim, overlays (sheets and
-  dialogs), toasts, tooltips — and fix their order once: does a toast sit above an open dialog?
-- **Overlays render at the top level of the screen**, not inside a parent that clips them (MDN, stacking context).
-- **Embedded (ESP-IDF, LVGL): there is no z-index; order is the object tree.** A child draws over its parent and
-  over the siblings created before it; `lv_obj_move_to_index` reorders siblings. The screen's layers set the rest:
-  the active screen, then `lv_layer_top()` for overlays that outlive a screen change (dialogs, toasts), then
-  `lv_layer_sys()` above everything. The brief's named order says which parent or layer each one is created on.
-- **A stress walk proves the order**: a dialog, a menu inside it, a tooltip inside that, and a toast, all open at
-  once; nothing covers what it should not, and focus is never hidden (WCAG 2.4.11).
+- **An overlay is not a screen** — the router keeps the open ones in the order they opened, up to four, and the screen
+  under them keeps its objects and timers and hears `OnCovered` (APP_ARCHITECTURE §7).
+- **The select sheet and the dialog are built on the screen they cover, behind a full-glass catcher** that eats a touch
+  outside them; the keyboard is a full-glass overlay with its own screen; a toast stands over what it covers, its foot
+  where the screen's foot is.
+- **The order holds**: a dialog over a sheet over a page closes back to the sheet, then the page.
+- **A child draws over its parent and the siblings created before it**; `lv_obj_move_to_index` reorders siblings.
+- **A stress walk proves the order**: a sheet, a dialog from inside it and a toast, all open at once; nothing covers what
+  it should not, and the ring is never hidden (WCAG 2.4.11).
 
 ## 11. Gradients and decoration
 
-**Decoration is rare, has a job, and is built from the palette's roles.**
+**Decoration is rare, has a job, is built from the levels and the dithers, and is judged on the glass.**
 
-- **At most one gradient per screen, with a job**; several decorative gradients are a common sign of a generated look.
-- **A gradient to transparent uses eased stops, and a two-hue gradient interpolates in a perceptual colour space** —
-  a straight ramp bands and greys its middle (MDN, `<color-interpolation-method>`).
-- **Fade content with a mask on the content**, not an overlay painted in the background colour, which matches one
-  surface only (MDN, `mask-image`).
-- **Never fade over content that scrolls**; an overflow hint shows only while there is more to reach.
-- **Text over a gradient, an image or a glass material is measured at its worst point** (WCAG 1.4.3).
-- **Decorative layers never take input or focus**, and are hidden from assistive tech (WCAG 1.1.1).
-- **A translucent glass material only where real content moves behind it** — blur over a flat colour costs
-  rendering and says nothing (Apple HIG, materials). Its role is `exempt`, so the check does not pair it; the text on
-  it is measured by hand at its worst point.
-- **Embedded (ESP-IDF, LVGL): a gradient bands at 16-bit colour, and LVGL 9's software renderer does not dither it.**
-  RGB565 has 32 levels of red and blue and 64 of green, so a wide gradient shows steps, worst in dark, slow ramps.
-  Keep a gradient's lightness span short, or draw it as an image dithered when it is made; check it on the panel, as
-  a computer screen at 24-bit hides the bands. A gradient takes at most `LV_GRADIENT_MAX_STOPS` stops (2 unless
-  raised, each extra stop costing RAM), interpolates in RGB, and an angled, radial or conic one needs
-  `LV_USE_DRAW_SW_COMPLEX_GRADIENTS`.
-- **Embedded (ESP-IDF, LVGL): a gradient, a fade or a blur is allowed only where a measurement shows the panel holds its frame rate with it** — what each costs a frame is `MOTION §7.1`'s.
+- **No gradient** — a gradient bands into the panel's four levels, and a partial refresh throws away its greys.
+- **No blur, no translucency, no fade** — each is greys the next partial refresh collapses to black or white.
+- **A dither is the only grey a UI element shows** — a band, a track, a chip's or card's fill, the chrome, an offset, a
+  disabled face (DESIGN → Elevation & Depth → Dither).
+- **A shape whose edge meets a dither inside it is a hard edge** — a one-bit mask, never anti-aliased, so no edge pixel
+  blends the dither to white (a halo).
+- **An image or illustration with true greys is drawn by a greyscale full refresh on a still screen** — never under a
+  control that the next partial refresh would collapse.
+- **Decorative objects never take focus** — they are left out of the screen's group, so the buttons never stop on them.
 
 ## 12. Motion tokens
 
-**Durations, easings and scales are tokens like any other, decided in the brief with the surfaces they move.**
+**Nothing animates: every motion token is a step and a delay, and the refresh is the motion.**
 
-- **A few durations, named by size of move** (fast, base, slow), and easings named by job (enter, exit, standard).
-- **The feedback ladder is tokens too**: how soon a wait shows an indicator, how fast a spinner turns, and when a
-  progress bar replaces it (Nielsen Norman Group, "Response Times: The 3 Important Limits").
-- **How each surface enters and leaves** — menu, dialog, sheet, toast — is a table in the brief, so every build of it
-  moves the same way.
-- **Reduced motion is decided in the brief**: what a move becomes, and what keeps moving (the `accessibility` skill).
-- **Embedded (ESP-IDF, LVGL): an easing token is a path callback.** A duration is a millisecond constant; a named
-  easing maps to `lv_anim_path_ease_out` and its siblings, or a `cubic-bezier()` value to
-  `lv_anim_path_custom_bezier3` with `lv_anim_set_bezier3_param` (its points scaled by `LV_BEZIER_VAL_FLOAT`), so a
-  device and a web build of the same token move alike.
+- **Every motion token is `steps(1, start)` with no duration** — a change is the next frame; a token holds only the time
+  the code waits (`kMotionWaitIndicatorDelayMs`) (STICKY_DESIGN_TOKENS §6).
+- **The refresh policy is part of the brief** — a partial refresh for a change, a full one for the first frame after
+  waking, after twenty partial refreshes, on closing the keyboard, on Home pressed on Home and before sleep. The V1.0's
+  scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates; STICKY_DESIGN_TOKENS §5; STICKY_EPAPER_WAVEFORMS §3.4).
+- **The feedback ladder is tokens too** — the buzzer's tick within 100 ms of every press, a wait silent for its first
+  second (`motion.wait-indicator`), nothing updating on its own faster than every 5 s (`motion.self-update`), the clock
+  once a minute (`motion.clock-tick`), a held key's repeat (`motion.key-repeat-delay`, `motion.key-repeat-period`).
+- **Sound is the brief's motion on this device** — six sounds, each in the buzzer's band and under its limit, a token
+  of notes (`sound.tick` and its siblings) (DESIGN → Motion → Sound).
+- **Nothing flashes but a full refresh, and nothing leaves on a timer** — a message stays until the next change or the
+  next press, but for a masked field's last character (`motion.password-reveal`).
 
 ## 13. Components and states
 
 **Reuse a component before making one, and choose it by what it does; every component lists its states, and every data
 view its four.**
 
-- **A component row says what it is for, its states, and what it is not for** — the last column stops the wrong reuse.
-- **A one-off moves into the shared components on its second caller**, both callers in the same change.
-- **Every state is drawn and has its tokens** — rest, hover, pressed, focus, disabled, selected, loading, error.
+- **A component's entry says what it is for, its states, and what it is not for** — DESIGN → Components → The kit; the
+  last part stops the wrong reuse.
+- **A one-off moves into the kit on its second caller**, both callers in the same change.
+- **Every state is drawn and has its look** — rest, focused, open for editing, chosen, pressed (touch only), disabled,
+  busy, done (DESIGN → Components → States).
 - **A view that shows data is designed in four states — loading, empty, error, full — each the size of full.** Empty
-  comes in two kinds: first use, which teaches and offers the first action; no results, which says what the person searched for and how to clear it. An error says what happened and the way forward (Nielsen Norman Group, empty states and error
-  messages).
-- **Loading keeps the shape of what is coming** — a placeholder in the loaded geometry, an action's wait inside its
-  control, a refresh that keeps the old content (Nielsen Norman Group, "Skeleton Screens 101").
+  comes in two kinds: first use, which teaches and offers the first action (Home's first-capture banner); no results,
+  which says what is missing. An error says what happened and the way forward (Nielsen Norman Group, empty states and
+  error messages).
+- **Loading keeps the shape of what is coming** — a wait is silent for its first second, then still words in the
+  control or the toast; a refresh keeps the old content.
 - **Choose the control for a setting or an action by what it does, before laying out the rows.** A control promises
-  what happens when it is used: a list row reads as a place to go or a value to read, a field as text to edit, a
-  button as "do this". A control that breaks its promise — a row that opens a prompt for typed text, a row that
-  deletes — misleads before it is ever pressed.
+  what happens when it is used; one that breaks its promise misleads before it is ever pressed.
 
-| What the person does | Control |
+| What the person does | Control in the kit |
 | --- | --- |
-| Types a value and keeps it | A field that shows what it holds — not a list row that opens a prompt |
-| Turns one thing on or off, applied at once | A switch, the whole row its target |
-| Picks one of two to four short options | A segmented control or a radio set |
-| Picks one of more options than fit a row | A list or a picker — a dropdown, or a wheel where the options are a sequence |
-| Sets a number in a range, watching it change | A slider, applied as it moves |
-| Reads a value it cannot set | A reading: a label and its value, never drawn as a control |
-| Starts an action | A button, named for the action |
+| Turns one thing on or off, applied at once | A toggle row, the whole row its target |
+| Picks one of two or three short options | A segment |
+| Picks one of more options than fit a row | A dropdown that opens the select sheet |
+| Picks a value in a sequence | A roller — the hour and the minute on Time |
+| Sets a number in a range | A range slider, opened for editing, stepped by UP and DOWN |
+| Types text — a Wi-Fi password, a name | A field that opens the keyboard |
+| Reads a value it cannot set | A detail row: a label and its value, never drawn as a control or put in the group |
+| Starts an action | A button, named for the action; the AI button to record |
 
-- **When typed text is checked and where the problem is said is `ACCESSIBILITY §9`'s** (forms and errors); the
-  brief's field component carries the error state that rule needs.
-- **An action that cannot be undone is its own button in the brief's danger role, never a list row.** The danger
-  role is a `fill` with its `on-fill` pair (§4), a status hue kept apart from the accent; it says the action cannot be
-  taken back.
-- **It still asks first.** The colour warns; the confirmation is what stops a stray press. Where its first focus
-  lands is `FOCUS §5`'s, and the words on its buttons are `UX_CONTENT §5`'s.
-
-| Platform | The confirmation |
-| --- | --- |
-| Web | A `<dialog>` opened with `showModal()`, its choices `<button>`s; `autofocus` sets the first focus (which button: `FOCUS §5`) |
-| iOS | An alert, or an action sheet for a choice tied to what was tapped: `UIAlertController` with `UIAlertAction` styles `.destructive` and `.cancel`; in SwiftUI, `.alert` or `.confirmationDialog` with `Button(role: .destructive)` and `Button(role: .cancel)` |
-| Android | A Material dialog — `MaterialAlertDialogBuilder`, or Compose's `AlertDialog` — the action as its confirm button, Cancel as its dismiss button |
-| Embedded (ESP-IDF, LVGL) | A message box: `lv_msgbox_create(NULL)` draws it modal, over a backdrop on `lv_layer_top()`, with its choices from `lv_msgbox_add_footer_button`; with a keypad or an encoder, `lv_group_focus_obj` sets the first focus as it opens (which button: `FOCUS §5`) |
-
-- **The components are a closed set.** A setting takes one of the brief's components; one that seems to need a new
-  kind of control is a new component, decided in the brief before any code: the component it would replace, why that
-  one fails, then its row by the first rule of this section.
-- **Embedded (ESP-IDF, LVGL): a component is a set of shared styles and one function that builds the widget.** The
-  styles (`lv_style_t`, initialised once from the tokens) carry the looks.
-  The function creates the LVGL widget and
-  adds them with `lv_obj_add_style(obj, &style, selector)`, one per state — `LV_STATE_PRESSED`, `LV_STATE_FOCUSED`,
-  `LV_STATE_CHECKED` for selected, `LV_STATE_DISABLED` — so every instance takes each state from the same tokens,
-  and a screen restyles none of them with its own `lv_obj_set_style_*` calls. The token header holds values and
-  styles only; the builders sit in a widgets module above it, so a colour change never changes a widget tree. A
-  touch-only device has no hover state (`LV_STATE_HOVERED` needs a pointer); a device driven by a knob or keys has
-  focus.
+- **Which press does what — OK, UP, DOWN, a hold, a tap, a swipe — is the `input-and-feedback` skill's**; the
+  components carry the states that mapping needs.
+- **When an entered value is checked and where the problem is said is `ACCESSIBILITY §9`'s**; the field carries the
+  error state that rule needs.
+- **An action that cannot be undone is the action button in a dialog that asks first** — one verb under a title that
+  names what it destroys ("Delete", under "Delete this note?"), the dialog opening on Cancel. Its words carry the danger,
+  never a colour. Where its first focus lands is `FOCUS §5`'s, and the words are `UX_CONTENT §5`'s.
+- **The components are a closed set.** One that seems to need a new kind of control is decided in DESIGN.md before any
+  code: the component it would replace, why that one fails, then its entry.
+- **A component is a set of shared styles and one function that builds the widget.** `components/ui` is the theme —
+  the fonts, the styles, `ui::Level`, `ui::Fill`, the one focus ring (`ui::RingOutside`, `ui::RingEditing`,
+  `ui::LetRingOut`). `components/widgets` builds the kit from it, one builder per widget. Every state comes from the
+  same styles (`LV_STATE_FOCUSED`, `LV_STATE_PRESSED`, `LV_STATE_CHECKED`, `LV_STATE_DISABLED`). A screen restyles none of
+  them with its own `lv_obj_set_style_*` calls (STICKY_DESIGN_TOKENS §6, §9).
 
 ## 14. Exceptions
 
-**A value off the scale is allowed only with its row in the brief's exceptions: the value, where, and why.**
+**A value off the scale is allowed only with its subsection under DESIGN → Exceptions: the value, where, and why.**
 
-- **The code line carries `token-exception`** in a comment (`/* token-exception */`, `// token-exception` in C and
-  C++), so the token check skips it and a reader finds the row.
-- **A computed value is not an exception** — a nested radius from the rule in §8, a hover colour written as a role.
+- **The code line carries `token-exception`** in a comment (`// token-exception: …`), so the token check skips it and a
+  reader finds the subsection.
+- **A computed value is not an exception** — a nested radius from §8, a ring's corner, a line box from a font's height.
 - **An exception that spreads to a second screen becomes a token.**
+- **FolloUp's exceptions are each named for what they allow** — The icon button, The count badge, The menu row's focus
+  fill, The chrome on a greyscale refresh — and a new one follows their shape.
 
 ## 15. Tokens in code
 
-**The token files carry the brief's values to the platform, named after the roles, generated from the brief or kept in
-step by hand.**
+**One C++ header carries every token to the firmware, named after its path, written by hand and held equal to the
+front matter by a host test.**
 
-| Platform | Where tokens usually live | A role named `color.text.secondary` becomes |
-| --- | --- | --- |
-| Web | CSS custom properties, one block per theme (`:root`, `[data-theme="dark"]`, `prefers-color-scheme`) | `--color-text-secondary` |
-| iOS | An asset catalog colour set with Any and Dark appearances; a Swift extension for the rest | `colorTextSecondary` / `Color.textSecondary` |
-| Android | Theme attributes and `values/` + `values-night/` resources; a Compose theme object | `color_text_secondary` / `textSecondary` |
-| Embedded (ESP-IDF, LVGL) | A C or C++ header of `constexpr` values named by role (`static const` or `#define` in C), with the shared `lv_style_t`s built from them once at start and the compiled fonts declared (`LV_FONT_DECLARE`); one value set per theme | `kColorTextSecondary` = `0x6B7280`, painted as `lv_color_hex(kColorTextSecondary)` |
-| Any | A token file in the W3C Design Tokens Community Group format, built to each platform by a tool such as Style Dictionary | `color.text.secondary` |
-
-- **Name a code token after its role** — the design check matches any spelling of the same words, so
-  `--color-text-secondary`, `colorTextSecondary` and `kColorTextSecondary` match `color.text.secondary`, and `--fg-2`
-  does not.
-- **Write each colour with the brief's exact digits in the platform's spelling** — `#6B7280` in CSS, `0x6B7280` in C
-  and C++ (any case, an integer suffix allowed); the design check accepts both and no other number (D3).
-- **A value in code that the brief does not have is drift** — fix the copy that is not the brief.
-- **A screen reads tokens, never the primitive ramp or a literal.**
-- **Embedded (ESP-IDF, LVGL): a theme is a second set of the same constants, chosen at run time** — a struct of role
-  values per theme, or one array per role indexed by theme, so restyling (§5) swaps the set and rebuilds the styles
-  from it. Both sets live in the token header, so the design check finds every theme's value.
-- **Embedded (ESP-IDF, LVGL): a translucent role keeps the brief's eight digits in one constant** (`0x00000066` for
-  `#00000066`, read as RRGGBBAA), split where it is painted into the colour (`lv_color_hex(c >> 8)`) and the opacity
-  (`(lv_opa_t)(c & 0xFF)`), since LVGL takes the two apart.
+- **`components/design_tokens/include/design_tokens.h`** — `inline constexpr` values in `namespace design_tokens`,
+  named in `TOKEN_FILES` in `.agents/project.py` (STICKY_DESIGN_TOKENS §6).
+- **A token's path is its symbol** — `colors.text-primary` → `kColorTextPrimary`, `spacing.stroke.focus` →
+  `kSpacingStrokeFocus`, `rounded.sm` → `kRoundedSm`, `sound.tick` → `kSoundTick[]`.
+- **A colour is stored as its level, with the hex in a comment** — `kColorTextSecondary = 1;  // #555555`; the sparse
+  dithers are levels 4 to 6. `ui::Level` paints a level solid and `ui::Fill` gives a grey its dither code.
+- **A type token is a struct of its size, line box and weight**; `ui::Font(role)` gives the compiled font LVGL draws it
+  in.
+- **A motion token holds its delay; a sound its notes** — `{wave, hz, hz_end, ms, volume}` each.
+- **`tests/host/token_parity.py` holds the front matter and the header equal both ways** — a value changed on one side
+  alone fails the host tests; a header-only symbol is in its `HEADER_ONLY` list with its reason (STICKY_DESIGN_TOKENS §7).
+- **Prove the arithmetic at compile time** — `static_assert`s at the header's foot: two rings never touch, the footer
+  holds its buttons' rings, a row is at least a target, every type size on the 10 px cell, every sound in the buzzer's
+  band. A broken token fails the build, not a review.
+- **A screen reads tokens and shared styles, never a primitive or a literal.**
 
 ## 16. The checks
 
-**The scripts prove the brief is consistent and present in code; reading proves the rest.**
+**The scripts prove the brief is consistent and present in code; reading and the glass prove the rest.**
 
 | Check | Finds |
 | --- | --- |
-| D1 | A contrast pair under its floor, written with a floor under its kind's, or on a translucent background |
+| D1 | A contrast pair under its floor, on either refresh, written with a floor under its kind's, or on a translucent background |
 | D2 | A ratio written wrong, or a pair naming an unknown role |
-| D3 | A token the brief names, or a colour value it gives, missing from the token files — a colour matched in CSS or C spelling (§15) |
+| D3 | A token or colour missing from the token files — matched by a kit spelling (`kColorTextPrimary` for `color.text.primary`); FolloUp's `colors.` paths and level values do not fit it, so `token_parity.py` does this job |
 | D4 | A pair the kinds call for with no row |
-| D5 | A colour with a value in one theme and none in another |
+| D5 | A colour with a value on one refresh and none on the other |
 | D6 | A translucent surface or fill |
-| T1 | A colour literal in a UI file outside the token files; in C and C++, only a number in a colour's place — LVGL's colour constructors and palette, a colour-named call, a label recolour — outside comments, and never an address or a register value |
+| T1 | A colour literal in a C or C++ UI file — LVGL's colour constructors and palette, a colour-named call, a label recolour — outside comments, and never an address or a register value |
 
+- **The design check proves STICKY_DESIGN_TOKENS §2** — `design_check.py --file docs/STICKY_DESIGN_TOKENS.md`, the
+  `design-tokens` check in `.agents/project.py`. Run with no `--file`, it reads DESIGN.md, finds no kit table there and
+  says so.
 - **Both scripts say how many files they read**, and a run that read none says so, so a pass is never an empty one.
-- **What no script reads**: a spacing value on the base grid but off the scale (the `layout` skill's check finds one
-  off the base grid), and a size, radius, shadow or duration literal in a screen. It also misses a depth cue stacked on another, a dark overlay whose edge disappears and a state that changes a size. On a device it misses a font that
-  is not in the brief's compiled list, banding in a gradient, and a value that the panel's colour depth paints
-  differently. A reviewer reads every number in a changed style, and the panel shows the rest.
+- **What no script reads** is this list:
+  - a spacing value on the base but off the scale (the layout check finds one off the base);
+  - a size, stroke, radius or timing literal in a screen;
+  - a grey painted solid with `ui::Level` on a fill;
+  - a word on a dither without its keyline;
+  - a state that changes a size;
+  - a glyph outside the compiled ranges;
+  - how a dither or a stroke reads on a V1.0's and a V2.0's glass.
+
+  A reviewer reads every number in a changed style, and the glass shows the rest.
 
 ## 17. Layout tokens
 
-**The brief's layout section names the tiers a screen changes at and every width a layout uses, so no screen decides
-one for itself.**
+**DESIGN → Layout names the glass and every space and size a layout uses, so no screen decides one for itself.**
 
 | Token | Holds |
 | --- | --- |
-| `breakpoint.sm` … `breakpoint.xxl` | Bootstrap's tiers, with the values the `layout` skill gives, each with what changes from it up |
-| Margins by tier | The screen's edge, a spacing step per tier, smaller below `breakpoint.md` |
-| `size.gutter` | The gap between grid columns and between panes |
-| `size.content-max`, or a cap per tier | The widest the content runs, centred |
-| `size.pane-min`, pane widths | A pane's minimum, and a fixed pane's width |
-| The measure | The widest a line of running text runs, in characters where the platform can |
-| Density levels | Each level as whole steps of the spacing scale; never a smaller target |
-| Small screens | The width below which a screen is laid out as a small screen, a watch's or round panel's margins as a percentage of the screen, and the smallest size supported |
+| The glass | 480 × 800 portrait at 235 ppi, one to one — no breakpoint, no rotation |
+| `spacing.status-bar`, `spacing.footer` | The status bar along the top, 44 px; the footer along the bottom, 96 px, so a 64 px button has 16 over and under it |
+| `spacing.edge`, `spacing.content` | The side margins, 24 px; the content's width, 432 px |
+| `spacing.list-row-height`, `spacing.list-row-compact` | A list row, 80 px; a menu row, 60 px on a 72 px pitch |
+| `spacing.focus-offset`, `spacing.stroke.focus`, `spacing.stroke.edit` | The ring's reach: 4 px out, 4 px wide; 6 px open for editing |
+| `spacing.target` | The touch target, 64 px |
+| The line | 24 characters of `body` across `spacing.content` |
+| Pages | How many rows a page holds, with and without the footer (STICKY_DESIGN_TOKENS §4.2) |
 
-- **Name only what the product uses** — a product with no panes names no pane width; a device with one fixed panel
-  names no breakpoint and records the panel's resolution and density instead (§7).
-  The `layout` skill still places
-  that panel in a tier by its logical width, to choose its structure.
-- **Every value lands on the spacing scale's base**, and a tier is never a value between Bootstrap's — a component that
-  must change at its own width uses its container's width, not a new tier.
-- **The layout check reads the `breakpoint.*` rows**, so they keep the token table's shape (§1); how each token is
-  used is the `layout` skill's.
+- **Every value lands on the 4 px base**, except a stroke, which is its own whole-pixel step, and a size the brief
+  argues (the menu row's 60, the banner's 74).
+- **The layout check reads the front matter's `spacing` group** for the base it checks against; how each token is used
+  is the layout rules'.
