@@ -407,6 +407,8 @@ void TestSheet()
     Check(lv_group_get_obj_count(G()) == 4, "the sheet's group is its four rows and nothing else (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
     Check(OptionWords(0) == "Note" && OptionWords(1) == "To-do" && OptionWords(2) == "Idea" && OptionWords(3) == "Discard", "the rows are Note, To-do, Idea, Discard");
     Check(lv_group_get_focused(G()) == lv_group_get_obj_by_index(G(), 0), "it opens on Note");
+    Check(lv_obj_has_state(lv_group_get_obj_by_index(G(), 0), LV_STATE_FOCUS_KEY),
+          "a hold opens it ringed on Note, though no key reached LVGL: the next key moves");
     for (uint32_t i = 0; i < 4; ++i) {
         const Box r = Coords(lv_group_get_obj_by_index(G(), i));
         const int want = 472 + 80 * static_cast<int>(i);
@@ -954,6 +956,44 @@ void TestOverList()
     rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);
 }
 
+// The live model's save over a list: the card has the row, but the deck takes it only with the next listing, so the
+// focus stays on the row it was on (FOLLOUP_UI_PORT §19, Record's hold and save).
+bool LiveCard() { return true; }
+folloup::RecordStart LiveStart(bool) { return folloup::RecordStart::kStarted; }
+folloup::RecordStop LiveStop(int8_t *seconds)
+{
+    *seconds = 3;
+    return folloup::RecordStop::kChoose;
+}
+void LiveDiscard() {}
+void LiveSave(RecordTag) {}
+const char *LiveSavedId() { return "rec_live"; }
+constexpr folloup::LiveRecord kLive = {LiveCard, LiveStart, LiveStop, LiveDiscard, LiveSave, LiveSavedId};
+
+void TestOverListLive()
+{
+    Show(RecordVariant::kR12);
+    folloup::SetLiveRecord(&kLive);
+    const widgets::Timeline &t = *folloup::notes::TimelineParts();
+    const int rows0 = widgets::TimelineRows(t);
+    lv_obj_t *row2 = widgets::TimelineRow(t, 2);
+    lv_group_focus_obj(row2);
+    lv_obj_add_state(row2, LV_STATE_FOCUS_KEY);
+    rec::Begin();
+    Settle();
+    s_ms += 3000;
+    rec::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 0));
+    Check(rec::LandSave(true) && ToastWords() == "Recording saved", "the live save lands (" + ToastWords() + ")");
+    const widgets::Timeline &after = *folloup::notes::TimelineParts();
+    Check(widgets::TimelineRows(after) == rows0 && folloup::FocusedRow(after) == 2,
+          "the deck has no new row yet, and the focus stays on the third (" + N(folloup::FocusedRow(after)) + ")");
+    folloup::SetLiveRecord(nullptr);
+    router::PopToRoot();
+    Settle();
+}
+
 // An outcome standing goes when the next hold begins; the footer's tile follows the recording on every footer.
 void TestToastClears()
 {
@@ -1193,6 +1233,7 @@ void RunChecks()
     TestOverDetails();
     TestOverVibe();
     TestOverList();
+    TestOverListLive();
     TestToastClears();
     TestHoldKeepsWait();
     TestOverTimeAndWifi();

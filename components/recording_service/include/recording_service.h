@@ -1,6 +1,7 @@
-// A recorded clip: 16-bit mono PCM in chunks held in PSRAM, as the earlier firmware's recording_service keeps it.
-// Slice 1 of the logic's port brings only the clip, which the archive saves to the card and loads back; slice 3 adds
-// the capture that fills one from the microphone (FOLLOUP_UI_PORT §19). Ported with the old's shape kept.
+// The recording service, ported from the earlier firmware's with its names and logic kept (FOLLOUP_UI_PORT §19): a
+// recorded clip, 16-bit mono PCM in chunks held in PSRAM, which the archive saves to the card and loads back (slice 1),
+// and the capture that fills one from the microphone (slice 3, capture.cpp): Arm takes the microphone, Start begins
+// the clip, Finish or the 10 s cap ends it, and an event tells each change.
 
 #pragma once
 
@@ -12,9 +13,13 @@
 #include <memory>
 #include <vector>
 
+#include "esp_err.h"
 #include "esp_heap_caps.h"
 
 namespace recording_service {
+
+// A clip stops at 10 s, held or not (the old's kMaxRecordingMs).
+inline constexpr uint32_t kMaxRecordingMs = 10000;
 
 // Allocates in PSRAM, falling back to internal RAM; a clip is tens of kilobytes, which internal RAM cannot spare.
 template <typename T>
@@ -84,7 +89,69 @@ private:
 using RecordedClipPtr = std::shared_ptr<RecordedClip>;
 
 // A clip of `ms` of silence at `sample_rate_hz`: what the bench word `archive seed` saves, so a card holds recordings
-// before the microphone's capture is ported (FOLLOUP_UI_PORT §19).
+// with no speech (FOLLOUP_UI_PORT §19).
 RecordedClipPtr MakeSilentClip(uint32_t sample_rate_hz, uint32_t ms);
+
+// --- The capture (capture.cpp) ------------------------------------------------------------------------------------
+
+enum class State : uint8_t {
+    kIdle = 0,
+    kArmed,
+    kRecording,
+    kClipReady,
+};
+
+enum class StopReason : uint8_t {
+    kNone = 0,
+    kFinished,
+    kCanceled,
+    kMaxDuration,
+    kError,
+};
+
+enum class StartMode : uint8_t {
+    kIncludePreroll = 0,
+    kFresh,
+};
+
+struct UiState {
+    bool initialized = false;
+    bool armed = false;
+    bool recording = false;
+    bool has_clip = false;
+    size_t recorded_samples = 0;
+    uint32_t duration_ms = 0;
+    uint32_t max_recording_ms = 0;
+    uint8_t input_level_percent = 0;
+    StopReason stop_reason = StopReason::kNone;
+};
+
+struct Event {
+    State state = State::kIdle;
+    UiState ui_state = {};
+};
+
+// Runs on the task that made the change — the caller's, or the capture task's when the cap ends a clip — with no lock
+// of the service's held, so it may call back into the service.
+using EventHandler = void (*)(const Event &event, void *context);
+
+// Initialises the microphone service and starts the capture task. Once; a second call answers ESP_OK.
+esp_err_t Init();
+bool IsInitialized();
+void SetEventHandler(EventHandler handler, void *context);
+UiState GetUiState();
+
+// Takes the microphone (microphone_service::Enable, the one-user claim) and fills the pre-roll; an error, with nothing
+// held, when another holds it. The first kMicLevelSettleMs of samples after it are dropped (STICKY_HARDWARE_SPECS
+// §4.2). Then Start begins the clip, with the pre-roll or fresh; Finish ends it and lets the microphone go, and the
+// clip is GetRecordedClip's until DiscardClip or the next Arm. Cancel ends it with no clip.
+esp_err_t Arm();
+esp_err_t Start(StartMode mode = StartMode::kIncludePreroll);
+esp_err_t Finish();
+esp_err_t Cancel();
+void DiscardClip();
+RecordedClipPtr GetRecordedClip();
+
+void LogDebugStatus();
 
 }  // namespace recording_service

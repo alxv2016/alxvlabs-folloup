@@ -12,10 +12,15 @@
 //   mic dump          Prints `@mic begin <samples> 16000 #<n>`, n being the run that filled the buffer, then the
 //                     buffer as little-endian int16 in base64 lines `@mic <up to 76 characters>`, and
 //                     `@mic end <crc32, 8 lowercase hex>` (mic_dump.h). The buffer is kept until the next record.
-//   mic               The service's status, and the buffer's.
+//   mic dump <id>     The same frame of the recording the card holds under <id>, read back through the archive, with
+//                     run 0: `@mic begin <samples> <rate> #0`. Prints `mic: no recording <id>` when none reads.
+//   mic hold <ms>     1100..12000. Holds OK for <ms> through the keys' own queue, as `key hold` does for 1.1 s: past
+//                     1 s, Record's hold, so the recorder runs for the rest. Prints `mic: holding <ms> ms`, then
+//                     `mic: held <ms> ms` once OK is up.
+//   mic               The service's status, the recorder's, and the buffer's.
 //
 // The capture runs on a task of its own that blocks on the microphone's DMA, never on LVGL's task and never under the
-// display's lock. The dump runs on the console's task, which only prints.
+// display's lock. The dumps and the hold run on the console's task, which only prints, reads the card and waits.
 
 #include "mic_bench.h"
 
@@ -30,8 +35,11 @@
 #include "esp_rom_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lvgl_display.h"
 #include "mic_dump.h"
 #include "microphone_service.h"
+#include "recording_archive_service.h"
+#include "recording_service.h"
 
 namespace folloup::mic_bench {
 namespace {
@@ -159,6 +167,25 @@ void StartRecord(const char *arg)
     }
 }
 
+// The frame of `samples` at `rate_hz`, labelled with run `run`. The console's UART writes poll, so a long run of lines
+// never blocks: it starves the idle task on its core and the task watchdog fires, printing into the middle of a line —
+// seen 6 s into a 4 s capture's dump, at 882 lines (FOLLOUP_UI_PORT §19, The microphone's bench words). A one-tick
+// delay every few lines lets idle run.
+void Frame(const int16_t *samples, size_t count, uint32_t rate_hz, uint32_t run)
+{
+    size_t lines = 0;
+    mic_dump::Dump(
+        samples, count, rate_hz, run,
+        [](uint32_t crc, const uint8_t *bytes, uint32_t length) { return esp_rom_crc32_le(crc, bytes, length); },
+        [&lines](const char *line) {
+            std::printf("%s\n", line);
+            if (++lines % kLinesPerYield == 0) {
+                vTaskDelay(1);
+            }
+        });
+    std::fflush(stdout);
+}
+
 void Dump()
 {
     if (s_busy) {
@@ -170,19 +197,45 @@ void Dump()
         std::printf("mic: nothing recorded\n");
         return;
     }
-    // The console's UART writes poll, so a long run of lines never blocks: it starves the idle task on its core and the
-    // task watchdog fires, printing into the middle of a line — seen 6 s into a 4 s capture's dump, at 882 lines
-    // (FOLLOUP_UI_PORT §19, The microphone's bench words). A one-tick delay every few lines lets idle run.
-    size_t lines = 0;
-    mic_dump::Dump(
-        s_buffer, samples, microphone_service::kSampleRateHz, s_clip_seq,
-        [](uint32_t crc, const uint8_t *bytes, uint32_t length) { return esp_rom_crc32_le(crc, bytes, length); },
-        [&lines](const char *line) {
-            std::printf("%s\n", line);
-            if (++lines % kLinesPerYield == 0) {
-                vTaskDelay(1);
-            }
-        });
+    Frame(s_buffer, samples, microphone_service::kSampleRateHz, s_clip_seq);
+}
+
+// A saved recording's WAV, read back through the archive and copied into one PSRAM buffer, then framed as a run 0.
+void DumpSaved(const char *id)
+{
+    const recording_service::RecordedClipPtr clip = recording_archive_service::LoadClip(id);
+    if (!clip || clip->empty()) {
+        std::printf("mic: no recording %s\n", id);
+        return;
+    }
+    auto *flat = static_cast<int16_t *>(
+        heap_caps_malloc(clip->sample_count() * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (flat == nullptr) {
+        std::printf("mic: no room to dump %s\n", id);
+        return;
+    }
+    size_t at = 0;
+    clip->ForEachChunk([&](const int16_t *samples, size_t count) {
+        std::memcpy(flat + at, samples, count * sizeof(int16_t));
+        at += count;
+    });
+    Frame(flat, at, clip->sample_rate_hz(), 0);
+    heap_caps_free(flat);
+}
+
+// OK held for `ms` through the keys' own queue: Record sees a hold at 1 s, and its release at `ms`.
+void Hold(const char *arg)
+{
+    const uint32_t ms = mic_dump::ParseHoldMs(arg);
+    if (ms == 0) {
+        std::printf("mic: hold needs a whole number of milliseconds, %u to %u\n",
+                    static_cast<unsigned>(mic_dump::kMinHoldMs), static_cast<unsigned>(mic_dump::kMaxHoldMs));
+        return;
+    }
+    std::printf("mic: holding %u ms\n", static_cast<unsigned>(ms));
+    std::fflush(stdout);
+    lvgl_display::PressButton(lvgl_display::Button::kOk, true, ms);
+    std::printf("mic: held %u ms\n", static_cast<unsigned>(ms));
     std::fflush(stdout);
 }
 
@@ -190,14 +243,19 @@ void ConsoleMic(const char *arg)
 {
     if (arg == nullptr) {
         microphone_service::LogDebugStatus();
+        recording_service::LogDebugStatus();
         std::printf("mic: enabled %d, buffer %u samples, capture %s, runs %u\n", microphone_service::IsEnabled() ? 1 : 0,
                     static_cast<unsigned>(s_samples), s_busy ? "running" : "idle", static_cast<unsigned>(s_seq));
     } else if (std::strncmp(arg, "record", 6) == 0 && (arg[6] == '\0' || arg[6] == ' ')) {
         StartRecord(arg[6] == ' ' ? arg + 7 : nullptr);
     } else if (std::strcmp(arg, "dump") == 0) {
         Dump();
+    } else if (std::strncmp(arg, "dump ", 5) == 0 && arg[5] != '\0') {
+        DumpSaved(arg + 5);
+    } else if (std::strncmp(arg, "hold", 4) == 0 && (arg[4] == '\0' || arg[4] == ' ')) {
+        Hold(arg[4] == ' ' ? arg + 5 : nullptr);
     } else {
-        ESP_LOGW(kTag, "unknown \"%s\" (try: mic, mic record <500..10000>, mic dump)", arg);
+        ESP_LOGW(kTag, "unknown \"%s\" (try: mic, mic record <500..10000>, mic dump [id], mic hold <1100..12000>)", arg);
     }
 }
 

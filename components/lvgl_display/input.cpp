@@ -483,7 +483,7 @@ void HoldInput(bool held)
     s_input_held = held;
 }
 
-void PressButton(Button button, bool hold)
+void PressButton(Button button, bool hold, uint32_t hold_ms)
 {
     constexpr int64_t kPressUs = 80 * 1000;      // a quick press, well under the back hold
     constexpr int64_t kPastHoldUs = 100 * 1000;  // a hold that clearly passes it
@@ -503,7 +503,8 @@ void PressButton(Button button, bool hold)
         s_step_held[StepSlot(key)] = true;
     }
     Tick();
-    const int64_t length = ok && hold ? kOkHoldUs + kPastHoldUs : kPressUs;
+    const int64_t held_us = hold_ms > 0 ? static_cast<int64_t>(hold_ms) * 1000 : kOkHoldUs + kPastHoldUs;
+    const int64_t length = ok && hold ? held_us : kPressUs;
     vTaskDelay(pdMS_TO_TICKS(length / 1000));
     if (ok) {
         s_ok_held = false;

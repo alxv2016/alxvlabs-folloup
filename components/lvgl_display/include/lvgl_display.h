@@ -56,8 +56,9 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // Runs `run` once, on LVGL's task under the lock, when the next refresh LVGL runs has ended and the SSD1677's scans it
 // set going have too: the frame whole on the glass. With no refresh in 3 s, as when nothing was invalidated, the
 // screen is drawn again, and `run` follows that frame. For work that takes the shared SPI bus for long — Format SD,
-// only once its wait is on the glass (FOLLOUP_UI_PORT §19). Call it under the lock, after invalidating what must be
-// shown; a second call before the first ran replaces it.
+// only once its wait is on the glass, and Record's save once "Saving…" is (FOLLOUP_UI_PORT §19). Call it under the
+// lock, after invalidating what must be shown; a second call before the first ran replaces it, so its callers keep
+// out of each other's way.
 void AfterNextFrame(void (*run)());
 
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
@@ -136,9 +137,10 @@ void HoldInput(bool held);
 
 enum class Button : uint8_t { kUp, kDown, kOk };
 // Presses a button as a finger would, through the same queue, tick and OK gates as the pins: down, then up after a short
-// press, or, with `hold`, after OK's back hold. For the bench console's key walks; blocks for the press's length, so call
-// it from a task that may wait, never under the lock. While input is held (HoldInput) it presses nothing.
-void PressButton(Button button, bool hold);
+// press, or, with `hold`, after OK's back hold — or after `hold_ms`, when it is given, so a bench walk holds OK as long
+// as a recording should run. For the bench console's key walks; blocks for the press's length, so call it from a task
+// that may wait, never under the lock. While input is held (HoldInput) it presses nothing.
+void PressButton(Button button, bool hold, uint32_t hold_ms = 0);
 
 struct TouchPoint {
     bool pressed = false;

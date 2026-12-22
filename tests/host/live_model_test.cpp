@@ -12,7 +12,9 @@
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
 // changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
 // meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card. Vibe check: the ideas
-// as a fourth list of the same listing, the session's counter, Refresh, Delete and Follow up on the card.
+// as a fourth list of the same listing, the session's counter, Refresh, Delete and Follow up on the card. Slice 3:
+// Record's steps through a stand-in recording session — the hold as the press and long press, the release's outcomes,
+// the save once the wait is on the glass, the lists listed again, and the refusals.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
@@ -25,6 +27,7 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/live_model.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/record.h"
 #include "app_hooks.h"
 #include "devices.h"
 #include "esp_timer.h"
@@ -32,6 +35,7 @@
 #include "lvgl_display.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
+#include "recording_session_service.h"
 #include "storage_service.h"
 #include "timezone_service.h"
 
@@ -505,6 +509,96 @@ bool StorageChanged()
     return true;
 }
 }  // namespace folloup::settings
+
+// --- Recording (slice 3): the capture and the session, as the live model reaches them -------------------------------
+// Their own code is tested in recording_session_test; these stand-ins answer as the test scripts them and note what
+// the live model asked.
+namespace {
+namespace session = recording_session_service;
+int s_recorder_inits = 0;
+int s_recorder_cancels = 0;
+recording_service::EventHandler s_recording_handler = nullptr;
+int s_session_inits = 0;
+bool s_press_down_ok = true;
+bool s_long_press_ok = true;
+session::Snapshot s_session = {};        // what GetSnapshot answers
+session::Snapshot s_after_press_up = {};  // what the session holds once the release is handled
+session::Context s_session_context = {};  // the last context the model gave
+std::vector<std::string> s_session_calls;  // "down", "long", "up", "tag <n>"
+bool s_tag_saves = true;
+int s_lands = 0;
+bool s_landed = false;
+bool s_recorder_has_clip = false;  // the recorder's own word: a clip held, as after the cap
+}  // namespace
+
+namespace recording_service {
+UiState GetUiState()
+{
+    UiState state;
+    state.initialized = true;
+    state.has_clip = s_recorder_has_clip;
+    return state;
+}
+esp_err_t Init()
+{
+    ++s_recorder_inits;
+    return ESP_OK;
+}
+void SetEventHandler(EventHandler handler, void *) { s_recording_handler = handler; }
+esp_err_t Cancel()
+{
+    ++s_recorder_cancels;
+    return ESP_OK;
+}
+}  // namespace recording_service
+
+namespace recording_session_service {
+esp_err_t Init()
+{
+    ++s_session_inits;
+    return ESP_OK;
+}
+Snapshot GetSnapshot() { return s_session; }
+bool HandlePowerPressDown(const Context &context)
+{
+    s_session_context = context;
+    s_session_calls.push_back("down");
+    return s_press_down_ok;
+}
+bool HandlePowerLongPressStart(const Context &context)
+{
+    s_session_context = context;
+    s_session_calls.push_back("long");
+    return s_long_press_ok;
+}
+bool HandlePowerPressUp(const Context &)
+{
+    s_session_calls.push_back("up");
+    s_session = s_after_press_up;
+    return true;
+}
+bool SubmitTagSelection(int selected_index)
+{
+    s_session_calls.push_back("tag " + std::to_string(selected_index));
+    if (selected_index == 3) {
+        return true;
+    }
+    s_session.last_saved_recording_id = s_tag_saves ? "20261222-101500-ab12" : "";
+    return s_tag_saves;
+}
+void HandleRecordingEvent(const recording_service::Event &) {}
+const char *PhaseName(Phase) { return "phase"; }
+}  // namespace recording_session_service
+
+// Record's landing of a save, as record.cpp's does it for the model: the save finished, nothing drawn.
+namespace folloup::record {
+bool LandSave(bool succeeded)
+{
+    ++s_lands;
+    s_landed = succeeded;
+    return folloup::FinishRecordSave(succeeded) != folloup::RecordSaved::kNone;
+}
+}  // namespace folloup::record
 
 namespace {
 
@@ -1802,6 +1896,219 @@ void TestFormatSdFails()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
+// --- Recording (slice 3) --------------------------------------------------------------------------------------------
+
+using folloup::RecordPhase;
+using folloup::RecordStart;
+using folloup::RecordStop;
+using folloup::RecordTag;
+
+std::string Calls()
+{
+    std::string all;
+    for (const std::string &call : s_session_calls) {
+        all += (all.empty() ? "" : ", ") + call;
+    }
+    return all;
+}
+
+// A recording held to its release, the session answering the release with `phase` (and `code` for a failed check).
+RecordStop HoldAndRelease(session::Phase phase, const char *code = "", uint32_t duration_ms = 3000)
+{
+    s_after_press_up = {};
+    s_after_press_up.phase = phase;
+    s_after_press_up.last_error_code = code;
+    s_after_press_up.duration_ms = duration_ms;
+    if (folloup::StartRecording() != RecordStart::kStarted) {
+        return RecordStop::kNotRecording;
+    }
+    return folloup::StopRecording(9999);
+}
+
+// Holding OK records through the ported session: the hold arms and starts it, the release ends it and the session's
+// check picks the sheet or the news, a row of the sheet saves once the wait is on the glass, and the lists are listed
+// again for the new row.
+void TestRecordLive()
+{
+    Check(s_recorder_inits == 1 && s_session_inits == 1 && s_recording_handler != nullptr,
+          "kReady starts the recorder and the session, and the capture's events reach the session");
+    CardWithNotes();
+    s_press_down_ok = s_long_press_ok = s_tag_saves = true;
+    s_session = {};
+    s_session_calls.clear();
+    Check(folloup::Record().card && !folloup::Record().gemini, "a mounted card records; Gemini is off until slice 5");
+
+    Check(folloup::StartRecording() == RecordStart::kStarted && folloup::Record().phase == RecordPhase::kRecording,
+          "the hold starts a recording");
+    Check(Calls() == "down, long", "the old's press and long press, at once (" + Calls() + ")");
+    Check(!s_session_context.transcription_in_flight && !s_session_context.overlay_visible &&
+              !s_session_context.lock_screen_active,
+          "with no transcription running the context blocks nothing");
+    Check(folloup::StartRecording() == RecordStart::kNotNow && Calls() == "down, long",
+          "a hold while recording asks the session nothing");
+
+    s_after_press_up = {};
+    s_after_press_up.phase = session::Phase::kAwaitingTagSelection;
+    s_after_press_up.duration_ms = 3400;
+    Check(folloup::StopRecording(9999) == RecordStop::kChoose && folloup::Record().phase == RecordPhase::kChoosing,
+          "an accepted clip opens the sheet");
+    Check(folloup::Record().seconds == 4, "the length is the clip's own, rounded up, not the hold's");
+
+    const int lands = s_lands;
+    s_after_frame = nullptr;
+    Check(folloup::SaveRecording(RecordTag::kTask) && folloup::Record().phase == RecordPhase::kSaving,
+          "a row of the sheet: saving");
+    Check(s_after_frame != nullptr && s_lands == lands && s_session_calls.back() == "up",
+          "the card is not written until the wait is on the glass");
+    const int lists = s_lists;
+    DrawFrame();
+    Check(s_session_calls.back() == "tag 1" && s_lands == lands + 1 && s_landed,
+          "a to-do is the session's Task, index 1, and the outcome lands at once");
+    Check(folloup::Record().phase == RecordPhase::kIdle && folloup::LastSavedRecording() != nullptr &&
+              std::string(folloup::LastSavedRecording()) == "20261222-101500-ab12" &&
+              folloup::LastSavedTag() == RecordTag::kTask,
+          "saved: idle, with the archive's id and the tag");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "the new row is one only a listing builds: listed again at the next poll");
+}
+
+// The release's other outcomes: a save the card refused, Discard, no speech, too short and an empty clip.
+void TestRecordLiveOutcomes()
+{
+    CardWithNotes();
+    s_press_down_ok = s_long_press_ok = true;
+    s_session = {};
+    s_tag_saves = false;
+    Check(HoldAndRelease(session::Phase::kAwaitingTagSelection) == RecordStop::kChoose &&
+              folloup::SaveRecording(RecordTag::kIdea),
+          "another clip, saved as an idea");
+    DrawFrame();
+    Check(s_session_calls.back() == "tag 2" && !s_landed && folloup::Record().phase == RecordPhase::kIdle,
+          "a save the card refused lands as failed, and the phase is idle");
+    Check(std::string(folloup::LastSavedRecording()) == "20261222-101500-ab12", "a failed save keeps the last id");
+    s_tag_saves = true;
+
+    Check(HoldAndRelease(session::Phase::kAwaitingTagSelection) == RecordStop::kChoose && folloup::DiscardRecording(),
+          "Discard");
+    Check(s_session_calls.back() == "tag 3" && folloup::Record().phase == RecordPhase::kIdle,
+          "Discard is the session's fourth option, and the phase is idle");
+
+    Check(HoldAndRelease(session::Phase::kFailed, "recording_too_quiet") == RecordStop::kNoSpeech &&
+              folloup::Record().phase == RecordPhase::kIdle,
+          "a clip with no speech in it: No speech, the phase idle");
+    Check(HoldAndRelease(session::Phase::kFailed, "recording_too_short", 400) == RecordStop::kTooShort,
+          "a clip under 500 ms: too short");
+    Check(HoldAndRelease(session::Phase::kSaving, "", 0) == RecordStop::kTooShort &&
+              folloup::Record().phase == RecordPhase::kIdle,
+          "a clip with no samples, which the session leaves Saving: too short");
+}
+
+// The holds that never record: blocked by the session, a recorder that cannot arm or start, no card, a card that is
+// formatting, and the mock forced.
+void TestRecordLiveRefusals()
+{
+    CardWithNotes();
+    s_session = {};
+    s_session_calls.clear();
+    s_press_down_ok = false;
+    s_session.blocked_reason = session::BlockedReason::kStorageBusy;
+    Check(folloup::StartRecording() == RecordStart::kNotNow && folloup::Record().phase == RecordPhase::kIdle,
+          "a press the session blocks does nothing");
+    s_session.blocked_reason = session::BlockedReason::kRecorderUnavailable;
+    Check(folloup::StartRecording() == RecordStart::kFailed && Calls() == "down, down",
+          "a recorder that cannot arm: the recording failed");
+    s_press_down_ok = true;
+    s_long_press_ok = false;
+    const int cancels = s_recorder_cancels;
+    Check(folloup::StartRecording() == RecordStart::kFailed && folloup::Record().phase == RecordPhase::kIdle,
+          "a start that fails after the arm: the recording failed");
+    Check(s_session_calls.back() == "up" && s_recorder_cancels == cancels + 1,
+          "and the arm is undone: the release, and the capture cancelled");
+    s_long_press_ok = true;
+
+    s_session_calls.clear();
+    s_mounted = false;
+    Check(!folloup::Record().card && folloup::StartRecording() == RecordStart::kNotNow && s_session_calls.empty(),
+          "no card: nothing starts, and the session is not asked");
+    s_mounted = true;
+    s_formatting = true;
+    Check(!folloup::Record().card && folloup::StartRecording() == RecordStart::kNotNow,
+          "a card that is formatting records nothing");
+    s_formatting = false;
+
+    folloup::ForceMock(true);
+    folloup::Use(folloup::RecordVariant::kR1);  // as a `mock` word chooses one
+    Check(folloup::StartRecording() == RecordStart::kStarted && s_session_calls.empty(),
+          "the mock forced: the variant records, and the session is not asked");
+    folloup::Use(folloup::RecordVariant::kR1);
+    folloup::ForceMock(false);
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The release's wait for a cap's event: the session answers Saving with a clip held, and the event lands after
+// `s_cap_lands_after` polls of 5 ms (never when negative).
+int s_cap_polls = 0;
+int s_cap_lands_after = -1;
+bool s_cap_poll_ticks_ok = true;
+void CapPoll(TickType_t ticks)
+{
+    s_cap_poll_ticks_ok = s_cap_poll_ticks_ok && ticks == 5;
+    if (++s_cap_polls == s_cap_lands_after) {
+        s_session.phase = session::Phase::kAwaitingTagSelection;
+    }
+}
+
+// The cap and the release in each other's way, a clip no sheet asked for, and Format SD beside a save.
+void TestRecordRaces()
+{
+    CardWithNotes();
+    s_press_down_ok = s_long_press_ok = s_tag_saves = true;
+    s_session = {};
+    host_stub::g_task_delay = CapPoll;
+
+    s_recorder_has_clip = true;
+    s_cap_polls = 0;
+    s_cap_lands_after = 3;
+    Check(HoldAndRelease(session::Phase::kSaving, "", 9800) == RecordStop::kChoose &&
+              folloup::Record().phase == RecordPhase::kChoosing,
+          "the cap took the clip just before the release: its event is waited for, and the sheet opens");
+    Check(s_cap_polls == 3 && s_cap_poll_ticks_ok, "polled each 5 ms until it landed");
+    Check(folloup::DiscardRecording(), "Discard");
+
+    s_cap_polls = 0;
+    s_cap_lands_after = -1;
+    Check(HoldAndRelease(session::Phase::kSaving, "", 9800) == RecordStop::kTooShort && s_cap_polls == 50,
+          "an event that never lands is waited for 250 ms, no longer");
+    s_recorder_has_clip = false;
+    s_cap_polls = 0;
+    Check(HoldAndRelease(session::Phase::kSaving, "", 0) == RecordStop::kTooShort && s_cap_polls == 0,
+          "an empty clip, with none held, waits for nothing");
+    host_stub::g_task_delay = CountDelay;
+
+    s_session.phase = session::Phase::kAwaitingTagSelection;  // the event landed after the release gave up
+    s_session_calls.clear();
+    Check(folloup::StartRecording() == RecordStart::kStarted && Calls() == "tag 3, down, long",
+          "the next hold discards the clip no sheet asked for, then records");
+    s_after_press_up = {};
+    s_after_press_up.phase = session::Phase::kAwaitingTagSelection;
+    Check(folloup::StopRecording(9999) == RecordStop::kChoose, "and its own clip opens the sheet");
+
+    s_after_frame = nullptr;
+    const uint32_t generation = folloup::Settings().format.generation;
+    Check(folloup::SaveRecording(RecordTag::kNote) && s_after_frame != nullptr, "a save waits for its frame");
+    Check(folloup::StartFormat() && folloup::Settings().format.phase == folloup::FormatPhase::kFailed &&
+              folloup::Settings().format.generation == generation + 1 && !s_input_held,
+          "Format SD confirmed while it waits is refused, and holds no press");
+    const int lands = s_lands;
+    DrawFrame();
+    Check(s_lands == lands + 1 && s_landed && s_session_calls.back() == "tag 0",
+          "the save still runs after its frame");
+    Check(folloup::StartFormat() && folloup::Settings().format.phase == folloup::FormatPhase::kStarted && s_input_held,
+          "once the save has run, Format SD starts again");
+    s_after_frame = nullptr;  // the format's request is left unasked: the test ends here
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 int main()
 {
     host_stub::g_task_create = NoteTask;
@@ -1834,6 +2141,10 @@ int main()
     TestFormatSd();
     TestFormatSdHold();
     TestFormatSdFails();
+    TestRecordLive();
+    TestRecordLiveOutcomes();
+    TestRecordLiveRefusals();
+    TestRecordRaces();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

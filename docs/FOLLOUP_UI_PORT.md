@@ -1306,7 +1306,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | --- | --- | --- | --- |
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time waits on slice 4 |
-| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | In progress: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0; `recording_service`'s capture, `recording_session_service` and Record's sheet not started |
+| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | In progress: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
@@ -1620,11 +1620,12 @@ microphone: the hardware test's listener goes through it too.**
   (`esp_idf.py check`, 0 hits). The reverse, the service on `devices`, is refused: the old's recording service would
   reach the board through the hardware test's component, and `pdm_mic` would stay a second driver.
 - **The one-user claim is atomic** (`microphone_service::Enable`; its mechanics are STICKY_HARDWARE_SPECS §4.2's).
-  Three callers can ask for the microphone today. The console's `sound band` runs on the console's task. The hardware
-  test's Listen screen calls `devices::StartListening` on LVGL's task. The capture runs on the task `mic record` starts.
+  Four callers can ask for the microphone today. The console's `sound band` runs on the console's task. The hardware
+  test's Listen screen calls `devices::StartListening` on LVGL's task. The bench's capture runs on the task
+  `mic record` starts. Record's hold arms `recording_service` on LVGL's task (The recording, below).
   A refused caller never waits on LVGL's task and never shares the channel. Each caller disables only after its own
-  `Enable` answered OK. `microphone_service_test` fails on the old's shared `Enable`, which answers OK to both. Once
-  `recording_service` is ported its session is the one capture, and the hardware test goes with slice 7.
+  `Enable` answered OK. `microphone_service_test` fails on the old's shared `Enable`, which answers OK to both. The
+  hardware test's two go with slice 7.
 - **What is kept of the old:** `Init`, `Enable`, `Disable`, `ReadSamples`, `CalculateLevelPercent`,
   `LastInputLevelPercent`, `LogDebugStatus`, 16 kHz, `PdmMic`'s channel (six descriptors of 240 frames, mono, the PCM
   slot format) and the level as the mean of the absolute values against 32768. **What changes:** the pins come from
@@ -1637,7 +1638,8 @@ microphone: the hardware test's listener goes through it too.**
 
 ### The microphone's bench words
 
-**Three words let another machine play speech at the board, record it and read it back over the console.**
+**Four words let another machine play speech at the board, record it, hold OK as a person does, and read a clip back
+over the console.**
 
 - **The bench words**, registered with `app_hooks::OnConsoleWord` from `folloup::Install`, beside the live model (`mic_bench.cpp`), for a
   walk in which another machine plays speech at the board:
@@ -1655,8 +1657,14 @@ microphone: the hardware test's listener goes through it too.**
     `@mic`, a space and 76 characters (57 bytes) except the last, then `@mic end <crc32 of the raw bytes, 8 lowercase hex>`. The CRC
     is `esp_rom_crc32_le(0, …)`, chained across the lines, which equals zlib's `crc32` of the bytes (checked in the walk
     below). The buffer stays until the next record; `mic dump` with none prints `mic: nothing recorded`.
-  - **`mic`** prints the service's status (`LogDebugStatus`), the buffer's samples, whether a capture runs and how
-    many runs there have been.
+  - **`mic dump <id>`**: the same frame of the recording the card holds under `<id>`, read back through the archive
+    (`LoadClip`), as run 0: `@mic begin <samples> <rate> #0`. With none it prints `mic: no recording <id>`.
+  - **`mic hold <ms>`**, 1100 to 12000: holds OK for `<ms>` through the keys' own queue
+    (`lvgl_display::PressButton`'s `hold_ms`), as `key hold` does for 1.1 s. Past 1 s Record has its hold, so the
+    recorder runs for the rest, to the 10 s cap at most. It prints `mic: holding <ms> ms`, then `mic: held <ms> ms`
+    once OK is up.
+  - **`mic`** prints the service's status (`LogDebugStatus`), the recorder's with its capture task's stack never used,
+    the buffer's samples, whether a capture runs and how many runs there have been.
 - **The dump is slow**: the console is 115200 baud, about 11.5 KB/s, so the dump of a capture takes four times its
   length: 16.2 s for 4 s (`[MEAS]`, 2026-12-22), about 40 s for the 10 s most. A line is printed whole, but a log line
   from another task can land between two; a walk checks the CRC and asks again. The dump yields one tick every eight
@@ -1689,12 +1697,135 @@ still to walk.**
   `mic dump` after the 10 s capture began `@mic begin 160000 16000 #2` and its CRC matched zlib's.
 - **A capture holds a slow offset, which the level meter counts as sound** (`[MEAS]`, 2026-12-22). A quiet room's
   samples have a mean near 1900 falling to 1400 over 4 s, with a spread of about 50. So the old's level, the mean of
-  the absolute values, reads 4 to 5% in a room with no speech. The port keeps the old's level, which the walk's `level` prints; a
-  level that ignores the offset, or a filter that removes it before a clip is kept, would change the old's logic and
-  waits on a decision. Its cause is not known: STICKY_HARDWARE_SPECS §10 holds it open.
-- **The host tests.** `microphone_service_test` runs the service against a stand-in for `pdm_mic`. It checks the pins
+  the absolute values, reads 4 to 5% in a room with no speech. The port keeps the old's level, which the walk's `level`
+  prints. The recording's speech check takes each window's peak from its mean, so the offset is no speech there (The
+  recording). Its cause is not known: STICKY_HARDWARE_SPECS §10 holds it open.
+
+### The microphone's host tests
+
+**Three host tests hold the microphone's service and its bench words on the computer, with no board.**
+
+- **The service.** `microphone_service_test` runs the service against a stand-in for `pdm_mic`. It checks the pins
   and the 20 ms it builds the driver from, the level, and `DiscardMs`' 3200 samples for 200 ms and its ends. It checks
   the claim too: a second `Enable` is refused, even one that arrives during the first's lead, and a failed `Enable` or
-  a `Disable` lets it go. Six of its checks fail with the claim off. `mic_dump_test` checks the base64 against RFC
-  4648, the dump's framing and run number, its decode back to the samples, its CRC, the recorded line and the
-  argument's bounds.
+  a `Disable` lets it go. Six of its checks fail with the claim off.
+- **The bench words.** `mic_dump_test` checks the base64 against RFC 4648, and the dump's framing and run
+  number. It decodes the dump back to the samples and checks its CRC. It checks the recorded line and the
+  bounds of `mic record`'s and `mic hold`'s arguments. `mic_bench_test` runs the `mic` word itself against stand-ins:
+  the claim taken and let go, a held microphone refused, both dumps, the hold's length and its refusals, the status.
+
+### The recording
+
+**The old's `recording_service` capture and `recording_session_service` come over with their names and logic kept;
+Record drives them (Record's hold and save, below).**
+
+- **The capture** (`components/recording_service/capture.cpp`) keeps the old's logic:
+  - a task, `record_capture` (4096 bytes, priority 4), reads 480 samples at a time while the recorder is armed or
+    recording;
+  - a one-second pre-roll, and the clip in chunks of 4096 samples in PSRAM;
+  - the cap at 160000 samples, 10 s, which ends the clip on the capture task;
+  - `Arm`, `Start` (fresh or with the pre-roll), `Finish`, `Cancel`, `DiscardClip` and `GetRecordedClip`, each with
+    its event.
+
+  **What changes:** `Arm` skips `Enable` when the recorder holds the microphone already, since the claim refuses a
+  second `Enable`. `Finish`, `Cancel` and the cap call `Disable` only while the recorder holds it, so a `Cancel` never
+  cuts a listener. The first `kMicLevelSettleMs`, 200 ms, after `Arm` are dropped, as a level's are. **What is left
+  out:** the preview timer that lit the old's mic indicator before its long press. `SaveLastClipWav` and
+  `RecordDebugClipToWav` are left out too: the archive saves a clip, and `mic record` and `mic dump` read one.
+- **The session** keeps the old's logic:
+  - the phases, and `TagOptions`: Note, Task, Idea, Discard;
+  - the blocked reasons;
+  - `ValidateClip`: an empty clip, or one under 500 ms, is too short. Fewer than three windows of 240 samples
+    peaking 700 or more from their mean is no speech;
+  - `SubmitTagSelection`, which saves through `recording_archive_service::SaveClip`.
+
+  **What changes:** the transcription in flight comes from the caller's `Context`, the model's
+  `TranscriptionRunning()`, until slice 5 ports `transcription_service`. A save starts no transcription, so a saved
+  clip ends Complete, "saved without transcription". The release reads the phase and moves Recording to Saving in one
+  step under the session's lock. **Left for slice 5:** `BeginArchivedTranscription` and `HandleTranscriptionEvent`.
+- **The check takes a window's peak from its own mean** (the person's decision, 2026-12-22). The old took it from
+  zero, and a capture's offset, 1400 to 1900 (The microphone's walk), passes 700 in every window, so silence opened
+  the sheet. A 15 ms window's mean is the offset, and speech is what swings about it; the threshold and the three
+  windows stay the old's. On the walk's 5 s clip of speech, 136 of 333 windows pass 700 from their mean, and the
+  room before the phrase reaches 234 at most (`[MEAS]`). Silence now ends in No speech, the approved toast.
+- **The host test.** `recording_session_test` runs the real capture and session against a stand-in microphone, the
+  capture task inline, a read at a time. It covers the claim, the settle, the fresh start and the pre-roll, the cap,
+  and each case of the check, silence and speech on the offset among them. It covers the save, Discard, a refused
+  save, the blocked reasons, a release after the cap's clip, a release inside the cap's window, and a release while
+  only armed.
+
+### Record's hold and save
+
+**Holding OK records through the session, and "Save recording as" saves the clip to the card; the screens are the
+approved ones.**
+
+- **The hold is the old's press and long press at once.** Record has the hold only once OK has been down 1 s
+  (§14), so the live model calls `HandlePowerPressDown` and then `HandlePowerLongPressStart`. The old armed on the
+  press and started on the long press, 300 ms later (`kLongPressMs` in its `button_service.cpp`, `[SRC]`). The
+  outcomes:
+  - a press the session blocks does nothing (Record's `kNotNow`);
+  - a recorder that cannot arm, or a start that fails after the arm, is a failed recording, and the arm is undone;
+  - the release, or Record's own 10 s timer, calls `HandlePowerPressUp`, and the session's phase picks the outcome.
+    A clip awaiting its tag opens the sheet, and `recording_too_quiet` is No speech. Any other failure, or an empty
+    clip the session leaves Saving, is Too short.
+  - the sheet a hold opens is ringed on Note: a hold is the buttons, though no key reached LVGL, so the first DOWN
+    moves and the first OK saves (the person's decision, 2026-12-22). A sheet opened again by `Apply` keeps the
+    first-press rule.
+
+  The clip's length is its own, rounded up to the second, not the hold's. Record's 10 s timer is the common end of a
+  long hold, since the clip begins after the 200 ms settle; the capture's own cap ends it only after LVGL's task ran
+  late.
+- **The cap and the release can cross.** The capture task takes the clip at its cap and lets the microphone go before
+  its event reaches the session. A release in that window finds Finish refused and the session Saving with a clip
+  held, so the model waits up to 250 ms for the event, and the sheet opens. A clip still awaiting its tag when Record
+  is idle, from a wait that ran out or a `mock` switch mid-flow, is discarded at the next hold, so the session never
+  refuses every hold.
+- **The save waits until "Saving…" is on the glass** (`lvgl_display::AfterNextFrame`, as Format SD's request
+  does), then runs on LVGL's task. `SubmitTagSelection` writes the WAV and its metadata and rescans, and the outcome
+  lands at once through `record::LandSave`. A to-do is the session's Task. Gemini stays off until slice 5, so a save
+  says "Recording saved". On a V1.0 the write took 260 to 278 ms for a 4 to 5 s clip and 465 ms for 10 s (`[MEAS]`,
+  Record's walk), holding LVGL's task that long. The wait for the frame is one slot, which Format SD's request uses
+  too, so a format confirmed while a save waits is refused as failed.
+- **The new row comes with the next listing.** A saved recording is a row only a listing builds, so the lists are
+  listed again at the status task's next poll, within 2 s, and the list on top draws it then. Record's own redraw
+  moves the focus down only past a row its deck already holds.
+- **A card the save can reach** is mounted and not formatting, read from `storage_service::GetSnapshot` with no
+  wait. No card does nothing, as the mock's.
+
+### Record's host tests
+
+**Two host tests hold Record's live steps on the computer, with no board.**
+
+- **The model and the screen.** `live_model_test` checks the model's steps through a stand-in session: the hold, the release's
+  outcomes, the save after the frame, the listing again and the refusals. It also checks the wait for a cap's event
+  and its bound, the stale clip discarded, and Format SD refused beside a save. `record_lvgl_test` checks that a live
+  save over Notes leaves the focus on its row, and that a hold opens the sheet ringed on Note.
+
+### Record's walk
+
+**A V1.0 recorded the Mac's speech by a held OK, saved it to the card, discarded, capped, refused and raced as the
+old did; a V2.0 is still to walk.** Each step is `[FW]` on a V1.0 on 2026-12-22, through `speak_record.py --hold` and
+the `mic hold` word (build-run-test → The microphone).
+
+- **Save.** A 6 s hold over a 5 s phrase kept 4750 ms, 76000 samples. The clip stood 18.8 dB over the room, with its
+  envelope following the phrase's at 0.76 (`[MEAS]`). OK on the sheet's Note saved it in 278 ms as `rec_31_401725`, and
+  `archive list notes` put it on top: "Today | 10:41 AM | 5 s | Note | open". A rerun's 4 s clip, 13.5 dB, saved in
+  260 ms, and the build with the cap's wait, 18.7 dB, in 266 ms. On the build that rings the sheet, a hold just after
+  a boot, with no key pressed, kept 4780 ms at 17.5 dB, and the first `key ok` saved it in 330 ms as `rec_24_700569`
+  (`[FW]`).
+- **Discard.** Just after a boot, with no key pressed, a 3 s hold opened "Save recording as" ringed on Note. Three
+  DOWNs reached Discard and OK chose it, the "Recording discarded" toast showed, and the card kept no row (`[FW]`).
+- **The 10 s end.** An 11 s hold stopped at 9760 ms, 156160 samples, before the release: Record's 10 s timer, with
+  the 200 ms settle dropped. It stood 15.0 dB over the room and saved in 465 ms. `record_capture`'s stack kept 2260 of
+  its 4096 bytes unused (`[MEAS]`) before that run and after it. On the build with the cap's wait, a 12 s hold ended at
+  9790 ms, the next hold is taken, and 2120 bytes stay unused. Not yet seen: the capture's own cap, and a release
+  crossing it.
+- **Too short.** A 1.3 s hold logged `recording_too_short`, 0 samples, and "Recording too short to keep. Hold AI
+  longer." showed.
+- **Silence.** The same hold with the phrase at volume 0 logged `recording_too_quiet`, opened no sheet and showed
+  "No speech heard, so it wasn't kept. Speak closer." (`[FW]`): the check takes a window's peak from its mean (The
+  recording).
+- **The claim.** `mic record 5000` and, a second later, a 3 s hold: the hold logged "Recorder unavailable" and the
+  capture ran whole, 80000 samples.
+- **The boot** after the walk is clean, on Home, with the three saved Notes in its badge. Not yet seen: a V2.0, and
+  a held OK on the physical key rather than the `mic hold` word.

@@ -4,8 +4,8 @@
 // "@mic begin <samples> 16000 #<run>", closes with "@mic end <crc32, 8 lowercase hex>", and holds the samples between
 // as little-endian int16 in lines of 57 bytes, 76 characters, each prefixed "@mic "; that the lines decode back to the
 // samples and their CRC-32 is the trailer's, the CRC chained across the lines the way the ROM's esp_rom_crc32_le is; the
-// line that says what a run heard, with its number; the peak; and `mic record`'s argument, a whole number of 500 to
-// 10000 ms.
+// line that says what a run heard, with its number; the peak; `mic record`'s argument, a whole number of 500 to
+// 10000 ms; and `mic hold`'s, 1100 to 12000 ms.
 // Build and run: bash tests/host/run.sh mic_dump
 
 #include <cstdint>
@@ -215,6 +215,16 @@ void TestParseRecordMs()
     Check(dump::ParseRecordMs("0500") == 500, "leading zeros are the same number");
 }
 
+void TestParseHoldMs()
+{
+    Check(dump::ParseHoldMs("1100") == 1100 && dump::ParseHoldMs("5000") == 5000 && dump::ParseHoldMs("12000") == 12000,
+          "a hold of 1100, 5000 and 12000 ms is accepted");
+    Check(dump::ParseHoldMs("1099") == 0 && dump::ParseHoldMs("12001") == 0 && dump::ParseHoldMs("500") == 0,
+          "1099, 12001 and a record's 500 are not");
+    Check(dump::ParseHoldMs("5s") == 0 && dump::ParseHoldMs("") == 0 && dump::ParseHoldMs(nullptr) == 0,
+          "a unit or nothing is not");
+}
+
 }  // namespace
 
 int main()
@@ -226,6 +236,7 @@ int main()
     TestSecondRoundTrip();
     TestRecordedLineAndPeak();
     TestParseRecordMs();
+    TestParseHoldMs();
     std::printf("mic_dump: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

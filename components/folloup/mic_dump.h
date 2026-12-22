@@ -108,21 +108,33 @@ inline int Peak(const int16_t *samples, size_t count)
 inline constexpr uint32_t kMinRecordMs = 500;
 inline constexpr uint32_t kMaxRecordMs = 10000;
 
-// The milliseconds `mic record`'s argument asks for, or 0 when it is not a whole number in 500..10000. `arg` is what
-// follows "record": digits only, no sign, no fraction.
-inline uint32_t ParseRecordMs(const char *arg)
+// `mic hold <ms>`'s bounds: OK held past the 1 s that makes a hold, up to 12 s, past the 10 s cap that a hold begun at
+// 1 s reaches at 11 s.
+inline constexpr uint32_t kMinHoldMs = 1100;
+inline constexpr uint32_t kMaxHoldMs = 12000;
+
+// The whole number of milliseconds `arg` gives, or 0 when it is not one in min..max: digits only, no sign, no
+// fraction.
+inline uint32_t ParseMs(const char *arg, uint32_t min, uint32_t max)
 {
     if (arg == nullptr || arg[0] == '\0') {
         return 0;
     }
     uint32_t value = 0;
     for (const char *c = arg; *c != '\0'; ++c) {
-        if (*c < '0' || *c > '9' || value > kMaxRecordMs) {
+        if (*c < '0' || *c > '9' || value > max) {
             return 0;
         }
         value = value * 10 + static_cast<uint32_t>(*c - '0');
     }
-    return value >= kMinRecordMs && value <= kMaxRecordMs ? value : 0;
+    return value >= min && value <= max ? value : 0;
 }
+
+// The milliseconds `mic record`'s argument asks for, or 0 when it is not a whole number in 500..10000. `arg` is what
+// follows "record".
+inline uint32_t ParseRecordMs(const char *arg) { return ParseMs(arg, kMinRecordMs, kMaxRecordMs); }
+
+// The milliseconds `mic hold`'s argument asks for, or 0 when it is not a whole number in 1100..12000.
+inline uint32_t ParseHoldMs(const char *arg) { return ParseMs(arg, kMinHoldMs, kMaxHoldMs); }
 
 }  // namespace folloup::mic_dump

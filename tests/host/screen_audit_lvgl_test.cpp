@@ -186,7 +186,7 @@ Stats GetStats()
     return s;
 }
 const uint8_t *GlassFrame() { return nullptr; }
-void PressButton(Button, bool) {}
+void PressButton(Button, bool, uint32_t) {}
 TouchPoint LastTouch() { return TouchPoint{}; }
 bool TouchReady() { return true; }
 bool Turned180() { return false; }

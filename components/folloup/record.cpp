@@ -196,6 +196,10 @@ void End()
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
         if (!OpenSheet()) {  // another sheet holds the glass: the clip has no place to be answered
             DiscardAndTell();
+        } else {
+            // A hold is the buttons, though no key reached LVGL: the sheet opens ringed on Note, so the next key moves
+            // (FOLLOUP_UI_PORT §19, Record's hold and save).
+            router::Ring(lv_group_get_focused(lvgl_display::Group()));
         }
     } else if (stop != RecordStop::kNotRecording) {  // a recording that fails closes on sound.error, which the toast sounds
         Tell(widgets::ToastKind::kError, stop == RecordStop::kTooShort ? words::kTooShort : words::kNoSpeech);
@@ -223,6 +227,10 @@ void Apply()
 bool LandSave(bool succeeded)
 {
     const RecordTag tag = Record().tag;
+    // The deck's rows before the write lands: the mock's deck takes the row at once, the live lists only with their
+    // next listing (FOLLOUP_UI_PORT §19), and the focus steps down only past a row that is there.
+    const bool todo = tag == RecordTag::kTask;
+    const int rows_before = TotalRows(todo ? Todos().list : Notes().list);
     const RecordSaved saved = FinishRecordSave(succeeded);
     if (saved == RecordSaved::kNone) {
         return false;
@@ -231,7 +239,8 @@ bool LandSave(bool succeeded)
         Tell(widgets::ToastKind::kError, words::kSaveFailed);
         return true;
     }
-    RefreshLists(tag == RecordTag::kTask ? Took::kTodos : Took::kNotes);
+    const bool took = TotalRows(todo ? Todos().list : Notes().list) > rows_before;
+    RefreshLists(!took ? Took::kNone : todo ? Took::kTodos : Took::kNotes);
     if (saved == RecordSaved::kSaved) {
         Tell(widgets::ToastKind::kDone, words::kRecordingSaved);
     } else {

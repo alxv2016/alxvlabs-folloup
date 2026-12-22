@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Speaks a phrase at the Sticky with macOS text to speech while its microphone records, then fetches the clip.
 
-    speak_record.py [--port PORT] [--phrase "..."] [--ms 5000] [--play] [--out DIR]
+    speak_record.py [--port PORT] [--phrase "..."] [--ms 5000] [--hold] [--play] [--out DIR]
 
 The walk of slice 3's microphone (FOLLOUP_UI_PORT §19). The phrase is rendered first with `say` and converted to 16 kHz
 mono with `afconvert`. Then the board is sent `mic record <ms>`. On its `mic: recording` line the Mac waits --lead-ms
@@ -10,6 +10,11 @@ and plays the phrase through its speaker with `afplay`, so the clip opens on the
 the clip is written as a WAV next to the rendered phrase in --out. Each run's lines carry its id, `#<seq>`, so a line
 of an earlier run still in the port's buffer is never read as this run's; a dump of another run's clip is refused,
 and a garbled one is asked for again. `--selftest` checks all of that, and the judge, against a scripted board.
+
+`--hold` walks Record as a person does (FOLLOUP_UI_PORT §19, Record's hold and save): `mic hold` holds OK for --ms and the 1 s
+that makes a hold, the phrase plays on the recorder's `Recording started` line, the live model's stop line says what
+the session's check found, OK answers "Save recording as" (its first row, Note), and `mic dump <id>` brings the saved
+clip back from the card. The recorder drops its first 200 ms, so the judge looks for the phrase 200 ms sooner.
 
 The check compares the two. The 20 ms envelopes of the clip and the phrase are lined up by cross-correlation.
 - The speech must stand --min-ratio above the room: the clip's RMS while the phrase plays, over its RMS before it.
@@ -28,6 +33,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import time
@@ -134,31 +140,89 @@ def record(s, ms, on_recording):
     return seq, report
 
 
+RECORDER_STARTED = re.compile(r"RecordingService: Recording started")
+RECORD_STOPPED = re.compile(r"live: record: ([a-z_]+), (\d+) ms, (\d+) samples(?:, ([a-z_]+))?")
+RECORD_SAVED = re.compile(r"live: record: saved in (\d+) ms, id (\S+)")
+RECORD_NOT_SAVED = re.compile(r"live: record: not saved")
+
+
+def hold(s, hold_ms, on_recording, timeout_s=20):
+    """Holds OK through `mic hold <ms>`, as a finger would: past 1 s Record starts the recorder, whose `Recording
+    started` line calls `on_recording()`, and the release ends it. Returns the session's phase as the live model logs
+    it — `awaiting_tag_selection` when the sheet opened — the clip's milliseconds, the check's error code and the
+    lines."""
+    s.reset_input_buffer()
+    s.write(("mic hold %d\n" % hold_ms).encode())
+    s.flush()
+    player, report = None, []
+    for line in lines(s, time.time() + hold_ms / 1000 + timeout_s):
+        if line is None:
+            raise SystemExit("the hold never ended: %s" % (report[-3:] or "no answer"))
+        print(line[:220])
+        if line.startswith("mic: hold needs"):
+            raise SystemExit("the board refused the hold: %s" % line)
+        if "live: record: not started" in line or "live: record: armed but not started" in line:
+            raise SystemExit("the recording did not start: %s" % line)
+        if player is None and RECORDER_STARTED.search(line):
+            report.append(line)
+            player = on_recording()
+            continue
+        if line.startswith("mic:"):
+            report.append(line)
+        # The release, or the cap, ends the recording: its line may come before or after `mic: held`.
+        stopped = RECORD_STOPPED.search(line)
+        if stopped and player is not None:
+            report.append(line)
+            player.wait()
+            return stopped.group(1), int(stopped.group(2)), stopped.group(4) or "", report
+    raise SystemExit("no clip")
+
+
+def answer_sheet(s, tries=2, wait_s=8):
+    """Presses OK on "Save recording as", which a hold opens ringed on its first row, Note: the first press saves.
+    A second goes only when no save was logged, and its line says the first missed. Returns the saved recording's id."""
+    for attempt in range(1, tries + 1):
+        s.write(b"key ok\n")
+        s.flush()
+        for line in lines(s, time.time() + wait_s):
+            if line is None:
+                break
+            saved = RECORD_SAVED.search(line)
+            if saved:
+                print(line[:220])
+                return saved.group(2)
+            if RECORD_NOT_SAVED.search(line):
+                raise SystemExit("the save failed: %s" % line)
+        print("no save after OK %d of %d" % (attempt, tries))
+    raise SystemExit("the sheet's OK saved nothing")
+
+
 class Garbled(Exception):
     """A dump whose CRC or length did not match: another task's log line landed inside one of its lines."""
 
 
-def dump_checked(s, seq, timeout_s, tries=3):
+def dump_checked(s, seq, timeout_s, tries=3, word="mic dump"):
     """The clip, asked again when a log line garbled the dump."""
     for attempt in range(1, tries + 1):
         try:
-            return dump(s, seq, timeout_s)
+            return dump(s, seq, timeout_s, word)
         except Garbled as e:
             print("dump %d of %d garbled (%s); asking again" % (attempt, tries, e))
     raise SystemExit("every dump was garbled")
 
 
-def dump(s, seq, timeout_s):
-    """The clip `mic dump` sends, its run id and CRC checked: a clip of another run is no answer."""
+def dump(s, seq, timeout_s, word="mic dump"):
+    """The clip `mic dump` sends, its run id and CRC checked: a clip of another run is no answer. `mic dump <id>`
+    sends a saved recording's as run 0."""
     s.reset_input_buffer()
-    s.write(b"mic dump\n")
+    s.write((word + "\n").encode())
     s.flush()
     count, chunks = None, []
     for line in lines(s, time.time() + timeout_s):
         if line is None:
             raise SystemExit("the dump never ended (%d lines read)" % len(chunks))
-        if line.startswith("mic: nothing recorded"):
-            raise SystemExit("the board holds no clip")
+        if line.startswith("mic: nothing recorded") or line.startswith("mic: no recording"):
+            raise SystemExit("the board holds no clip: %s" % line)
         if line.startswith("@mic begin"):
             if run_id(line) is None:
                 raise Garbled("a begin line with no run id: %s" % line)
@@ -337,6 +401,35 @@ def selftest():
     check("speech over a drifting offset passes", judge(board_clip(0.1), phrase, 1000, 4.0, 0.5)["pass"])
     check("silence fails", not judge(board_clip(0.0), phrase, 1000, 4.0, 0.5)["pass"])
     check("a faint phrase fails", not judge(board_clip(0.005), phrase, 1000, 4.0, 0.5)["pass"])
+
+    # Holding OK: the recorder's start plays the phrase, the stop line ends the hold whichever side of `mic: held` it
+    # lands, a first OK that misses (a sheet with no ring, a regression) is followed by a second, and the saved clip
+    # comes back as run 0.
+    play = Player()
+    held = ["mic: holding 6200 ms", "I (5) RecordingService: Recording armed",
+            "I (6) RecordingService: Recording started: mode=fresh",
+            "I (9) live: record: awaiting_tag_selection, 4980 ms, 79680 samples", "mic: held 6200 ms"]
+    port = FakePort([held, [], ["I (12) live: record: saved in 312 ms, id 20261222-101500-ab12"],
+                     dump_lines(clip, 0)])
+    phase, clip_ms, code, _ = hold(port, 6200, play, timeout_s=0.2)
+    check("the hold's stop line gives the phase and the length", (phase, clip_ms, code) ==
+          ("awaiting_tag_selection", 4980, "") and play.started == 1)
+    rid = answer_sheet(port, wait_s=0.2)
+    check("a first OK that saved nothing is followed by a second", rid == "20261222-101500-ab12" and
+          port.sent[1:] == ["key ok", "key ok"])
+    check("the saved clip comes back as run 0", list(dump_checked(port, 0, 5, word="mic dump " + rid)) == clip and
+          port.sent[-1] == "mic dump 20261222-101500-ab12")
+    quiet = ["mic: holding 2000 ms", "I (6) RecordingService: Recording started: mode=fresh", "mic: held 2000 ms",
+             "I (9) live: record: failed, 800 ms, 12800 samples, recording_too_quiet"]
+    check("a clip the check refused gives its code", hold(FakePort([quiet]), 2000, Player(), timeout_s=0.2)[2] ==
+          "recording_too_quiet")
+    check("a hold the session refused stops the walk", exits(lambda: hold(FakePort([[
+        "mic: holding 2000 ms", "W (6) live: record: not started: Wait for SD activity to finish"]]), 2000, Player(),
+        timeout_s=0.2)))
+    check("a save the card refused stops the walk", exits(lambda: answer_sheet(FakePort([[
+        "W (12) live: record: not saved, in 40 ms: clip_write_failed"]]), wait_s=0.2)))
+    check("a recording the card no longer holds stops the walk", exits(lambda: dump(FakePort([[
+        "mic: no recording 20261222-101500-ab12"]]), 0, 0.2, "mic dump 20261222-101500-ab12")))
     failed = [n for n, ok in checks if not ok]
     print("selftest: %d of %d hold" % (len(checks) - len(failed), len(checks)))
     return 1 if failed else 0
@@ -353,6 +446,9 @@ def main() -> int:
     ap.add_argument("--min-ratio", type=float, default=4.0, help="speech over room, RMS (4 is 12 dB)")
     ap.add_argument("--min-corr", type=float, default=0.5, help="the envelopes' correlation")
     ap.add_argument("--out", default="build/bench/mic", help="where the WAVs and summary.json go")
+    ap.add_argument("--hold", action="store_true",
+                    help="record by holding OK, as a person does: Record's sheet saves it as a Note, and the clip "
+                         "comes back from the card")
     ap.add_argument("--play", action="store_true", help="play the clip back on the Mac")
     ap.add_argument("--selftest", action="store_true", help="check the protocol and the judge offline, with no board")
     args = ap.parse_args()
@@ -376,8 +472,17 @@ def main() -> int:
             def speak():
                 time.sleep(args.lead_ms / 1000)
                 return subprocess.Popen(["afplay", "-v", str(args.volume), phrase_wav])
-            seq, report = record(s, args.ms, speak)
-            clip = dump_checked(s, seq, dump_s)
+            if args.hold:
+                # OK down 1 s makes a hold; the clip then runs --ms, to the 10 s cap at most.
+                phase, clip_ms, code, report = hold(s, min(12000, args.ms + 1000), speak)
+                if phase != "awaiting_tag_selection":
+                    print("FAIL: the session's check refused the clip: %s %s, %d ms" % (phase, code, clip_ms))
+                    return 1
+                rid = answer_sheet(s)
+                clip = dump_checked(s, 0, dump_s, word="mic dump " + rid)
+            else:
+                seq, report = record(s, args.ms, speak)
+                clip = dump_checked(s, seq, dump_s)
         finally:
             s.close()
     if not clip:
@@ -385,9 +490,12 @@ def main() -> int:
         return 2
     clip_wav = os.path.join(args.out, "clip.wav")
     write_wav(clip_wav, clip)
-    result = judge(clip, phrase, args.lead_ms, args.min_ratio, args.min_corr)
-    result.update({"phrase": args.phrase, "ms": args.ms, "samples": len(clip), "clip": clip_wav,
-                   "phrase_wav": phrase_wav, "board": [l for l in report if l.startswith("mic:")]})
+    # Held, the recorder drops its first 200 ms after `Recording started` (STICKY_HARDWARE_SPECS §4.2): the phrase
+    # sits that much nearer the clip's start.
+    lead_ms = args.lead_ms - 200 if args.hold else args.lead_ms
+    result = judge(clip, phrase, lead_ms, args.min_ratio, args.min_corr)
+    result.update({"phrase": args.phrase, "ms": args.ms, "samples": len(clip), "clip": clip_wav, "hold": args.hold,
+                   "phrase_wav": phrase_wav, "board": [l for l in report if l.startswith("mic:") or "live:" in l]})
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(result, f, indent=2)
     print("clip %s: %d samples; speech %.1f over room %.1f = %.2fx (%s dB), envelope corr %.3f at %d ms, peak %d" % (

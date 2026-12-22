@@ -74,9 +74,11 @@ Or a log to triage.
    sent, not the ink (STICKY_EPAPER_WAVEFORMS §6.2).
 7. **The microphone, when capture or recording changed** — `python tests/bench/speak_record.py [--port P] --out
    <scratchpad>/mic` with ESP-IDF's Python. The Mac's voice says the phrase at the board while it records, and the
-   board's clip comes back as a WAV (build-run-test → The microphone). Report the board's `mic:` lines, the speech over
-   the room, the envelope correlation, the lag and PASS or FAIL. Never record the person, and never commit a clip.
-   Press at least one `key` as well, so the guard logs a walk.
+   board's clip comes back as a WAV (build-run-test → The microphone). Add `--hold` when Record, the capture or the
+   session changed: OK is held through `mic hold`, the sheet answered with OK, and the clip read back from the card.
+   Report the board's `mic:` and `live: record:` lines, the saved id, the speech over the room, the envelope
+   correlation, the lag and PASS or FAIL. Never record the person, and never commit a clip. Press at least one `key`
+   as well, so the guard logs a walk.
 8. **The refresh, when the display changed** — `python tests/bench/console_word.py --listen 120 bench`; report each
    `animation` line against STICKY_EPAPER_WAVEFORMS §4, and every `refresh failed`, `scan failed` or panic.
 9. **Report every reset** — a ROM banner, `rst:0x…`, or a second boot no reset asked for — with the last lines before

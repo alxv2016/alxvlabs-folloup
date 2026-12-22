@@ -1,3 +1,5 @@
+// The clip (slice 1 of the port); the capture that fills one is capture.cpp (FOLLOUP_UI_PORT §19).
+
 #include "recording_service.h"
 
 #include <utility>

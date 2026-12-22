@@ -28,8 +28,11 @@
 #include "lvgl_display.h"
 #include "mock_model.h"
 #include "notes.h"
+#include "record.h"
+#include "record_rules.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
+#include "recording_session_service.h"
 #include "settings.h"
 #include "storage_service.h"
 #include "time_rules.h"
@@ -786,6 +789,12 @@ void AskCardToFormat()
     s_format_outcome = kNotFormatted;
 }
 
+// A recording waiting for its frame to be saved (SaveRecordingLive to WriteRecording), on LVGL's task only.
+// lvgl_display::AfterNextFrame holds one piece of work, and Record's save and Format SD's request both wait in it: a
+// format confirmed while a recording waits to be saved is refused, so it never replaces the save. The other way round
+// cannot happen: from the format's yes every press is dropped, so no recording starts.
+bool s_record_save_due = false;
+
 // Format SD, the person's yes in its dialog, on LVGL's task with the lock held: the request starts here, and the card
 // is asked after the next frame (AskCardToFormat); its outcome lands at a later poll. A card that is not ready to
 // format now ends it at once as failed — no card when it is out, as the old's app_shell mapped it — so the screen
@@ -798,6 +807,11 @@ bool StartFormatLive()
     s_format_outcome = kNoOutcome;
     s_format_start_us = esp_timer_get_time();
     const storage_service::Snapshot card = storage_service::GetSnapshot();
+    if (s_record_save_due) {
+        ESP_LOGW(kTag, "Format SD: refused: a recording is waiting to be saved");
+        s_format = {FormatPhase::kFailed, FormatFailure::kGeneric, s_format.generation + 1, false};
+        return true;
+    }
     if (card.inserted && card.mode == storage_service::Mode::kAppMounted) {
         const uint16_t wait_s = s_storage.wait_seconds;
         ESP_LOGI(kTag, "Format SD: confirmed, about %u s; the card is asked once the wait is on the glass",
@@ -1117,6 +1131,153 @@ void StartCard()
     SetLiveSettings(&kLiveSettings);
 }
 
+// --- Recording (slice 3) --------------------------------------------------------------------------------------------
+
+namespace session = recording_session_service;
+
+// The archive's id of the last recording saved, for LastSavedRecording. LVGL's task only.
+std::string s_saved_id;
+RecordTag s_save_tag = RecordTag::kNote;
+
+// A card a recording can be saved to: mounted, and no format holding it, read with no wait.
+bool RecordCard()
+{
+    const storage_service::Snapshot card = storage_service::GetSnapshot();
+    return card.mounted && card.mode != storage_service::Mode::kFormatting;
+}
+
+session::Context RecordContext(bool transcription_running)
+{
+    session::Context context;
+    context.transcription_in_flight = transcription_running;  // Record refuses a hold over an overlay itself
+    return context;
+}
+
+// SubmitTagSelection's index of each kind: Note, Task, Idea, then Discard.
+constexpr int kDiscardIndex = 3;
+int TagIndex(RecordTag tag)
+{
+    return tag == RecordTag::kTask ? 1 : tag == RecordTag::kIdea ? 2 : 0;
+}
+
+// The hold began, on LVGL's task: the old's press and its long press at once, since Record has the hold only once OK
+// has been down kOkHoldUs (FOLLOUP_UI_PORT §14). A refused press is a blocked reason the session names; a recorder
+// that cannot start, or a start that fails after the arm, is kFailed, and the arm is undone.
+RecordStart StartRecordingLive(bool transcription_running)
+{
+    // Record asks only while idle, so a clip still awaiting its tag has no sheet: a cap's event that landed after the
+    // release gave up on it, or a `mock` switch mid-flow. It is discarded, or the session would refuse every hold.
+    if (session::GetSnapshot().phase == session::Phase::kAwaitingTagSelection) {
+        ESP_LOGW(kTag, "record: a clip no sheet asked for is discarded");
+        (void)session::SubmitTagSelection(kDiscardIndex);
+    }
+    const session::Context context = RecordContext(transcription_running);
+    if (!session::HandlePowerPressDown(context)) {
+        const session::Snapshot snap = session::GetSnapshot();
+        ESP_LOGW(kTag, "record: not started: %s", snap.last_status_message.c_str());
+        return snap.blocked_reason == session::BlockedReason::kRecorderUnavailable ? RecordStart::kFailed
+                                                                                    : RecordStart::kNotNow;
+    }
+    if (!session::HandlePowerLongPressStart(context)) {
+        ESP_LOGW(kTag, "record: armed but not started: %s", session::GetSnapshot().last_status_message.c_str());
+        (void)session::HandlePowerPressUp(context);  // an arm still held is cancelled, as the old's release did
+        (void)recording_service::Cancel();           // and a start that failed after it lets the microphone go
+        return RecordStart::kFailed;
+    }
+    return RecordStart::kStarted;
+}
+
+// How long the release waits for a cap's event already on its way: Disable waits out at most one read, whose timeout is
+// the capture's 100 ms, and the check of the clip follows.
+constexpr int kCapEventWaitMs = 250;
+constexpr int kCapEventPollMs = 5;
+
+// The hold ended, or Record's 10 s timer ended it, on LVGL's task: the clip is finished and checked, and the session
+// says what it found. A clip with no samples ends with no event, the session left Saving, which is too short here.
+// When the capture's own cap took the clip just before the release, Finish is refused and the cap's event, still on
+// the capture task, moves Saving on: the session left Saving with a clip held is waited for, so its sheet opens.
+RecordStop StopRecordingLive(int8_t *seconds)
+{
+    (void)session::HandlePowerPressUp(RecordContext(false));
+    session::Snapshot snap = session::GetSnapshot();
+    for (int waited = 0; snap.phase == session::Phase::kSaving && recording_service::GetUiState().has_clip &&
+                         waited < kCapEventWaitMs;
+         waited += kCapEventPollMs) {
+        vTaskDelay(pdMS_TO_TICKS(kCapEventPollMs));
+        snap = session::GetSnapshot();
+    }
+    *seconds = static_cast<int8_t>(record_rules::ClipSeconds(static_cast<int32_t>(snap.duration_ms)));
+    ESP_LOGI(kTag, "record: %s, %u ms, %u samples%s%s", session::PhaseName(snap.phase),
+             static_cast<unsigned>(snap.duration_ms), static_cast<unsigned>(snap.recorded_samples),
+             snap.last_error_code.empty() ? "" : ", ", snap.last_error_code.c_str());
+    if (snap.phase == session::Phase::kAwaitingTagSelection) {
+        return RecordStop::kChoose;
+    }
+    if (snap.phase == session::Phase::kFailed && snap.last_error_code == "recording_too_quiet") {
+        return RecordStop::kNoSpeech;
+    }
+    return RecordStop::kTooShort;
+}
+
+void DiscardRecordingLive()
+{
+    (void)session::SubmitTagSelection(kDiscardIndex);
+}
+
+// On LVGL's task under the lock, once "Saving…" is whole on the glass: the archive writes the clip and rescans, as
+// the old's did on its own task, and the outcome lands now. The row the save adds is one only a listing builds, so
+// the lists are due (Wrote).
+void WriteRecording()
+{
+    s_record_save_due = false;
+    const uint32_t events = s_list_events;
+    const int64_t start = esp_timer_get_time();
+    const bool saved = session::SubmitTagSelection(TagIndex(s_save_tag));
+    const long long took_ms = static_cast<long long>((esp_timer_get_time() - start) / 1000);
+    if (saved) {
+        s_saved_id = session::GetSnapshot().last_saved_recording_id;  // a failed save keeps the last one's
+        ESP_LOGI(kTag, "record: saved in %lld ms, id %s", took_ms, s_saved_id.c_str());
+        Wrote(events, true);
+    } else {
+        ESP_LOGW(kTag, "record: not saved, in %lld ms: %s", took_ms, session::GetSnapshot().last_error_code.c_str());
+    }
+    (void)record::LandSave(saved);
+}
+
+void SaveRecordingLive(RecordTag tag)
+{
+    s_save_tag = tag;
+    s_record_save_due = true;  // Format SD refuses until the save has run (StartFormatLive)
+    lvgl_display::AfterNextFrame(WriteRecording);
+}
+
+const char *SavedRecordingId()
+{
+    return s_saved_id.empty() ? nullptr : s_saved_id.c_str();
+}
+
+constexpr LiveRecord kLiveRecord = {RecordCard,          StartRecordingLive, StopRecordingLive,
+                                    DiscardRecordingLive, SaveRecordingLive,  SavedRecordingId};
+
+// The cap's clip lands on the capture task: the session checks it there, and Record reads the outcome at the cap's own
+// timer, on LVGL's task.
+void OnRecording(const recording_service::Event &event, void *)
+{
+    session::HandleRecordingEvent(event);
+}
+
+// kReady: the capture task and the session, and the model's steps through them. A recorder that will not start leaves
+// the session refusing every hold as the recorder unavailable (StartRecordingLive), so Record says it failed.
+void StartRecorder()
+{
+    if (const esp_err_t err = recording_service::Init(); err != ESP_OK) {
+        ESP_LOGE(kTag, "the recorder did not start: %s; a hold says the recording failed", esp_err_to_name(err));
+    }
+    recording_service::SetEventHandler(OnRecording, nullptr);
+    (void)session::Init();
+    SetLiveRecord(&kLiveRecord);
+}
+
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
 // on has its date, and Home's first frame has its date line and the bar its clock (FOLLOUP_UI_PORT §19, slice 2).
 void StartClock()
@@ -1321,6 +1482,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartClock);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartRecorder);
     app_hooks::OnConsoleWord("archive", ConsoleArchive);
     app_hooks::OnConsoleWord("card", ConsoleCard);
     app_hooks::OnConsoleWord("clock", ConsoleClock);

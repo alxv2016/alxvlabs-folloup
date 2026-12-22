@@ -1571,6 +1571,12 @@ bool s_record_loaded = false;
 uint16_t s_saved_count = 0;
 const char *s_last_saved = nullptr;
 RecordTag s_last_tag = RecordTag::kNote;
+const LiveRecord *s_live_record = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19, slice 3)
+
+bool LiveRecordOn()
+{
+    return s_live_record != nullptr && !s_mock_forced;
+}
 
 // A to-do goes to To-dos' deck; a note and an idea to Notes', which lists both kinds (FOLLOUP_UI_PORT §14).
 bool IsTodo(RecordTag tag) { return tag == RecordTag::kTask; }
@@ -1602,7 +1608,16 @@ const RecordData &Record()
     if (!s_record_loaded) {
         Use(RecordVariant::kR1);
     }
+    if (LiveRecordOn()) {
+        s_record.card = s_live_record->card();
+        s_record.gemini = false;  // slice 5's
+    }
     return s_record;
+}
+
+void SetLiveRecord(const LiveRecord *live)
+{
+    s_live_record = live;
 }
 
 void Use(RecordVariant variant)
@@ -1631,6 +1646,16 @@ void Use(RecordVariant variant)
 RecordStart StartRecording()
 {
     (void)Record();
+    if (LiveRecordOn()) {
+        if (!s_record.card || s_record.phase != RecordPhase::kIdle) {
+            return RecordStart::kNotNow;
+        }
+        const RecordStart started = s_live_record->start(TranscriptionRunning());
+        if (started == RecordStart::kStarted) {
+            s_record.phase = RecordPhase::kRecording;
+        }
+        return started;
+    }
     if (!s_record.card || s_record.phase != RecordPhase::kIdle || TranscriptionRunning()) {
         return RecordStart::kNotNow;
     }
@@ -1647,6 +1672,13 @@ RecordStop StopRecording(int32_t held_ms)
     (void)Record();
     if (s_record.phase != RecordPhase::kRecording) {
         return RecordStop::kNotRecording;
+    }
+    if (LiveRecordOn()) {
+        int8_t seconds = 1;
+        const RecordStop stopped = s_live_record->stop(&seconds);
+        s_record.seconds = seconds;
+        s_record.phase = stopped == RecordStop::kChoose ? RecordPhase::kChoosing : RecordPhase::kIdle;
+        return stopped;
     }
     const RecordClip clip = s_record.next_clip;
     s_record.next_clip = RecordClip::kGood;
@@ -1666,6 +1698,9 @@ bool DiscardRecording()
         return false;
     }
     s_record.phase = RecordPhase::kIdle;
+    if (LiveRecordOn()) {
+        s_live_record->discard();
+    }
     return true;
 }
 
@@ -1677,6 +1712,9 @@ bool SaveRecording(RecordTag tag)
     }
     s_record.phase = RecordPhase::kSaving;
     s_record.tag = tag;
+    if (LiveRecordOn()) {
+        s_live_record->save(tag);
+    }
     return true;
 }
 
@@ -1688,6 +1726,16 @@ RecordSaved FinishRecordSave(bool succeeded)
     }
     s_record.phase = RecordPhase::kIdle;
     const RecordTag tag = s_record.tag;
+    if (LiveRecordOn()) {
+        // The card holds the recording now; its row comes with the lists' next listing, and no transcription starts
+        // until slice 5.
+        if (!succeeded) {
+            return RecordSaved::kFailed;
+        }
+        s_last_saved = s_live_record->saved_id();
+        s_last_tag = tag;
+        return RecordSaved::kSaved;
+    }
     Deck &deck = IsTodo(tag) ? s_todos_deck : s_notes_deck;
     LoadDeck(tag);  // a deck no one built is the variant's first, as Home's is P1
     if (!succeeded || s_saved_count >= kSavedIds) {

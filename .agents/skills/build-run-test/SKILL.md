@@ -162,12 +162,15 @@ with `afplay`. `mic dump` then brings the clip back, and the script checks its C
   envelope follows the phrase's with a correlation of `--min-corr` (0.5).
 - **`--play`** plays the clip back on the Mac, for the person's ear.
 - **`--selftest`** checks the script with no board: a stale line of an earlier run, a busy board, a failed capture,
-  a garbled dump, another run's clip, and speech, silence and a faint phrase against the judge. Run it after any change
-  to the script or to the `mic` words' lines.
+  a garbled dump, another run's clip, speech, silence and a faint phrase against the judge, and the hold's flow. Run
+  it after any change to the script, to the `mic` words' lines or to the `live: record:` lines.
 - **Keep the setup fixed**: the Mac's volume, and its speaker within a hand's width of the board's microphone, on the
   bottom edge (STICKY_HARDWARE_SPECS §9). Change `--phrase` and `--voice` (`say -v '?'` lists them) to vary the test.
-- **The walk is `mic record` today.** Record by holding OK is not ported yet (slice 3, FOLLOUP_UI_PORT §19); once it
-  is, its walk will play the phrase while OK is held and read the saved clip with `archive`.
+- **`--hold` walks Record as a person does** (FOLLOUP_UI_PORT §19, Record's hold and save). It sends `mic hold`, for `--ms`
+  and the 1 s that makes a hold, and plays the phrase on the recorder's `Recording started` line. It answers "Save
+  recording as" with OK, sending a second when the first only showed the ring, and reads the saved Note back from the
+  card with `mic dump <id>`. The session's check must open the sheet; the judge then runs on the card's clip. Walk it
+  whenever Record, the capture or the session changed. Without `--hold`, `mic record` checks the microphone alone.
 
 The clip records the room, so keep it in `build/`, which git ignores, and never commit it.
 
@@ -221,6 +224,13 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
   room and speech levels to compare.
 - **`speak_record.py` alone is not a walk** → the guard counts only a `console_word.py` call with `key` → press at
   least one `key` on the build under test as well.
+- **Each `--hold` walk leaves a Note on the card** → the sheet's OK saves it → walk on a test card, and name the
+  saved ids in the report.
+- **A silent `--hold` control exits 1 with "the session's check refused the clip: failed recording_too_quiet"** →
+  that is the control passing: the speech check takes each window's peak from its mean, so the capture's offset is no
+  speech (FOLLOUP_UI_PORT §19, The recording) → read the refusal, and the glass's "No speech heard" toast, as the pass.
+- **"no save after OK 1 of 2" in a `--hold` walk** → the hold-opened sheet came up with no ring → a regression: a hold
+  opens "Save recording as" ringed on Note, so the first OK saves (FOLLOUP_UI_PORT §19, Record's hold and save).
 
 ## Sources
 

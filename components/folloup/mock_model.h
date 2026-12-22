@@ -470,6 +470,21 @@ void MarkRecordTold();
 // The most recent save's recording id, and the tag it was stored with (a to-do is `kTask`): nullptr before the first.
 const char *LastSavedRecording();
 RecordTag LastSavedTag();
+// The live recorder (FOLLOUP_UI_PORT §19, slice 3): once live_model sets it on the device, and while no `mock` word
+// forces the mock, Record() takes the card from `card` and Gemini stays off until slice 5, and the steps go through the
+// ported recording session. `start` arms the capture and starts the clip; `stop` ends it and answers what the clip's
+// check found, with the clip's length in seconds; `discard` throws it away; `save` writes it once the wait is on the
+// glass and lands the outcome through record::LandSave. FinishRecordSave then takes the outcome, `saved_id` the
+// recording's id; the saved row reaches its deck with the lists' next listing, not here. The host never sets it.
+struct LiveRecord {
+    bool (*card)();
+    RecordStart (*start)(bool transcription_running);
+    RecordStop (*stop)(int8_t *seconds);
+    void (*discard)();
+    void (*save)(RecordTag tag);
+    const char *(*saved_id)();
+};
+void SetLiveRecord(const LiveRecord *live);
 
 // --- Settings (FOLLOUP_UI_PORT §15) ------------------------------------------------------------------------------------------------------------
 //
