@@ -3,7 +3,8 @@
 // rows (FOLLOUP_UI_PORT §19). It checks which recordings each list holds, the newest day first and the undated last
 // under "Date not set", the newest first in a day, the day headers, the 12-hour times and "--:--" for none, the lengths,
 // the kinds' words, the transcript or the audio glyph, the box and the pin, a box ticked and a row removed in place
-// with its day going when it was the last, and that a list read again unchanged compares the same.
+// with its day going when it was the last, and that a list read again unchanged compares the same. Then the Sticky:
+// Follow-ups' open rows in its order, dated by their day, kept while the list changes, and its empty and no-card pages.
 // host-sources: components/folloup/live_lists.cpp
 // Build and run: bash tests/host/run.sh live_lists
 
@@ -21,6 +22,7 @@ using folloup::FollowupBody;
 using folloup::FollowupsData;
 using folloup::live_lists::Kind;
 using folloup::live_lists::List;
+using folloup::live_lists::StickyList;
 using folloup::live_rules::CivilDay;
 
 namespace {
@@ -230,6 +232,65 @@ void TestInPlace()
           "the day turned: the labels move, and that is a change");
 }
 
+std::string StickyRow(const folloup::StickyData &data, int index)
+{
+    const folloup::StickyItem &it = data.items[index];
+    return std::string(it.date) + " | " + it.time + " | " + it.duration + " | " +
+           std::to_string(static_cast<int>(it.tag)) + " | " + (it.transcript_glyph ? "glyph" : "audio") + " | " +
+           std::to_string(static_cast<int>(it.words_state)) + " | " + it.words;
+}
+
+// The Sticky: Follow-ups' open rows, `follow_up` set and not completed, in the list's order, each dated by its day.
+void TestSticky()
+{
+    using folloup::StickyTag;
+    List followups;
+    followups.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    StickyList sticky;
+    sticky.Build(followups.View());
+    const folloup::StickyData &data = sticky.View();
+    Check(!data.no_card && !data.repeat, "a mounted card's Sticky has its card, and each item stands for itself");
+    Check(data.count == 5, "five open follow-ups: rec_b, completed by the old with `follow_up` cleared, is not one");
+    if (data.count != 5) {
+        return;
+    }
+    Check(StickyRow(data, 0) == "Today | 9:15 AM | 8 s | 0 | glyph | 0 | Buy milk",
+          "the newest first: today's to-do, its words trimmed (" + StickyRow(data, 0) + ")");
+    Check(StickyRow(data, 1) == "Yesterday | 2:05 PM | 8 s | 2 | glyph | 0 | Call the vet",
+          "then yesterday's note, dated by its day's header (" + StickyRow(data, 1) + ")");
+    Check(std::strcmp(data.items[2].date, "Wed 26 Nov 2025") == 0 && data.items[2].tag == StickyTag::kTodo,
+          "then last year's to-do, its date with its year");
+    Check(StickyRow(data, 3) == "Date not set | --:-- | 3 s | 2 | glyph | 0 | Undated",
+          "then the undated, newest first by id (" + StickyRow(data, 3) + ")");
+    Check(StickyRow(data, 4) == "Date not set | --:-- | 3 s | 2 | audio | 2 | ",
+          "audio only: the audio glyph and \"No transcript\"'s state (" + StickyRow(data, 4) + ")");
+
+    Check(followups.Remove("rec_a") && std::strcmp(data.items[0].words, "Buy milk") == 0 &&
+              std::strcmp(data.items[0].date, "Today") == 0,
+          "the list changed under it: the Sticky keeps its own copies");
+
+    followups.SetChecked("rec_y", true);  // Mark complete keeps `follow_up` set (FOLLOUP_UI_PORT §5)
+    sticky.Build(followups.View());
+    Check(sticky.View().count == 3 && std::strcmp(sticky.View().items[0].words, "Last year's") == 0,
+          "built again: the removed and the completed are gone");
+
+    List idea;
+    std::vector<archive::RecordingEntry> one = {Entry({"rec_i", kSunday + kHour, "2026-11-29", T::kIdea, true, false,
+                                                       false, "An idea"})};
+    idea.Build(true, one, Kind::kFollowups, &kToday, Utc);
+    sticky.Build(idea.View());
+    Check(sticky.View().count == 1 && sticky.View().items[0].tag == StickyTag::kIdea, "an idea is the Sticky's Idea");
+
+    List none;
+    none.Build(false, {}, Kind::kFollowups, &kToday, Utc);
+    sticky.Build(none.View());
+    Check(sticky.View().count == 0 && sticky.View().no_card, "no card: no follow-ups, and the page says so");
+    List empty;
+    empty.Build(true, {}, Kind::kFollowups, &kToday, Utc);
+    sticky.Build(empty.View());
+    Check(sticky.View().count == 0 && !sticky.View().no_card, "a card with no follow-up: the empty page");
+}
+
 }  // namespace
 
 int main()
@@ -238,6 +299,7 @@ int main()
     TestNotesAndTodos();
     TestNoClockAndNoCard();
     TestInPlace();
+    TestSticky();
     std::printf("live lists test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

@@ -250,6 +250,7 @@ constexpr StickyData kS4 = {nullptr, 0, true, false};
 constexpr StickyData kS5 = {kStickyLong, 5, false, false};
 constexpr StickyData kS6 = {&kExtreme, kExtremeCount, false, true};
 const StickyData *s_sticky = &kS1;
+const LiveSticky *s_live_sticky = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
 
 // --- Summary ----------------------------------------------------------------------------------------------------------------------------
 
@@ -906,7 +907,15 @@ FollowupWrite DeleteFollowup(const char *recording_id)
 
 const StickyData &Sticky()
 {
+    if (s_live_sticky != nullptr && !s_mock_forced) {
+        return s_live_sticky->read();
+    }
     return *s_sticky;
+}
+
+void SetLiveSticky(const LiveSticky *live)
+{
+    s_live_sticky = live;
 }
 
 void Use(StickyVariant variant)

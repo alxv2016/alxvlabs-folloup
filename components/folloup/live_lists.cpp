@@ -280,4 +280,62 @@ bool List::SameAs(const List &other) const
     return true;
 }
 
+namespace {
+
+// The row's kind back as the Sticky's: the list holds it as words.h's words.
+StickyTag StickyTagOf(const char *tag)
+{
+    if (std::strcmp(tag, words::kRecordTodo) == 0) {
+        return StickyTag::kTodo;
+    }
+    return std::strcmp(tag, words::kRecordIdea) == 0 ? StickyTag::kIdea : StickyTag::kNote;
+}
+
+// A row with no transcript says the approved "No transcript", where the old said "Audio only follow-up item."
+// (FOLLOUP_UI_PORT §19, the Sticky's follow-ups).
+StickyWords StickyWordsOf(FollowupBody body)
+{
+    switch (body) {
+        case FollowupBody::kTranscript:
+            return StickyWords::kTranscript;
+        case FollowupBody::kTranscribing:
+            return StickyWords::kPending;
+        case FollowupBody::kNone:
+        default:
+            return StickyWords::kNone;
+    }
+}
+
+}  // namespace
+
+StickyList::StickyList()
+{
+    Build({});
+}
+
+void StickyList::Build(const FollowupsData &followups)
+{
+    items_.clear();
+    for (int d = 0; d < followups.day_count; ++d) {
+        const FollowupDay &day = followups.days[d];
+        for (int i = 0; i < day.count; ++i) {
+            const FollowupItem &row = day.items[i];
+            // The old's filter, `follow_up` (the pin): the list also holds rows with only `follow_up_completed`,
+            // ones the old completed. And not `follow_up_completed` (the box), which Mark complete sets here.
+            if (!row.pinned || row.checked) {
+                continue;
+            }
+            items_.push_back({day.label, row.time, row.duration, row.words, StickyTagOf(row.tag), !row.audio_only,
+                              StickyWordsOf(row.body)});
+        }
+    }
+    view_items_.clear();
+    view_items_.reserve(items_.size());
+    for (const Item &item : items_) {
+        view_items_.push_back({item.date.c_str(), item.time.c_str(), item.duration.c_str(), item.tag, item.transcript,
+                               item.words_state, item.words.c_str()});
+    }
+    view_ = {view_items_.data(), static_cast<int>(view_items_.size()), !followups.card, false};
+}
+
 }  // namespace folloup::live_lists

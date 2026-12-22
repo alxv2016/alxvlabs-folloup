@@ -468,6 +468,18 @@ IdeaWrite DeleteTodoLive(const char *recording_id)
     return DeleteFrom(kTodosList, recording_id);
 }
 
+// The Sticky, built as it opens, on LVGL's task with the lock held, from Follow-ups' list as it stands: no card read
+// there (FOLLOUP_UI_PORT §19, rule 3), and every write already shown in it. The old listed the card at each opening.
+// A follow-up just added from Notes or To-dos joins it at the next listing, as it joins Follow-ups' list.
+live_lists::StickyList s_sticky;
+
+const StickyData &ReadSticky()
+{
+    s_sticky.Build(Front(kFollowupsList).View());
+    return s_sticky.View();
+}
+
+constexpr LiveSticky kLiveSticky = {ReadSticky};
 constexpr LiveFollowups kLiveFollowups = {ReadFollowups, WriteFollowupCompleted, DeleteFollowupLive};
 constexpr LiveNotes kLiveNotes = {ReadNotes, WriteNoteFollowUp, DeleteNoteLive, WriteNoteToTodo};
 constexpr LiveTodos kLiveTodos = {ReadTodos, WriteTodoFollowUp, WriteTodoCompleted, DeleteTodoLive};
@@ -751,6 +763,7 @@ void StartCard()
     SetLiveFollowups(&kLiveFollowups);
     SetLiveNotes(&kLiveNotes);
     SetLiveTodos(&kLiveTodos);
+    SetLiveSticky(&kLiveSticky);
 }
 
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
@@ -813,8 +826,30 @@ void Seed(int n)
     ESP_LOGI(kTag, "archive seed: %d of %d saved", saved, n);
 }
 
-// `archive list [followups|notes|todos]`: a list's rows as its screen reads them, Follow-ups' by default, a line each —
-// the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the glass against the card.
+// `archive list sticky`: the follow-ups the Sticky would open on now, in its order, a line each — the date, the time,
+// the length, the kind and whether it has words — built aside, so a card that is up keeps its own.
+void ConsoleSticky()
+{
+    static const char *const kTags[] = {"To-do", "Idea", "Note"};  // StickyTag's order
+    live_lists::StickyList sticky;
+    if (!lvgl_display::Lock()) {
+        return;
+    }
+    sticky.Build(Front(kFollowupsList).View());
+    lvgl_display::Unlock();
+    const StickyData &data = sticky.View();
+    std::string lines;
+    for (int i = 0; i < data.count; ++i) {
+        const StickyItem &it = data.items[i];
+        lines += std::string("  ") + it.date + " | " + it.time + " | " + it.duration + " | " +
+                 kTags[static_cast<int>(it.tag)] + (it.transcript_glyph ? " | words\n" : " | audio\n");
+    }
+    ESP_LOGI(kTag, "archive list: Sticky, %d, card=%d\n%s", data.count, data.no_card ? 0 : 1, lines.c_str());
+}
+
+// `archive list [followups|notes|todos|sticky]`: a list's rows as its screen reads them, Follow-ups' by default, a
+// line each — the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the glass
+// against the card.
 // Copied under the display's lock, logged after it.
 void ConsoleList(const char *which)
 {
@@ -824,8 +859,11 @@ void ConsoleList(const char *which)
         index = kNotesList;
     } else if (std::strcmp(which, "todos") == 0) {
         index = kTodosList;
+    } else if (std::strcmp(which, "sticky") == 0) {
+        ConsoleSticky();
+        return;
     } else if (which[0] != '\0' && std::strcmp(which, "followups") != 0) {
-        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos)", which);
+        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos, sticky)", which);
         return;
     }
     std::string lines;
@@ -862,8 +900,8 @@ void ConsoleArchive(const char *arg)
         ConsoleList(which);
         return;
     } else if (arg != nullptr) {
-        ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, archive list [followups|notes|todos], "
-                       "archive seed <1..%d>)", arg, kSeedMax);
+        ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, "
+                       "archive list [followups|notes|todos|sticky], archive seed <1..%d>)", arg, kSeedMax);
         return;
     }
     const archive::Snapshot c = archive::GetSnapshot();

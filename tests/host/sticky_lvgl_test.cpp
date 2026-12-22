@@ -7,6 +7,7 @@
 // the words as 13 whole lines of `title` and three pages for a long note, the lane's place, focus back on the footer's Sticky tile, and the page
 // behind out of the walk (FOLLOUP_UI_PORT §8). The foot's glyphs are checked too: Close is the one 30 x 30 cross
 // that the text field's clear draws as well, and Previous and Next are the 19 x 32 chevrons (TestFootGlyphs).
+// A live Sticky() is read once, as the card opens, and never while it is up (TestLiveReadOnce).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh sticky_lvgl
 
@@ -363,6 +364,47 @@ void TestStepResetsWords()
     Check(TextOf(P().date) == "Today" && TextOf(P().counter) == "2 of 5", "the day and the counter follow");
 }
 
+// The live model's Sticky() builds anew at each read, as live_model's ReadSticky does: a stand-in that counts its
+// reads and writes new words into the same buffers each time (FOLLOUP_UI_PORT §19, the Sticky's follow-ups).
+int g_live_reads = 0;
+std::string g_live_words[2];
+StickyItem g_live_items[2];
+StickyData g_live_data;
+
+const StickyData &CountingRead()
+{
+    ++g_live_reads;
+    for (int i = 0; i < 2; ++i) {
+        g_live_words[i] = "Read " + std::to_string(g_live_reads) + ", follow-up " + std::to_string(i + 1);
+        g_live_items[i] = {"Today", "9:15 AM", "8 s", StickyTag::kNote, true, StickyWords::kTranscript,
+                           g_live_words[i].c_str()};
+    }
+    g_live_data = {g_live_items, 2, false, false};
+    return g_live_data;
+}
+
+// A second Open() while the card is up reads nothing: the card's data is the first read's, unchanged.
+void TestLiveReadOnce()
+{
+    static constexpr folloup::LiveSticky kCounting = {CountingRead};
+    folloup::sticky::Close();
+    folloup::SetLiveSticky(&kCounting);
+    g_live_reads = 0;
+    folloup::sticky::Open();
+    Check(g_live_reads == 1 && TextOf(P().words.label) == "Read 1, follow-up 1", "the card opens on the live read");
+    folloup::sticky::Open();
+    folloup::sticky::Step(1);
+    folloup::sticky::Step(-1);
+    Check(g_live_reads == 1, "a second Open() with the card up reads the live Sticky no more");
+    Check(TextOf(P().words.label) == "Read 1, follow-up 1",
+          "the card keeps its data (" + TextOf(P().words.label) + ")");
+    folloup::sticky::Close();
+    folloup::sticky::Open();
+    Check(g_live_reads == 2 && TextOf(P().words.label) == "Read 2, follow-up 1", "closed and opened again: read anew");
+    folloup::sticky::Close();
+    folloup::SetLiveSticky(nullptr);
+}
+
 // The card and its parts where the approved mock puts them: 2 of 5, the second follow-up.
 void TestGeometry()
 {
@@ -697,6 +739,7 @@ int main()
     TestReading();
     TestWidest();
     TestPageBehind();
+    TestLiveReadOnce();
     SaveStates();
     if (s_geo != nullptr) {
         std::fclose(s_geo);

@@ -77,4 +77,31 @@ private:
     FollowupsData view_{};
 };
 
+// The Sticky's follow-ups (FOLLOUP_UI_PORT §19), ported from the earlier firmware's
+// `BuildFollowUpStickyItems` (`app_shell.cpp`): the open rows of Follow-ups' list, `follow_up` set and
+// `follow_up_completed` not, in the list's order, each with its day's header as its date. The strings are copied, so
+// the card keeps them while the list changes under it.
+class StickyList {
+public:
+    StickyList();
+    StickyList(const StickyList &) = delete;
+    StickyList &operator=(const StickyList &) = delete;
+
+    const StickyData &View() const { return view_; }
+    // Fills the Sticky from `followups`, Follow-ups' list as its screen reads it.
+    void Build(const FollowupsData &followups);
+
+private:
+    struct Item {
+        std::string date, time, duration, words;
+        StickyTag tag = StickyTag::kNote;
+        bool transcript = false;
+        StickyWords words_state = StickyWords::kNone;
+    };
+
+    std::vector<Item> items_;
+    std::vector<StickyItem> view_items_;
+    StickyData view_{};
+};
+
 }  // namespace folloup::live_lists

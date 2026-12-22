@@ -147,8 +147,15 @@ inline const StickyItem &StickyAt(const StickyData &data, int index)
 // S1 five follow-ups, S2 one, S3 none, S4 no card, S5 a long transcript on the second (three pages), S6 the extremes (99, the widest date,
 // time and length). Every duration is 1 to 10 s.
 enum class StickyVariant : uint8_t { kS1, kS2, kS3, kS4, kS5, kS6 };
+// The variant's data; on the device, once live_model sets LiveSticky and while no `mock` word forces the mock,
+// `read`'s (FOLLOUP_UI_PORT §19, the Sticky's follow-ups), built anew at each call and good until the next: the card
+// calls it once, as it opens, and never while one is up.
 const StickyData &Sticky();
 void Use(StickyVariant variant);
+struct LiveSticky {
+    const StickyData &(*read)();
+};
+void SetLiveSticky(const LiveSticky *live);
 
 // --- Summary (FOLLOUP_UI_PORT §9) ----------------------------------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 // The Sticky: an overlay over the screen on top, opened by the footer's Sticky tile — a floating card with the follow-ups one at a time, the
-// day over a counter, the record line, the words and, in its foot, Close, Previous and Next. It reads the mock model's `Sticky()` and
+// day over a counter, the record line, the words and, in its foot, Close, Previous and Next. It reads the model's `Sticky()`, the card's on the device, and
 // nothing else (FOLLOUP_UI_PORT §3, §8; DESIGN → Components → Sticky).
 
 #pragma once

@@ -11,7 +11,7 @@
 // The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
 // changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
-// meanwhile.
+// meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
@@ -1314,6 +1314,42 @@ void TestTodosWrites()
 
 }  // namespace
 
+namespace {
+
+// The Sticky through the model, as the card opens it: Follow-ups' open rows, every write already in it, built with no
+// listing of the card, and the mock's again while a `mock` word forces it.
+void TestSticky()
+{
+    using FW = folloup::FollowupWrite;
+    CardWithFollowups();
+    Boot();
+    const int lists = s_lists;
+    const folloup::StickyData *sticky = &folloup::Sticky();
+    Check(sticky->count == 2 && !sticky->no_card && std::string(sticky->items[0].date) == "Today" &&
+              std::string(sticky->items[0].time) == "9:15 AM" && std::string(sticky->items[1].date) == "Yesterday",
+          "the card's open follow-ups, newest first: rec_b, completed, is not on it");
+    Check(sticky->items[0].tag == folloup::StickyTag::kTodo && !sticky->items[0].transcript_glyph &&
+              sticky->items[0].words_state == folloup::StickyWords::kNone,
+          "a to-do with no transcript: the audio glyph and \"No transcript\"");
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kDone && folloup::Sticky().count == 1,
+          "Mark complete: off the Sticky at its next opening");
+    Check(folloup::DeleteFollowup("rec_c") == FW::kDone, "Delete the last open one");
+    sticky = &folloup::Sticky();
+    Check(sticky->count == 0 && !sticky->no_card, "none open: the empty page, the card in");
+    Check(s_lists == lists, "the Sticky lists no card: built from the list in memory");
+    Check(app_hooks::RunConsoleWord("archive list sticky") && s_lists == lists, "`archive list sticky` prints it");
+    folloup::ForceMock(true);
+    Check(folloup::Sticky().count == 5, "a forced mock: the mock's S1");
+    folloup::ForceMock(false);
+    s_mounted = false;
+    s_listing.clear();
+    Boot();
+    Check(folloup::Sticky().count == 0 && folloup::Sticky().no_card, "no card at boot: the page says so");
+    s_mounted = true;
+}
+
+}  // namespace
+
 int main()
 {
     host_stub::g_task_create = NoteTask;
@@ -1339,6 +1375,7 @@ int main()
     TestNotesWrites();
     TestNotesRefusedAndDeleted();
     TestTodosWrites();
+    TestSticky();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }
