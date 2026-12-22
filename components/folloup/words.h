@@ -8,6 +8,10 @@ namespace folloup::words {
 
 inline constexpr const char *kNoFollowups = "No follow-ups yet";
 inline constexpr const char *kNoCard = "No SD card";
+// A clock never set, in Home's date line and as the timeline's day header for the recordings saved with no date, which
+// stand last; a row with no time says the status bar's "--:--" (FOLLOUP_UI_PORT §19, the lists).
+inline constexpr const char *kDateNotSet = "Date not set";
+inline constexpr const char *kTimeNotSet = "--:--";
 inline constexpr const char *kTranscribing = "Transcribing\xE2\x80\xA6";  // Transcribing…
 inline constexpr const char *kNoTranscript = "No transcript";
 

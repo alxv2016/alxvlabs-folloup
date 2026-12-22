@@ -34,6 +34,8 @@ struct Parts {
     int acting_at = -1;
     bool acting_checked = false;  // its box as the sheet showed it, so a write on a recording gone since is refused in the words of the option that was picked
     bool entered = false;  // the router has entered the screen once; an entry after that is a return from Details
+    std::vector<std::string> row_ids;  // the recording each row shows, across every day, as last applied
+    bool stale = false;                // the model's list changed while the screen was covered: shown when it is not
 };
 Parts s;
 
@@ -66,19 +68,29 @@ const FollowupItem *Find(const char *id)
     return nullptr;
 }
 
+// Where the recording `id` stands across every day of `data`, or -1.
+int RowOf(const FollowupsData &data, const std::string &id)
+{
+    for (int d = 0; d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            if (id == data.days[d].items[i].recording_id) {
+                return AcrossDays(data, d, i);
+            }
+        }
+    }
+    return -1;
+}
+
 // Mark complete or Mark incomplete: the model flips the flag and the row's box follows in place, nothing else moving. If the model did not take it
 // the box stays as it was and an error toast says why: the words of the option that was picked when the recording is gone from the model, as To-dos' are, and the card-gone
-// sentence To-dos says.
+// sentence To-dos says. A recording gone from the list since the sheet opened is still asked of the model, which knows whether the card went with it (kNoCard) or not
+// (kFailed). The box is found by the recording, not by where it stood, since the list may have been read again under the sheet.
 void ToggleCompleted()
 {
     const FollowupItem *item = Find(s.acting.c_str());
-    if (item == nullptr) {
-        AnswerWrite(s.root, FollowupWrite::kFailed, s.acting_checked ? words::kIncompleteFailed : words::kCompleteFailed, words::kNothingChanged);
-        return;
-    }
-    const bool want = !item->checked;
+    const bool want = item != nullptr ? !item->checked : !s.acting_checked;
     if (AnswerWrite(s.root, SetFollowupCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
-        widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
+        widgets::SetTimelineChecked(s.timeline, RowOf(Followups(), s.acting), want);
     }
 }
 
@@ -138,7 +150,16 @@ void OnEnter(void *)
         s.entered = true;
         return;
     }
-    Apply(Followups(), Status(), FocusedRow(s.timeline));
+    Reload();
+}
+
+// The last sheet or dialog over the screen closed, on LVGL's task: a list swapped in under it is drawn now, so the rows
+// on the glass are the ones the next press acts on (APP_ARCHITECTURE §7). The status task's poll stays the backstop.
+void OnCovered(bool covered, void *)
+{
+    if (!covered) {
+        ShowIfStale();
+    }
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
@@ -171,7 +192,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create, OnEnter);
+    return router::MakeScreen(Create, OnEnter, nullptr, OnCovered);
 }
 
 void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int focus)
@@ -181,8 +202,53 @@ void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int f
     }
     widgets::SetStatusBar(s.bar, status);
     ShowTimelinePage({s.timeline, s.empty}, data, focus, true, words::kNoFollowups);
+    s.row_ids.clear();
+    for (int d = 0; data.card && d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            s.row_ids.emplace_back(data.days[d].items[i].recording_id);
+        }
+    }
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
+}
+
+bool ListChanged()
+{
+    if (s.root == nullptr) {
+        return false;
+    }
+    s.stale = true;
+    return ShowIfStale();
+}
+
+bool ShowIfStale()
+{
+    if (s.root == nullptr || !s.stale || lv_screen_active() != s.root || router::OverlayOpen()) {
+        return false;
+    }
+    Reload();
+    return true;
+}
+
+void Reload()
+{
+    if (s.root == nullptr) {
+        return;
+    }
+    s.stale = false;
+    // The focus stays on its recording wherever the list now puts it; on the row in its place when the recording went,
+    // or the last row; on no row when it was on none.
+    const FollowupsData &data = Followups();
+    const int at = FocusedRow(s.timeline);
+    int focus = at;
+    if (at >= 0 && static_cast<size_t>(at) < s.row_ids.size()) {
+        focus = RowOf(data, s.row_ids[static_cast<size_t>(at)]);
+        if (focus < 0) {
+            const int total = TotalRows(data);
+            focus = total > 0 ? (at < total ? at : total - 1) : -1;
+        }
+    }
+    Apply(data, Status(), focus);
 }
 
 lv_obj_t *Root() { return s.root; }

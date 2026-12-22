@@ -571,7 +571,9 @@ esp_err_t ScanDirectoryInto(const std::string &directory, Snapshot *snapshot)
         }
 
         snapshot->recording_count++;
-        if (metadata.follow_up) {
+        // Follow-ups lists a completed follow-up in its place, and Home's badge counts every row it lists
+        // (FOLLOUP_UI_PORT §5): the old counted `follow_up` alone, and its complete cleared that flag.
+        if (metadata.follow_up || metadata.follow_up_completed) {
             snapshot->follow_up_recording_count++;
         }
         if (IsTodoRecordingTag(metadata.tag)) {

@@ -90,6 +90,16 @@ void Use(FollowupsVariant variant);
 FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed);
 // Delete: the recording goes, and its day with it when it was the day's last. Answers as above (F5, F7 refuse).
 FollowupWrite DeleteFollowup(const char *recording_id);
+// The live list (FOLLOUP_UI_PORT §19, slice 1's lists): once live_model sets it on the device, and while no `mock` word
+// forces the mock, Followups() returns `read`'s list, and Mark complete, Mark incomplete and Delete write the card
+// through `set_completed` and `remove`, which change the list in place and answer kNoCard with no card. Details opened
+// from it copies the recording, so a list read again under it changes nothing there. The host never sets it.
+struct LiveFollowups {
+    const FollowupsData &(*read)();
+    FollowupWrite (*set_completed)(const char *recording_id, bool completed);
+    FollowupWrite (*remove)(const char *recording_id);
+};
+void SetLiveFollowups(const LiveFollowups *live);
 
 // --- The Sticky ---------------------------------------------------------------------------------------------------------------------
 

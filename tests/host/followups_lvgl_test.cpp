@@ -730,9 +730,92 @@ void SaveStates()
     Open(folloup::FollowupsVariant::kF1);
 }
 
-}  // namespace
+// --- The live list (FOLLOUP_UI_PORT §19, the lists): a stand-in for live_model's hook ---
 
-int main()
+using FB = folloup::FollowupBody;
+constexpr folloup::FollowupItem kLiveA = {"live-a", "9:15 AM", "8 s", "To-do", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveB = {"live-b", "8:00 AM", "5 s", "Note", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveNew = {"live-new", "10:00 AM", "3 s", "Idea", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveTwo[] = {kLiveA, kLiveB};
+constexpr folloup::FollowupItem kLiveThree[] = {kLiveNew, kLiveA, kLiveB};
+constexpr folloup::FollowupDay kLiveDayTwo[] = {{"Today", kLiveTwo, 2}};
+constexpr folloup::FollowupDay kLiveDayThree[] = {{"Today", kLiveThree, 3}};
+const folloup::FollowupsData kLiveBefore = {true, kLiveDayTwo, 1};
+const folloup::FollowupsData kLiveAfter = {true, kLiveDayThree, 1};
+const folloup::FollowupsData kLiveNoCard = {false, nullptr, 0};
+constexpr folloup::FollowupDay kLiveDayB[] = {{"Today", &kLiveB, 1}};
+const folloup::FollowupsData kLiveOnlyB = {true, kLiveDayB, 1};
+const folloup::FollowupsData *s_live = &kLiveBefore;
+folloup::FollowupWrite s_live_answer = folloup::FollowupWrite::kDone;
+
+const folloup::FollowupsData &LiveRead() { return *s_live; }
+folloup::FollowupWrite LiveComplete(const char *, bool) { return s_live_answer; }
+folloup::FollowupWrite LiveRemove(const char *) { return s_live_answer; }
+constexpr folloup::LiveFollowups kLiveHook = {LiveRead, LiveComplete, LiveRemove};
+
+// The list read again under the screen — a new recording above the focused one — keeps the focus on its recording,
+// not on its old place. Then the card goes while a recording's sheet is open: the list is read again with no card, and
+// Mark complete on the recording gone from it says no card, as the model answers, never "Try again".
+void TestLive()
+{
+    folloup::SetLiveFollowups(&kLiveHook);
+    s_live = &kLiveBefore;
+    Open(folloup::FollowupsVariant::kF1);
+    Check(widgets::TimelineRows(Tl()) == 2, "live: the hook's two rows, not F1's");
+    Ring(1);  // live-b
+    s_live = &kLiveAfter;
+    folloup::followups::Reload();
+    Check(widgets::TimelineRows(Tl()) == 3 && lv_group_get_focused(lvgl_display::Group()) == RowOf(2),
+          "live: a row added above, the focus stays on live-b, now the third");
+
+    Ring(1);  // live-a
+    Click(RowOf(1));
+    s_live = &kLiveNoCard;
+    s_live_answer = folloup::FollowupWrite::kNoCard;
+    folloup::followups::Reload();
+    const int bad0 = s_error;
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+    Check(widgets::ToastShowing() && ToastWords() == "No SD card, so nothing changed. Insert one and try again." &&
+              s_error == bad0 + 1,
+          "live: Mark complete after the card went says no card (" + ToastWords() + ")");
+    s_live_answer = folloup::FollowupWrite::kDone;
+    folloup::SetLiveFollowups(nullptr);
+    Open(folloup::FollowupsVariant::kF1);
+}
+
+// The list changed under the actions sheet: nothing is drawn while it stands, so the rows stay the ones it was opened
+// on; Cancel closes it and the new list is drawn at once, on LVGL's task. Then the focused recording goes from the
+// list: the focus lands on the row in its place.
+void TestLiveCovered()
+{
+    folloup::SetLiveFollowups(&kLiveHook);
+    s_live = &kLiveAfter;
+    Open(folloup::FollowupsVariant::kF1);
+    Ring(1);  // live-a
+    Click(RowOf(1));
+    Check(widgets::SelectSheetOpen(), "live: the sheet opens on live-a");
+    s_live = &kLiveBefore;
+    Check(!folloup::followups::ListChanged() && widgets::TimelineRows(Tl()) == 3,
+          "live: the list changed under the sheet: nothing drawn, its three rows stand");
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 3));  // Cancel
+    Check(!widgets::SelectSheetOpen() && widgets::TimelineRows(Tl()) == 2 && !folloup::followups::ShowIfStale(),
+          "live: Cancel closes it and the two rows are drawn at once, once");
+
+    Ring(0);  // live-a, now the first
+    s_live = &kLiveAfter;
+    folloup::followups::Reload();
+    Ring(1);  // live-a again
+    s_live = &kLiveOnlyB;
+    folloup::followups::Reload();
+    Check(widgets::TimelineRows(Tl()) == 1 && lv_group_get_focused(lvgl_display::Group()) == RowOf(0),
+          "live: the focused recording gone, the focus on the last row left");
+    folloup::SetLiveFollowups(nullptr);
+    Open(folloup::FollowupsVariant::kF1);
+}
+
+// LVGL, the keys, a finger, the router and Home as the shell builds them, and the feature's route; false when any
+// part did not start.
+bool Start()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -740,7 +823,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("followups test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -760,7 +843,7 @@ int main()
     lv_indev_set_read_cb(finger, ReadPointer);
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("followups test: ui or the router did not start\n");
-        return 1;
+        return false;
     }
     // Home as the shell builds it, and the feature's one route, as its boot step registers it.
     app_hooks::OnHomeBuilt(folloup::home::Build);
@@ -768,11 +851,21 @@ int main()
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("followups test: home did not build\n");
-        return 1;
+        return false;
     }
     static const router::Route kRoutes[] = {{"followups", router::NoParam<folloup::followups::Make>}};
     router::AddRoutes({kRoutes, 1});
     Settle();
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!Start()) {
+        return 1;
+    }
     mkdir("build/host/followups", 0755);
     s_geo = std::fopen("build/host/followups/geometry.jsonl", "w");
     TestPages();
@@ -786,6 +879,8 @@ int main()
     TestStickyTile();
     SaveStates();
     TestWidestCounter();
+    TestLive();
+    TestLiveCovered();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

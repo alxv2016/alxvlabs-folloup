@@ -8,7 +8,9 @@
 // words answer. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
 // through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
-// host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp
+// The lists: Follow-ups read from the card at boot, its writes on the card and in place, and the status task's listing
+// again after the archive changed, drawn only when it draws differently and dropped when a write landed meanwhile.
+// host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
 
@@ -65,6 +67,20 @@ std::vector<archive::RecordingTag> s_saved;
 int s_save_fails_at = 0;  // the save (1 on) that fails; 0 never
 bool s_clip_right = true;
 std::vector<std::string> s_transcribed, s_followed, s_completed;
+// The card's recordings as the archive lists them, and what its writes did to them.
+std::vector<archive::RecordingEntry> s_listing;
+esp_err_t s_list_status = ESP_OK;
+int s_lists = 0;
+void (*s_while_listing)() = nullptr;  // runs inside a listing: a write landing on another task meanwhile
+bool s_write_ok = true;
+std::vector<std::string> s_deleted;
+std::string s_follow_args;  // the last MarkRecordingFollowUp: "<id> <follow_up> <follow_up_completed>"
+// Follow-ups' screen: up while its root is set, on top with no overlay while s_on_top; drawn again only then, as the
+// screen's own ListChanged and ShowIfStale do.
+lv_obj_t *s_followups_root = nullptr;
+bool s_on_top = true;
+bool s_stale = false;
+int s_draws = 0;
 
 // The gauge.
 bool s_gauge = true;
@@ -164,9 +180,43 @@ SaveResult SaveTranscript(const std::string &recording_id, const std::string &)
     Fire();
     return {};
 }
-bool MarkRecordingFollowUp(const std::string &recording_id, bool, bool)
+bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed)
 {
     s_followed.push_back(recording_id);
+    s_follow_args = recording_id + (follow_up ? " 1" : " 0") + (follow_up_completed ? " 1" : " 0");
+    if (!s_write_ok) {
+        return false;
+    }
+    for (RecordingEntry &entry : s_listing) {
+        if (entry.recording_id == recording_id) {
+            entry.metadata.follow_up = follow_up;
+            entry.metadata.follow_up_completed = follow_up_completed;
+        }
+    }
+    Fire();
+    return true;
+}
+std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
+{
+    ++s_lists;
+    if (s_while_listing != nullptr) {
+        s_while_listing();
+    }
+    *status = s_list_status;
+    return s_list_status == ESP_OK ? s_listing : std::vector<RecordingEntry>();
+}
+bool DeleteRecording(const std::string &recording_id)
+{
+    s_deleted.push_back(recording_id);
+    if (!s_write_ok) {
+        return false;
+    }
+    for (auto it = s_listing.begin(); it != s_listing.end(); ++it) {
+        if (it->recording_id == recording_id) {
+            s_listing.erase(it);
+            break;
+        }
+    }
     Fire();
     return true;
 }
@@ -227,6 +277,10 @@ bool SetManualDateTime(const std::tm &local)
     s_clock_valid = true;
     return true;
 }
+bool LocalTimeOf(std::time_t when, std::tm *out)
+{
+    return gmtime_r(&when, out) != nullptr;
+}
 const char *TimeSourceName(TimeSource) { return "rtc"; }
 int ZoneIndex()
 {
@@ -269,6 +323,27 @@ void Apply(const HomeData &data, const widgets::DeviceStatus &)
     s_applied = data;
 }
 }  // namespace folloup::home
+
+namespace folloup::followups {
+lv_obj_t *Root() { return s_followups_root; }
+bool ShowIfStale()
+{
+    if (s_followups_root == nullptr || !s_stale || !s_on_top) {
+        return false;
+    }
+    s_stale = false;
+    ++s_draws;
+    return true;
+}
+bool ListChanged()
+{
+    if (s_followups_root == nullptr) {
+        return false;
+    }
+    s_stale = true;
+    return ShowIfStale();
+}
+}  // namespace folloup::followups
 
 namespace {
 
@@ -738,6 +813,235 @@ void TestConsoleClock()
     s_clock_valid = false;
 }
 
+// --- The lists (slice 1) ---
+
+archive::RecordingEntry Recording(const char *id, int64_t at, const char *date, bool completed)
+{
+    archive::RecordingEntry entry;
+    entry.recording_id = id;
+    entry.metadata.recording_id = id;
+    entry.metadata.created_unix_seconds = at;
+    entry.metadata.created_local_date = date;
+    entry.metadata.time_valid = true;
+    entry.metadata.duration_ms = 5000;
+    entry.metadata.tag = archive::RecordingTag::kTask;
+    entry.metadata.follow_up = true;
+    entry.metadata.follow_up_completed = completed;
+    return entry;
+}
+
+// Two follow-ups on 2026-11-29 (09:15 and 16:20 UTC) and one the day before, and a recording that is none.
+void CardWithFollowups()
+{
+    s_mounted = true;
+    s_listing = {Recording("rec_a", 1795943700, "2026-11-29", false),
+                 Recording("rec_b", 1795969200, "2026-11-29", true),
+                 Recording("rec_c", 1795896000, "2026-11-28", false)};
+    archive::RecordingEntry plain = Recording("rec_plain", 1795950000, "2026-11-29", false);
+    plain.metadata.follow_up = false;
+    s_listing.push_back(plain);
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 18, 0);
+    s_counts = Counts(true, 4, 0, 4, 0, 3);
+}
+
+void TestFollowupsAtBoot()
+{
+    CardWithFollowups();
+    const int lists = s_lists;
+    Boot();
+    const folloup::FollowupsData &data = folloup::Followups();
+    Check(s_lists == lists + 1, "kBoardUp lists the card once, after its scan");
+    Check(data.card && data.day_count == 2 && data.days[0].count == 2 && data.days[1].count == 1,
+          "Follow-ups is the card's: two today, one yesterday, the recording that is none left out");
+    if (data.day_count == 2 && data.days[0].count == 2) {
+        Check(std::string(data.days[0].label) == "Today" && std::string(data.days[1].label) == "Yesterday",
+              "the day headers from the clock");
+        Check(std::string(data.days[0].items[0].recording_id) == "rec_b" && data.days[0].items[0].checked &&
+                  std::string(data.days[0].items[0].time) == "4:20 PM",
+              "the newest first, its box follow_up_completed, its time in the zone");
+    }
+    folloup::ForceMock(true);
+    Check(folloup::Followups().day_count == 4, "the mock forced: F1's four days");
+    folloup::ForceMock(false);
+
+    s_mounted = false;
+    Boot();
+    Check(!folloup::Followups().card && folloup::Followups().day_count == 0, "no card at boot: no card, no rows");
+}
+
+void TestFollowupsWrites()
+{
+    using FW = folloup::FollowupWrite;
+    CardWithFollowups();
+    Boot();
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kDone && s_follow_args == "rec_a 1 1",
+          "Mark complete keeps follow_up and sets follow_up_completed");
+    Check(folloup::Followups().days[0].items[1].checked, "the box is ticked in place");
+    Check(folloup::SetFollowupCompleted("rec_a", false) == FW::kDone && s_follow_args == "rec_a 1 0" &&
+              !folloup::Followups().days[0].items[1].checked,
+          "Mark incomplete clears it");
+    const size_t followed = s_followed.size();
+    Check(folloup::SetFollowupCompleted("rec_plain", true) == FW::kFailed && s_followed.size() == followed,
+          "a recording not in the list: refused, the card not written");
+    s_write_ok = false;
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kFailed && !folloup::Followups().days[0].items[1].checked,
+          "a write the card refuses: refused, the box as it was");
+    Check(folloup::DeleteFollowup("rec_a") == FW::kFailed && folloup::Followups().days[0].count == 2,
+          "a delete the card refuses: the row stays");
+    s_write_ok = true;
+    s_mounted = false;
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kNoCard && folloup::DeleteFollowup("rec_a") == FW::kNoCard,
+          "no card: both refused for it");
+    s_mounted = true;
+    Check(folloup::DeleteFollowup("rec_c") == FW::kDone && s_deleted.back() == "rec_c" &&
+              folloup::Followups().day_count == 1,
+          "Delete: the recording goes from the card, and its day with it");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The card at boot with Follow-ups up and on top, the status task idle.
+void FollowupsOpen()
+{
+    CardWithFollowups();
+    Boot();
+    static lv_obj_t *const kOpen = reinterpret_cast<lv_obj_t *>(&s_followups_root);
+    s_followups_root = kOpen;
+    s_on_top = true;
+    s_stale = false;
+    s_card_changed = false;
+}
+
+void TestFollowupsRelisted()
+{
+    FollowupsOpen();
+    const int lists = s_lists;
+    const int draws = s_draws;
+    RunStatusTask(1);
+    Check(s_lists == lists && s_draws == draws, "nothing changed: no listing");
+
+    // A write's own rescan: the list was changed in place, so the card is not listed again and nothing is drawn.
+    folloup::SetFollowupCompleted("rec_c", true);
+    RunStatusTask(1);
+    Check(s_lists == lists && s_draws == draws, "after a write: no second listing, nothing drawn");
+
+    // A recording the screen did not write, its event: listed and Follow-ups drawn once.
+    s_listing.push_back(Recording("rec_d", 1795950000, "2026-11-29", false));
+    Fire();
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && s_draws == draws + 1 && folloup::Followups().days[0].count == 3,
+          "a new follow-up: listed and drawn once");
+
+    // A write landing while the card is listed: the listing is dropped and listed again on the next poll.
+    s_listing.push_back(Recording("rec_e", 1795950100, "2026-11-29", false));
+    s_while_listing = [] { folloup::SetFollowupCompleted("rec_a", true); };
+    Fire();
+    RunStatusTask(1);
+    s_while_listing = nullptr;
+    Check(folloup::Followups().days[0].count == 3, "a listing begun before a write is not swapped in");
+    RunStatusTask(1);
+    Check(folloup::Followups().days[0].count == 4 && s_draws == draws + 2, "the next poll lists it again");
+
+    // The mock forced: the listing swapped in, nothing drawn over the variant.
+    s_listing.clear();
+    folloup::ForceMock(true);
+    Fire();
+    RunStatusTask(1);
+    folloup::ForceMock(false);
+    Check(s_draws == draws + 2 && folloup::Followups().day_count == 0, "the mock forced: swapped, not drawn");
+    s_followups_root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// A listing that fails is tried at the next polls, kListTries in all, then not until the next change; a covered
+// screen is drawn when it is on top again, not before.
+void TestFollowupsRetriedAndCovered()
+{
+    FollowupsOpen();
+    const int draws = s_draws;
+    s_list_status = ESP_FAIL;
+    s_listing.clear();
+    Fire();
+    int lists = s_lists;
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && folloup::Followups().day_count == 2, "a failed listing keeps the last good list");
+    RunStatusTask(2);
+    Check(s_lists == lists + 3, "tried again at the next two polls");
+    RunStatusTask(1);
+    Check(s_lists == lists + 3, "after three tries, not again until the next change");
+    s_list_status = ESP_OK;
+    Fire();
+    RunStatusTask(1);
+    Check(s_lists == lists + 4 && folloup::Followups().day_count == 0 && s_draws == draws + 1,
+          "the next change lists it, and it is drawn");
+
+    s_on_top = false;  // Details or a sheet over Follow-ups
+    s_listing = {Recording("rec_f", 1795950200, "2026-11-29", false)};
+    Fire();
+    RunStatusTask(1);
+    Check(folloup::Followups().day_count == 1 && s_draws == draws + 1, "covered: the list swapped, nothing drawn");
+    lists = s_lists;
+    s_on_top = true;
+    RunStatusTask(1);
+    Check(s_draws == draws + 2 && s_lists == lists, "on top again: drawn at the next poll, with no listing");
+    s_followups_root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Each change that moves a row with no event of the archive's: the day turning, the zone saved, the card taken out.
+void TestFollowupsOtherChanges()
+{
+    FollowupsOpen();
+    const int draws = s_draws;
+    s_now = At(2026, 11, 30, 1, 0, 0);
+    RunStatusTask(1);
+    const folloup::FollowupsData &data = folloup::Followups();
+    Check(data.day_count == 2 && std::string(data.days[0].label) == "Yesterday" && s_draws == draws + 1,
+          "midnight: the day headers move on, and are drawn");
+
+    int lists = s_lists;
+    Check(folloup::SaveTime(4, {.year = 2026, .month = 11, .day = 30, .hour = 12, .minute = 0, .pm = false}, false),
+          "the zone saved");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "a zone saved: the card listed again, the rows' times in it");
+
+    s_mounted = false;
+    s_card_changed = true;
+    RunStatusTask(1);
+    s_card_changed = false;
+    Check(!folloup::Followups().card && folloup::Followups().day_count == 0, "the card taken out: no card, no rows");
+    lists = s_lists;
+    Check(app_hooks::RunConsoleWord("archive list") && s_lists == lists, "`archive list` prints the list, no listing");
+    s_followups_root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Details opened on a live recording holds its own copy: the list read again under it changes nothing it shows.
+void TestFollowupsDetails()
+{
+    CardWithFollowups();
+    s_listing.push_back(Recording("rec_u", 0, "", false));  // saved before the clock was set
+    s_listing.back().metadata.time_valid = false;
+    Boot();
+    Check(folloup::OpenDetails("rec_b"), "Details opens on a live follow-up");
+    const folloup::DetailsItem &item = folloup::Details().item;
+    Check(std::string(item.date) == "Today" && std::string(item.time) == "4:20 PM" && item.pinned,
+          "its day, its time, a follow-up");
+    s_listing.clear();
+    Fire();
+    RunStatusTask(1);
+    Check(folloup::Followups().day_count == 0 && std::string(folloup::Details().item.recording_id) == "rec_b" &&
+              std::string(folloup::Details().item.time) == "4:20 PM",
+          "the list read again under it: Details keeps its words");
+    CardWithFollowups();
+    s_listing.push_back(Recording("rec_u", 0, "", false));
+    s_listing.back().metadata.time_valid = false;
+    Boot();
+    Check(folloup::OpenDetails("rec_u") && folloup::Details().item.date == nullptr &&
+              folloup::Details().item.time == nullptr,
+          "a recording with no date and no time: Details' own title and time line");
+}
+
 }  // namespace
 
 int main()
@@ -755,6 +1059,12 @@ int main()
     TestMinuteTick();
     TestConsoleWords();
     TestConsoleClock();
+    TestFollowupsAtBoot();
+    TestFollowupsWrites();
+    TestFollowupsRelisted();
+    TestFollowupsRetriedAndCovered();
+    TestFollowupsOtherChanges();
+    TestFollowupsDetails();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

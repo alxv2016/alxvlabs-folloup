@@ -1,0 +1,78 @@
+// The lists the archive's listing becomes (FOLLOUP_UI_PORT §19, slice 1's lists): Follow-ups', Notes' and To-dos'
+// recordings by day, newest first, as the FollowupsData the screens read. Ported from the earlier firmware's
+// coordinators (`follow_up_page_coordinator.cpp`, `notes_page_coordinator.cpp`, `todos_page_coordinator.cpp`,
+// `BuildGroups`). Pure but for the time zone, which the caller passes in, so the host builds lists from entries it
+// makes; the live model lists the card off LVGL's task and swaps a built list in under the display's lock.
+
+#pragma once
+
+#include <cstdint>
+#include <ctime>
+#include <string>
+#include <vector>
+
+#include "live_rules.h"
+#include "mock_model.h"
+#include "recording_archive_service.h"
+
+namespace folloup::live_lists {
+
+// Which recordings a list holds, and what its box and pin mean.
+enum class Kind : uint8_t {
+    kFollowups,  // `follow_up` or `follow_up_completed`; the box is `follow_up_completed` (FOLLOUP_UI_PORT §5)
+    kNotes,      // the kinds Note and Idea; the pin is `follow_up`, no box
+    kTodos,      // the kind To-do; the box is `completed`, the pin `follow_up`
+};
+
+// An instant as local time in the applied zone: timezone_service::LocalTimeOf on the device.
+using LocalTimeFn = bool (*)(std::time_t when, std::tm *out);
+
+// One list, owning every string its view points at. The view is good until the list next changes; the live model
+// changes one only under the display's lock, where the screens read it.
+class List {
+public:
+    List();
+    List(const List &) = delete;
+    List &operator=(const List &) = delete;
+
+    const FollowupsData &View() const { return view_; }
+    // Whether a row has the recording `id`.
+    bool Has(const char *id) const;
+    // The box of the recording `id` ticked or not, in place. False when no row has the id.
+    bool SetChecked(const char *id, bool checked);
+    // The recording `id` gone, and its day with it when it was the day's last. False when no row has the id.
+    bool Remove(const char *id);
+    // Whether two lists draw the same: a listing that changed nothing on the glass costs no refresh.
+    bool SameAs(const List &other) const;
+
+    // Fills the list from the archive's listing: `kind`'s recordings, grouped by the local date they were saved on, the
+    // newest day first and the undated last; in a day, the newest first by the save's instant, or by the id's own
+    // order when it has none. `today` is null while the clock is not set.
+    void Build(bool card, const std::vector<recording_archive_service::RecordingEntry> &entries, Kind kind,
+               const live_rules::CivilDay *today, LocalTimeFn local);
+
+private:
+    struct Item {
+        std::string id, time, duration, words;
+        const char *tag = "";
+        bool audio_only = false;
+        bool checked = false;
+        bool pinned = false;
+    };
+    struct Day {
+        std::string key;  // "YYYY-MM-DD", or empty for the undated
+        std::string label;
+        std::vector<Item> items;
+    };
+
+    // Points the view at the owned strings, after any change.
+    void Link();
+
+    bool card_ = false;
+    std::vector<Day> days_;
+    std::vector<FollowupItem> view_items_;
+    std::vector<FollowupDay> view_days_;
+    FollowupsData view_{};
+};
+
+}  // namespace folloup::live_lists

@@ -3,9 +3,11 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "record_rules.h"
 #include "time_rules.h"
+#include "words.h"
 
 // The working decks stand in PSRAM, not internal RAM (FOLLOUP_UI_PORT §4): EXT_RAM_BSS_ATTR with CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY. The host has no esp_attr.h and the
 // decks stay where the compiler puts them.
@@ -209,6 +211,8 @@ struct Deck {
 };
 EXT_RAM_BSS_ATTR Deck s_followups;
 bool s_followups_loaded = false;
+const LiveFollowups *s_live_followups = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
+bool LiveFollowupsOn();
 FollowupWrite s_followup_delete = FollowupWrite::kDone, s_followup_complete = FollowupWrite::kDone;  // what the variant answers Delete and Mark complete
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
@@ -697,6 +701,19 @@ Deck *s_details_deck = nullptr;      // the deck an Open found the recording in,
 // The recording `id` in a deck that was built, and the day it stands in; nullptr when none holds it. A deck never built was never opened from, and loading it would change the bar.
 const FollowupItem *FindInDecks(const char *id, Deck *&deck, const char *&day)
 {
+    // The live list first: it stands in for Follow-ups' deck on the device, and its strings are copied by OpenDetails.
+    if (LiveFollowupsOn()) {
+        const FollowupsData &live = Followups();
+        for (int d = 0; d < live.day_count; ++d) {
+            for (int i = 0; i < live.days[d].count; ++i) {
+                if (std::strcmp(live.days[d].items[i].recording_id, id) == 0) {
+                    deck = nullptr;
+                    day = live.days[d].label;
+                    return &live.days[d].items[i];
+                }
+            }
+        }
+    }
     struct Source {
         Deck *deck;
         bool loaded;
@@ -776,8 +793,25 @@ void Use(Variant variant)
 
 void Use(FollowupsVariant variant);
 
+namespace {
+
+bool LiveFollowupsOn()
+{
+    return s_live_followups != nullptr && !s_mock_forced;
+}
+
+}  // namespace
+
+void SetLiveFollowups(const LiveFollowups *live)
+{
+    s_live_followups = live;
+}
+
 const FollowupsData &Followups()
 {
+    if (LiveFollowupsOn()) {
+        return s_live_followups->read();
+    }
     if (!s_followups_loaded) {
         Use(FollowupsVariant::kF1);  // F1 until a variant is chosen, as Home's is P1
     }
@@ -812,6 +846,9 @@ void Use(FollowupsVariant variant)
 
 FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed)
 {
+    if (LiveFollowupsOn()) {
+        return s_live_followups->set_completed(recording_id, completed);
+    }
     (void)Followups();
     FollowupItem *item = s_followups.Find(recording_id);
     if (item == nullptr) {
@@ -826,6 +863,9 @@ FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed)
 
 FollowupWrite DeleteFollowup(const char *recording_id)
 {
+    if (LiveFollowupsOn()) {
+        return s_live_followups->remove(recording_id);
+    }
     (void)Followups();
     if (s_followups.Find(recording_id) == nullptr) {
         return FollowupWrite::kFailed;
@@ -1268,6 +1308,37 @@ void Use(DetailsVariant variant)
     SyncDetails();
 }
 
+namespace {
+
+// The live list's recording copied whole, so Details keeps its words while the list is read again under it. The undated
+// group and a row with no time become Details' own: no date titles it "Details", no time reads "Time not set"
+// (FOLLOUP_UI_PORT §13). On LVGL's task, with the display's lock held.
+struct LiveCopy {
+    FollowupItem item{};
+    std::string id, time, duration, tag, words, day;
+};
+LiveCopy s_live_copy;
+
+const FollowupItem *CopyLive(const FollowupItem &found, const char *&day)
+{
+    s_live_copy.id = found.recording_id;
+    s_live_copy.time = found.time;
+    s_live_copy.duration = found.duration;
+    s_live_copy.tag = found.tag;
+    s_live_copy.words = found.words;
+    s_live_copy.day = day;
+    s_live_copy.item = found;
+    s_live_copy.item.recording_id = s_live_copy.id.c_str();
+    s_live_copy.item.time = s_live_copy.time == words::kTimeNotSet ? nullptr : s_live_copy.time.c_str();
+    s_live_copy.item.duration = s_live_copy.duration.c_str();
+    s_live_copy.item.tag = s_live_copy.tag.c_str();
+    s_live_copy.item.words = s_live_copy.words.c_str();
+    day = s_live_copy.day == words::kDateNotSet ? nullptr : s_live_copy.day.c_str();
+    return &s_live_copy.item;
+}
+
+}  // namespace
+
 bool OpenDetails(const char *recording_id)
 {
     if (recording_id == nullptr) {
@@ -1284,7 +1355,11 @@ bool OpenDetails(const char *recording_id)
     }
     const bool transcript = found->body == B::kTranscript;
     // Every recording in Follow-ups' list is a follow-up (the list holds the flag's recordings), whatever its row's `pinned`, which only Notes' and To-dos' rows set.
-    const bool pinned = found->pinned || deck == &s_followups;
+    const bool live = deck == nullptr;
+    const bool pinned = found->pinned || deck == &s_followups || live;
+    if (live) {
+        found = CopyLive(*found, day);
+    }
     // Details' own request outlives an Open, so a recording whose transcription runs is still being transcribed when Details is opened again; a variant's does not outlive the variant.
     if (s_details_variant) {
         s_details_own = kNoRequest;

@@ -156,7 +156,8 @@ flowchart TD
 | File in `components/folloup/` | Holds |
 | --- | --- |
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
-| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the `archive` and `card` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, and the `Banner` enum |
+| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups' list and its writes, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, and the timeline's day headers and lengths |
+| `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked and a row removed in place |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -440,7 +441,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-designer` in write mode, or the hardware test going (§6) |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
-| Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The ported logic sets the bound: past about 100 rows the timeline must build only the pages near the one shown |
+| Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The live list holds every follow-up on the card, with no bound (§19, the lists): past about 100 rows the timeline must build only the pages near the one shown, measured on the board first |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
 | Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
@@ -533,7 +534,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 - **`Followups()`** is a working copy of the variant. `SetFollowupCompleted(id, bool)` and `DeleteFollowup(id)`, the two writes the screen makes, show in it. Both answer `kDone`, `kFailed` (an unknown id, or a variant that refuses) or `kNoCard`, as Notes' and To-dos' writes do, and a refusal changes nothing. `mock f1` again puts it back.
 - **The counter, the pages and the lane** are the timeline's own arithmetic from the days, never the model's.
-- **The logic must give later:** recordings with `follow_up` or `follow_up_completed`, newest first by `created_unix_seconds`.
+- **The logic must give later:** recordings with `follow_up` or `follow_up_completed`, newest first, in the order §19's "The lists" gives.
   - The transcript state: the earlier firmware knows only whether there is a transcript, so "Transcribing…" against "No transcript" needs the transcription service's pending or failed flag.
   - The card's presence.
   - Home's badge and both lists come from the same recordings.
@@ -1298,11 +1299,11 @@ None in the glass.
 
 **Each slice is ported, checked and walked on the glass before the next begins** (`[R]`, the order in which the services depend on each other).
 Slice 2 comes before slice 1's lists (`[P]` 2026-12-21, "Time first"): a recording saved with no clock has no date,
-so every list would read "Today" and "--:--" until the clock is set.
+so every list would put it under "Date not set", its time "--:--", until the clock is set.
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; the lists wait on slice 2 |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes, To-dos and the rest next |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | In progress: the clock, the tick, Home's date line, the zone and Save built, and the host tests pass; the clock and the tick walked on a V1.0 `[FW]`, the zone and the edited-only Save to walk |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
@@ -1321,7 +1322,8 @@ so every list would read "Today" and "--:--" until the clock is set.
 3. **Never scan the card on LVGL's task.** The archive's worker lists and counts, and the result reaches a screen under `lvgl_display::Lock()`.
    A write a screen asks for (Delete, Mark complete) runs on LVGL's task and answers at once, as the screens expect. The refresh runs on
    that same task and the bus lock is recursive, so a write waits only for another task's hold. The archive rescans after each write, as
-   the old did; how long that holds LVGL's task is measured before the lists' writes go live.
+   the old did: a write with its rescan holds LVGL's task 101 to 186 ms on a V1.0 (the walk's measure below, `[MEAS]`),
+   which Follow-ups' writes now take. The list is changed in place, and the card is not listed again for it.
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
@@ -1339,8 +1341,11 @@ so every list would read "Today" and "--:--" until the clock is set.
 reaches each screen the slice turned real by `key` words.
 
 - **`archive seed <n>`** saves `n` recordings through the archive's own save path, a second of silence each, the tags and flags in turn.
-  A card then holds data before slice 3 records any. **`archive`** prints the counts the scan found; **`card`** prints the card's state and
-  free space.
+  A card then holds data before slice 3 records any.
+- **`archive`** prints the counts the scan found.
+- **`archive list`** prints Follow-ups' rows as the screen reads them, so the walk checks the glass against the card:
+  the day, the time, the length, the kind, the box, whether it has words or is audio only, and the id.
+- **`card`** prints the card's state and free space.
 - **The walk checks** the counts on Home against `archive`, and the banner with no card and with an empty one. It also reads how long a
   scan holds the bus: the log prints it, and it must not stall a refresh.
 - **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms; the
@@ -1348,16 +1353,21 @@ reaches each screen the slice turned real by `key` words.
 
 ### Known gaps of slice 1
 
-**Slice 1 makes Home live and leaves four gaps, each closed later in the slice or by a later one.**
+**Slice 1 makes Home live and leaves five gaps, each closed later in the slice or by a later one.**
 
-- **Home is live; Follow-ups, Notes, To-dos and Settings' storage still read the mock** until the lists land in this
-  slice; Record reads it until slice 3.
+- **Home and Follow-ups are live; Notes, To-dos, the Sticky, Vibe check and Settings' storage still read the mock**
+  until the rest of the lists land in this slice; Record reads it until slice 3. Details opened from Follow-ups shows
+  the card's recording; its Transcribe is the mock's until slice 5.
 - **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
   in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
 - **Format SD holds the bus for the whole format**, never measured; it is measured on a V1.0 before Settings calls
   `RequestFormatSdCard`, with whether LVGL's task starves meanwhile. No screen reaches it yet.
-- **The status task's 6144 bytes of stack are a guess** until the mark it logs after a card comes or goes is read.
+- **The status task's 8192 bytes of stack are measured only after a listing it drew Follow-ups for:** 5064 bytes
+  never used on a V1.0 (the walk of 2026-12-21, `[MEAS]`). The mark it logs after a card comes or goes, its other
+  deep path, is still to read on the board.
+- **Details finds a recording in the live list first** (`FindInDecks` in `mock_model.cpp`), so its title and
+  `pinned` are Follow-ups'. When Notes and To-dos go live, Details must look in the list that opened it.
 
 ### What the port adds to the old
 
@@ -1406,3 +1416,53 @@ it.**
 - **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`), the local
   date and time, the zone and the bar's words; **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own write, so
   a walk needs no rollers.
+
+### The lists
+
+**Follow-ups reads the card: the archive's listing becomes its days and rows, and its writes go to the card and show
+at once.** Notes and To-dos take the same lists next (`live_lists::Kind`).
+
+- **The rows** are the old's (`follow_up_page_coordinator.cpp`, `BuildGroups`), in `live_lists.cpp`, which
+  `tests/host/live_lists_test.cpp` checks. Follow-ups holds every recording with `follow_up` or
+  `follow_up_completed` (§5); Notes the kinds Note and Idea, To-dos the kind To-do.
+- **The order:** the days newest first by the local date each recording is dated; in a day, the newest first by
+  the save's instant. Recordings with no clock stand after the timed ones, newest first by the number their id
+  carries, `rec_<seconds since boot>_<microseconds>` (`[R]`): the old sorted them by the file's time, which a write
+  moves, so a ticked row would jump. The count restarts at each boot, so two such recordings from different
+  boots can stand out of the order of their making.
+- **The day headers** (`live_rules::DayLabel`): "Today", "Yesterday", "Sat 28 Nov" in today's year,
+  "Wed 26 Nov 2025" in another. With the clock not set, every day has its year and none is "Today". A day after
+  today, a clock set back, has its date, never "Tomorrow".
+- **A recording saved with no clock** stands in a last day headed **"Date not set"**, Home's words for the same
+  fact, and its row's time reads **"--:--"**, the status bar's and the old's (`[R]`: no new words, the port being
+  logic alone, `[P]` 2026-12-21, "focus on the logic port"). The old headed it "Today". It most likely comes before
+  any dated one, so it stands last. Details opened on it is titled "Details" and says "Time not set" (§13).
+- **The time** is the save's instant in the zone applied now (`timezone_service::LocalTimeOf`, under the time
+  service's lock), "9:15 AM". **The length** is whole seconds, rounded, "1 s" at least (`live_rules::DurationWords`).
+  **The kind** is words.h's: a Task is "To-do". A transcript, trimmed, is the row's words; none, the audio glyph.
+
+### The lists' writes and listings
+
+**A write changes the list in place and answers at once; the card is listed again only for a change the screens did
+not make, off LVGL's task.**
+
+- **Mark complete and Mark incomplete** write `follow_up_completed` and keep `follow_up` set
+  (`MarkRecordingFollowUp(id, true, completed)`), so the row keeps its place and Home's badge still counts it (§5).
+  The old cleared `follow_up`. The archive counts a recording with either flag, so a card the old wrote counts its
+  completed follow-ups too. **Delete** moves the recording's files to the card's `trash/`, as the old did.
+- **A write** runs on LVGL's task (rule 3), changes the list the screen reads in place and answers at once: no card,
+  `kNoCard`; a recording not in the list or a write the card refused, `kFailed`, nothing changed.
+- **Listing the card** happens off LVGL's task. At boot it runs on the main task after the scan, so Follow-ups opens
+  on the card's rows. It took 260 ms on a V1.0 for a card of 24 recordings, and 272 ms in an earlier walk, both
+  2026-12-21 `[MEAS]`. A later listing on the status task took 312 to 975 ms, slower while the card is written or the day changes.
+  After that, the status task
+  lists the card at its next 2 s poll once the lists are due: an archive event the screens did not cause, a card
+  coming or going, the day turning, or the zone saved. A write's own rescan leaves them not due (rule 3). The task
+  builds the new list aside, with no lock held, then swaps it in under the
+  display's lock. A listing begun before a write landed is dropped and listed again at the next poll. A listing
+  that fails keeps the last good list and is tried at the next two polls, then not until the next change. The log
+  prints each listing's time.
+- **Follow-ups is redrawn** only when the new list differs and the screen is on top with no overlay over it; covered
+  by Details or under a sheet it is marked stale and drawn at its return or once the overlay closes. The listing is
+  read before the clock's tick and both land under one hold of the display's lock, so at midnight the new day
+  headers and the clock share one refresh.

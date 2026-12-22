@@ -97,5 +97,106 @@ inline void DateWords(const std::tm &local, char *weekday, size_t weekday_size, 
     std::snprintf(date, date_size, "%s %d, %d", kMonths[month], local.tm_mday, local.tm_year + 1900);
 }
 
+// --- The timeline's words (slice 1's lists) --------------------------------------------------------------------------
+// A recording's day header, time and length, as the mocks have them (FOLLOUP_UI_PORT §5, §19): written by hand, so no
+// locale changes them, and pure, so the host checks them.
+
+// A day of the civil calendar, as the archive keeps it ("YYYY-MM-DD", the local date at the save).
+struct CivilDay {
+    int year = 0, month = 0, day = 0;  // month 1 to 12, day 1 to 31
+};
+
+// The days in `month` of `year`, by the Gregorian rule.
+constexpr int DaysInMonth(int year, int month)
+{
+    constexpr int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    return month == 2 && leap ? 29 : kDays[month - 1];
+}
+
+// "YYYY-MM-DD", ten characters, alone or before a space: digits where the digits go, a day its month has; false for
+// anything else, a recording saved with no clock among them.
+inline bool ParseCivilDay(const char *text, CivilDay *out)
+{
+    if (text == nullptr || out == nullptr) {
+        return false;
+    }
+    int digits[8] = {};
+    int n = 0;
+    for (int i = 0; i < 10; ++i) {
+        const char c = text[i];
+        if (i == 4 || i == 7) {
+            if (c != '-') {
+                return false;
+            }
+        } else if (c < '0' || c > '9') {
+            return false;  // also the end of a shorter text
+        } else {
+            digits[n++] = c - '0';
+        }
+    }
+    if (text[10] != '\0' && text[10] != ' ') {
+        return false;  // a space ends the date, as the old's DateKey cut it, so "YYYY-MM-DD HH:MM" reads its day
+    }
+    const CivilDay day = {digits[0] * 1000 + digits[1] * 100 + digits[2] * 10 + digits[3], digits[4] * 10 + digits[5],
+                          digits[6] * 10 + digits[7]};
+    if (day.month < 1 || day.month > 12 || day.day < 1 || day.day > DaysInMonth(day.year, day.month)) {
+        return false;
+    }
+    *out = day;
+    return true;
+}
+
+// Days since 1970-01-01, by Howard Hinnant's days_from_civil, valid for every Gregorian date.
+constexpr int64_t DaysFromCivil(CivilDay civil)
+{
+    const int y = civil.year - (civil.month <= 2 ? 1 : 0);
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = y - era * 400;
+    const int mp = (civil.month + 9) % 12;
+    const int doy = (153 * mp + 2) / 5 + civil.day - 1;
+    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return static_cast<int64_t>(era) * 146097 + doe - 719468;
+}
+
+// The weekday, 0 Sunday to 6 Saturday: 1970-01-01 was a Thursday.
+constexpr int Weekday(CivilDay civil)
+{
+    const int64_t days = DaysFromCivil(civil);
+    return static_cast<int>(((days + 4) % 7 + 7) % 7);
+}
+
+// The day header: "Today", "Yesterday", "Sat 28 Nov" in today's year, "Wed 26 Nov 2025" in another, and the year too
+// for every day while the clock is not set (`today` null), since no year is known to leave out. A day after today, a
+// clock set back, takes the plain form: there is no "Tomorrow". Undated recordings take words::kDateNotSet, not this.
+inline void DayLabel(const CivilDay &day, const CivilDay *today, char *out, size_t size)
+{
+    static constexpr const char *kDays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static constexpr const char *kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (today != nullptr) {
+        const int64_t ago = DaysFromCivil(*today) - DaysFromCivil(day);
+        if (ago == 0 || ago == 1) {
+            std::snprintf(out, size, "%s", ago == 0 ? "Today" : "Yesterday");
+            return;
+        }
+    }
+    const char *weekday = kDays[Weekday(day)];
+    const char *month = kMonths[(day.month - 1) % 12];
+    if (today != nullptr && today->year == day.year) {
+        std::snprintf(out, size, "%s %d %s", weekday, day.day, month);
+    } else {
+        std::snprintf(out, size, "%s %d %s %d", weekday, day.day, month, day.year);
+    }
+}
+
+// The length: whole seconds, rounded to the nearest, "1 s" at least, as a recording of under half a second still
+// is one; no upper clamp, so a card the old wrote longer clips on still says what it holds.
+inline void DurationWords(uint32_t duration_ms, char *out, size_t size)
+{
+    const uint64_t seconds = (static_cast<uint64_t>(duration_ms) + 500) / 1000;
+    std::snprintf(out, size, "%llu s", static_cast<unsigned long long>(seconds < 1 ? 1 : seconds));
+}
+
 }  // namespace live_rules
 }  // namespace folloup

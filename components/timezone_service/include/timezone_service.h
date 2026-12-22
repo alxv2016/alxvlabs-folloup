@@ -47,6 +47,9 @@ esp_err_t Init();
 RuntimeSnapshot GetSnapshot();
 // The local time now, as std::tm; false while the clock is not set.
 bool ReadLocalTime(std::tm *out);
+// The instant `when` as local time in the applied zone, under the same lock, so a zone change never lands halfway: a
+// recording's time on the timeline. False when `out` is null or the conversion fails.
+bool LocalTimeOf(std::time_t when, std::tm *out);
 // The old's ApplySettingsPatch with a manual date and time and no network: `local`, a wall time in the applied zone,
 // becomes the RTC's time and then the system's, its seconds at 0. False, and nothing changes, for a date before that
 // floor or one the RTC refuses. Unlike the old, the RTC is written first, so a refused write leaves the system clock as

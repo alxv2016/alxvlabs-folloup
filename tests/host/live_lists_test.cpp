@@ -1,0 +1,239 @@
+// Host test of the lists the archive's listing becomes (components/folloup/live_lists.cpp), slice 1's lists, on the
+// computer with no board: entries made here, as the archive lists them, become Follow-ups', Notes' and To-dos' days and
+// rows (FOLLOUP_UI_PORT §19). It checks which recordings each list holds, the newest day first and the undated last
+// under "Date not set", the newest first in a day, the day headers, the 12-hour times and "--:--" for none, the lengths,
+// the kinds' words, the transcript or the audio glyph, the box and the pin, a box ticked and a row removed in place
+// with its day going when it was the last, and that a list read again unchanged compares the same.
+// host-sources: components/folloup/live_lists.cpp
+// Build and run: bash tests/host/run.sh live_lists
+
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <string>
+#include <vector>
+
+#include "../../components/folloup/live_lists.h"
+#include "recording_archive_service.h"
+
+namespace archive = recording_archive_service;
+using folloup::FollowupBody;
+using folloup::FollowupsData;
+using folloup::live_lists::Kind;
+using folloup::live_lists::List;
+using folloup::live_rules::CivilDay;
+
+namespace {
+
+int s_failures = 0;
+int s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+// The zone the test reads in: UTC, so an instant's hour is plain arithmetic.
+bool Utc(std::time_t when, std::tm *out)
+{
+    return gmtime_r(&when, out) != nullptr;
+}
+
+// 2026-11-29 00:00:00 UTC, a Sunday.
+constexpr int64_t kSunday = 1795910400;
+constexpr int64_t kHour = 3600, kDay = 24 * kHour;
+const CivilDay kToday = {2026, 11, 29};
+
+struct Spec {
+    const char *id;
+    int64_t at;  // the save's instant; 0: saved with no clock
+    const char *date;
+    archive::RecordingTag tag;
+    bool follow_up, follow_up_completed, completed;
+    const char *transcript;
+    uint32_t ms = 8000;
+    int64_t modified = 0;
+};
+
+archive::RecordingEntry Entry(const Spec &spec)
+{
+    archive::RecordingEntry entry;
+    entry.recording_id = spec.id;
+    entry.transcript_text = spec.transcript;
+    entry.modified_unix_seconds = spec.modified;
+    entry.metadata.recording_id = spec.id;
+    entry.metadata.created_unix_seconds = spec.at;
+    entry.metadata.created_local_date = spec.date;
+    entry.metadata.time_valid = spec.at != 0;
+    entry.metadata.duration_ms = spec.ms;
+    entry.metadata.has_transcript = spec.transcript[0] != '\0';
+    entry.metadata.tag = spec.tag;
+    entry.metadata.follow_up = spec.follow_up;
+    entry.metadata.follow_up_completed = spec.follow_up_completed;
+    entry.metadata.completed = spec.completed;
+    return entry;
+}
+
+using T = archive::RecordingTag;
+
+// A card's listing, in no order, as the archive gives it: two of today's, one of yesterday's, one of last year's, two
+// saved with no clock, and recordings of each kind and flag.
+std::vector<archive::RecordingEntry> Card()
+{
+    const Spec specs[] = {
+        {"rec_y", kSunday - kDay + 14 * kHour + 5 * 60, "2026-11-28", T::kNote, true, false, false, "Call the vet"},
+        // A date with its time after a space, which the old's DateKey cut: grouped with the day's other.
+        {"rec_a", kSunday + 9 * kHour + 15 * 60, "2026-11-29 09:15", T::kTask, true, false, false, "  Buy milk \n",
+         8400},
+        {"rec_b", kSunday + 16 * kHour + 20 * 60, "2026-11-29", T::kIdea, false, true, false, "", 600},
+        {"rec_old", kSunday - 368 * kDay, "2025-11-26", T::kTask, true, false, true, "Last year's"},
+        // Saved with no clock: rec_100 after rec_99 as numbers, though rec_99's file was written last (a tick).
+        {"rec_99_000500", 0, "", T::kNote, true, false, false, "", 3000, 200},
+        {"rec_100_000001", 0, "", T::kNote, true, false, false, "Undated", 3000, 100},
+        {"rec_plain", kSunday + 10 * kHour, "2026-11-29", T::kNote, false, false, false, "Not a follow-up"},
+        {"rec_todo", kSunday + 11 * kHour, "2026-11-29", T::kTask, false, false, true, "A to-do done"},
+    };
+    std::vector<archive::RecordingEntry> entries;
+    for (const Spec &spec : specs) {
+        entries.push_back(Entry(spec));
+    }
+    return entries;
+}
+
+std::string Row(const FollowupsData &data, int day, int item)
+{
+    const folloup::FollowupItem &it = data.days[day].items[item];
+    return std::string(it.recording_id) + " " + it.time + " " + it.duration + " " + it.tag;
+}
+
+void TestFollowups()
+{
+    List list;
+    list.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    const FollowupsData &data = list.View();
+    Check(data.card, "a mounted card's list has its card");
+    Check(data.day_count == 4, "four days: today, yesterday, last year, and the undated");
+    if (data.day_count != 4) {
+        return;
+    }
+    Check(std::strcmp(data.days[0].label, "Today") == 0 && data.days[0].count == 2, "Today holds two follow-ups");
+    Check(Row(data, 0, 0) == "rec_b 4:20 PM 1 s Idea", "the newest first: 4:20 PM, under a second is 1 s");
+    Check(Row(data, 0, 1) == "rec_a 9:15 AM 8 s To-do", "then 9:15 AM, a Task drawn To-do, 8.4 s is 8 s");
+    Check(std::strcmp(data.days[1].label, "Yesterday") == 0 && Row(data, 1, 0) == "rec_y 2:05 PM 8 s Note",
+          "Yesterday's note");
+    Check(std::strcmp(data.days[2].label, "Wed 26 Nov 2025") == 0, "last year's day has its year");
+    Check(std::strcmp(data.days[3].label, "Date not set") == 0 && data.days[3].count == 2,
+          "the undated last, under Date not set");
+    Check(Row(data, 3, 0) == "rec_100_000001 --:-- 3 s Note" && Row(data, 3, 1) == "rec_99_000500 --:-- 3 s Note",
+          "the undated by the id's numbers, newest first, never by the file's time, with no time");
+
+    const folloup::FollowupItem &milk = data.days[0].items[1];
+    Check(!milk.audio_only && milk.body == FollowupBody::kTranscript && std::strcmp(milk.words, "Buy milk") == 0,
+          "a transcript, trimmed");
+    const folloup::FollowupItem &idea = data.days[0].items[0];
+    Check(idea.audio_only && idea.body == FollowupBody::kNone && idea.words[0] == '\0',
+          "no transcript: the audio glyph and no words");
+    Check(idea.checked && !milk.checked, "the box is follow_up_completed");
+    Check(!data.days[2].items[0].checked, "a to-do's own done is not Follow-ups' box");
+}
+
+void TestNotesAndTodos()
+{
+    List notes;
+    notes.Build(true, Card(), Kind::kNotes, &kToday, Utc);
+    int rows = 0;
+    bool pinned_right = true;
+    for (int d = 0; d < notes.View().day_count; ++d) {
+        for (int i = 0; i < notes.View().days[d].count; ++i) {
+            ++rows;
+            const folloup::FollowupItem &it = notes.View().days[d].items[i];
+            pinned_right = pinned_right && it.pinned == (std::strcmp(it.recording_id, "rec_plain") != 0 &&
+                                                         std::strcmp(it.recording_id, "rec_b") != 0);
+            Check(!it.checked, std::string("Notes has no box: ") + it.recording_id);
+        }
+    }
+    Check(rows == 5, "Notes holds the Notes and the Idea, follow-up or not");
+    Check(pinned_right, "Notes' pin is follow_up");
+
+    List todos;
+    todos.Build(true, Card(), Kind::kTodos, &kToday, Utc);
+    const FollowupsData &data = todos.View();
+    Check(data.day_count == 2 && data.days[0].count == 2 && data.days[1].count == 1, "To-dos holds the three Tasks");
+    if (data.day_count == 2 && data.days[0].count == 2) {
+        Check(std::strcmp(data.days[0].items[0].recording_id, "rec_todo") == 0 && data.days[0].items[0].checked &&
+                  !data.days[0].items[0].pinned,
+              "a to-do done is ticked, and with no follow-up has no pin");
+        Check(!data.days[0].items[1].checked && data.days[0].items[1].pinned, "an open to-do that is a follow-up");
+    }
+}
+
+void TestNoClockAndNoCard()
+{
+    List list;
+    list.Build(true, Card(), Kind::kFollowups, nullptr, Utc);
+    Check(list.View().day_count == 4 && std::strcmp(list.View().days[0].label, "Sun 29 Nov 2026") == 0,
+          "with no clock, no Today: every day has its date and year");
+
+    List none;
+    Check(!none.View().card && none.View().day_count == 0, "a list never built has no card and no days");
+    none.Build(false, {}, Kind::kFollowups, &kToday, Utc);
+    Check(!none.View().card && none.View().day_count == 0, "no card: no card and no days");
+
+    List empty;
+    empty.Build(true, {}, Kind::kFollowups, &kToday, Utc);
+    Check(empty.View().card && empty.View().day_count == 0, "an empty card: the card and no days");
+
+    // A date that does not read as one groups with the undated.
+    std::vector<archive::RecordingEntry> odd = {Entry({"rec_odd", kSunday, "29/11/2026", T::kNote, true, false, false,
+                                                       ""})};
+    List oddity;
+    oddity.Build(true, odd, Kind::kFollowups, &kToday, Utc);
+    Check(oddity.View().day_count == 1 && std::strcmp(oddity.View().days[0].label, "Date not set") == 0,
+          "a date the archive wrote some other way is undated");
+}
+
+void TestInPlace()
+{
+    List list;
+    list.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    List again;
+    again.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    Check(list.SameAs(again), "the same listing compares the same: no refresh");
+
+    Check(list.Has("rec_a") && !list.Has("rec_plain") && !list.Has("rec_missing"), "Has finds only the list's rows");
+    Check(list.SetChecked("rec_a", true) && list.View().days[0].items[1].checked, "a box ticked in place");
+    Check(!list.SameAs(again), "a ticked box is a change");
+    Check(!list.SetChecked("rec_missing", true), "no row: nothing ticked");
+
+    Check(list.Remove("rec_y") && list.View().day_count == 3 &&
+              std::strcmp(list.View().days[1].label, "Wed 26 Nov 2025") == 0,
+          "the day's last recording removed: the day goes too");
+    Check(list.Remove("rec_b") && list.View().days[0].count == 1 &&
+              std::strcmp(list.View().days[0].items[0].recording_id, "rec_a") == 0,
+          "a recording removed from a day of two: the other stays");
+    Check(!list.Remove("rec_b"), "a row removed twice: the second finds none");
+
+    List moved;
+    moved.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    const CivilDay tomorrow = {2026, 11, 30};
+    List next_day;
+    next_day.Build(true, Card(), Kind::kFollowups, &tomorrow, Utc);
+    Check(!moved.SameAs(next_day) && std::strcmp(next_day.View().days[0].label, "Yesterday") == 0,
+          "the day turned: the labels move, and that is a change");
+}
+
+}  // namespace
+
+int main()
+{
+    TestFollowups();
+    TestNotesAndTodos();
+    TestNoClockAndNoCard();
+    TestInPlace();
+    std::printf("live lists test: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

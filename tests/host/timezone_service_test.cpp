@@ -254,6 +254,12 @@ void TestZoneChange()
     Check(tz::ZoneName(tz::kZoneCount) == nullptr && std::string(tz::ZoneName(3)) == "North_America_Pacific",
           "the zones' names are the old's");
 
+    // A recording's instant in the zone applied: 2026-11-29 09:15 UTC is 18:15 in Japan, with or without a clock set.
+    std::tm local = {};
+    Check(tz::LocalTimeOf(1795943700, &local) && local.tm_hour == 18 && local.tm_min == 15 && local.tm_mday == 29,
+          "an instant read in Japan's zone");
+    Check(!tz::LocalTimeOf(1795943700, nullptr), "no place to put it: false");
+
     // A clock never set: the zone is kept and applied, and no clock is set.
     s_read_err = ESP_FAIL;
     s_nvs_name = "UTC";

@@ -187,6 +187,15 @@ bool ReadLocalTime(std::tm *out)
     return LocalNow(out);
 }
 
+bool LocalTimeOf(std::time_t when, std::tm *out)
+{
+    if (out == nullptr) {
+        return false;
+    }
+    const std::lock_guard<std::mutex> lock(s_write_mutex);
+    return localtime_r(&when, out) != nullptr;
+}
+
 bool SetManualDateTime(const std::tm &local)
 {
     std::tm value = local;

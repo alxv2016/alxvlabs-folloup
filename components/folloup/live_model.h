@@ -6,8 +6,8 @@
 
 namespace folloup::live_model {
 
-// Registers the card's start at kBoardUp, before the panel (STICKY_HARDWARE_SPECS §7), the status task at kReady, and
-// the bench words `archive` and `card`. Called from folloup::Install(); registers only.
+// Registers the clock's and the card's start at kBoardUp, before the panel (STICKY_HARDWARE_SPECS §7), the status task
+// at kReady, and the bench words `archive`, `card` and `clock`. Called from folloup::Install(); registers only.
 void Install();
 
 }  // namespace folloup::live_model

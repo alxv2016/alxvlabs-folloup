@@ -18,9 +18,10 @@ load, what each mode returns and where you stop.
 ## Scope
 
 - [DESIGN.md](../../DESIGN.md), and FolloUp's screens, overlays, widgets, styles, tokens, glyphs and copy —
-  `components/folloup/`, `components/hw_test/`'s screens, `components/widgets/`, `components/ui/`,
-  `components/design_tokens/`, and the refresh policy in `components/lvgl_display/` where a screen's change costs the
-  glass.
+  `components/folloup/`'s screens, widgets and words (`FOLLOUP_UI` in `.agents/project.py`; its model and logic,
+  `live_*`, `mock_model.*` and `*_rules.h`, are not yours), `components/hw_test/`'s screens, `components/widgets/`,
+  `components/ui/`, `components/design_tokens/`, and the refresh policy in `components/lvgl_display/` where a screen's
+  change costs the glass.
 - Accessibility, focus and input; tokens, type, spacing, strokes, radius, dithers, the refresh, feedback; components;
   the draft.
 - Not yours: the flow and the words (the `ux-designer`, which hands you an approved brief and string table, and judges

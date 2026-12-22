@@ -177,6 +177,11 @@ void TestMarks(const std::string &note_id, const std::string &task_id, const std
     Check(archive::MarkRecordingFollowUp(note_id, true, false), "a Note is made a follow-up");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "the follow-up count follows the mark");
     Check(s_events.back().follow_up_recording_count == 1, "the handler hears the follow-up");
+    // A completed follow-up stays a row of Follow-ups, so it is still counted, whichever of the flags is set: the old's
+    // complete cleared `follow_up`, the port's keeps it (FOLLOUP_UI_PORT §5).
+    Check(archive::MarkRecordingFollowUp(note_id, false, true), "a follow-up is completed as the old did");
+    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "a completed follow-up is still counted");
+    Check(archive::MarkRecordingFollowUp(note_id, true, false), "and made open again");
 
     Check(archive::MarkRecordingCompleted(task_id, false), "a To-do is marked open again");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 0, 1), "the to-do is open again");

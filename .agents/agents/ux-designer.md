@@ -41,8 +41,9 @@ name.
    and its `references/rubric.md` (C1–C6); with the `accessibility` skill's `references/criteria.md` §4, §9 and §10,
    and `FOCUS §9` for messages and focus.
 6. For words: DESIGN.md → Words FolloUp uses and Labels and states — a button's room at `label`'s 18 px a character, the
-   one "…" character, dates and times — and the strings near the change in `components/folloup/` and
-   `components/widgets/`: the same thing keeps the same name, the same action the same verb.
+   one "…" character, dates and times — and the strings near the change in FolloUp's screens and words
+   (`FOLLOUP_UI` in `.agents/project.py`) and `components/widgets/`: the same thing keeps the same name, the same
+   action the same verb.
 7. The flow's neighbours: [APP_ARCHITECTURE §7](../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) — the screen
    stack, overlays, the status line, the footer's moves, going back — and
    [FOLLOUP_UI_PORT](../../docs/FOLLOUP_UI_PORT.md) for the screen's port, its mock model and what is marked for removal.
@@ -117,8 +118,8 @@ next table.
 ## Mode: rewrite
 
 Input: a string table the person said yes to. Change exactly those strings, where they live in the firmware's sources
-— `components/folloup/`, `components/widgets/`, `components/hw_test/` — and nothing else; then run the string check on
-the files you changed and fix every hit on the lines you wrote. Return the files and strings changed, and the check's
+— FolloUp's screens and words (`FOLLOUP_UI`), `components/widgets/`, `components/hw_test/` — and nothing else; then
+run the string check on the files you changed and fix every hit on the lines you wrote. Return the files and strings changed, and the check's
 command and count. A changed string reaches the glass only by a build and a flash: hand that to the `bench-runner`.
 
 ## Mode: review (read-only)

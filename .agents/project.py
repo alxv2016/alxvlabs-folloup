@@ -37,8 +37,15 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 #   Mobile:  ("ios/*/Views/", "android/app/src/main/res/", "lib/widgets/", "lib/screens/")
 #   ESP-IDF with LVGL: ("components/app_shell/screen_*", "components/ui_*/", "components/<feature>/*_screen.cpp")
 # components/router/ holds focus, touch and the overlays, which the accessibility, motion and input checks read.
+# FolloUp's screens, widgets and words, file by file: its model and logic — live_*, mock_model.*, *_rules.h,
+# CMakeLists.txt — draw nothing, and the port of the old logic changes them alone, with no UI judge (the person,
+# 2026-12-21: "stop doing ui ux work, focus on the logic port"). A new screen's files are added here.
+FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
+    "card.*", "details.*", "empty_block.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
+    "news.*", "notes.*", "record.*", "request_button.*", "settings.*", "sticky.*", "summary.*", "time_page.*",
+    "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/hw_test/", "components/folloup/", "components/router/")
+            "components/hw_test/", "components/router/") + FOLLOUP_UI
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check

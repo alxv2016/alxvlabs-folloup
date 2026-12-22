@@ -10,6 +10,7 @@
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/widgets.h"
+#include "words.h"
 
 namespace folloup::home {
 namespace dt = design_tokens;
@@ -197,7 +198,7 @@ void MakeDateRow(lv_obj_t *content)
     lv_obj_set_style_bg_color(s.rule, ui::Level(dt::kColorTextPrimary), 0);
     lv_obj_set_style_bg_opa(s.rule, LV_OPA_COVER, 0);
     s.date = ui::NewLine(date_row, ui::Type::kCaption, "");
-    s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, "Date not set");
+    s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, words::kDateNotSet);
 }
 
 // The tracker, or the banner in its place.

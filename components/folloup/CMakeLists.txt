@@ -5,6 +5,7 @@
 # slice by slice, from the shared services it requires (FOLLOUP_UI_PORT §19).
 idf_component_register(SRCS "folloup.cpp"
                             "live_model.cpp"
+                            "live_lists.cpp"
                             "home.cpp"
                             "footer.cpp"
                             "followups.cpp"

@@ -3,7 +3,9 @@
 // card is the No SD card banner and no badges; a read archive with no recordings invites the first capture; a count
 // above 0 is a badge and 0 shows none; the tracker counts the To-dos done of all; a mounted card whose archive was not
 // read shows no banner; 10 mA flowing in or more shows charging. Slice 2: every hour goes the 12-hour way and back,
-// 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day.
+// 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day. The lists: a
+// local date reads only as "YYYY-MM-DD"; days count across years and leap days; the day headers are Today, Yesterday,
+// "Thu 26 Nov" and "Wed 26 Nov 2025", every day with its year while the clock is not set; a length is "1 s" at least.
 // Build and run: bash tests/host/run.sh live_rules
 
 #include <cstdio>
@@ -136,8 +138,83 @@ void TestDateWords()
           "the last day the rollers reach, and a weekday out of range");
 }
 
+// --- The timeline's words (slice 1's lists) ---
+
+using folloup::live_rules::CivilDay;
+using folloup::live_rules::DaysFromCivil;
+using folloup::live_rules::ParseCivilDay;
+using folloup::live_rules::Weekday;
+
+void TestCivilDays()
+{
+    CivilDay day;
+    Check(ParseCivilDay("2026-11-28", &day) && day.year == 2026 && day.month == 11 && day.day == 28,
+          "a local date reads whole");
+    Check(!ParseCivilDay("", &day), "an empty date, a recording saved with no clock, is none");
+    Check(!ParseCivilDay("2026-13-01", &day) && !ParseCivilDay("2026-1-1", &day) &&
+              !ParseCivilDay("2026-11-28x", &day) && !ParseCivilDay(nullptr, &day),
+          "a month out of range, a short form, trailing words and no text are none");
+    Check(!ParseCivilDay("2026-02-31", &day) && !ParseCivilDay("2026-02-29", &day) &&
+              !ParseCivilDay("+026-11-28", &day) && !ParseCivilDay("2026-+1-28", &day) &&
+              !ParseCivilDay("2026-11- 8", &day),
+          "a day its month lacks, a sign or a space in place of a digit is none");
+    Check(ParseCivilDay("2028-02-29", &day) && day.day == 29, "a leap year's 29 February is a day");
+    Check(ParseCivilDay("2026-11-27 09:15", &day) && day.day == 27,
+          "a date before a space reads its day, as the old's DateKey cut it");
+    Check(DaysFromCivil({1970, 1, 1}) == 0 && DaysFromCivil({2000, 3, 1}) == 11017, "days count from 1970-01-01");
+    Check(DaysFromCivil({2025, 1, 1}) - DaysFromCivil({2024, 12, 31}) == 1 &&
+              DaysFromCivil({2024, 3, 1}) - DaysFromCivil({2024, 2, 28}) == 2,
+          "a year's turn and a leap day are counted");
+    Check(Weekday({1970, 1, 1}) == 4 && Weekday({2026, 11, 28}) == 6 && Weekday({1969, 12, 28}) == 0,
+          "the weekday: a Thursday, a Saturday and a Sunday before 1970");
+}
+
+bool Label(const CivilDay &day, const CivilDay *today, const char *want)
+{
+    char out[24];
+    folloup::live_rules::DayLabel(day, today, out, sizeof out);
+    if (std::strcmp(out, want) != 0) {
+        std::printf("      got \"%s\", want \"%s\"\n", out, want);
+        return false;
+    }
+    return true;
+}
+
+void TestDayLabels()
+{
+    const CivilDay today = {2026, 11, 29};
+    Check(Label({2026, 11, 29}, &today, "Today"), "today is Today");
+    Check(Label({2026, 11, 28}, &today, "Yesterday"), "the day before is Yesterday");
+    Check(Label({2026, 11, 26}, &today, "Thu 26 Nov"), "this year: the weekday, the day, the month");
+    Check(Label({2025, 11, 26}, &today, "Wed 26 Nov 2025"), "another year adds the year");
+    const CivilDay new_year = {2027, 1, 1};
+    Check(Label({2026, 12, 31}, &new_year, "Yesterday"), "Yesterday across the year's turn");
+    Check(Label({2026, 12, 30}, &new_year, "Wed 30 Dec 2026"), "a day of last year has its year");
+    Check(Label({2026, 11, 30}, &today, "Mon 30 Nov"), "a day after today, a clock set back, is no Tomorrow");
+    Check(Label({2026, 11, 29}, nullptr, "Sun 29 Nov 2026"), "with no clock, every day has its year and no Today");
+}
+
+bool Length(uint32_t ms, const char *want)
+{
+    char out[16];
+    folloup::live_rules::DurationWords(ms, out, sizeof out);
+    return std::strcmp(out, want) == 0;
+}
+
+void TestDurations()
+{
+    Check(Length(0, "1 s") && Length(400, "1 s"), "under a second is 1 s");
+    Check(Length(1499, "1 s") && Length(1500, "2 s"), "rounded to the nearest second");
+    Check(Length(8000, "8 s") && Length(10000, "10 s"), "the mocks' lengths");
+    Check(Length(125000, "125 s"), "a longer clip says what it holds");
+    Check(Length(4294967295u, "4294967 s"), "the longest a metadata holds does not wrap");
+}
+
 int main()
 {
+    TestCivilDays();
+    TestDayLabels();
+    TestDurations();
     TestNoCard();
     TestFirstCapture();
     TestBadges();
