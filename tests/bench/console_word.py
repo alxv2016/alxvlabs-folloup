@@ -38,7 +38,7 @@ def main() -> int:
             while time.time() < end:
                 line = s.readline().decode(errors="replace").rstrip()
                 if line and not line.startswith("@shot "):
-                    print(line[:220])
+                    print(line[:600])  # room for the longest word's line, `wifi`'s
         finally:
             s.close()
     return 0

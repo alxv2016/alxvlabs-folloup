@@ -6,7 +6,8 @@
 // 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day. The lists: a
 // local date reads only as "YYYY-MM-DD"; days count across years and leap days; the day headers are Today, Yesterday,
 // "Thu 26 Nov" and "Wed 26 Nov 2025", every day with its year while the clock is not set; a length is "1 s" at least.
-// Settings' storage: the free space is "28.4 GB free" in 1024s, down to whole bytes.
+// Settings' storage: the free space is "28.4 GB free" in 1024s, down to whole bytes. Slice 4: a signal's bars, a
+// failed join's reason, the scan's rows as listed, and which service event is a join's outcome.
 // Build and run: bash tests/host/run.sh live_rules
 
 #include <cstdio>
@@ -243,8 +244,76 @@ void TestFormatWait()
     static_assert(FormatWaitSeconds(30421 * kMib) == 25, "a constant expression");
 }
 
+// Slice 4: a signal's bars at the old portal's -50, -60 and -70 dBm, each step's edge on the stronger side.
+void TestSignalBars()
+{
+    using folloup::live_rules::SignalBars;
+    Check(SignalBars(-30) == 3 && SignalBars(-50) == 3, "-50 dBm and stronger: three bars");
+    Check(SignalBars(-51) == 2 && SignalBars(-60) == 2, "-51 to -60: two");
+    Check(SignalBars(-61) == 1 && SignalBars(-70) == 1, "-61 to -70: one");
+    Check(SignalBars(-71) == 0 && SignalBars(-95) == 0, "weaker than -70: none");
+}
+
+// A failed join's reason as the screen's three outcomes.
+void TestFailureOf()
+{
+    using folloup::ConnectFailure;
+    using folloup::live_rules::FailureOf;
+    Check(FailureOf("AUTH FAILED") == ConnectFailure::kPassword, "a refused password");
+    Check(FailureOf("HANDSHAKE TIMEOUT") == ConnectFailure::kPassword, "a handshake that timed out is a wrong password");
+    Check(FailureOf("AP NOT FOUND") == ConnectFailure::kNotFound, "a network not in range");
+    Check(FailureOf("CONNECT TIMEOUT") == ConnectFailure::kGeneric && FailureOf("ASSOC FAILED") == ConnectFailure::kGeneric &&
+              FailureOf("REASON 2") == ConnectFailure::kGeneric && FailureOf("START FAILED") == ConnectFailure::kGeneric,
+          "any other reason is generic");
+    Check(FailureOf("") == ConnectFailure::kGeneric && FailureOf(nullptr) == ConnectFailure::kGeneric, "no reason");
+}
+
+// The scan's rows as the screen lists them: hidden names out, a name twice once at its first, no more than `max`.
+void TestListScan()
+{
+    using folloup::live_rules::ListScan;
+    using folloup::live_rules::ScanRow;
+    const ScanRow found[] = {{"Home", -40, true},  {"", -45, true},     {"Cafe", -55, false},
+                             {"Home", -60, true},  {nullptr, -62, true}, {"Office", -70, true}};
+    ScanRow out[4];
+    const int n = ListScan(found, 6, out, 4);
+    Check(n == 3, "a hidden name and a repeated one are left out");
+    Check(n == 3 && std::strcmp(out[0].ssid, "Home") == 0 && out[0].rssi == -40 && std::strcmp(out[1].ssid, "Cafe") == 0 &&
+              !out[1].secured && std::strcmp(out[2].ssid, "Office") == 0,
+          "the scan's order, a repeated name at its first and strongest");
+    Check(ListScan(found, 6, out, 2) == 2 && std::strcmp(out[1].ssid, "Cafe") == 0, "no more than max");
+    Check(ListScan(found, 0, out, 4) == 0, "none found lists none");
+    // The saved network is always listed when heard (the person, 2026-12-22, "Always list the saved one").
+    Check(ListScan(found, 6, out, 2, "Office") == 2 && std::strcmp(out[0].ssid, "Home") == 0 &&
+              std::strcmp(out[1].ssid, "Office") == 0,
+          "the saved network beyond max takes the last place");
+    Check(ListScan(found, 6, out, 2, "Home") == 2 && std::strcmp(out[1].ssid, "Cafe") == 0,
+          "the saved network within max changes nothing");
+    Check(ListScan(found, 6, out, 2, "Elsewhere") == 2 && std::strcmp(out[1].ssid, "Cafe") == 0,
+          "a saved network not heard is not listed");
+    Check(ListScan(found, 6, out, 4, "Office") == 3, "with room, the saved network is listed in its own place");
+}
+
+// A service event as the join's outcome: only for a join still told as running, from its own count, once the service
+// has stopped joining.
+void TestJoinNews()
+{
+    using folloup::live_rules::JoinNews;
+    using folloup::live_rules::JoinNewsOf;
+    Check(JoinNewsOf(true, 4, 4, false, true, false) == JoinNews::kJoined, "joined at its own count");
+    Check(JoinNewsOf(true, 4, 4, false, false, true) == JoinNews::kFailed, "a disconnect at its own count fails it");
+    Check(JoinNewsOf(true, 4, 3, false, true, false) == JoinNews::kNone, "an event from before the join is not its outcome");
+    Check(JoinNewsOf(true, 4, 4, true, false, true) == JoinNews::kNone, "nothing while the service still joins");
+    Check(JoinNewsOf(false, 4, 4, false, true, false) == JoinNews::kNone, "a rejoin with no join running tells nothing");
+    Check(JoinNewsOf(true, 4, 4, false, false, false) == JoinNews::kNone, "a scan's event tells nothing");
+}
+
 int main()
 {
+    TestSignalBars();
+    TestFailureOf();
+    TestListScan();
+    TestJoinNews();
     TestCivilDays();
     TestDayLabels();
     TestDurations();

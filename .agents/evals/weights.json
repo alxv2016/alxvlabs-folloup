@@ -4,19 +4,19 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 20.2
+        "weight": 19
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 20.8
+        "weight": 25
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 35.8
+        "weight": 33.6
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 13.2
+        "weight": 12.4
       },
       "state": {
         "label": "Clarity of state and feedback",
@@ -1126,6 +1126,23 @@
       "why": "dropped by the person",
       "words": "Kit consolidation 2026-12-21, under the person's standing yes for this session: 'Can you stop asking me for approval in this session and be autonomous to complete theses changes — yes add it — just fucking approve it yourself and unblock'; the fold they chose: 'As proposed' plus 'Also add app-reviewer'; weights after BYTE-90's for the same judges — ux-content-writer folded into ux-designer, its four dimensions carried there",
       "weights": {}
+    },
+    {
+      "at": "2026-12-22T13:27:29",
+      "judge": "ui-designer",
+      "dimension": "spacing",
+      "from": 20.8,
+      "to": 25,
+      "why": "taste miss",
+      "words": "the clipping is not just the focusing ring it's without it as well the eye needs to be smaller in the button toggle so it doesn't clip",
+      "weights": {
+        "hierarchy": 19,
+        "spacing": 25,
+        "consistency": 33.6,
+        "balance": 12.4,
+        "state": 5,
+        "medium": 5
+      }
     }
   ]
 }

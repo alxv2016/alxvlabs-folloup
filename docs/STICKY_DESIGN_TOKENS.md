@@ -748,7 +748,11 @@ their value on each refresh — the design check reads them (§7).
   32 px facts line would clip 4 px a side. So the row draws a 23 × 28 variant, the same art through the same rule at a 31 px art box
   (`glyph_lock_small`, the approved `network_row_lock_mock1.png`). It stands whole in the line with 2 px above and below, its ink centre
   "Locked"'s and `spacing.sm` to the word's box, 10 px ink to ink (held by `network_row_lvgl_test.cpp` on the frame).
-  A check is 30 × 22 for a row's facts line, the dropdown's chevron 18 × 34, and the two eyes 42 × 37 on one shared box.
+  A check is 30 × 22 for a row's facts line, and the dropdown's chevron 18 × 34.
+  The two eyes are 34 × 30 on one shared box, cut at the 36 px art box `EYE`. They stand whole in a field's 34 px
+  button, touching its sides, with 2 px clear above and below. A larger box clips them; a smaller one is too small to
+  read. 36 and 34 are the eye's own sizes, the person's D (2026-12-22), not tokens. `text_input_lvgl_test.cpp` holds
+  the fit.
   The Wi-Fi screen's network line has its own three, last in `marks.c`, at a 28 px art box: the signal 28 × 21 on one shared box, the padlock 20 × 26 and the check 28 × 20
   (`glyph_row_signal_*`, `glyph_row_lock`, `glyph_row_check`; `wifi_marks_mock1`, option A). The check is scaled to the signal's width at half coverage; none of the three has a pixel outside a 2 × 2 block.
   They are cut by one rule (`make_marks.py`'s docstring and DESIGN → Components → Icons). An ink pixel is where the area-averaged alpha is 16
@@ -1074,14 +1078,19 @@ their value on each refresh — the design check reads them (§7).
   Disabled is `DitherWhenDisabled` and the words' own `text-disabled`; the trickle flag passes the state to the row and the labels,
   since a colour a child sets for itself beats its parent's disabled style.
 - **The button is the kit's icon button at another size**: `detail::MakeIconButtonSized(parent, action, variant, size, radius, words)`
-  in `icon_button.cpp`, which `MakeIconButton` calls with `spacing.target` and `rounded.lg`; the field calls it with ghost, `spacing.xl` (32)
-  and ``rounded.xl` − kSpacingMd` = 0 (square), so its face, ring (RingOutside: 4 px, `spacing.focus-offset` out, so 8 px of reach, the
-  ring's outer radius 8 on the same corner centre as the frame's), disabled look and group join are the icon button's own. It stands 16 px
-  from the frame's right, top and bottom edges (13 px inside the 3 px outline); `lv_obj_set_ext_click_area(button, (spacing.target − size) / 2)` makes
-  its hit the 64 × 64 square at the frame's right end, the frame's edges its own `[HOST]`: `tests/host/text_input_lvgl_test.cpp` checks
-  the three distances and the corner points of the square on LVGL's real layout. `IconAction` gains `kClear` (the cross, `glyph_close`),
-  `kEyeOpen` and `kEyeSlashed`; the eye pair, `glyph_eye_on` and `glyph_eye_off`, is cut by `make_marks.py` from BYTE-90's `visible-on` and
-  `visible-off` with one shared crop (2, 12, 126, 120), 30 × 26, no trim, so the pair registers; the eye shows the action.
+  in `icon_button.cpp`, which `MakeIconButton` calls with `spacing.target` and `rounded.lg`. The field calls it with ghost, 34 px
+  (`spacing.xl` + `spacing.stroke.hairline`; the person's D, 2026-12-22, the eye's own size, not a token) and
+  `rounded.xl` − `kSpacingMd` = 0, a square. Its face, disabled look and group join are the icon button's own. So is its
+  ring: RingOutside, 4 px, `spacing.focus-offset` out, so 8 px of reach, its outer radius 8 on the frame's corner centre.
+- **The button stands 15 px from the frame's right, top and bottom edges**: `kButtonInset`, 12 px inside the 3 px
+  outline. Its right edge and its 15 px click ext meet the frame's edge.
+- **Its hit is the 64 × 64 square at the frame's right end**: `lv_obj_set_ext_click_area(button, (spacing.target − size) / 2)`,
+  the frame's edges its own `[HOST]`. `tests/host/text_input_lvgl_test.cpp` checks the three distances and the square's
+  corner points on LVGL's real layout.
+- **The glyphs**: `IconAction` gains `kClear` (the cross, `glyph_close`), `kEyeOpen` and `kEyeSlashed`. The eye
+  pair, `glyph_eye_on` and `glyph_eye_off`, is cut by `make_marks.py` from BYTE-90's `visible-on` and `visible-off`.
+  Both share one box, 34 × 30: the 36 px art box `EYE`, the union of the two faces' ink. So the pair registers and
+  stands whole in the 34 px button, touching its sides with 2 px clear above and below. The eye shows the action.
   On a V1.0 and a V2.0 the eye and the clear button read inside the `rounded.xl` corner, and the ring's white gap to the
   outline shows `[SEEN]`.
 - **The password mask and the reveal**: the field keeps the real text and draws `•` (U+2022, in the font) for each character but the last,

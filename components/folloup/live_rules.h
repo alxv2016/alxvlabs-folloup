@@ -8,12 +8,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 
 namespace folloup {
 
 // The banner that takes the tracker's place.
 enum class Banner : uint8_t { kNone, kFirstCapture, kNoCard };
+
+// Why a join failed: for no reason the logic knows, because the password was refused (`AUTH FAILED`), or because the
+// network was not found (`AP NOT FOUND`).
+enum class ConnectFailure : uint8_t { kGeneric, kPassword, kNotFound };
 
 namespace live_rules {
 
@@ -232,6 +237,84 @@ constexpr uint16_t FormatWaitSeconds(uint64_t card_bytes)
     return static_cast<uint16_t>(stepped < kFormatWaitStepS   ? kFormatWaitStepS
                                  : stepped > kFormatWaitMostS ? kFormatWaitMostS
                                                               : stepped);
+}
+
+// --- Wi-Fi (slice 4) -------------------------------------------------------------------------------------------------
+
+// A network's signal as the Wi-Fi screen's 0 to 3 bars: the earlier firmware's setup page's four steps
+// (`getSignalIcon` in its portal's wifi.ts: -50, -60 and -70 dBm, `[SRC]`), one bar fewer each, since the screen draws
+// no bar for the weakest.
+constexpr int8_t SignalBars(int rssi)
+{
+    return static_cast<int8_t>(rssi >= -50 ? 3 : rssi >= -60 ? 2 : rssi >= -70 ? 1 : 0);
+}
+
+// A failed join's reason, in the service's words (wifi_service.h, Event), as the screen's three outcomes: the password
+// refused, the network not found, or anything else.
+inline ConnectFailure FailureOf(const char *detail)
+{
+    if (detail == nullptr) {
+        return ConnectFailure::kGeneric;
+    }
+    if (std::strcmp(detail, "AUTH FAILED") == 0 || std::strcmp(detail, "HANDSHAKE TIMEOUT") == 0) {
+        return ConnectFailure::kPassword;
+    }
+    if (std::strcmp(detail, "AP NOT FOUND") == 0) {
+        return ConnectFailure::kNotFound;
+    }
+    return ConnectFailure::kGeneric;
+}
+
+// One network the scan found, as the service lists it: strongest first.
+struct ScanRow {
+    const char *ssid;
+    int rssi;
+    bool secured;
+};
+
+// The rows the Wi-Fi screen lists, from the scan's, in the scan's order: a name with no letters is left out, as the
+// old's scan left out hidden networks, a name heard again from another access point is listed once, at its first and
+// strongest, and no more than `max` are kept, as many as the screen has rows for. The old listed every one; a name
+// twice could not be told apart, since the screen chooses a network by its name. Returns how many were kept.
+// `keep`, the saved network, is always listed when heard: beyond the `max` strongest it takes the last place (the
+// person, 2026-12-22, "Always list the saved one").
+inline int ListScan(const ScanRow *found, int found_count, ScanRow *out, int max, const char *keep = nullptr)
+{
+    int count = 0;
+    bool kept = keep == nullptr || keep[0] == '\0';
+    for (int i = 0; i < found_count && count < max; ++i) {
+        if (found[i].ssid == nullptr || found[i].ssid[0] == '\0') {
+            continue;
+        }
+        bool seen = false;
+        for (int j = 0; j < count && !seen; ++j) {
+            seen = std::strcmp(out[j].ssid, found[i].ssid) == 0;
+        }
+        if (!seen) {
+            kept = kept || std::strcmp(found[i].ssid, keep) == 0;
+            out[count++] = found[i];
+        }
+    }
+    for (int i = 0; !kept && count == max && max > 0 && i < found_count; ++i) {
+        if (found[i].ssid != nullptr && std::strcmp(found[i].ssid, keep) == 0) {
+            out[max - 1] = found[i];  // its first, so strongest, sighting
+            kept = true;
+        }
+    }
+    return count;
+}
+
+// What one of the service's events means for the join the person started: none, joined or failed. `waiting` is a join
+// still told as running; `ours` is the service's join count when it began, `theirs` the event's. An event from before
+// the join (an older count), or one while the service still joins, is not its outcome.
+enum class JoinNews : uint8_t { kNone, kJoined, kFailed };
+constexpr JoinNews JoinNewsOf(bool waiting, uint32_t ours, uint32_t theirs, bool joining, bool connected_event,
+                              bool disconnected_event)
+{
+    if (!waiting || ours != theirs || joining) {
+        return JoinNews::kNone;
+    }
+    return connected_event ? JoinNews::kJoined : disconnected_event ? JoinNews::kFailed : JoinNews::kNone;
 }
 
 }  // namespace live_rules

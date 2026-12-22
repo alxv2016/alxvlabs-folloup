@@ -71,7 +71,9 @@ Or a log to triage.
    `python tests/bench/screenshot.py -o <scratchpad>/<board>_<state>.png`. Open every PNG and say what it shows — what
    renders, what is cut off or overlaps, where the ring sits, and what differs from the approved mock when one is given.
    A state not reached, or a frame that does not show what the walk asked, is a FAIL. The frame is what the firmware
-   sent, not the ink (STICKY_EPAPER_WAVEFORMS §6.2).
+   sent, not the ink (STICKY_EPAPER_WAVEFORMS §6.2). Type each `key` word on the command line itself — never in a shell
+   variable or a wrapper function: the guard logs the command as written, and `verify.py target --walk` counts only a
+   logged command whose words hold `key`.
 7. **The microphone, when capture or recording changed** — `python tests/bench/speak_record.py [--port P] --out
    <scratchpad>/mic` with ESP-IDF's Python. The Mac's voice says the phrase at the board while it records, and the
    board's clip comes back as a WAV (build-run-test → The microphone). Add `--hold` when Record, the capture or the

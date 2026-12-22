@@ -9,6 +9,7 @@
 #include "home.h"
 #include "lvgl_display.h"
 #include "mock_model.h"
+#include "network_details.h"
 // The live model is the device's: the host builds this file without the ported services, and its frames draw the mock's
 // (FOLLOUP_UI_PORT §19).
 #if __has_include("recording_archive_service.h")
@@ -34,7 +35,7 @@ namespace {
 constexpr const char *kTag = "folloup";
 
 // Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
-// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings`, `settings.wifi` and `settings.time` are the footer's Settings, Wi-Fi and Time tiles'; `welcome` is Settings' Setup guide's
+// `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings`, `settings.wifi` and `settings.time` are the footer's Settings, Wi-Fi and Time tiles'; `settings.wifi.network` is the page the Wi-Fi list opens on the network in use; `welcome` is Settings' Setup guide's
 // and the first run's (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
@@ -44,6 +45,7 @@ constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Ma
                                      {"details", details::Make},
                                      {"settings", router::NoParam<settings::Make>},
                                      {"settings.wifi", router::NoParam<wifi::Make>},
+                                     {"settings.wifi.network", router::NoParam<network_details::Make>},
                                      {"settings.time", router::NoParam<time_page::Make>},
                                      {"welcome", router::NoParam<welcome::Make>}};
 
@@ -313,6 +315,30 @@ void RunScanResult(int index)
     }
 }
 
+// `wnet` opens the network details page over Wi-Fi in W1 (Home Studio in use); `wdrop` drops that network as a lost signal does, with no Disconnect toast: the page keeps its name and
+// status and loses the rest; `wdeny` makes the next Forget refused, the page's error frame.
+constexpr Word kNetworkWords[] = {{"wnet", 0}, {"wdrop", 1}, {"wdeny", 2}};
+void RunNetwork(int index)
+{
+    if (index == 0) {
+        Use(WifiVariant::kW1);
+        sticky::Close();
+        router::PopToRoot();
+        router::PushRoute("settings.wifi");
+        router::PushRoute("settings.wifi.network");
+    } else if (index == 1) {
+        if (Disconnect()) {  // with the live model on, a real Disconnect: the network is left, its password kept
+            MarkDisconnectTold();
+            wifi::Apply(Wifi(), Status());
+        } else {
+            ESP_LOGW(kTag, "mock: no network is in use to drop (try mock wnet)");
+        }
+    } else {
+        RefuseForgets(true);
+        ESP_LOGI(kTag, "mock: the next Forget is refused (the mock's; the live model's goes to the service)");
+    }
+}
+
 // `mock t1`..`t10` open Time in the variant's state over Home (t4 the wait toast and Save disabled, t5 the synced toast, t6 the failed sync's, t7 the saved toast, t8 the failed save's). The numbered
 // `t` words are a letter and a digit; Vibe check's `tok`, `tfail` and `tlimit` are named words, so the two never meet.
 void RunTime(int value)
@@ -374,7 +400,7 @@ constexpr Family kFamilies[] = {Of(kHomeWords, RunHome), Of(kSummaryOutcomeWords
                                    Of(kNoteOutcomeWords, RunNoteTranscriptionOutcome), Of(kTodoOutcomeWords, RunTodoTranscriptionOutcome),
                                    Of(kDetailsOutcomeWords, RunDetailsOutcome), Of(kRecordSaveWords, RunRecordSave),
                                    Of(kRecordTranscriptionWords, RunRecordTranscription), Of(kFormatOutcomeWords, RunFormatOutcome),
-                                   Of(kJoinOutcomeWords, RunJoinOutcome), Of(kScanResultWords, RunScanResult), Of(kTimeSaveWords, RunTimeSave),
+                                   Of(kJoinOutcomeWords, RunJoinOutcome), Of(kScanResultWords, RunScanResult), Of(kNetworkWords, RunNetwork), Of(kTimeSaveWords, RunTimeSave),
                                    Of(kTimeSyncWords, RunTimeSync), Of(kTimeNetworkWords, RunTimeNetwork)};
 constexpr Numbered kNumbered[] = {{'f', V(FollowupsVariant::kF7) + 1, RunFollowups},
                                   {'s', V(StickyVariant::kS6) + 1, RunSticky},
@@ -420,11 +446,11 @@ void Locked(const char *word, void (*run)(int value), int value, bool force_mock
     lvgl_display::Unlock();
 }
 
-// The bench word `mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8`:
+// The bench word `mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|wnet|wdrop|wdeny|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8`:
 // shows Home, Follow-ups, the Sticky, Summary, Vibe check, Notes, To-dos, Details, Record, Settings, Wi-Fi, Time or Welcome in one of the mock model's variants, so the glass can be photographed in each; `tyok` and `tyfail` land
 // the sync Time's Save started with Wi-Fi connected (or t4), `tnet` is the network's time arriving with no press, and `tsok` and `tsfail` arm the next Save with no Wi-Fi to succeed or fail; `gok`, `gfail` and `gnocard` land
 // the outcome of the format Settings' Format SD started (press it and confirm, or g5); `wok`, `wauth`, `wgone` and `wfail` land the outcome of the join Wi-Fi's Connect started (or w8), and `wsok`, `wsnone` and
-// `wsfail` that of the scan its Scan started (or w3); `rok` and `rfail` land
+// `wsfail` that of the scan its Scan started (or w3); `wnet` opens the network details page over Wi-Fi, `wdrop` drops its network and `wdeny` refuses its next Forget; `rok` and `rfail` land
 // the write of a recording being saved and `rtok`, `rtfail` and `rtlimit` the transcription after it; `ok`, `fail`,
 // `limit` and `queue` land the outcome of the request Summary's button started, `tok`, `tfail` and `tlimit` that of the transcription Vibe check's Transcribe started,
 // `ntok`, `ntfail` and `ntlimit` that of the one Notes shows in n5, `dtok`, `dtfail` and `dtlimit` that of the one To-dos shows in d5, and `itok`, `itfail` and `itlimit` that of the
@@ -462,7 +488,7 @@ void ConsoleMock(const char *arg)
         }
     }
     ESP_LOGW(kTag,
-             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8)",
+             "mock: unknown variant \"%s\" (try: mock p1|p2|p3|e|n|f1..f7|s1|s2|s3|s4|s5|s6|u1..u14|ok|fail|limit|queue|v1..v13|tok|tfail|tlimit|n1..n12|ntok|ntfail|ntlimit|d1..d12|dtok|dtfail|dtlimit|i1..i8|itok|itfail|itlimit|r1..r12|rok|rfail|rtok|rtfail|rtlimit|g1..g7|gok|gfail|gnocard|w1..w10|wok|wauth|wgone|wfail|wsok|wsnone|wsfail|wnet|wdrop|wdeny|t1..t10|tsok|tsfail|tyok|tyfail|tnet|o1..o8)",
              arg != nullptr ? arg : "");
 }
 

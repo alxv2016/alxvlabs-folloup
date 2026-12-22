@@ -91,7 +91,9 @@ hand-over that skipped a gate.
 ### Never
 
 - **Take a request to build a UI, a silence, a judge's pass or a check that passed as the person's yes** — only their
-  yes, naming the draft, approves (DESIGN_GATES §2).
+  yes, naming the draft, approves (DESIGN_GATES §2). A fix the person names ("the eye needs to be smaller") is a
+  request, not a yes to a size: draw the options at 480 × 800 and build the one they choose. Building the eye at a
+  size no one saw drew "now too small … you've never shown me a draft" (2026-12-22).
 - **Write production code just to get the first picture, or put a draft in the repo** — the draft lives in the
   scratchpad, and an approved one in `.cache/mocks/<screen>/`.
 - **Change a layer the person did not ask for** — a request for one layer (type, spacing, a grey) leaves every other

@@ -67,9 +67,9 @@ Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Gene
 the chip itself encrypts it.** Say in FolloUp's docs which it is. Encrypt only with the chip's own encryption; a
 scheme the firmware invents keeps its key next to the data.
 
-- **NVS holds no secret of FolloUp's today, only the time zone** (APP_ARCHITECTURE §8). The first feature that stores
-  the Wi-Fi password or the Gemini key in NVS records the person's decision on its store in that section, in the same
-  change.
+- **NVS holds one secret of FolloUp's, the Wi-Fi password, in plain NVS by the person's decision** (APP_ARCHITECTURE
+  §8), beside the time zone. The Gemini key, when slice 5 stores it, records the person's decision on its store in
+  that section, in the same change.
 - **Plain NVS is the person's decision, recorded, never a default an agent picks.** Without NVS encryption, anyone with
   the board, the CH343P and `esptool read-flash` can read, change, erase or add entries. No button is needed, since
   the CH343P's DTR and RTS put the chip in download mode (STICKY_HARDWARE_SPECS §1.1). When the person chooses plain
@@ -177,7 +177,9 @@ and no copy lives longer than its use.
 - **Commit after the write** (`nvs_commit()`), and check every return value: a write that failed leaves the old secret,
   or none, and the screen that took it says the save failed, never that it worked.
 - **Never write a secret from LVGL's task while it holds the lock for long** — a flash write stalls the refresh; hand
-  the write to the service that owns the store.
+  the write to the service that owns the store. One bounded erase on the person's confirm may run there, through the
+  owning service's call, when the screen must say whether it failed: Forget on the network details page erases the
+  saved network with `wifi_service::ForgetSavedNetwork`, which takes the store's lock so a join's save cannot cross it.
 
 Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement).
 
@@ -326,7 +328,10 @@ forgotten.**
   alternative to a setup page; security 0 and 1 are off by default from ESP-IDF 6.0, and turning either on is a
   decision with a reason.
 - **Forgetting a network erases its credentials** — `esp_wifi_restore()` for the driver's stored configuration — and a
-  factory reset erases every secret FolloUp stored.
+  factory reset erases every secret FolloUp stored. On the Sticky, Forget on the network details page erases the
+  service's keys `wifi/ssid` and `wifi/password` first (`ForgetSavedNetwork`, FOLLOUP_UI_PORT §16), and an erase
+  that fails says "Couldn’t forget", never "Forgot"; the driver keeps
+  no copy (`WIFI_STORAGE_RAM`). The page shows the network's name and never the password, not even by its state.
 
 Sources: ESP-IDF Programming Guide, "Wi-Fi Driver" (Wi-Fi NVS flash), migration guide 6.0 "Provisioning".
 

@@ -6,6 +6,7 @@
 idf_component_register(SRCS "folloup.cpp"
                             "live_model.cpp"
                             "live_lists.cpp"
+                            "live_wifi.cpp"
                             "mic_bench.cpp"
                             "home.cpp"
                             "footer.cpp"
@@ -24,10 +25,11 @@ idf_component_register(SRCS "folloup.cpp"
                             "record.cpp"
                             "settings.cpp"
                             "wifi.cpp"
+                            "network_details.cpp"
                             "time_page.cpp"
                             "welcome.cpp"
                             "mock_model.cpp"
                        PRIV_REQUIRES app_hooks router widgets ui design_tokens lvgl_display esp_hw_support lvgl__lvgl log
                                      devices storage_service recording_archive_service recording_service
                                      recording_session_service microphone_service timezone_service board_config
-                                     esp_timer)
+                                     esp_timer wifi_service mbedtls)

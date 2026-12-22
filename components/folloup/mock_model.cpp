@@ -1856,6 +1856,13 @@ bool LiveSettingsOn()
 {
     return s_live_settings != nullptr && !s_mock_forced;
 }
+
+const LiveWifi *s_live_wifi = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19, slice 4)
+
+bool LiveWifiOn()
+{
+    return s_live_wifi != nullptr && !s_mock_forced;
+}
 // The bar's own: the Wi-Fi glyph says the access point (phone setup), Wi-Fi on or Wi-Fi off, and the star shows while Wi-Fi is on (Gemini needs it). The rest is B1's.
 DeviceStatus s_settings_bar = {"10:42 AM", WifiState::kConnected, true, 82, false};
 
@@ -1877,12 +1884,17 @@ const SettingsData &Settings()
     if (!s_settings_loaded) {
         Use(SettingsVariant::kG1);  // G1 until a variant is chosen, as Home's is P1
     }
-    if (LiveSettingsOn()) {
-        s_settings_live = s_settings;
-        s_live_settings->storage(&s_settings_live);
-        return s_settings_live;
+    if (!LiveSettingsOn() && !LiveWifiOn()) {
+        return s_settings;
     }
-    return s_settings;
+    s_settings_live = s_settings;
+    if (LiveSettingsOn()) {
+        s_live_settings->storage(&s_settings_live);
+    }
+    if (LiveWifiOn()) {
+        s_settings_live.wifi = s_live_wifi->radio();
+    }
+    return s_settings_live;
 }
 
 void SetLiveSettings(const LiveSettings *live)
@@ -1914,6 +1926,9 @@ void SetWifi(bool on)
         s_settings.access_point = false;  // `StopWifiNow` ends the access point with the station
         CancelJoin();                     // and a join in flight with it
     }
+    if (LiveWifiOn()) {
+        s_live_wifi->set_radio(on);
+    }
     SyncSettingsBar();
 }
 
@@ -1923,6 +1938,10 @@ void SetAccessPoint(bool on)
     s_settings.access_point = on;
     if (on) {
         s_settings.wifi = true;  // `SetAccessPointEnabled(true)` sets `s_wifi_enabled`
+    }
+    if (LiveWifiOn()) {
+        // The radio is the service's and the access point stays the mock's: either way the bar's glyph is redrawn.
+        s_live_wifi->set_radio(s_settings.wifi);
     }
     SyncSettingsBar();
 }
@@ -2011,6 +2030,18 @@ uint32_t s_revision = 0;
 ConnectRequest s_connect = {};
 DisconnectNews s_disconnect = {};
 WifiData s_wifi_view;
+int s_saved_net = kHomeStudio;  // the network the logic keeps a password for: the one last joined, -1 once forgotten
+bool s_saved_refused = false;   // its saved password refused since: Connect asks for one again (the person, 2026-12-22)
+bool s_forget_refused = false;  // RefuseForgets: the page's error frame
+// The mock's address for whichever network is in use: one home network's, as the service would report it.
+constexpr const char *kMockIpAddress = "192.168.1.42";
+constexpr const char *kMockNetmask = "255.255.255.0";
+
+// Connect with none typed joins this network with its saved password.
+bool JoinsSaved(int net)
+{
+    return net >= 0 && net == s_saved_net && !s_saved_refused;
+}
 
 // The list the page shows: the scan's networks, then the one joined when the scan missed it, as the earlier firmware's coordinator adds it.
 void RebuildList()
@@ -2049,6 +2080,9 @@ void SeedWifi(WifiVariant variant)
         s_found[i] = row.found[i];
     }
     s_in_use_net = row.in_use;
+    s_saved_net = row.in_use >= 0 ? row.in_use : kHomeStudio;
+    s_saved_refused = false;
+    s_forget_refused = false;
     s_connect = {row.phase, row.failure, row.generation > 0 ? kNets[kOffice5G].ssid : nullptr, row.generation, false};
     s_disconnect = {};
     RebuildList();
@@ -2065,8 +2099,13 @@ void CancelJoin()
 
 const WifiData &Wifi()
 {
+    if (LiveWifiOn()) {
+        return s_live_wifi->read();
+    }
     const bool on = Settings().wifi;
-    s_wifi_view = {on, s_scan, s_list, on ? s_list_count : 0, on ? s_list_in_use : -1, (s_revision << 1) | (on ? 1u : 0u), s_connect, s_disconnect};
+    const bool joined = on && s_in_use_net >= 0;
+    s_wifi_view = {on,          s_scan,      s_list, on ? s_list_count : 0, on ? s_list_in_use : -1, (s_revision << 1) | (on ? 1u : 0u),
+                   s_connect,   s_disconnect, joined ? kMockIpAddress : "", joined ? kMockNetmask : ""};
     return s_wifi_view;
 }
 
@@ -2081,6 +2120,9 @@ void Use(WifiVariant variant)
 
 bool StartScan()
 {
+    if (LiveWifiOn()) {
+        return s_live_wifi->scan();
+    }
     if (!Settings().wifi || s_scan == ScanPhase::kRunning) {
         return false;
     }
@@ -2106,9 +2148,16 @@ bool FinishScan(ScanResult result)
 
 bool StartConnect(const char *ssid, const char *password)
 {
-    (void)password;  // handed to the service by the logic; the mock keeps none
+    if (LiveWifiOn()) {
+        return s_live_wifi->connect(ssid, password);
+    }
     const int net = NetOf(ssid);
     if (!Settings().wifi || net < 0 || s_connect.phase == ConnectPhase::kStarted) {
+        return false;
+    }
+    // The password is handed to the service by the logic, and the mock keeps none; with none typed, a secured network
+    // joins only when it is the saved one, with its saved password, and that password was not refused since.
+    if (kNets[net].secured && (password == nullptr || password[0] == '\0') && !JoinsSaved(net)) {
         return false;
     }
     s_in_use_net = -1;  // the earlier firmware leaves the network it was on to join another
@@ -2129,6 +2178,10 @@ bool FinishConnect(bool succeeded, ConnectFailure failure)
     s_connect.told = false;
     if (succeeded) {
         s_in_use_net = NetOf(s_connect.ssid);
+        s_saved_net = s_in_use_net;  // the old saves a join's network on success
+        s_saved_refused = false;
+    } else if (failure == ConnectFailure::kPassword && NetOf(s_connect.ssid) == s_saved_net) {
+        s_saved_refused = true;
     }
     RebuildList();
     SyncSettingsBar();
@@ -2137,24 +2190,83 @@ bool FinishConnect(bool succeeded, ConnectFailure failure)
 
 bool Disconnect()
 {
+    if (LiveWifiOn()) {
+        return s_live_wifi->disconnect();
+    }
     if (!Settings().wifi || s_in_use_net < 0) {
         return false;
     }
-    s_disconnect = {kNets[s_in_use_net].ssid, s_disconnect.generation + 1, false};
+    s_disconnect = {kNets[s_in_use_net].ssid, s_disconnect.generation + 1, false, false};
     s_in_use_net = -1;
     RebuildList();
     SyncSettingsBar();
     return true;
 }
 
+bool Forget(const char *ssid)
+{
+    if (LiveWifiOn()) {
+        return s_live_wifi->forget(ssid);
+    }
+    const int net = ssid != nullptr ? NetOf(ssid) : -1;
+    if (net < 0 || s_forget_refused) {
+        s_forget_refused = false;  // `wdeny` refuses one Forget
+        return false;
+    }
+    s_disconnect = {kNets[net].ssid, s_disconnect.generation + 1, false, true};
+    if (s_saved_net == net) {
+        s_saved_net = -1;
+        s_saved_refused = false;
+    }
+    if (s_in_use_net == net) {
+        s_in_use_net = -1;
+    }
+    RebuildList();
+    SyncSettingsBar();
+    return true;
+}
+
+void RefuseForgets(bool refuse)
+{
+    s_forget_refused = refuse;
+}
+
 void MarkConnectTold()
 {
+    if (LiveWifiOn()) {
+        s_live_wifi->connect_told();
+        return;
+    }
     s_connect.told = true;
 }
 
 void MarkDisconnectTold()
 {
+    if (LiveWifiOn()) {
+        s_live_wifi->disconnect_told();
+        return;
+    }
     s_disconnect.told = true;
+}
+
+bool WifiSaved(const char *ssid)
+{
+    if (LiveWifiOn()) {
+        return s_live_wifi->saved(ssid);
+    }
+    return ssid != nullptr && JoinsSaved(NetOf(ssid));
+}
+
+void WifiOpened()
+{
+    if (LiveWifiOn()) {
+        (void)s_live_wifi->scan();  // the old's page scanned as it opened; the scan's own state says what it does
+    }
+}
+
+void SetLiveWifi(const LiveWifi *live)
+{
+    s_live_wifi = live;
 }
 
 // --- Time -------------------------------------------------------------------------------------------------------------------------------------
@@ -2292,7 +2404,7 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited)
     const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
     time_edited = time_edited || !now.clock_set;  // a clock never set has no time to leave running: the rollers' is kept
     if (LiveClockOn()) {
-        // No Wi-Fi until slice 4. The zone first, keeping the wall clock, then the clock when a roller was edited: the
+        // No network time until slice 4's part for it. The zone first, keeping the wall clock, then the clock when a roller was edited: the
         // rollers are a wall time in the zone just kept. A refused zone keeps nothing, so a retry is safe; a refused
         // clock keeps the zone, and the screen's retry writes the same rollers again.
         bool written = s_live_clock->write_zone(kept);

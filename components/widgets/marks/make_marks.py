@@ -19,7 +19,8 @@ Icons):
      128 px art is area-averaged to the same 44 px box; the status bar's star and Wi-Fi glyphs, to
      `spacing.status-glyph`, 32 px.
      The other art boxes are the network row's padlock, `LOCK_SMALL`, 31 px, so the padlock stands whole in the 32 px facts line; the follow-up
-     row's and the Sticky's transcript, audio and pin glyphs, at `STATUS`, 32 px, so they stand whole on the 32 px header line; and the
+     row's and the Sticky's transcript, audio and pin glyphs, at `STATUS`, 32 px, so they stand whole on the 32 px header line; the
+     password field's two eyes, `EYE`, 36 px (the person's D, 2026-12-22; not a token), so an eye stands whole in the field's 34 px button; and the
      empty pages' pin, `PIN_EMPTY`, 64 px (DESIGN → Exceptions → The empty-state pin), which Summary's empty view's star, Vibe check's
      empty panel's bulb and To-dos' empty page's task mark share.
   2. A pixel is ink where the art's alpha, averaged over the pixel's area, is at least 16 of 255 — the earlier firmware's own threshold
@@ -63,6 +64,7 @@ ROW_ART = 28  # the network line's signal and padlock art box: 28 x 21 and 20 x 
 CHEVRON = 38  # the Sticky's chevrons' art box: 19 x 32 of ink at about half coverage (sticky_close_mock1, option C)
 CLOSE = 30  # Close, the one cross: BYTE-90's cross scaled from its ink box to 30 x 30, the chevrons' weight
 CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
+EYE = 36     # the person's D (2026-12-22), not a token: the password field's eyes' art box, 34 x 30 of ink, so an eye stands whole in the field's 34 px button
 COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
 HALF = 112   # about half coverage, for the two glyphs the old threshold leaves at 6 px
 
@@ -91,7 +93,9 @@ BYTE90_ALONE = [("glyph_lock", "lock", ICON, "a secured network's padlock, on th
                 ("glyph_lock_small", "lock", LOCK_SMALL, "a secured network's padlock on the 32 px facts line, mock 6's padlock at the 31 px art box"),
                 ("glyph_fact_check", "check", ICON, "the connected network's check on its facts line"),
                 ("glyph_chevron", "select-chevron", ICON, "a dropdown's up-and-down chevron")]
-# The password field's two eyes, one shared box so the face swaps with no shift: (C name, art file, what)
+# The password field's two eyes, one shared box so the face swaps with no shift, cut at their own art box EYE, 36 px (the person's D, not a token): the
+# box is 34 x 30 of ink, so the eye stands whole in the field's 34 px button, touching its sides and 2 px clear above and below. At the 44 px art
+# box it ran 42 x 37, wider than the button, and the button clipped it; at 24 px it was 24 x 21, too small. (C name, art file, what)
 BYTE90_EYES = [("glyph_eye_on", "visible-on", "a password field's show: the open eye, the action while the text is hidden"),
                ("glyph_eye_off", "visible-off", "a password field's hide: the slashed eye, the action while the text shows")]
 
@@ -309,7 +313,7 @@ def all_marks(sources):
         marks.append((name, crop(g, box), what))
     for name, art, box_size, what in BYTE90_ALONE:
         marks.append((name, trim(cut(byte90 / (art + ".png"), box_size, COVER)), what))
-    eyes = [cut(byte90 / (art + ".png"), ICON, COVER) for _, art, _ in BYTE90_EYES]
+    eyes = [cut(byte90 / (art + ".png"), EYE, COVER) for _, art, _ in BYTE90_EYES]
     box = union_box(eyes)
     for (name, _, what), g in zip(BYTE90_EYES, eyes):
         marks.append((name, crop(g, box), what))

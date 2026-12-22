@@ -3,7 +3,7 @@
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -18,6 +18,7 @@
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/network_details.h"
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/wifi.h"
@@ -662,6 +663,7 @@ void TestSettingsWords()
 }
 
 void TestWifiOutcomes();
+void TestNetworkWords();
 
 // The route `settings.wifi` and the words for Wi-Fi: `mock w1` to `w10` open it on the variant over Home, a number out of range is no variant, and each word takes the lock once and a
 // refused one never; then the outcome words (TestWifiOutcomes).
@@ -685,6 +687,39 @@ void TestWifiWords()
     }
     Check(s_locks == locks, "an unknown Wi-Fi variant does not take the lock");
     TestWifiOutcomes();
+    TestNetworkWords();
+}
+
+// `wnet` opens the network details page over Wi-Fi in W1, `wdrop` drops its network in place and silently, and `wdeny` makes the next Forget refused; the route is `settings.wifi.network`.
+void TestNetworkWords()
+{
+    Check(router::FindRoute("settings.wifi.network") != nullptr, "the boot step registers the `settings.wifi.network` route");
+    const int locks = s_locks, unlocks = s_unlocks;
+    Check(app_hooks::RunConsoleWord("mock wnet"), "mock wnet: a registered word runs");
+    Settle();
+    Check(router::Depth() == 3 && lv_screen_active() == folloup::network_details::Root() && folloup::wifi::Root() != nullptr, "mock wnet: the page is on top of Wi-Fi, over Home");
+    Check(s_locks == locks + 1 && s_unlocks == unlocks + 1, "mock wnet: the lock is taken once and given back");
+    lv_obj_t *value = lv_obj_get_child(folloup::network_details::PartsNow().rows[folloup::network_details::kStatus], 1);
+    Check(std::string(lv_label_get_text(value)) == "Connected", "mock wnet: Home Studio is connected");
+    value = lv_obj_get_child(folloup::network_details::PartsNow().rows[folloup::network_details::kStatus], 1);
+    Check(app_hooks::RunConsoleWord("mock wdrop"), "mock wdrop: a registered word runs");
+    Settle();
+    Check(std::string(lv_label_get_text(value)) == "Not connected" && lv_screen_active() == folloup::network_details::Root() && !widgets::ToastShowing(),
+          "mock wdrop: the page says Not connected in place, with no toast");
+    Check(app_hooks::RunConsoleWord("mock wdrop") && lv_screen_active() == folloup::network_details::Root(), "mock wdrop again: no network to drop, the page as it was");
+    Check(app_hooks::RunConsoleWord("mock wnet"), "mock wnet again: runs");
+    Settle();
+    value = lv_obj_get_child(folloup::network_details::PartsNow().rows[folloup::network_details::kStatus], 1);
+    Check(router::Depth() == 3 && std::string(lv_label_get_text(value)) == "Connected", "mock wnet again: the page stands afresh, connected");
+    Check(app_hooks::RunConsoleWord("mock wdeny") && !folloup::Forget("Home Studio") && folloup::Wifi().in_use == 0, "mock wdeny: the next Forget is refused");
+    for (const char *line : {"mock wn", "mock wnetx", "mock wd", "mock wdropx"}) {
+        Check(app_hooks::RunConsoleWord(line) && router::Depth() == 3, std::string("\"") + line + "\": not a word, the page stays");
+    }
+    Check(app_hooks::RunConsoleWord("mock w1"), "mock w1 puts the list back, which resets the refusal");
+    Settle();
+    Check(folloup::Forget("Home Studio"), "and Forget goes through again");
+    Check(app_hooks::RunConsoleWord("mock w1"), "w1 again");
+    Settle();
 }
 
 // `wok|wauth|wgone|wfail` land the join W8 holds, `wsok|wsnone|wsfail` the scan W3 holds, and no other screen's word lands either.

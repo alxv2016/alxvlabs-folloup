@@ -17,8 +17,14 @@ namespace widgets {
 namespace dt = design_tokens;
 
 namespace {
-constexpr int32_t kButton = dt::kSpacingXl;                      // the in-field button, square
+// The in-field button, square: the person's D (2026-12-22), not a token — `spacing.xl` + `spacing.stroke.hairline`, 34 px,
+// the smallest square that holds the password field's eye whole (34 x 30 of ink, `EYE` in make_marks.py); the next token
+// up, `spacing.icon`, is 44.
+constexpr int32_t kButton = dt::kSpacingXl + dt::kSpacingStrokeHairline;
 constexpr int32_t kButtonRadius = dt::kRoundedXl - dt::kSpacingMd;  // `rounded.xl` less `spacing.md` is 0: a square button
+// The button's inset from the frame's right, inside the 3 px outline: `spacing.md` less the outline and 1, 12 px, so it
+// stands 15 px from the frame's outer edge and its 15 px click ext lands on that edge (the person's D).
+constexpr int32_t kButtonInset = dt::kSpacingMd - dt::kSpacingStrokeDefault - 1;
 constexpr int32_t kCaretWidth = dt::kSpacingStrokeDefault;
 constexpr const char *kBullet = "\xE2\x80\xA2";                  // • U+2022, in the font
 
@@ -170,16 +176,9 @@ void OnDelete(lv_event_t *e)
     delete s;
 }
 
-TextInput Make(lv_obj_t *parent, const char *placeholder, int32_t width, bool in_keyboard, bool password)
+// The frame: white, a reserved 3 px edge drawn black, `rounded.xl`; disabled, the light dither with no edge.
+lv_obj_t *MakeFrame(lv_obj_t *parent, int32_t width, State *s)
 {
-    State *s = new State{};
-    s->password = password;
-    s->in_keyboard = in_keyboard;
-    if (width <= 0) {
-        width = dt::kSpacingContent;
-    }
-
-    // The frame: white, a reserved 3 px edge drawn black, `rounded.xl`; disabled, the light dither with no edge.
     lv_obj_t *frame = lv_button_create(parent);
     lv_obj_remove_style_all(frame);  // touch-exception: no pressed look — a row of a sheet or list view and a field are not in the pressed set (DESIGN → Components → States → Pressed)
     lv_obj_set_scrollable(frame, false);
@@ -195,10 +194,14 @@ TextInput Make(lv_obj_t *parent, const char *placeholder, int32_t width, bool in
     // (SetInputEnabled) to the words and the button.
     lv_obj_set_user_data(frame, s);
     s->frame = frame;
+    return frame;
+}
 
-    // The typed area: `spacing.md` in from the edge to the button's hit square, which the frame's own right end holds.
+// The typed area: `spacing.md` in from the edge to the button's hit square, which the frame's own right end holds.
+void MakeTypedRow(State *s, int32_t width, const char *placeholder)
+{
     const int32_t area = width - dt::kSpacingTarget - dt::kSpacingMd;
-    lv_obj_t *row = detail::Bare(frame);
+    lv_obj_t *row = detail::Bare(s->frame);
     lv_obj_set_size(row, area, ui::LineBox(ui::Type::kLabel));
     lv_obj_align(row, LV_ALIGN_LEFT_MID, dt::kSpacingMd - dt::kSpacingStrokeDefault, 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
@@ -225,21 +228,36 @@ TextInput Make(lv_obj_t *parent, const char *placeholder, int32_t width, bool in
     lv_obj_set_style_margin_left(s->placeholder, dt::kSpacingSm, 0);
     lv_obj_set_style_max_width(s->placeholder, area - kCaretWidth - dt::kSpacingSm, 0);
     ui::FitLineBox(s->placeholder, ui::Type::kCaption);
+}
 
+// The button: the icon button, ghost, 34 px (kButton) and square, kButtonInset from the frame's right; its hit area is
+// the 64 px square at the frame's right end.
+void MakeButton(State *s)
+{
+    const IconAction action = s->password ? IconAction::kEyeOpen : IconAction::kClear;
+    s->button = detail::MakeIconButtonSized(s->frame, action, ButtonVariant::kGhost, kButton, kButtonRadius,
+                                            s->password ? "shows it" : "clears it");
+    lv_obj_align(s->button, LV_ALIGN_RIGHT_MID, -kButtonInset, 0);
+    lv_obj_set_ext_click_area(s->button, (dt::kSpacingTarget - kButton) / 2);  // the hit is the spacing.target square
+    lv_obj_add_event_cb(s->button, OnButtonClicked, LV_EVENT_CLICKED, s);
+}
+
+TextInput Make(lv_obj_t *parent, const char *placeholder, int32_t width, bool in_keyboard, bool password)
+{
+    State *s = new State{};
+    s->password = password;
+    s->in_keyboard = in_keyboard;
+    if (width <= 0) {
+        width = dt::kSpacingContent;
+    }
+    lv_obj_t *frame = MakeFrame(parent, width, s);
+    MakeTypedRow(s, width, placeholder);
     // A stop on a page and in the keyboard alike: its ring round the whole frame, and the next move reaches its button. A page sets an
     // activate handler (OK opens the keyboard); in the keyboard there is none, so OK and a tap on the field do the tick and nothing else.
     detail::Focusable(frame);
     lv_obj_add_event_cb(frame, OnFocusChange, LV_EVENT_FOCUSED, s);
     lv_obj_add_event_cb(frame, OnFocusChange, LV_EVENT_DEFOCUSED, s);
-
-    // The button: the icon button, ghost, `spacing.xl` square and square, `spacing.md` from the frame's edge; its hit area is the
-    // 64 px square at the frame's right end.
-    const IconAction action = password ? IconAction::kEyeOpen : IconAction::kClear;
-    s->button = detail::MakeIconButtonSized(frame, action, ButtonVariant::kGhost, kButton, kButtonRadius,
-                                            password ? "shows it" : "clears it");
-    lv_obj_align(s->button, LV_ALIGN_RIGHT_MID, -(dt::kSpacingMd - dt::kSpacingStrokeDefault), 0);
-    lv_obj_set_ext_click_area(s->button, (dt::kSpacingTarget - kButton) / 2);  // the hit is the spacing.target square
-    lv_obj_add_event_cb(s->button, OnButtonClicked, LV_EVENT_CLICKED, s);
+    MakeButton(s);
     detail::LetRingOut(frame);
     lv_obj_add_event_cb(frame, OnDelete, LV_EVENT_DELETE, s);
     Refresh(s);

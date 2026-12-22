@@ -97,6 +97,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen is out for now.
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; seen on a V2.0 |
 | Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0 |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; seen on a V2.0 |
+| Network details | `settings.wifi.network` | OK or a tap on Wi-Fi's network in use | An addition the person asked for (§5): built from network details mock 2 on the host, 0 px against its 24 frames on both refreshes (§16) |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
 | Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
 
@@ -155,7 +156,8 @@ flowchart TD
 
 | File in `components/folloup/` | Holds |
 | --- | --- |
-| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
+| `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.wifi.network`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
+| `live_wifi.cpp`, `live_wifi.h` | The live Wi-Fi (§19, Wi-Fi): `wifi_service` behind the Wi-Fi screen's `WifiData`, Settings' Wi-Fi toggle and the status bar's Wi-Fi glyph, through `LiveWifi`; the `wifi` bench word |
 | `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
 | `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
@@ -174,6 +176,7 @@ flowchart TD
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
 | `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15), and the live card drawn when it changes (§19) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
+| `network_details.cpp`, `network_details.h` | The network details page over Wi-Fi: the network in use's five facts, Back, and Forget with its dialog and error news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
 | `welcome.cpp`, `welcome.h` | The Welcome screen: the six cards' words, each illustration's labels, the carousel's options, the first-run step, and the accessible names (§18) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; where the focus stays when a list is shown again and whether a screen is on top (§19); and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
@@ -206,7 +209,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - Summary `mock u1..u14` and `mock ok|fail|limit|queue` (§9); Vibe check `mock v1..v13` and `mock tok|tfail|tlimit` (§10).
   - Notes `mock n1..n12` and `mock ntok|ntfail|ntlimit` (§11); To-dos `mock d1..d12` and `mock dtok|dtfail|dtlimit` (§12).
   - Details `mock i1..i8` and `mock itok|itfail|itlimit` (§13); Record `mock r1..r12`, `mock rok|rfail` and `mock rtok|rtfail|rtlimit` (§14).
-  - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15); Wi-Fi `mock w1..w10`, `mock wok|wauth|wgone|wfail` and `mock wsok|wsnone|wsfail` (§16).
+  - Settings `mock g1..g7` and `mock gok|gfail|gnocard` (§15); Wi-Fi `mock w1..w10`, `mock wok|wauth|wgone|wfail`, `mock wsok|wsnone|wsfail` and `mock wnet|wdrop|wdeny` (§16).
   - Time `mock t1..t10`, `mock tsok|tsfail`, `mock tyok|tyfail` and `mock tnet` (§17); Welcome `mock o1..o8` (§18).
 
   A numbered word is a letter and a number from 1 (`f2`, `u14`); `folloup.cpp` holds a table for the named words and the family letters for the rest.
@@ -355,6 +358,10 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Wi-Fi's radio is Settings' toggle: one state. Off lists nothing and keeps the connection, and on again lists the networks and the one joined; every Settings variant stands the connection as W1 has it | `[R]` | The earlier firmware's `wifi_service.cpp`: the radio is the service's, the page only reads it. The bar says connected only while Wi-Fi is on and a network is joined |
 | The keyboard's title is the network's name, or "Wi-Fi password" when the name is wider than the content column; the action is "Connect" and takes an empty password | `[R]` | `wifi_strings2.md`'s keyboard table; the old sets no minimum |
 | A join landing while a screen covers Wi-Fi is told once, when Wi-Fi is on top again, and a screen built after it tells nothing; a wait is told whenever the screen is built while it lasts | `[R]` | The rule of every request's news (§9, §15) |
+| OK or a tap on the network in use opens a network details page with Back and Forget: an addition to the old page, which had none | `[P]` 2026-12-22 | The person: "On a connected network item with a check clicking on it opens a network details page in that page provide the network it's details status and the option to forget or back to go back to the network list", then "Approve" on the UX brief `network_details_ux1.md` |
+| The page is titled "Network details" and shows Network, Status, Signal, IP address and Subnet mask, in that order; no Security, Saved, Router, DNS or Wi-Fi address | `[P]` 2026-12-22 | The person, after iOS's Wi-Fi details: "security, saved is not useful information", "I don't think we need to show Router and DNS", "Remove Wi-Fi address as well", "Should be Status, signal, ip, subnet in that order", "Title should just be "Network details" add a new row for Network, &lt;network name&gt;", then "yes" on `network_details_mock2.png`, Forget black |
+| Forget asks first, in the kit's Dialog on Cancel; a return from the page does not scan again; a saved network not joined keeps its row as it was | `[P]` 2026-12-22 | The brief's recommended answers, under the person's "Approve" on `network_details_ux1.md` |
+| A refused Forget's error falls back to "the network" when its sentence passes two lines, not three as Wi-Fi's toasts do | `[P]` 2026-12-22 | Mock 2's frame 5b draws "the network" for a 32-character name, whose sentence takes three lines; the build follows the approved frame |
 | Time ports the old Time page and nothing more: the zone, the date and time, and Save; anything else is shown to the person as an addition | `[R]` | §1 Do 7. The source is the old repo's `time_page.cpp`, `time_page_coordinator.cpp`, `time_page_interactions.cpp`, `time_page_runtime.cpp` and `timezone_service.cpp` |
 | Time is built from mock 7, with the words of `time_strings2.md` over the mock's placeholders. The recovered `time_mock7.png` stands for the approved mock | `[P]` 2026-11-30 | The person approved mock 7 and the strings on 2026-11-30, and those approvals were carried into the Time build's record on 2026-12-07 (§17) |
 | Time takes its values from six rollers and no keyboard: Hour 01 to 12 and Minute 00 to 59 and Month 01 to 12 circular, AM/PM, Day, and Year 2020 to 2079 | `[P]` 2026-11-30 | The person's answer: rollers only, no number fields and no keyboard. The old page's fields with a keypad become the kit's rollers (§17) |
@@ -416,7 +423,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   Settings' go too: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat` and `MarkFormatTold`, and the words `mock g1..g7` and `gok|gfail|gnocard`; the ported logic
   starts and stops Wi-Fi and the access point, formats the card, and reads its free space, and `settings.cpp` calls whatever replaces them. The "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
   Welcome's go too: `Welcome()`, `Use(WelcomeVariant)`, `OpenWelcome` and `MarkWelcomeSeen`, and the words `mock o1..o8`; the stored first-run flag replaces `Welcome().seen`. `welcome.cpp` reads whatever replaces them, `settings.cpp`'s `OnSetupGuide` calls `OpenWelcome`, and `folloup.cpp`'s `RunWelcome` and its Home-entered step, `welcome::OpenAtFirstEntry`, go with them.
-  Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail` and `wsok|wsnone|wsfail`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
+  Wi-Fi's go too: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `Forget`, `RefuseForgets`, `MarkConnectTold` and `MarkDisconnectTold`, the connection the Settings model's `SyncSettingsBar` reads, and the words `mock w1..w10`, `wok|wauth|wgone|wfail`, `wsok|wsnone|wsfail` and `wnet|wdrop|wdeny`; the ported `wifi_service` scans, joins and leaves, and `wifi.cpp` calls whatever replaces them.
   Time's go too: `Time()`, `Use(TimeVariant)`, `SaveTime`, `FinishTimeSync`, `NetworkTime`, `SetNextSaveFails`, `MarkTimeSaveTold` and `MarkTimeSyncTold`, the zone table `TimeZoneNames`, and the words `mock t1..t10`, `tsok|tsfail`, `tyok|tyfail` and `tnet`; the ported time service sets the clock and the zone and asks the network, and `time_page.cpp` calls whatever replaces them.
 - **The live model's bench pieces go with the mock model in slice 7** (§19). The bench words go: `archive` (with `scan` and `seed`) and
   `card`. So do `recording_service::MakeSilentClip`, which only the seed calls, and the model's `SetLive`, `HasLive`, `ForceMock` and
@@ -1055,6 +1062,22 @@ None in the glass.
 - **Settings' Wi-Fi toggle is the radio.** The Wi-Fi screen's list and the bar read the same state: Wi-Fi off lists nothing and keeps the connection, and on again lists the networks and the one joined (§5).
 - **Every Settings variant stands the connection as W1 has it**, so a mock of one screen never leaves another's state behind.
 
+### The network details page
+
+**The network in use opens a page of its own, `settings.wifi.network` (`network_details.cpp`), an addition the person asked for (§5).** OK or a tap on the in-use row chooses it, as before, then pushes the page; no other row opens it, and the route is refused when no network is in use. The stack is Home, Wi-Fi, the page, with the Forget dialog over it. It is built from network details mock 2, and its 24 frames match the mock's at 0 px (`tests/host/wifi_lvgl_test.cpp`; frames `build/host/wifi/net_*`).
+
+- **The title is "Network details"**, `headline` at x 24, y 68. Under it stand five facts in the kit's detail rows, a name over its value: Network, Status, Signal, IP address and Subnet mask. A 32-character name wraps to two lines in its row, and the facts then end at y 595, 20 px above Back's ring.
+- **The words:** Status reads "Connected", "Not connected" or "Wi-Fi is off". Signal reads "Strong", "Fair", "Weak" or "Very weak" for 3, 2, 1 and 0 bars. IP address and Subnet mask are the service's, dotted (`WifiData::ip_address`, `netmask`).
+- **A drop updates the page in place, silently.** The page keeps the name it opened with, so Network and Status stay; Signal, IP address and Subnet mask go. Every `wifi::Apply` reaches the page.
+- **Back and Forget** stand where Wi-Fi's Scan and Connect do, 210 by 64 at y 624: Back the outline button, Forget the action button. The walk is Back, Forget, then the five tiles, and the page opens ringless.
+- **Forget asks first,** in the kit's Dialog on Cancel: "Forget this network?" and "You’ll need its password to join again.", with Cancel and Forget. The dialog's Forget calls `Forget(ssid)` with the page's network:
+  - accepted, the page pops and the list tells "Forgot Home Studio" once, with `sound.success`, in place of "Disconnected from…";
+  - refused, the page stays with "Couldn’t forget Home Studio. Try again." and `sound.error`, falling back to "the network" when the sentence passes two lines (§5). The ring is off while the toast stands.
+- **A return from the page does not scan again** (`from_page` in `wifi.cpp`); only a new opening of Wi-Fi scans. Rows Wi-Fi builds while the page covers it join Wi-Fi's own focus group, and the focus comes back to the chosen row.
+- **The page is about the network it opened on.** Signal, IP address and Subnet mask show only while that network is in use; another network joined under the page shows none of its facts.
+- **The model:** `Forget(ssid)` forgets the page's network: it erases its saved password and then leaves it when it is in use (on the device, `ForgetSavedNetwork` then `DisconnectFromNetwork(false)`, §19); an erase that fails is a refused Forget. A network that dropped is still forgotten, with the radio off too, and one neither in use nor saved has nothing kept and is told as forgotten. Its news is the `DisconnectNews` with `forgot` set. `RefuseForgets` gives the mock's refused frame, for one Forget.
+- **The bench words** `mock wnet` open the page over W1, `mock wdrop` drops its network with no toast (with the live model on, a real Disconnect), and `mock wdeny` refuses the next Forget.
+
 ### The mock variants
 
 **Ten variants, W1 to W10, put Wi-Fi in each state the draft draws and the ones it leaves out.**
@@ -1072,8 +1095,8 @@ None in the glass.
 | W9 joined | Office-5G in use, the done toast |
 | W10 refused | Office-5G chosen, the error toast "Check the password." |
 
-- **The bench words** are `mock w1` to `mock w10`; `mock wok|wauth|wgone|wfail`, which land the outcome of the join W8 holds in flight (or one a press started); and `mock wsok|wsnone|wsfail`, which land the scan W3 holds. The letter `w` stands for Wi-Fi: `p`, `e`, `t`, `f`, `s`, `u`, `v`, `n`, `d`, `i`, `r` and `g` are taken.
-- **The model's functions** are the ones §6 lists. The data is `WifiData`: the radio, the scan's phase, the networks (name, secured, signal), the one in use, a revision, and the `ConnectRequest` and `DisconnectNews` with their generations and whether each is told.
+- **The bench words** are `mock w1` to `mock w10`; `mock wok|wauth|wgone|wfail`, which land the outcome of the join W8 holds in flight (or one a press started); `mock wsok|wsnone|wsfail`, which land the scan W3 holds; and the network details page's `mock wnet|wdrop|wdeny` (above). The letter `w` stands for Wi-Fi: `p`, `e`, `t`, `f`, `s`, `u`, `v`, `n`, `d`, `i`, `r` and `g` are taken.
+- **The model's functions** are the ones §6 lists. The data is `WifiData`: the radio, the scan's phase, the networks (name, secured, signal), the one in use with its address and subnet mask, a revision, and the `ConnectRequest` and `DisconnectNews` with their generations and whether each is told; a `DisconnectNews` from a Forget is marked `forgot`.
 - **The logic must give later:** the scan's networks and its outcome, the join with its failure reasons, and the one in use.
 
 ### Differences from the approved draw
@@ -1306,8 +1329,8 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | --- | --- | --- | --- |
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time waits on slice 4 |
-| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | In progress: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
+| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal"), and the network's time follows the join |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
@@ -1329,10 +1352,10 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
-5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone alone, by the person's decision (`[P]` 2026-12-21,
-   "NVS, apply it"; APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. Three things wait on
-   that decision: Wi-Fi's networks (slice 4), the Gemini key (slice 5) and the first-run flag (slice 6). The two secrets also follow the
-   `secrets-handling` skill.
+5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it") and the Wi-Fi
+   network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), each by the person's decision (APP_ARCHITECTURE §8). The
+   old archive cached its counts there; the scan at boot replaces the cache. Two things wait on that decision: the Gemini key (slice 5)
+   and the first-run flag (slice 6). The secrets also follow the `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
    only in a build where the service never started, as the hardware test's Storage screen alone.
@@ -1363,7 +1386,7 @@ reaches each screen the slice turned real by `key` words.
 other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
 - **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
-  toggles read the mock** until slice 4, Record until slice 3, and Vibe check's Transcribe until slice 5. Details
+  Access point toggle reads the mock** until the setup page is ported (Wi-Fi), and Vibe check's Transcribe until slice 5. Details
   opened from a live list shows the card's recording, found in whichever live list holds it (`FindInDecks` in
   `mock_model.cpp`): a row's day, time, kind, words and pin are the same in each. Its pin is the card's `follow_up`,
   as the old's Details drew it (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up`
@@ -1424,7 +1447,7 @@ it.**
   redrawn when the day changes. The battery is read as the minute turns, so the two share that refresh (`[P]`
   2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
   minute.
-- **Time's Save** has no Wi-Fi until slice 4. The zone is kept first (`timezone_service::SetZone`), keeping the wall
+- **Time's Save** takes no network time until slice 4's part for it, after a join. The zone is kept first (`timezone_service::SetZone`), keeping the wall
   clock; a zone NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone just
   kept, goes to the RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
   change or the clock is unset. Every bar follows at once. A time the RTC refuses fails the save with the zone kept,
@@ -1567,7 +1590,7 @@ writes go to the card as the other lists' do.**
   marked stale and drawn when the overlay closes (`vibe::DeckChanged`, `vibe::ShowIfStale`), as the lists' screens
   are (§19, the lists' listings).
 - **Transcribe stays disabled** on an idea with no transcript, with the approved "To transcribe it, connect to
-  Wi-Fi." under "No transcript" (§10). The live deck has no Wi-Fi until slice 4 and no Gemini until slice 5, and
+  Wi-Fi." under "No transcript" (§10). The live deck has no Gemini until slice 5, so the line shows even with Wi-Fi joined, and
   `StartTranscribe` refuses. An idea with its transcript has no Transcribe.
 
 ### Settings' storage and Format SD
@@ -1604,8 +1627,8 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   worker inline with a `mkdir` that answers so.
 - **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
-- **Wi-Fi and Access point** stay the mock's toggles until slice 4; the live card overlays the mock's copy, so a
-  `mock g1` to `mock g7` word still shows its variant whole (`live_model_test`, `TestSettingsStorage`).
+- **Access point** stays the mock's toggle (Wi-Fi below). The live card overlays the mock's copy, so `mock g1` to
+  `mock g7` still show their variants whole (`live_model_test`, `TestSettingsStorage`).
 
 ### The microphone
 
@@ -1829,3 +1852,134 @@ the `mic hold` word (build-run-test → The microphone).
   capture ran whole, 80000 samples.
 - **The boot** after the walk is clean, on Home, with the three saved Notes in its badge. Not yet seen: a V2.0, and
   a held OK on the physical key rather than the `mic hold` word.
+
+### Wi-Fi
+
+**`wifi_service` is the old's station side, and `live_wifi.cpp` puts it behind the Wi-Fi screen, Settings' Wi-Fi
+toggle and the status bar; the access point and its setup page are not ported** (`[P]` 2026-12-22, "defer the web
+portal"). The person joins on the glass, typing the password on the kit's keyboard.
+
+- **The service keeps the old's names and its shape**: public calls set what they ask for under a lock and queue it,
+  one worker task (`wifi_transition`, 8192 bytes) does the radio's work in order, and a second (`wifi_callbacks`,
+  6144 bytes) hands each change to the one handler. Both stacks are internal RAM, so the worker may write NVS
+  (`secrets-handling` skill). The old's 60 s join timer and 12 s scan watchdog are kept, with `WIFI_PS_NONE` and
+  PMF capable. A radio call that fails is logged and returned, where the old aborted.
+- **The list is the scan's, then the network joined when the scan missed it**. A hidden name is left out, and a name
+  heard from two access points is listed once, at its strongest. Ten are listed at most, each with 0 to 3 bars at the
+  old setup page's -50, -60 and -70 dBm (`live_rules::ListScan`, `SignalBars`). The saved network, heard beyond the
+  ten, takes the tenth place (`[P]` 2026-12-22, "Always list the saved one"). The screen scans as it opens, as the
+  old's page did, and not while a join runs, which a scan would end.
+- **A service event is the join's outcome only if it is the join's own** — the service counts the joins the person
+  starts, and an event from an older count, or one while the service still joins, tells nothing
+  (`live_rules::JoinNewsOf`). The handler takes the display's lock, and hands the drawing to LVGL's next pass
+  (`lv_async_call`), on LVGL's own stack.
+- **The bar's Wi-Fi glyph** is phone setup while the mock's access point is on, off with the radio off, connected
+  once joined and given an address, and not connected otherwise.
+- **`wifi`**, the bench word, logs the radio, the network joined, its address and signal, the saved network's name,
+  the join and the scan as the screen has them, and internal RAM's free bytes, largest block and least since boot.
+  It logs the event loop task's least stack left (`event_stack_left`), as the service's drop and scan handlers run
+  there at ESP-IDF's default 2304 bytes: 1364 left through a boot rejoin, a scan, Disconnect, a join and the toggle
+  on a V1.0 (`[MEAS]` 2026-12-22).
+  It takes no password, and none is logged (`secrets-handling` skill).
+
+### Wi-Fi's saved network
+
+**The network joined is saved after the join succeeds, joined again at boot, and forgotten only by Forget or an
+erase.**
+
+- **Where it is kept:** namespace `wifi`, keys `ssid` and `password`, the old's, in plain NVS (APP_ARCHITECTURE §8).
+  The radio is on at every boot, as in the old. With no saved network the station waits; the old started its access
+  point there.
+- **Connect with no password typed** joins the saved network with its saved password, and asks for the password of
+  any other secured network (`[P]` 2026-12-22, "Saved password, else keyboard"); an open network joins with none.
+  Once the saved password is refused, Connect asks for it again, until a join lands (`[P]` 2026-12-22, "Keyboard
+  after refusal").
+- **Disconnect leaves the network and keeps it saved. Forget**, from the network details page (§16), first erases the
+  network's password on LVGL's task (`ForgetSavedNetwork`, one bounded erase on an internal-RAM stack, SECRETS §6),
+  then leaves it (`DisconnectFromNetwork(false)`); `live_wifi.cpp` drops the saved name at once, so Connect asks for
+  the password before the service's event arrives. A saved network that dropped is forgotten the same way, and its
+  retrying stands down.
+- **A failed erase is told on the page** (`[P]` 2026-12-22, "A failed should show a toast indicating it failed"):
+  Forget returns false, and the page shows its refused toast, "Couldn’t forget Home Studio. Try again.", with the
+  network still joined and saved. An erase that lands under a leave the worker refuses is told the same way, and the
+  next Forget only leaves. Not seen on a board: no bench word fails the erase.
+- **Every join saves its network once it lands**, on the service's worker. A network is joined but not saved only
+  when that save failed (logged), and Forget on it leaves it and keeps the saved one. A Forget before the save runs
+  drops it: the save and `ForgetSavedNetwork` take one lock, so neither crosses the other.
+- **The address and subnet mask** are the service's, taken from the IP event (`UiState::ip_address`, `netmask`) and
+  cleared whenever the network is left or lost; the network details page shows them.
+
+### Wi-Fi's failures
+
+**A join the person starts stops at its first failure, only the saved network is retried when it drops, and a request
+the service cannot take is undone.**
+
+- **A failed join's reason is the toast** (`[P]` 2026-12-22, "Stop at first failure"): a refused password or a
+  handshake that timed out is "Check the password", a network not found "Scan again", anything else "Try again"
+  (`live_rules::FailureOf`). A disconnect the station posts as it leaves one network for another
+  (`WIFI_REASON_ASSOC_LEAVE`) is not a join's failure.
+- **The old's 10 tries are kept only for a saved network that drops**, and `wifi_service::rules::OnDrop`
+  (`wifi_rules.h`) holds the whole decision. A Disconnect, a scan or a join's end stands the retrying down as it is
+  asked for, so no drop queues a rejoin behind it. The scan as the Wi-Fi screen opens stands it down too, and the
+  person joins from the list (`[P]` 2026-12-22, "That is fine in the wifi page users can connect again").
+- **A request the worker never hears is undone** — a join whose queue is full ends with its password wiped, and a
+  toggle is taken back, so the switch and the radio never disagree. A service that does not start leaves the radio
+  off on every screen.
+- **A password is copied and the copy wiped, never moved** (SECRETS §5): a short string moved leaves its bytes behind.
+
+### Wi-Fi's memory
+
+**Wi-Fi needs internal RAM after the screens are built, so LVGL and the Wi-Fi driver's buffers take PSRAM first.**
+A join wakes the radio, and the PHY makes a timer in internal RAM then; with no room, `ESP_ERR_NO_MEM` in
+`phy_track_pll_init` aborts (`[FW]` on a V1.0, 2026-12-22). With the C library's malloc and
+`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, LVGL takes internal RAM first, and the Wi-Fi screen with its keyboard leaves
+167 bytes of it (APP_ARCHITECTURE §7).
+
+- **LVGL allocates in PSRAM first** — `lvgl_display`'s own allocator, `lv_mem_psram.cpp`, under
+  `CONFIG_LV_USE_CUSTOM_MALLOC`; internal RAM only when PSRAM is out. The boot's full refresh rendered in 189 ms
+  before and after (`[MEAS]`).
+- **The Wi-Fi driver's and lwip's buffers take PSRAM first** (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). What must be
+  DMA memory is taken once as the radio starts.
+- **Wi-Fi takes the "Minimum" rank of Espressif's performance guide for octal PSRAM** (`[P]` 2026-12-22, "Both:
+  about 31 KB"): the driver's fast paths run from flash (`CONFIG_ESP_WIFI_IRAM_OPT` and `RX_IRAM_OPT` off), with 4
+  static RX and 4 static TX buffers and no RX aggregation (`sdkconfig.defaults`). The guide measures about 35 Mbit/s
+  there, far above a join, the clock and a short upload. Moving the fast paths gives back 18,300 bytes of static
+  internal RAM (`idf.py size`, `[MEAS]`). A slow setup page on the access point turns RX aggregation back on first,
+  for about 3 KB.
+- **Internal RAM free on a V1.0** (`wifi` word, `[MEAS]` 2026-12-22): 79,251 bytes joined, after the boot's rejoin,
+  and 39,720 the least since boot. Before the Minimum rank the same reads gave 47,115 joined and 35,620 the least,
+  with 48,295 free at rest. The least is set before the radio starts, so the rank barely moves it. With the C
+  library's malloc the three read 20,631, 127 and 16. Wi-Fi adds about 22.6 KB of static internal RAM (`idf.py
+  size`, DIRAM 108,324 of 341,760) and 0.59 MB of flash, the app near 1.77 MB. The person accepted the 22.6 KB
+  (`[P]` 2026-12-22, "Accept the 22.6 KB").
+
+### Wi-Fi's host tests and walk
+
+- **`live_rules_test`** checks the bars at each step's edge, each reason's toast, the list's rules with the saved
+  network kept, and which event is a join's outcome.
+- **`wifi_rules_test`** checks the drop rule. A join's first failure ends it, and its leave is no failure. The saved
+  network is retried ten times, and a scan, a Disconnect or the radio off stands that down.
+- **`wifi_lvgl_test`** checks Connect with no password typed. A network that is not the saved one opens the keyboard.
+  The saved one, after Disconnect, joins with no keyboard, and once its password is refused it opens the keyboard.
+  It also drives the network details page through LVGL's input: its opening, facts, drop, dialog, Forget, refused
+  Forget and Back with no scan (§16).
+- **`live_model_test`** checks that kReady starts Wi-Fi once, that its glyph reaches every bar, and that `wifi` is a
+  word.
+- **`wifi_service_test`** runs the service on stand-ins for the driver, NVS, the timers and its two tasks. It checks
+  the boot's rejoin, the ten retries, a refused join and a saved one, the save before the news, Disconnect and
+  Forget, a full queue, the scan and both timers. A password the service is done with is wiped.
+- **`live_wifi_test`** runs `live_wifi.cpp` on a stand-in service. It checks the list with the saved network kept,
+  the bar's glyph, each join's own outcome, the refused saved password, Disconnect, Forget with its one news and a
+  refused one, the address and mask, the radio's toggle and the drawing.
+- **`lv_mem_psram_test`** checks that LVGL's blocks prefer PSRAM, then internal RAM.
+- **Each new test catches its faults**: 17 faults put into the three sources one at a time, such as a refused toggle
+  taken as done or the saved network left out of the list, each failed a check (2026-12-22).
+- **On a V1.0** (`[FW]` 2026-12-22): the boot is clean, the service starts with no network saved and ESP-IDF saves
+  its PHY calibration to NVS; the screen's scan listed ten networks with their bars and padlocks. The person joined
+  their network with its password typed on the glass: "Connected to …" and the check. After a reset the station
+  joined the saved network 2.8 s after the service started, and had its address 6 s later. Disconnect said "Disconnected from …",
+  took the check away and kept the network saved; Connect on it then joined with no keyboard. Settings' Wi-Fi
+  toggle turned the radio and the bar's glyph off, and on again rejoined. A wrong password typed for the saved
+  network said "Couldn't connect to 2cats. Check the password." (a handshake timeout) and stopped. Connect with
+  nothing typed then opened the keyboard, and after the toggle's rejoin it joined with none. No panic in any of it.
+  Not yet seen: the network's time, and a V2.0.

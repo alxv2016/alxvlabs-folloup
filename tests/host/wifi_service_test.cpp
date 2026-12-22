@@ -1,0 +1,773 @@
+// Host test of the Wi-Fi service (components/wifi_service/wifi_service.cpp), slice 4 of the port, on the computer with
+// no radio: the driver, the netif, the event loop, the timers, NVS and the two tasks are stand-ins the test drives. The
+// worker and the handlers' task run when the test runs them, in turn, as on the device; the driver's events are the
+// test's calls to the handlers the service registered (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a failed Init gives
+// back what it made; that Init reads the saved network from NVS (namespace wifi, keys ssid and password) and touches
+// no radio; that Start joins it, and a stack that will not start is told; that a rejoin is told and not saved again; that
+// a saved network that drops is retried ten times and then left; that the person's join stops at its first failure,
+// ignores its leave of the network it was on, keeps the saved network and wipes the refused password; that a join
+// that lands is saved on the worker before it is told, and a save that fails is told as joined and logged; that a
+// saved join uses the saved password and saves nothing; that Disconnect keeps the network and no rejoin follows it,
+// and Forget clears NVS; that a full queue undoes every request; that a scan retries a busy station, leaves out hidden
+// networks, and fails on its timer; that the radio off ends a scan and a join; and that a join's 60 s timer ends it.
+// host-sources: components/wifi_service/wifi_service.cpp
+// Build and run: bash tests/host/run.sh wifi_service
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "mbedtls/platform_util.h"
+#include "nvs.h"
+#include "wifi_service.h"
+
+namespace ws = wifi_service;
+
+namespace {
+
+int s_failures = 0;
+int s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+// Thrown from a task's wait when there is nothing left: it ends the task's endless loop.
+struct StopTask {};
+
+// --- The tasks and the worker's queue ----------------------------------------------------------------------------------
+
+void (*s_worker)(void *) = nullptr;
+void (*s_callbacks)(void *) = nullptr;
+const char *s_task_fails = nullptr;  // the task whose creation fails
+int s_tasks_deleted = 0;
+int s_handle_tag = 0;  // a handle's storage: its address is the handle
+std::deque<std::vector<unsigned char>> s_queue;
+size_t s_item_size = 0;
+bool s_queue_create_fails = false;
+bool s_queue_full = false;
+int s_queues_deleted = 0;
+unsigned s_notified = 0;
+int s_delays = 0;
+
+BaseType_t NoteTask(void (*task)(void *), const char *name, void *)
+{
+    if (s_task_fails != nullptr && std::strcmp(name, s_task_fails) == 0) {
+        return pdFAIL;
+    }
+    (std::strcmp(name, "wifi_transition") == 0 ? s_worker : s_callbacks) = task;
+    return pdPASS;
+}
+TaskHandle_t HandleOf(const char *) { return &s_handle_tag; }
+void NoteTaskDeleted(TaskHandle_t) { ++s_tasks_deleted; }
+QueueHandle_t MakeQueue(UBaseType_t, UBaseType_t item_size)
+{
+    s_item_size = item_size;
+    return s_queue_create_fails ? nullptr : &s_queue;
+}
+BaseType_t Enqueue(QueueHandle_t, const void *item)
+{
+    if (s_queue_full) {
+        return pdFALSE;
+    }
+    const auto *bytes = static_cast<const unsigned char *>(item);
+    s_queue.emplace_back(bytes, bytes + s_item_size);
+    return pdTRUE;
+}
+BaseType_t Dequeue(QueueHandle_t, void *item)
+{
+    if (s_queue.empty()) {
+        throw StopTask{};
+    }
+    std::memcpy(item, s_queue.front().data(), s_item_size);
+    s_queue.pop_front();
+    return pdTRUE;
+}
+void NoteQueueDeleted(QueueHandle_t) { ++s_queues_deleted; }
+void Notified(TaskHandle_t) { ++s_notified; }
+uint32_t TakeNotified()
+{
+    if (s_notified == 0) {
+        throw StopTask{};
+    }
+    const uint32_t n = s_notified;
+    s_notified = 0;
+    return n;
+}
+void NoteDelay(TickType_t) { ++s_delays; }
+
+void RunWorker()
+{
+    try {
+        s_worker(nullptr);
+    } catch (const StopTask &) {
+    }
+}
+
+// --- The events the handler is told -------------------------------------------------------------------------------------
+
+std::vector<ws::Event> s_told;
+
+void OnEvent(const ws::Event &event, void *) { s_told.push_back(event); }
+
+// What the handlers' task tells now, in order, and forgets.
+std::vector<ws::Event> Told()
+{
+    try {
+        s_callbacks(nullptr);
+    } catch (const StopTask &) {
+    }
+    std::vector<ws::Event> told;
+    told.swap(s_told);
+    return told;
+}
+
+bool ToldOnly(const std::vector<ws::Event> &told, ws::State state, const std::string &detail)
+{
+    return told.size() == 1 && told[0].state == state && told[0].detail == detail;
+}
+
+// --- The radio -----------------------------------------------------------------------------------------------------------
+
+struct Radio {
+    esp_err_t netif_init = ESP_OK;
+    esp_err_t connect_err = ESP_OK;
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    int starts = 0;
+    int stops = 0;
+    int connects = 0;
+    int disconnects = 0;
+    int configs = 0;
+    int scan_starts = 0;
+    int scan_busy = 0;  // scan starts refused with ESP_ERR_WIFI_STATE before one starts
+    std::string ssid;      // the last station config's
+    std::string password;  // the last station config's, as the driver keeps its copy
+    std::vector<wifi_ap_record_t> found;
+    int8_t rssi = -55;
+};
+Radio s_radio;
+esp_event_handler_t s_wifi_handler = nullptr;
+esp_event_handler_t s_ip_handler = nullptr;
+int s_netif_tag = 0;
+
+// --- The timers --------------------------------------------------------------------------------------------------------
+
+struct Timer {
+    esp_timer_cb_t callback;
+    std::string name;
+    bool armed;
+    uint64_t us;
+};
+std::vector<Timer> s_timers;
+int s_timer_creates = 0;
+int s_timer_fails_at = 0;  // the create (1 on) that fails; 0 never
+int s_timers_deleted = 0;
+
+Timer *TimerOf(esp_timer_handle_t handle)
+{
+    const size_t at = reinterpret_cast<size_t>(handle);
+    return at >= 1 && at <= s_timers.size() ? &s_timers[at - 1] : nullptr;
+}
+
+// The newest timer by that name: a failed Init's are given back, and the next Init makes new ones.
+Timer *TimerNamed(const char *name)
+{
+    for (size_t i = s_timers.size(); i > 0; --i) {
+        if (s_timers[i - 1].name == name) {
+            return &s_timers[i - 1];
+        }
+    }
+    return nullptr;
+}
+
+void Fire(const char *name)
+{
+    Timer *timer = TimerNamed(name);
+    timer->armed = false;
+    timer->callback(nullptr);
+}
+
+// --- NVS ---------------------------------------------------------------------------------------------------------------
+
+std::map<std::string, std::string> s_nvs;  // "namespace/key" → value
+std::string s_nvs_namespace;
+esp_err_t s_nvs_set_err = ESP_OK;
+esp_err_t s_nvs_erase_err = ESP_OK;  // not ESP_OK, every erase fails with it
+int s_nvs_commits = 0;
+
+std::string Key(const char *key) { return s_nvs_namespace + "/" + key; }
+
+// --- What the service wiped ---------------------------------------------------------------------------------------------
+
+std::vector<std::string> s_wiped;
+
+void NoteWiped(void *buf, size_t len) { s_wiped.emplace_back(static_cast<const char *>(buf), len); }
+
+bool Wiped(const std::string &secret)
+{
+    for (const std::string &bytes : s_wiped) {
+        if (bytes.find(secret) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// --- The driver's events -----------------------------------------------------------------------------------------------
+
+void Drop(uint8_t reason)
+{
+    wifi_event_sta_disconnected_t event = {};
+    event.reason = reason;
+    s_wifi_handler(nullptr, WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &event);
+}
+
+void GotAddress()
+{
+    ip_event_got_ip_t event = {};
+    const uint8_t address[4] = {10, 0, 0, 7};
+    const uint8_t netmask[4] = {255, 255, 255, 0};
+    std::memcpy(&event.ip_info.ip.addr, address, sizeof address);
+    std::memcpy(&event.ip_info.netmask.addr, netmask, sizeof netmask);
+    s_ip_handler(nullptr, IP_EVENT, IP_EVENT_STA_GOT_IP, &event);
+}
+
+void ScanDone(uint32_t status)
+{
+    wifi_event_sta_scan_done_t event = {};
+    event.status = status;
+    s_wifi_handler(nullptr, WIFI_EVENT, WIFI_EVENT_SCAN_DONE, &event);
+}
+
+wifi_ap_record_t Record(const char *ssid, int8_t rssi, wifi_auth_mode_t auth)
+{
+    wifi_ap_record_t record = {};
+    std::snprintf(reinterpret_cast<char *>(record.ssid), sizeof record.ssid, "%s", ssid);
+    record.rssi = rssi;
+    record.authmode = auth;
+    return record;
+}
+
+}  // namespace
+
+// --- The stand-ins' definitions, with ESP-IDF's signatures -------------------------------------------------------------
+
+esp_err_t esp_timer_create(const esp_timer_create_args_t *args, esp_timer_handle_t *out)
+{
+    if (++s_timer_creates == s_timer_fails_at) {
+        return ESP_ERR_NO_MEM;
+    }
+    s_timers.push_back({args->callback, args->name, false, 0});
+    *out = reinterpret_cast<esp_timer_handle_t>(s_timers.size());
+    return ESP_OK;
+}
+esp_err_t esp_timer_start_once(esp_timer_handle_t handle, uint64_t timeout_us)
+{
+    Timer *timer = TimerOf(handle);
+    timer->armed = true;
+    timer->us = timeout_us;
+    return ESP_OK;
+}
+esp_err_t esp_timer_stop(esp_timer_handle_t handle)
+{
+    Timer *timer = TimerOf(handle);
+    if (timer == nullptr || !timer->armed) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    timer->armed = false;
+    return ESP_OK;
+}
+esp_err_t esp_timer_delete(esp_timer_handle_t)
+{
+    ++s_timers_deleted;
+    return ESP_OK;
+}
+
+esp_err_t nvs_open(const char *name_space, nvs_open_mode_t, nvs_handle_t *out_handle)
+{
+    s_nvs_namespace = name_space;
+    *out_handle = 1;
+    return ESP_OK;
+}
+esp_err_t nvs_get_str(nvs_handle_t, const char *key, char *out_value, size_t *length)
+{
+    const auto found = s_nvs.find(Key(key));
+    if (found == s_nvs.end()) {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    const size_t needed = found->second.size() + 1;
+    if (out_value != nullptr) {
+        if (*length < needed) {
+            return ESP_FAIL;
+        }
+        std::memcpy(out_value, found->second.c_str(), needed);
+    }
+    *length = needed;
+    return ESP_OK;
+}
+esp_err_t nvs_set_str(nvs_handle_t, const char *key, const char *value)
+{
+    if (s_nvs_set_err != ESP_OK) {
+        return s_nvs_set_err;
+    }
+    s_nvs[Key(key)] = value;
+    return ESP_OK;
+}
+esp_err_t nvs_erase_key(nvs_handle_t, const char *key)
+{
+    if (s_nvs_erase_err != ESP_OK) {
+        return s_nvs_erase_err;
+    }
+    return s_nvs.erase(Key(key)) == 1 ? ESP_OK : ESP_ERR_NVS_NOT_FOUND;
+}
+esp_err_t nvs_commit(nvs_handle_t)
+{
+    ++s_nvs_commits;
+    return ESP_OK;
+}
+void nvs_close(nvs_handle_t) {}
+
+esp_err_t esp_netif_init() { return s_radio.netif_init; }
+esp_netif_t *esp_netif_create_default_wifi_sta() { return reinterpret_cast<esp_netif_t *>(&s_netif_tag); }
+esp_err_t esp_event_loop_create_default() { return ESP_OK; }
+esp_err_t esp_event_handler_instance_register(esp_event_base_t base, int32_t, esp_event_handler_t handler, void *,
+                                              esp_event_handler_instance_t *)
+{
+    (base == WIFI_EVENT ? s_wifi_handler : s_ip_handler) = handler;
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_init(const wifi_init_config_t *) { return ESP_OK; }
+esp_err_t esp_wifi_set_storage(wifi_storage_t) { return ESP_OK; }
+esp_err_t esp_wifi_set_ps(wifi_ps_type_t) { return ESP_OK; }
+esp_err_t esp_wifi_set_mode(wifi_mode_t mode)
+{
+    s_radio.mode = mode;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_get_mode(wifi_mode_t *mode)
+{
+    *mode = s_radio.mode;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_set_config(wifi_interface_t, wifi_config_t *conf)
+{
+    ++s_radio.configs;
+    const char *ssid = reinterpret_cast<const char *>(conf->sta.ssid);
+    const char *password = reinterpret_cast<const char *>(conf->sta.password);
+    s_radio.ssid.assign(ssid, strnlen(ssid, sizeof conf->sta.ssid));
+    s_radio.password.assign(password, strnlen(password, sizeof conf->sta.password));
+    return ESP_OK;
+}
+esp_err_t esp_wifi_start()
+{
+    ++s_radio.starts;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_stop()
+{
+    ++s_radio.stops;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_connect()
+{
+    ++s_radio.connects;
+    return s_radio.connect_err;
+}
+esp_err_t esp_wifi_disconnect()
+{
+    ++s_radio.disconnects;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block)
+{
+    ++s_radio.scan_starts;
+    if (config->show_hidden || block) {
+        return ESP_ERR_INVALID_ARG;  // the service asks for neither
+    }
+    if (s_radio.scan_busy > 0) {
+        --s_radio.scan_busy;
+        return ESP_ERR_WIFI_STATE;
+    }
+    return ESP_OK;
+}
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *number)
+{
+    *number = static_cast<uint16_t>(s_radio.found.size());
+    return ESP_OK;
+}
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_records)
+{
+    const size_t n = std::min<size_t>(*number, s_radio.found.size());
+    std::memcpy(ap_records, s_radio.found.data(), n * sizeof(wifi_ap_record_t));
+    *number = static_cast<uint16_t>(n);
+    return ESP_OK;
+}
+esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap_info)
+{
+    *ap_info = {};
+    ap_info->rssi = s_radio.rssi;
+    return ESP_OK;
+}
+
+namespace {
+
+// --- The tests ---------------------------------------------------------------------------------------------------------
+
+// Each failed step of Init gives back what the steps before it made, and a later Init starts clean.
+void TestInitFailures()
+{
+    s_timer_fails_at = 2;
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 1, "the scan timer not made: the connect timer given back");
+    s_timer_fails_at = 0;
+    s_queue_create_fails = true;
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 3, "no queue: both timers given back");
+    s_queue_create_fails = false;
+    s_task_fails = "wifi_callbacks";
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_tasks_deleted == 1 && s_queues_deleted == 1 && s_timers_deleted == 5,
+          "no handlers' task: the worker, the queue and the timers given back");
+    s_task_fails = nullptr;
+    Check(!ws::ConnectToNetwork("cafe", "anything1") && !ws::GetUiState().joining,
+          "with no service, a join is refused and nothing is left joining");
+}
+
+// Init reads NVS and nothing else; Start joins the saved network, and a stack that will not start is told.
+void TestBootRejoin()
+{
+    s_nvs["wifi/ssid"] = "home";
+    s_nvs["wifi/password"] = "homepass1";
+    Check(ws::Init() == ESP_OK, "Init");
+    Check(ws::HasSavedCredentials() && ws::GetUiState().saved_ssid == "home", "Init reads the saved network");
+    Check(s_radio.starts == 0 && s_radio.configs == 0, "Init touches no radio");
+    ws::SetEventHandler(OnEvent, nullptr);
+
+    s_radio.netif_init = ESP_FAIL;
+    ws::Start();
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "START FAILED") && s_radio.configs == 0,
+          "a stack that will not start is told, and the radio is left alone");
+    s_radio.netif_init = ESP_OK;
+
+    ws::Start();
+    RunWorker();
+    Check(s_radio.ssid == "home" && s_radio.password == "homepass1" && s_radio.mode == WIFI_MODE_STA,
+          "Start joins the saved network, as a station");
+    Check(s_radio.connects == 1 && TimerNamed("wifi_connect_timer")->armed &&
+              TimerNamed("wifi_connect_timer")->us == 60ull * 1000 * 1000,
+          "and gives the join 60 s");
+    Check(ToldOnly(Told(), ws::State::kConnecting, "home"), "told as connecting to the saved network");
+
+    const int commits = s_nvs_commits;
+    GotAddress();
+    const std::vector<ws::Event> told = Told();
+    Check(ToldOnly(told, ws::State::kConnected, "10.0.0.7") && told[0].ui_state.connected &&
+              told[0].ui_state.rssi == -55,
+          "a rejoin is told at once, with its address and signal");
+    Check(s_nvs_commits == commits && !TimerNamed("wifi_connect_timer")->armed,
+          "a rejoin is not saved again, and its timer stops");
+}
+
+// A saved network that drops is tried again ten times in a row, then left until the person acts.
+void TestReconnectLoop()
+{
+    for (int attempt = 1; attempt <= 10; ++attempt) {
+        const int connects = s_radio.connects;
+        Drop(WIFI_REASON_BEACON_TIMEOUT);
+        const std::vector<ws::Event> told = Told();
+        Check(ToldOnly(told, ws::State::kDisconnected, "BEACON TIMEOUT") && told[0].ui_state.reconnecting &&
+                  s_queue.size() == 1,
+              "a drop of the saved network is told and retried, " + std::to_string(attempt));
+        RunWorker();
+        Check(s_radio.connects == connects + 1 && s_radio.ssid == "home", "the retry joins the saved network again");
+        (void)Told();
+    }
+    const int connects = s_radio.connects;
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "RECONNECT_EXHAUSTED") && s_queue.empty(),
+          "the eleventh drop gives up, told as such");
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "BEACON TIMEOUT") && s_radio.connects == connects,
+          "stood down, a drop is told and not retried");
+}
+
+// The person's join stops at its first failure, keeps the saved network, and wipes the password it was given.
+void TestJoinRefused()
+{
+    const uint32_t generation = ws::GetUiState().join_generation;
+    Check(ws::ConnectToNetwork("cafe", "wrongpass"), "a join the person starts is queued");
+    Check(ws::GetUiState().joining && ws::GetUiState().join_generation == generation + 1,
+          "it is joining, under a new generation");
+    RunWorker();
+    Check(s_radio.ssid == "cafe" && s_radio.password == "wrongpass", "the driver is given the typed password");
+    Check(ToldOnly(Told(), ws::State::kConnecting, "cafe"), "told as connecting to it");
+    s_wiped.clear();  // the station config's copy is wiped once the driver has it: what follows is the join's own
+
+    Drop(WIFI_REASON_ASSOC_LEAVE);
+    Check(Told().empty() && s_queue.empty() && ws::GetUiState().joining,
+          "leaving the network it was on is no failure of the join");
+
+    const int commits = s_nvs_commits;
+    Drop(WIFI_REASON_AUTH_FAIL);
+    const std::vector<ws::Event> told = Told();
+    Check(ToldOnly(told, ws::State::kDisconnected, "AUTH FAILED") && !told[0].ui_state.joining,
+          "a refused password ends the join, told");
+    Check(s_queue.empty() && !TimerNamed("wifi_connect_timer")->armed, "and nothing retries it");
+    Check(s_nvs_commits == commits && s_nvs["wifi/ssid"] == "home" && ws::GetUiState().saved_ssid == "home",
+          "the saved network is kept");
+    Check(Wiped("wrongpass"), "the refused password is wiped");
+
+    // Stood down after the join, each later drop is told by its reason.
+    const std::vector<std::pair<uint8_t, std::string>> reasons = {
+        {WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT, "HANDSHAKE TIMEOUT"},
+        {WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD, "AP NOT FOUND"},
+        {WIFI_REASON_ASSOC_FAIL, "ASSOC FAILED"},
+        {99, "REASON 99"},
+    };
+    for (const auto &[reason, words] : reasons) {
+        Drop(reason);
+        Check(ToldOnly(Told(), ws::State::kDisconnected, words) && s_queue.empty(), "a drop told as " + words);
+    }
+}
+
+// A join that lands is saved on the worker, then told; a save that fails is told as joined, the old network kept.
+void TestJoinSaved()
+{
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "a second try");
+    RunWorker();
+    (void)Told();
+    s_wiped.clear();
+    GotAddress();
+    Check(Told().empty() && s_queue.size() == 1, "joined: the save goes to the worker before anything is told");
+    RunWorker();
+    Check(s_nvs["wifi/ssid"] == "cafe" && s_nvs["wifi/password"] == "rightpass1", "the network is saved in NVS");
+    const std::vector<ws::Event> told = Told();
+    Check(ToldOnly(told, ws::State::kConnected, "10.0.0.7") && told[0].ui_state.saved_ssid == "cafe",
+          "then told joined, the saved network now this one");
+    Check(Wiped("rightpass1"), "the save's copy of the password is wiped");
+
+    s_nvs_set_err = ESP_FAIL;
+    Check(ws::ConnectToNetwork("annex", "annexpass"), "another network");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    const std::vector<ws::Event> after = Told();
+    Check(!after.empty() && after.back().state == ws::State::kConnected && after.back().ui_state.saved_ssid == "cafe",
+          "a save that fails is told as joined, the saved network unchanged");
+    Check(s_nvs["wifi/ssid"] == "cafe", "and NVS keeps the old network");
+    s_nvs_set_err = ESP_OK;
+}
+
+// Connect with no password on the saved network uses its saved password and saves nothing.
+void TestSavedJoin()
+{
+    Check(!ws::ConnectToSavedNetwork("elsewhere"), "only the saved network joins with a saved password");
+    Check(ws::ConnectToSavedNetwork("cafe"), "the saved network");
+    RunWorker();
+    Check(s_radio.ssid == "cafe" && s_radio.password == "rightpass1", "joins with the saved password");
+    const int commits = s_nvs_commits;
+    GotAddress();
+    const std::vector<ws::Event> told = Told();
+    Check(!told.empty() && told.back().state == ws::State::kConnected && s_queue.empty() && s_nvs_commits == commits,
+          "told joined at once, and nothing saved");
+}
+
+// A full queue undoes every request, so the switch, the join and the scan never disagree with the radio.
+void TestQueueFull()
+{
+    s_queue_full = true;
+    Check(!ws::SetWifiEnabled(false) && ws::GetUiState().wifi_enabled, "the radio's toggle is refused and undone");
+    Check(!ws::ConnectToNetwork("cafe", "fullqueue1") && !ws::GetUiState().joining, "a join is refused and ended");
+    Check(Wiped("fullqueue1"), "its password wiped");
+    Check(!ws::DisconnectFromNetwork(false) && ws::IsConnected(), "a Disconnect is refused");
+    Check(!ws::StartNetworkScan() && ws::GetScanSnapshot().state == ws::ScanState::kFailed &&
+              ws::GetScanSnapshot().last_error == ESP_ERR_NO_MEM,
+          "a scan is refused, and fails rather than run forever");
+    Check(ToldOnly(Told(), ws::State::kScanFailed, "SCAN_FAILED"), "told as a failed scan");
+    s_queue_full = false;
+    Check(ws::StartNetworkScan() && s_queue.size() == 1, "with room again, a scan is queued");
+    s_queue.clear();
+    Fire("wifi_scan_timer");  // the queued scan never runs here: its timer ends it
+    (void)Told();
+}
+
+// A scan tries again while the station is busy, leaves out hidden networks, and keeps the network joined.
+void TestScan()
+{
+    const int disconnects = s_radio.disconnects;
+    Check(ws::StartNetworkScan() && ws::IsBusy(), "a scan starts");
+    Check(ws::StartNetworkScan() && s_queue.size() == 1, "a second scan joins the first");
+    Check(ToldOnly(Told(), ws::State::kScanning, "NETWORK_SCAN"), "told as scanning");
+    Check(TimerNamed("wifi_scan_timer")->armed && TimerNamed("wifi_scan_timer")->us == 12ull * 1000 * 1000,
+          "with a 12 s watch on it");
+    s_radio.scan_busy = 2;
+    s_radio.found = {Record("cafe", -40, WIFI_AUTH_WPA2_PSK), Record("", -50, WIFI_AUTH_WPA2_PSK),
+                     Record("open net", -70, WIFI_AUTH_OPEN)};
+    const int scans = s_radio.scan_starts;
+    s_delays = 0;
+    RunWorker();
+    Check(s_radio.scan_starts == scans + 3 && s_delays == 2, "a busy station is tried again, with a wait between");
+    Check(s_radio.disconnects == disconnects, "joined, the scan leaves the network alone");
+    ScanDone(0);
+    const ws::ScanSnapshot snapshot = ws::GetScanSnapshot();
+    Check(snapshot.state == ws::ScanState::kComplete && snapshot.networks.size() == 2, "the scan completes");
+    Check(snapshot.networks[0].ssid == "cafe" && snapshot.networks[1].IsOpen(), "the hidden network left out");
+    Check(ToldOnly(Told(), ws::State::kScanCompleted, "NETWORK_SCAN_COMPLETE") &&
+              !TimerNamed("wifi_scan_timer")->armed,
+          "told complete, its watch stopped");
+
+    Check(ws::StartNetworkScan(), "another scan");
+    RunWorker();
+    (void)Told();
+    Fire("wifi_scan_timer");
+    Check(ws::GetScanSnapshot().state == ws::ScanState::kFailed &&
+              ToldOnly(Told(), ws::State::kScanFailed, "SCAN_FAILED"),
+          "a scan the driver never reports fails on its watch");
+    Check(ws::StartNetworkScan() && s_queue.size() == 1, "and the next scan is not taken as already running");
+    RunWorker();
+    ScanDone(1);
+    Check(ws::GetScanSnapshot().state == ws::ScanState::kFailed, "a scan the driver reports failed is failed");
+    (void)Told();
+}
+
+// Disconnect keeps the network saved and no rejoin follows it; Forget clears it; with none, the station waits.
+void TestDisconnectAndForget()
+{
+    // Joined afresh, so the retrying is armed: only the Disconnect itself stands it down.
+    Check(ws::ConnectToSavedNetwork("cafe"), "joined again");
+    RunWorker();
+    GotAddress();
+    (void)Told();
+    Check(ws::GetUiState().ip_address == "10.0.0.7" && ws::GetUiState().netmask == "255.255.255.0",
+          "joined: the address and its subnet mask");
+    Check(ws::DisconnectFromNetwork(false) && !ws::GetUiState().reconnecting, "Disconnect is queued");
+    Drop(WIFI_REASON_BEACON_TIMEOUT);  // a drop handled on the event loop's task before the worker reaches the Disconnect
+    Check(s_queue.size() == 1, "a drop before the Disconnect runs queues no rejoin behind it");
+    (void)Told();
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "DISCONNECTED_TEMP") && !ws::IsConnected(), "told disconnected");
+    Check(ws::GetUiState().ip_address.empty() && ws::GetUiState().netmask.empty(), "left: no address, no mask");
+    Check(s_nvs["wifi/ssid"] == "cafe" && ws::GetUiState().saved_ssid == "cafe", "the network stays saved");
+    Drop(WIFI_REASON_ASSOC_LEAVE);
+    RunWorker();
+    Check(s_queue.empty() && Told().size() == 1, "the driver's late drop is told, and no rejoin follows");
+
+    Check(ws::DisconnectFromNetwork(true), "Forget");
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "DISCONNECTED"), "told disconnected");
+    Check(s_nvs.count("wifi/ssid") == 0 && s_nvs.count("wifi/password") == 0 && !ws::HasSavedCredentials(),
+          "the network cleared from NVS");
+    const int configs = s_radio.configs;
+    ws::Start();
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "NO_CREDENTIALS") && s_radio.configs == configs,
+          "with no network the station waits, joining nothing");
+}
+
+// ForgetSavedNetwork erases the saved network at once, says when the erase failed, leaves another network's alone, and
+// drops a join's save still queued for it.
+void TestForgetSavedNetwork()
+{
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "a join");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    (void)Told();
+    Check(s_nvs["wifi/ssid"] == "cafe", "the join saved it");
+    Check(ws::ForgetSavedNetwork("annex") && s_nvs["wifi/ssid"] == "cafe" && ws::HasSavedCredentials(),
+          "another network's name: nothing erased");
+    s_nvs_erase_err = ESP_FAIL;
+    Check(!ws::ForgetSavedNetwork("cafe") && s_nvs["wifi/ssid"] == "cafe" && ws::GetUiState().saved_ssid == "cafe",
+          "an erase that fails: false, and the network still saved");
+    s_nvs_erase_err = ESP_OK;
+    Check(ws::ForgetSavedNetwork("cafe") && s_queue.empty() && s_nvs.count("wifi/ssid") == 0 &&
+              s_nvs.count("wifi/password") == 0 && !ws::HasSavedCredentials(),
+          "erased at once, with nothing queued: the network is left by DisconnectFromNetwork");
+    Check(ws::ConnectToNetwork("annex", "annexpass"), "another join");
+    RunWorker();
+    GotAddress();
+    Check(s_queue.size() == 1, "joined: its save queued");
+    Check(ws::ForgetSavedNetwork("annex"), "forgotten before the save runs");
+    RunWorker();
+    Check(s_nvs.count("wifi/ssid") == 0 && !ws::HasSavedCredentials(), "the queued save writes nothing");
+    Check(ws::DisconnectFromNetwork(false), "then left");
+    RunWorker();
+    (void)Told();
+}
+
+// The radio off ends a scan and a join, and on again it waits or rejoins; a join's 60 s timer ends it.
+void TestRadioAndTimeout()
+{
+    Check(ws::ConnectToNetwork("slow", "slowpass1"), "a join");
+    RunWorker();
+    (void)Told();
+    Fire("wifi_connect_timer");
+    const std::vector<ws::Event> told = Told();
+    Check(ToldOnly(told, ws::State::kDisconnected, "CONNECT TIMEOUT") && !told[0].ui_state.joining,
+          "a join with no answer in 60 s ends, told");
+
+    Check(ws::StartNetworkScan(), "a scan");
+    Check(ws::ConnectToNetwork("slow", "slowpass1"), "and a join behind it");
+    (void)Told();
+    const int stops = s_radio.stops;
+    Check(ws::SetWifiEnabled(false) && !ws::GetUiState().wifi_enabled, "the radio off");
+    RunWorker();
+    Check(!ws::GetUiState().joining && ws::GetScanSnapshot().state == ws::ScanState::kFailed, "ends the join and the scan");
+    Check(s_radio.stops > stops && !ws::StartNetworkScan(), "the radio stops, and no scan starts");
+    const std::vector<ws::Event> off = Told();
+    Check(!off.empty() && off.back().state == ws::State::kIdle && !off.back().ui_state.wifi_enabled, "told idle");
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    Check(s_queue.empty(), "off, a drop is not retried");
+    (void)Told();
+    Check(ws::SetWifiEnabled(true), "the radio on");
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "NO_CREDENTIALS"), "on again with no network saved, it waits");
+}
+
+}  // namespace
+
+int main()
+{
+    host_stub::g_task_create = NoteTask;
+    host_stub::g_task_handle = HandleOf;
+    host_stub::g_task_delete = NoteTaskDeleted;
+    host_stub::g_task_delay = NoteDelay;
+    host_stub::g_task_notify = Notified;
+    host_stub::g_task_notify_take = TakeNotified;
+    host_stub::g_queue_create = MakeQueue;
+    host_stub::g_queue_send = Enqueue;
+    host_stub::g_queue_receive = Dequeue;
+    host_stub::g_queue_delete = NoteQueueDeleted;
+    mbedtls_test_zeroize_spy = NoteWiped;
+
+    TestInitFailures();
+    TestBootRejoin();
+    TestReconnectLoop();
+    TestJoinRefused();
+    TestJoinSaved();
+    TestSavedJoin();
+    TestQueueFull();
+    TestScan();
+    TestDisconnectAndForget();
+    TestForgetSavedNetwork();
+    TestRadioAndTimeout();
+
+    std::printf("wifi_service: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}

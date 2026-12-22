@@ -9,6 +9,7 @@
 #include "empty_block.h"
 #include "footer.h"
 #include "lvgl_display.h"
+#include "network_details.h"
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -43,6 +44,8 @@ constexpr Sentence kRefused = {"Couldn\xE2\x80\x99t connect to ", ". Check the p
 constexpr Sentence kNotFound = {"Couldn\xE2\x80\x99t find ", ". Scan again."};
 constexpr Sentence kNotJoined = {"Couldn\xE2\x80\x99t connect to ", ". Try again."};
 constexpr Sentence kLeft = {"Disconnected from ", ""};
+constexpr Sentence kForgot = {"Forgot ", ""};  // the network details page's Forget, told here once the page has popped
+constexpr const char *kNetworkRoute = "settings.wifi.network";
 
 // The page is the earlier firmware's, in the draft's measures (wifi_mock3, wifi_mock4): the title `lg` under the status bar at the column's x; the list `lg` under it, the rows
 // `ring's reach` further in, five a page; the count `step-gap` under the band; Scan and Connect anchored `xl` over the footer's tiles, `step-gap` apart.
@@ -75,6 +78,7 @@ struct State {
     lv_obj_t *parked = nullptr;    // Scan, where the ring waits while Connect is disabled; the SetButtonOff note
     widgets::TextInput input{};    // the password input in the keyboard's slot, while the keyboard is open
     bool input_open = false;
+    bool from_page = false;        // the network details page covers this screen: its pop back is no new opening, so no scan
     char count_words[32] = {};
     bool toast_up = false;         // this screen's toast box stands: the count under it hides, as the empty states hide it; the box's own deletion clears it
 };
@@ -200,7 +204,7 @@ void TellDisconnect(const DisconnectNews &news)
     if (news.generation == 0 || news.told) {
         return;
     }
-    Say(widgets::ToastKind::kDone, kLeft, news.ssid);
+    Say(widgets::ToastKind::kDone, news.forgot ? kForgot : kLeft, news.ssid);
     MarkDisconnectTold();
 }
 
@@ -279,7 +283,8 @@ void ShowConnect(const WifiData &data)
     widgets::LinkDisabledReason(s.p.connect, none ? EmptyBlockWords(s.p.empty) : nullptr);
 }
 
-// A row chosen by OK or a tap: it is the chosen one, a name that pages starts again from its first page, and a secured network that is not the one in use asks for its password.
+// A row chosen by OK or a tap: it is the chosen one, a name that pages starts again from its first page, the network in use opens its details page, and a secured network that is not
+// the one in use asks for its password.
 void OnRow(lv_event_t *e)
 {
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -291,7 +296,11 @@ void OnRow(lv_event_t *e)
     ShowRows(data);
     ShowConnect(data);
     widgets::RestartNetworkLineName(s.p.rows[index]);
-    if (data.networks[index].secured && index != data.in_use) {
+    if (index == data.in_use) {
+        s.from_page = router::PushRoute(kNetworkRoute) == ESP_OK;
+        return;
+    }
+    if (data.networks[index].secured) {
         OpenPasswordKeyboard();
     }
 }
@@ -304,7 +313,9 @@ void OnScan(lv_event_t *)
     }
 }
 
-// Connect joins the chosen network (the typed password was the keyboard's; the service holds what it knows); on the network in use it is Disconnect.
+// Connect joins the chosen network (the typed password was the keyboard's); on the network in use it is Disconnect. A
+// secured network with no password typed joins with the saved one when it is the saved network, and otherwise asks
+// for its password again (the person, 2026-12-22); while a join runs, a press does nothing.
 void OnConnect(lv_event_t *)
 {
     const WifiData &data = Wifi();
@@ -314,6 +325,10 @@ void OnConnect(lv_event_t *)
     const int chosen = ChosenIn(data);
     if (chosen >= 0 && chosen == data.in_use) {
         Disconnect();
+    } else if (chosen >= 0 && data.networks[chosen].secured && data.connect.phase != ConnectPhase::kStarted &&
+               !WifiSaved(s.chosen)) {
+        OpenPasswordKeyboard();
+        return;
     } else if (chosen >= 0) {
         StartConnect(s.chosen, "");
     }
@@ -351,7 +366,8 @@ void PlaceRows()
 // The rows for the list the model gives, a page of five at a time. The focus, if it was on a row that goes, lands on the chosen one with the ring it had.
 void RebuildRows(const WifiData &data)
 {
-    lv_group_t *group = lvgl_display::Group();
+    // This screen's own group: while the network's page covers it, the display's is the page's, and a row that goes would lose the focus to its neighbour.
+    lv_group_t *group = s.p.scan != nullptr ? lv_obj_get_group(s.p.scan) : lvgl_display::Group();
     lv_obj_t *focused = group != nullptr ? lv_group_get_focused(group) : nullptr;
     bool was_row = false, ringed = false;
     for (int i = 0; i < s.p.row_count; ++i) {
@@ -364,8 +380,13 @@ void RebuildRows(const WifiData &data)
     }
     PickChosen(data);
     s.p.row_count = data.count;
+    // A control joins the display's group as it is made, which is the screen on top's: while the network's page covers this one, the new rows move to this screen's own.
     for (int i = 0; i < data.count; ++i) {
         s.p.rows[i] = widgets::MakeNetworkLine(s.p.list.root, kColumnW, SpecOf(data, i), OnRow, reinterpret_cast<void *>(static_cast<intptr_t>(i)));
+        if (group != nullptr && group != lvgl_display::Group()) {
+            lv_group_remove_obj(s.p.rows[i]);
+            lv_group_add_obj(group, s.p.rows[i]);
+        }
     }
     widgets::UpdateListView(s.p.list);
     PlaceRows();
@@ -373,8 +394,11 @@ void RebuildRows(const WifiData &data)
     s.revision = data.revision;
     const int chosen = ChosenIn(data);
     if (was_row && chosen >= 0) {
-        if (ringed) {
+        if (ringed && group == lvgl_display::Group()) {
             router::Ring(s.p.rows[chosen]);
+        } else if (ringed) {
+            lv_group_focus_obj(s.p.rows[chosen]);  // covered: the ring waits on the row, which shows it when the screen is back
+            lv_obj_add_state(s.p.rows[chosen], LV_STATE_FOCUS_KEY);
         } else {
             lv_group_focus_obj(s.p.rows[chosen]);
         }
@@ -474,6 +498,10 @@ void Enter(void *)
     widgets::SetToastGone(OnToastGone);
     s.connect_seen = false;
     s.disconnect_seen = false;
+    if (!s.from_page) {
+        WifiOpened();  // live, a scan starts, as the earlier firmware's page did on each opening; not when the network's page pops back, which opens nothing
+    }
+    s.from_page = false;
     const WifiData &data = Wifi();
     Apply(data, Status());
 }
@@ -492,6 +520,7 @@ std::unique_ptr<router::Screen> Make()
 
 void Apply(const WifiData &data, const widgets::DeviceStatus &status)
 {
+    network_details::Apply(data, status);  // the network's page, when it stands over this screen, follows the model in place
     if (s.p.root == nullptr) {
         return;
     }

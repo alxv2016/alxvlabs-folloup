@@ -4,7 +4,7 @@
 // cap at 10 s, every hold that does nothing (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved
 // recording's row in its list and the transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets
 // beside the approved mock (FOLLOUP_UI_PORT §14).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/time_page.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/empty_block.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp
 // Build and run: bash tests/host/run.sh record_lvgl
 
 #include <algorithm>
@@ -23,6 +23,7 @@
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/network_details.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/record.h"
@@ -1165,22 +1166,28 @@ void CheckFootCovered(const std::string &who, const std::vector<lv_obj_t *> &but
     Draw();
 }
 
-// Over Time and over Wi-Fi: a recording's saved and failed news, one line and three, stands on Save's and on Scan and Connect's foot (record.cpp's LowestTop).
+// Over Time, over Wi-Fi and over the network's page: a recording's saved and failed news, one line and three, stands on Save's, on Scan and Connect's and on Back and Forget's foot
+// (record.cpp's LowestTop).
 void TestOverTimeAndWifi()
 {
-    for (const bool wifi : {false, true}) {
+    for (const int screen : {0, 1, 2}) {
+        const bool wifi = screen >= 1;
+        const bool network = screen == 2;
         for (const bool saved : {true, false}) {
             BareHome();
             if (wifi) {
                 folloup::Use(folloup::WifiVariant::kW1);
                 router::PushRoute("settings.wifi");
+                if (network) {
+                    router::PushRoute("settings.wifi.network");
+                }
             } else {
                 folloup::Use(folloup::TimeVariant::kT1);
                 router::PushRoute("settings.time");
             }
             Settle();
-            const std::string who = std::string(wifi ? "Wi-Fi" : "Time") + (saved ? ", saved" : ", failed");
-            Check(lv_screen_active() == (wifi ? folloup::wifi::Root() : folloup::time_page::Root()), who + ": the screen is up");
+            const std::string who = std::string(network ? "Network details" : wifi ? "Wi-Fi" : "Time") + (saved ? ", saved" : ", failed");
+            Check(lv_screen_active() == (network ? folloup::network_details::Root() : wifi ? folloup::wifi::Root() : folloup::time_page::Root()), who + ": the screen is up");
             folloup::Use(RecordVariant::kR2);
             rec::Apply();
             Settle();
@@ -1190,8 +1197,9 @@ void TestOverTimeAndWifi()
             Check(widgets::SelectSheetOpen(), who + ": the sheet opens");
             Click(lv_group_get_obj_by_index(G(), 0));
             rec::LandSave(saved);  // a save that fails takes three lines; one that lands with Gemini ready tells "Transcribing…" on one
-            const std::vector<lv_obj_t *> buttons = wifi ? std::vector<lv_obj_t *>{folloup::wifi::PartsNow().scan, folloup::wifi::PartsNow().connect}
-                                                         : std::vector<lv_obj_t *>{folloup::time_page::PartsNow().save};
+            const std::vector<lv_obj_t *> buttons = network ? std::vector<lv_obj_t *>{folloup::network_details::PartsNow().back, folloup::network_details::PartsNow().forget}
+                                                    : wifi ? std::vector<lv_obj_t *>{folloup::wifi::PartsNow().scan, folloup::wifi::PartsNow().connect}
+                                                           : std::vector<lv_obj_t *>{folloup::time_page::PartsNow().save};
             CheckFootCovered(who, buttons, saved ? 1 : 3);
             if (saved) {
                 rec::LandTranscription(true, folloup::TranscribeFailure::kGeneric);  // a save that landed has a transcription under way; it ends here
@@ -1286,8 +1294,9 @@ int main()
                                             {"vibe-check", router::NoParam<folloup::vibe::Make>},
                                             {"settings", router::NoParam<folloup::settings::Make>},
                                             {"settings.wifi", router::NoParam<folloup::wifi::Make>},
+                                            {"settings.wifi.network", router::NoParam<folloup::network_details::Make>},
                                             {"settings.time", router::NoParam<folloup::time_page::Make>}};
-    router::AddRoutes({kRoutes, 8});
+    router::AddRoutes({kRoutes, 9});
     Settle();
     mkdir("build/host/record", 0755);
     s_geo = std::fopen("build/host/record/geometry.jsonl", "w");

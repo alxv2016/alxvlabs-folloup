@@ -31,8 +31,8 @@ extern const lv_image_dsc_t widgets_mark_glyph_lock_small;     // 23 x 28, the s
 extern const lv_image_dsc_t widgets_mark_glyph_fact_check;     // 30 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_chevron;        // 18 x 34
 // A password field's eyes, one shared crop so the pair registers: open (show) and slashed (hide).
-extern const lv_image_dsc_t widgets_mark_glyph_eye_on;         // 42 x 37
-extern const lv_image_dsc_t widgets_mark_glyph_eye_off;        // 42 x 37
+extern const lv_image_dsc_t widgets_mark_glyph_eye_on;         // 34 x 30, cut at the 36 px art box (the person's D, not a token): whole in the 34 px button
+extern const lv_image_dsc_t widgets_mark_glyph_eye_off;        // 34 x 30
 // The earlier firmware's art (make_marks.py's third source), 1:1 from its 44 px art, trimmed to ink: the footer's five, the slashed mic,
 // the banner's icon and the star (the earlier firmware's own 36 px pixels).
 extern const lv_image_dsc_t widgets_mark_glyph_settings;       // 38 x 38

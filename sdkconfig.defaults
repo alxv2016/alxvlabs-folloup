@@ -17,6 +17,20 @@ CONFIG_SPIRAM_USE_MALLOC=y
 # overrun the internal RAM's growth cap (FOLLOUP_UI_PORT §4). It also moves lwip's, the Wi-Fi's and Bluetooth's own
 # zero-initialized variables out when those are linked (STICKY_HARDWARE_SPECS §2).
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The Wi-Fi driver's and lwip's buffers in PSRAM first: malloc gives LVGL's screens internal RAM until it is full, which
+# left the driver 167 bytes with the Wi-Fi screen and its keyboard built on a V1.0 (FOLLOUP_UI_PORT §19, slice 4). What
+# must be DMA memory is then taken in internal RAM once, at the radio's start, before the screens fill it.
+# The rest is the "Minimum" rank of Espressif's Wi-Fi performance guide for octal PSRAM, about 35 Mbit/s, far above a
+# join, the clock and a short upload (the person, 2026-12-22, "Both: about 31 KB"): the driver's fast paths run from
+# flash, not internal RAM (18,300 bytes back, measured), and 4 static RX and 4 static TX buffers with no RX
+# aggregation (about 12.8 KB of heap back, estimated; on a V1.0 joined, 79,251 bytes free against 47,115 before).
+# A slow setup page on the access point turns AMPDU RX back on first.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=n
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=4
 
 # Flash and PSRAM at 80 MHz, quad flash — Seeed's settings for this module.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
@@ -32,11 +46,11 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
-# LVGL on the glass (STICKY_DESIGN_TOKENS §5, §6): 8-bit grey, rendered by the C library's malloc into PSRAM; fonts
-# compiled at one bit a pixel, so no font engine; no theme, so nothing carries a pressed tint or a transition the glass
-# cannot show.
+# LVGL on the glass (STICKY_DESIGN_TOKENS §5, §6): 8-bit grey; its allocations in PSRAM first, by lvgl_display's own
+# allocator (lv_mem_psram.cpp), so screens leave internal RAM to the drivers; fonts compiled at one bit a pixel, so no
+# font engine; no theme, so nothing carries a pressed tint or a transition the glass cannot show.
 CONFIG_LV_COLOR_DEPTH_8=y
-CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_USE_THEME_DEFAULT=n

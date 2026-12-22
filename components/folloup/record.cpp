@@ -4,6 +4,7 @@
 #include "details.h"
 #include "footer.h"
 #include "lvgl_display.h"
+#include "network_details.h"
 #include "news.h"
 #include "notes.h"
 #include "record_rules.h"
@@ -37,7 +38,7 @@ int32_t LowestTop()
     if (screen == vibe::Root()) {
         return vibe::kToastLowest;
     }
-    if (screen == time_page::Root() || screen == wifi::Root()) {
+    if (screen == time_page::Root() || screen == wifi::Root() || screen == network_details::Root()) {
         return kFootButtonToastLowest;  // Save's and Scan and Connect's foot, `xl` over the tiles
     }
     return screen == summary::Root() || screen == details::Root() ? kButtonToastLowest : kFooterToastLowest;

@@ -534,7 +534,7 @@ bool FinishFormat(bool succeeded, FormatFailure failure = FormatFailure::kGeneri
 void MarkFormatTold();
 // The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): once live_model sets it on the device, and
 // while no `mock` word forces the mock, Settings() takes the card, its free words, the bar's fill and the format's
-// request from `storage` over the mock's toggles (Wi-Fi is slice 4's); StartFormat asks the card through `start_format`
+// request from `storage` over the mock's toggles (Wi-Fi's is LiveWifi's); StartFormat asks the card through `start_format`
 // and MarkFormatTold goes to `told`. FinishFormat stays the mock's: the card's worker sends the outcome. The host never
 // sets it, so its frames draw the variants.
 struct LiveSettings {
@@ -558,8 +558,6 @@ struct WifiNetwork {
 
 enum class ScanPhase : uint8_t { kRunning, kDone, kFailed };
 enum class ConnectPhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
-// Why a join failed: for no reason the logic knows, because the password was refused (`AUTH FAILED`), or because the network was not found (`AP NOT FOUND`).
-enum class ConnectFailure : uint8_t { kGeneric, kPassword, kNotFound };
 // What a scan lands: its networks, none, or a failure.
 enum class ScanResult : uint8_t { kFound, kNone, kFailed };
 
@@ -571,11 +569,12 @@ struct ConnectRequest {
     bool told;               // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
 };
 
-// The network the last Disconnect left, for its toast: told once for each generation.
+// The network the last Disconnect or Forget left, for its toast: told once for each generation.
 struct DisconnectNews {
     const char *ssid;
     uint32_t generation;  // 0: nothing has been disconnected
     bool told;
+    bool forgot;          // the leave was a Forget: its password went too, and the list says so instead
 };
 
 inline constexpr int kMaxListedNetworks = 10;
@@ -589,6 +588,8 @@ struct WifiData {
     uint32_t revision;            // bumps whenever the list changes, so a screen builds its rows again only then
     ConnectRequest connect;
     DisconnectNews disconnect;
+    const char *ip_address;       // the network in use's address and subnet mask, dotted; "" when none is in use
+    const char *netmask;
 };
 
 // W1 at rest (six networks, Home Studio in use); W2 eight networks, two pages; W3 scanning; W4 none found; W5 the scan failed; W6 Wi-Fi off; W7 a name too long for its row;
@@ -609,9 +610,41 @@ bool StartConnect(const char *ssid, const char *password);
 bool FinishConnect(bool succeeded, ConnectFailure failure = ConnectFailure::kGeneric);
 // Leaves the network in use, and notes it for the toast; false when none is in use.
 bool Disconnect();
+// Forgets `ssid`: its saved password goes first (`ForgetSavedNetwork`), so Connect asks for one again, then it is left
+// when it is in use; a network that dropped is still forgotten, with the radio off too. Noted for the toast as a
+// Forget, one news. False when the erase failed or the service refused the leave. One the Sticky neither joined nor
+// keeps has nothing to forget, and is told as forgotten. The network details page's Forget (FOLLOUP_UI_PORT §16).
+bool Forget(const char *ssid);
+// The mock's refused Forget, for the page's error frame: set, the next Forget changes nothing and is false.
+void RefuseForgets(bool refuse);
 // The screen has shown the outcome of the current join, or the current disconnect, as a toast.
 void MarkConnectTold();
 void MarkDisconnectTold();
+// Whether `ssid` is the network the logic keeps a password for, so Connect with none typed joins it with that password,
+// and asks for one otherwise (the person, 2026-12-22). A saved password refused since asks again, as for a network not
+// saved ("Keyboard after refusal"). The mock keeps the network it last joined, Home Studio at first.
+bool WifiSaved(const char *ssid);
+// The Wi-Fi screen opened: the earlier firmware scanned each time its page opened. The mock scans nothing, so its
+// variants stand as drawn.
+void WifiOpened();
+// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): once live_model sets it on the device, and while no `mock` word forces
+// the mock, Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the screen's scan, join, Disconnect and told
+// marks, WifiSaved, WifiOpened and Settings' SetWifi go to it. The access point stays the mock's while its setup page
+// waits (the person, 2026-12-22). FinishScan and FinishConnect stay the mock's: the service sends the outcomes. The
+// host never sets it, so its frames draw the variants.
+struct LiveWifi {
+    const WifiData &(*read)();
+    bool (*radio)();
+    void (*set_radio)(bool on);
+    bool (*scan)();
+    bool (*connect)(const char *ssid, const char *password);
+    bool (*disconnect)();
+    bool (*forget)(const char *ssid);
+    void (*connect_told)();
+    void (*disconnect_told)();
+    bool (*saved)(const char *ssid);
+};
+void SetLiveWifi(const LiveWifi *live);
 
 // --- Time (FOLLOUP_UI_PORT §17) ----------------------------------------------------------------------------------------------------------------
 //

@@ -37,7 +37,7 @@ down at the board — never at a feature.**
 | `components/epaper` | The glass as both controllers present it: the `Panel` interface and the SPI bus they share | ESP-IDF's drivers |
 | `components/ssd1677`, `components/ssd2677` | Each display controller's driver, in Seeed's command sequences — the refreshes are [STICKY_EPAPER_WAVEFORMS](STICKY_EPAPER_WAVEFORMS.md) | `epaper` |
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's six sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format; the microphone's listener (`StartListening`, `ReadLevel`, `StopListening`) reads levels through `microphone_service`, which owns the channel and `PDM_EN` (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `microphone_service`, `design_tokens` — the sounds' note type is the tokens' |
-| `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
+| `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus; LVGL's allocator, PSRAM first (`lv_mem_psram.cpp`, §7) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the title bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
 | `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
@@ -50,7 +50,8 @@ down at the board — never at a feature.**
 | `components/microphone_service` | The earlier firmware's microphone service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): Init, Enable, Disable and ReadSamples over `pdm_mic`, the level of a read, and the microphone's one owner — `devices`' listener and the capture both go through it (STICKY_HARDWARE_SPECS §4.2). A shared component that names no feature | `pdm_mic`, `board_config`, ESP-IDF's `log` |
 | `components/pdm_mic` | The earlier firmware's PDM microphone driver, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): the I2S PDM RX channel and `PDM_EN`'s level, set and never configured. Reached through `microphone_service` alone. A shared component that names no feature | ESP-IDF's `esp_driver_gpio` and `esp_driver_i2s` |
 | `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time is written to both. A shared component that names no feature | `devices`, ESP-IDF's `log` and `nvs_flash` |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service` |
+| `components/wifi_service` | The earlier firmware's Wi-Fi service, its station side ported with its names kept (FOLLOUP_UI_PORT §19, slice 4): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops. One worker task does the radio's work in order and a second hands each change to one handler. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `mbedtls` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -183,8 +184,9 @@ A screen is entered when it becomes the top one and exited when it stops being t
   stops being the top one, covered or popped, and entered again when it comes back; only the top screen runs.
 - **`OnCreate` builds and starts nothing.** A factory may build a screen that a full stack then refuses.
 - **The stack stops at `router::kMaxDepth`, four** — home, a screen, a sub-screen and one over it.
-  LVGL allocates with the C library's `malloc` (`CONFIG_LV_USE_STDLIB_MALLOC`), whose blocks under 16 KB come from internal
-  RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 16384), so screens kept under one another fill it: each push logs the internal
+  LVGL allocates in PSRAM first, by `lvgl_display`'s own allocator (`lv_mem_psram.cpp`, `CONFIG_LV_USE_CUSTOM_MALLOC`):
+  the C library's `malloc` gave its blocks under 16 KB internal RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 16384),
+  so screens filled it and left the Wi-Fi driver none (FOLLOUP_UI_PORT §19, Wi-Fi's memory). Each push logs the internal
   heap's free bytes and its largest block, and a push past four is refused. A popped or replaced screen's objects outlive it
   until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call (the bench's page walk), holds the old
   screens and the new one together for that moment.
@@ -263,7 +265,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
   screen the footer or a row opened, and a detail under it — three deep, the limit four.
 - **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
-  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, and Time its own, `settings.time`. Settings' Setup guide opens `welcome`, which the `folloup` feature's Home-entered step also opens over Home at the first run: Home's first entry is inside `SetRoot`, before the first refresh, so Welcome is the first frame. No tile opens the hardware test's route, `hw`: the bench
+  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, with the network details page over it at `settings.wifi.network`, and Time its own, `settings.time`. Settings' Setup guide opens `welcome`, which the `folloup` feature's Home-entered step also opens over Home at the first run: Home's first entry is inside `SetRoot`, before the first refresh, so Welcome is the first frame. No tile opens the hardware test's route, `hw`: the bench
   console reaches it ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
 - **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
   its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it, or pushes a screen over it before the first full refresh, without the shell naming it (E1–E5).
@@ -368,13 +370,20 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds one setting of FolloUp's, the time zone** — `app_main` in `main/main.cpp` sets NVS up at boot. It
-  erases and sets it up again only when it has no free pages or holds a newer format. `timezone_service` keeps the
-  zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a board it set up keeps its zone
-  (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the person's decision (`[P]`
-  2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's default; the RTC keeps the
-  wall clock. The three parts keep NVS, and a feature that stores something more there updates `KEPT` in
-  `make_dist.py` and this rule.
+- **NVS holds two settings of FolloUp's, the time zone and the Wi-Fi network** — `app_main` in `main/main.cpp` sets
+  NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
+  `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
+  board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
+  person's decision (`[P]` 2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's
+  default; the RTC keeps the wall clock. The three parts keep NVS, and a feature that stores something more there
+  updates `KEPT` in `make_dist.py` and this rule.
+- **The Wi-Fi password is in plain NVS, readable by anyone with the board and a USB cable** — `wifi_service` keeps
+  the network joined under namespace `wifi`, keys `ssid` and `password`, the earlier firmware's, written only after a
+  join succeeds (FOLLOUP_UI_PORT §19, Wi-Fi's saved network). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS"):
+  NVS encryption burns an eFuse, which no agent does (the `secrets-handling` skill). The driver's own copy is off
+  (`WIFI_STORAGE_RAM`), so the network is in one place. ESP-IDF's PHY calibration is in NVS too, under its own
+  namespace. An erase forgets the network, and so does Forget on the network details page (FOLLOUP_UI_PORT §16); the
+  next join on the glass saves it again.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial

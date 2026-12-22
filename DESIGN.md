@@ -692,11 +692,11 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.xl}"
     height: "{spacing.target}"
-  input-icon-button:  # the eye or the cross inside a field: `spacing.xl` square, square corners, hit across `spacing.target`
+  input-icon-button:  # the eye or the cross inside a field: 34 px square (the person's D, 2026-12-22; not a token), square corners, hit across `spacing.target`
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     rounded: "{rounded.none}"
-    size: "{spacing.xl}"
+    size: 34px
   key:  # a character key of the keyboard: the light dither, no edge, black words
     backgroundColor: "{colors.band}"
     textColor: "{colors.text-primary}"
@@ -1185,6 +1185,10 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Idea, To-do, Note** — the three kinds of capture; **Follow-up** — one kept in view; **Sticky** — a follow-up shown
   as a card; **Vibe check** — deciding whether an idea is still worth keeping; **Summary** — Gemini's short version.
 - **Record**, never "capture" or "dictate", on a button.
+- **Forget** — leave a Wi-Fi network and remove its saved password, never "Remove", "Delete" or "Unsave"; **Disconnect**
+  leaves it and keeps the password.
+- **A signal in words** is Strong, Fair, Weak or Very weak, never "None" beside "Connected"; a network's facts are
+  named Network, Status, Signal, IP address and Subnet mask.
 
 ### Labels and states
 
@@ -1471,6 +1475,13 @@ serves, reached and used by the keys and by touch.
     chosen, so the one in use may stand white while another is chosen.
   - **A name too long for the room** is a plain cut at rest, whole characters and no mark. While its row has the focus ring it pages by whole words (Exceptions → A long network name's pages).
   - **A secured network chosen opens the keyboard**; an open one and the one in use are chosen with no keyboard. A join is no row state: the kit's Toast says how it went.
+  - **The one in use, chosen by OK or a tap, also opens Network details** (below).
+- **Network details** (`settings.wifi.network`) — the network in use, a routed screen over Wi-Fi: the status bar, the title "Network details" in `headline`, five facts in detail rows (a name in `caption`
+  over its value, never focused), Back and Forget, and the global footer (FOLLOUP_UI_PORT §16).
+  - **The facts** are Network, Status, Signal, IP address and Subnet mask, in that order. Signal says its bars in words: Strong, Fair, Weak, Very weak. A long name wraps in its row.
+  - **When the network drops** the page stays and Signal, IP address and Subnet mask go, in one partial with no sound; Network and Status ("Not connected", "Wi-Fi is off") stay.
+  - **Back and Forget** stand where Wi-Fi's Scan and Connect do: Back the outline button, Forget the action button. Back is the first stop, and the page opens with no ring.
+  - **Forget asks first** in the Dialog, on Cancel, with one consequence: "You’ll need its password to join again." Done, the page pops and Wi-Fi's Toast says "Forgot" and the name.
 - **Keyboard** — a full-glass overlay with Cancel and one action named for what it does ("Join", "Done"). It types into a text
   input or a password input in the slot at its top, which it leaves for the field.
   - **Keys:** six a row, each `spacing.target` square, `spacing.key-gap` apart, four pages of six rows, each key `rounded.md`.
@@ -1504,9 +1515,10 @@ serves, reached and used by the keys and by touch.
   hint, never the field's name: the name is a `caption` in `text-secondary` over the field, `spacing.sm` above it. A
   value longer than the field's 19 characters shows its tail with the caret in view. The frame takes the ring round all of
   it; on a page the caret shows only while it is focused and OK or a tap opens the keyboard, in the keyboard the caret
-  always shows (its stops are Focus and input's). At its right end an icon button, ghost, `spacing.xl` (32 px) square
-  with square corners, `spacing.md` from the frame's right, top and bottom edges, so 5 px of white stand between its ring
-  and the outline; it is hit across the `spacing.target` square at the frame's right end (Exceptions → The icon button).
+  always shows (its stops are Focus and input's). At its right end is an icon button, ghost, 34 px square, with square
+  corners. 34 is `spacing.xl` and `spacing.stroke.hairline`, the eye's own size and not a token (the person's D,
+  2026-12-22). It stands 15 px from the frame's right, top and bottom edges, so 4 px of white stand between its ring
+  and the outline. It is hit across the `spacing.target` square at the frame's right end (Exceptions → The icon button).
   A text input's is the cross, shown only while the field holds text and is enabled, which empties it; a password
   input's is the eye, which shows the action a press takes — the open eye while the text is hidden, the slashed eye while
   it shows. A password input masks each character with a bullet and keeps the last typed one in the clear for
@@ -1554,7 +1566,10 @@ serves, reached and used by the keys and by touch.
     "the X icon in the close button doesn't match the size and weight for the Prev and Next Chevrons", option C).
   - **For the buttons:** an arrow, a cross, play, pause, stop, the speaker on and off, a check, the microphone and a refresh.
   - **Each cut to a box of its own:** a signal in three strengths (42 × 32, on one canvas, so the unlit bars register under the lit),
-    a padlock (32 × 40), a check for a row's facts line, a select chevron and the open and slashed eye (one shared box). The padlock is mock 6's
+    a padlock (32 × 40), a check for a row's facts line, a select chevron, and the open and slashed eye. The eyes share one 34 × 30 box,
+    cut at a 36 px art box. That is the largest eye the field's 34 px button holds whole: it touches the button's sides, with 2 px clear
+    above and below. A larger box clips it, and a smaller one is too small to read. 36 and 34 are the eye's own sizes, not tokens
+    (the person, 2026-12-22, option D). The padlock is mock 6's
     cut. A network row's 32 px facts line is shorter than that. Its padlock is the same art through the same rule at a 31 px art box, 23 × 28
     (strokes 3 to 4). It is centred by ink on "Locked" with 2 px clear above and below, so the line shows it whole. The 32 × 40 padlock stays for a
     line taller than 40 px, and no screen draws it today.
@@ -1979,9 +1994,11 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
     of an audio-only idea. They stand `spacing.step-gap` apart (Components → Vibe check).
 
   An icon button inside a field is the one drawn smaller than its hit area, against "drawn and hit alike": a 64 px button
-  and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn `spacing.xl`
-  (32 px), square (`rounded.none` on a field of `rounded.xl`), and hit across the `spacing.target` square at the field's
-  right end, itself and `spacing.md` on every side; only the cross and the eye take it.
+  and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn 34 px, the
+  smallest square that holds the eye whole, 34 × 30 of ink (the person's D, 2026-12-22). 34 is `spacing.xl` and
+  `spacing.stroke.hairline`, the eye's own size and not a token. It is square (`rounded.none` on a field of
+  `rounded.xl`), and hit across the `spacing.target` square at the field's right end, itself and `spacing.md` on every
+  side. Only the cross and the eye take it.
 
   Disabled, it is the light-dither tile with its glyph in `text-disabled`, in all four variants alike, and the reason in
   words beside or under it.

@@ -96,9 +96,10 @@ KCONFIG_CREDENTIAL = re.compile(r'^CONFIG_\w*(SSID|PASSWORD|PASSPHRASE|PSK)="(.+
 KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
-# at boot, and timezone_service keeps the time zone there. Change this, and the texts that use it, when a feature
-# keeps something more there.
-KEPT = "the one setting FolloUp keeps there, the time zone, goes back to Eastern Time until it is saved again on Time"
+# at boot, timezone_service keeps the time zone there, and wifi_service the Wi-Fi network it last joined. Change this,
+# and the texts that use it, when a feature keeps something more there.
+KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, and the Wi-Fi network is forgotten "
+        "until it is joined again on the Wi-Fi screen")
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
 ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "

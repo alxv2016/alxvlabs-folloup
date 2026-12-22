@@ -456,6 +456,21 @@ void DrawFrame()
 }
 }  // namespace
 
+// Slice 4's Wi-Fi is its own file, live_wifi.cpp, walked on the board: the stand-in keeps what the live model hands it.
+namespace {
+void (*s_wifi_bar)(widgets::WifiState) = nullptr;
+int s_wifi_starts = 0;
+int s_wifi_words = 0;
+}  // namespace
+namespace folloup::live_wifi {
+void Start(void (*bar)(widgets::WifiState))
+{
+    s_wifi_bar = bar;
+    ++s_wifi_starts;
+}
+void Console(const char *) { ++s_wifi_words; }
+}  // namespace folloup::live_wifi
+
 namespace folloup::home {
 lv_obj_t *Footer() { return s_footer; }
 void Apply(const HomeData &data, const widgets::DeviceStatus &)
@@ -756,6 +771,21 @@ void TestArchiveEvents()
     Check(folloup::Home().notes == 1, "the mock let go: the live data is current");
 }
 
+// Slice 4: kReady starts Wi-Fi once, and the glyph it hands back is the bar's, drawn on every bar.
+void CheckWifiStarted()
+{
+    Check(s_wifi_starts == 1 && s_wifi_bar != nullptr, "kReady starts Wi-Fi once, with the bar's hook");
+    if (s_wifi_bar != nullptr) {
+        const int wifi_bars = s_bar_sets;
+        s_wifi_bar(widgets::WifiState::kConnected);
+        Check(folloup::Status().wifi == widgets::WifiState::kConnected && s_bar_sets == wifi_bars + 1,
+              "Wi-Fi's glyph is the bar's, and every bar is drawn");
+        s_wifi_bar(widgets::WifiState::kNotConnected);
+        Check(folloup::Status().wifi == widgets::WifiState::kNotConnected, "and follows each change");
+    }
+    Check(app_hooks::RunConsoleWord("wifi") && s_wifi_words == 1, "`wifi` is a word, answered by live_wifi");
+}
+
 void TestStatusTask()
 {
     app_hooks::RunBoot(app_hooks::Phase::kReady);
@@ -763,6 +793,7 @@ void TestStatusTask()
     if (s_status_task == nullptr) {
         return;
     }
+    CheckWifiStarted();
 
     // A card taken out: the poll draws Home with the no-card banner itself.
     s_mounted = false;

@@ -1,6 +1,7 @@
 // Host test of the text input and the password input on LVGL's real layout and timers, with the real widgets and fonts, on the
-// computer with no board: the frame is 432 x 64, the in-field button 32 x 32 `spacing.md` from the frame's right, top and bottom
-// edges and hit across the 64 px square at its right end, the field holds 19 characters and shows the tail of more, and a password
+// computer with no board: the frame is 432 x 64, the in-field button 34 x 34 (the person's D, 2026-12-22), 15 px from the
+// frame's right, top and bottom edges and hit across the 64 px square at its right end, the field holds 19 characters and shows
+// the tail of more, and a password
 // shows its last typed character for `motion.password-reveal` and then a bullet — masked sooner by the next typing press, Delete,
 // the eye or the field going away (DESIGN → Components → The kit; DESIGN → Exceptions → A password's last character).
 // A typed password is wiped from every working copy the field keeps — its text buffer on a clear, a replace, Delete and the field
@@ -178,9 +179,12 @@ void TestGeometry()
     lv_obj_get_coords(input.field, &f);
     lv_obj_get_coords(input.button, &b);
     Check(lv_area_get_width(&f) == dt::kSpacingContent && lv_area_get_height(&f) == dt::kSpacingTarget, "the frame is 432 x 64");
-    Check(lv_area_get_width(&b) == dt::kSpacingXl && lv_area_get_height(&b) == dt::kSpacingXl, "the button is spacing.xl square");
-    Check(f.x2 - b.x2 == dt::kSpacingMd && b.y1 - f.y1 == dt::kSpacingMd && f.y2 - b.y2 == dt::kSpacingMd,
-          "the button stands spacing.md from the frame's right, top and bottom edges");
+    // The button is the person's D: 34 px square (spacing.xl + spacing.stroke.hairline, not a token), 12 px inside the border
+    // on the right and centred, so 15 px from the frame's outer edge on the right, top and bottom — the 34 px button plus its
+    // 15 px click ext lands on the frame's edge.
+    Check(lv_area_get_width(&b) == 34 && lv_area_get_height(&b) == 34, "the button is 34 px square");
+    Check(f.x2 - b.x2 == 15 && b.y1 - f.y1 == 15 && f.y2 - b.y2 == 15,
+          "the button stands 15 px from the frame's right, top and bottom edges");
     Check(lv_obj_get_style_radius(input.button, LV_PART_MAIN) == dt::kRoundedXl - dt::kSpacingMd,
           "the button's corner is the frame's radius less the gap");
     // The hit area: the 64 px square at the frame's right end, edges the frame's.
@@ -190,6 +194,35 @@ void TestGeometry()
     Check(lv_obj_hit_test(input.button, &corner_in), "a touch at the frame's right end, top corner, is the button's");
     Check(!lv_obj_hit_test(input.button, &corner_out), "a touch left of the 64 px square is not");
     Check(lv_obj_hit_test(input.button, &middle_left), "the square's left edge is the button's");
+}
+
+// The glyph stands whole in its button: the eye, both faces, 34 x 30 of ink in the 34 px button — touching its sides, 2 px
+// clear above and below — and clipped by nothing (the 42 x 37 eye it replaced ran wider than the button, ring or none);
+// the cross whole.
+void TestGlyphFitsButton()
+{
+    lv_obj_t *page = NewPage();
+    const widgets::TextInput password = widgets::MakePasswordInput(page, "Password");
+    const widgets::TextInput plain = widgets::MakeTextInput(page, "Add a name");
+    widgets::SetInputText(plain, "x");  // the cross shows only with text
+    lv_obj_update_layout(page);
+    for (const bool shown : {false, true}) {
+        widgets::SetInputShown(password, shown);
+        lv_obj_update_layout(page);
+        lv_area_t b, g;
+        lv_obj_get_coords(password.button, &b);
+        lv_obj_get_coords(lv_obj_get_child(password.button, 0), &g);
+        const char *face = shown ? "the slashed eye" : "the open eye";
+        Check(lv_area_get_width(&g) == 34 && lv_area_get_height(&g) == 30, (std::string(face) + " is 34 x 30").c_str());
+        Check(g.x1 >= b.x1 && g.x2 <= b.x2 && g.y1 >= b.y1 && g.y2 <= b.y2,
+              (std::string(face) + " stands whole in its 34 px button").c_str());
+        Check(g.x1 - b.x1 == 0 && b.x2 - g.x2 == 0 && g.y1 - b.y1 == 2 && b.y2 - g.y2 == 2,
+              (std::string(face) + " fills the button's width and stands 2 px clear above and below").c_str());
+    }
+    lv_area_t b, g;
+    lv_obj_get_coords(plain.button, &b);
+    lv_obj_get_coords(lv_obj_get_child(plain.button, 0), &g);
+    Check(g.x1 >= b.x1 && g.y1 >= b.y1 && g.x2 <= b.x2 && g.y2 <= b.y2, "the cross stands whole in its button");
 }
 
 void TestCapacityAndTail()
@@ -702,6 +735,7 @@ int main()
     router::Init();
     PressThroughFocusRules();
     TestGeometry();
+    TestGlyphFitsButton();
     TestCapacityAndTail();
     TestClearCross();
     TestPasswordReveal();

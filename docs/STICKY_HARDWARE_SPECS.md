@@ -149,8 +149,12 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **A zero-initialized variable marked `EXT_RAM_BSS_ATTR` stands in PSRAM** (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in
   `sdkconfig.defaults`), which keeps a large buffer out of the scarce internal RAM. Read it never from an interrupt or while a flash
   write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
-  variables there when those are linked (ESP-IDF 6.1.1, `esp_psram/Kconfig.spiram.common`), so check the Wi-Fi port's
-  latency when it lands. The mocked model's decks use it (FOLLOUP_UI_PORT §4).
+  variables there when those are linked (ESP-IDF 6.1.1, `esp_psram/Kconfig.spiram.common`); Wi-Fi links them, and
+  their cost in latency is an open item (§10). The mocked model's decks use it (FOLLOUP_UI_PORT §4).
+- **The Wi-Fi radio needs internal RAM after boot** — waking it for a join makes the PHY's timer, in internal RAM, and
+  an `ESP_ERR_NO_MEM` there aborts. So LVGL and the Wi-Fi driver's buffers take PSRAM first, and the DMA buffers the
+  radio needs are taken as it starts (`sdkconfig.defaults`; FOLLOUP_UI_PORT §19, Wi-Fi's memory) `[FW]` on a V1.0,
+  2026-12-22; not seen on a V2.0.
 - **The ESP32-S3 has no 32 kHz crystal** — GPIO15 and GPIO16, its `XTAL_32K` pins, drive the panel's CS and D/C; the
   PCF8563 keeps time on its own crystal `[SCH]`.
 
@@ -752,4 +756,5 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |
 | The microphone's slow offset (§4.2): a quiet capture's mean near 1900 falling to about 1400, so the level meter reads 4 to 5 % in silence — its cause, which is not known. The speech check takes each window's peak from its mean, so silence is no speech (§4.2) | Open | Captures of 30 s or more in a quiet room, from power-up and after a minute on, on a V1.0 and a V2.0 |
+| What `lwip`, `net80211` and `pp` cost with their zero-initialized variables in PSRAM (§2), and internal RAM with Wi-Fi on a V2.0 — a V1.0 joins with 39,720 bytes the least free (FOLLOUP_UI_PORT §19) | Open | A join's time and throughput with the option on and off, and the `wifi` word's internal-RAM figures on a V2.0 |
 | `PDM_CLK`'s level while the channel stays allocated and `PDM_EN` is low (§4.2) — a state the earlier `devices` code never held, since it deleted the channel at each stop; whether the clock keeps running into the unpowered microphone, and its draw | Open | A scope on GPIO19 and the rail's current between captures, on a V1.0 and a V2.0 |

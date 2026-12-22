@@ -1,0 +1,569 @@
+// Host test of the live Wi-Fi (components/folloup/live_wifi.cpp), slice 4, on the computer with no radio: wifi_service is
+// a stand-in the test sets and whose events it sends, as the service's handlers' task does; the display's lock, LVGL's
+// async call, the Wi-Fi screen and the mock's Settings are stand-ins too, and nothing of LVGL is linked
+// (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a service that did not start leaves the radio off and no mock in its
+// place; that the scan's networks become the screen's list, the saved one kept in the tenth place, and the network
+// joined listed and marked in use; that the bar's glyph follows the access point, the radio and the join; that a typed
+// password is handed on and its copy wiped, the saved network joins with no password and an open one with none; that a
+// join's outcome is read only from an event of its own join, and a refused saved password makes Connect ask again
+// until the saved network joins or another is saved; that Disconnect is noted for its toast; that the radio's toggle
+// reaches the service only as a change, and a refused toggle leaves it as it was; that the screen is drawn again once
+// per pass, only while it is up and the mock not forced; and that every lock is released.
+// host-sources: components/folloup/live_wifi.cpp
+// Build and run: bash tests/host/run.sh live_wifi
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "../../components/folloup/live_wifi.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/wifi.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "mbedtls/platform_util.h"
+#include "wifi_service.h"
+
+namespace ws = wifi_service;
+using folloup::ConnectFailure;
+using folloup::ConnectPhase;
+using folloup::ScanPhase;
+using widgets::WifiState;
+
+namespace {
+
+int s_failures = 0;
+int s_checks = 0;
+
+void Check(bool ok, const std::string &what)
+{
+    ++s_checks;
+    if (!ok) {
+        ++s_failures;
+        std::printf("FAIL  %s\n", what.c_str());
+    }
+}
+
+// --- The service's stand-in: what it answers, and what it was asked ---------------------------------------------------
+
+struct Service {
+    esp_err_t init_err = ESP_OK;
+    int starts = 0;
+    ws::EventHandler handler = nullptr;
+    bool accept = true;  // every request is taken; false, each is refused (the worker's queue full)
+    std::vector<bool> toggles;
+    int scans = 0;
+    std::string joined_ssid;
+    std::string joined_password;  // the password as the service was handed it
+    bool joined_save = false;
+    int saved_joins = 0;
+    int disconnects = 0;
+    bool disconnect_forgets = true;
+    bool erase_ok = true;  // false, the NVS erase fails
+    int forgets = 0;       // ForgetSavedNetwork asked
+    int erases = 0;        // of those, the saved network's erases
+    ws::UiState ui;
+    ws::ScanSnapshot snapshot;
+};
+Service s_service;
+
+// --- The other stand-ins ------------------------------------------------------------------------------------------------
+
+bool s_lock_ok = true;
+int s_locks = 0;
+int s_unlocks = 0;
+lv_async_cb_t s_async = nullptr;
+int s_async_calls = 0;
+lv_obj_t *s_root = nullptr;  // the Wi-Fi screen, up while set
+int s_applies = 0;
+bool s_mock_forced = false;
+folloup::SettingsData s_settings = {};
+widgets::DeviceStatus s_status = {};
+const folloup::LiveWifi *s_live = nullptr;
+std::vector<WifiState> s_bar;
+std::vector<std::string> s_wiped;
+
+void OnBar(WifiState state) { s_bar.push_back(state); }
+void NoteWiped(void *buf, size_t len) { s_wiped.emplace_back(static_cast<const char *>(buf), len); }
+
+bool Wiped(const std::string &secret)
+{
+    for (const std::string &bytes : s_wiped) {
+        if (bytes.find(secret) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+// --- The stand-ins' definitions -----------------------------------------------------------------------------------------
+
+namespace wifi_service {
+esp_err_t Init() { return s_service.init_err; }
+void Start() { ++s_service.starts; }
+void SetEventHandler(EventHandler handler, void *) { s_service.handler = handler; }
+bool SetWifiEnabled(bool enabled)
+{
+    s_service.toggles.push_back(enabled);
+    if (s_service.accept) {
+        s_service.ui.wifi_enabled = enabled;
+    }
+    return s_service.accept;
+}
+bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success)
+{
+    s_service.joined_ssid = ssid;
+    s_service.joined_password = password;
+    s_service.joined_save = save_on_success;
+    if (s_service.accept) {
+        ++s_service.ui.join_generation;
+        s_service.ui.joining = true;
+    }
+    return s_service.accept;
+}
+bool ConnectToSavedNetwork(const std::string &ssid)
+{
+    if (!s_service.accept || ssid != s_service.ui.saved_ssid) {
+        return false;
+    }
+    ++s_service.saved_joins;
+    ++s_service.ui.join_generation;
+    s_service.ui.joining = true;
+    return true;
+}
+bool DisconnectFromNetwork(bool clear_saved_credentials)
+{
+    ++s_service.disconnects;
+    s_service.disconnect_forgets = clear_saved_credentials;
+    return s_service.accept;
+}
+bool ForgetSavedNetwork(const std::string &ssid)
+{
+    ++s_service.forgets;
+    if (ssid != s_service.ui.saved_ssid) {
+        return true;  // not the saved one: nothing to erase
+    }
+    ++s_service.erases;
+    if (s_service.erase_ok) {
+        s_service.ui.saved_ssid.clear();
+    }
+    return s_service.erase_ok;
+}
+bool StartNetworkScan()
+{
+    ++s_service.scans;
+    return s_service.accept;
+}
+UiState GetUiState() { return s_service.ui; }
+ScanSnapshot GetScanSnapshot() { return s_service.snapshot; }
+}  // namespace wifi_service
+
+namespace lvgl_display {
+bool Lock(uint32_t)
+{
+    if (!s_lock_ok) {
+        return false;
+    }
+    ++s_locks;
+    return true;
+}
+void Unlock() { ++s_unlocks; }
+}  // namespace lvgl_display
+
+extern "C" lv_result_t lv_async_call(lv_async_cb_t cb, void *)
+{
+    s_async = cb;
+    ++s_async_calls;
+    return LV_RESULT_OK;
+}
+
+namespace folloup {
+const SettingsData &Settings() { return s_settings; }
+const widgets::DeviceStatus &Status() { return s_status; }
+bool MockForced() { return s_mock_forced; }
+const WifiData &Wifi() { return s_live->read(); }
+void SetLiveWifi(const LiveWifi *live) { s_live = live; }
+namespace wifi {
+lv_obj_t *Root() { return s_root; }
+void Apply(const WifiData &, const widgets::DeviceStatus &) { ++s_applies; }
+}  // namespace wifi
+}  // namespace folloup
+
+namespace {
+
+// --- Helpers ----------------------------------------------------------------------------------------------------------
+
+// The service tells a change, as its handlers' task does, with the state it holds now.
+void Tell(ws::State state, const char *detail = "")
+{
+    s_service.handler(ws::Event{state, detail, s_service.ui}, nullptr);
+}
+
+// LVGL's next pass: the drawing handed to it runs.
+void Pass()
+{
+    lv_async_cb_t run = s_async;
+    s_async = nullptr;
+    if (run != nullptr) {
+        run(nullptr);
+    }
+}
+
+void Joined(const char *ssid, int rssi)
+{
+    s_service.ui.connected = true;
+    s_service.ui.joining = false;
+    s_service.ui.ssid = ssid;
+    s_service.ui.rssi = rssi;
+    s_service.ui.ip_address = "10.0.0.7";
+    s_service.ui.netmask = "255.255.255.0";
+    Tell(ws::State::kConnected, "10.0.0.7");
+}
+
+void JoinFailed(const char *reason)
+{
+    s_service.ui.connected = false;
+    s_service.ui.joining = false;
+    s_service.ui.ssid.clear();
+    s_service.ui.ip_address.clear();
+    s_service.ui.netmask.clear();
+    Tell(ws::State::kDisconnected, reason);
+}
+
+ws::ScannedNetwork Network(const char *ssid, int rssi, bool secured = true)
+{
+    return ws::ScannedNetwork{ssid, rssi, secured ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN};
+}
+
+std::string Listed(const folloup::WifiData &data, int at)
+{
+    return at >= 0 && at < data.count ? data.networks[at].ssid : "";
+}
+
+// --- The tests --------------------------------------------------------------------------------------------------------
+
+// A service that did not start: the radio off on every screen, and the toggle turns nothing on.
+void TestServiceDidNotStart()
+{
+    s_service.init_err = ESP_ERR_NO_MEM;
+    folloup::live_wifi::Start(OnBar);
+    Check(s_live != nullptr && !s_live->radio() && !s_live->read().wifi, "a service that did not start: the radio off");
+    Check(s_bar.size() == 1 && s_bar.back() == WifiState::kOff, "the bar told off, once");
+    Check(s_service.handler == nullptr && s_service.starts == 0, "no handler set, nothing started");
+    s_service.accept = false;
+    s_live->set_radio(true);
+    Check(!s_live->radio() && s_service.toggles.size() == 1, "the toggle asks, the service refuses, the radio stays off");
+    Check(!s_live->scan() && !s_live->connect("cafe", "secret12"), "no scan and no join with the radio off");
+    s_service.accept = true;
+    s_service.toggles.clear();
+}
+
+// Started with a saved network: the handler set, the service started, the bar not connected.
+void TestStart()
+{
+    s_service.init_err = ESP_OK;
+    s_service.ui.saved_ssid = "home";
+    s_service.ui.has_saved_credentials = true;
+    s_bar.clear();
+    folloup::live_wifi::Start(OnBar);
+    Check(s_live->radio() && s_service.handler != nullptr && s_service.starts == 1, "started: the radio on");
+    Check(s_bar.size() == 1 && s_bar.back() == WifiState::kNotConnected, "the bar told not connected");
+    Check(s_live->saved("home") && !s_live->saved("cafe") && !s_live->saved(nullptr), "the saved network is home");
+}
+
+// The scan's networks become the list: no more than ten, the saved one kept, the one joined marked in use.
+void TestScanAndList()
+{
+    Check(s_live->scan() && s_service.scans == 1 && s_live->read().scan == ScanPhase::kRunning, "a scan starts");
+    Check(!s_live->scan() && s_service.scans == 1, "a second scan waits for the first");
+    std::vector<ws::ScannedNetwork> found;
+    const char *names[] = {"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"};
+    for (int i = 0; i < 11; ++i) {
+        found.push_back(Network(names[i], -40 - 3 * i, i != 4));
+    }
+    found.push_back(Network("home", -85));
+    s_service.snapshot = {ws::ScanState::kComplete, found, ESP_OK};
+    const uint32_t revision = s_live->read().revision;
+    Tell(ws::State::kScanCompleted, "NETWORK_SCAN_COMPLETE");
+    const folloup::WifiData listed = s_live->read();
+    Check(listed.scan == ScanPhase::kDone && listed.count == 10, "the scan done: ten listed");
+    Check(Listed(listed, 0) == "n1" && Listed(listed, 8) == "n9" && Listed(listed, 9) == "home",
+          "the saved network takes the tenth place");
+    Check(listed.networks[0].signal == 3 && listed.networks[9].signal == 0 && !listed.networks[4].secured,
+          "each row's signal and padlock from the scan");
+    Check(listed.revision != revision && listed.in_use == -1, "the list's revision moves; none in use");
+
+    Joined("home", -62);
+    const folloup::WifiData joined = s_live->read();
+    Check(joined.in_use == 9 && s_bar.back() == WifiState::kConnected, "home joined: in use, the bar connected");
+    Joined("hidden", -45);
+    const folloup::WifiData hidden = s_live->read();
+    Check(Listed(hidden, hidden.in_use) == "hidden" && hidden.in_use == 9 && hidden.networks[9].signal == 3,
+          "a network the scan missed is listed in use, in the last place");
+
+    s_service.snapshot = {ws::ScanState::kFailed, {}, ESP_FAIL};
+    Check(s_live->scan(), "another scan");
+    Tell(ws::State::kScanFailed, "SCAN_FAILED");
+    const folloup::WifiData failed = s_live->read();
+    Check(failed.scan == ScanPhase::kFailed && failed.count == 1 && Listed(failed, 0) == "hidden",
+          "a failed scan lists only the network joined");
+}
+
+// A typed password is handed on and its copy wiped; no password joins the saved network, or an open one.
+void TestConnect()
+{
+    s_service.snapshot = {ws::ScanState::kComplete, {Network("cafe", -50), Network("open", -60, false)}, ESP_OK};
+    Tell(ws::State::kScanCompleted);
+    Check(s_live->connect("cafe", "secret12"), "a join with a typed password");
+    Check(s_service.joined_ssid == "cafe" && s_service.joined_password == "secret12" && s_service.joined_save,
+          "handed to the service, to be saved on success");
+    Check(Wiped("secret12"), "and live_wifi's copy wiped");
+    const folloup::WifiData joining = s_live->read();
+    Check(joining.connect.phase == ConnectPhase::kStarted && std::strcmp(joining.connect.ssid, "cafe") == 0 &&
+              joining.in_use == -1 && s_bar.back() == WifiState::kNotConnected,
+          "joining: the request started, the old network left");
+    Check(!s_live->connect("open", nullptr) && !s_live->scan(), "no second join and no scan while one runs");
+
+    // An event from before this join is not its outcome; one from it is.
+    --s_service.ui.join_generation;
+    JoinFailed("AUTH FAILED");
+    Check(s_live->read().connect.phase == ConnectPhase::kStarted, "an older join's failure is not this one's");
+    ++s_service.ui.join_generation;
+    const uint32_t generation = s_live->read().connect.generation;
+    JoinFailed("AUTH FAILED");
+    const folloup::WifiData failed = s_live->read();
+    Check(failed.connect.phase == ConnectPhase::kFailed && failed.connect.failure == ConnectFailure::kPassword &&
+              failed.connect.generation == generation + 1 && !failed.connect.told,
+          "the join's own failure: the password refused, news to tell");
+    s_live->connect_told();
+    Check(s_live->read().connect.told, "told once");
+
+    const std::string handed = s_service.joined_password;
+    Check(s_live->connect("open", nullptr) && s_service.joined_ssid == "open" && s_service.joined_password.empty() &&
+              handed == "secret12",
+          "an open network joins with no password");
+    Joined("open", -60);
+    Check(s_live->read().connect.phase == ConnectPhase::kSucceeded && s_bar.back() == WifiState::kConnected,
+          "joined: succeeded, the bar connected");
+    Check(!s_live->connect("cafe", nullptr), "a secured network not saved, with no password, does not start");
+}
+
+// A refused saved password makes Connect ask for one, until the saved network joins or another is saved.
+void TestSavedRefused()
+{
+    s_service.snapshot = {ws::ScanState::kComplete, {Network("home", -50)}, ESP_OK};
+    Tell(ws::State::kScanCompleted);
+    const int saved_joins = s_service.saved_joins;
+    Check(s_live->connect("home", "") && s_service.saved_joins == saved_joins + 1, "the saved network joins as saved");
+    JoinFailed("HANDSHAKE TIMEOUT");
+    Check(!s_live->saved("home") && !s_live->connect("home", nullptr) && s_service.saved_joins == saved_joins + 1,
+          "its password refused: Connect no longer uses it");
+    JoinFailed("BEACON TIMEOUT");
+    Check(!s_live->saved("home"), "a later event keeps it refused");
+    Check(s_live->connect("home", nullptr) == false && s_live->connect("home", "newpass1"),
+          "a typed password joins it");
+    Joined("home", -50);
+    Check(s_live->saved("home"), "joined, its saved password works again");
+
+    Check(s_live->connect("home", nullptr), "the saved network once more");
+    JoinFailed("AUTH FAILED");
+    Check(!s_live->saved("home"), "refused again");
+    s_service.ui.saved_ssid = "cafe";
+    Tell(ws::State::kIdle);
+    Check(s_live->saved("cafe"), "another network saved: its password is not taken as refused");
+    s_service.ui.saved_ssid = "home";
+    Tell(ws::State::kIdle);
+}
+
+// Disconnect leaves the network joined, keeps it saved, and is noted for its toast.
+void TestDisconnect()
+{
+    Joined("home", -50);
+    const uint32_t generation = s_live->read().disconnect.generation;
+    Check(s_live->disconnect() && s_service.disconnects == 1 && !s_service.disconnect_forgets,
+          "Disconnect asks the service, keeping the saved network");
+    const folloup::WifiData left = s_live->read();
+    Check(std::strcmp(left.disconnect.ssid, "home") == 0 && left.disconnect.generation == generation + 1 &&
+              !left.disconnect.told && left.in_use == -1 && s_bar.back() == WifiState::kNotConnected,
+          "noted for the toast, nothing in use, the bar not connected");
+    s_live->disconnect_told();
+    Check(s_live->read().disconnect.told, "told once");
+    Check(!s_live->disconnect() && s_service.disconnects == 1, "nothing joined: nothing to leave");
+    Joined("home", -50);
+    s_service.accept = false;
+    Check(!s_live->disconnect() && s_live->read().in_use >= 0, "a Disconnect the service refuses changes nothing");
+    s_service.accept = true;
+}
+
+// What Forget keeps when a step fails: an erase that fails is no Forget, and neither is a leave the service refuses
+// after the erase, though the password is gone then; a joined network whose save failed keeps the saved one.
+void TestForgetErase()
+{
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+    const uint32_t generation = s_live->read().disconnect.generation;
+    const int asked = s_service.disconnects;
+    const int erased = s_service.erases;
+    s_service.erase_ok = false;
+    Check(!s_live->forget("home") && s_service.erases == erased + 1 && s_service.disconnects == asked &&
+              s_live->read().in_use >= 0 && s_live->saved("home") &&
+              s_live->read().disconnect.generation == generation,
+          "an erase that fails: no Forget, still joined and saved, nothing left, no news");
+    s_service.erase_ok = true;
+    s_service.accept = false;
+    Check(!s_live->forget("home") && s_service.erases == erased + 2 && s_service.disconnects == asked + 1 &&
+              s_live->read().in_use >= 0 && !s_live->saved("home"),
+          "erased, but the leave refused: no Forget, still joined, no longer saved");
+    s_service.accept = true;
+    Check(s_live->forget("home") && s_service.erases == erased + 2 && !s_service.disconnect_forgets,
+          "the next Forget only leaves it: nothing left to erase, the service is not asked to erase on leaving");
+    s_service.ui.saved_ssid = "office";  // the join's save failed: another network is still the saved one
+    Joined("cafe", -60);
+    const int forgets = s_service.forgets;
+    Check(s_live->forget("cafe") && s_service.forgets == forgets + 1 && s_service.erases == erased + 2 &&
+              !s_service.disconnect_forgets && s_live->saved("office"),
+          "a joined network whose save failed: the service is asked, erases nothing, and the saved one is kept");
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+    JoinFailed("BEACON TIMEOUT");
+    s_service.accept = false;
+    const int leaves = s_service.disconnects;
+    Check(!s_live->forget("home") && s_service.disconnects == leaves + 1 && !s_live->saved("home"),
+          "dropped, erased, and the leave refused: no Forget");
+    s_service.accept = true;
+    Check(s_live->forget("home") && s_service.disconnects == leaves + 2 && s_live->read().disconnect.forgot,
+          "the next Forget asks for the leave again, so the dropped network's retrying stands down");
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+}
+
+// The network in use carries its address and mask for the details page; Forget erases its password, leaves it,
+// forgets it at once, and is one news marked as a Forget.
+void TestForget()
+{
+    Joined("home", -50);
+    const folloup::WifiData joined = s_live->read();
+    Check(std::strcmp(joined.ip_address, "10.0.0.7") == 0 && std::strcmp(joined.netmask, "255.255.255.0") == 0,
+          "the network in use: its address and mask");
+    Check(s_live->saved("home"), "saved before the Forget");
+    const uint32_t generation = joined.disconnect.generation;
+    const int erased = s_service.erases;
+    Check(s_live->forget("home") && s_service.erases == erased + 1 && !s_service.disconnect_forgets,
+          "Forget erases the saved network, then leaves it");
+    const folloup::WifiData left = s_live->read();
+    Check(std::strcmp(left.disconnect.ssid, "home") == 0 && left.disconnect.generation == generation + 1 &&
+              left.disconnect.forgot && !left.disconnect.told,
+          "one news, marked as a Forget");
+    Check(left.in_use == -1 && left.ip_address[0] == '\0' && left.netmask[0] == '\0' &&
+              s_bar.back() == WifiState::kNotConnected,
+          "nothing in use: no address, no mask, the bar not connected");
+    Check(!s_live->saved("home"), "forgotten at once: Connect asks for a password");
+    const int before = s_service.disconnects;
+    const int forgets = s_service.forgets;
+    Check(s_live->forget("home") && s_service.disconnects == before && s_service.forgets == forgets &&
+              s_live->read().disconnect.generation == generation + 2,
+          "neither joined nor saved: nothing is kept, the service is not asked, and it is told as forgotten");
+    Check(!s_live->forget("") && !s_live->forget(nullptr), "no name: no Forget");
+    Check(!s_live->disconnect() && s_live->read().disconnect.forgot &&
+              s_live->read().disconnect.generation == generation + 2,
+          "nothing joined: Disconnect leaves the Forget's news as it was");
+    // A saved network that dropped is still forgotten: it is erased, and its retrying stands down.
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+    JoinFailed("BEACON TIMEOUT");
+    Check(s_live->saved("home") && s_live->read().in_use == -1, "dropped, and still saved");
+    Check(s_live->forget("home") && s_service.erases == erased + 2 && s_service.disconnects == before + 1 &&
+              !s_service.disconnect_forgets && !s_live->saved("home") && s_live->read().disconnect.forgot,
+          "Forget on the dropped network erases it and stands its retrying down; Connect asks for a password");
+    // Forget with the radio off still clears the saved network.
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+    s_live->set_radio(false);
+    Check(s_live->forget("home") && s_service.erases == erased + 3 && s_service.disconnects == before + 2 &&
+              !s_live->saved("home"),
+          "the radio off: Forget still clears the saved network");
+    s_live->set_radio(true);
+    Joined("home", -50);
+    Check(s_live->disconnect() && !s_live->read().disconnect.forgot, "a Disconnect is not a Forget");
+    s_service.ui.saved_ssid = "home";
+    Joined("home", -50);
+}
+
+// The radio's toggle reaches the service only as a change; off lists nothing and ends a join; the access point's
+// toggle shows on the bar.
+void TestRadio()
+{
+    s_service.toggles.clear();
+    s_live->set_radio(true);
+    Check(s_service.toggles.empty(), "on while on: the service is not asked");
+    Check(s_live->connect("cafe", "secret12"), "a join");
+    s_live->set_radio(false);
+    const folloup::WifiData off = s_live->read();
+    Check(s_service.toggles.size() == 1 && !off.wifi && off.count == 0 && off.in_use == -1, "off: nothing listed");
+    Check(off.connect.phase == ConnectPhase::kIdle && s_bar.back() == WifiState::kOff, "the join ended, the bar off");
+    s_service.accept = false;
+    s_live->set_radio(true);
+    Check(!s_live->radio() && s_service.toggles.size() == 2, "a refused toggle leaves the radio off");
+    s_service.accept = true;
+    s_live->set_radio(true);
+    Check(s_live->radio() && s_bar.back() == WifiState::kNotConnected, "on: the bar not connected");
+    s_settings.access_point = true;
+    s_live->set_radio(true);
+    Check(s_bar.back() == WifiState::kPhoneSetup, "the access point on: the bar shows it");
+    s_settings.access_point = false;
+    s_live->set_radio(true);
+}
+
+// The screen is drawn once per pass, only while it is up and the mock is not forced; a lock not had changes nothing.
+void TestDrawing()
+{
+    Pass();
+    const int calls = s_async_calls;
+    Tell(ws::State::kIdle);
+    Tell(ws::State::kIdle);
+    Check(s_async_calls == calls + 1, "two events before a pass hand one drawing to LVGL");
+    Pass();
+    Check(s_applies == 0, "with the screen down, nothing is drawn");
+    int screen = 0;  // LVGL's objects are opaque here: any address stands for the screen's root
+    s_root = reinterpret_cast<lv_obj_t *>(&screen);
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_applies == 1, "with the screen up, it is drawn");
+    s_mock_forced = true;
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_applies == 1, "with the mock forced, it is not");
+    s_mock_forced = false;
+    s_root = nullptr;
+
+    s_lock_ok = false;
+    const uint32_t revision = s_live->read().revision;
+    Joined("elsewhere", -40);
+    s_lock_ok = true;
+    Check(s_live->read().revision == revision && s_async == nullptr, "no lock: the event changes nothing");
+    folloup::live_wifi::Console(nullptr);
+    folloup::live_wifi::Console("x");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+}  // namespace
+
+int main()
+{
+    mbedtls_test_zeroize_spy = NoteWiped;
+    TestServiceDidNotStart();
+    TestStart();
+    TestScanAndList();
+    TestConnect();
+    TestSavedRefused();
+    TestDisconnect();
+    TestForgetErase();
+    TestForget();
+    TestRadio();
+    TestDrawing();
+    std::printf("live_wifi: %d checks, %d failed\n", s_checks, s_failures);
+    return s_failures == 0 ? 0 : 1;
+}
