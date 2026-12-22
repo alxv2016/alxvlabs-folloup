@@ -208,6 +208,10 @@ void TestInPlace()
     Check(list.SetChecked("rec_a", true) && list.View().days[0].items[1].checked, "a box ticked in place");
     Check(!list.SameAs(again), "a ticked box is a change");
     Check(!list.SetChecked("rec_missing", true), "no row: nothing ticked");
+    const bool pinned = list.View().days[0].items[1].pinned;
+    Check(list.SetPinned("rec_a", !pinned) && list.View().days[0].items[1].pinned == !pinned, "a pin set in place");
+    Check(!list.SameAs(again), "a pin changed is a change");
+    Check(list.SetPinned("rec_a", pinned) && !list.SetPinned("rec_missing", true), "set back; no row: nothing pinned");
 
     Check(list.Remove("rec_y") && list.View().day_count == 3 &&
               std::strcmp(list.View().days[1].label, "Wed 26 Nov 2025") == 0,

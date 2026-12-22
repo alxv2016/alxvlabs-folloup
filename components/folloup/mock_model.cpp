@@ -212,7 +212,11 @@ struct Deck {
 EXT_RAM_BSS_ATTR Deck s_followups;
 bool s_followups_loaded = false;
 const LiveFollowups *s_live_followups = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
+const LiveNotes *s_live_notes = nullptr;
+const LiveTodos *s_live_todos = nullptr;
 bool LiveFollowupsOn();
+bool LiveNotesOn();
+bool LiveTodosOn();
 FollowupWrite s_followup_delete = FollowupWrite::kDone, s_followup_complete = FollowupWrite::kDone;  // what the variant answers Delete and Mark complete
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
@@ -698,18 +702,22 @@ bool s_details_loaded = false;
 bool s_details_variant = false;      // the recording on show is a variant's own, which no deck holds
 Deck *s_details_deck = nullptr;      // the deck an Open found the recording in, to give it its transcript too
 
-// The recording `id` in a deck that was built, and the day it stands in; nullptr when none holds it. A deck never built was never opened from, and loading it would change the bar.
+// The recording `id` in a live list or a deck that was built, and the day it stands in; nullptr when none holds it.
+// A deck never built was never opened from, and loading it would change the bar.
 const FollowupItem *FindInDecks(const char *id, Deck *&deck, const char *&day)
 {
-    // The live list first: it stands in for Follow-ups' deck on the device, and its strings are copied by OpenDetails.
-    if (LiveFollowupsOn()) {
-        const FollowupsData &live = Followups();
-        for (int d = 0; d < live.day_count; ++d) {
-            for (int i = 0; i < live.days[d].count; ++i) {
-                if (std::strcmp(live.days[d].items[i].recording_id, id) == 0) {
+    // The live lists first: they stand in for the decks on the device, and OpenDetails copies their strings. A
+    // recording in two of them has the same day, time, length, kind, words and pin in each, so the first serves.
+    const FollowupsData *live_lists[3] = {LiveFollowupsOn() ? &Followups() : nullptr,
+                                          LiveNotesOn() ? &s_live_notes->read() : nullptr,
+                                          LiveTodosOn() ? &s_live_todos->read() : nullptr};
+    for (const FollowupsData *live : live_lists) {
+        for (int d = 0; live != nullptr && d < live->day_count; ++d) {
+            for (int i = 0; i < live->days[d].count; ++i) {
+                if (std::strcmp(live->days[d].items[i].recording_id, id) == 0) {
                     deck = nullptr;
-                    day = live.days[d].label;
-                    return &live.days[d].items[i];
+                    day = live->days[d].label;
+                    return &live->days[d].items[i];
                 }
             }
         }
@@ -800,11 +808,31 @@ bool LiveFollowupsOn()
     return s_live_followups != nullptr && !s_mock_forced;
 }
 
+bool LiveNotesOn()
+{
+    return s_live_notes != nullptr && !s_mock_forced;
+}
+
+bool LiveTodosOn()
+{
+    return s_live_todos != nullptr && !s_mock_forced;
+}
+
 }  // namespace
 
 void SetLiveFollowups(const LiveFollowups *live)
 {
     s_live_followups = live;
+}
+
+void SetLiveNotes(const LiveNotes *live)
+{
+    s_live_notes = live;
+}
+
+void SetLiveTodos(const LiveTodos *live)
+{
+    s_live_todos = live;
 }
 
 const FollowupsData &Followups()
@@ -1077,7 +1105,9 @@ const NotesData &Notes()
     if (!s_notes_loaded) {
         Use(NotesVariant::kN1);  // N1 until a variant is chosen, as Home's is P1
     }
-    s_notes.list = s_notes_deck.data;  // a recording gone takes its day's count with it
+    // A recording gone takes its day's count with it. On the device, the card's list; the transcription stays the
+    // mock's until slice 5 (FOLLOUP_UI_PORT §19).
+    s_notes.list = LiveNotesOn() ? s_live_notes->read() : s_notes_deck.data;
     return s_notes;
 }
 
@@ -1102,6 +1132,9 @@ void Use(NotesVariant variant)
 
 NoteWrite SetNoteFollowUp(const char *recording_id, bool pinned)
 {
+    if (LiveNotesOn()) {
+        return s_live_notes->set_follow_up(recording_id, pinned);
+    }
     FollowupItem *item = nullptr;
     const NoteWrite answer = NoteAnswer(recording_id, s_note_follow, item);
     if (answer == NoteWrite::kDone) {
@@ -1112,6 +1145,9 @@ NoteWrite SetNoteFollowUp(const char *recording_id, bool pinned)
 
 NoteWrite DeleteNote(const char *recording_id)
 {
+    if (LiveNotesOn()) {
+        return s_live_notes->remove(recording_id);
+    }
     FollowupItem *item = nullptr;
     const NoteWrite answer = NoteAnswer(recording_id, s_note_delete, item);
     if (answer == NoteWrite::kDone) {
@@ -1122,6 +1158,9 @@ NoteWrite DeleteNote(const char *recording_id)
 
 NoteWrite MakeNoteATodo(const char *recording_id)
 {
+    if (LiveNotesOn()) {
+        return s_live_notes->make_todo(recording_id);
+    }
     FollowupItem *item = nullptr;
     const NoteWrite answer = NoteAnswer(recording_id, s_note_todo, item);
     if (answer == NoteWrite::kDone) {
@@ -1157,7 +1196,8 @@ const TodosData &Todos()
     if (!s_todos_loaded) {
         Use(TodosVariant::kD1);  // D1 until a variant is chosen, as Home's is P1
     }
-    s_todos.list = s_todos_deck.data;  // a recording gone takes its day's count with it
+    // A recording gone takes its day's count with it; on the device, the card's list, as Notes' is.
+    s_todos.list = LiveTodosOn() ? s_live_todos->read() : s_todos_deck.data;
     return s_todos;
 }
 
@@ -1182,6 +1222,9 @@ void Use(TodosVariant variant)
 
 TodoWrite SetTodoFollowUp(const char *recording_id, bool pinned)
 {
+    if (LiveTodosOn()) {
+        return s_live_todos->set_follow_up(recording_id, pinned);
+    }
     FollowupItem *item = nullptr;
     const TodoWrite answer = TodoAnswer(recording_id, s_todo_follow, item);
     if (answer == TodoWrite::kDone) {
@@ -1192,6 +1235,9 @@ TodoWrite SetTodoFollowUp(const char *recording_id, bool pinned)
 
 TodoWrite SetTodoCompleted(const char *recording_id, bool completed)
 {
+    if (LiveTodosOn()) {
+        return s_live_todos->set_completed(recording_id, completed);
+    }
     FollowupItem *item = nullptr;
     const TodoWrite answer = TodoAnswer(recording_id, s_todo_complete, item);
     if (answer == TodoWrite::kDone) {
@@ -1202,6 +1248,9 @@ TodoWrite SetTodoCompleted(const char *recording_id, bool completed)
 
 TodoWrite DeleteTodo(const char *recording_id)
 {
+    if (LiveTodosOn()) {
+        return s_live_todos->remove(recording_id);
+    }
     FollowupItem *item = nullptr;
     const TodoWrite answer = TodoAnswer(recording_id, s_todo_delete, item);
     if (answer == TodoWrite::kDone) {
@@ -1354,9 +1403,11 @@ bool OpenDetails(const char *recording_id)
         return false;
     }
     const bool transcript = found->body == B::kTranscript;
-    // Every recording in Follow-ups' list is a follow-up (the list holds the flag's recordings), whatever its row's `pinned`, which only Notes' and To-dos' rows set.
+    // The mock's Follow-ups deck sets no `pinned`, its rows being follow-ups all, so it is pinned here. A live row's
+    // pin is the card's `follow_up` in every list, taken as it stands, as the old's Details drew its pin
+    // (FOLLOUP_UI_PORT §19): a follow-up the old completed, `follow_up` cleared, stands in Follow-ups with no pin.
     const bool live = deck == nullptr;
-    const bool pinned = found->pinned || deck == &s_followups || live;
+    const bool pinned = found->pinned || deck == &s_followups;
     if (live) {
         found = CopyLive(*found, day);
     }

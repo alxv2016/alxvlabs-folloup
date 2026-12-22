@@ -1,7 +1,7 @@
 // The live model (FOLLOUP_UI_PORT §19): slice 1, the card and the archive behind Home's counts, tracker and banners,
-// the battery in the status bar, and Follow-ups' list and writes; slice 2, the clock in the status bar, Home's date line
-// and Time's Save. Ported from the earlier firmware's dashboard coordinator, which mapped the archive's snapshot onto
-// Home the same way.
+// the battery in the status bar, and Follow-ups', Notes' and To-dos' lists and writes; slice 2, the clock in the status
+// bar, Home's date line and Time's Save. Ported from the earlier firmware's dashboard coordinator, which mapped the
+// archive's snapshot onto Home the same way.
 
 #include "live_model.h"
 
@@ -24,11 +24,13 @@
 #include "live_rules.h"
 #include "lvgl_display.h"
 #include "mock_model.h"
+#include "notes.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
 #include "storage_service.h"
 #include "time_rules.h"
 #include "timezone_service.h"
+#include "todos.h"
 #include "widgets/status_bar.h"
 
 namespace folloup::live_model {
@@ -43,9 +45,10 @@ constexpr uint32_t kStatusPeriodMs = 60 * 1000;
 // Card detect is read this often: one GPIO read, and the bus only when the card came or went — a card that will not
 // mount is tried once, not on every read.
 constexpr uint32_t kCardPollMs = 2000;
-// It mounts a card, scans the archive and runs home::Apply, and lists the card and runs followups::Apply, which lay
-// out and draw Home and the timeline: 8192 bytes, 5064 of them never used after a listing it drew on a V1.0; the mark
-// after a card comes or goes is still to read on the board (FOLLOUP_UI_PORT §19).
+// It mounts a card, scans the archive and runs home::Apply, and lists the card and runs a list screen's Apply, which
+// lay out and draw Home and the timeline: 8192 bytes, 5064 of them never used after a listing it drew Follow-ups for
+// and after one it drew Notes for, on a V1.0; the mark after a card comes or goes is still to read on the board
+// (FOLLOUP_UI_PORT §19).
 constexpr uint32_t kStatusStackBytes = 8192;
 constexpr UBaseType_t kStatusPriority = 2;  // under LVGL's task and the input watcher
 // The microphone's rate, which the seeded clips share so they read as the old's (16 kHz mono,
@@ -131,13 +134,23 @@ void ShowOnHome()
 }
 
 // --- The lists (slice 1) --------------------------------------------------------------------------------------------
-// Follow-ups' list from the card (FOLLOUP_UI_PORT §19, rule 3): the status task lists the card off LVGL's task and
-// builds a list aside, then swaps it in under the display's lock and redraws Follow-ups when it draws differently. A
-// write a screen asks for runs on LVGL's task, changes the list the screens read in place, and answers at once.
+// Follow-ups', Notes' and To-dos' lists from the card (FOLLOUP_UI_PORT §19, rule 3): the status task lists the card
+// once off LVGL's task and builds the three lists aside, then swaps in each that draws differently under the display's
+// lock and redraws its screen. A write a screen asks for runs on LVGL's task, changes the lists the screens read in
+// place, and answers at once.
 
-// The list the screens read and the one the status task builds into; which is which changes under the display's lock.
-live_lists::List s_followups_lists[2];
-int s_front = 0;
+// The lists, in live_lists::Kind's order.
+constexpr int kLists = 3;
+constexpr int kFollowupsList = static_cast<int>(live_lists::Kind::kFollowups);
+constexpr int kNotesList = static_cast<int>(live_lists::Kind::kNotes);
+constexpr int kTodosList = static_cast<int>(live_lists::Kind::kTodos);
+
+// Each list the screens read and the one the status task builds into; which is which changes under the display's lock.
+struct LiveList {
+    live_lists::List buffers[2];
+    int front = 0;
+};
+LiveList s_lists[kLists];
 // Bumped by every write, under the display's lock: a listing begun before a write is stale and is listed again.
 uint32_t s_list_writes = 0;
 // Bumped by any task when the card or the archive changed (MarkListsDue); the lists are due while it differs from
@@ -162,14 +175,51 @@ bool SameDay(const live_rules::CivilDay &a, const live_rules::CivilDay &b)
     return a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
-live_lists::List &FrontFollowups()
+live_lists::List &Front(int list)
 {
-    return s_followups_lists[s_front];
+    return s_lists[list].buffers[s_lists[list].front];
 }
 
 const FollowupsData &ReadFollowups()
 {
-    return FrontFollowups().View();
+    return Front(kFollowupsList).View();
+}
+
+const FollowupsData &ReadNotes()
+{
+    return Front(kNotesList).View();
+}
+
+const FollowupsData &ReadTodos()
+{
+    return Front(kTodosList).View();
+}
+
+// A list the screens read changed under a screen: drawn when that screen is on top, and when it next is otherwise.
+// Under the display's lock.
+bool ShowChanged(int list)
+{
+    switch (list) {
+    case kFollowupsList:
+        return followups::ListChanged();
+    case kNotesList:
+        return notes::ListChanged();
+    default:
+        return todos::ListChanged();
+    }
+}
+
+// A list unchanged by a listing: shown if it changed while its screen was covered and the screen is on top now.
+bool ShowIfStale(int list)
+{
+    switch (list) {
+    case kFollowupsList:
+        return followups::ShowIfStale();
+    case kNotesList:
+        return notes::ShowIfStale();
+    default:
+        return todos::ShowIfStale();
+    }
 }
 
 // Today, for the day headers; false while the clock is not set.
@@ -183,9 +233,9 @@ bool Today(live_rules::CivilDay *today)
     return true;
 }
 
-// Lists the card and builds `list` from it, its headers for `today` (null while the clock is not set); false, and the
-// list unchanged, when a mounted card did not list.
-bool BuildFollowups(live_lists::List &list, const live_rules::CivilDay *today)
+// Lists the card once and builds each list into its buffer `buffers[list]`, the headers for `today` (null while the
+// clock is not set); false, and the lists unchanged, when a mounted card did not list.
+bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today)
 {
     const bool mounted = storage_service::IsMounted();
     std::vector<archive::RecordingEntry> entries;
@@ -193,10 +243,13 @@ bool BuildFollowups(live_lists::List &list, const live_rules::CivilDay *today)
         esp_err_t status = ESP_OK;
         entries = archive::ListRecordings(&status);
         if (status != ESP_OK) {
-            return false;  // the archive logged why; the list keeps the last good listing
+            return false;  // the archive logged why; the lists keep the last good listing
         }
     }
-    list.Build(mounted, entries, live_lists::Kind::kFollowups, today, timezone_service::LocalTimeOf);
+    for (int list = 0; list < kLists; ++list) {
+        s_lists[list].buffers[buffers[list]].Build(mounted, entries, static_cast<live_lists::Kind>(list), today,
+                                                   timezone_service::LocalTimeOf);
+    }
     return true;
 }
 
@@ -204,14 +257,14 @@ bool BuildFollowups(live_lists::List &list, const live_rules::CivilDay *today)
 struct Listing {
     bool built = false;
     uint32_t events = 0, writes = 0;
-    int back = 0;
+    int back[kLists] = {};
     live_rules::CivilDay day = {};
     bool dated = false;
     int64_t start_us = 0;
 };
 
 // On the status task, the lock held only to read the state: when the lists are due, or today is not the day their
-// headers were made for, the card is listed into the list the screens do not read. A listing that fails is tried
+// headers were made for, the card is listed into the lists the screens do not read. A listing that fails is tried
 // again at the next poll, kListTries times, then not until the next change.
 Listing BuildLists()
 {
@@ -225,18 +278,20 @@ Listing BuildLists()
     }
     listing.events = s_list_events;
     listing.writes = s_list_writes;
-    listing.back = 1 - s_front;
+    for (int list = 0; list < kLists; ++list) {
+        listing.back[list] = 1 - s_lists[list].front;
+    }
     const bool due = listing.events != s_lists_seen;
     lvgl_display::Unlock();
     if (!due) {
         return listing;
     }
     listing.start_us = esp_timer_get_time();
-    if (BuildFollowups(s_followups_lists[listing.back], listing.dated ? &listing.day : nullptr)) {
+    if (ListCard(listing.back, listing.dated ? &listing.day : nullptr)) {
         s_list_failures = 0;
         listing.built = true;
     } else if (++s_list_failures >= kListTries && lvgl_display::Lock()) {
-        ESP_LOGW(kTag, "lists: the card did not list %d times; Follow-ups keeps its rows until the next change",
+        ESP_LOGW(kTag, "lists: the card did not list %d times; the lists keep their rows until the next change",
                  kListTries);
         s_list_failures = 0;
         s_lists_seen = listing.events;
@@ -248,73 +303,174 @@ Listing BuildLists()
 }
 
 // Under the display's lock: the listing swapped in, unless a write landed while it was built, when it is listed
-// again at the next poll. True when the list the screens read changed.
-bool SwapLists(const Listing &listing)
+// again at the next poll. Returns the lists the screens read that changed, a bit for each, 1 << list.
+unsigned SwapLists(const Listing &listing)
 {
     if (!listing.built || s_list_writes != listing.writes) {
-        return false;
+        return 0;
     }
     s_lists_seen = listing.events;
     s_lists_day = listing.day;
     s_lists_dated = listing.dated;
-    if (s_followups_lists[listing.back].SameAs(FrontFollowups())) {
-        return false;
+    unsigned changed = 0;
+    for (int list = 0; list < kLists; ++list) {
+        LiveList &live = s_lists[list];
+        if (!live.buffers[listing.back[list]].SameAs(live.buffers[live.front])) {
+            live.front = listing.back[list];
+            changed |= 1u << list;
+        }
     }
-    s_front = listing.back;
-    return true;
+    return changed;
 }
 
-// A write the card took, on LVGL's task with the lock held: the list was changed in place. Its own rescan's event,
+// A write the card took, on LVGL's task with the lock held: the lists were changed in place. Its own rescan's event,
 // when no other came with it, leaves the lists not due, so a write costs no second reading of the card. It assumes the
 // one event after the write is the write's own: the archive's write rescans before it returns, but a rescan that fails
 // sends none, so another task's event landing in that window would be taken for it and its listing skipped until the
-// next change. The failed rescan is logged by the archive.
-void Wrote(uint32_t events_before)
+// next change. The failed rescan is logged by the archive. `relist`: a write that adds a row to a list, which only a
+// listing can build, leaves the lists due; the lists it changed in place draw the same then, so cost no refresh.
+void Wrote(uint32_t events_before, bool relist = false)
 {
     ++s_list_writes;
-    if (s_lists_seen == events_before && s_list_events.load() == events_before + 1) {
+    if (relist) {
+        MarkListsDue();
+    } else if (s_lists_seen == events_before && s_list_events.load() == events_before + 1) {
         s_lists_seen = events_before + 1;
     }
 }
 
-// Mark complete and Mark incomplete, on LVGL's task: the box is `follow_up_completed`, and `follow_up` stays set, so
-// the row keeps its place and Home's badge still counts it (FOLLOUP_UI_PORT §5). The old cleared `follow_up`.
-FollowupWrite WriteFollowupCompleted(const char *recording_id, bool completed)
+// The checks before a write, on LVGL's task: a card, and the recording on the list the screen asking showed.
+IdeaWrite MayWrite(int list, const char *recording_id)
 {
     if (!storage_service::IsMounted()) {
-        return FollowupWrite::kNoCard;
+        return IdeaWrite::kNoCard;
     }
-    if (!FrontFollowups().Has(recording_id)) {
-        return FollowupWrite::kFailed;
+    return Front(list).Has(recording_id) ? IdeaWrite::kDone : IdeaWrite::kFailed;
+}
+
+// The card refused a write: gone, or a failure the archive logged.
+IdeaWrite Refused()
+{
+    return storage_service::IsMounted() ? IdeaWrite::kFailed : IdeaWrite::kNoCard;
+}
+
+// Mark complete and Mark incomplete, on LVGL's task: the box is `follow_up_completed`, and `follow_up` stays set, so
+// the row keeps its place and Home's badge still counts it (FOLLOUP_UI_PORT §5). The old cleared `follow_up`. Notes'
+// and To-dos' rows show neither, so only Follow-ups' list changes.
+FollowupWrite WriteFollowupCompleted(const char *recording_id, bool completed)
+{
+    if (const IdeaWrite may = MayWrite(kFollowupsList, recording_id); may != IdeaWrite::kDone) {
+        return may;
     }
     const uint32_t events = s_list_events;
     if (!archive::MarkRecordingFollowUp(recording_id, true, completed)) {
-        return storage_service::IsMounted() ? FollowupWrite::kFailed : FollowupWrite::kNoCard;
+        return Refused();
     }
-    FrontFollowups().SetChecked(recording_id, completed);
+    Front(kFollowupsList).SetChecked(recording_id, completed);
     Wrote(events);
     return FollowupWrite::kDone;
 }
 
-// Delete, on LVGL's task: the recording's files go to the card's `trash/`, as the old's did.
-FollowupWrite DeleteFollowupLive(const char *recording_id)
+// Delete from the screen showing `list`, on LVGL's task: the recording's files go to the card's `trash/`, as the old's
+// did, and its row leaves every list; the other screens show theirs when next on top.
+IdeaWrite DeleteFrom(int list, const char *recording_id)
 {
-    if (!storage_service::IsMounted()) {
-        return FollowupWrite::kNoCard;
-    }
-    if (!FrontFollowups().Has(recording_id)) {
-        return FollowupWrite::kFailed;
+    if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
+        return may;
     }
     const uint32_t events = s_list_events;
     if (!archive::DeleteRecording(recording_id)) {
-        return storage_service::IsMounted() ? FollowupWrite::kFailed : FollowupWrite::kNoCard;
+        return Refused();
     }
-    FrontFollowups().Remove(recording_id);
+    for (int other = 0; other < kLists; ++other) {
+        if (Front(other).Remove(recording_id) && other != list) {
+            ShowChanged(other);
+        }
+    }
     Wrote(events);
-    return FollowupWrite::kDone;
+    return IdeaWrite::kDone;
+}
+
+FollowupWrite DeleteFollowupLive(const char *recording_id)
+{
+    return DeleteFrom(kFollowupsList, recording_id);
+}
+
+// Follow up and Remove follow-up from Notes or To-dos (`list`), on LVGL's task: `follow_up` set or cleared and
+// `follow_up_completed` cleared, as the old's toggle did, the kind kept. A follow-up removed leaves Follow-ups' list in
+// place; one added is a row only a listing builds, so the lists are listed again.
+IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
+{
+    if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
+        return may;
+    }
+    const uint32_t events = s_list_events;
+    if (!archive::MarkRecordingFollowUp(recording_id, pinned, false)) {
+        return Refused();
+    }
+    Front(list).SetPinned(recording_id, pinned);
+    if (!pinned && Front(kFollowupsList).Remove(recording_id)) {
+        ShowChanged(kFollowupsList);
+    }
+    Wrote(events, pinned);
+    return IdeaWrite::kDone;
+}
+
+IdeaWrite WriteNoteFollowUp(const char *recording_id, bool pinned)
+{
+    return SetFollowUpFrom(kNotesList, recording_id, pinned);
+}
+
+IdeaWrite DeleteNoteLive(const char *recording_id)
+{
+    return DeleteFrom(kNotesList, recording_id);
+}
+
+// Make it a to-do, on LVGL's task: the kind becomes To-do, as the old's did. The row leaves Notes' list in place; it
+// joins To-dos' as a row only a listing builds, and Follow-ups' shows its new kind, so the lists are listed again.
+IdeaWrite WriteNoteToTodo(const char *recording_id)
+{
+    if (const IdeaWrite may = MayWrite(kNotesList, recording_id); may != IdeaWrite::kDone) {
+        return may;
+    }
+    const uint32_t events = s_list_events;
+    if (!archive::UpdateRecordingTag(recording_id, archive::RecordingTag::kTask)) {
+        return Refused();
+    }
+    Front(kNotesList).Remove(recording_id);
+    Wrote(events, true);
+    return IdeaWrite::kDone;
+}
+
+IdeaWrite WriteTodoFollowUp(const char *recording_id, bool pinned)
+{
+    return SetFollowUpFrom(kTodosList, recording_id, pinned);
+}
+
+// Mark complete and Mark incomplete on To-dos, on LVGL's task: the to-do's own `completed`, as the old's did, which
+// Follow-ups' box is not (FOLLOUP_UI_PORT §5), so only To-dos' list changes.
+IdeaWrite WriteTodoCompleted(const char *recording_id, bool completed)
+{
+    if (const IdeaWrite may = MayWrite(kTodosList, recording_id); may != IdeaWrite::kDone) {
+        return may;
+    }
+    const uint32_t events = s_list_events;
+    if (!archive::MarkRecordingCompleted(recording_id, completed)) {
+        return Refused();
+    }
+    Front(kTodosList).SetChecked(recording_id, completed);
+    Wrote(events);
+    return IdeaWrite::kDone;
+}
+
+IdeaWrite DeleteTodoLive(const char *recording_id)
+{
+    return DeleteFrom(kTodosList, recording_id);
 }
 
 constexpr LiveFollowups kLiveFollowups = {ReadFollowups, WriteFollowupCompleted, DeleteFollowupLive};
+constexpr LiveNotes kLiveNotes = {ReadNotes, WriteNoteFollowUp, DeleteNoteLive, WriteNoteToTodo};
+constexpr LiveTodos kLiveTodos = {ReadTodos, WriteTodoFollowUp, WriteTodoCompleted, DeleteTodoLive};
 
 // --- The clock (slice 2) --------------------------------------------------------------------------------------------
 
@@ -484,8 +640,8 @@ void Tick(int percent, bool charging)
 }
 
 // One poll's drawing, under one hold of the display's lock so LVGL draws it in one refresh: the listing swapped in,
-// the bars ticked, and Follow-ups shown again when its list changed and it is on top — at midnight the day's headers
-// and the clock land together (`motion.self-update`). True when Follow-ups was drawn.
+// the bars ticked, and each list's screen shown again when its list changed and it is on top — at midnight the day's
+// headers and the clock land together (`motion.self-update`). True when a list's screen was drawn.
 bool Draw(const Listing &listing, bool tick, bool read_battery)
 {
     int percent = s_status.battery_percent;
@@ -496,20 +652,23 @@ bool Draw(const Listing &listing, bool tick, bool read_battery)
     if (!lvgl_display::Lock()) {
         return false;
     }
-    const bool changed = SwapLists(listing);
+    const unsigned changed = SwapLists(listing);
     if (tick) {
         Tick(percent, charging);
     }
     bool drawn = false;
     if (!MockForced()) {
-        drawn = changed ? followups::ListChanged() : followups::ShowIfStale();
+        for (int list = 0; list < kLists; ++list) {
+            drawn |= (changed & (1u << list)) != 0 ? ShowChanged(list) : ShowIfStale(list);
+        }
     }
-    const int days = ReadFollowups().day_count;
+    const int days[kLists] = {ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count};
     lvgl_display::Unlock();
     if (listing.built) {
-        ESP_LOGI(kTag, "lists: Follow-ups has %d days, listed in %lld ms%s", days,
-                 static_cast<long long>((esp_timer_get_time() - listing.start_us) / 1000),
-                 changed ? (drawn ? ", drawn" : ", changed") : ", unchanged");
+        ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, listed in %lld ms, changed 0x%x%s",
+                 days[kFollowupsList], days[kNotesList], days[kTodosList],
+                 static_cast<long long>((esp_timer_get_time() - listing.start_us) / 1000), changed,
+                 drawn ? ", drawn" : "");
     }
     return drawn;
 }
@@ -569,21 +728,29 @@ void StartCard()
              counts.todo_recording_count, counts.completed_todo_count, counts.follow_up_recording_count,
              static_cast<long long>((esp_timer_get_time() - start) / 1000));
     SetLive(&s_home, &s_status);
-    // The lists are read here too, on the main task before any screen, so Follow-ups opens on the card's rows. This
-    // listing reads the boot scan's event and the clock's; a later change, or this listing failing, is the status task's.
+    // The lists are read here too, on the main task before any screen, so Follow-ups, Notes and To-dos open on the
+    // card's rows. This listing reads the boot scan's event and the clock's; a later change, or this listing failing,
+    // is the status task's.
     const int64_t listed = esp_timer_get_time();
     live_rules::CivilDay today;
     const bool dated = Today(&today);
-    if (BuildFollowups(FrontFollowups(), dated ? &today : nullptr)) {
+    int fronts[kLists];
+    for (int list = 0; list < kLists; ++list) {
+        fronts[list] = s_lists[list].front;
+    }
+    if (ListCard(fronts, dated ? &today : nullptr)) {
         s_lists_seen = s_list_events;
     } else {
         MarkListsDue();
     }
     s_lists_day = today;
     s_lists_dated = dated;
-    ESP_LOGI(kTag, "lists: Follow-ups has %d days, listed in %lld ms", ReadFollowups().day_count,
+    ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, listed in %lld ms",
+             ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
              static_cast<long long>((esp_timer_get_time() - listed) / 1000));
     SetLiveFollowups(&kLiveFollowups);
+    SetLiveNotes(&kLiveNotes);
+    SetLiveTodos(&kLiveTodos);
 }
 
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
@@ -646,26 +813,37 @@ void Seed(int n)
     ESP_LOGI(kTag, "archive seed: %d of %d saved", saved, n);
 }
 
-// `archive list`: Follow-ups' rows as the screen reads them, a line each — the day, the time, the length, the kind, the
-// box and the id — so a walk checks the glass against the card. Copied under the display's lock, logged after it.
-void ConsoleList()
+// `archive list [followups|notes|todos]`: a list's rows as its screen reads them, Follow-ups' by default, a line each —
+// the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the glass against the card.
+// Copied under the display's lock, logged after it.
+void ConsoleList(const char *which)
 {
+    static constexpr const char *kNames[kLists] = {"Follow-ups", "Notes", "To-dos"};
+    int index = kFollowupsList;
+    if (std::strcmp(which, "notes") == 0) {
+        index = kNotesList;
+    } else if (std::strcmp(which, "todos") == 0) {
+        index = kTodosList;
+    } else if (which[0] != '\0' && std::strcmp(which, "followups") != 0) {
+        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos)", which);
+        return;
+    }
     std::string lines;
     if (!lvgl_display::Lock()) {
         return;
     }
-    const FollowupsData &list = ReadFollowups();
+    const FollowupsData &list = Front(index).View();
     for (int d = 0; d < list.day_count; ++d) {
         for (int i = 0; i < list.days[d].count; ++i) {
             const FollowupItem &it = list.days[d].items[i];
             lines += std::string("  ") + list.days[d].label + " | " + it.time + " | " + it.duration + " | " + it.tag +
-                     (it.checked ? " | done | " : " | open | ") + (it.audio_only ? "audio | " : "words | ") +
-                     it.recording_id + "\n";
+                     (it.checked ? " | done | " : " | open | ") + (it.pinned ? "pin | " : "- | ") +
+                     (it.audio_only ? "audio | " : "words | ") + it.recording_id + "\n";
         }
     }
     const bool card = list.card;
     lvgl_display::Unlock();
-    ESP_LOGI(kTag, "archive list: Follow-ups, card=%d\n%s", card ? 1 : 0, lines.c_str());
+    ESP_LOGI(kTag, "archive list: %s, card=%d\n%s", kNames[index], card ? 1 : 0, lines.c_str());
 }
 
 void ConsoleArchive(const char *arg)
@@ -676,12 +854,16 @@ void ConsoleArchive(const char *arg)
         Seed(n < 1 ? 1 : (n > kSeedMax ? kSeedMax : n));
     } else if (arg != nullptr && std::strcmp(arg, "scan") == 0) {
         archive::Refresh();
-    } else if (arg != nullptr && std::strcmp(arg, "list") == 0) {
-        ConsoleList();
+    } else if (arg != nullptr && std::strncmp(arg, "list", 4) == 0 && (arg[4] == '\0' || arg[4] == ' ')) {
+        const char *which = arg + 4;
+        while (*which == ' ') {
+            ++which;
+        }
+        ConsoleList(which);
         return;
     } else if (arg != nullptr) {
-        ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, archive list, archive seed <1..%d>)", arg,
-                 kSeedMax);
+        ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, archive list [followups|notes|todos], "
+                       "archive seed <1..%d>)", arg, kSeedMax);
         return;
     }
     const archive::Snapshot c = archive::GetSnapshot();

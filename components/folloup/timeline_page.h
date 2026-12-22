@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "lvgl.h"
 #include "mock_model.h"
@@ -32,6 +33,16 @@ int AcrossDays(const FollowupsData &data, int day, int item);
 int FocusedRow(const widgets::Timeline &timeline);
 // How many recordings the days hold.
 int TotalRows(const FollowupsData &data);
+// The recording each row shows, across every day, in `out`: none with no card.
+void RowIds(const FollowupsData &data, std::vector<std::string> &out);
+// Where the recording `id` stands across every day of `data`, or -1.
+int RowOf(const FollowupsData &data, const std::string &id);
+// The row a list shown again focuses (FOLLOUP_UI_PORT §19): the recording the focused row showed (`row_ids`, as last
+// applied), wherever `data` now puts it; the row in its place, or the last row, when it went; -1 on no row.
+int KeptFocus(const widgets::Timeline &timeline, const std::vector<std::string> &row_ids, const FollowupsData &data);
+// Whether `root` is the screen on the glass with no overlay over it: a list changed under it is drawn only then, so a
+// covered screen is never redrawn and an open sheet keeps the rows it was opened on (APP_ARCHITECTURE §7).
+bool OnTop(lv_obj_t *root);
 // The Delete dialog, opening on Cancel: `title` and "The recording goes for good."; `done` runs under the lock with whether Delete was chosen.
 void OpenDeleteDialog(const char *title, void (*done)(bool accepted, void *user), void *user = nullptr);
 
@@ -49,6 +60,8 @@ struct RecordingsPage {
     int acting_at = -1;
     bool acting_pinned = false;   // its pin and its box as the sheet showed them, so a write on a recording gone since
     bool acting_checked = false;  // is refused in the words of the option that was picked
+    std::vector<std::string> row_ids;  // the recording each row shows, across every day, as last applied
+    bool stale = false;                // the model's list changed while the screen was covered: shown when it is on top
 
     bool entered = false;          // the router has entered the screen once; an entry after that is a return from the screen that covered it
     bool generation_seen = false;  // this screen has looked at the request's `generation` (the model's `told` is another thing: the outcome was shown)

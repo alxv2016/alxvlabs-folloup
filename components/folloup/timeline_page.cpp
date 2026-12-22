@@ -183,6 +183,47 @@ int FocusedRow(const widgets::Timeline &timeline)
     return -1;
 }
 
+void RowIds(const FollowupsData &data, std::vector<std::string> &out)
+{
+    out.clear();
+    for (int d = 0; data.card && d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            out.emplace_back(data.days[d].items[i].recording_id);
+        }
+    }
+}
+
+int RowOf(const FollowupsData &data, const std::string &id)
+{
+    for (int d = 0; d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            if (id == data.days[d].items[i].recording_id) {
+                return AcrossDays(data, d, i);
+            }
+        }
+    }
+    return -1;
+}
+
+int KeptFocus(const widgets::Timeline &timeline, const std::vector<std::string> &row_ids, const FollowupsData &data)
+{
+    const int at = FocusedRow(timeline);
+    if (at < 0 || static_cast<size_t>(at) >= row_ids.size()) {
+        return at;
+    }
+    const int focus = RowOf(data, row_ids[static_cast<size_t>(at)]);
+    if (focus >= 0) {
+        return focus;
+    }
+    const int total = TotalRows(data);
+    return total > 0 ? (at < total ? at : total - 1) : -1;
+}
+
+bool OnTop(lv_obj_t *root)
+{
+    return root != nullptr && lv_screen_active() == root && !router::OverlayOpen();
+}
+
 void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const TranscribeRequest &transcribe, const widgets::DeviceStatus &status, int focus,
                          const char *empty_words, void (*mark_told)())
 {
@@ -194,6 +235,8 @@ void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const 
         focus = FocusedRow(page.timeline);
     }
     ShowTimelinePage({page.timeline, page.empty}, list, focus, false, empty_words);
+    RowIds(list, page.row_ids);
+    page.stale = false;  // the list as it is now is drawn: an overlay closing need not draw it again
     SetFooterMic(page.footer, list.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     if (!page.generation_seen || transcribe.generation != page.generation) {
         page.generation_seen = true;

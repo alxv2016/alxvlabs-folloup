@@ -114,7 +114,15 @@ void OnOpen(int day, int item, void *)
 void OnEnter(void *)
 {
     if (ReturnedTo(s)) {
-        Apply(Todos(), Status());
+        Reload();
+    }
+}
+
+// An overlay over To-dos closed: a list that changed under it shows now.
+void OnCovered(bool covered, void *)
+{
+    if (!covered) {
+        ShowIfStale();
     }
 }
 
@@ -130,12 +138,40 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create, OnEnter);
+    return router::MakeScreen(Create, OnEnter, nullptr, OnCovered);
 }
 
 void Apply(const TodosData &data, const widgets::DeviceStatus &status, int focus)
 {
     ApplyRecordingsPage(s, data.list, data.transcribe, status, focus, kNoTodos, MarkTodosTold);
+}
+
+void Reload()
+{
+    if (s.root == nullptr) {
+        return;
+    }
+    s.stale = false;
+    const TodosData &data = Todos();
+    Apply(data, Status(), KeptFocus(s.timeline, s.row_ids, data.list));
+}
+
+bool ListChanged()
+{
+    if (s.root == nullptr) {
+        return false;
+    }
+    s.stale = true;
+    return ShowIfStale();
+}
+
+bool ShowIfStale()
+{
+    if (!s.stale || !OnTop(s.root)) {
+        return false;
+    }
+    Reload();
+    return true;
 }
 
 lv_obj_t *Root() { return s.root; }

@@ -227,6 +227,20 @@ bool List::SetChecked(const char *id, bool checked)
     return false;
 }
 
+bool List::SetPinned(const char *id, bool pinned)
+{
+    for (Day &day : days_) {
+        for (Item &item : day.items) {
+            if (item.id == id) {
+                item.pinned = pinned;
+                Link();
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool List::Remove(const char *id)
 {
     for (auto day = days_.begin(); day != days_.end(); ++day) {

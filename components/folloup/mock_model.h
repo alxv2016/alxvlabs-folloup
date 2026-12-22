@@ -100,6 +100,22 @@ struct LiveFollowups {
     FollowupWrite (*remove)(const char *recording_id);
 };
 void SetLiveFollowups(const LiveFollowups *live);
+// Notes' and To-dos' live lists, the same way: once live_model sets them, Notes() and Todos() read `read`'s list, with
+// the transcription still the mock's until slice 5, and their writes go to the card. Each answers as the mock's do.
+struct LiveNotes {
+    const FollowupsData &(*read)();
+    IdeaWrite (*set_follow_up)(const char *recording_id, bool pinned);
+    IdeaWrite (*remove)(const char *recording_id);
+    IdeaWrite (*make_todo)(const char *recording_id);
+};
+void SetLiveNotes(const LiveNotes *live);
+struct LiveTodos {
+    const FollowupsData &(*read)();
+    IdeaWrite (*set_follow_up)(const char *recording_id, bool pinned);
+    IdeaWrite (*set_completed)(const char *recording_id, bool completed);
+    IdeaWrite (*remove)(const char *recording_id);
+};
+void SetLiveTodos(const LiveTodos *live);
 
 // --- The Sticky ---------------------------------------------------------------------------------------------------------------------
 

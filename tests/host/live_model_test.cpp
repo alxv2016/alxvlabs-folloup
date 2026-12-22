@@ -8,8 +8,10 @@
 // words answer. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
 // through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
-// The lists: Follow-ups read from the card at boot, its writes on the card and in place, and the status task's listing
-// again after the archive changed, drawn only when it draws differently and dropped when a write landed meanwhile.
+// The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
+// place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
+// changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
+// meanwhile.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
@@ -73,7 +75,7 @@ esp_err_t s_list_status = ESP_OK;
 int s_lists = 0;
 void (*s_while_listing)() = nullptr;  // runs inside a listing: a write landing on another task meanwhile
 bool s_write_ok = true;
-std::vector<std::string> s_deleted;
+std::vector<std::string> s_deleted, s_retagged;
 std::string s_follow_args;  // the last MarkRecordingFollowUp: "<id> <follow_up> <follow_up_completed>"
 // Follow-ups' screen: up while its root is set, on top with no overlay while s_on_top; drawn again only then, as the
 // screen's own ListChanged and ShowIfStale do.
@@ -81,6 +83,33 @@ lv_obj_t *s_followups_root = nullptr;
 bool s_on_top = true;
 bool s_stale = false;
 int s_draws = 0;
+// Notes' and To-dos' screens, the same way. These stand-ins check the live model's wiring only; the screens' own
+// ListChanged and ShowIfStale are tested on LVGL in notes_lvgl_test and todos_lvgl_test.
+struct ScreenStandIn {
+    lv_obj_t *root = nullptr;
+    bool on_top = false;
+    bool stale = false;
+    int draws = 0;
+
+    bool ShowIfStale()
+    {
+        if (root == nullptr || !stale || !on_top) {
+            return false;
+        }
+        stale = false;
+        ++draws;
+        return true;
+    }
+    bool ListChanged()
+    {
+        if (root == nullptr) {
+            return false;
+        }
+        stale = true;
+        return ShowIfStale();
+    }
+};
+ScreenStandIn s_notes_screen, s_todos_screen;
 
 // The gauge.
 bool s_gauge = true;
@@ -220,9 +249,31 @@ bool DeleteRecording(const std::string &recording_id)
     Fire();
     return true;
 }
-bool MarkRecordingCompleted(const std::string &recording_id, bool)
+bool MarkRecordingCompleted(const std::string &recording_id, bool completed)
 {
     s_completed.push_back(recording_id);
+    if (!s_write_ok) {
+        return false;
+    }
+    for (RecordingEntry &entry : s_listing) {
+        if (entry.recording_id == recording_id) {
+            entry.metadata.completed = completed;
+        }
+    }
+    Fire();
+    return true;
+}
+bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag)
+{
+    s_retagged.push_back(recording_id);
+    if (!s_write_ok) {
+        return false;
+    }
+    for (RecordingEntry &entry : s_listing) {
+        if (entry.recording_id == recording_id) {
+            entry.metadata.tag = tag;
+        }
+    }
     Fire();
     return true;
 }
@@ -344,6 +395,16 @@ bool ListChanged()
     return ShowIfStale();
 }
 }  // namespace folloup::followups
+
+namespace folloup::notes {
+bool ShowIfStale() { return s_notes_screen.ShowIfStale(); }
+bool ListChanged() { return s_notes_screen.ListChanged(); }
+}  // namespace folloup::notes
+
+namespace folloup::todos {
+bool ShowIfStale() { return s_todos_screen.ShowIfStale(); }
+bool ListChanged() { return s_todos_screen.ListChanged(); }
+}  // namespace folloup::todos
 
 namespace {
 
@@ -891,7 +952,8 @@ void TestFollowupsWrites()
           "a delete the card refuses: the row stays");
     s_write_ok = true;
     s_mounted = false;
-    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kNoCard && folloup::DeleteFollowup("rec_a") == FW::kNoCard,
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kNoCard &&
+              folloup::DeleteFollowup("rec_a") == FW::kNoCard,
           "no card: both refused for it");
     s_mounted = true;
     Check(folloup::DeleteFollowup("rec_c") == FW::kDone && s_deleted.back() == "rec_c" &&
@@ -1016,6 +1078,29 @@ void TestFollowupsOtherChanges()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
+// The rows a list shows, across every day.
+int Rows(const folloup::FollowupsData &data)
+{
+    int rows = 0;
+    for (int d = 0; d < data.day_count; ++d) {
+        rows += data.days[d].count;
+    }
+    return rows;
+}
+
+// The row of recording `id` in `data`, or null.
+const folloup::FollowupItem *Row(const folloup::FollowupsData &data, const char *id)
+{
+    for (int d = 0; d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            if (std::string(data.days[d].items[i].recording_id) == id) {
+                return &data.days[d].items[i];
+            }
+        }
+    }
+    return nullptr;
+}
+
 // Details opened on a live recording holds its own copy: the list read again under it changes nothing it shows.
 void TestFollowupsDetails()
 {
@@ -1040,6 +1125,191 @@ void TestFollowupsDetails()
     Check(folloup::OpenDetails("rec_u") && folloup::Details().item.date == nullptr &&
               folloup::Details().item.time == nullptr,
           "a recording with no date and no time: Details' own title and time line");
+
+    // A follow-up the old firmware completed: `follow_up` cleared, `follow_up_completed` set. It stands in Follow-ups,
+    // and Details draws its pin from `follow_up`, as the old's did: none.
+    CardWithFollowups();
+    s_listing.push_back(Recording("rec_old", 1795950000, "2026-11-29", true));
+    s_listing.back().metadata.follow_up = false;
+    Boot();
+    Check(Row(folloup::Followups(), "rec_old") != nullptr && folloup::OpenDetails("rec_old") &&
+              !folloup::Details().item.pinned,
+          "a follow-up the old completed: in Follow-ups, and Details shows no pin, the card's follow_up");
+}
+
+// The follow-ups' card with a note that is not a follow-up and an idea that is, both on 2026-11-29: Notes has the two,
+// To-dos the four to-dos, Follow-ups the idea with its three. Every screen up, Notes on top, Follow-ups and To-dos
+// under it, the status task idle.
+void CardWithNotes()
+{
+    CardWithFollowups();
+    archive::RecordingEntry note = Recording("rec_n", 1795947300, "2026-11-29", false);
+    note.metadata.tag = archive::RecordingTag::kNote;
+    note.metadata.follow_up = false;
+    archive::RecordingEntry idea = Recording("rec_i", 1795954500, "2026-11-29", false);
+    idea.metadata.tag = archive::RecordingTag::kIdea;
+    s_listing.push_back(note);
+    s_listing.push_back(idea);
+    Boot();
+    static int screens[3];
+    s_followups_root = reinterpret_cast<lv_obj_t *>(&screens[0]);
+    s_on_top = false;
+    s_stale = false;
+    s_notes_screen = {reinterpret_cast<lv_obj_t *>(&screens[1]), true, false, 0};
+    s_todos_screen = {reinterpret_cast<lv_obj_t *>(&screens[2]), false, false, 0};
+    s_card_changed = false;
+}
+
+void TestNotesAndTodosAtBoot()
+{
+    const int lists = s_lists;
+    CardWithNotes();
+    Check(s_lists == lists + 1, "kBoardUp lists the card once for the three lists");
+    const folloup::FollowupsData &notes = folloup::Notes().list;
+    Check(notes.card && notes.day_count == 1 && notes.days[0].count == 2, "Notes: the note and the idea, one day");
+    if (notes.day_count == 1 && notes.days[0].count == 2) {
+        Check(std::string(notes.days[0].items[0].recording_id) == "rec_i" && notes.days[0].items[0].pinned &&
+                  !notes.days[0].items[1].pinned,
+              "the newest first, the pin follow_up");
+    }
+    const folloup::FollowupsData &todos = folloup::Todos().list;
+    Check(Rows(todos) == 4 && Row(todos, "rec_plain") != nullptr && Row(todos, "rec_n") == nullptr,
+          "To-dos: the four to-dos, a follow-up or not, and no note");
+    Check(Row(todos, "rec_b") != nullptr && !Row(todos, "rec_b")->checked,
+          "a to-do's box is its own completed, not follow_up_completed");
+    Check(Rows(folloup::Followups()) == 4 && Row(folloup::Followups(), "rec_i") != nullptr,
+          "Follow-ups: the idea with the three");
+    folloup::ForceMock(true);
+    Check(Row(folloup::Notes().list, "rec_i") == nullptr && Row(folloup::Todos().list, "rec_a") == nullptr,
+          "the mock forced: the mock's notes and to-dos");
+    folloup::ForceMock(false);
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
+}
+
+void TestNotesWrites()
+{
+    using NW = folloup::NoteWrite;
+    CardWithNotes();
+    int lists = s_lists;
+
+    // Follow up: the pin in place; the row joins Follow-ups only by a listing, which Notes draws the same.
+    Check(folloup::SetNoteFollowUp("rec_n", true) == NW::kDone && s_follow_args == "rec_n 1 0",
+          "Follow up sets follow_up and clears follow_up_completed, as the old's did");
+    Check(Row(folloup::Notes().list, "rec_n")->pinned, "the pin set in place");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Followups(), "rec_n") != nullptr,
+          "listed again: the note joins Follow-ups");
+    Check(s_notes_screen.draws == 0 && s_stale, "Notes, on top, not drawn again; Follow-ups, covered, left stale");
+
+    // Remove follow-up: out of Follow-ups in place, no listing.
+    lists = s_lists;
+    s_stale = false;
+    Check(folloup::SetNoteFollowUp("rec_i", false) == NW::kDone && s_follow_args == "rec_i 0 0", "Remove follow-up");
+    Check(!Row(folloup::Notes().list, "rec_i")->pinned && Row(folloup::Followups(), "rec_i") == nullptr && s_stale,
+          "the pin cleared, the row gone from Follow-ups in place, Follow-ups stale");
+    RunStatusTask(1);
+    Check(s_lists == lists, "no second listing");
+
+    // Make it a to-do: out of Notes in place; into To-dos by a listing.
+    Check(folloup::MakeNoteATodo("rec_n") == NW::kDone && s_retagged.back() == "rec_n", "Make it a to-do retags it");
+    Check(Rows(folloup::Notes().list) == 1 && Row(folloup::Notes().list, "rec_n") == nullptr,
+          "gone from Notes at once");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Todos().list, "rec_n") != nullptr && s_notes_screen.draws == 0,
+          "listed again: in To-dos, Notes not drawn again");
+    Check(s_todos_screen.stale && s_todos_screen.draws == 0, "To-dos, covered, stale until on top");
+    s_notes_screen.on_top = false;
+    s_todos_screen.on_top = true;
+    RunStatusTask(1);
+    Check(s_todos_screen.draws == 1 && !s_todos_screen.stale, "To-dos on top: drawn at the next poll");
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Notes' writes refused — a recording not on Notes, the card refusing, no card — and Delete, out of every list.
+void TestNotesRefusedAndDeleted()
+{
+    using NW = folloup::NoteWrite;
+    CardWithNotes();
+    const size_t retagged = s_retagged.size();
+    Check(folloup::MakeNoteATodo("rec_a") == NW::kFailed && s_retagged.size() == retagged,
+          "a to-do is not Notes': refused, the card not written");
+    s_write_ok = false;
+    Check(folloup::SetNoteFollowUp("rec_n", true) == NW::kFailed && !Row(folloup::Notes().list, "rec_n")->pinned,
+          "a write the card refuses: the pin as it was");
+    Check(folloup::DeleteNote("rec_i") == NW::kFailed && Rows(folloup::Notes().list) == 2,
+          "a delete refused: it stays");
+    s_write_ok = true;
+    s_mounted = false;
+    Check(folloup::SetNoteFollowUp("rec_i", true) == NW::kNoCard && folloup::MakeNoteATodo("rec_i") == NW::kNoCard &&
+              folloup::DeleteNote("rec_i") == NW::kNoCard,
+          "no card: each refused for it");
+    s_mounted = true;
+    const int lists = s_lists;
+    s_stale = false;
+    Check(folloup::DeleteNote("rec_i") == NW::kDone && s_deleted.back() == "rec_i" &&
+              Row(folloup::Notes().list, "rec_i") == nullptr && Rows(folloup::Notes().list) == 1,
+          "Delete: gone from the card and from Notes");
+    Check(Row(folloup::Followups(), "rec_i") == nullptr && s_stale,
+          "and from Follow-ups in place, Follow-ups, covered, stale");
+    RunStatusTask(1);
+    Check(s_lists == lists, "a delete: no listing");
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+void TestTodosWrites()
+{
+    using TW = folloup::TodoWrite;
+    CardWithNotes();
+    s_notes_screen.on_top = false;
+    s_todos_screen.on_top = true;
+    int lists = s_lists;
+
+    // Mark complete: the to-do's own completed, in place; Follow-ups' box is not it.
+    Check(folloup::SetTodoCompleted("rec_c", true) == TW::kDone && s_completed.back() == "rec_c",
+          "Mark complete sets completed");
+    Check(Row(folloup::Todos().list, "rec_c")->checked && !Row(folloup::Followups(), "rec_c")->checked && !s_stale,
+          "ticked in To-dos in place; Follow-ups' box and list untouched");
+    Check(folloup::SetTodoCompleted("rec_c", false) == TW::kDone && !Row(folloup::Todos().list, "rec_c")->checked,
+          "Mark incomplete clears it");
+    RunStatusTask(1);
+    Check(s_lists == lists && s_todos_screen.draws == 0, "no listing, nothing drawn");
+
+    // Follow up from To-dos: a listing; Remove follow-up: in place.
+    Check(folloup::SetTodoFollowUp("rec_plain", true) == TW::kDone && s_follow_args == "rec_plain 1 0" &&
+              Row(folloup::Todos().list, "rec_plain")->pinned,
+          "Follow up from To-dos");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Followups(), "rec_plain") != nullptr && s_todos_screen.draws == 0,
+          "listed again: in Follow-ups, To-dos not drawn again");
+    lists = s_lists;
+    Check(folloup::SetTodoFollowUp("rec_b", false) == TW::kDone && Row(folloup::Followups(), "rec_b") == nullptr,
+          "Remove follow-up: gone from Follow-ups in place");
+
+    // Delete: gone from every list in place, the covered ones stale.
+    s_stale = false;
+    Check(folloup::DeleteTodo("rec_a") == TW::kDone && Row(folloup::Todos().list, "rec_a") == nullptr &&
+              Row(folloup::Followups(), "rec_a") == nullptr && s_stale,
+          "Delete: gone from To-dos and Follow-ups, Follow-ups stale");
+    RunStatusTask(1);
+    Check(s_lists == lists, "writes in place: no listing");
+
+    s_write_ok = false;
+    Check(folloup::SetTodoCompleted("rec_c", true) == TW::kFailed && !Row(folloup::Todos().list, "rec_c")->checked,
+          "a write the card refuses: the box as it was");
+    s_write_ok = true;
+    Check(folloup::SetTodoCompleted("rec_i", true) == TW::kFailed, "an idea is not To-dos': refused");
+
+    Check(app_hooks::RunConsoleWord("archive list notes") && app_hooks::RunConsoleWord("archive list todos") &&
+              app_hooks::RunConsoleWord("archive list sideways") && s_lists == lists,
+          "`archive list notes|todos` print, an unknown list says so, none lists the card");
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
+    Check(s_locks == s_unlocks, "every lock is released");
 }
 
 }  // namespace
@@ -1065,6 +1335,10 @@ int main()
     TestFollowupsRetriedAndCovered();
     TestFollowupsOtherChanges();
     TestFollowupsDetails();
+    TestNotesAndTodosAtBoot();
+    TestNotesWrites();
+    TestNotesRefusedAndDeleted();
+    TestTodosWrites();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

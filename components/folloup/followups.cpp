@@ -68,19 +68,6 @@ const FollowupItem *Find(const char *id)
     return nullptr;
 }
 
-// Where the recording `id` stands across every day of `data`, or -1.
-int RowOf(const FollowupsData &data, const std::string &id)
-{
-    for (int d = 0; d < data.day_count; ++d) {
-        for (int i = 0; i < data.days[d].count; ++i) {
-            if (id == data.days[d].items[i].recording_id) {
-                return AcrossDays(data, d, i);
-            }
-        }
-    }
-    return -1;
-}
-
 // Mark complete or Mark incomplete: the model flips the flag and the row's box follows in place, nothing else moving. If the model did not take it
 // the box stays as it was and an error toast says why: the words of the option that was picked when the recording is gone from the model, as To-dos' are, and the card-gone
 // sentence To-dos says. A recording gone from the list since the sheet opened is still asked of the model, which knows whether the card went with it (kNoCard) or not
@@ -202,12 +189,7 @@ void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int f
     }
     widgets::SetStatusBar(s.bar, status);
     ShowTimelinePage({s.timeline, s.empty}, data, focus, true, words::kNoFollowups);
-    s.row_ids.clear();
-    for (int d = 0; data.card && d < data.day_count; ++d) {
-        for (int i = 0; i < data.days[d].count; ++i) {
-            s.row_ids.emplace_back(data.days[d].items[i].recording_id);
-        }
-    }
+    RowIds(data, s.row_ids);
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
 }
@@ -223,7 +205,7 @@ bool ListChanged()
 
 bool ShowIfStale()
 {
-    if (s.root == nullptr || !s.stale || lv_screen_active() != s.root || router::OverlayOpen()) {
+    if (!s.stale || !OnTop(s.root)) {
         return false;
     }
     Reload();
@@ -236,19 +218,8 @@ void Reload()
         return;
     }
     s.stale = false;
-    // The focus stays on its recording wherever the list now puts it; on the row in its place when the recording went,
-    // or the last row; on no row when it was on none.
     const FollowupsData &data = Followups();
-    const int at = FocusedRow(s.timeline);
-    int focus = at;
-    if (at >= 0 && static_cast<size_t>(at) < s.row_ids.size()) {
-        focus = RowOf(data, s.row_ids[static_cast<size_t>(at)]);
-        if (focus < 0) {
-            const int total = TotalRows(data);
-            focus = total > 0 ? (at < total ? at : total - 1) : -1;
-        }
-    }
-    Apply(data, Status(), focus);
+    Apply(data, Status(), KeptFocus(s.timeline, s.row_ids, data));
 }
 
 lv_obj_t *Root() { return s.root; }

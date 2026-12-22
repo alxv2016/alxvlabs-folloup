@@ -19,6 +19,13 @@ std::unique_ptr<router::Screen> Make();
 // transcription's news is told once for each change of `data.transcribe.generation`, an outcome only once in all (the model's `told`), and a wait whenever the screen is
 // built while it lasts. Does nothing when the screen is not up.
 void Apply(const NotesData &data, const widgets::DeviceStatus &status, int focus = -1);
+// Shows the model's list again, the focus kept on its recording (FOLLOUP_UI_PORT §19). Under the display's lock.
+void Reload();
+// The model's list changed under the screen: shown at once when the screen is on top with no overlay over it, and
+// otherwise when it next is — at its return from Details, or at ShowIfStale once the overlay has closed (APP_ARCHITECTURE
+// §7). Under the display's lock; each returns whether it drew.
+bool ListChanged();
+bool ShowIfStale();
 // What the screen holds, for the tests; nullptr while it is not up.
 lv_obj_t *Root();
 lv_obj_t *Footer();

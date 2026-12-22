@@ -303,3 +303,37 @@
 {"at": "2026-12-21T21:02:44", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
 {"at": "2026-12-21T21:02:46", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
 {"at": "2026-12-21T21:02:52", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:22:27", "agent": "claude", "kind": "action", "what": "passed under the person's standing yes", "standing": true, "would_ask": "Needs the person's yes: writes a path the shell builds when it runs ($VAR, $(\u2026), backticks, `~-`, a brace list), which the guard cannot resolve (AGENTS.md \u2192 Safety).", "until": "2026-12-22T00:11:29"}
+{"at": "2026-12-21T21:25:38", "agent": "claude", "kind": "action", "what": "passed under the person's standing yes", "standing": true, "would_ask": "Needs the person's yes: discards history or changes git could not give back (AGENTS.md \u2192 Safety).", "until": "2026-12-22T00:11:29"}
+{"at": "2026-12-21T21:27:50", "kind": "kit", "task": "Port the real logic, slice 1's lists continued: Notes and To-dos read the microSD card's archive with their writes, logic only on the approved screens", "base": "8166ecc", "files": [".agents/skills/esp-idf-app/references/lifecycle.md"], "text": ".agents/skills/esp-idf-app/references/lifecycle.md: the live_status row now says the status task swaps Follow-ups', Notes' and To-dos' lists in and redraws the one on top"}
+{"at": "2026-12-21T21:29:15", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:29:43", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:30:01", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-21T21:44:50", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:44:50", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:45:24", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-21T21:45:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:45:54", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:46:23", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:46:47", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:47:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:47:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:47:47", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:48:13", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:48:47", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:49:22", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:49:41", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:49:58", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:52:24", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:52:24", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:52:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-21T21:53:03", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-21T21:53:13", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-21T21:53:47", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-21T21:54:07", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-21T21:54:35", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-21T21:54:52", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-21T21:55:09", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-21T21:55:41", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": ""}
+{"at": "2026-12-21T21:55:43", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": ""}
+{"at": "2026-12-21T21:55:48", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}

@@ -40,6 +40,8 @@ public:
     bool Has(const char *id) const;
     // The box of the recording `id` ticked or not, in place. False when no row has the id.
     bool SetChecked(const char *id, bool checked);
+    // The pin of the recording `id` set or cleared, in place. False when no row has the id.
+    bool SetPinned(const char *id, bool pinned);
     // The recording `id` gone, and its day with it when it was the day's last. False when no row has the id.
     bool Remove(const char *id);
     // Whether two lists draw the same: a listing that changed nothing on the glass costs no refresh.

@@ -661,6 +661,68 @@ void SaveStates()
     Settle();
 }
 
+// --- The live list (FOLLOUP_UI_PORT §19, the lists): a stand-in for live_model's hook ---
+
+using FB = folloup::FollowupBody;
+constexpr folloup::FollowupItem kLiveA = {"live-a", "9:15 AM", "8 s", "Note", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveB = {"live-b", "8:00 AM", "5 s", "Idea", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveNew = {"live-new", "10:00 AM", "3 s", "Note", "", true, FB::kNone, false};
+constexpr folloup::FollowupItem kLiveTwo[] = {kLiveA, kLiveB};
+constexpr folloup::FollowupItem kLiveThree[] = {kLiveNew, kLiveA, kLiveB};
+constexpr folloup::FollowupDay kLiveDayTwo[] = {{"Today", kLiveTwo, 2}};
+constexpr folloup::FollowupDay kLiveDayThree[] = {{"Today", kLiveThree, 3}};
+const folloup::FollowupsData kLiveBefore = {true, kLiveDayTwo, 1};
+const folloup::FollowupsData kLiveAfter = {true, kLiveDayThree, 1};
+constexpr folloup::FollowupDay kLiveDayB[] = {{"Today", &kLiveB, 1}};
+const folloup::FollowupsData kLiveOnlyB = {true, kLiveDayB, 1};
+const folloup::FollowupsData *s_live = &kLiveBefore;
+folloup::NoteWrite s_live_answer = folloup::NoteWrite::kDone;
+
+const folloup::FollowupsData &LiveRead() { return *s_live; }
+folloup::NoteWrite LiveFollowUp(const char *, bool) { return s_live_answer; }
+folloup::NoteWrite LiveAct(const char *) { return s_live_answer; }
+constexpr folloup::LiveNotes kLiveHook = {LiveRead, LiveFollowUp, LiveAct, LiveAct};
+
+// The hook's rows, not the variant's. The list read again under the screen keeps the focus on its recording; changed
+// under the actions sheet, nothing is drawn while the sheet stands, and Cancel draws the new list at once; the focused
+// recording gone, the focus lands on the row in its place. A write the card refused for no card says so.
+void TestLive()
+{
+    folloup::SetLiveNotes(&kLiveHook);
+    s_live = &kLiveBefore;
+    Open(NotesVariant::kN1);
+    Check(Rows() == 2, "live: the hook's two rows, not N1's");
+    Ring(1);  // live-b
+    s_live = &kLiveAfter;
+    folloup::notes::Reload();
+    Check(Rows() == 3 && lv_group_get_focused(G()) == RowOf(2), "live: a row added above, the focus stays on live-b");
+
+    Ring(1);  // live-a
+    Click(RowOf(1));
+    Check(widgets::SelectSheetOpen(), "live: the sheet opens on live-a");
+    s_live = &kLiveBefore;
+    Check(!folloup::notes::ListChanged() && Rows() == 3,
+          "live: changed under the sheet: nothing drawn, three rows stand");
+    Click(lv_group_get_obj_by_index(G(), 4));  // Cancel
+    Check(!widgets::SelectSheetOpen() && Rows() == 2 && !folloup::notes::ShowIfStale(),
+          "live: Cancel closes it and the two rows are drawn at once, once");
+
+    Ring(0);  // live-a
+    s_live = &kLiveOnlyB;
+    folloup::notes::Reload();
+    Check(Rows() == 1 && lv_group_get_focused(G()) == RowOf(0),
+          "live: the focused recording gone, the focus on live-b");
+
+    s_live_answer = folloup::NoteWrite::kNoCard;
+    const int bad0 = s_error;
+    Choose(0, 1);  // Follow up
+    Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1,
+          "live: Follow up with no card says so (" + ToastWords() + ")");
+    s_live_answer = folloup::NoteWrite::kDone;
+    folloup::SetLiveNotes(nullptr);
+    Open(NotesVariant::kN1);
+}
+
 void RunChecks()
 {
     TestPages();
@@ -677,6 +739,7 @@ void RunChecks()
     TestVariants();
     TestRingUnderToast();
     TestStickyTile();
+    TestLive();
     SaveStates();
 }
 
