@@ -15,6 +15,7 @@
 #include "app_hooks.h"
 #include "devices.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -31,7 +32,9 @@
 #include "time_rules.h"
 #include "timezone_service.h"
 #include "todos.h"
+#include "vibe.h"
 #include "widgets/status_bar.h"
+#include "words.h"
 
 namespace folloup::live_model {
 namespace {
@@ -134,16 +137,27 @@ void ShowOnHome()
 }
 
 // --- The lists (slice 1) --------------------------------------------------------------------------------------------
-// Follow-ups', Notes' and To-dos' lists from the card (FOLLOUP_UI_PORT §19, rule 3): the status task lists the card
-// once off LVGL's task and builds the three lists aside, then swaps in each that draws differently under the display's
-// lock and redraws its screen. A write a screen asks for runs on LVGL's task, changes the lists the screens read in
-// place, and answers at once.
+// Follow-ups', Notes' and To-dos' lists and Vibe check's ideas from the card (FOLLOUP_UI_PORT §19, rule 3): the status
+// task lists the card once off LVGL's task and builds the four lists aside, then swaps in each that draws differently
+// under the display's lock and redraws its screen. A write a screen asks for runs on LVGL's task, changes the lists
+// the screens read in place, and answers at once.
 
 // The lists, in live_lists::Kind's order.
-constexpr int kLists = 3;
+constexpr int kLists = 4;
 constexpr int kFollowupsList = static_cast<int>(live_lists::Kind::kFollowups);
 constexpr int kNotesList = static_cast<int>(live_lists::Kind::kNotes);
 constexpr int kTodosList = static_cast<int>(live_lists::Kind::kTodos);
+constexpr int kIdeasList = static_cast<int>(live_lists::Kind::kIdeas);  // Vibe check's deck is drawn from it
+
+// The rows of a list, across its days.
+int RowCount(const FollowupsData &list)
+{
+    int rows = 0;
+    for (int d = 0; d < list.day_count; ++d) {
+        rows += list.days[d].count;
+    }
+    return rows;
+}
 
 // Each list the screens read and the one the status task builds into; which is which changes under the display's lock.
 struct LiveList {
@@ -204,6 +218,8 @@ bool ShowChanged(int list)
         return followups::ListChanged();
     case kNotesList:
         return notes::ListChanged();
+    case kIdeasList:
+        return vibe::DeckChanged();
     default:
         return todos::ListChanged();
     }
@@ -217,6 +233,8 @@ bool ShowIfStale(int list)
         return followups::ShowIfStale();
     case kNotesList:
         return notes::ShowIfStale();
+    case kIdeasList:
+        return vibe::ShowIfStale();
     default:
         return todos::ShowIfStale();
     }
@@ -339,7 +357,9 @@ void Wrote(uint32_t events_before, bool relist = false)
     }
 }
 
-// The checks before a write, on LVGL's task: a card, and the recording on the list the screen asking showed.
+// The checks before a write, on LVGL's task: a card, and the recording on the list the screen asking showed. A write
+// that removes rows first copies the id it was given: a screen may pass a row's own string (Vibe check's idea on show
+// is one), which the first Remove would free.
 IdeaWrite MayWrite(int list, const char *recording_id)
 {
     if (!storage_service::IsMounted()) {
@@ -375,6 +395,8 @@ FollowupWrite WriteFollowupCompleted(const char *recording_id, bool completed)
 // did, and its row leaves every list; the other screens show theirs when next on top.
 IdeaWrite DeleteFrom(int list, const char *recording_id)
 {
+    const std::string kept(recording_id != nullptr ? recording_id : "");  // a caller's id may be a row's own
+    recording_id = kept.c_str();
     if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
         return may;
     }
@@ -398,12 +420,17 @@ FollowupWrite DeleteFollowupLive(const char *recording_id)
 
 // Follow up and Remove follow-up from Notes or To-dos (`list`), on LVGL's task: `follow_up` set or cleared and
 // `follow_up_completed` cleared, as the old's toggle did, the kind kept. A follow-up removed leaves Follow-ups' list in
-// place; one added is a row only a listing builds, so the lists are listed again.
+// place; one added is a row only a listing builds, so the lists are listed again. An idea followed up leaves Vibe
+// check's deck in place; one whose follow-up is removed rejoins it, a row only a listing builds.
 IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
 {
+    const std::string kept(recording_id != nullptr ? recording_id : "");  // a caller's id may be a row's own
+    recording_id = kept.c_str();
     if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
         return may;
     }
+    const char *tag = Front(list).TagOf(recording_id);
+    const bool idea = tag != nullptr && std::strcmp(tag, words::kRecordIdea) == 0;
     const uint32_t events = s_list_events;
     if (!archive::MarkRecordingFollowUp(recording_id, pinned, false)) {
         return Refused();
@@ -412,7 +439,10 @@ IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
     if (!pinned && Front(kFollowupsList).Remove(recording_id)) {
         ShowChanged(kFollowupsList);
     }
-    Wrote(events, pinned);
+    if (pinned && Front(kIdeasList).Remove(recording_id)) {
+        ShowChanged(kIdeasList);
+    }
+    Wrote(events, pinned || idea);
     return IdeaWrite::kDone;
 }
 
@@ -430,6 +460,8 @@ IdeaWrite DeleteNoteLive(const char *recording_id)
 // joins To-dos' as a row only a listing builds, and Follow-ups' shows its new kind, so the lists are listed again.
 IdeaWrite WriteNoteToTodo(const char *recording_id)
 {
+    const std::string kept(recording_id != nullptr ? recording_id : "");  // a caller's id may be a row's own
+    recording_id = kept.c_str();
     if (const IdeaWrite may = MayWrite(kNotesList, recording_id); may != IdeaWrite::kDone) {
         return may;
     }
@@ -438,6 +470,9 @@ IdeaWrite WriteNoteToTodo(const char *recording_id)
         return Refused();
     }
     Front(kNotesList).Remove(recording_id);
+    if (Front(kIdeasList).Remove(recording_id)) {  // an idea is no longer one to check
+        ShowChanged(kIdeasList);
+    }
     Wrote(events, true);
     return IdeaWrite::kDone;
 }
@@ -480,6 +515,56 @@ const StickyData &ReadSticky()
 }
 
 constexpr LiveSticky kLiveSticky = {ReadSticky};
+
+// Vibe check's deck over the ideas list, on LVGL's task with the lock held: read, it follows the list as it now is,
+// so every write and listing shows in it; Begin starts a session as the screen is built.
+live_lists::IdeaDeck s_deck;
+
+const IdeasData &ReadIdeas()
+{
+    s_deck.Follow(Front(kIdeasList).View(), esp_random);
+    return s_deck.View();
+}
+
+void BeginIdeasLive()
+{
+    s_deck.Begin(Front(kIdeasList).View(), esp_random);
+}
+
+bool AnotherIdea()
+{
+    s_deck.Follow(Front(kIdeasList).View(), esp_random);
+    return s_deck.Another(esp_random);
+}
+
+IdeaWrite DeleteIdeaLive(const char *recording_id)
+{
+    return DeleteFrom(kIdeasList, recording_id);
+}
+
+// Follow up on Vibe check, on LVGL's task: `follow_up` set and `follow_up_completed` cleared, the kind kept, as the
+// old's `PinCurrentIdea` did (`MarkRecordingFollowUp(id, true, false)`). The idea leaves the deck and Notes' row has
+// its pin, in place; Follow-ups' row is one only a listing builds, so the lists are listed again.
+IdeaWrite FollowUpIdeaLive(const char *recording_id)
+{
+    const std::string kept(recording_id != nullptr ? recording_id : "");  // a caller's id may be a row's own
+    recording_id = kept.c_str();
+    if (const IdeaWrite may = MayWrite(kIdeasList, recording_id); may != IdeaWrite::kDone) {
+        return may;
+    }
+    const uint32_t events = s_list_events;
+    if (!archive::MarkRecordingFollowUp(recording_id, true, false)) {
+        return Refused();
+    }
+    Front(kIdeasList).Remove(recording_id);
+    if (Front(kNotesList).SetPinned(recording_id, true)) {
+        ShowChanged(kNotesList);
+    }
+    Wrote(events, true);
+    return IdeaWrite::kDone;
+}
+
+constexpr LiveIdeas kLiveIdeas = {ReadIdeas, BeginIdeasLive, AnotherIdea, DeleteIdeaLive, FollowUpIdeaLive};
 constexpr LiveFollowups kLiveFollowups = {ReadFollowups, WriteFollowupCompleted, DeleteFollowupLive};
 constexpr LiveNotes kLiveNotes = {ReadNotes, WriteNoteFollowUp, DeleteNoteLive, WriteNoteToTodo};
 constexpr LiveTodos kLiveTodos = {ReadTodos, WriteTodoFollowUp, WriteTodoCompleted, DeleteTodoLive};
@@ -674,11 +759,14 @@ bool Draw(const Listing &listing, bool tick, bool read_battery)
             drawn |= (changed & (1u << list)) != 0 ? ShowChanged(list) : ShowIfStale(list);
         }
     }
-    const int days[kLists] = {ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count};
+    // What the log gives of each list: its days, and the deck's ideas.
+    const int sizes[kLists] = {ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
+                               RowCount(Front(kIdeasList).View())};
     lvgl_display::Unlock();
     if (listing.built) {
-        ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, listed in %lld ms, changed 0x%x%s",
-                 days[kFollowupsList], days[kNotesList], days[kTodosList],
+        ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, Vibe check's ideas %d, listed in "
+                       "%lld ms, changed 0x%x%s",
+                 sizes[kFollowupsList], sizes[kNotesList], sizes[kTodosList], sizes[kIdeasList],
                  static_cast<long long>((esp_timer_get_time() - listing.start_us) / 1000), changed,
                  drawn ? ", drawn" : "");
     }
@@ -757,11 +845,12 @@ void StartCard()
     }
     s_lists_day = today;
     s_lists_dated = dated;
-    ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, listed in %lld ms",
+    ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, Vibe check's ideas %d, listed in %lld ms",
              ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
-             static_cast<long long>((esp_timer_get_time() - listed) / 1000));
+             RowCount(Front(kIdeasList).View()), static_cast<long long>((esp_timer_get_time() - listed) / 1000));
     SetLiveFollowups(&kLiveFollowups);
     SetLiveNotes(&kLiveNotes);
+    SetLiveIdeas(&kLiveIdeas);
     SetLiveTodos(&kLiveTodos);
     SetLiveSticky(&kLiveSticky);
 }
@@ -783,10 +872,11 @@ void StartStatus()
 }
 
 // `archive seed <n>` saves n recordings through the archive's own save path — a second of silence each — the tags in
-// turn (Note, To-do, Idea), every other one with a transcript, every third a follow-up and every other To-do done, so
-// the lists hold each kind of row before slice 3 records any (FOLLOUP_UI_PORT §19). Each of those writes rescans the
-// archive before it returns, as the old's did, so the bus-held lines a seed logs are each a write and its scan, not a
-// single scan's.
+// turn (Note, To-do, Idea), every other one with a transcript, every fourth from the second a follow-up and every
+// other To-do done, so the lists hold each kind of row before slice 3 records any (FOLLOUP_UI_PORT §19). The
+// follow-ups fall on each kind in turn, so a seed leaves ideas open for Vibe check's deck as well as one followed up.
+// Each of those writes rescans the archive before it returns, as the old's did, so the bus-held lines a seed logs are
+// each a write and its scan, not a single scan's.
 void Seed(int n)
 {
     if (!storage_service::IsMounted()) {
@@ -814,7 +904,7 @@ void Seed(int n)
                                       ": a line of words the bench saved, long enough to wrap once on the glass.";
             archive::SaveTranscript(result.recording_id, words);
         }
-        if (i % 3 == 2) {
+        if (i % 4 == 1) {
             archive::MarkRecordingFollowUp(result.recording_id, true, false);
         }
         if (tag == archive::RecordingTag::kTask && (i / 3) % 2 == 1) {
@@ -847,23 +937,25 @@ void ConsoleSticky()
     ESP_LOGI(kTag, "archive list: Sticky, %d, card=%d\n%s", data.count, data.no_card ? 0 : 1, lines.c_str());
 }
 
-// `archive list [followups|notes|todos|sticky]`: a list's rows as its screen reads them, Follow-ups' by default, a
-// line each — the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the glass
-// against the card.
+// `archive list [followups|notes|todos|ideas|sticky]`: a list's rows as its screen reads them, Follow-ups' by
+// default, a line each — the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the
+// glass against the card. `ideas` is Vibe check's deck, in the list's order, not the order it is shown in.
 // Copied under the display's lock, logged after it.
 void ConsoleList(const char *which)
 {
-    static constexpr const char *kNames[kLists] = {"Follow-ups", "Notes", "To-dos"};
+    static constexpr const char *kNames[kLists] = {"Follow-ups", "Notes", "To-dos", "Vibe check"};
     int index = kFollowupsList;
     if (std::strcmp(which, "notes") == 0) {
         index = kNotesList;
     } else if (std::strcmp(which, "todos") == 0) {
         index = kTodosList;
+    } else if (std::strcmp(which, "ideas") == 0) {
+        index = kIdeasList;
     } else if (std::strcmp(which, "sticky") == 0) {
         ConsoleSticky();
         return;
     } else if (which[0] != '\0' && std::strcmp(which, "followups") != 0) {
-        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos, sticky)", which);
+        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos, ideas, sticky)", which);
         return;
     }
     std::string lines;
@@ -901,7 +993,7 @@ void ConsoleArchive(const char *arg)
         return;
     } else if (arg != nullptr) {
         ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, "
-                       "archive list [followups|notes|todos|sticky], archive seed <1..%d>)", arg, kSeedMax);
+                       "archive list [followups|notes|todos|ideas|sticky], archive seed <1..%d>)", arg, kSeedMax);
         return;
     }
     const archive::Snapshot c = archive::GetSnapshot();

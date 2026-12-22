@@ -5,7 +5,7 @@
 // the card's box and its one inset all round, the words' nine whole lines of `title` and the 20 px over the foot, the pages they page into and the last page's
 // scroll, the walk and the ring, each action and the outcome toast it tells, the audio-only foot's order, the empty panel and the card's absence, the approved toast
 // strings' lines and the Toast's life (FOLLOUP_UI_PORT §10).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/vibe.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/vibe.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh vibe_lvgl
 
 #include <cstdint>
@@ -650,6 +650,71 @@ void TestDelete()
     Check(lv_group_get_focused(lvgl_display::Group()) != nullptr && !Hidden(lv_group_get_focused(lvgl_display::Group())), "focus is on something that shows");
 }
 
+// The live deck's stand-in (FOLLOUP_UI_PORT §19, Vibe check's deck): its ids are in a buffer a listing writes over, as
+// live_model's are, so a pointer into it kept across the dialog would name another recording.
+char s_live_ids[3][16];
+folloup::IdeaItem s_live_items[3];
+folloup::IdeasData s_live_deck;
+int s_live_begins = 0;
+std::string s_live_removed;
+
+const folloup::IdeasData &LiveRead() { return s_live_deck; }
+void LiveBegin() { ++s_live_begins; }
+bool LiveAnother() { return false; }
+folloup::IdeaWrite LiveRemove(const char *id)
+{
+    s_live_removed = id;
+    return folloup::IdeaWrite::kFailed;  // the deck stays as the test set it; the toast is the refusal's
+}
+folloup::IdeaWrite LiveFollowUp(const char *) { return folloup::IdeaWrite::kFailed; }
+
+// The live deck as a listing builds it: `count` ideas, ids "rec_<prefix>1" on, the first on show, of `initial`.
+void ListLive(char prefix, int count, int initial)
+{
+    for (int i = 0; i < count; ++i) {
+        std::snprintf(s_live_ids[i], sizeof s_live_ids[i], "rec_%c%d", prefix, i + 1);
+        s_live_items[i] = {s_live_ids[i], "Today", "9:00 AM", "4 s", folloup::IdeaWords::kTranscript, "An idea"};
+    }
+    s_live_deck = {true, s_live_items, count, count > 0 ? 0 : -1, initial, false, false, false, {}};
+}
+
+// The live deck: a session begins as the screen opens; Delete names the idea it asked about even after a listing
+// rebuilt the deck under the dialog; a deck that changes is drawn on top, and left stale under an overlay.
+void TestLiveDeck()
+{
+    static const folloup::LiveIdeas kLive = {LiveRead, LiveBegin, LiveAnother, LiveRemove, LiveFollowUp};
+    ListLive('a', 3, 3);
+    folloup::SetLiveIdeas(&kLive);
+    s_live_begins = 0;
+    Open(folloup::IdeasVariant::kV1);
+    Check(s_live_begins == 1 && Counter() == "3 of 3",
+          "opening Vibe check begins a session: 3 of 3 (" + Counter() + ")");
+
+    Click(P().delete_button);
+    ListLive('z', 3, 3);  // a listing lands while the dialog is up, and writes over the ids
+    Check(!folloup::vibe::DeckChanged(), "the deck changed under the dialog: not drawn");
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+    Check(s_live_removed == "rec_a1",
+          "Delete names the idea it asked about, not what the buffer now holds (" + s_live_removed + ")");
+
+    KeyDown();  // the refusal's toast away
+    Settle();
+    Check(!widgets::ToastShowing(), "the refusal's toast is gone");
+    ListLive('a', 2, 3);
+    Check(folloup::vibe::DeckChanged() && Counter() == "2 of 3", "on top: drawn at once, 2 of 3 (" + Counter() + ")");
+    ListLive('a', 1, 3);
+    Check(folloup::vibe::DeckChanged() && Hidden(P().header.counter), "one left: the counter hidden");
+
+    Click(P().delete_button);
+    ListLive('a', 2, 4);
+    Check(!folloup::vibe::DeckChanged(), "under the dialog: left stale");
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 0));
+    Check(!widgets::DialogOpen() && Counter() == "2 of 4",
+          "Cancel closes the dialog and the stale deck shows: 2 of 4 (" + Counter() + ")");
+    Check(!folloup::vibe::ShowIfStale(), "drawn once: nothing stale after");
+    folloup::SetLiveIdeas(nullptr);
+}
+
 // What a refused write says: the idea stays and the toast says why, with the error sound.
 void TestRefused()
 {
@@ -1106,6 +1171,7 @@ void RunChecks()
     TestExtremes();
     TestRoute();
     TestWordsFit();
+    TestLiveDeck();
     SaveRest();
 }
 

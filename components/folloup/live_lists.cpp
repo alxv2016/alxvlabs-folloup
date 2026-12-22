@@ -19,6 +19,9 @@ bool Holds(const archive::RecordingMetadata &metadata, Kind kind)
             return metadata.follow_up || metadata.follow_up_completed;
         case Kind::kNotes:
             return metadata.tag == archive::RecordingTag::kNote || metadata.tag == archive::RecordingTag::kIdea;
+        case Kind::kIdeas:
+            return metadata.tag == archive::RecordingTag::kIdea && !metadata.follow_up &&
+                   !metadata.follow_up_completed;
         case Kind::kTodos:
         default:
             return metadata.tag == archive::RecordingTag::kTask;
@@ -213,6 +216,18 @@ bool List::Has(const char *id) const
     return false;
 }
 
+const char *List::TagOf(const char *id) const
+{
+    for (const Day &day : days_) {
+        for (const Item &item : day.items) {
+            if (item.id == id) {
+                return item.tag;
+            }
+        }
+    }
+    return nullptr;
+}
+
 bool List::SetChecked(const char *id, bool checked)
 {
     for (Day &day : days_) {
@@ -336,6 +351,112 @@ void StickyList::Build(const FollowupsData &followups)
                                item.words_state, item.words.c_str()});
     }
     view_ = {view_items_.data(), static_cast<int>(view_items_.size()), !followups.card, false};
+}
+
+namespace {
+
+IdeaWords IdeaWordsOf(FollowupBody body)
+{
+    switch (body) {
+        case FollowupBody::kTranscript:
+            return IdeaWords::kTranscript;
+        case FollowupBody::kTranscribing:
+            return IdeaWords::kPending;
+        case FollowupBody::kNone:
+        default:
+            return IdeaWords::kNone;
+    }
+}
+
+}  // namespace
+
+IdeaDeck::IdeaDeck()
+{
+    Link({}, nullptr, true);
+}
+
+void IdeaDeck::Begin(const FollowupsData &ideas, Random random)
+{
+    Link(ideas, random, true);
+}
+
+void IdeaDeck::Follow(const FollowupsData &ideas, Random random)
+{
+    Link(ideas, random, false);
+}
+
+bool IdeaDeck::Another(Random random)
+{
+    if (items_.size() < 2) {
+        return false;
+    }
+    const std::string previous = shown_;
+    Pick(random, true);
+    view_.shown = IndexOfShown();
+    return shown_ != previous;
+}
+
+int IdeaDeck::IndexOfShown() const
+{
+    for (size_t i = 0; i < items_.size(); ++i) {
+        if (shown_ == items_[i].recording_id) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+// The old's `LoadIdeas`: the deck read again, the session's count set at its start or grown, the idea on show kept
+// while it is there, and an empty deck ending the session (`ResetSessionIfEmpty`). Wi-Fi and Gemini are off until
+// slices 4 and 5 (FOLLOUP_UI_PORT §19, Vibe check's deck), so Transcribe stays disabled with its reason, and no
+// transcription runs.
+void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
+{
+    items_.clear();
+    for (int d = 0; d < ideas.day_count; ++d) {
+        const FollowupDay &day = ideas.days[d];
+        for (int i = 0; i < day.count; ++i) {
+            const FollowupItem &row = day.items[i];
+            items_.push_back({row.recording_id, day.label, row.time, row.duration, IdeaWordsOf(row.body), row.words});
+        }
+    }
+    const int count = static_cast<int>(items_.size());
+    if (begin || count > initial_) {
+        initial_ = count;
+    }
+    int shown = IndexOfShown();
+    if (shown < 0) {
+        Pick(random, false);
+        shown = IndexOfShown();
+    }
+    if (count == 0) {
+        shown_.clear();
+        initial_ = 0;
+    }
+    view_ = {.card = ideas.card,
+             .items = items_.data(),
+             .count = count,
+             .shown = shown,
+             .initial = initial_,
+             .repeat = false,
+             .wifi = false,
+             .gemini = false,
+             .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false}};
+}
+
+// The old's `SelectRandomIdea`: one at random, and the next one round when that is the one on show and another is
+// wanted.
+void IdeaDeck::Pick(Random random, bool avoid_shown)
+{
+    if (items_.empty()) {
+        shown_.clear();
+        return;
+    }
+    size_t selected = (items_.size() == 1 || random == nullptr) ? 0 : random() % items_.size();
+    if (avoid_shown && items_.size() > 1 && shown_ == items_[selected].recording_id) {
+        selected = (selected + 1) % items_.size();
+    }
+    shown_ = items_[selected].recording_id;
 }
 
 }  // namespace folloup::live_lists

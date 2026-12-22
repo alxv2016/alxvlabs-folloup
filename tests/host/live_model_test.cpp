@@ -11,7 +11,8 @@
 // The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
 // changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
-// meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card.
+// meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card. Vibe check: the ideas
+// as a fourth list of the same listing, the session's counter, Refresh, Delete and Follow up on the card.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
@@ -109,7 +110,7 @@ struct ScreenStandIn {
         return ShowIfStale();
     }
 };
-ScreenStandIn s_notes_screen, s_todos_screen;
+ScreenStandIn s_notes_screen, s_todos_screen, s_vibe_screen;
 
 // The gauge.
 bool s_gauge = true;
@@ -405,6 +406,11 @@ namespace folloup::todos {
 bool ShowIfStale() { return s_todos_screen.ShowIfStale(); }
 bool ListChanged() { return s_todos_screen.ListChanged(); }
 }  // namespace folloup::todos
+
+namespace folloup::vibe {
+bool ShowIfStale() { return s_vibe_screen.ShowIfStale(); }
+bool DeckChanged() { return s_vibe_screen.ListChanged(); }
+}  // namespace folloup::vibe
 
 namespace {
 
@@ -812,7 +818,7 @@ void TestConsoleWords()
     Check(s_saved == std::vector<Tag>{Tag::kNote, Tag::kTask, Tag::kIdea, Tag::kNote}, "seed 4: the tags in turn");
     Check(s_clip_right, "seed: a second of silence at 16 kHz each");
     Check(s_transcribed == std::vector<std::string>{"rec_1", "rec_3"}, "seed: every other one has words");
-    Check(s_followed == std::vector<std::string>{"rec_3"}, "seed: every third is a follow-up");
+    Check(s_followed == std::vector<std::string>{"rec_2"}, "seed: every fourth from the second is a follow-up");
     Check(s_completed.empty(), "seed 4: no to-do done yet");
     Check(s_refreshes == refreshes + 1 && s_applies == applies + 1, "a seed scans and draws Home once, at its end");
 
@@ -822,7 +828,8 @@ void TestConsoleWords()
     app_hooks::RunConsoleWord("archive seed");
     Check(s_saved.size() == 6, "`archive seed` alone saves six");
     Check(s_completed == std::vector<std::string>{"rec_5"}, "seed: every other To-do is done");
-    Check(s_followed == std::vector<std::string>{"rec_3", "rec_6"}, "seed 6: two follow-ups");
+    Check(s_followed == std::vector<std::string>{"rec_2", "rec_6"},
+          "seed 6: two follow-ups, a to-do and an idea; the idea rec_3 left open for Vibe check");
 
     s_saved.clear();
     app_hooks::RunConsoleWord("archive seed 999");
@@ -1202,14 +1209,16 @@ void TestNotesWrites()
           "listed again: the note joins Follow-ups");
     Check(s_notes_screen.draws == 0 && s_stale, "Notes, on top, not drawn again; Follow-ups, covered, left stale");
 
-    // Remove follow-up: out of Follow-ups in place, no listing.
+    // Remove follow-up on the idea: out of Follow-ups in place; back in Vibe check's deck by a listing.
     lists = s_lists;
     s_stale = false;
     Check(folloup::SetNoteFollowUp("rec_i", false) == NW::kDone && s_follow_args == "rec_i 0 0", "Remove follow-up");
     Check(!Row(folloup::Notes().list, "rec_i")->pinned && Row(folloup::Followups(), "rec_i") == nullptr && s_stale,
           "the pin cleared, the row gone from Follow-ups in place, Follow-ups stale");
     RunStatusTask(1);
-    Check(s_lists == lists, "no second listing");
+    Check(s_lists == lists + 1 && folloup::Ideas().count == 1,
+          "an idea's follow-up removed: listed again, the idea back in Vibe check's deck");
+    lists = s_lists;
 
     // Make it a to-do: out of Notes in place; into To-dos by a listing.
     Check(folloup::MakeNoteATodo("rec_n") == NW::kDone && s_retagged.back() == "rec_n", "Make it a to-do retags it");
@@ -1348,6 +1357,128 @@ void TestSticky()
     s_mounted = true;
 }
 
+// Three ideas still to check, a followed-up idea that is not one, and a note, beside the follow-ups.
+void CardWithIdeas()
+{
+    CardWithFollowups();
+    for (int i = 0; i < 3; ++i) {
+        const std::string id = "rec_i" + std::to_string(i + 1);
+        archive::RecordingEntry idea = Recording(id.c_str(), 1795940000 + i * 600, "2026-11-29", false);
+        idea.metadata.tag = archive::RecordingTag::kIdea;
+        idea.metadata.follow_up = false;
+        s_listing.push_back(idea);
+    }
+    archive::RecordingEntry pinned = Recording("rec_ip", 1795954500, "2026-11-29", false);
+    pinned.metadata.tag = archive::RecordingTag::kIdea;
+    archive::RecordingEntry note = Recording("rec_n", 1795947300, "2026-11-29", false);
+    note.metadata.tag = archive::RecordingTag::kNote;
+    note.metadata.follow_up = false;
+    s_listing.push_back(pinned);
+    s_listing.push_back(note);
+    Boot();
+    s_card_changed = false;
+}
+
+std::string ShownIdea()
+{
+    const folloup::IdeasData &deck = folloup::Ideas();
+    return deck.shown < 0 ? std::string() : std::string(deck.items[deck.shown].recording_id);
+}
+
+// Vibe check's deck from the card: the session's counter, Refresh, Delete and Follow up written to the card, a deck
+// that changes under the screen, refused writes, the mock forced and no card.
+void TestVibe()
+{
+    using IW = folloup::IdeaWrite;
+    CardWithIdeas();
+    int lists = s_lists;
+    folloup::BeginIdeas();
+    const folloup::IdeasData &deck = folloup::Ideas();
+    Check(deck.card && deck.count == 3 && deck.initial == 3 && deck.shown >= 0 && !deck.wifi && !deck.gemini,
+          "Vibe check opens on the card's three ideas, 3 of 3, the followed-up idea and the note left out");
+    Check(s_lists == lists, "the deck lists no card: built from the listing at boot");
+    const std::string first = ShownIdea();
+    Check(folloup::ShowAnotherIdea() && ShownIdea() != first, "Refresh: another idea, never the same");
+
+    // Delete: the recording goes from the card and from every list, in place; the counter keeps the session's start.
+    const std::string gone = ShownIdea();
+    Check(folloup::DeleteIdea(gone.c_str()) == IW::kDone && s_deleted.back() == gone, "Delete deletes it");
+    Check(folloup::Ideas().count == 2 && folloup::Ideas().initial == 3 && ShownIdea() != gone &&
+              !ShownIdea().empty() && Row(folloup::Notes().list, gone.c_str()) == nullptr,
+          "2 of 3, another on show, gone from Notes in place");
+
+    // Follow up: flagged on the card, its kind kept; out of the deck and pinned on Notes in place; into Follow-ups
+    // by a listing.
+    // It is given the deck's own string for the id, as a screen may pass: the row it names is erased by the write, and
+    // the next idea's id moves into its place, so a write reading it after would pin the wrong note.
+    for (int tries = 0; tries < 2 && folloup::Ideas().shown != 0; ++tries) {
+        folloup::ShowAnotherIdea();  // with two ideas, Refresh always changes the one on show
+    }
+    Check(folloup::Ideas().shown == 0, "the first of the two on show");
+    const std::string followed = ShownIdea();
+    const std::string other = folloup::Ideas().items[1].recording_id;
+    lists = s_lists;
+    Check(folloup::FollowUpIdea(folloup::Ideas().items[0].recording_id) == IW::kDone &&
+              s_follow_args == followed + " 1 0",
+          "Follow up sets follow_up and clears follow_up_completed, as the old's PinCurrentIdea did");
+    Check(folloup::Ideas().count == 1 && folloup::Ideas().initial == 3 && ShownIdea() == other &&
+              Row(folloup::Notes().list, followed.c_str())->pinned &&
+              !Row(folloup::Notes().list, other.c_str())->pinned,
+          "1 of 3, the other on show; the pin on Notes in place, on the idea followed up and no other");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Followups(), followed.c_str()) != nullptr &&
+              folloup::Ideas().count == 1,
+          "listed again: the idea in Follow-ups, not back in the deck");
+    Check(!folloup::ShowAnotherIdea(), "Refresh with one idea: nothing to change to");
+}
+
+// Vibe check's deck after TestVibe's writes, one idea of three left: a deck a listing changes under a covered screen,
+// refused writes, the mock forced and no card.
+void TestVibeListed()
+{
+    using IW = folloup::IdeaWrite;
+    // An idea saved while Vibe check is covered: the deck stale, drawn when it is on top again.
+    static int screen;
+    s_vibe_screen = {reinterpret_cast<lv_obj_t *>(&screen), false, false, 0};
+    archive::RecordingEntry fresh = Recording("rec_i9", 1795959000, "2026-11-29", false);
+    fresh.metadata.tag = archive::RecordingTag::kIdea;
+    fresh.metadata.follow_up = false;
+    s_listing.push_back(fresh);
+    Fire();
+    RunStatusTask(1);
+    Check(s_vibe_screen.stale && s_vibe_screen.draws == 0, "a new idea under a covered Vibe check: stale");
+    Check(folloup::Ideas().count == 2 && folloup::Ideas().initial == 3, "2 of 3: the count grows, the start kept");
+    s_vibe_screen.on_top = true;
+    RunStatusTask(1);
+    Check(s_vibe_screen.draws == 1 && !s_vibe_screen.stale, "Vibe check on top: drawn at the next poll");
+    s_vibe_screen.root = nullptr;
+
+    // Refused: a recording not in the deck, the card refusing.
+    Check(folloup::DeleteIdea("rec_a") == IW::kFailed && folloup::FollowUpIdea("rec_zz") == IW::kFailed,
+          "a recording not in the deck is refused");
+    s_write_ok = false;
+    const std::string kept = ShownIdea();
+    Check(folloup::DeleteIdea(kept.c_str()) == IW::kFailed && folloup::Ideas().count == 2 && ShownIdea() == kept,
+          "the card refuses Delete: the deck unchanged");
+    Check(folloup::FollowUpIdea(kept.c_str()) == IW::kFailed && folloup::Ideas().count == 2,
+          "the card refuses Follow up: the deck unchanged");
+    s_write_ok = true;
+
+    const folloup::IdeasData *live = &folloup::Ideas();
+    folloup::ForceMock(true);
+    Check(&folloup::Ideas() != live, "a forced mock: the mock's deck");
+    folloup::ForceMock(false);
+
+    s_mounted = false;
+    Check(folloup::DeleteIdea(kept.c_str()) == IW::kNoCard, "the card gone: Delete says so");
+    s_listing.clear();
+    Boot();
+    folloup::BeginIdeas();
+    Check(folloup::Ideas().count == 0 && !folloup::Ideas().card, "no card at boot: the page says so");
+    s_mounted = true;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 }  // namespace
 
 int main()
@@ -1376,6 +1507,8 @@ int main()
     TestNotesRefusedAndDeleted();
     TestTodosWrites();
     TestSticky();
+    TestVibe();
+    TestVibeListed();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

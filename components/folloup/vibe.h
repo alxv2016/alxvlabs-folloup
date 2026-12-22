@@ -24,6 +24,12 @@ std::unique_ptr<router::Screen> Make();
 // whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status);
 
+// The model's deck changed under the screen (FOLLOUP_UI_PORT §19, Vibe check's deck): shown at once when the screen is
+// on top with no overlay over it, and otherwise at ShowIfStale once the overlay has closed (APP_ARCHITECTURE §7).
+// Under the display's lock; each returns whether it drew.
+bool DeckChanged();
+bool ShowIfStale();
+
 // The screen's root, nullptr while it is not up.
 lv_obj_t *Root();
 // A toast's lowest top over the foot buttons: their foot, the card's inset over the footer, plus `lg`, so a toast with its foot on theirs covers them whole.

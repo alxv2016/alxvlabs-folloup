@@ -282,6 +282,22 @@ void SeedIdeas(uint32_t seed);
 // back (kTranscript, with the mock's transcript). False for an unknown id.
 void SetIdeasLink(bool wifi, bool gemini);
 bool SetIdeaAudioOnly(const char *recording_id, bool audio_only);
+// A session of Vibe check begins: the screen calls it as it is built, so the counter's total is the deck's size then
+// (the earlier firmware's `PrepareForShow`). The mock's variant has its own total, so this changes nothing there.
+void BeginIdeas();
+// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): once live_model sets it on the device, and while no
+// `mock` word forces the mock, Ideas() returns `read`'s deck, and Refresh, Delete and Follow up go to the card
+// through `another`, `remove` and `follow_up`, answering as the mock's do. Its Wi-Fi and Gemini are off until
+// slices 4 and 5, so Transcribe stays disabled and StartTranscribe refuses. On the host live_model_test sets the real
+// one through the live model, and vibe_lvgl_test a stand-in, which it takes off again.
+struct LiveIdeas {
+    const IdeasData &(*read)();
+    void (*begin)();
+    bool (*another)();
+    IdeaWrite (*remove)(const char *recording_id);
+    IdeaWrite (*follow_up)(const char *recording_id);
+};
+void SetLiveIdeas(const LiveIdeas *live);
 
 // --- Notes (FOLLOUP_UI_PORT §11) ---------------------------------------------------------------------------------------------------------
 

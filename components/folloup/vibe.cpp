@@ -1,12 +1,14 @@
 #include "vibe.h"
 
 #include <cstdio>
+#include <string>
 
 #include "design_tokens.h"
 #include "footer.h"
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
+#include "timeline_page.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -67,6 +69,11 @@ struct State {
     uint32_t generation = 0;
     bool words_body = false;  // the words box is in `body`, for the words that say there is no transcript; false: `title`, a transcript's (kept zero so the state is not in flash)
     lv_obj_t *parked = nullptr;  // the foot button the focus waits on while Transcribe is busy, to go back to Transcribe when the request ends
+    bool stale = false;          // the deck changed while the screen was covered: shown once it is on top
+    // The id Delete or Follow up acts on, the screen's own copy, as Notes' and To-dos' `acting`: a write removes the
+    // idea from the deck, and a listing may rebuild the deck under the dialog, so a pointer into it would dangle.
+    // Delete and Follow up share it: the dialog is modal, so Follow up cannot be pressed while Delete asks.
+    std::string acting;
 };
 State s;
 
@@ -289,13 +296,13 @@ void TellWrite(IdeaWrite answer, const char *done, const char *failed, const cha
 }
 
 // Delete asked and answered: the model took the recording, or it did not and the screen is as it was. The recording is the one the dialog was asked about, which
-// OnDelete passed in `recording_id`, never "the idea now on show": the earlier firmware removes by id.
-void OnDeleteAnswered(bool accepted, void *recording_id)
+// OnDelete kept in `s.acting`, never "the idea now on show": the earlier firmware removes by id.
+void OnDeleteAnswered(bool accepted, void *)
 {
-    if (!accepted || s.root == nullptr || recording_id == nullptr) {
+    if (!accepted || s.root == nullptr || s.acting.empty()) {
         return;
     }
-    TellWrite(DeleteIdea(static_cast<const char *>(recording_id)), kIdeaDeleted, kDeleteFailed, kDeleteNoCard);
+    TellWrite(DeleteIdea(s.acting.c_str()), kIdeaDeleted, kDeleteFailed, kDeleteNoCard);
 }
 
 void OnDelete(lv_event_t *)
@@ -310,7 +317,7 @@ void OnDelete(lv_event_t *)
     dialog.action = kDeleteAction;
     dialog.destructive = true;  // opens on Cancel
     dialog.done = OnDeleteAnswered;
-    dialog.user = const_cast<char *>(idea->recording_id);  // the id's own string, which the model holds for as long as the idea is in its deck; only read back
+    s.acting = idea->recording_id;  // read back by OnDeleteAnswered, while the screen is up
     widgets::OpenDialog(dialog);
 }
 
@@ -332,7 +339,8 @@ void OnFollowUp(lv_event_t *)
     if (s.root == nullptr || idea == nullptr) {
         return;
     }
-    TellWrite(FollowUpIdea(idea->recording_id), kFollowed, kFollowFailed, kFollowNoCard);
+    s.acting = idea->recording_id;  // the write takes the idea out of the deck, and its id with it
+    TellWrite(FollowUpIdea(s.acting.c_str()), kFollowed, kFollowFailed, kFollowNoCard);
 }
 
 // Transcribe: the request starts, the box says "Transcribing…" and the wait is the toast. One at a time, as the earlier firmware's guard has it: while one runs
@@ -418,6 +426,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
     s.footer = MakeFooterAtFoot(root);
 
+    BeginIdeas();  // a session begins as the screen is entered: the counter's total is the deck's now
     Apply(Ideas(), Status());
     // The screen opens with no ring: on Refresh beside a transcript, on Transcribe beside an audio-only idea (the draft's), on Follow up beside it while Transcribe is
     // disabled, and with no idea on the footer's first tile.
@@ -429,11 +438,38 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_group_focus_obj(entry);
 }
 
+// An overlay over Vibe check closed: a deck that changed under it shows now.
+void OnCovered(bool covered, void *)
+{
+    if (!covered) {
+        ShowIfStale();
+    }
+}
+
 }  // namespace
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create);
+    return router::MakeScreen(Create, nullptr, nullptr, OnCovered);
+}
+
+bool DeckChanged()
+{
+    if (s.root == nullptr) {
+        return false;
+    }
+    s.stale = true;
+    return ShowIfStale();
+}
+
+bool ShowIfStale()
+{
+    if (!s.stale || !OnTop(s.root)) {
+        return false;
+    }
+    s.stale = false;
+    Apply(Ideas(), Status());
+    return true;
 }
 
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status)
@@ -443,6 +479,7 @@ void Apply(const IdeasData &data, const widgets::DeviceStatus &status)
     }
     widgets::SetStatusBar(s.bar, status);
     ShowDeck(data);
+    s.stale = false;  // the deck as it is now is drawn
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     if (!s.generation_seen || data.transcribe.generation != s.generation) {

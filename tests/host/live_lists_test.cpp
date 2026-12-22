@@ -291,6 +291,132 @@ void TestSticky()
     Check(sticky.View().count == 0 && !sticky.View().no_card, "a card with no follow-up: the empty page");
 }
 
+// Vibe check's random source: a test sets what it returns next.
+uint32_t s_random = 0;
+uint32_t NextRandom()
+{
+    return s_random;
+}
+
+// Which recordings are ideas to check: the kind Idea with neither follow-up flag (the old's `IsIdeaCandidate`).
+void TestIdeasList()
+{
+    const Spec specs[] = {
+        {"rec_i1", kSunday + 9 * kHour, "2026-11-29", T::kIdea, false, false, false, "First idea"},
+        {"rec_i2", kSunday - kDay + 8 * kHour, "2026-11-28", T::kIdea, false, false, false, ""},
+        {"rec_i3", kSunday + 10 * kHour, "2026-11-29", T::kIdea, true, false, false, "A follow-up"},
+        {"rec_i4", kSunday + 11 * kHour, "2026-11-29", T::kIdea, false, true, false, "Completed by the old"},
+        {"rec_n1", kSunday + 12 * kHour, "2026-11-29", T::kNote, false, false, false, "A note"},
+    };
+    std::vector<archive::RecordingEntry> entries;
+    for (const Spec &spec : specs) {
+        entries.push_back(Entry(spec));
+    }
+    List ideas;
+    ideas.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    const FollowupsData &data = ideas.View();
+    Check(data.day_count == 2 && Row(data, 0, 0) == "rec_i1 9:00 AM 8 s Idea" &&
+              std::strcmp(data.days[1].items[0].recording_id, "rec_i2") == 0,
+          "ideas: the two with no follow-up flag, a note and the followed-up left out");
+    Check(!data.days[0].items[0].pinned && !data.days[0].items[0].checked, "an idea's row has no pin and no box");
+    Check(std::strcmp(ideas.TagOf("rec_i1"), "Idea") == 0 && ideas.TagOf("rec_n1") == nullptr,
+          "TagOf: the row's kind, none for a recording not in the list");
+}
+
+// Four ideas, rec_1 to rec_4 at 1:00 to 4:00 today, rec_4 with no words.
+std::vector<archive::RecordingEntry> FourIdeas()
+{
+    std::vector<archive::RecordingEntry> entries;
+    for (int i = 0; i < 4; ++i) {
+        const std::string id = "rec_" + std::to_string(i + 1) + "_000000";
+        archive::RecordingEntry entry = Entry({"", kSunday + (i + 1) * kHour, "2026-11-29", T::kIdea, false, false,
+                                               false, i == 3 ? "" : "Words"});
+        entry.recording_id = id;
+        entries.push_back(entry);
+    }
+    return entries;
+}
+
+// Vibe check's deck over the ideas list: the session's count, the idea on show, Refresh and ideas that leave.
+void TestIdeaDeck()
+{
+    const std::vector<archive::RecordingEntry> entries = FourIdeas();
+    List ideas;
+    ideas.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    folloup::live_lists::IdeaDeck deck;
+    Check(deck.View().count == 0 && deck.View().shown == -1 && !deck.View().card, "a deck never begun is empty");
+    s_random = 2;
+    deck.Begin(ideas.View(), NextRandom);
+    const folloup::IdeasData &view = deck.View();
+    Check(view.card && view.count == 4 && view.initial == 4 && view.shown == 2 && !view.repeat,
+          "a session begins: four of four, the one at random on show");
+    Check(!view.wifi && !view.gemini && view.transcribe.phase == folloup::TranscribePhase::kIdle,
+          "no Wi-Fi or Gemini until slices 4 and 5: Transcribe stays off, none runs");
+    const folloup::IdeaItem &shown = view.items[view.shown];
+    // Newest first: rec_4, rec_3, rec_2, rec_1 — the third is rec_2, recorded at 2:00.
+    Check(std::strcmp(shown.recording_id, "rec_2_000000") == 0 && std::strcmp(shown.date, "Today") == 0 &&
+              std::strcmp(shown.time, "2:00 AM") == 0 &&
+              shown.words_state == folloup::IdeaWords::kTranscript && std::strcmp(shown.words, "Words") == 0,
+          "the idea on show: its day, time and words, from its row");
+    Check(view.items[0].words_state == folloup::IdeaWords::kNone, "one with no words is audio only");
+
+    s_random = 2;  // the one on show again: Refresh takes the next one round
+    Check(deck.Another(NextRandom) && view.shown == 3, "Refresh: never the same idea, the next one round");
+    const std::string on_show = view.items[view.shown].recording_id;
+
+    ideas.Remove("rec_2_000000");
+    deck.Follow(ideas.View(), NextRandom);
+    Check(view.count == 3 && view.initial == 4 && on_show == view.items[view.shown].recording_id,
+          "another idea leaves: 3 of 4, the one on show kept");
+    ideas.Remove(on_show.c_str());
+    s_random = 0;
+    deck.Follow(ideas.View(), NextRandom);
+    Check(view.count == 2 && view.initial == 4 && view.shown == 0, "the one on show leaves: another at random");
+}
+
+// Vibe check's deck as the card changes: the count only grows, a new session, an empty deck, one idea, no card.
+void TestIdeaDeckGrowsAndEnds()
+{
+    std::vector<archive::RecordingEntry> entries = FourIdeas();
+    List ideas;
+    ideas.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    ideas.Remove("rec_1_000000");
+    ideas.Remove("rec_2_000000");
+    folloup::live_lists::IdeaDeck deck;
+    deck.Begin(ideas.View(), NextRandom);
+    const folloup::IdeasData &view = deck.View();
+    Check(view.count == 2 && view.initial == 2, "a session begins on two: 2 of 2");
+    List more;
+    more.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(more.View(), NextRandom);
+    Check(view.count == 4 && view.initial == 4, "the deck grows: the count grows with it, to 4");
+    deck.Follow(ideas.View(), NextRandom);
+    Check(view.count == 2 && view.initial == 4, "two leave: 2 of 4, the start kept");
+    deck.Follow(more.View(), NextRandom);
+    Check(view.count == 4 && view.initial == 4, "back to four: 4 of 4, the start not grown past it");
+    entries.push_back(Entry({"rec_5_000000", kSunday + 6 * kHour, "2026-11-29", T::kIdea, false, false, false, "New"}));
+    more.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(more.View(), NextRandom);
+    Check(view.count == 5 && view.initial == 5, "a new idea: five of five");
+    deck.Begin(ideas.View(), NextRandom);
+    Check(view.count == 2 && view.initial == 2, "a new session begins on the deck as it is");
+
+    List none;
+    none.Build(true, {}, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(none.View(), NextRandom);
+    Check(view.count == 0 && view.shown == -1 && view.initial == 0 && view.card, "empty: the session ends");
+    Check(!deck.Another(NextRandom), "Refresh with none: nothing");
+    List one;
+    one.Build(true, {entries[0]}, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(one.View(), NextRandom);
+    Check(view.count == 1 && view.initial == 1 && view.shown == 0 && !deck.Another(NextRandom),
+          "one idea: on show, and Refresh changes nothing");
+    List no_card;
+    no_card.Build(false, {}, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(no_card.View(), NextRandom);
+    Check(view.count == 0 && !view.card, "no card: the empty page says so");
+}
+
 }  // namespace
 
 int main()
@@ -300,6 +426,9 @@ int main()
     TestNoClockAndNoCard();
     TestInPlace();
     TestSticky();
+    TestIdeasList();
+    TestIdeaDeck();
+    TestIdeaDeckGrowsAndEnds();
     std::printf("live lists test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

@@ -214,9 +214,11 @@ bool s_followups_loaded = false;
 const LiveFollowups *s_live_followups = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
 const LiveNotes *s_live_notes = nullptr;
 const LiveTodos *s_live_todos = nullptr;
+const LiveIdeas *s_live_ideas = nullptr;
 bool LiveFollowupsOn();
 bool LiveNotesOn();
 bool LiveTodosOn();
+bool LiveIdeasOn();
 FollowupWrite s_followup_delete = FollowupWrite::kDone, s_followup_complete = FollowupWrite::kDone;  // what the variant answers Delete and Mark complete
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
@@ -819,6 +821,11 @@ bool LiveTodosOn()
     return s_live_todos != nullptr && !s_mock_forced;
 }
 
+bool LiveIdeasOn()
+{
+    return s_live_ideas != nullptr && !s_mock_forced;
+}
+
 }  // namespace
 
 void SetLiveFollowups(const LiveFollowups *live)
@@ -980,8 +987,23 @@ bool FinishSummary(bool succeeded, SummaryFailure failure)
     return true;
 }
 
+void SetLiveIdeas(const LiveIdeas *live)
+{
+    s_live_ideas = live;
+}
+
+void BeginIdeas()
+{
+    if (LiveIdeasOn()) {
+        s_live_ideas->begin();
+    }
+}
+
 const IdeasData &Ideas()
 {
+    if (LiveIdeasOn()) {
+        return s_live_ideas->read();
+    }
     if (!s_ideas_loaded) {
         Use(IdeasVariant::kV1);  // V1 until a variant is chosen, as Home's is P1
     }
@@ -1013,6 +1035,9 @@ void Use(IdeasVariant variant)
 
 bool ShowAnotherIdea()
 {
+    if (LiveIdeasOn()) {
+        return s_live_ideas->another();
+    }
     (void)Ideas();
     if (s_ideas.count < 2) {
         return false;
@@ -1025,6 +1050,9 @@ bool ShowAnotherIdea()
 
 IdeaWrite DeleteIdea(const char *recording_id)
 {
+    if (LiveIdeasOn()) {
+        return s_live_ideas->remove(recording_id);
+    }
     (void)Ideas();
     const int at = FindIdea(recording_id);
     if (at < 0) {
@@ -1039,6 +1067,9 @@ IdeaWrite DeleteIdea(const char *recording_id)
 
 IdeaWrite FollowUpIdea(const char *recording_id)
 {
+    if (LiveIdeasOn()) {
+        return s_live_ideas->follow_up(recording_id);
+    }
     (void)Ideas();
     const int at = FindIdea(recording_id);
     if (at < 0) {
@@ -1053,6 +1084,9 @@ IdeaWrite FollowUpIdea(const char *recording_id)
 
 bool StartTranscribe(const char *recording_id)
 {
+    if (LiveIdeasOn()) {
+        return false;  // no Wi-Fi or Gemini until slices 4 and 5 (FOLLOUP_UI_PORT §19)
+    }
     (void)Ideas();
     const int at = FindIdea(recording_id);
     if (at < 0 || s_deck[at].words_state == IdeaWords::kTranscript || s_ideas.transcribe.phase == TranscribePhase::kStarted || !s_ideas.wifi || !s_ideas.gemini) {

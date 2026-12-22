@@ -156,8 +156,8 @@ flowchart TD
 | File in `components/folloup/` | Holds |
 | --- | --- |
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
-| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, and the timeline's day headers and lengths |
-| `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups) |
+| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, and the timeline's day headers and lengths |
+| `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
@@ -1303,7 +1303,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes and To-dos live with their writes, walked on a V1.0 `[FW]`; Details shows the card's recording from any live list; the Sticky live from Follow-ups' list, walked on a V1.0 `[FW]`; Vibe check and Settings' storage after |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes and To-dos live with their writes, walked on a V1.0 `[FW]`; Details shows the card's recording from any live list; the Sticky live from Follow-ups' list, walked on a V1.0 `[FW]`; Vibe check's deck live with its writes, walked on a V1.0 `[FW]`; Settings' storage after |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | In progress: the clock, the tick, Home's date line, the zone and Save built, and the host tests pass; the clock and the tick walked on a V1.0 `[FW]`, the zone and the edited-only Save to walk |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
@@ -1341,12 +1341,13 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 **A slice is done when a bench walk on real data passes**: the bench words write and read the card through the ported code, and the walk
 reaches each screen the slice turned real by `key` words.
 
-- **`archive seed <n>`** saves `n` recordings through the archive's own save path, a second of silence each, the tags and flags in turn.
-  A card then holds data before slice 3 records any.
+- **`archive seed <n>`** saves `n` recordings through the archive's own save path, a second of silence each, the tags
+  and flags in turn. Every fourth from the second is a follow-up, so the follow-ups fall on each kind and a seed
+  leaves ideas open for Vibe check's deck. A card then holds data before slice 3 records any.
 - **`archive`** prints the counts the scan found.
-- **`archive list [followups|notes|todos]`** prints a list's rows as its screen reads them, Follow-ups' by default.
-  The walk checks the glass against it. Each row gives the day, the time, the length, the kind, the box and the pin,
-  then words or audio, and the id.
+- **`archive list [followups|notes|todos|ideas]`** prints a list's rows as its screen reads them, Follow-ups' by
+  default; `ideas` is Vibe check's deck as listed, before a session's pick. The walk checks the glass against it.
+  Each row gives the day, the time, the length, the kind, the box and the pin, then words or audio, and the id.
 - **`archive list sticky`** prints the follow-ups the Sticky would open on now, in its order. Each gives the date,
   the time, the length, the kind, and words or audio.
 - **`card`** prints the card's state and free space.
@@ -1359,8 +1360,9 @@ reaches each screen the slice turned real by `key` words.
 
 **Slice 1 makes Home and the lists live and leaves four gaps, each closed later in the slice or by a later one.**
 
-- **Home, Follow-ups, Notes, To-dos and the Sticky are live; Vibe check and Settings' storage still read the mock**
-  until they land in this slice; Record reads it until slice 3. Details opened from a live list shows the card's
+- **Home, Follow-ups, Notes, To-dos, the Sticky and Vibe check's deck are live; Settings' storage still reads the
+  mock** until it lands in this slice; Record reads it until slice 3, and Vibe check's Transcribe until
+  slice 5. Details opened from a live list shows the card's
   recording, found in whichever live list holds it (`FindInDecks` in `mock_model.cpp`): a row's day, time, kind,
   words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
   (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Its
@@ -1462,9 +1464,10 @@ list.**
   old did; Follow-ups' box is not it, so only To-dos' list changes.
 - **Follow up and Remove follow-up**, from Notes or To-dos, set or clear `follow_up` and clear `follow_up_completed`
   (`MarkRecordingFollowUp(id, pinned, false)`), as the old did, the kind kept. The pin changes in place; a follow-up
-  removed leaves Follow-ups' list in place, and one added joins it at the next listing.
-- **Make it a to-do** makes the kind To-do (`UpdateRecordingTag`), as the old did. The row leaves Notes' list in place
-  and joins To-dos' at the next listing, which also gives Follow-ups' row its new kind.
+  removed leaves Follow-ups' list in place, and one added joins it at the next listing. An idea followed up leaves
+  Vibe check's deck in place; an idea's follow-up removed joins the deck at the next listing.
+- **Make it a to-do** makes the kind To-do (`UpdateRecordingTag`), as the old did. The row leaves Notes' list and
+  Vibe check's deck in place and joins To-dos' at the next listing, which also gives Follow-ups' row its new kind.
 - **Delete** moves the recording's files to the card's `trash/`, as the old did, and its row leaves every list in
   place.
 - **A write** runs on LVGL's task (rule 3), changes the lists the screens read in place and answers at once: no card,
@@ -1486,7 +1489,7 @@ it is on top.**
 - **A listing's time** is in the log. At boot, the three lists took 373 ms on a V1.0 for a card of 21 notes and 11 to-dos;
   Follow-ups' list alone took 260 ms for 24 and 272 ms in an earlier walk, all 2026-12-21 `[MEAS]`. A later listing
   on the status task took 312 to 1082 ms, slower while the card is written or the day changes; 437 ms for the three
-  lists after a Follow up, and 1082 ms just after `archive seed` wrote the card. The log line gives each list's days.
+  lists after a Follow up, and 1082 ms just after `archive seed` wrote the card. The log line gives each list's days and Vibe check's ideas.
 - **A list's screen is redrawn** only when its new list differs and the screen is on top with no overlay over it;
   covered by Details or under a sheet it is marked stale and drawn at its return or once the overlay closes, the
   focus kept on its recording. A list a write already changed in place draws the same after the listing, so costs no
@@ -1518,3 +1521,38 @@ listing on LVGL's task.**
   rebuilt under it (`sticky_lvgl_test`, `TestLiveReadOnce`). It shows what it opened on until it closes, as the
   old's did. A follow-up just added from Notes or To-dos joins it at the next listing, as it joins
   Follow-ups' list.
+
+### Vibe check's deck
+
+**Vibe check deals the card's ideas still to check, one at random, from a fourth list the same listing builds; its
+writes go to the card as the other lists' do.**
+
+- **Which ideas:** the recordings of the kind Idea with neither `follow_up` nor `follow_up_completed`, the old's
+  `IsIdeaCandidate` (`vibe_check_page_coordinator.cpp`), in Follow-ups' order (§19, the lists). They are
+  `live_lists::Kind::kIdeas`, listed with the other three lists in the same pass, so the deck costs no listing of its
+  own. Each idea is its row's: the day's header as its date, the time, the length, and the transcript, trimmed, or
+  "No transcript".
+- **The counter, "6 of 9",** is the ideas left of those the session began with (`live_lists::IdeaDeck`, which
+  `tests/host/live_lists_test.cpp` checks). A session begins as the screen is built (`BeginIdeas`), as the old's
+  `PrepareForShow` did, with the deck's size as its total. The total only grows: an idea saved during the session
+  raises it, one deleted or followed up leaves it, as the old's `LoadIdeas` did. An empty deck ends the session.
+- **The idea on show** is picked at random as a session begins, and kept while it stays in the deck. When it leaves,
+  another is picked at random. **Refresh** picks at random and never the same: a pick that lands on the one on show
+  takes the next one round, as the old's `SelectRandomIdea` did. With one idea it changes nothing (§5). The random source is the chip's
+  (`esp_random`).
+- **Delete** deletes the recording (`DeleteRecording`), its files to `trash/`, and it leaves every list in place.
+  **Follow up** sets `follow_up` and clears `follow_up_completed` (`MarkRecordingFollowUp(id, true, false)`), the
+  old's `PinCurrentIdea`, the kind kept. The idea leaves the deck, Notes' row gets its pin, both in place, and it
+  joins Follow-ups' list at the next listing. Each answers as the lists' writes do (§19, the lists' writes), and the
+  screen tells the approved toasts: the old's "Couldn't delete -- try again" and "Couldn't follow up -- try again"
+  are not used (`[R]`: the approved words, `[P]` 2026-12-21, "focus on the logic port").
+- **A write names its idea by a copy:** Vibe check keeps its own copy of the id that Delete's dialog asks about
+  and that Follow up acts on (`vibe.cpp`'s `acting`, as Notes' and To-dos' do). A listing that rebuilds the deck
+  while the dialog is up cannot change which recording goes (`vibe_lvgl_test`, `TestLiveDeck`). The model's writes
+  copy the id too before they remove a row, as a row's own string dies with it (`live_model_test`, `TestVibe`).
+- **A deck changed by a listing** is drawn at once when Vibe check is on top. Under the Delete dialog or a sheet it is
+  marked stale and drawn when the overlay closes (`vibe::DeckChanged`, `vibe::ShowIfStale`), as the lists' screens
+  are (§19, the lists' listings).
+- **Transcribe stays disabled** on an idea with no transcript, with the approved "To transcribe it, connect to
+  Wi-Fi." under "No transcript" (§10). The live deck has no Wi-Fi until slice 4 and no Gemini until slice 5, and
+  `StartTranscribe` refuses. An idea with its transcript has no Transcribe.
