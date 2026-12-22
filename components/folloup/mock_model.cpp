@@ -1762,6 +1762,7 @@ constexpr const char *kApAddress = "192.168.4.1";
 constexpr const char *kFreeRoomy = "28.4 GB free";
 constexpr const char *kFreeEmptied = "32.0 GB free";  // a formatted card is all free: the card of G1, 28.4 GB free at 12 %, is about 32.3 GB
 constexpr const char *kFreeNearlyFull = "512.0 MB free";
+constexpr uint16_t kFormatWaitS = live_rules::FormatWaitSeconds(32300000000ULL);  // the G1 card's wait: about 25 s
 
 // The networks of the Wi-Fi screen's variants (FOLLOUP_UI_PORT §16): the first six are W1's, 0 to 7 are W2's, and 8 is W7's name that is too long for its row. The one joined is an index
 // into this table, which Settings' bar reads: Wi-Fi on and joined is "connected", on and joined to none "not connected". Wi-Fi off hides the connection and keeps it, as the earlier
@@ -1798,6 +1799,15 @@ static_assert(sizeof(kSettingsRows) / sizeof(kSettingsRows[0]) == static_cast<si
 
 SettingsData s_settings;  // zero until Use() fills it, which Settings() and every write call first
 bool s_settings_loaded = false;
+const LiveSettings *s_live_settings = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
+// What Settings() returns while live: the card's own over the mock's toggles, a copy, so the variant in s_settings
+// stays whole for a `mock` word.
+SettingsData s_settings_live;
+
+bool LiveSettingsOn()
+{
+    return s_live_settings != nullptr && !s_mock_forced;
+}
 // The bar's own: the Wi-Fi glyph says the access point (phone setup), Wi-Fi on or Wi-Fi off, and the star shows while Wi-Fi is on (Gemini needs it). The rest is B1's.
 DeviceStatus s_settings_bar = {"10:42 AM", WifiState::kConnected, true, 82, false};
 
@@ -1819,7 +1829,17 @@ const SettingsData &Settings()
     if (!s_settings_loaded) {
         Use(SettingsVariant::kG1);  // G1 until a variant is chosen, as Home's is P1
     }
+    if (LiveSettingsOn()) {
+        s_settings_live = s_settings;
+        s_live_settings->storage(&s_settings_live);
+        return s_settings_live;
+    }
     return s_settings;
+}
+
+void SetLiveSettings(const LiveSettings *live)
+{
+    s_live_settings = live;
 }
 
 void Use(SettingsVariant variant)
@@ -1833,7 +1853,7 @@ void Use(SettingsVariant variant)
                   row.card,
                   row.free_words,
                   row.used_percent,
-                  {row.phase, FormatFailure::kGeneric, row.generation, false}};
+                  {row.phase, FormatFailure::kGeneric, row.generation, false, kFormatWaitS}};
     SeedWifi(WifiVariant::kW1);  // each mock stands apart: Settings' variants have the connection as W1 has it
     SyncSettingsBar();
 }
@@ -1861,11 +1881,15 @@ void SetAccessPoint(bool on)
 
 bool StartFormat()
 {
+    if (LiveSettingsOn()) {
+        return s_live_settings->start_format();
+    }
     (void)Settings();
     if (!s_settings.card || s_settings.format.phase == FormatPhase::kStarted) {
         return false;
     }
-    s_settings.format = {FormatPhase::kStarted, FormatFailure::kGeneric, s_settings.format.generation + 1, false};
+    s_settings.format = {FormatPhase::kStarted, FormatFailure::kGeneric, s_settings.format.generation + 1, false,
+                         kFormatWaitS};
     return true;
 }
 
@@ -1893,6 +1917,10 @@ bool FinishFormat(bool succeeded, FormatFailure failure)
 
 void MarkFormatTold()
 {
+    if (LiveSettingsOn()) {
+        s_live_settings->told();
+        return;
+    }
     (void)Settings();
     s_settings.format.told = true;
 }

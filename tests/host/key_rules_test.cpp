@@ -4,7 +4,8 @@
 // stops it at once and nothing is queued; OK never repeats, and a held OK is taken once however long it is held and presses
 // nothing at its release — a hold begins a recording and its release ends it (`EndsAt`); and an OK pressed before the last OK's frame was drawn is dropped, the way
 // opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
-// STICKY_DESIGN_TOKENS §5).
+// STICKY_DESIGN_TOKENS §5). While input is held, a press begun meanwhile is dropped to its release, and one begun before
+// passes to its end (FOLLOUP_UI_PORT §19).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -187,6 +188,22 @@ void TestOkGate()
     Check(kOkNoFrameUs == Ms(100), "the no-frame wait is 100 ms, longer than LVGL's render period");
 }
 
+// A hold on input (HoldInput): a press begun while held is dropped to its release, a touch's moves with it; one begun
+// before the hold passes to its end; the next press after the release is judged afresh.
+void TestPressDrop()
+{
+    PressDrop drop;
+    Check(drop.Begins(false) && drop.Continues() && drop.Ends(), "with no hold, a press, its moves and release pass");
+    Check(!drop.Begins(true) && !drop.Continues(), "a press begun while held is dropped, its moves too");
+    Check(!drop.Ends(), "and its release");
+    Check(drop.Begins(false) && drop.Ends(), "the next press with no hold passes");
+    Check(drop.Begins(false), "a press begun before the hold");
+    Check(drop.Continues() && drop.Ends(), "passes to its end while held: LVGL sees it come up");
+    Check(!drop.Begins(true), "a press while held is dropped");
+    Check(!drop.Ends(), "its release, after the hold lifted, is dropped too: no release with no press");
+    Check(drop.Begins(false) && drop.Ends(), "and the press after it acts");
+}
+
 }  // namespace
 
 int main()
@@ -200,6 +217,7 @@ int main()
     TestOkNeverRepeats();
     TestOkEnds();
     TestOkGate();
+    TestPressDrop();
     std::printf("key rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

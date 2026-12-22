@@ -20,6 +20,13 @@ std::unique_ptr<router::Screen> Make();
 // once in all (the model's `told`), and a wait whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const SettingsData &data, const widgets::DeviceStatus &status);
 
+// The live card's reading or the format's request changed under the screen (FOLLOUP_UI_PORT §19, Settings' storage
+// and Format SD): shown at once when the screen is on top with no overlay over it, and otherwise at ShowIfStale once
+// the overlay has closed; a screen over it shows it at Enter (APP_ARCHITECTURE §7). Under the display's lock; each
+// returns whether it drew.
+bool StorageChanged();
+bool ShowIfStale();
+
 // The Format SD dialog: for the tests.
 void OpenFormatDialog();
 

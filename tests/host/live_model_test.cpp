@@ -27,6 +27,7 @@
 #include "../../components/folloup/mock_model.h"
 #include "app_hooks.h"
 #include "devices.h"
+#include "esp_timer.h"
 #include "freertos/task.h"
 #include "lvgl_display.h"
 #include "recording_archive_service.h"
@@ -139,6 +140,23 @@ int s_zone_writes = 0;
 int s_bar_sets = 0;
 std::string s_bar_clock;
 
+// Settings' card: its space, a write or a format holding it, Format SD's requests, and Settings told of a change.
+bool s_write_busy = false;
+bool s_formatting = false;
+bool s_stats_ok = true;
+uint64_t s_free_bytes = 30494613504ULL;  // 28.4 GB
+uint64_t s_total_bytes = 30421ULL << 20;  // the walked card, 30421 MiB: a format's wait about 25 s
+int s_used_percent = 12;
+int s_stats_reads = 0;
+esp_err_t s_format_answer = ESP_OK;  // what the next RequestFormatSdCard returns
+int s_format_requests = 0;
+storage_service::EventHandler s_storage_handler = nullptr;
+int s_archive_resets = 0;
+int s_settings_changes = 0;
+// The display's next frame and the hold on input: the test draws the frame (DrawFrame), and reads the hold.
+void (*s_after_frame)() = nullptr;
+bool s_input_held = false;
+
 // The tasks.
 void (*s_status_task)(void *) = nullptr;
 int s_delays = 0;
@@ -168,11 +186,52 @@ Snapshot GetSnapshot()
     snapshot.initialized = true;
     snapshot.inserted = s_mounted;
     snapshot.mounted = s_mounted;
+    snapshot.mode = s_formatting ? Mode::kFormatting : Mode::kAppMounted;
     return snapshot;
 }
 bool IsMounted() { return s_mounted; }
 bool ReconcileCard() { return s_card_changed; }
 void LogDebugStatus() { ++s_card_logs; }
+void SetEventHandler(EventHandler handler, void *) { s_storage_handler = handler; }
+bool IsWriteBusy() { return s_write_busy; }
+bool GetStorageStats(StorageStats *stats)
+{
+    ++s_stats_reads;
+    *stats = {};
+    if (!s_mounted || !s_stats_ok) {
+        return false;
+    }
+    stats->available = true;
+    stats->free_bytes = s_free_bytes;
+    stats->total_bytes = s_total_bytes;
+    stats->used_percent = s_used_percent;
+    return true;
+}
+// As the service's own: Format SD's start is told on the caller's task; a request that fails to queue is told failed
+// there too, and one refused while the card is not idle tells nothing.
+void Tell(OperationPhase phase, esp_err_t error)
+{
+    Event event;
+    event.snapshot = GetSnapshot();
+    event.snapshot.operation = Operation::kFormatSd;
+    event.snapshot.phase = phase;
+    event.snapshot.last_error = error;
+    s_storage_handler(event, nullptr);
+}
+esp_err_t RequestFormatSdCard()
+{
+    ++s_format_requests;
+    if (s_format_answer == ESP_ERR_INVALID_STATE) {
+        return s_format_answer;
+    }
+    s_formatting = true;
+    Tell(OperationPhase::kStarted, ESP_OK);
+    if (s_format_answer != ESP_OK) {
+        s_formatting = false;
+        Tell(OperationPhase::kFailed, s_format_answer);
+    }
+    return s_format_answer;
+}
 }  // namespace storage_service
 
 namespace recording_archive_service {
@@ -282,6 +341,16 @@ const char *TagName(RecordingTag tag)
 {
     return tag == RecordingTag::kTask ? "task" : (tag == RecordingTag::kIdea ? "idea" : "note");
 }
+// As the archive's own: empty, counted with no scan, and the handler told.
+void ResetForFormat()
+{
+    ++s_archive_resets;
+    s_counts = {};
+    s_counts.initialized = true;
+    s_counts.available = true;
+    s_listing.clear();
+    Fire();
+}
 }  // namespace recording_archive_service
 
 namespace devices {
@@ -365,7 +434,23 @@ bool Lock(uint32_t)
     return true;
 }
 void Unlock() { ++s_unlocks; }
+void AfterNextFrame(void (*run)()) { s_after_frame = run; }
+void HoldInput(bool held) { s_input_held = held; }
 }  // namespace lvgl_display
+
+namespace {
+// The frame LVGL draws next ends, the wait on the glass: what waited for it runs, on LVGL's task under the lock.
+void DrawFrame()
+{
+    void (*run)() = s_after_frame;
+    s_after_frame = nullptr;
+    if (run != nullptr) {
+        lvgl_display::Lock();
+        run();
+        lvgl_display::Unlock();
+    }
+}
+}  // namespace
 
 namespace folloup::home {
 lv_obj_t *Footer() { return s_footer; }
@@ -411,6 +496,15 @@ namespace folloup::vibe {
 bool ShowIfStale() { return s_vibe_screen.ShowIfStale(); }
 bool DeckChanged() { return s_vibe_screen.ListChanged(); }
 }  // namespace folloup::vibe
+
+// Settings' own StorageChanged is tested on LVGL in settings_lvgl_test; this counts the live model's calls.
+namespace folloup::settings {
+bool StorageChanged()
+{
+    ++s_settings_changes;
+    return true;
+}
+}  // namespace folloup::settings
 
 namespace {
 
@@ -1481,6 +1575,233 @@ void TestVibeListed()
 
 }  // namespace
 
+bool FreeIs(const char *words)
+{
+    const folloup::SettingsData &data = folloup::Settings();
+    return data.card && data.free_words != nullptr && std::string(data.free_words) == words;
+}
+
+// Settings' card at boot and after a change: its space read off LVGL's task, only when due, not while a write holds
+// the card, and Settings told only when the reading changed.
+void TestSettingsStorage()
+{
+    s_free_bytes = 30494613504ULL;
+    s_used_percent = 12;
+    CardWithNotes();
+    Check(FreeIs("28.4 GB free") && folloup::Settings().used_percent == 12, "boot reads the card's space");
+    int reads = s_stats_reads;
+    RunStatusTask(1);
+    Check(s_stats_reads == reads, "not read again until the card or the archive changes");
+
+    const int changes = s_settings_changes;
+    s_free_bytes = 1024ULL * 1024 * 1024;
+    s_used_percent = 96;
+    Fire();
+    RunStatusTask(1);
+    Check(s_stats_reads == reads + 1 && FreeIs("1.0 GB free") && folloup::Settings().used_percent == 96,
+          "an archive event: read again at the next poll");
+    Check(s_settings_changes == changes + 1, "a new reading tells Settings once");
+    Fire();
+    RunStatusTask(1);
+    Check(s_stats_reads == reads + 2 && s_settings_changes == changes + 1, "the same reading tells Settings nothing");
+
+    reads = s_stats_reads;
+    s_write_busy = true;
+    Fire();
+    RunStatusTask(1);
+    Check(s_stats_reads == reads, "not read while a write holds the card");
+    s_write_busy = false;
+    RunStatusTask(1);
+    Check(s_stats_reads == reads + 1, "read once the write is done");
+
+    s_stats_ok = false;
+    Fire();
+    RunStatusTask(1);
+    const folloup::SettingsData &data = folloup::Settings();
+    Check(!data.card && data.free_words == nullptr && data.used_percent == 0, "no space read: no card, the old's rule");
+    s_stats_ok = true;
+
+    folloup::ForceMock(true);
+    Check(FreeIs("28.4 GB free") && folloup::Settings().used_percent == 12, "the mock forced: the variant's card");
+    folloup::ForceMock(false);
+    s_mounted = false;
+    Boot();
+    Check(!folloup::Settings().card, "no card at boot: Settings has none");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Format SD on the card: asked once, the card left alone while it runs, and its outcome ended on the status task once
+// the worker lets the card go — the archive empty and the lists listed again.
+void TestFormatSd()
+{
+    s_free_bytes = 30494613504ULL;
+    CardWithNotes();
+    const uint32_t generation = folloup::Settings().format.generation;
+    const int requests = s_format_requests;
+    Check(folloup::StartFormat() && s_format_requests == requests, "Format SD's yes asks the card nothing yet");
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kStarted &&
+              folloup::Settings().format.generation == generation + 1,
+          "the request started, its generation up one");
+    Check(s_input_held && s_after_frame != nullptr, "every press held from the yes; the card asked after the frame");
+    RunStatusTask(1);
+    Check(s_format_requests == requests, "a poll before the wait's frame asks nothing");
+    DrawFrame();
+    Check(s_format_requests == requests + 1, "the wait's frame drawn: the card asked once");
+    Check(!folloup::StartFormat() && s_format_requests == requests + 1, "no second format while one runs");
+    DrawFrame();
+    Check(s_format_requests == requests + 1 && s_input_held, "a later frame asks nothing; presses still held");
+
+    const int lists = s_lists;
+    const int reads = s_stats_reads;
+    const size_t deleted = s_deleted.size();
+    Fire();
+    RunStatusTask(1);
+    Check(s_lists == lists && s_stats_reads == reads, "while it formats the card is neither listed nor read");
+    Check(folloup::DeleteNote("rec_n") == folloup::NoteWrite::kFailed && s_deleted.size() == deleted,
+          "a write while it formats fails at once and touches nothing");
+
+    s_formatting = false;
+    s_write_busy = true;  // the worker has told its outcome and not yet let the card go
+    storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    RunStatusTask(1);
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kStarted, "not ended while the worker holds it");
+    const int listed = s_lists;  // the lists the event made due were listed at that poll
+    s_write_busy = false;
+    s_free_bytes = 32212254720ULL;  // 30.0 GB, all of it free
+    s_used_percent = 0;
+    const int changes = s_settings_changes;
+    RunStatusTask(1);
+    const folloup::FormatRequest &format = folloup::Settings().format;
+    Check(format.phase == folloup::FormatPhase::kSucceeded && format.generation == generation + 2 && !format.told,
+          "formatted: the outcome, its generation up one, not yet told");
+    Check(s_archive_resets == 1 && folloup::Home().banner == Banner::kFirstCapture, "the archive empty: Home invites");
+    Check(FreeIs("30.0 GB free") && s_settings_changes == changes + 1, "the space read with it: Settings told once");
+    Check(s_lists == listed + 1 && folloup::Notes().list.day_count == 0, "the lists listed again, empty");
+    Check(!s_input_held, "presses act again with the outcome");
+    folloup::MarkFormatTold();
+    Check(folloup::Settings().format.told, "the outcome told");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Format SD's wait and its hold on presses: the wait's seconds from the card's size, set once at the yes; a format
+// with no outcome past its bound lets presses act again and stays started; the mock forced mid-format still ends it.
+void TestFormatSdHold()
+{
+    CardWithNotes();
+    s_total_bytes = 30421ULL << 20;
+    RunStatusTask(1);  // the card read: its size gives the wait
+    Check(folloup::StartFormat() && folloup::Settings().format.wait_seconds == 25, "the walked card's wait: about 25 s");
+    s_total_bytes = 64ULL << 30;
+    Fire();  // an archive event makes the space due: read again before the card is asked
+    RunStatusTask(1);
+    Check(folloup::Settings().format.wait_seconds == 25, "a reading meanwhile leaves the started wait's seconds");
+    DrawFrame();
+    host_stub::g_now_us += 119LL * 1000 * 1000;
+    RunStatusTask(1);
+    Check(s_input_held, "119 s with no outcome: presses still held (the bound is 3 x 25 s, at least 120 s)");
+    host_stub::g_now_us += 2LL * 1000 * 1000;
+    RunStatusTask(1);
+    Check(!s_input_held && folloup::Settings().format.phase == folloup::FormatPhase::kStarted,
+          "past the bound: presses act again, the format still started");
+    s_formatting = false;
+    storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    RunStatusTask(1);
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded && !s_input_held, "the outcome ends it");
+    folloup::MarkFormatTold();
+
+    Check(folloup::StartFormat() && s_input_held, "Format SD again, presses held");
+    DrawFrame();
+    folloup::ForceMock(true);
+    s_formatting = false;
+    storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    RunStatusTask(1);
+    Check(!s_input_held, "the mock forced mid-format: the outcome still lets presses act");
+    folloup::ForceMock(false);
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded, "and the live request ended");
+    folloup::MarkFormatTold();
+    s_total_bytes = 30421ULL << 20;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// Format SD failing: the card gone mid-format is no card, as the old's mapping; any other error is a failure; a card
+// not ready at the yes ends it at once with no hold on presses; one that refuses after the frame, or fails to queue,
+// is ended by the status task once, and presses act again.
+void TestFormatSdFails()
+{
+    CardWithNotes();
+    using folloup::FormatFailure;
+    using folloup::FormatPhase;
+    const auto failed = [](FormatFailure failure) {
+        const folloup::FormatRequest &format = folloup::Settings().format;
+        return format.phase == FormatPhase::kFailed && format.failure == failure;
+    };
+    const int resets = s_archive_resets;
+    const int refreshes = s_refreshes;
+    Check(folloup::StartFormat(), "Format SD asked");
+    DrawFrame();
+    s_formatting = false;
+    storage_service::Tell(storage_service::OperationPhase::kFailed, ESP_ERR_NOT_FOUND);
+    RunStatusTask(1);
+    Check(failed(FormatFailure::kNoCard) && s_archive_resets == resets, "the card not found: no card, nothing reset");
+    Check(s_refreshes == refreshes + 1, "a failed format may have wiped the card: the archive is scanned again");
+    Check(!s_input_held, "presses act again with the failure");
+    s_mounted = true;
+    RunStatusTask(1);
+    Check(folloup::StartFormat(), "the yes, the card in");
+    s_mounted = false;  // taken out before the wait's frame: the card refuses, as the service does when not mounted
+    s_format_answer = ESP_ERR_INVALID_STATE;
+    DrawFrame();
+    RunStatusTask(1);
+    Check(failed(FormatFailure::kNoCard) && !s_input_held, "the card out between the yes and the frame: no card");
+    s_format_answer = ESP_OK;
+    s_mounted = true;
+    s_card_changed = true;
+    RunStatusTask(1);
+    s_card_changed = false;
+    Check(folloup::StartFormat(), "asked again after a failure");
+    DrawFrame();
+    s_formatting = false;
+    storage_service::Tell(storage_service::OperationPhase::kFailed, ESP_FAIL);
+    RunStatusTask(1);
+    Check(failed(FormatFailure::kGeneric), "another error: a failure");
+
+    uint32_t generation = folloup::Settings().format.generation;
+    s_formatting = true;  // the card busy at the yes
+    Check(folloup::StartFormat() && failed(FormatFailure::kGeneric), "a card not ready at the yes: failed at once");
+    Check(folloup::Settings().format.generation == generation + 1 && !s_input_held && s_after_frame == nullptr,
+          "its generation up one, no hold on presses, nothing waiting for a frame");
+    s_formatting = false;
+    s_format_answer = ESP_ERR_INVALID_STATE;
+    generation = folloup::Settings().format.generation;
+    Check(folloup::StartFormat(), "the yes, the card ready");
+    DrawFrame();
+    Check(folloup::Settings().format.phase == FormatPhase::kStarted, "refused after the frame: not ended on LVGL's task");
+    RunStatusTask(1);
+    Check(failed(FormatFailure::kGeneric) && folloup::Settings().format.generation == generation + 2 && !s_input_held,
+          "the status task ends it as failed, once, and presses act again");
+    s_format_answer = ESP_ERR_TIMEOUT;
+    generation = folloup::Settings().format.generation;
+    Check(folloup::StartFormat(), "the yes again");
+    DrawFrame();
+    RunStatusTask(1);
+    Check(failed(FormatFailure::kGeneric) && folloup::Settings().format.generation == generation + 2,
+          "not queued: ended as failed once, its own failure event not told again");
+    storage_service::Tell(storage_service::OperationPhase::kFailed, ESP_ERR_TIMEOUT);  // late, from another task
+    RunStatusTask(1);
+    Check(folloup::Settings().format.generation == generation + 2, "an outcome with no format running ends nothing");
+    s_format_answer = ESP_ERR_INVALID_STATE;
+    s_mounted = false;  // taken out since Settings read it
+    Check(folloup::StartFormat() && failed(FormatFailure::kNoCard), "the card out at the yes: no card, at once");
+    s_format_answer = ESP_OK;
+    s_card_changed = true;  // the poll finds it gone and reads the card again
+    RunStatusTask(1);
+    s_card_changed = false;
+    const int requests = s_format_requests;
+    Check(!folloup::StartFormat() && s_format_requests == requests, "with no card read, Format SD asks nothing");
+    s_mounted = true;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 int main()
 {
     host_stub::g_task_create = NoteTask;
@@ -1509,6 +1830,10 @@ int main()
     TestSticky();
     TestVibe();
     TestVibeListed();
+    TestSettingsStorage();
+    TestFormatSd();
+    TestFormatSdHold();
+    TestFormatSdFails();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

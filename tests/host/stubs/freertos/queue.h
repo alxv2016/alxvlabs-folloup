@@ -1,8 +1,23 @@
 // A stand-in for FreeRTOS's queue.h, for the host tests: no queue is ever made, so the storage service's format worker
-// never starts and Format SD is refused with ESP_ERR_NO_MEM.
+// never starts and Format SD is refused with ESP_ERR_NO_MEM — unless a test sets the hooks, which stand for
+// xQueueCreate, xQueueSend and xQueueReceive (to queue a request and run the worker inline).
 #pragma once
 #include "freertos/FreeRTOS.h"
 typedef void *QueueHandle_t;
-inline QueueHandle_t xQueueCreate(UBaseType_t, UBaseType_t) { return nullptr; }
-inline BaseType_t xQueueSend(QueueHandle_t, const void *, TickType_t) { return pdFALSE; }
-inline BaseType_t xQueueReceive(QueueHandle_t, void *, TickType_t) { return pdFALSE; }
+namespace host_stub {
+inline QueueHandle_t (*g_queue_create)(UBaseType_t length, UBaseType_t item_size) = nullptr;
+inline BaseType_t (*g_queue_send)(QueueHandle_t queue, const void *item) = nullptr;
+inline BaseType_t (*g_queue_receive)(QueueHandle_t queue, void *item) = nullptr;
+}  // namespace host_stub
+inline QueueHandle_t xQueueCreate(UBaseType_t length, UBaseType_t item_size)
+{
+    return host_stub::g_queue_create != nullptr ? host_stub::g_queue_create(length, item_size) : nullptr;
+}
+inline BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t)
+{
+    return host_stub::g_queue_send != nullptr ? host_stub::g_queue_send(queue, item) : pdFALSE;
+}
+inline BaseType_t xQueueReceive(QueueHandle_t queue, void *item, TickType_t)
+{
+    return host_stub::g_queue_receive != nullptr ? host_stub::g_queue_receive(queue, item) : pdFALSE;
+}

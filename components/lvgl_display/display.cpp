@@ -646,6 +646,49 @@ void OnRenderStart(lv_event_t *)
     s_render_start_us = esp_timer_get_time();
 }
 
+// AfterNextFrame's work, LVGL's task only, under the lock. The poll runs while work waits: once a refresh has ended
+// since the call (OnRefreshReady) and the scans that frame set going are done too, the frame is whole on the glass and
+// the work runs. With no refresh in kAfterFrameNudgeUs, as when nothing was invalidated, the screen is invalidated once,
+// so a frame comes.
+constexpr uint32_t kAfterFramePollMs = 20;
+constexpr int64_t kAfterFrameNudgeUs = 3 * 1000 * 1000;
+void (*s_after_frame)() = nullptr;
+bool s_after_frame_drawn = false;
+bool s_after_frame_nudged = false;
+int64_t s_after_frame_at_us = 0;
+lv_timer_t *s_after_frame_poll = nullptr;
+
+void OnRefreshReady(lv_event_t *)
+{
+    if (s_after_frame != nullptr) {
+        s_after_frame_drawn = true;
+    }
+}
+
+void RunAfterFrame(lv_timer_t *timer)
+{
+    if (s_after_frame == nullptr) {
+        lv_timer_pause(timer);
+        return;
+    }
+    if (!s_after_frame_drawn) {
+        if (!s_after_frame_nudged && esp_timer_get_time() - s_after_frame_at_us > kAfterFrameNudgeUs) {
+            s_after_frame_nudged = true;
+            ESP_LOGW(kTag, "after-frame work: no frame in %lld ms; the screen is drawn again",
+                     static_cast<long long>(kAfterFrameNudgeUs / 1000));
+            lv_obj_invalidate(lv_screen_active());
+        }
+        return;
+    }
+    if (s_scan_work) {
+        return;
+    }
+    lv_timer_pause(timer);
+    void (*run)() = s_after_frame;
+    s_after_frame = nullptr;
+    run();
+}
+
 // The SHT40's reading, given to the panel again while the glass is idle: the SSD2677's waveform slot and the
 // SSD1677's scan window follow the room, not the boot (STICKY_EPAPER_WAVEFORMS §2).
 void UpdateTemperature()
@@ -757,6 +800,10 @@ esp_err_t StartDisplay(const board::Display &display)
     lv_display_set_flush_cb(s_display, Flush);
     lv_display_add_event_cb(s_display, OnRenderStart, LV_EVENT_RENDER_START, nullptr);
     lv_display_add_event_cb(s_display, OnScreenLoaded, LV_EVENT_SCREEN_LOADED, nullptr);
+    lv_display_add_event_cb(s_display, OnRefreshReady, LV_EVENT_REFR_READY, nullptr);
+    s_after_frame_poll = lv_timer_create(RunAfterFrame, kAfterFramePollMs, nullptr);
+    ESP_RETURN_ON_FALSE(s_after_frame_poll != nullptr, ESP_ERR_NO_MEM, kTag, "after-frame poll");
+    lv_timer_pause(s_after_frame_poll);
     lv_timer_create(StandbyWhenIdle, 250, nullptr);
     if (s_stats.ssd2677) {
         s_tunings = kTunings2677;
@@ -857,6 +904,15 @@ void Redraw()
 {
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(s_display);
+}
+
+void AfterNextFrame(void (*run)())
+{
+    s_after_frame = run;
+    s_after_frame_drawn = false;
+    s_after_frame_nudged = false;
+    s_after_frame_at_us = esp_timer_get_time();
+    lv_timer_resume(s_after_frame_poll);
 }
 
 bool Turned180()

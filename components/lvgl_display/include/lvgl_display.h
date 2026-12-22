@@ -53,6 +53,13 @@ esp_err_t SetTuning(int preset);
 // panel — the SSD2677's waveform slot, the SSD1677's scan window. Returns false when there is no reading.
 void SetTemperatureSource(bool (*read)(float *celsius));
 
+// Runs `run` once, on LVGL's task under the lock, when the next refresh LVGL runs has ended and the SSD1677's scans it
+// set going have too: the frame whole on the glass. With no refresh in 3 s, as when nothing was invalidated, the
+// screen is drawn again, and `run` follows that frame. For work that takes the shared SPI bus for long — Format SD,
+// only once its wait is on the glass (FOLLOUP_UI_PORT §19). Call it under the lock, after invalidating what must be
+// shown; a second call before the first ran replaces it.
+void AfterNextFrame(void (*run)());
+
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
 esp_err_t SleepPanel();
 
@@ -121,10 +128,16 @@ void SetOkHoldHandlers(void (*began)(), void (*ended)());
 void SetKeyReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
 void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
 
+// While held, the buttons and the touch panel press nothing: a press that begins meanwhile is dropped, with its tick and
+// everything up to its release, and a press already down when the hold began still ends (key_rules.h `PressDrop`). For
+// a wait no press may cut through: Format SD's (FOLLOUP_UI_PORT §19). Safe from any task. One flag with one holder:
+// a second holder's release would release the first's too.
+void HoldInput(bool held);
+
 enum class Button : uint8_t { kUp, kDown, kOk };
 // Presses a button as a finger would, through the same queue, tick and OK gates as the pins: down, then up after a short
 // press, or, with `hold`, after OK's back hold. For the bench console's key walks; blocks for the press's length, so call
-// it from a task that may wait, never under the lock.
+// it from a task that may wait, never under the lock. While input is held (HoldInput) it presses nothing.
 void PressButton(Button button, bool hold);
 
 struct TouchPoint {

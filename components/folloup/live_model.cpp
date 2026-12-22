@@ -1,10 +1,12 @@
 // The live model (FOLLOUP_UI_PORT §19): slice 1, the card and the archive behind Home's counts, tracker and banners,
-// the battery in the status bar, and Follow-ups', Notes' and To-dos' lists and writes; slice 2, the clock in the status
-// bar, Home's date line and Time's Save. Ported from the earlier firmware's dashboard coordinator, which mapped the
-// archive's snapshot onto Home the same way.
+// the battery in the status bar, Follow-ups', Notes' and To-dos' lists and writes, the Sticky's follow-ups, Vibe
+// check's deck, and Settings' SD card status and Format SD; slice 2, the clock in the status bar, Home's date line and
+// Time's Save. Ported from the earlier firmware's dashboard coordinator, which mapped the archive's snapshot onto Home
+// the same way.
 
 #include "live_model.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +30,7 @@
 #include "notes.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
+#include "settings.h"
 #include "storage_service.h"
 #include "time_rules.h"
 #include "timezone_service.h"
@@ -178,10 +181,13 @@ bool s_lists_dated = false;
 // A card that fails to list is tried this many polls in a row, then not again until the next change. Status task only.
 constexpr int kListTries = 3;
 int s_list_failures = 0;
+// Settings' reading of the card is due after the same changes the lists are: read on the status task (ReadStorage).
+std::atomic<bool> s_storage_due = false;
 
 void MarkListsDue()
 {
     s_list_events.fetch_add(1);
+    s_storage_due = true;
 }
 
 bool SameDay(const live_rules::CivilDay &a, const live_rules::CivilDay &b)
@@ -301,7 +307,8 @@ Listing BuildLists()
     }
     const bool due = listing.events != s_lists_seen;
     lvgl_display::Unlock();
-    if (!due) {
+    // A format holds the card for seconds: listed once it is done, and the format's end makes the lists due.
+    if (!due || storage_service::GetSnapshot().mode == storage_service::Mode::kFormatting) {
         return listing;
     }
     listing.start_us = esp_timer_get_time();
@@ -357,11 +364,15 @@ void Wrote(uint32_t events_before, bool relist = false)
     }
 }
 
-// The checks before a write, on LVGL's task: a card, and the recording on the list the screen asking showed. A write
-// that removes rows first copies the id it was given: a screen may pass a row's own string (Vibe check's idea on show
-// is one), which the first Remove would free.
+// The checks before a write, on LVGL's task: no format running, a card, and the recording on the list the screen
+// asking showed. A format holds the card for seconds, which IsMounted would wait out on LVGL's task; a write then
+// fails at once, as one the card refused. A write that removes rows first copies the id it was given: a screen may
+// pass a row's own string (Vibe check's idea on show is one), which the first Remove would free.
 IdeaWrite MayWrite(int list, const char *recording_id)
 {
+    if (storage_service::GetSnapshot().mode == storage_service::Mode::kFormatting) {
+        return IdeaWrite::kFailed;
+    }
     if (!storage_service::IsMounted()) {
         return IdeaWrite::kNoCard;
     }
@@ -678,6 +689,244 @@ bool WriteTimeZone(int zone)
 constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone};
 static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the service's zones, one for one");
 
+// --- Settings' storage and Format SD (slice 1) ----------------------------------------------------------------------
+// Settings' SD card status and Format SD on the card (FOLLOUP_UI_PORT §19): the status task reads the card's free space
+// off LVGL's task, as the old's Settings read it, and keeps it for Settings() to return; Format SD asks the card's
+// worker, whose outcome the status task ends the request with, as the old's app_shell did.
+
+// What Settings shows of the card, under the display's lock, or at boot before any screen.
+struct StorageReading {
+    bool card = false;  // in, mounted and its space read: the old's `has_sd_card`
+    char free_words[24] = "";
+    int8_t used_percent = 0;
+    uint16_t wait_seconds = 0;  // a format's estimate from the card's size (live_rules::FormatWaitSeconds)
+};
+StorageReading s_storage;
+// The format's request Settings tells, under the display's lock: started on LVGL's task, ended on the status task.
+FormatRequest s_format = {FormatPhase::kIdle, FormatFailure::kGeneric, 0, false};
+// The outcome the card's worker sent, for the status task to end the request with; the error before the flag.
+enum FormatOutcome : int { kNoOutcome, kFormatted, kNotFormatted };
+std::atomic<int> s_format_outcome = kNoOutcome;
+std::atomic<esp_err_t> s_format_error = ESP_OK;
+std::atomic<int64_t> s_format_start_us = 0;
+
+bool SameReading(const StorageReading &a, const StorageReading &b)
+{
+    return a.card == b.card && a.used_percent == b.used_percent && a.wait_seconds == b.wait_seconds &&
+           std::strcmp(a.free_words, b.free_words) == 0;
+}
+
+// The card's space, off LVGL's task: GetStorageStats holds the shared bus. Not while a write or a format holds the
+// card, as the old's Settings did not: false then, and the reading stays due. No space read is no card, the old's rule.
+bool ReadStorage(StorageReading *out)
+{
+    const storage_service::Snapshot card = storage_service::GetSnapshot();
+    if (storage_service::IsWriteBusy() || card.mode == storage_service::Mode::kFormatting) {
+        return false;
+    }
+    s_storage_due = false;  // before the read: a change during it makes it due again
+    const int64_t start = esp_timer_get_time();
+    storage_service::StorageStats stats = {};
+    *out = {};
+    out->card = card.inserted && card.mounted && storage_service::GetStorageStats(&stats);
+    if (out->card) {
+        live_rules::FreeWords(stats.free_bytes, out->free_words, sizeof out->free_words);
+        out->used_percent = static_cast<int8_t>(stats.used_percent < 0 ? 0 : std::min(stats.used_percent, 100));
+        out->wait_seconds = live_rules::FormatWaitSeconds(stats.total_bytes);
+    }
+    ESP_LOGI(kTag, "storage: %s, %d%% used, read in %lld ms", out->card ? out->free_words : "no card",
+             out->used_percent, static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    return true;
+}
+
+// Settings() reads the card through this, under the display's lock.
+void ReadSettingsStorage(SettingsData *data)
+{
+    data->card = s_storage.card;
+    data->free_words = s_storage.card ? s_storage.free_words : nullptr;
+    data->used_percent = s_storage.card ? s_storage.used_percent : 0;
+    data->format = s_format;
+}
+
+// The card is asked to format only once Settings' wait is whole on the glass (lvgl_display::AfterNextFrame): the
+// format holds the SPI bus the glass shares for all of its ~20 s, and asked at once it left the confirm dialog's frame
+// standing that long. From the yes to the outcome every press is dropped (HoldInput), so nothing acts behind the wait;
+// a format with no outcome past its bound lets presses act again, so a worker that never tells one cannot leave the
+// board deaf to every key (FOLLOUP_UI_PORT §19).
+constexpr int64_t kFormatHoldLeastUs = 120LL * 1000 * 1000;  // the bound: three times the wait's estimate, at least this
+std::atomic<bool> s_format_due = false;  // confirmed, not yet asked of the card; changed under the display's lock
+std::atomic<bool> s_format_holds_input = false;  // changed under the display's lock
+int64_t s_format_hold_until_us = 0;      // under the display's lock
+
+// Under the display's lock: presses act again, once, whoever releases first — the outcome or the bound.
+void ReleaseFormatHold()
+{
+    if (s_format_holds_input) {
+        s_format_holds_input = false;
+        lvgl_display::HoldInput(false);
+    }
+}
+
+// On LVGL's task under the lock, once the wait's frame is whole on the glass. A request the card refuses now is ended
+// by the status task as a failure the worker told, no card when it is out.
+void AskCardToFormat()
+{
+    if (!s_format_due) {
+        return;
+    }
+    s_format_due = false;
+    const int64_t waited_ms = (esp_timer_get_time() - s_format_start_us) / 1000;
+    const esp_err_t err = storage_service::RequestFormatSdCard();
+    if (err == ESP_OK) {
+        ESP_LOGI(kTag, "Format SD: asked, %lld ms after the yes", static_cast<long long>(waited_ms));
+        return;
+    }
+    ESP_LOGW(kTag, "Format SD: refused: %s", esp_err_to_name(err));
+    s_format_error = storage_service::GetSnapshot().inserted ? err : ESP_ERR_NOT_FOUND;
+    s_format_outcome = kNotFormatted;
+}
+
+// Format SD, the person's yes in its dialog, on LVGL's task with the lock held: the request starts here, and the card
+// is asked after the next frame (AskCardToFormat); its outcome lands at a later poll. A card that is not ready to
+// format now ends it at once as failed — no card when it is out, as the old's app_shell mapped it — so the screen
+// tells it. False, as the mock's, with no card or a format already running.
+bool StartFormatLive()
+{
+    if (!s_storage.card || s_format.phase == FormatPhase::kStarted) {
+        return false;
+    }
+    s_format_outcome = kNoOutcome;
+    s_format_start_us = esp_timer_get_time();
+    const storage_service::Snapshot card = storage_service::GetSnapshot();
+    if (card.inserted && card.mode == storage_service::Mode::kAppMounted) {
+        const uint16_t wait_s = s_storage.wait_seconds;
+        ESP_LOGI(kTag, "Format SD: confirmed, about %u s; the card is asked once the wait is on the glass",
+                 static_cast<unsigned>(wait_s));
+        s_format = {FormatPhase::kStarted, FormatFailure::kGeneric, s_format.generation + 1, false, wait_s};
+        s_format_due = true;
+        s_format_holds_input = true;
+        s_format_hold_until_us = s_format_start_us + std::max(kFormatHoldLeastUs, 3LL * wait_s * 1000 * 1000);
+        lvgl_display::HoldInput(true);
+        lvgl_display::AfterNextFrame(AskCardToFormat);
+        return true;
+    }
+    ESP_LOGW(kTag, "Format SD: refused: the card is %s", card.inserted ? "not ready" : "out");
+    s_format = {FormatPhase::kFailed, card.inserted ? FormatFailure::kGeneric : FormatFailure::kNoCard,
+                s_format.generation + 1, false};
+    return true;
+}
+
+// On the status task: a format with no outcome past its bound lets presses act again. The request stays started, its
+// wait and Format SD disabled shown, until an outcome ends it.
+void BoundFormatHold()
+{
+    if (!s_format_holds_input || !lvgl_display::Lock()) {
+        return;
+    }
+    if (s_format_holds_input && esp_timer_get_time() >= s_format_hold_until_us) {
+        ESP_LOGE(kTag, "Format SD: no outcome in %lld s; presses act again",
+                 static_cast<long long>((s_format_hold_until_us - s_format_start_us) / 1000000));
+        ReleaseFormatHold();
+    }
+    lvgl_display::Unlock();
+}
+
+void FormatTold()
+{
+    s_format.told = true;
+}
+
+constexpr LiveSettings kLiveSettings = {ReadSettingsStorage, StartFormatLive, FormatTold};
+
+// The card's state changed, on the task that changed it — the format's worker, or LVGL's inside a request — never
+// under the display's lock: a format's outcome is noted for the status task, and nothing is drawn here.
+void OnStorageChanged(const storage_service::Event &event, void *)
+{
+    const storage_service::Snapshot &card = event.snapshot;
+    if (card.operation != storage_service::Operation::kFormatSd) {
+        return;
+    }
+    if (card.phase == storage_service::OperationPhase::kSucceeded) {
+        s_format_error = ESP_OK;
+        s_format_outcome = kFormatted;
+    } else if (card.phase == storage_service::OperationPhase::kFailed) {
+        s_format_error = card.last_error;
+        s_format_outcome = kNotFormatted;
+    }
+}
+
+// Whether a format this model started is running, under the display's lock: an outcome ends only that one, once. An
+// outcome with none running — one already ended, or the card's own — is dropped.
+bool FormatRunning()
+{
+    if (!lvgl_display::Lock()) {
+        return false;
+    }
+    const bool running = s_format.phase == FormatPhase::kStarted;
+    lvgl_display::Unlock();
+    return running;
+}
+
+// On the status task: a format's outcome ends the request, once the worker has let the card go, so the card's space
+// is read with it and Settings draws both in one refresh. After a format the archive is empty, counted with no scan,
+// and its event relists the card and redraws Home, as the old's app_shell reset it (summary_service's reset is slice
+// 5's). A failed format may have wiped the card all the same, so the archive is scanned again: the old kept its
+// counts. A failure with the card not found is no card, the old's mapping. No other format can start meanwhile: the
+// request stays started until this ends it. True when Settings was drawn.
+bool FinishFormatLive()
+{
+    const int outcome = s_format_outcome;
+    if (outcome == kNoOutcome || storage_service::IsWriteBusy() ||
+        storage_service::GetSnapshot().mode == storage_service::Mode::kFormatting) {
+        return false;
+    }
+    s_format_outcome = kNoOutcome;
+    if (!FormatRunning()) {
+        return false;
+    }
+    const esp_err_t err = s_format_error;
+    ESP_LOGI(kTag, "Format SD: %s in %lld ms", outcome == kFormatted ? "formatted" : esp_err_to_name(err),
+             static_cast<long long>((esp_timer_get_time() - s_format_start_us) / 1000));
+    if (outcome == kFormatted) {
+        archive::ResetForFormat();
+    } else if (storage_service::GetSnapshot().mounted) {
+        archive::Refresh();
+    }
+    MarkListsDue();
+    StorageReading reading;
+    const bool read = ReadStorage(&reading);  // a write begun meanwhile leaves it due, for RefreshStorage
+    if (!lvgl_display::Lock()) {
+        return false;
+    }
+    s_format = {outcome == kFormatted ? FormatPhase::kSucceeded : FormatPhase::kFailed,
+                err == ESP_ERR_NOT_FOUND ? FormatFailure::kNoCard : FormatFailure::kGeneric, s_format.generation + 1,
+                false};
+    ReleaseFormatHold();  // with the outcome: the next press acts on the frame that tells it
+    if (read) {
+        s_storage = reading;
+    }
+    const bool drawn = !MockForced() && settings::StorageChanged();
+    lvgl_display::Unlock();
+    return drawn;
+}
+
+// On the status task, when due: the card's space read again, and Settings shown again when it changed. True when
+// Settings was drawn.
+bool RefreshStorage()
+{
+    StorageReading reading;
+    if (!s_storage_due || !ReadStorage(&reading) || !lvgl_display::Lock()) {
+        return false;
+    }
+    bool drawn = false;
+    if (!SameReading(reading, s_storage)) {
+        s_storage = reading;
+        drawn = !MockForced() && settings::StorageChanged();
+    }
+    lvgl_display::Unlock();
+    return drawn;
+}
+
 void OnArchiveChanged(const archive::Event &event, void *)
 {
     s_archive_read = true;
@@ -795,6 +1044,13 @@ void StatusTask(void *)
         if (battery_due) {
             since_battery_ms = 0;
         }
+        // Settings drawn on this task, with a format's toast and sound: its stack's mark, as after the lists.
+        BoundFormatHold();
+        const bool formatted = FinishFormatLive();
+        if (RefreshStorage() || formatted) {
+            ESP_LOGI(kTag, "live_status: %u bytes of stack never used, after Settings",
+                     static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+        }
         // The lists are read first, with no lock, so a new day's headers are ready for the tick's refresh.
         if (Draw(BuildLists(), tick || battery_due, battery_due)) {
             // Follow-ups laid out again on this task: its timeline is the deepest drawing this task does.
@@ -812,6 +1068,7 @@ void StartCard()
     if (const esp_err_t err = storage_service::Init(); err != ESP_OK) {
         ESP_LOGE(kTag, "storage did not start: %s; Home shows no card", esp_err_to_name(err));
     }
+    storage_service::SetEventHandler(OnStorageChanged, nullptr);
     archive::Init();
     archive::SetEventHandler(OnArchiveChanged, nullptr);
     const int64_t start = esp_timer_get_time();
@@ -848,11 +1105,16 @@ void StartCard()
     ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, Vibe check's ideas %d, listed in %lld ms",
              ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
              RowCount(Front(kIdeasList).View()), static_cast<long long>((esp_timer_get_time() - listed) / 1000));
+    // Settings' card, read here too so its first build has the card's space; a card busy now is read at a poll.
+    if (!ReadStorage(&s_storage)) {
+        s_storage_due = true;
+    }
     SetLiveFollowups(&kLiveFollowups);
     SetLiveNotes(&kLiveNotes);
     SetLiveIdeas(&kLiveIdeas);
     SetLiveTodos(&kLiveTodos);
     SetLiveSticky(&kLiveSticky);
+    SetLiveSettings(&kLiveSettings);
 }
 
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here

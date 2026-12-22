@@ -6,6 +6,7 @@
 // 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day. The lists: a
 // local date reads only as "YYYY-MM-DD"; days count across years and leap days; the day headers are Today, Yesterday,
 // "Thu 26 Nov" and "Wed 26 Nov 2025", every day with its year while the clock is not set; a length is "1 s" at least.
+// Settings' storage: the free space is "28.4 GB free" in 1024s, down to whole bytes.
 // Build and run: bash tests/host/run.sh live_rules
 
 #include <cstdio>
@@ -210,11 +211,45 @@ void TestDurations()
     Check(Length(4294967295u, "4294967 s"), "the longest a metadata holds does not wrap");
 }
 
+bool Free(uint64_t bytes, const char *want)
+{
+    char out[24];
+    folloup::live_rules::FreeWords(bytes, out, sizeof out);
+    return std::strcmp(out, want) == 0;
+}
+
+void TestFreeWords()
+{
+    constexpr uint64_t kGb = 1024ULL * 1024 * 1024;
+    Check(Free(30494613504ULL, "28.4 GB free"), "a roomy card in GB, one decimal (G1's words)");
+    Check(Free(kGb, "1.0 GB free") && Free(kGb - 1, "1024.0 MB free"), "a GB is 1024 MB, one byte under it is MB");
+    Check(Free(512ULL * 1024 * 1024, "512.0 MB free"), "a nearly full card in MB (G7's words)");
+    Check(Free(1536, "1.5 KB free") && Free(1024, "1.0 KB free"), "KB from 1024 bytes");
+    Check(Free(1023, "1023 B free") && Free(0, "0 B free"), "whole bytes under a KB, a full card 0");
+    Check(Free(2048ULL * kGb, "2048.0 GB free"), "no unit past GB, as the old's");
+}
+
+// Format SD's wait from the card's size: 760 ms a GiB, rounded up to the next 5 s, between 5 and 995.
+void TestFormatWait()
+{
+    using folloup::live_rules::FormatWaitSeconds;
+    constexpr uint64_t kMib = 1024ULL * 1024;
+    constexpr uint64_t kGib = 1024 * kMib;
+    Check(FormatWaitSeconds(30421 * kMib) == 25, "the walked card, 22.6 s: about 25");
+    Check(FormatWaitSeconds(8 * kGib) == 10 && FormatWaitSeconds(16 * kGib) == 15, "8 GiB about 10, 16 GiB about 15");
+    Check(FormatWaitSeconds(64 * kGib) == 50 && FormatWaitSeconds(128 * kGib) == 100, "64 GiB about 50, 128 about 100");
+    Check(FormatWaitSeconds(0) == 5 && FormatWaitSeconds(kGib) == 5, "never below 5");
+    Check(FormatWaitSeconds(2048 * kGib) == 995, "never past three digits");
+    static_assert(FormatWaitSeconds(30421 * kMib) == 25, "a constant expression");
+}
+
 int main()
 {
     TestCivilDays();
     TestDayLabels();
     TestDurations();
+    TestFreeWords();
+    TestFormatWait();
     TestNoCard();
     TestFirstCapture();
     TestBadges();

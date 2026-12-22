@@ -156,7 +156,7 @@ flowchart TD
 | File in `components/folloup/` | Holds |
 | --- | --- |
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
-| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, and the timeline's day headers and lengths |
+| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
 | `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
@@ -172,7 +172,7 @@ flowchart TD
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
-| `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15) |
+| `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15), and the live card drawn when it changes (§19) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
 | `welcome.cpp`, `welcome.h` | The Welcome screen: the six cards' words, each illustration's labels, the carousel's options, the first-run step, and the accessible names (§18) |
@@ -328,7 +328,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Settings' page is built from mock 2's first page (mock 1 with the access point's description under its row, not inside it) over the approved words, `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it. The recovered `settings_mock2.jpg` stands for the approved mock | `[R]` | The approved draw (§15) |
 | The Access point toggle on turns Wi-Fi on, and Wi-Fi off turns the access point off; the status bar's Wi-Fi glyph says phone setup while the access point is on, and shows no Gemini star while Wi-Fi is off | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it. The bar follows the two toggles in the mock |
 | Format SD stays enabled with no card and says "No SD card. Insert one to format it." as an error toast; with a card it asks "Format SD card?" first, on Cancel | `[R]` | The earlier firmware's logic (`page_input_runtime.cpp`), and `settings_record_details_strings2.md`'s keep-the-old-logic rule |
-| The format's wait and outcomes are the kit's Toast, over the footer's tiles: "Formatting SD card…", "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
+| The format's wait and outcomes are the kit's Toast, over the footer's tiles: the wait, "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
+| The wait says how long and that nothing responds: "Formatting SD card… About N seconds. Nothing responds.", N estimated from the card's size (§19); every press is dropped until the outcome | `[P]` 2026-12-22 | The person: "The message should indicate formating and the duration … Keys should be ignored during this time frame", and of the words: "Use the UX Content writer for this". The writer's pick: "About" for an estimate, "Nothing responds." for keys and touch alike |
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
 | Setup guide pushes `welcome` and Welcome opens on its first card | `[R]` | The earlier firmware's Settings button raised the onboarding page again (`app_shell.cpp`); Welcome is built (§18) |
@@ -956,7 +957,7 @@ None in the glass.
 ### What each control does
 
 - **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar's state is the mock's one for every screen after Settings, so a toggle's result stays on Home.
-- **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card…" is its linked reason. A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
+- **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
 - **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9). "Formatting…" in the kit's disabled face, with its wait toast under it, reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
@@ -1303,7 +1304,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes and To-dos live with their writes, walked on a V1.0 `[FW]`; Details shows the card's recording from any live list; the Sticky live from Follow-ups' list, walked on a V1.0 `[FW]`; Vibe check's deck live with its writes, walked on a V1.0 `[FW]`; Settings' storage after |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes and To-dos live with their writes, walked on a V1.0 `[FW]`; Details shows the card's recording from any live list; the Sticky live from Follow-ups' list, walked on a V1.0 `[FW]`; Vibe check's deck live with its writes, walked on a V1.0 `[FW]`; Settings' storage and Format SD live, walked on a V1.0 `[FW]` |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | In progress: the clock, the tick, Home's date line, the zone and Save built, and the host tests pass; the clock and the tick walked on a V1.0 `[FW]`, the zone and the edited-only Save to walk |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
@@ -1358,24 +1359,33 @@ reaches each screen the slice turned real by `key` words.
 
 ### Known gaps of slice 1
 
-**Slice 1 makes Home and the lists live and leaves four gaps, each closed later in the slice or by a later one.**
+**Slice 1 makes Home and the lists live and leaves five gaps, each closed later in the slice or by a later one.**
 
-- **Home, Follow-ups, Notes, To-dos, the Sticky and Vibe check's deck are live; Settings' storage still reads the
-  mock** until it lands in this slice; Record reads it until slice 3, and Vibe check's Transcribe until
-  slice 5. Details opened from a live list shows the card's
-  recording, found in whichever live list holds it (`FindInDecks` in `mock_model.cpp`): a row's day, time, kind,
-  words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
-  (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Its
-  Transcribe is the mock's until slice 5.
+- **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
+  toggles read the mock** until slice 4, Record until slice 3, and Vibe check's Transcribe until slice 5. Details
+  opened from a live list shows the card's recording, found in whichever live list holds it (`FindInDecks` in
+  `mock_model.cpp`): a row's day, time, kind, words and pin are the same in each. Its pin is the card's `follow_up`,
+  as the old's Details drew it (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up`
+  cleared, opens with no pin. Its Transcribe is the mock's until slice 5.
 - **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
   in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
-- **Format SD holds the bus for the whole format**, never measured; it is measured on a V1.0 before Settings calls
-  `RequestFormatSdCard`, with whether LVGL's task starves meanwhile. No screen reaches it yet.
-- **The status task's 8192 bytes of stack are measured only after listings it drew Follow-ups and Notes for:**
-  5064 bytes never used after each on a V1.0 (the walks of 2026-12-21, `[MEAS]`). The marks it logs after a card
-  comes or goes and after a listing it draws To-dos for are still to read on the board; To-dos lays out the same
-  timeline as Notes, with its box.
+- **Format SD holds the glass on its wait for the whole format**: the FAT format took 19622 to 19845 ms of a
+  21889 to 22558 ms request on a V1.0 with a 32 GB card (`[MEAS]`, 2026-12-22). The glass cannot refresh while the
+  format holds the bus, so the wait is painted first, and every press is dropped until the outcome (below). On a
+  V1.0 the card was asked 1186 and 1193 ms after the yes (`[MEAS]`, 2026-12-22). The wait's frame read "About 25
+  seconds. Nothing responds." in three lines, and two downs and an OK sent during the format moved and opened
+  nothing (`[FW]`, 2026-12-22). Not yet seen: a V2.0, touch, and the buzzer staying silent. The SSD1677's clean-up
+  pass, due after the wait's scans, waits for the bus behind the format and logs that wait as its refresh time
+  (18760 ms, `[MEAS]`, 2026-12-22).
+- **Two hangs still leave Format SD running until a restart**: SSD1677 scans that never end, so the card is never
+  asked, and a worker that never lets the bus go, which blocks LVGL and the bound. The bound releases the keys
+  only for a worker that holds no bus and tells no outcome; "Nothing responds." stays on the wait after it.
+- **The status task's 8192 bytes of stack are measured only after it drew Follow-ups, Notes and Settings:**
+  5064 bytes never used after Follow-ups and after Notes on a V1.0 (the walks of 2026-12-21, `[MEAS]`), and 6176
+  to 6184 after Settings with a format's outcome (the walks of 2026-12-22, `[MEAS]`). The marks it logs after a
+  card comes or goes and after a listing it draws To-dos for are still to read on the board; To-dos lays out the
+  same timeline as Notes, with its box.
 
 ### What the port adds to the old
 
@@ -1556,3 +1566,40 @@ writes go to the card as the other lists' do.**
 - **Transcribe stays disabled** on an idea with no transcript, with the approved "To transcribe it, connect to
   Wi-Fi." under "No transcript" (§10). The live deck has no Wi-Fi until slice 4 and no Gemini until slice 5, and
   `StartTranscribe` refuses. An idea with its transcript has no Transcribe.
+
+### Settings' storage and Format SD
+
+**Settings shows the card's free space as the old's Settings read it, and Format SD formats the card on the storage
+service's worker; its outcome empties the archive, as the old's app_shell did.**
+
+- **The status** is the card's free space and fill (`GetStorageStats`), read on the status task, never on LVGL's:
+  at boot after the scan, then after each change that makes the lists due, a card come or gone or an archive event.
+  The free space is the old's `FormatStorageBytes` (`live_rules::FreeWords`): one decimal of the largest unit it
+  fills, in 1024s, "28.4 GB free", down to whole bytes. The card shows only when it is in, mounted and its space
+  read, the old's `has_sd_card`; otherwise "No card". The space is not read while a write or a format holds the
+  card, as the old's Settings did not: the reading stays due and the last one shows until it is read.
+- **A new reading** is drawn at once when Settings is on top. Under the dialog it is marked stale and drawn when
+  the dialog closes, and a screen over Settings shows it at Enter (`settings::StorageChanged`,
+  `settings::ShowIfStale`), as Vibe check's deck is. The same reading draws nothing.
+- **Format** starts at the yes: the wait toast with its seconds, Format SD disabled (§15), and every key and touch
+  dropped (`lvgl_display::HoldInput`). The seconds are `live_rules::FormatWaitSeconds` of the card's size, set once:
+  760 ms a GiB, from the slowest request (22558 ms, 30421 MiB), rounded up to the next 5 s. The format holds the
+  SPI bus the glass shares, so the card's worker is asked (`RequestFormatSdCard`) only once the wait is whole on the
+  glass (`lvgl_display::AfterNextFrame`, which draws the screen again if no frame came in 3 s). A card out or not ready at
+  the yes fails at once, as no card when it is out (the old's app_shell mapping); one that refuses later fails the
+  same way on the status task. The status task ends the worker's outcome once the worker lets the card go, reading
+  the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome, or
+  past three times the estimate, at least 2 min, with the format still shown running.
+- **After a format** the archive is empty, counted with no scan (`ResetForFormat`). Its event lists the card again
+  and redraws Home, which invites the first capture. The old also reset `summary_service`, which is slice 5's.
+- **After a failed format** the archive is scanned again, as the failure may have wiped the card all the same; the
+  old kept its counts.
+- **An outcome ends only a format the live model started**, once; an outcome with no format running is dropped.
+- **The default folders are made below the mount point**, each after its parent. The old made each path from "/",
+  the mount point too, and ESP-IDF 6.1's FAT driver answers a `mkdir` of its volume's root with EINVAL: the first
+  V1.0 walk's format wiped the card and then failed there (2026-12-22, `[FW]`). `storage_service_test` runs the
+  worker inline with a `mkdir` that answers so.
+- **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
+  card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
+- **Wi-Fi and Access point** stay the mock's toggles until slice 4; the live card overlays the mock's copy, so a
+  `mock g1` to `mock g7` word still shows its variant whole (`live_model_test`, `TestSettingsStorage`).

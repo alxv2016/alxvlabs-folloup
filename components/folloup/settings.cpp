@@ -9,6 +9,7 @@
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
+#include "timeline_page.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -35,7 +36,9 @@ constexpr const char *kSetupGuide = "Setup guide";
 constexpr const char *kFormatTitle = "Format SD card?";
 constexpr const char *kFormatMessage = "Everything on the card goes for good.";
 constexpr const char *kFormat = "Format";
-constexpr const char *kFormatWait = "Formatting SD card\xE2\x80\xA6";
+// The wait's estimate from the card's size, and what the glass does meanwhile: every press is dropped (the person:
+// "Use the UX Content writer for this", 2026-12-22; FOLLOUP_UI_PORT §19).
+constexpr const char *kFormatWait = "Formatting SD card\xE2\x80\xA6 About %u seconds. Nothing responds.";
 constexpr const char *kFormatDone = "SD card formatted";
 constexpr const char *kFormatFailed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
 constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again.";
@@ -70,12 +73,14 @@ static_assert(kDescY == 186 && kCaptionLine == 32, "the description stands under
 struct State {
     Parts p;
     bool active = false;           // Settings is the screen on top: a screen that another covers tells no news, and tells it when it is back (`Enter`)
+    bool stale = false;            // the live card changed under an overlay: shown once on top (FOLLOUP_UI_PORT §19)
     bool generation_seen = false;  // this screen has looked at the format's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
     lv_obj_t *storage = nullptr;   // the Storage heading's holder
     lv_obj_t *status = nullptr;    // the SD card's status: the glyph, the bar and its two words
     char description[64] = {};
+    char wait[72] = {};  // the wait's words, with the request's seconds
 };
 State s;
 
@@ -86,12 +91,21 @@ bool Busy(const SettingsData &data)
 
 void LinkReason(const SettingsData &data);
 
+// The wait's words for a started request, its seconds set once at the start, so the words are the same each time.
+const char *WaitWords(const FormatRequest &request)
+{
+    const unsigned seconds = request.wait_seconds < live_rules::kFormatWaitStepS ? live_rules::kFormatWaitStepS
+                                                                                  : request.wait_seconds;
+    std::snprintf(s.wait, sizeof s.wait, kFormatWait, seconds);
+    return s.wait;
+}
+
 // An outcome toast that replaced the wait has gone, at a press, and the format still runs: the wait shows again and is Format SD's linked reason again, so a busy Format SD
 // always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's).
 void OnToastGone()
 {
     if (s.p.root != nullptr && s.active && Busy(Settings())) {
-        ShowNews(s.p.root, widgets::ToastKind::kWait, kFormatWait, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(Settings().format), kFooterToastLowest);
         LinkReason(Settings());
     }
 }
@@ -237,7 +251,7 @@ void TellFormat(const FormatRequest &request)
     case FormatPhase::kIdle:
         break;
     case FormatPhase::kStarted:
-        ShowNews(s.p.root, widgets::ToastKind::kWait, kFormatWait, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(request), kFooterToastLowest);
         break;
     case FormatPhase::kSucceeded:
         ShowNews(s.p.root, widgets::ToastKind::kDone, kFormatDone, kFooterToastLowest);
@@ -345,11 +359,38 @@ void Exit(void *)
 {
     s.active = false;
 }
+
+// An overlay closed over Settings: what the card changed under it is drawn now.
+void OnCovered(bool covered, void *)
+{
+    if (!covered) {
+        ShowIfStale();
+    }
+}
 }  // namespace
 
 std::unique_ptr<router::Screen> Make()
 {
-    return router::MakeScreen(Create, Enter, Exit);
+    return router::MakeScreen(Create, Enter, Exit, OnCovered);
+}
+
+bool StorageChanged()
+{
+    if (s.p.root == nullptr) {
+        return false;
+    }
+    s.stale = true;
+    return ShowIfStale();
+}
+
+bool ShowIfStale()
+{
+    if (!s.stale || !OnTop(s.p.root)) {
+        return false;
+    }
+    const SettingsData &data = Settings();
+    Apply(data, Status());
+    return true;
 }
 
 void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
@@ -363,6 +404,7 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
     Layout(data);
     ShowStorage(data);
     ShowFormatButton(data);
+    s.stale = false;  // the card as it is now is drawn
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.p.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     // News is told only while Settings is the screen on top; one that lands under another screen waits for `Enter`, untold.

@@ -3,8 +3,11 @@
 // ringed, the confirm dialog, the wait, each outcome — drawn as the glass draws it, partial and full, to build/host/settings/*.pgm for the gate-2 sheet beside the approved mock, and what
 // must hold of them: the column and its gaps, the walk (exactly the old Settings' controls, then the footer) and where it opens, the two toggles and their coupling, the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
-// Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15).
+// Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
+// and Format SD through the live hook, a change drawn on top, held under the dialog, shown on return
+// (FOLLOUP_UI_PORT §19).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/settings.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
+// host-sources: components/folloup/timeline_page.cpp
 // Build and run: bash tests/host/run.sh settings_lvgl
 
 #include <cstdint>
@@ -224,6 +227,9 @@ void SaveFrame(const std::string &name)
 
 using folloup::FormatFailure;
 using folloup::SettingsVariant;
+
+// The wait's words for the mock's card, about 25 s (FOLLOUP_UI_PORT §19).
+const std::string kWait25 = "Formatting SD card\xE2\x80\xA6 About 25 seconds. Nothing responds.";
 
 // Settings in `variant`, built afresh through the router: Home under it, the screen on top, no ring; the dialog where the variant says so, as the bench word opens it.
 void Open(SettingsVariant variant)
@@ -578,7 +584,10 @@ void TestFormatWait()
     Click(DialogStop(1));
     Check(!widgets::DialogOpen() && folloup::Settings().format.phase == folloup::FormatPhase::kStarted, "Format closes it and starts the format");
     Check(Disabled(P().format) && Label(P().format) == "Formatting\xE2\x80\xA6", "Format SD is disabled and reads Formatting\xE2\x80\xA6");
-    Check(widgets::ToastShowing() && ToastWords() == "Formatting SD card\xE2\x80\xA6" && s_success == ok0, "the wait toast says Formatting SD card\xE2\x80\xA6, with no sound");
+    Check(widgets::ToastShowing() && ToastWords() == kWait25 && s_success == ok0, "the wait toast says how long, and that nothing responds, with no sound (" + ToastWords() + ")");
+    Check(widgets::ToastLinesFor(kWait25.c_str()) == 3 &&
+              widgets::ToastLinesFor("Formatting SD card\xE2\x80\xA6 About 995 seconds. Nothing responds.") <= 3,
+          "the wait takes three lines, the longest estimate too (" + N(widgets::ToastLinesFor(kWait25.c_str())) + ")");
     Check(widgets::DisabledReason(P().format) == widgets::ToastNow().words, "its reason is the wait toast's words");
     Check(lv_group_get_focused(G()) == P().setup_guide, "the focus waits on Setup guide beside it");
     const Box toast = Coords(widgets::ToastNow().box);
@@ -608,7 +617,7 @@ void TestFormatFailed()
 {
     Open(SettingsVariant::kG5);
     const int bad1 = s_error;
-    Check(widgets::ToastShowing() && ToastWords() == "Formatting SD card\xE2\x80\xA6" && Disabled(P().format), "G5 opens formatting: the wait toast and Format SD disabled");
+    Check(widgets::ToastShowing() && ToastWords() == kWait25 && Disabled(P().format), "G5 opens formatting: the wait toast and Format SD disabled");
     folloup::FinishFormat(false);
     fs::Apply(folloup::Settings(), folloup::Status());
     Check(ToastWords() == "Couldn\xE2\x80\x99t format the SD card. Try again." && s_error == bad1 + 1 && !Disabled(P().format), "a failure tells Couldn\xE2\x80\x99t format the SD card. Try again., with the error sound (" + ToastWords() + ")");
@@ -663,13 +672,13 @@ void TestRingUnderToast()
 void TestOutcomeUnderCover()
 {
     Open(SettingsVariant::kG5);
-    Check(widgets::ToastShowing() && ToastWords() == "Formatting SD card\xE2\x80\xA6", "G5 tells the wait");
+    Check(widgets::ToastShowing() && ToastWords() == kWait25, "G5 tells the wait");
     router::PushRoute("hw");
     Settle();
     Check(router::Depth() == 3, "the hardware test covers Settings");
     router::Pop();
     Settle();
-    Check(widgets::ToastShowing() && ToastWords() == "Formatting SD card\xE2\x80\xA6" && Disabled(P().format) && widgets::DisabledReason(P().format) == widgets::ToastNow().words,
+    Check(widgets::ToastShowing() && ToastWords() == kWait25 && Disabled(P().format) && widgets::DisabledReason(P().format) == widgets::ToastNow().words,
           "back on top, a wait that still runs is told again, and is Format SD's reason");
     router::PushRoute("hw");
     Settle();
@@ -730,6 +739,63 @@ void TestModel()
     Check(folloup::Settings().format.told, "told");
 }
 
+// The live card (FOLLOUP_UI_PORT §19): Settings reads the card through the live hook, Format SD asks it, and a change
+// the status task tells is drawn at once on top, held under the dialog until it closes, and shown on return from a
+// screen pushed over Settings.
+folloup::SettingsData s_live = {};
+int s_live_starts = 0;
+void LiveStorage(folloup::SettingsData *data)
+{
+    data->card = s_live.card;
+    data->free_words = s_live.free_words;
+    data->used_percent = s_live.used_percent;
+    data->format = s_live.format;
+}
+bool LiveStart()
+{
+    ++s_live_starts;
+    s_live.format = {folloup::FormatPhase::kStarted, FormatFailure::kGeneric, s_live.format.generation + 1, false, 40};
+    return true;
+}
+void LiveTold() { s_live.format.told = true; }
+constexpr folloup::LiveSettings kLive = {LiveStorage, LiveStart, LiveTold};
+
+void TestLiveCard()
+{
+    s_live = {};
+    s_live.card = true;
+    s_live.free_words = "7.5 GB free";
+    s_live.used_percent = 40;
+    folloup::SetLiveSettings(&kLive);
+    Open(SettingsVariant::kG1);
+    Check(TextOf(P().sd_free) == "7.5 GB free", "the live card's words, not the variant's");
+    s_live.free_words = "7.4 GB free";
+    Check(fs::StorageChanged() && TextOf(P().sd_free) == "7.4 GB free", "a change on top is drawn at once");
+    Click(P().format);
+    s_live.free_words = "7.3 GB free";
+    Check(!fs::StorageChanged() && TextOf(P().sd_free) == "7.4 GB free", "held while the dialog covers it");
+    Click(DialogStop(0));
+    Check(TextOf(P().sd_free) == "7.3 GB free", "drawn when the dialog closes");
+    Click(P().format);
+    Click(DialogStop(1));
+    Check(s_live_starts == 1 && Disabled(P().format), "Format asks the live card once, and the button waits");
+    Check(ToastWords() == "Formatting SD card\xE2\x80\xA6 About 40 seconds. Nothing responds.",
+          "the wait says the live card's estimate (" + ToastWords() + ")");
+    router::PushRoute("hw");
+    Settle();
+    s_live.format = {folloup::FormatPhase::kSucceeded, FormatFailure::kGeneric, s_live.format.generation + 1, false};
+    s_live.free_words = "30.0 GB free";
+    Check(!fs::StorageChanged(), "not drawn under the hardware test");
+    router::Pop();
+    Settle();
+    Check(TextOf(P().sd_free) == "30.0 GB free" && ToastWords() == "SD card formatted" && s_live.format.told,
+          "back on top: the card's words and the outcome, told through the live hook");
+    Check(!fs::ShowIfStale(), "nothing left to draw");
+    folloup::SetLiveSettings(nullptr);
+    router::PopToRoot();
+    Settle();
+}
+
 void RunChecks()
 {
     TestLayout();
@@ -749,6 +815,7 @@ void RunChecks()
     TestOutcomeUnderCover();
     TestFooterTile();
     TestModel();
+    TestLiveCard();
 }
 
 }  // namespace

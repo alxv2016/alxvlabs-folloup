@@ -40,7 +40,7 @@ constexpr uint32_t kWorkerStackBytes = 6144;
 constexpr UBaseType_t kWorkerPriority = 2;
 constexpr UBaseType_t kQueueDepth = 4;
 
-// The folders the earlier firmware makes on a freshly formatted card (FOLLOUP_UI_PORT §19).
+// The folders the earlier firmware makes on a freshly formatted card (FOLLOUP_UI_PORT §19), each after its parent.
 constexpr const char *kDefaultDirectories[] = {
     "recordings", "todos", "summaries", "files", "trash", "trash/recordings", "trash/todos",
 };
@@ -229,38 +229,15 @@ void Dispatch(const Notice &notice)
     }
 }
 
-bool EnsureDirectoryExists(const std::string &path)
-{
-    if (path.empty()) {
-        return false;
-    }
-    std::string partial = path.front() == '/' ? "/" : "";
-    size_t start = path.front() == '/' ? 1 : 0;
-    while (start <= path.size()) {
-        const size_t slash = path.find('/', start);
-        const std::string segment = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
-        if (!segment.empty()) {
-            if (partial.size() > 1 && partial.back() != '/') {
-                partial += "/";
-            }
-            partial += segment;
-            if (mkdir(partial.c_str(), 0775) != 0 && errno != EEXIST) {
-                ESP_LOGW(kTag, "mkdir %s: errno %d", partial.c_str(), errno);
-                return false;
-            }
-        }
-        if (slash == std::string::npos) {
-            break;
-        }
-        start = slash + 1;
-    }
-    return true;
-}
-
+// Each folder is made below the mount point, one mkdir each, its parents listed before it. The old walked the whole
+// path from "/", making the mount point too; ESP-IDF 6.1's FAT driver answers a mkdir of its volume's root with
+// EINVAL, not EEXIST, which failed every format after the card was wiped (FOLLOUP_UI_PORT §19, the V1.0 walk).
 bool EnsureDefaultDirectories()
 {
     for (const char *directory : kDefaultDirectories) {
-        if (!EnsureDirectoryExists(std::string(kMountPoint) + "/" + directory)) {
+        const std::string path = std::string(kMountPoint) + "/" + directory;
+        if (mkdir(path.c_str(), 0775) != 0 && errno != EEXIST) {
+            ESP_LOGW(kTag, "mkdir %s: errno %d", path.c_str(), errno);
             return false;
         }
     }

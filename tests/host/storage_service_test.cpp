@@ -4,20 +4,28 @@
 // and without one, the card-detect poll (a card in at boot, taken out and put back is mounted again; one that will not
 // mount is tried once on arrival, not on every poll), RunWithMountedFilesystem's one retry after a remount when a
 // handler fails with ESP_FAIL and the card is still in, GetStorageStats with and without a mount, and that every bus
-// lock is released. Init runs once a process, so each boot is a scenario in a child process of its own.
+// lock is released. Format SD on its worker, run inline: the default folders made below the mount point and never the
+// mount point itself, which ESP-IDF 6.1's FAT driver refuses with EINVAL, and a folder refused failing the format.
+// Init runs once a process, so each boot is a scenario in a child process of its own.
 // host-sources: components/storage_service/storage_service.cpp
 // Build and run: bash tests/host/run.sh storage_service
 
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
 #include "board.h"
 #include "board_config.h"
 #include "driver/gpio.h"
 #include "esp_vfs_fat.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
 #include "storage_service.h"
 
 namespace {
@@ -132,6 +140,27 @@ esp_err_t esp_vfs_fat_info(const char *, uint64_t *out_total_bytes, uint64_t *ou
     *out_total_bytes = s_total_bytes;
     *out_free_bytes = s_free_bytes;
     return ESP_OK;
+}
+
+namespace {
+std::vector<std::string> s_made;  // the folders mkdir made, in order
+int s_mkdir_fails = 0;            // the errno a folder's mkdir answers; 0 for none
+}  // namespace
+
+// mkdir as ESP-IDF 6.1's FAT driver answers it: EINVAL for the volume's root, /sdcard, and s_mkdir_fails for any
+// other path (FOLLOUP_UI_PORT §19, the first V1.0 walk of Format SD).
+extern "C" int mkdir(const char *path, mode_t)
+{
+    if (std::strcmp(path, "/sdcard") == 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    s_made.push_back(path);
+    if (s_mkdir_fails != 0) {
+        errno = s_mkdir_fails;
+        return -1;
+    }
+    return 0;
 }
 
 namespace {
@@ -276,6 +305,84 @@ void BadCardAtBoot()
     Check(ss::ReconcileCard() && ss::GetSnapshot().mounted && s_mounts == 2, "put back and good: mounted");
 }
 
+// --- Format SD on a worker run inline -------------------------------------------------------------------------------
+// The worker's queue holds one request; a receive with none ends the worker's loop by throwing.
+struct StopWorker {};
+void (*s_worker)(void *) = nullptr;
+int s_queue_tag = 0;
+unsigned char s_slot[16];
+size_t s_item_size = 0;
+bool s_queued = false;
+
+BaseType_t NoteWorker(void (*task)(void *), const char *, void *)
+{
+    s_worker = task;
+    return pdPASS;
+}
+QueueHandle_t MakeQueue(UBaseType_t, UBaseType_t item_size)
+{
+    if (item_size > sizeof s_slot) {
+        std::fprintf(stderr, "the worker's request is %u bytes; s_slot holds %zu\n", static_cast<unsigned>(item_size),
+                     sizeof s_slot);
+        std::abort();
+    }
+    s_item_size = item_size;
+    return &s_queue_tag;
+}
+BaseType_t Enqueue(QueueHandle_t, const void *item)
+{
+    std::memcpy(s_slot, item, s_item_size);
+    s_queued = true;
+    return pdTRUE;
+}
+BaseType_t Dequeue(QueueHandle_t, void *item)
+{
+    if (!s_queued) {
+        throw StopWorker{};
+    }
+    std::memcpy(item, s_slot, s_item_size);
+    s_queued = false;
+    return pdTRUE;
+}
+
+void RunWorker()
+{
+    try {
+        s_worker(nullptr);
+    } catch (const StopWorker &) {
+    }
+}
+
+// A card at boot, formatted: the folders are made below the mount point, the mount point never, and the outcome told.
+void FormatMakesFolders()
+{
+    host_stub::g_task_create = NoteWorker;
+    host_stub::g_queue_create = MakeQueue;
+    host_stub::g_queue_send = Enqueue;
+    host_stub::g_queue_receive = Dequeue;
+    ss::SetEventHandler(OnEvent, nullptr);
+    s_card_in = true;
+    Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    Check(ss::RequestFormatSdCard() == ESP_OK && s_worker != nullptr, "Format SD queued on the worker");
+    Check(s_last_event.phase == ss::OperationPhase::kStarted && ss::GetSnapshot().mode == ss::Mode::kFormatting,
+          "its start told, the card formatting");
+    RunWorker();
+    const std::vector<std::string> folders = {"/sdcard/recordings", "/sdcard/todos",          "/sdcard/summaries",
+                                              "/sdcard/files",      "/sdcard/trash",          "/sdcard/trash/recordings",
+                                              "/sdcard/trash/todos"};
+    Check(s_made == folders, "the default folders, each below the mount point, parents first");
+    Check(s_last_event.phase == ss::OperationPhase::kSucceeded && s_last_event.mode == ss::Mode::kAppMounted,
+          "formatted: told succeeded, the card mounted");
+    Check(!ss::IsWriteBusy(), "no write is left busy");
+
+    s_mkdir_fails = EIO;
+    s_made.clear();
+    Check(ss::RequestFormatSdCard() == ESP_OK, "Format SD again");
+    RunWorker();
+    Check(s_made.size() == 1 && s_last_event.phase == ss::OperationPhase::kFailed && s_last_event.last_error == ESP_FAIL,
+          "a folder the card refuses: the format fails at it, and says so");
+}
+
 // Runs one boot in a child process and adds its checks to the parent's; a child that crashes fails.
 void InChild(void (*scenario)(), const char *name)
 {
@@ -317,6 +424,7 @@ int main()
     InChild(NoCardAtBoot, "no card at boot");
     InChild(CardAtBoot, "a card at boot");
     InChild(BadCardAtBoot, "a bad card at boot");
+    InChild(FormatMakesFolders, "Format SD makes the folders");
     std::printf("storage service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

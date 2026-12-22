@@ -46,6 +46,7 @@ std::atomic<int64_t> s_ok_since{0};
 // its release waits in the queue. Since is written before held, as OK's are.
 std::atomic<bool> s_step_held[2] = {};
 std::atomic<int64_t> s_step_since[2] = {};
+std::atomic<bool> s_input_held{false};  // HoldInput: presses that begin now are dropped by the watcher
 
 GT911 s_touch;
 bool s_touch_ready = false;
@@ -126,19 +127,26 @@ TouchPoint ReadPanel(const TouchPoint &last)
 }
 
 // The watcher: reads the buttons and the touch panel every kWatchMs whatever LVGL is doing, ticks on each press, and
-// queues each change for LVGL to replay. The only reader of the GT911 and the button pins.
+// queues each change for LVGL to replay. The only reader of the GT911 and the button pins. While input is held, a press
+// that begins is followed to its release and neither queued nor ticked (PressDrop).
 void WatchTask(void *)
 {
     const gpio_num_t pins[3] = {bc::kButtonUp, bc::kButtonDown, bc::kPwrButton};
     const uint32_t keys[3] = {LV_KEY_PREV, LV_KEY_NEXT, LV_KEY_ENTER};
     bool was[3] = {};
     int64_t since[3] = {};
+    PressDrop drop[3];
     TouchPoint touch;
+    PressDrop touch_drop;
     for (;;) {
         const int64_t now = esp_timer_get_time();
         for (int i = 0; i < 3; ++i) {
             const bool down = gpio_get_level(pins[i]) == 0;
             if (down == was[i]) {
+                continue;
+            }
+            if (!(down ? drop[i].Begins(s_input_held) : drop[i].Ends())) {
+                was[i] = down;
                 continue;
             }
             const int64_t began = down ? now : since[i];
@@ -163,10 +171,15 @@ void WatchTask(void *)
             const TouchPoint next = ReadPanel(touch);
             const bool edge = next.pressed != touch.pressed;
             const bool moved = next.pressed && (next.x != touch.x || next.y != touch.y);
+            const bool passes = !edge          ? touch_drop.Continues()
+                                : next.pressed ? touch_drop.Begins(s_input_held)
+                                               : touch_drop.Ends();
             // A press needs room for its release too, and so does a move, so a release always finds a place: the GT911
             // reports a lift once. A change that finds no room waits for the next poll.
             const UBaseType_t room = uxQueueSpacesAvailable(s_touch_events);
-            if ((edge && (next.pressed ? room > 1 : room > 0)) || (!edge && moved && room > 1)) {
+            if (!passes) {
+                touch = next;
+            } else if ((edge && (next.pressed ? room > 1 : room > 0)) || (!edge && moved && room > 1)) {
                 xQueueSend(s_touch_events, &next, 0);
                 if (edge && next.pressed) {
                     Tick();
@@ -311,7 +324,8 @@ bool SendStepRelease(Keypad &pad, lv_indev_data_t *data)
 {
     const int slot = StepSlot(pad.repeat_key);
     const bool still = slot >= 0 && s_step_held[slot] && s_step_since[slot] == pad.repeat.since_us;
-    if (!still || !pad.repeat.Step(esp_timer_get_time(), LastRefreshEndUs(), RefreshBusy())) {
+    // Under a hold on input a key held from before it steps no more; its release still passes.
+    if (!still || s_input_held || !pad.repeat.Step(esp_timer_get_time(), LastRefreshEndUs(), RefreshBusy())) {
         return false;
     }
     pad.repeat_press_next = true;
@@ -464,12 +478,17 @@ void SetKeyObserver(void (*seen)(uint32_t key))
     s_key_seen = seen;
 }
 
+void HoldInput(bool held)
+{
+    s_input_held = held;
+}
+
 void PressButton(Button button, bool hold)
 {
     constexpr int64_t kPressUs = 80 * 1000;      // a quick press, well under the back hold
     constexpr int64_t kPastHoldUs = 100 * 1000;  // a hold that clearly passes it
-    if (s_key_events == nullptr) {
-        return;
+    if (s_key_events == nullptr || s_input_held) {
+        return;  // held: dropped as the watcher drops a press that begins now
     }
     const uint32_t key = button == Button::kUp ? LV_KEY_PREV : button == Button::kDown ? LV_KEY_NEXT : LV_KEY_ENTER;
     const bool ok = key == LV_KEY_ENTER;

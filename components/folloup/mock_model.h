@@ -485,6 +485,7 @@ struct FormatRequest {
     FormatFailure failure;   // when the phase is kFailed
     uint32_t generation;     // bumps at each start and each outcome: a screen shows the news once a change
     bool told;               // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
+    uint16_t wait_seconds = 0;  // while started: the wait's estimate from the card's size (live_rules::FormatWaitSeconds), set once at the start
 };
 
 struct SettingsData {
@@ -516,6 +517,17 @@ void SetAccessPoint(bool on);
 bool StartFormat();
 bool FinishFormat(bool succeeded, FormatFailure failure = FormatFailure::kGeneric);
 void MarkFormatTold();
+// The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): once live_model sets it on the device, and
+// while no `mock` word forces the mock, Settings() takes the card, its free words, the bar's fill and the format's
+// request from `storage` over the mock's toggles (Wi-Fi is slice 4's); StartFormat asks the card through `start_format`
+// and MarkFormatTold goes to `told`. FinishFormat stays the mock's: the card's worker sends the outcome. The host never
+// sets it, so its frames draw the variants.
+struct LiveSettings {
+    void (*storage)(SettingsData *data);  // fills card, free_words, used_percent and format
+    bool (*start_format)();
+    void (*told)();
+};
+void SetLiveSettings(const LiveSettings *live);
 
 // --- Wi-Fi (FOLLOUP_UI_PORT §16) ---------------------------------------------------------------------------------------------------------------
 //

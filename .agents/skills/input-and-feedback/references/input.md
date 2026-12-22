@@ -51,6 +51,10 @@ each press, and queues each change for LVGL to replay (STICKY_DESIGN_TOKENS §5;
   lost and moves focus once.
 - **A press is queued only with room left for its release**, so a release is never lost; a change that finds no room
   is read again at the next poll.
+- **A hold on input drops every press that begins under it** (`HoldInput`; `PressDrop` in `key_rules.h`): no tick,
+  nothing queued, up to its release, and a bench `key` word presses nothing; a press already down when the hold began
+  still ends, and a held UP or DOWN stops stepping. It is for a wait no press may cut through, Format SD's
+  (FOLLOUP_UI_PORT §19).
 - **The watcher is the only reader of the GT911 and the key pins** — no screen reads a pin or the touch bus itself.
 - **LVGL sees two input devices**: a keypad (`LV_INDEV_TYPE_KEYPAD`) that takes `LV_KEY_PREV` for UP, `LV_KEY_NEXT` for
   DOWN and `LV_KEY_ENTER` for OK, bound to the top screen's or overlay's focus group; and a pointer

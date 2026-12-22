@@ -1,6 +1,6 @@
 // The buttons' rules that need no hardware: when a held UP or DOWN steps again, when a held OK is a hold, which presses
 // nothing — it begins a recording and its release ends it (FOLLOUP_UI_PORT §14) — and when an OK is a second one, pressed before
-// the last OK's frame was drawn, and dropped. Pure and constexpr, as glass_rules.h
+// the last OK's frame was drawn, and dropped; and which presses a hold on input drops. Pure and constexpr, as glass_rules.h
 // is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
 // STICKY_DESIGN_TOKENS §5). input.cpp's keypad read is their one caller.
 
@@ -143,6 +143,28 @@ struct OkGate {
 
     // Whether an OK whose press began at `since_us` may act.
     constexpr bool Admits(int64_t since_us) const { return !awaiting && since_us >= open_us; }
+};
+
+// One button's or the touch panel's presses while input may be held (HoldInput): a press that begins while `held` is
+// dropped, and so is everything after it up to its release; a press that began before the hold passes to its end. The
+// watcher asks it at each change: `Begins` at a press, `Continues` at a touch's move, `Ends` at a release.
+struct PressDrop {
+    bool dropping = false;
+
+    // Whether the press that begins now passes.
+    constexpr bool Begins(bool held)
+    {
+        dropping = held;
+        return !dropping;
+    }
+    constexpr bool Continues() const { return !dropping; }
+    // Whether the release passes; the next press is judged afresh.
+    constexpr bool Ends()
+    {
+        const bool passes = !dropping;
+        dropping = false;
+        return passes;
+    }
 };
 
 }  // namespace lvgl_display

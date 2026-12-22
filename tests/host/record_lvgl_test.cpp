@@ -1047,7 +1047,8 @@ void HoldOverSettings()
     rec::Apply();
     Settle();
     Check(lv_screen_active() == folloup::settings::Root() && lv_obj_has_state(folloup::settings::PartsNow().format, LV_STATE_DISABLED), "Settings is formatting: Format SD is disabled");
-    CheckWaitSurvivesHold("Settings", folloup::settings::PartsNow().format, "Formatting SD card\xE2\x80\xA6");
+    CheckWaitSurvivesHold("Settings", folloup::settings::PartsNow().format,
+                          "Formatting SD card\xE2\x80\xA6 About 25 seconds. Nothing responds.");
 }
 
 // Time while the network is asked for the time: Save is disabled, "Syncing time…" its reason (FOLLOUP_UI_PORT §17).

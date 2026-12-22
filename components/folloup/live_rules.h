@@ -198,5 +198,41 @@ inline void DurationWords(uint32_t duration_ms, char *out, size_t size)
     std::snprintf(out, size, "%llu s", static_cast<unsigned long long>(seconds < 1 ? 1 : seconds));
 }
 
+// --- Settings' storage (slice 1) ------------------------------------------------------------------------------------
+// The card's free space under Settings' bar, the old's FormatStorageBytes: one decimal of the largest unit it fills,
+// in 1024s, "28.4 GB free", and whole bytes under a kilobyte (FOLLOUP_UI_PORT §15, §19).
+inline void FreeWords(uint64_t bytes, char *out, size_t size)
+{
+    constexpr uint64_t kKilobyte = 1024ULL;
+    constexpr uint64_t kMegabyte = 1024ULL * kKilobyte;
+    constexpr uint64_t kGigabyte = 1024ULL * kMegabyte;
+    if (bytes >= kGigabyte) {
+        std::snprintf(out, size, "%.1f GB free", static_cast<double>(bytes) / static_cast<double>(kGigabyte));
+    } else if (bytes >= kMegabyte) {
+        std::snprintf(out, size, "%.1f MB free", static_cast<double>(bytes) / static_cast<double>(kMegabyte));
+    } else if (bytes >= kKilobyte) {
+        std::snprintf(out, size, "%.1f KB free", static_cast<double>(bytes) / static_cast<double>(kKilobyte));
+    } else {
+        std::snprintf(out, size, "%llu B free", static_cast<unsigned long long>(bytes));
+    }
+}
+
+// Format SD's wait, in whole seconds, from the card's size, for the wait's words (FOLLOUP_UI_PORT §19): the slowest
+// request of the V1.0 walks, 22558 ms for a 30421 MiB card (2026-12-22, `[MEAS]`), is 760 ms a GiB. Rounded up to the
+// next 5 s, never below 5, so it errs long.
+inline constexpr uint64_t kFormatMsPerGib = 760;
+inline constexpr uint16_t kFormatWaitStepS = 5;
+inline constexpr uint16_t kFormatWaitMostS = 995;  // three digits: the wait's words keep their three lines
+
+constexpr uint16_t FormatWaitSeconds(uint64_t card_bytes)
+{
+    const uint64_t ms = (card_bytes >> 20) * kFormatMsPerGib / 1024;
+    const uint64_t seconds = (ms + 999) / 1000;
+    const uint64_t stepped = (seconds + kFormatWaitStepS - 1) / kFormatWaitStepS * kFormatWaitStepS;
+    return static_cast<uint16_t>(stepped < kFormatWaitStepS   ? kFormatWaitStepS
+                                 : stepped > kFormatWaitMostS ? kFormatWaitMostS
+                                                              : stepped);
+}
+
 }  // namespace live_rules
 }  // namespace folloup
