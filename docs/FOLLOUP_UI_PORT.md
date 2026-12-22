@@ -1304,9 +1304,9 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; Follow-ups live with its writes, walked on a V1.0 `[FW]`; Notes and To-dos live with their writes, walked on a V1.0 `[FW]`; Details shows the card's recording from any live list; the Sticky live from Follow-ups' list, walked on a V1.0 `[FW]`; Vibe check's deck live with its writes, walked on a V1.0 `[FW]`; Settings' storage and Format SD live, walked on a V1.0 `[FW]` |
-| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | In progress: the clock, the tick, Home's date line, the zone and Save built, and the host tests pass; the clock and the tick walked on a V1.0 `[FW]`, the zone and the edited-only Save to walk |
-| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
+| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time waits on slice 4 |
+| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | In progress: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0; `recording_service`'s capture, `recording_session_service` and Record's sheet not started |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
@@ -1359,7 +1359,8 @@ reaches each screen the slice turned real by `key` words.
 
 ### Known gaps of slice 1
 
-**Slice 1 makes Home and the lists live and leaves five gaps, each closed later in the slice or by a later one.**
+**Slice 1 makes Home and the lists live and leaves five gaps open: the first closes with slices 3 to 5, and each
+other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
 - **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
   toggles read the mock** until slice 4, Record until slice 3, and Vibe check's Transcribe until slice 5. Details
@@ -1424,11 +1425,13 @@ it.**
   2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
   minute.
 - **Time's Save** has no Wi-Fi until slice 4. The zone is kept first (`timezone_service::SetZone`), keeping the wall
-  clock; a zone NVS refuses fails the save and keeps nothing. Then, when a roller kept a change or the clock was never
-  set, the rollers' time, a wall time in the zone just kept, is written to the RTC and then to the system clock
-  (`timezone_service::SetManualDateTime`), and every bar follows at once; a time the RTC refuses fails the save with
-  the zone kept, and Save again writes the same rollers. The old wrote the system clock first. A Save of the zone
-  alone writes no clock (`[P]` 2026-12-21, "Write only if edited").
+  clock; a zone NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone just
+  kept, goes to the RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
+  change or the clock is unset. Every bar follows at once. A time the RTC refuses fails the save with the zone kept,
+  and Save again writes the same rollers. The old writes the system clock first. A Save of the zone
+  alone writes no clock (`[P]` 2026-12-21, "Write only if edited"). On a V1.0 a zone-only Save kept the wall clock,
+  the source `rtc` and the zone across a reset, and an edited minute made it `manual` and stayed in the RTC across one
+  (`[FW]`, 2026-12-22).
 - **One lock** (`s_write_mutex`) covers a manual time's two writes, a zone's change and every read of the local time,
   so the status task never reads the old instant in the new zone.
 - **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`), the local
@@ -1603,3 +1606,95 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
 - **Wi-Fi and Access point** stay the mock's toggles until slice 4; the live card overlays the mock's copy, so a
   `mock g1` to `mock g7` word still shows its variant whole (`live_model_test`, `TestSettingsStorage`).
+
+### The microphone
+
+**`microphone_service` and `pdm_mic` come over with the old's names, and `microphone_service` is the one owner of the
+microphone: the hardware test's listener goes through it too.**
+
+- **The owner is `microphone_service`** (`[P]` 2026-12-22, "Yes I approve"). How it holds
+  the microphone, one user at a time, is STICKY_HARDWARE_SPECS §4.2's. `devices` keeps its listener's functions and
+  signatures, which the hardware test's Listen and the console's `sound band` use, and each now goes through the
+  service. Two owners would each allocate a channel on GPIO19 and GPIO20 and race `PDM_EN`. The arrow is `devices` →
+  `microphone_service` → `pdm_mic` → `board_config`; the service names no `devices`, so there is no cycle
+  (`esp_idf.py check`, 0 hits). The reverse, the service on `devices`, is refused: the old's recording service would
+  reach the board through the hardware test's component, and `pdm_mic` would stay a second driver.
+- **The one-user claim is atomic** (`microphone_service::Enable`; its mechanics are STICKY_HARDWARE_SPECS §4.2's).
+  Three callers can ask for the microphone today. The console's `sound band` runs on the console's task. The hardware
+  test's Listen screen calls `devices::StartListening` on LVGL's task. The capture runs on the task `mic record` starts.
+  A refused caller never waits on LVGL's task and never shares the channel. Each caller disables only after its own
+  `Enable` answered OK. `microphone_service_test` fails on the old's shared `Enable`, which answers OK to both. Once
+  `recording_service` is ported its session is the one capture, and the hardware test goes with slice 7.
+- **What is kept of the old:** `Init`, `Enable`, `Disable`, `ReadSamples`, `CalculateLevelPercent`,
+  `LastInputLevelPercent`, `LogDebugStatus`, 16 kHz, `PdmMic`'s channel (six descriptors of 240 frames, mono, the PCM
+  slot format) and the level as the mean of the absolute values against 32768. **What changes:** the pins come from
+  `board_config.h` (`kPdmClk`, `kPdmData`, `kPdmEn`), not the old's `sticky_board_config.h`. `PDM_EN` is set and never
+  configured, with no `gpio_config` (STICKY_HARDWARE_SPECS §4.2). Its lead over the clock is `kMicPowerSettleMs`,
+  20 ms, not the old's 10. `Enable` is the atomic claim above, not the old's shared one, and `Disable` releases it.
+  **What the port adds:** `IsEnabled`, the claim as a status line reads it, and `DiscardMs`, which reads and
+  drops a start's milliseconds and leaves the level alone, so a level and a capture both start after
+  `kMicLevelSettleMs` (200 ms).
+
+### The microphone's bench words
+
+**Three words let another machine play speech at the board, record it and read it back over the console.**
+
+- **The bench words**, registered with `app_hooks::OnConsoleWord` from `folloup::Install`, beside the live model (`mic_bench.cpp`), for a
+  walk in which another machine plays speech at the board:
+  - **`mic record <ms>`**, 500 to 10000: take the microphone, drop 200 ms, capture `<ms>` of 16 kHz mono into one PSRAM
+    buffer, let it go. Each accepted record takes the next number, 1 after boot, and its lines carry it, so a script
+    never takes an earlier run's line for this run's. It prints `mic: recording #<n>` the moment the capture starts, so
+    the speech starts on that line; then `mic: recorded #<n> <samples> samples in <ms> ms, level <percent>%, peak <abs
+    peak>`, then `mic: stack <bytes> bytes never used #<n>`, then `mic: ready #<n>`. `ms` is the length asked,
+    `samples` the length held, 16 a millisecond. A failure prints `mic: failed #<n>: …` in the recorded line's place,
+    and the stack and ready lines follow; a microphone held by a listener prints `mic: busy: …` there. A refusal
+    while a capture runs prints `mic: busy: a capture is running` and no ready line, which the capture's own prints.
+    The capture runs on a task of its own (`mic_record`, 4096 bytes, priority 4, above the refresh's scan task and under
+    the input watcher), blocked on the DMA, never on LVGL's task and never under the display's lock.
+  - **`mic dump`**: `@mic begin <samples> 16000 #<n>`, n the run that filled the buffer, then the buffer as little-endian int16 in base64 lines, each
+    `@mic`, a space and 76 characters (57 bytes) except the last, then `@mic end <crc32 of the raw bytes, 8 lowercase hex>`. The CRC
+    is `esp_rom_crc32_le(0, …)`, chained across the lines, which equals zlib's `crc32` of the bytes (checked in the walk
+    below). The buffer stays until the next record; `mic dump` with none prints `mic: nothing recorded`.
+  - **`mic`** prints the service's status (`LogDebugStatus`), the buffer's samples, whether a capture runs and how
+    many runs there have been.
+- **The dump is slow**: the console is 115200 baud, about 11.5 KB/s, so the dump of a capture takes four times its
+  length: 16.2 s for 4 s (`[MEAS]`, 2026-12-22), about 40 s for the 10 s most. A line is printed whole, but a log line
+  from another task can land between two; a walk checks the CRC and asks again. The dump yields one tick every eight
+  lines: the console's UART writes poll, so a long run of lines starved the idle task on its core and the task watchdog
+  fired 6 s in, writing into the middle of a line (`[MEAS]`, 2026-12-22, the first dump).
+
+### The microphone's walk
+
+**A V1.0 heard the Mac's speech and the buzzer through the one owner, and read each dump back with its CRC; a V2.0 is
+still to walk.**
+
+- **Speech from the Mac** (`[MEAS]`, 2026-12-22, `tests/bench/speak_record.py`, the Mac's volume at 94 and its
+  speaker beside the board's bottom edge). The phrase is played at the board while `mic record` runs. The default
+  voice's 5 s clip stood 27.9 dB over the room, its envelope following the phrase's at 0.79; Samantha's 6 s clip,
+  22.7 dB at 0.77. Both passed, and the Mac played the first back. A control with the phrase at volume 0 read
+  1.6 dB at 0.21 and failed, as it should. The bar is 12 dB and 0.5 (build-run-test → The microphone).
+
+- **Walked on a V1.0** (`[FW]`, 2026-12-22): `mic record 4000` printed the three lines, 64000 samples; `mic dump`
+  gave 2248 lines whose CRC-32 matched zlib's of the decoded bytes, twice, on two different captures. The buzzer's
+  error, success and recording-start sounds played at 0.5, 1.5 and 2.5 s into a capture. The samples held each as a
+  burst at 0.6, 1.7 and 2.7 s, peak 5249 (`[MEAS]`). `sound band` read through the same owner, the room at 47.7 and 57.0 RMS and
+  4 kHz the loudest of its twelve pitches (STICKY_HARDWARE_SPECS §4.2 holds the figures). Not yet seen: a V2.0 and the
+  hardware test's own Listen screen.
+- **The claim, raced on a V1.0** (`[FW]`, 2026-12-22): `mic record 5000` and, about two seconds later, `sound band`.
+  The capture ran whole, `mic: recorded #1 80000 samples in 5000 ms, level 4%, peak 2139`; `sound band` got a refusal at
+  once, `devices: StartListening: the microphone is not free, or PDM open`, and printed "the microphone did not
+  answer". Neither failed mid-run.
+- **The capture task's stack** (`[MEAS]`, 2026-12-22): 2028 bytes of the 4096 never used on the first record after boot,
+  which also ran `microphone_service::Init` on that stack, and the same after a 10 s capture. The size stays at 4096.
+  `mic dump` after the 10 s capture began `@mic begin 160000 16000 #2` and its CRC matched zlib's.
+- **A capture holds a slow offset, which the level meter counts as sound** (`[MEAS]`, 2026-12-22). A quiet room's
+  samples have a mean near 1900 falling to 1400 over 4 s, with a spread of about 50. So the old's level, the mean of
+  the absolute values, reads 4 to 5% in a room with no speech. The port keeps the old's level, which the walk's `level` prints; a
+  level that ignores the offset, or a filter that removes it before a clip is kept, would change the old's logic and
+  waits on a decision. Its cause is not known: STICKY_HARDWARE_SPECS §10 holds it open.
+- **The host tests.** `microphone_service_test` runs the service against a stand-in for `pdm_mic`. It checks the pins
+  and the 20 ms it builds the driver from, the level, and `DiscardMs`' 3200 samples for 200 ms and its ends. It checks
+  the claim too: a second `Enable` is refused, even one that arrives during the first's lead, and a failed `Enable` or
+  a `Disable` lets it go. Six of its checks fail with the claim off. `mic_dump_test` checks the base64 against RFC
+  4648, the dump's framing and run number, its decode back to the samples, its CRC, the recorded line and the
+  argument's bounds.

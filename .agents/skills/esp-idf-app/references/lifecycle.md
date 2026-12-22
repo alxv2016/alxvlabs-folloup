@@ -71,8 +71,10 @@ a task or a single reader — and a caller goes through that owner, never round 
   once from any task but an ISR, and a new request cuts the sound playing — a tick never waits behind a melody. No
   caller writes LEDC itself. A widget sounds an outcome through `lvgl_display::PlayCue`, which the shell maps to a
   sound word (APP_ARCHITECTURE §1); the press's tick is the input watcher's (STICKY_DESIGN_TOKENS §5).
-- **The microphone has one listener.** `devices::StartListening` to `StopListening`, or `ListenLevel` whole; a second
-  `StartListening` while one is open answers `ESP_ERR_INVALID_STATE`. A screen that listens stops in `OnExit`.
+- **The microphone has one owner and one user at a time.** `microphone_service` owns the channel and `PDM_EN`
+  (STICKY_HARDWARE_SPECS §4.2). `devices::StartListening` to `StopListening`, or `ListenLevel` whole, go through it.
+  A second listener while one or a capture holds it gets `ESP_ERR_INVALID_STATE`. A screen that listens stops in
+  `OnExit`.
 - **The keys and the GT911 have one reader** — the input watcher, `eink_input` in `lvgl_display`. It polls UP
   (GPIO5), DOWN (GPIO6) and OK (GPIO4) and the touch panel every 10 ms, ticks on each press, and queues each change for
   LVGL's read callbacks to replay. No feature reads a key pin or the GT911 itself; it observes through

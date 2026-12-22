@@ -223,7 +223,7 @@ high before the first clock `[FW]`. The SDSPI driver then configures it again as
 | `BUZZER_PWM` | GPIO48 | LEDC PWM into the low-side MOSFET Q8; 100 kΩ pull-down | `[SCH]` `[FW]` |
 | `PDM_CLK` | GPIO19 | PDM clock out; the native USB D− pin (§1) | `[SCH]` |
 | `PDM_DATA` | GPIO20 | PDM data in; the native USB D+ pin (§1) | `[SCH]` |
-| `PDM_EN` | GPIO38 | High switches on `MIC_PWR` (U13); 100 kΩ pull-down; 10 ms to settle | `[SCH]` `[FW]` |
+| `PDM_EN` | GPIO38 | High switches on `MIC_PWR` (U13); 100 kΩ pull-down; 20 ms before the clock starts (§4.2) | `[SCH]` `[FW]` |
 
 ### 3.5 Power and console
 
@@ -329,6 +329,28 @@ Seeed's hardware block diagram `[DOC]`.
   the person's ear on 2026-11-24, with no numbers taken `[TEAM]`.
 - **`PDM_EN` is driven, never configured again** — `board::Init` makes it an output, low; the microphone's start sets
   its level only, since `gpio_config` on a pin already driven logs "gpio: conflict found for GPIO[38]" each time `[MEAS]`.
+- **`microphone_service` is the microphone's one owner** — it holds the I2S PDM RX channel and `PDM_EN`'s level, through
+  `pdm_mic`, the earlier firmware's driver, ported. Nothing else opens a channel on GPIO19 and GPIO20, and after
+  `board::Init` nothing else sets GPIO38's level but power-off. Three callers go through the service: `devices`'
+  listener for the console's `sound band`, the same listener for the hardware test's Listen screen on LVGL's task, and
+  the recording's capture.
+- **They take the microphone one at a time, by an atomic claim** `[FW]`. `Enable` takes it. Of two callers, even two
+  at once, one is granted it and the other is refused with `ESP_ERR_INVALID_STATE`, even during the first's lead on
+  `PDM_EN`. The earlier firmware answers OK to both, so its first `Disable` cuts the second. Only the granted caller
+  calls `Disable`, which powers the microphone off and lets the claim go. A failed `Enable` holds nothing.
+- **The service starts `PDM_EN` 20 ms before the clock** (`kMicPowerSettleMs`), as Seeed's `demo_microphone.cpp`
+  does `[SRC]`; the earlier firmware has 10. It powers the microphone off at Disable and keeps the channel allocated
+  between captures. The PCM slot format is the earlier firmware's `I2S_PDM_RX_SLOT_PCM_FMT_DEFAULT_CONFIG` mono. On
+  this chip ESP-IDF 6.1's `I2S_PDM_RX_SLOT_DEFAULT_CONFIG` is the same `[SRC]` `[D]`. A level's first 200 ms are read
+  and dropped by `microphone_service::DiscardMs` (`kMicLevelSettleMs`, a start still to be tuned on the board `[?]`).
+  So a capture and a level start after the power-up's swing.
+- **A capture holds a slow offset after the 200 ms** `[MEAS]`. On a V1.0 on 2026-12-22, a 4 s capture in a quiet room
+  had a mean near 1900 falling to about 1400, with a spread of about 50 in each 0.1 s. The level meter, the mean of
+  the absolute values, read 4 to 5 % in silence on that and six more captures of 0.5 to 10 s. Its cause and its
+  handling are open (§10).
+- **The room reads 47.7 and 57.0 RMS in two `sound band` runs** through `microphone_service`, on the same V1.0 on
+  2026-12-22 `[MEAS]`. That is against the 27 above from before the port; 4 kHz read 1680 and 1332 against 2155. The
+  runs differ in the room, the position and the build, so the gap is not put down to any one of them.
 - **The GT911's address is chosen by `TP_INT`'s level while `TP_RST` is low** — high selects `0x14`, low `0x5D`; the
   10 kΩ pull-up on `TP_INT` makes `0x14` the default `[DS]` `[SCH]`.
 - **The GT911 reports its resolution at `0x8146`; this board's reads `E0 01 20 03`, 480 x 800** `[MEAS]`.
@@ -606,7 +628,8 @@ the card before the panel, then the rest.**
    tries `[FW]`.
 7. **The IMU and the SHT40**, on the sensor bus `[FW]`.
 8. **Wi-Fi** `[FW]`.
-9. **The microphone** — `PDM_EN` high, 10 ms, then I2S PDM RX `[FW]`.
+9. **The microphone** — `PDM_EN` high, 20 ms, then I2S PDM RX, started by `microphone_service` when something asks for
+   the microphone, never at boot (§4.2) `[FW]`, on a V1.0 only; a V2.0's is unwalked.
 10. **The buttons**, last `[FW]`.
 
 ---
@@ -724,3 +747,5 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | The IMU motion thresholds in §6, with a date and a build | Open | The motion log on the board, picked up and set down |
 | The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |
+| The microphone's slow offset (§4.2): a quiet capture's mean near 1900 falling to about 1400, so the level meter reads 4 to 5 % in silence — its cause, which is not known, and whether the firmware removes it | Open | Captures of 30 s or more in a quiet room, from power-up and after a minute on, on a V1.0 and a V2.0 |
+| `PDM_CLK`'s level while the channel stays allocated and `PDM_EN` is low (§4.2) — a state the earlier `devices` code never held, since it deleted the channel at each stop; whether the clock keeps running into the unpowered microphone, and its draw | Open | A scope on GPIO19 and the rail's current between captures, on a V1.0 and a V2.0 |

@@ -1,6 +1,7 @@
 #include "devices.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -11,7 +12,6 @@
 #include "bq27220.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
-#include "driver/i2s_pdm.h"
 #include "driver/ledc.h"
 #include "driver/sdspi_host.h"
 #include "esp_check.h"
@@ -21,6 +21,7 @@
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "microphone_service.h"
 #include "pcf8563.h"
 #include "sdmmc_cmd.h"
 
@@ -391,51 +392,19 @@ void Tick()
     Play(sound::Word::kTick);
 }
 
-// The microphone's channel while a listener has it open: StartListening to StopListening.
-i2s_chan_handle_t s_mic = nullptr;
+// Whether this listener holds the microphone: StartListening to StopListening. The channel and PDM_EN are
+// microphone_service's, the one owner (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_UI_PORT §19), and its Enable is the claim:
+// a listener refused it (a capture or another listener holds the microphone) answers ESP_ERR_INVALID_STATE, and only a
+// listener that was granted it disables, so a StopListening never cuts a capture.
+std::atomic<bool> s_listening{false};
 
 esp_err_t StartListening(uint32_t settle_ms)
 {
-    ESP_RETURN_ON_FALSE(s_mic == nullptr, ESP_ERR_INVALID_STATE, kTag, "the microphone is open already");
-    // PDM_EN is an output since board::Init drove it low: set its level, never configure it again — gpio_config on a pin
-    // already driven logs "conflict found" each time.
-    gpio_set_level(bc::kPdmEn, 1);
-    vTaskDelay(pdMS_TO_TICKS(bc::kMicPowerSettleMs));
-
-    i2s_chan_handle_t rx = nullptr;
-    i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
-    esp_err_t err = i2s_new_channel(&chan, nullptr, &rx);
-    i2s_pdm_rx_config_t pdm = {};
-    pdm.clk_cfg = I2S_PDM_RX_CLK_DEFAULT_CONFIG(16000);
-    pdm.slot_cfg = I2S_PDM_RX_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
-    pdm.gpio_cfg.clk = bc::kPdmClk;
-    pdm.gpio_cfg.din = bc::kPdmData;
-    if (err == ESP_OK) {
-        err = i2s_channel_init_pdm_rx_mode(rx, &pdm);
-    }
-    if (err == ESP_OK) {
-        err = i2s_channel_enable(rx);
-        if (err != ESP_OK) {
-            i2s_del_channel(rx);
-        }
-    } else if (rx != nullptr) {
-        i2s_del_channel(rx);
-    }
-    if (err != ESP_OK) {
-        gpio_set_level(bc::kPdmEn, 0);
-        ESP_RETURN_ON_ERROR(err, kTag, "PDM open");
-    }
-    s_mic = rx;
+    ESP_RETURN_ON_ERROR(microphone_service::Enable(), kTag, "the microphone is not free, or PDM open");
+    s_listening = true;
     // The microphone's power-up and the filter's start come out as a slow swing far louder than a room: read and drop
     // them, so no level holds them (STICKY_HARDWARE_SPECS §4.2).
-    int16_t samples[512];
-    size_t dropped = 0;
-    const size_t settle = 16 * std::max<uint32_t>(settle_ms, bc::kMicLevelSettleMs);  // 16 samples a millisecond
-    while (dropped < settle && err == ESP_OK) {
-        size_t got = 0;
-        err = i2s_channel_read(s_mic, samples, sizeof(samples), &got, 1000);
-        dropped += got / sizeof(int16_t);
-    }
+    const esp_err_t err = microphone_service::DiscardMs(std::max<uint32_t>(settle_ms, bc::kMicLevelSettleMs));
     if (err != ESP_OK) {
         StopListening();
     }
@@ -445,7 +414,7 @@ esp_err_t StartListening(uint32_t settle_ms)
 esp_err_t ReadLevel(uint32_t ms, float *rms, int *peak)
 {
     ESP_RETURN_ON_FALSE(rms != nullptr && peak != nullptr, ESP_ERR_INVALID_ARG, kTag, "outputs");
-    ESP_RETURN_ON_FALSE(s_mic != nullptr, ESP_ERR_INVALID_STATE, kTag, "the microphone is not open");
+    ESP_RETURN_ON_FALSE(s_listening, ESP_ERR_INVALID_STATE, kTag, "the microphone is not open");
     double sum = 0, sum_sq = 0;
     size_t count = 0;
     int max_abs = 0;
@@ -454,13 +423,13 @@ esp_err_t ReadLevel(uint32_t ms, float *rms, int *peak)
     const size_t wanted = 16 * ms;  // 16 samples a millisecond
     while (count < wanted && err == ESP_OK) {
         size_t got = 0;
-        err = i2s_channel_read(s_mic, samples, sizeof(samples), &got, 1000);
-        for (size_t i = 0; i < got / sizeof(int16_t); ++i) {
+        err = microphone_service::ReadSamples(samples, 512, &got, 1000);
+        for (size_t i = 0; i < got; ++i) {
             sum += samples[i];
             sum_sq += static_cast<double>(samples[i]) * samples[i];
             max_abs = std::max(max_abs, std::abs(static_cast<int>(samples[i])));
         }
-        count += got / sizeof(int16_t);
+        count += got;
     }
     ESP_RETURN_ON_ERROR(err, kTag, "PDM read");
     ESP_RETURN_ON_FALSE(count > 0, ESP_ERR_INVALID_SIZE, kTag, "no samples");
@@ -472,12 +441,9 @@ esp_err_t ReadLevel(uint32_t ms, float *rms, int *peak)
 
 void StopListening()
 {
-    if (s_mic != nullptr) {
-        i2s_channel_disable(s_mic);
-        i2s_del_channel(s_mic);
-        s_mic = nullptr;
+    if (s_listening.exchange(false)) {
+        microphone_service::Disable();
     }
-    gpio_set_level(bc::kPdmEn, 0);
 }
 
 esp_err_t ListenLevel(uint32_t ms, float *rms, int *peak)

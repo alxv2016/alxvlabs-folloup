@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's bench, anim, pages, key and mock words, screenshot.py's one-bit frame), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's bench, anim, pages, key and mock words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -151,6 +151,26 @@ the person watches the glass before each full refresh. `console_word.py mock p1|
 (FOLLOUP_UI_PORT §4). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
 stop on `ModuleNotFoundError: serial` before they open the port.
 
+### The microphone
+
+The microphone is tested with the Mac's own voice, never the person's. `tests/bench/speak_record.py` renders a phrase
+with macOS `say` and sends `mic record <ms>`. On the board's `mic: recording` line it plays the phrase at the board
+with `afplay`. `mic dump` then brings the clip back, and the script checks its CRC and writes `clip.wav` beside
+`phrase.wav` in `build/bench/mic`.
+
+- **It passes** when the speech stands `--min-ratio` (4, 12 dB) over the room before it, and the clip's 20 ms
+  envelope follows the phrase's with a correlation of `--min-corr` (0.5).
+- **`--play`** plays the clip back on the Mac, for the person's ear.
+- **`--selftest`** checks the script with no board: a stale line of an earlier run, a busy board, a failed capture,
+  a garbled dump, another run's clip, and speech, silence and a faint phrase against the judge. Run it after any change
+  to the script or to the `mic` words' lines.
+- **Keep the setup fixed**: the Mac's volume, and its speaker within a hand's width of the board's microphone, on the
+  bottom edge (STICKY_HARDWARE_SPECS §9). Change `--phrase` and `--voice` (`say -v '?'` lists them) to vary the test.
+- **The walk is `mic record` today.** Record by holding OK is not ported yet (slice 3, FOLLOUP_UI_PORT §19); once it
+  is, its walk will play the phrase while OK is held and read the saved clip with `archive`.
+
+The clip records the room, so keep it in `build/`, which git ignores, and never commit it.
+
 ## Checks
 
 - [ ] (script) The build passes through `quiet.py` with no new warning in the project's own sources
@@ -196,6 +216,11 @@ stop on `ModuleNotFoundError: serial` before they open the port.
   outside any wrapped paragraph.
 - **The shot is clean but the glass is not** → the shot is the frame sent, not the ink → judge the glass by eye or a
   photo (STICKY_EPAPER_WAVEFORMS §6).
+- **`speak_record.py` fails on the ratio with a clip that sounds right** → the Mac's volume or the speaker's place
+  changed between walks → set them back before reading a mic change into the number; `summary.json` keeps each walk's
+  room and speech levels to compare.
+- **`speak_record.py` alone is not a walk** → the guard counts only a `console_word.py` call with `key` → press at
+  least one `key` on the build under test as well.
 
 ## Sources
 

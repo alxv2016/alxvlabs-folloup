@@ -28,8 +28,8 @@ apart (STICKY_EPAPER_WAVEFORMS §3.5, §4).
 ## Scope
 
 - **In** — building `build/`; flashing it, or a folder a version experiment built (`flash.py --build-dir`); an erase or
-  a write below the app when the task needs one; resets; `boot_check.py`, `console_word.py`, `screenshot.py` and the
-  benchmark; reading logs and frames; the walk's verdict.
+  a write below the app when the task needs one; resets; `boot_check.py`, `console_word.py`, `screenshot.py`,
+  `speak_record.py` and the benchmark; reading logs, frames and clips; the walk's verdict.
 - **Out** — firmware, docs, the kit, commits. A walk that needs a console word the firmware lacks is reported as that
   need, with the word's shape; the coordinator adds it.
 
@@ -72,13 +72,18 @@ Or a log to triage.
    renders, what is cut off or overlaps, where the ring sits, and what differs from the approved mock when one is given.
    A state not reached, or a frame that does not show what the walk asked, is a FAIL. The frame is what the firmware
    sent, not the ink (STICKY_EPAPER_WAVEFORMS §6.2).
-7. **The refresh, when the display changed** — `python tests/bench/console_word.py --listen 120 bench`; report each
+7. **The microphone, when capture or recording changed** — `python tests/bench/speak_record.py [--port P] --out
+   <scratchpad>/mic` with ESP-IDF's Python. The Mac's voice says the phrase at the board while it records, and the
+   board's clip comes back as a WAV (build-run-test → The microphone). Report the board's `mic:` lines, the speech over
+   the room, the envelope correlation, the lag and PASS or FAIL. Never record the person, and never commit a clip.
+   Press at least one `key` as well, so the guard logs a walk.
+8. **The refresh, when the display changed** — `python tests/bench/console_word.py --listen 120 bench`; report each
    `animation` line against STICKY_EPAPER_WAVEFORMS §4, and every `refresh failed`, `scan failed` or panic.
-8. **Report every reset** — a ROM banner, `rst:0x…`, or a second boot no reset asked for — with the last lines before
+9. **Report every reset** — a ROM banner, `rst:0x…`, or a second boot no reset asked for — with the last lines before
    it.
-9. **Clean up** — stop what you started (`console_word.py stop` after `anim`), and flash the shipping build back when
-   you flashed anything else; say what is left running.
-10. **If the board stops answering, stop** — build-run-test → Traps; never loop on retries. A replug or the reset
+10. **Clean up** — stop what you started (`console_word.py stop` after `anim`), and flash the shipping build back when
+    you flashed anything else; say what is left running.
+11. **If the board stops answering, stop** — build-run-test → Traps; never loop on retries. A replug or the reset
     pinhole is the person's.
 
 ## Output
