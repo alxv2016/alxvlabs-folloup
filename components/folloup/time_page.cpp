@@ -70,6 +70,7 @@ struct State {
     uint32_t sync_generation = 0;
     uint32_t clock_revision = 0;   // the model's clock the rollers stand on
     bool edited = false;           // a roller kept a change, or a zone was chosen, and Save has not kept it: the earlier firmware's `user_edited_`, which keeps the network's time off the rollers
+    bool time_edited = false;      // a roller kept a change since the last Save: only then does Save write the clock (FOLLOUP_UI_PORT §17)
     bool net_pending = false;      // the network's time arrived while a roller was open: it is shown when that roller closes
     lv_obj_t *parked = nullptr;    // the Year roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
 };
@@ -192,6 +193,7 @@ void OnRollerClosed()
 void OnRollerKept(lv_event_t *e)
 {
     s.edited = true;
+    s.time_edited = true;
     lv_obj_t *roller = lv_event_get_target_obj(e);
     if (roller == s.p.month.root || roller == s.p.year.root) {
         ClampDay();
@@ -279,16 +281,21 @@ void LinkReason(const TimeData &data)
 
 // --- What a press does ------------------------------------------------------------------------------------------------------------------------
 
-// Save keeps the zone and, with Wi-Fi connected, asks the network for the time; with none it keeps the rollers' time. What was edited is kept either way, so the rollers follow the clock again.
+// Save keeps the zone and, with Wi-Fi connected, asks the network for the time; with none it keeps the rollers' time when a roller was edited, and leaves the clock running when only the zone was.
+// What was edited is kept either way, so the rollers follow the clock again; a failed save leaves the rollers' time edited, so Save again tries it again.
 void OnSave(lv_event_t *)
 {
     if (s.p.root == nullptr || SyncBusy(Time())) {
         return;
     }
+    const bool time_edited = s.time_edited;
+    const uint32_t save_before = Time().save.generation;
     s.edited = false;
+    s.time_edited = false;
     s.net_pending = false;
-    SaveTime(widgets::DropdownSelected(s.p.zone), RollersClock());
+    SaveTime(widgets::DropdownSelected(s.p.zone), RollersClock(), time_edited);
     const TimeData &data = Time();
+    s.time_edited = time_edited && data.save.generation != save_before && data.save.phase == TimePhase::kFailed;
     Apply(data, Status());
 }
 

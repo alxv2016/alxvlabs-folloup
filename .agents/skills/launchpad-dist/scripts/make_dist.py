@@ -95,10 +95,10 @@ KCONFIG_CREDENTIAL = re.compile(r'^CONFIG_\w*(SSID|PASSWORD|PASSPHRASE|PSK)="(.+
 # its PEM parser, so a marker alone is no key.
 KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
-# What NVS keeps (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up at boot, and
-# no part of the firmware writes a key to it yet. Change this, and the texts that use it, once a feature keeps
-# something there.
-KEPT = "FolloUp keeps no setting in NVS yet"
+# What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
+# at boot, and timezone_service keeps the time zone there. Change this, and the texts that use it, when a feature
+# keeps something more there.
+KEPT = "the one setting FolloUp keeps there, the time zone, goes back to Eastern Time until it is saved again on Time"
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
 ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "
@@ -309,7 +309,7 @@ def launchpad_text(info: dict, base: str) -> str:
         f"{PRODUCT}, by ALXV Labs, on Seeed Studio's {TITLE} (V1.0 or V2.0, one image): {ABOUT}",
         f"Use Chrome or Edge on a computer: the page talks to the {TITLE} over Web Serial. Click Connect, pick the "
         f"{TITLE}'s port, {PORT}, and wait for it to restart into {PRODUCT}. {DRIVER}",
-        f"This one-click flash erases the whole {TITLE} first, NVS with it; {KEPT}, so nothing is lost today. To "
+        f"This one-click flash erases the whole {TITLE} first, NVS with it: {KEPT}. To "
         f"update without erasing, write the three files on Launchpad's DIY page, which erases nothing: {steps}.",
         f"Version {info['version']}, ESP-IDF {info['idf']}.",
     ]) + "\n"
@@ -343,7 +343,7 @@ def readme_text(info: dict) -> str:
         "  shows no port either.",
         f"- **An update erases nothing.** The three files leave the {TITLE}'s NVS at `0x9000` as it is — the reason",
         "  the firmware is three files, not one merged image.",
-        f"  {KEPT}, so an erase loses nothing today.",
+        f"  A full erase wipes NVS: {KEPT}.",
         "- The version and each file's SHA-256: [manifest.json](manifest.json).",
         "",
         "## Flash with esptool-js",

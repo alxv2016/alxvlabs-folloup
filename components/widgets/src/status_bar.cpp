@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "design_tokens.h"
+#include "esp_log.h"
 #include "internal/base.h"
 #include "internal/marks.h"
 
@@ -71,6 +72,35 @@ int32_t Advance(const char *text)
 
 constexpr const char *kClockNotSet = "Time not set";
 
+// Every bar LVGL holds, for SetStatusBars: one a screen, and the router keeps at most four screens with one more for a
+// moment while one replaces another (router.h, kMaxDepth), so eight leaves room. A bar past them is never set by
+// SetStatusBars, and its screen's own Apply still sets it.
+constexpr size_t kMaxBars = 8;
+lv_obj_t *s_bars[kMaxBars] = {};
+
+void ForgetBar(lv_event_t *event)
+{
+    lv_obj_t *bar = lv_event_get_target_obj(event);
+    for (lv_obj_t *&slot : s_bars) {
+        if (slot == bar) {
+            slot = nullptr;
+        }
+    }
+}
+
+void KeepBar(lv_obj_t *bar)
+{
+    for (lv_obj_t *&slot : s_bars) {
+        if (slot == nullptr) {
+            slot = bar;
+            lv_obj_add_event_cb(bar, ForgetBar, LV_EVENT_DELETE, nullptr);
+            return;
+        }
+    }
+    ESP_LOGW("status_bar", "the bars' registry is full (%u): this bar is set only by its own screen",
+             static_cast<unsigned>(kMaxBars));
+}
+
 }  // namespace
 
 const char *StatusBarClockName(lv_obj_t *bar)
@@ -91,7 +121,17 @@ lv_obj_t *MakeStatusBar(lv_obj_t *parent)
     Mark(bar);    // kBattery
     Mark(bar);    // kWifi
     Mark(bar);    // kStar
+    KeepBar(bar);
     return bar;
+}
+
+void SetStatusBars(const DeviceStatus &status)
+{
+    for (lv_obj_t *bar : s_bars) {
+        if (bar != nullptr) {
+            SetStatusBar(bar, status);
+        }
+    }
 }
 
 void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)

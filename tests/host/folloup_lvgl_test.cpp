@@ -771,8 +771,8 @@ void TestTimeWords()
     // The save words arm the next Save with no Wi-Fi.
     Check(app_hooks::RunConsoleWord("mock t2") && app_hooks::RunConsoleWord("mock tsfail"), "mock t2 then tsfail: runs");
     Settle();
-    Check(folloup::SaveTime(2, folloup::Time().clock) && folloup::Time().save.phase == folloup::TimePhase::kFailed, "tsfail fails the next Save");
-    Check(app_hooks::RunConsoleWord("mock tsok") && folloup::SaveTime(2, folloup::Time().clock) && folloup::Time().save.phase == folloup::TimePhase::kSucceeded, "tsok lets the next Save land");
+    Check(folloup::SaveTime(2, folloup::Time().clock, true) && folloup::Time().save.phase == folloup::TimePhase::kFailed, "tsfail fails the next Save");
+    Check(app_hooks::RunConsoleWord("mock tsok") && folloup::SaveTime(2, folloup::Time().clock, true) && folloup::Time().save.phase == folloup::TimePhase::kSucceeded, "tsok lets the next Save land");
     // The network's time arrives with Wi-Fi connected only.
     Check(app_hooks::RunConsoleWord("mock t1") && app_hooks::RunConsoleWord("mock tnet"), "mock t1 then tnet: runs");
     Settle();

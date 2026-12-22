@@ -1,0 +1,67 @@
+// The device's clock and zone as FolloUp uses them: the zone NVS keeps is applied, the RTC read at boot sets the
+// system clock, and a date and time the person saves on Time is written to both. Ported from the earlier firmware's
+// timezone_service with its names kept, slice 2 of the port (FOLLOUP_UI_PORT §19). The RTC holds local wall time, as
+// the old's did, and the system clock is that wall time in the applied zone, so a zone change moves no clock on the
+// glass. The network's time comes with slice 4.
+//
+// Threads: Init() once at boot, before anything is saved; the rest from any task but an interrupt. A call that touches
+// the RTC is one I2C transaction on the sensor bus (devices::ReadClock, devices::SetClock); SetZone writes NVS. One
+// lock covers the writes and every read of the local time: a caller may hold the display's lock, never the reverse.
+
+#pragma once
+
+#include <cstdint>
+#include <ctime>
+#include <string>
+
+#include "esp_err.h"
+
+namespace timezone_service {
+
+// The zones, in the earlier firmware's order (`kTimezones`): Time's dropdown lists the same 15 in this order, so an
+// index is the same zone in both.
+inline constexpr int kZoneCount = 15;
+// The zone when NVS keeps none: North_America_Eastern, the old's default (CONFIG_FOLLOWUP_DEFAULT_TIMEZONE_NAME).
+inline constexpr int kDefaultZone = 0;
+
+// Where the clock's time came from. kNtp is slice 4's.
+enum class TimeSource : uint8_t {
+    kUnknown = 0,
+    kRtc,
+    kManual,
+    kNtp,
+};
+
+struct RuntimeSnapshot {
+    bool time_valid = false;  // the clock was set, from the RTC or by a save
+    TimeSource time_source = TimeSource::kUnknown;
+    std::string current_date = {};  // "YYYY-MM-DD", local; empty while the clock is not set
+    std::string current_time = {};  // "HH:MM", 24-hour, local; empty while the clock is not set
+};
+
+// Applies the zone NVS keeps (namespace "timezone", key "tz_name", the old's), or the default, then reads the RTC and
+// sets the system clock from it. ESP_ERR_INVALID_STATE when the RTC is absent, was never set (its oscillator-stop
+// flag) or reads before the floor, a local date before 2020 (the rollers' first year); the clock is then not set until
+// a save. The zone is applied either way.
+esp_err_t Init();
+RuntimeSnapshot GetSnapshot();
+// The local time now, as std::tm; false while the clock is not set.
+bool ReadLocalTime(std::tm *out);
+// The old's ApplySettingsPatch with a manual date and time and no network: `local`, a wall time in the applied zone,
+// becomes the RTC's time and then the system's, its seconds at 0. False, and nothing changes, for a date before that
+// floor or one the RTC refuses. Unlike the old, the RTC is written first, so a refused write leaves the system clock as
+// it was.
+bool SetManualDateTime(const std::tm &local);
+
+// The applied zone, an index below kZoneCount.
+int ZoneIndex();
+// The catalogue's name for a zone, as NVS keeps it ("North_America_Eastern"); nullptr out of range.
+const char *ZoneName(int index);
+// Keeps `index` in NVS and applies it. The wall clock stays: the RTC is not written, and the system clock moves so the
+// same local time reads in the new zone. False, and nothing changes, out of range or when NVS refuses the write; true
+// with no write when it is already the zone.
+bool SetZone(int index);
+
+const char *TimeSourceName(TimeSource source);
+
+}  // namespace timezone_service

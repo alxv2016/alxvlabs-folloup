@@ -197,8 +197,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | E empty | the first-capture banner, no badges | B3: 12:00 PM, phone setup, 100 % charging |
 | N no card | the no-card banner, no badges, the slashed mic | B1 |
 
-- **The clock is static** until the logic's RTC read lands; the minute tick DESIGN names (`motion.clock-tick`) arrives with it, and its refresh
-  cost is measured then (`[R]`).
+- **The mock's clock is static**; on the device the live clock is the RTC's and ticks on the minute
+  (`motion.clock-tick`, §19), and the tick's refresh cost is measured on the glass (§7).
 - **The bench word `mock p1|p2|p3|e|n`** shows a variant on the glass through `app_hooks::OnConsoleWord`, under the LVGL lock; B5, the widest bar, is drawn by
   `tests/host/home_lvgl_test.cpp` only. Each screen's variants are the same word:
   - Follow-ups `mock f1..f7` and the Sticky `mock s1|s2|s3|s4|s5|s6` (§8).
@@ -249,7 +249,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The hardware test keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to bench screens marked for removal |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
-| The clock is a static mock until the logic lands | `[R]` | The tick's refresh cost is measured with the logic |
+| The mock's clock is static; the device's is the RTC's and ticks on the minute (§19) | `[R]` | DESIGN's `motion.clock-tick`; the tick's refresh cost is measured on the glass (§7) |
 | An unknown battery is the empty glyph; connecting is "not connected" | `[R]` | The old's art has neither |
 | A completed follow-up stays in the list, in its place, its box ticked: the list holds every recording with `follow_up` or `follow_up_completed`, the box is `follow_up_completed`, and Mark complete and Mark incomplete toggle it | `[P]` 2026-12-02 | The person's ruling, a change to the earlier firmware's logic (`follow_up_page_runtime.cpp`, its complete handler). A completed follow-up is drawn as a completed to-do is (`todos_page_coordinator.cpp`, `accessory.checked = metadata.completed`). Home's Follow-ups badge counts every row, completed ones included |
 | The actions sheet's second option reads "Mark complete", and on a completed follow-up "Mark incomplete" | `[P]` 2026-12-02 | The person's words, over "Complete follow-up" and over "Reopen", which reads like Open; the To-dos' pattern (`todos_page_runtime.cpp`, the to-do's own sheet) |
@@ -369,6 +369,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A page the person edited and did not save is not moved by the network's time; Save clears the mark | `[R]` | The old page's `user_edited_` (`time_page_coordinator.cpp`, `RefreshFromService`) |
 | The Day roller stops at the month's last day, leap years counted; a month or a year that shortens it brings the day in to the last; the kit's `SetRollerCount` does it | `[P]` 2026-11-30 | The person's ruling over the old's 1 to 31, which `mktime` rolled over (DESIGN → Components → Roller) |
 | A zone chosen on the sheet marks the page edited, as the old page's does, so the network's time does not move the rollers under it | `[R]` | The old's one `user_edited_` flag covers the zone too; the ruling's words speak of the rollers (§17) |
+| Save with no Wi-Fi writes the clock only when a date or time roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running. No new words | `[P]` 2026-12-21 | The person: "Write only if edited", after the walk on a V1.0 showed a Save step the clock back a minute: the rollers stood a minute behind it. The old wrote the fields every time (§17; §19, The clock) |
+| The zone is kept in NVS, as the old's was, and applied, so the clock reads real local time and a zone change keeps the wall clock | `[P]` 2026-12-21 | The person: "NVS, apply it". Not a secret (APP_ARCHITECTURE §8; §19, The clock) |
 | The status bar's clock, while it is unset, carries the accessible name "Time not set" in the kit, `widgets::StatusBarClockName` | `[R]` | The bar shows "--:--", which names nothing; the device has no reader, so the name is kept for a tool and never drawn |
 | Welcome ports the old onboarding carousel and nothing more: six cards of a title, words and an illustration, the counter, Back, Next and Done, shown at the first run until finished and from Settings' Setup guide | `[R]` | §1 Do 7. The source is the old repo's `onboarding_page_coordinator.cpp`, `onboarding_page_runtime.cpp`, `onboarding_page_interactions.cpp` and `app_shell.cpp` (`OnboardingViewed`) |
 | Welcome is the one screen that teaches the keys, like an instruction manual | `[P]` 2026-11-30 | The person: "Onboarding is an exception this is the one area where you teach like an instructions manual" |
@@ -429,7 +431,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The banner's edge with no halo, on both refreshes: Home's banner, with no recordings or no card, has not been on the glass | Open | A look at the banner on a V1.0 and a V2.0 |
 | The footer's tiles by touch: 64 px tiles whose rings touch | Open | The person's walk on the glass |
 | Whether a five-person walk finds the Sticky and Home in the footer, and the hold rather than a Record button | Open | Research on the built Home (UX_METHODS §7) |
-| The clock's tick: a full refresh about every twenty minutes on a still screen | Open | The RTC read and an hour of ticks on both boards |
+| The clock's tick on a V1.0: each minute's partial scans with a clean-up settle; its cost over an hour on a still screen | Open | An hour of ticks on a V1.0 (the tick is live, §19) |
+| The clock's tick on a V2.0: a full refresh every twenty partials, about every twenty minutes on a still screen | Open | An hour of ticks on a V2.0 (the tick is live, §19) |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot itself has not been on a board, since the mock's flag resets at boot, and the host test covers it | Open | The first-run boot on a V1.0 and a V2.0, with the flag unset by a real first run |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
@@ -466,7 +469,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The sync's wait and outcomes on the glass: "Syncing time…" and the failed sync's two lines, over Save with its foot on Save's; and Wi-Fi's toasts over Scan and Connect the same way | Open, the person looks | A look at the built sheets and on the glass |
 | The bar's "--:--" with the name "Time not set" is kept for a tool and never drawn; the device has no reader | Open | A reader on a later device |
 | The save and the sync land by bench word (`tsok`, `tsfail`, `tyok`, `tyfail`, `tnet`); the mock has no clock or network to time them | Open | The ported time service: a save and a sync that land on their own |
-| Time's zones are the old table's fifteen; the old's list holds zones the glass may need beyond them | Open | The ported `timezone_service` |
+| On the live clock, Time's rollers stand where the clock was when the screen opened: an edit made minutes later writes the other rollers' opening time with it. Following the minute tick would refresh the rollers each minute while Time is open | Open, the person decides | A draft of the rollers following the tick, and its refresh's cost |
+| Time's zones are the old table's fifteen; the old's list holds zones the glass may need beyond them | Open, the person decides | The ported `timezone_service` keeps the fifteen (§19, The clock); another zone is an addition to the old (§1 Do 7) |
 | A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
 | The keyboard's Connect with an empty password, and a password under the 8 characters WPA needs: the old sets no minimum, and the service decides | Open | The ported `wifi_service` |
 | A scan lands by bench word (`wsok`, `wsnone`, `wsfail`) and a join by `wok`, `wauth`, `wgone` or `wfail`; the mock has no radio to time them | Open | The ported `wifi_service`: a scan and a join that land on their own |
@@ -1120,7 +1124,7 @@ None in the glass.
 
 - **The zone:** OK or a tap opens the select sheet titled "Time zone", the chosen zone checked; a row chooses it, the field shows it, Cancel changes nothing. The rollers and the model keep their values until Save.
 - **A roller:** OK or a tap opens it, UP and DOWN step it, OK keeps it, and holding OK records. The footer is the same while it is open. Hour, Minute and Month go round with the tick alone; AM/PM and Day and Year stop at their ends with `sound.at-end`. AM/PM shows a blank row beside its one neighbour.
-- **Save with no Wi-Fi** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." and keeps neither. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save).
+- **Save with no Wi-Fi** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." On the device the zone is kept first: a zone NVS refuses keeps nothing, and a time the RTC refuses fails the save with the zone already kept (§19, The clock). The rollers' time is written only when a roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running (`[P]` 2026-12-21, "Write only if edited"). The page knows a roller's change apart from the zone's, and a failed save leaves the rollers' change pending, so Save again writes it. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save).
 - **Save with Wi-Fi connected** keeps the zone, starts the sync and shows the wait "Syncing time…" with no sound. Save is disabled in the kit's disabled face, still reading "Save", the wait its linked reason, and the ring waits on Year before it (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way.
 
 ### The Day roller's length
@@ -1293,11 +1297,13 @@ None in the glass.
 ### The slices
 
 **Each slice is ported, checked and walked on the glass before the next begins** (`[R]`, the order in which the services depend on each other).
+Slice 2 comes before slice 1's lists (`[P]` 2026-12-21, "Time first"): a recording saved with no clock has no date,
+so every list would read "Today" and "--:--" until the clock is set.
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; the lists to come |
-| 2. Time | `timezone_service`, the RTC's read at boot | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's Save | Not started |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | In progress: Home live, walked with and without a card on a V1.0 `[FW]`; the lists wait on slice 2 |
+| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | In progress: the clock, the tick, Home's date line, the zone and Save built, and the host tests pass; the clock and the tick walked on a V1.0 `[FW]`, the zone and the edited-only Save to walk |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Not started |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Not started |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
@@ -1319,9 +1325,10 @@ None in the glass.
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
-5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds nothing of FolloUp's today (APP_ARCHITECTURE §8). The old archive
-   cached its counts there; the scan at boot replaces the cache. Four things wait on that decision: the zone (slice 2), Wi-Fi's networks (slice 4), the Gemini key (slice 5)
-   and the first-run flag (slice 6). The two secrets also follow the `secrets-handling` skill.
+5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone alone, by the person's decision (`[P]` 2026-12-21,
+   "NVS, apply it"; APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. Three things wait on
+   that decision: Wi-Fi's networks (slice 4), the Gemini key (slice 5) and the first-run flag (slice 6). The two secrets also follow the
+   `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
    only in a build where the service never started, as the hardware test's Storage screen alone.
@@ -1341,15 +1348,13 @@ reaches each screen the slice turned real by `key` words.
 
 ### Known gaps of slice 1
 
-**Slice 1 makes Home live and leaves five gaps, each closed later in the slice or by a later one.**
+**Slice 1 makes Home live and leaves four gaps, each closed later in the slice or by a later one.**
 
 - **Home is live; Follow-ups, Notes, To-dos and Settings' storage still read the mock** until the lists land in this
   slice; Record reads it until slice 3.
 - **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
   in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
-- **The battery's redraw on Home** — at most once a minute, when the percent or charging changes — waits on a
-  refresh brief and the person's yes.
 - **Format SD holds the bus for the whole format**, never measured; it is measured on a V1.0 before Settings calls
   `RequestFormatSdCard`, with whether LVGL's task starves meanwhile. No screen reaches it yet.
 - **The status task's 6144 bytes of stack are a guess** until the mark it logs after a card comes or goes is read.
@@ -1366,3 +1371,38 @@ reaches each screen the slice turned real by `key` words.
   card only at boot.
 - **Charging shows in the status bar** while the gauge reads 10 mA or more flowing in (`live_rules::Charging`), until
   slice 6 brings the charger's own status. The 10 mA is chosen, not measured.
+
+### The clock
+
+**The zone NVS keeps is applied and the RTC sets the clock at boot; the status bar, Home's date line and Time follow
+it.**
+
+- **The zone is kept in NVS and applied** (`[P]` 2026-12-21, "NVS, apply it"). `timezone_service` keeps its name under
+  the earlier firmware's namespace `timezone` and key `tz_name`, so a board the old set up keeps its zone, and applies
+  its POSIX rule (`TZ`, `tzset`) before it reads the RTC. The catalogue is the old's fifteen, in the order Time's
+  dropdown lists them. With none kept, or a name not in the catalogue, it is North_America_Eastern, the old's
+  default, which Time calls "Eastern Time". The bench word `clock` names it.
+- **The RTC holds local wall time**, as the earlier firmware's did, and the system clock is that wall time in the
+  zone. `timezone_service::Init` sets the system clock from it at kBoardUp, before the card, so a recording saved from
+  then on has its date. An RTC never set (its oscillator-stop flag), or one before 2020, leaves the clock unset: the
+  bar says "--:--" and Home's date line "Date not set". The floor is the local date 2020-01-01, where the rollers
+  start on a clock never set (§5), so that start saves in every zone; the old's was the epoch 2020-09-13, which
+  refused it.
+- **A zone change keeps the wall clock**: the RTC is not written, and the system clock moves by the zones' offset, so
+  the bar and Home's date line read as before. NVS refusing the write changes nothing.
+- **The minute tick** (`motion.clock-tick`): the status task reads the clock every 2 s and, when the minute turns,
+  sets every status bar (`widgets::SetStatusBars`) in one partial refresh of the screen on top; Home's date line is
+  redrawn when the day changes. The battery is read as the minute turns, so the two share that refresh (`[P]`
+  2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
+  minute.
+- **Time's Save** has no Wi-Fi until slice 4. The zone is kept first (`timezone_service::SetZone`), keeping the wall
+  clock; a zone NVS refuses fails the save and keeps nothing. Then, when a roller kept a change or the clock was never
+  set, the rollers' time, a wall time in the zone just kept, is written to the RTC and then to the system clock
+  (`timezone_service::SetManualDateTime`), and every bar follows at once; a time the RTC refuses fails the save with
+  the zone kept, and Save again writes the same rollers. The old wrote the system clock first. A Save of the zone
+  alone writes no clock (`[P]` 2026-12-21, "Write only if edited").
+- **One lock** (`s_write_mutex`) covers a manual time's two writes, a zone's change and every read of the local time,
+  so the status task never reads the old instant in the new zone.
+- **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`), the local
+  date and time, the zone and the bar's words; **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own write, so
+  a walk needs no rollers.

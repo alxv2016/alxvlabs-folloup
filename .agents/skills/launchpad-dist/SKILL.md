@@ -41,8 +41,8 @@ skill.
 4. **Run `--check` before every commit of `dist/`** — `verify.py run` runs it too, as its `dist` check, whenever
    `dist/`, the script or `README.md` changes.
 5. **Say what erases** — esptool-js's **Erase Flash**, or **Erase all** ticked, erases the whole device, NVS with it
-   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing. FolloUp keeps no setting in NVS
-   yet, so say so rather than naming settings it does not have.
+   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing. FolloUp keeps one setting in NVS,
+   the time zone, so say an erase sets it back to Eastern Time, and name no setting it does not have.
 
 ### Never
 
@@ -141,7 +141,7 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
 - **The app's screens or what a release holds change** → `ABOUT` in `make_dist.py` still says the release is the UI
   kit and hardware test, and `--check` regenerates the texts from it, so it cannot see it stale → change `ABOUT`
   in the same change, then run `make_dist.py`.
-- **A feature starts keeping something in NVS** → the texts still say FolloUp keeps no setting there → change `KEPT`
+- **A feature starts keeping something more in NVS** → the texts still name the time zone alone → change `KEPT`
   in `make_dist.py` and APP_ARCHITECTURE §8 in the same commit, and say in the steps what an erase then loses.
 - **Launchpad's chip key** → it lowercases `chip` and reads `image.<chip>.parts`, comparing the chip it finds with
   the hyphens dropped (`ESP32-S3` → `esp32s3`) → `chip = "esp32s3"`, the ESP-IDF target name.

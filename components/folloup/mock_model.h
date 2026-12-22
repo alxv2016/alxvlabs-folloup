@@ -584,13 +584,24 @@ enum class TimeVariant : uint8_t { kT1, kT2, kT3, kT4, kT5, kT6, kT7, kT8, kT9, 
 const TimeData &Time();
 void Use(TimeVariant variant);
 // Save, as the earlier firmware's `ApplySettingsPatch` does: the zone is kept. With Wi-Fi connected the network is asked for the time (a sync starts, phase kStarted) and the rollers' time is not used;
-// with none the rollers' time becomes the clock and the save lands at once, as done, or as failed when SetNextSaveFails armed it (a failed save keeps nothing). False, and nothing changes, while a
-// sync is running.
-bool SaveTime(int zone, const TimeClock &rollers);
+// with none the save lands at once, as done, or as failed when SetNextSaveFails armed it (a failed save keeps nothing). The rollers' time becomes the clock only when `time_edited`, a date or time
+// roller kept a change since the last Save, or when the clock was never set; a Save of the zone alone leaves a set clock as it runs (the person, 2026-12-21: "Write only if edited"). False, and nothing changes, while a sync is running.
+bool SaveTime(int zone, const TimeClock &rollers, bool time_edited);
 // The sync in flight lands: on success the clock is the network's time and the rollers follow it. False when none is in flight.
 bool FinishTimeSync(bool succeeded);
 // The network's time arrives with no press, as a reconnect's sync gives it: the clock is the network's and the rollers follow it, with no toast. False with no Wi-Fi connected.
 bool NetworkTime();
+// The live clock (FOLLOUP_UI_PORT §19, slice 2): once live_model sets it on the device, and while no `mock` word
+// forces the mock, Time() reads the clock through `read` and the zone through `zone`, and is never connected (Wi-Fi is
+// slice 4's); Save keeps the zone through `write_zone`, which leaves the wall clock as it reads, then writes the
+// rollers' time through `write` when a roller was edited. The host never sets it, so its frames draw the variants.
+struct LiveClock {
+    bool (*read)(TimeClock *out);           // false while the clock is not set
+    bool (*write)(const TimeClock &clock);  // false when the clock refused it
+    int (*zone)();                          // the applied zone: an index into TimeZoneNames()
+    bool (*write_zone)(int zone);           // false when the zone was not kept
+};
+void SetLiveClock(const LiveClock *clock);
 // The next Save with no Wi-Fi fails (true) or succeeds (false), the mock's stand-in for a write the storage refuses; one save uses it.
 void SetNextSaveFails(bool fails);
 // The screen has shown the outcome of the current save, or the current sync, as a toast.

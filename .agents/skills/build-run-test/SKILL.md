@@ -31,8 +31,9 @@ win if this skill and a doc disagree — fix the skill.
    standing yes, 2026-12-21 (AGENTS.md rule 14; [HARNESS §2.6](../../HARNESS.md#26-logged-with-no-approval)). Each
    leaves a line in `.agents/evals/actions.jsonl`; git holds no trace of a board. Write
    no more than the work needs, say what was flashed, to which port and what you checked, and put the shipping build
-   back before the hand-over. An erase or a write over `nvs` at `0x9000` loses what NVS holds — nothing of FolloUp's
-   today (APP_ARCHITECTURE §8) — so say so after one. "Build only" or "don't flash" from the person wins.
+   back before the hand-over. An erase or a write over `nvs` at `0x9000` loses what NVS holds — the time
+   zone, which goes back to Eastern Time (APP_ARCHITECTURE §8) — so say so after one. "Build only" or "don't flash"
+   from the person wins.
 4. **Let a walk by the bench scripts that passed stand for the person's sign-off** — `flash.py`, then `boot_check.py`
    exiting 0 with the panel line and every device `ok`, then `console_word.py`'s key presses to the changed screen and
    `screenshot.py`'s frame, recorded with `verify.py target … --health-exit 0 --walk "<what>" --walk-exit 0`. The yes

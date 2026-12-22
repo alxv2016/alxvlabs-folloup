@@ -1,12 +1,14 @@
-// The live model, slice 1 (FOLLOUP_UI_PORT §19): the card and the archive behind Home's counts, tracker and banners,
-// and the battery in the status bar. Ported from the earlier firmware's dashboard coordinator, which mapped the
-// archive's snapshot onto Home the same way.
+// The live model (FOLLOUP_UI_PORT §19): slice 1, the card and the archive behind Home's counts, tracker and banners,
+// and the battery in the status bar; slice 2, the clock in the status bar, Home's date line and Time's Save. Ported
+// from the earlier firmware's dashboard coordinator, which mapped the archive's snapshot onto Home the same way.
 
 #include "live_model.h"
 
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 
 #include "app_hooks.h"
@@ -22,6 +24,9 @@
 #include "recording_archive_service.h"
 #include "recording_service.h"
 #include "storage_service.h"
+#include "time_rules.h"
+#include "timezone_service.h"
+#include "widgets/status_bar.h"
 
 namespace folloup::live_model {
 namespace {
@@ -30,7 +35,7 @@ namespace archive = recording_archive_service;
 
 constexpr const char *kTag = "live";
 // The battery is read once a minute: the gauge's level moves slower than that, and a changed one is a partial refresh
-// of Home.
+// of the status bar. With the clock set it is read as the minute turns, so the two share that one refresh.
 constexpr uint32_t kStatusPeriodMs = 60 * 1000;
 // Card detect is read this often: one GPIO read, and the bus only when the card came or went — a card that will not
 // mount is tried once, not on every read.
@@ -48,9 +53,12 @@ constexpr int kSeedMax = 64;
 // is built, so a screen never reads half of a change.
 HomeData s_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1, .notes = -1,
                    .todos = -1, .greeting = -1, .date_set = false, .banner = Banner::kNone};
-// The clock and the date are slice 2's (the time zone); Wi-Fi is off until slice 4, Gemini until slice 5; charging is
-// read from the gauge's current until slice 6 brings the charger's status.
+// Wi-Fi is off until slice 4, Gemini until slice 5; charging is read from the gauge's current until slice 6 brings the
+// charger's status. The clock points at s_clock_words while it is set, and Home's date line at s_weekday and s_date.
 widgets::DeviceStatus s_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
+char s_clock_words[12] = "";
+char s_weekday[12] = "";
+char s_date[20] = "";
 // Seeding saves many recordings; Home is told once at the end, not once a save. Set on the console's task and read on
 // whichever task changed the archive.
 std::atomic<bool> s_quiet = false;
@@ -118,6 +126,111 @@ void ShowOnHome()
     lvgl_display::Unlock();
 }
 
+// --- The clock (slice 2) --------------------------------------------------------------------------------------------
+
+// What changed when the clock was read again: the bar's words, Home's date line.
+struct ClockChange {
+    bool clock = false;
+    bool date = false;
+};
+
+// The clock's words and Home's date line from the clock now, or "--:--" and "not set" while it is not set. Under the
+// display's lock, or at boot before Home is built.
+ClockChange FillClock()
+{
+    char clock[sizeof s_clock_words] = "";
+    char weekday[sizeof s_weekday] = "";
+    char date[sizeof s_date] = "";
+    std::tm local = {};
+    const bool set = timezone_service::ReadLocalTime(&local);
+    if (set) {
+        time_rules::ClockWords(clock, sizeof clock, live_rules::Hour12(local.tm_hour), local.tm_min,
+                               live_rules::IsPm(local.tm_hour));
+        live_rules::DateWords(local, weekday, sizeof weekday, date, sizeof date);
+    }
+    ClockChange change;
+    change.clock = (s_status.clock != nullptr) != set || std::strcmp(clock, s_clock_words) != 0;
+    change.date = s_home.date_set != set || std::strcmp(date, s_date) != 0 || std::strcmp(weekday, s_weekday) != 0;
+    std::memcpy(s_clock_words, clock, sizeof clock);
+    std::memcpy(s_weekday, weekday, sizeof weekday);
+    std::memcpy(s_date, date, sizeof date);
+    s_status.clock = set ? s_clock_words : nullptr;
+    s_home.weekday = s_weekday;
+    s_home.date = s_date;
+    s_home.date_set = set;
+    return change;
+}
+
+// The minute the clock is on, as one number, or -1 while it is not set: the status task ticks when it turns.
+int64_t ClockMinute()
+{
+    std::tm local = {};
+    if (!timezone_service::ReadLocalTime(&local)) {
+        return -1;
+    }
+    return ((static_cast<int64_t>(local.tm_year) * 366 + local.tm_yday) * 24 + local.tm_hour) * 60 + local.tm_min;
+}
+
+// Every bar takes the clock and the battery, and Home its date line when that changed — one partial refresh of the
+// screen on top (DESIGN → Layout → Regions). Under the display's lock; nothing while a `mock` word shows the mock.
+void ShowStatus(const ClockChange &change)
+{
+    if (MockForced() || home::Footer() == nullptr) {
+        return;
+    }
+    widgets::SetStatusBars(Status());
+    if (change.date) {
+        home::Apply(Home(), Status());
+    }
+}
+
+// Time's rollers, the 12-hour way, from the clock now (mock_model.h, LiveClock).
+bool ReadTimeClock(TimeClock *out)
+{
+    std::tm local = {};
+    if (!timezone_service::ReadLocalTime(&local)) {
+        return false;
+    }
+    *out = {.year = static_cast<int16_t>(local.tm_year + 1900),
+            .month = static_cast<int8_t>(local.tm_mon + 1),
+            .day = static_cast<int8_t>(local.tm_mday),
+            .hour = static_cast<int8_t>(live_rules::Hour12(local.tm_hour)),
+            .minute = static_cast<int8_t>(local.tm_min),
+            .pm = live_rules::IsPm(local.tm_hour)};
+    return true;
+}
+
+// Time's Save with no Wi-Fi: the rollers' time becomes the clock, and the bars and Home's date line follow it at once.
+// On LVGL's task, with the display's lock held.
+bool WriteTimeClock(const TimeClock &clock)
+{
+    std::tm local = {};
+    local.tm_year = clock.year - 1900;
+    local.tm_mon = clock.month - 1;
+    local.tm_mday = clock.day;
+    local.tm_hour = live_rules::Hour24(clock.hour, clock.pm);
+    local.tm_min = clock.minute;
+    if (!timezone_service::SetManualDateTime(local)) {
+        return false;
+    }
+    ShowStatus(FillClock());
+    return true;
+}
+
+int ReadTimeZone()
+{
+    return timezone_service::ZoneIndex();
+}
+
+// Time's Save keeps the zone: NVS holds it, and the wall clock reads as it did, so no bar changes.
+bool WriteTimeZone(int zone)
+{
+    return timezone_service::SetZone(zone);
+}
+
+constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone};
+static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the service's zones, one for one");
+
 void OnArchiveChanged(const archive::Event &event, void *)
 {
     s_archive_read = true;
@@ -161,9 +274,32 @@ bool ReconcileCard()
     return true;
 }
 
+// The minute turned, or the battery is due: the clock and the battery are read, and the bars redrawn when either
+// changed — the minute tick, `motion.clock-tick` (DESIGN → Layout → Regions).
+void TickStatus(bool read_battery)
+{
+    int percent = s_status.battery_percent;
+    bool charging = s_status.charging;
+    if (read_battery) {
+        ReadBattery(&percent, &charging);
+    }
+    if (!lvgl_display::Lock()) {
+        return;
+    }
+    ClockChange change = FillClock();
+    change.clock = change.clock || percent != s_status.battery_percent || charging != s_status.charging;
+    s_status.battery_percent = percent;
+    s_status.charging = charging;
+    if (change.clock || change.date) {
+        ShowStatus(change);
+    }
+    lvgl_display::Unlock();
+}
+
 void StatusTask(void *)
 {
     uint32_t since_battery_ms = 0;
+    int64_t minute = ClockMinute();
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(kCardPollMs));
         if (ReconcileCard()) {
@@ -173,22 +309,19 @@ void StatusTask(void *)
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         }
         since_battery_ms += kCardPollMs;
-        if (since_battery_ms < kStatusPeriodMs) {
+        // With the clock set the battery is read as the minute turns, so the bar changes once a minute at most; with
+        // none, every kStatusPeriodMs. A poll is 2 s, so the tick lands within 2 s of the minute.
+        const int64_t now = ClockMinute();
+        const bool tick = now != minute;
+        const bool battery_due = now >= 0 ? tick : since_battery_ms >= kStatusPeriodMs;
+        minute = now;
+        if (!tick && !battery_due) {
             continue;
         }
-        since_battery_ms = 0;
-        int percent = -1;
-        bool charging = false;
-        ReadBattery(&percent, &charging);
-        if (percent == s_status.battery_percent && charging == s_status.charging) {
-            continue;
+        if (battery_due) {
+            since_battery_ms = 0;
         }
-        if (lvgl_display::Lock()) {
-            s_status.battery_percent = percent;
-            s_status.charging = charging;
-            lvgl_display::Unlock();
-        }
-        ShowOnHome();
+        TickStatus(battery_due);
     }
 }
 
@@ -216,6 +349,15 @@ void StartCard()
              counts.todo_recording_count, counts.completed_todo_count, counts.follow_up_recording_count,
              static_cast<long long>((esp_timer_get_time() - start) / 1000));
     SetLive(&s_home, &s_status);
+}
+
+// kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
+// on has its date, and Home's first frame has its date line and the bar its clock (FOLLOUP_UI_PORT §19, slice 2).
+void StartClock()
+{
+    timezone_service::Init();  // logs whether the RTC had a time
+    FillClock();
+    SetLiveClock(&kLiveClock);
 }
 
 void StartStatus()
@@ -292,14 +434,61 @@ void ConsoleCard(const char *)
     storage_service::LogDebugStatus();
 }
 
+// `clock set YYYY-MM-DD HH:MM` sets the clock as Time's Save does, through the same write, so a walk sets it with no
+// rollers; the bars and Home's date line follow at once.
+void ConsoleSetClock(const char *when)
+{
+    std::tm local = {};
+    if (std::sscanf(when, "%d-%d-%d %d:%d", &local.tm_year, &local.tm_mon, &local.tm_mday, &local.tm_hour,
+                    &local.tm_min) != 5) {
+        ESP_LOGW(kTag, "clock set: \"%s\" is not YYYY-MM-DD HH:MM", when);
+        return;
+    }
+    local.tm_year -= 1900;
+    local.tm_mon -= 1;
+    if (!timezone_service::SetManualDateTime(local)) {
+        ESP_LOGW(kTag, "clock set: refused");
+        return;
+    }
+    if (lvgl_display::Lock()) {
+        ShowStatus(FillClock());
+        lvgl_display::Unlock();
+    }
+}
+
+// `clock`: whether the clock is set, where its time came from, the local date and time it reads, and the zone.
+void ConsoleClock(const char *arg)
+{
+    if (arg != nullptr && std::strncmp(arg, "set ", 4) == 0) {
+        ConsoleSetClock(arg + 4);
+    } else if (arg != nullptr) {
+        ESP_LOGW(kTag, "clock: unknown \"%s\" (try: clock, clock set YYYY-MM-DD HH:MM)", arg);
+        return;
+    }
+    // The bar's words are copied under the display's lock: the status task may be writing them.
+    char bar[sizeof s_clock_words] = "--:--";
+    if (lvgl_display::Lock()) {
+        if (s_status.clock != nullptr) {
+            std::memcpy(bar, s_clock_words, sizeof bar);
+        }
+        lvgl_display::Unlock();
+    }
+    const timezone_service::RuntimeSnapshot clock = timezone_service::GetSnapshot();
+    ESP_LOGI(kTag, "clock: set=%d source=%s date=%s time=%s zone=%s bar=\"%s\"", clock.time_valid ? 1 : 0,
+             timezone_service::TimeSourceName(clock.time_source), clock.current_date.c_str(),
+             clock.current_time.c_str(), timezone_service::ZoneName(timezone_service::ZoneIndex()), bar);
+}
+
 }  // namespace
 
 void Install()
 {
+    app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartClock);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
     app_hooks::OnConsoleWord("archive", ConsoleArchive);
     app_hooks::OnConsoleWord("card", ConsoleCard);
+    app_hooks::OnConsoleWord("clock", ConsoleClock);
 }
 
 }  // namespace folloup::live_model

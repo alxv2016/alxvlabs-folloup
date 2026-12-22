@@ -2,9 +2,13 @@
 // how the card's state and the archive's counts become Home's banner, badges and tracker (FOLLOUP_UI_PORT §19). No
 // card is the No SD card banner and no badges; a read archive with no recordings invites the first capture; a count
 // above 0 is a badge and 0 shows none; the tracker counts the To-dos done of all; a mounted card whose archive was not
-// read shows no banner; 10 mA flowing in or more shows charging. Build and run: bash tests/host/run.sh live_rules
+// read shows no banner; 10 mA flowing in or more shows charging. Slice 2: every hour goes the 12-hour way and back,
+// 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day.
+// Build and run: bash tests/host/run.sh live_rules
 
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 
 #include "../../components/folloup/live_rules.h"
 
@@ -90,6 +94,48 @@ void TestCharging()
 
 }  // namespace
 
+void TestHours()
+{
+    using folloup::live_rules::Hour12;
+    using folloup::live_rules::Hour24;
+    using folloup::live_rules::IsPm;
+    Check(Hour12(0) == 12 && !IsPm(0), "0:00 is 12 AM");
+    Check(Hour12(11) == 11 && !IsPm(11), "11:00 is 11 AM");
+    Check(Hour12(12) == 12 && IsPm(12), "12:00 is 12 PM");
+    Check(Hour12(23) == 11 && IsPm(23), "23:00 is 11 PM");
+    bool round_trip = true;
+    for (int h = 0; h < 24; ++h) {
+        round_trip = round_trip && Hour24(Hour12(h), IsPm(h)) == h;
+    }
+    Check(round_trip, "every hour of the day goes the 12-hour way and back");
+}
+
+void TestDateWords()
+{
+    std::tm t = {};
+    t.tm_year = 2026 - 1900;
+    t.tm_mon = 10;
+    t.tm_mday = 29;
+    t.tm_wday = 0;
+    char weekday[12];
+    char date[20];
+    folloup::live_rules::DateWords(t, weekday, sizeof weekday, date, sizeof date);
+    Check(std::strcmp(weekday, "Sunday") == 0 && std::strcmp(date, "Nov 29, 2026") == 0, "Sunday, Nov 29, 2026");
+    t.tm_mon = 8;
+    t.tm_mday = 3;
+    t.tm_wday = 3;
+    folloup::live_rules::DateWords(t, weekday, sizeof weekday, date, sizeof date);
+    Check(std::strcmp(weekday, "Wednesday") == 0 && std::strcmp(date, "Sep 3, 2026") == 0,
+          "no leading zero on the day: Wednesday, Sep 3, 2026");
+    t.tm_mon = 11;
+    t.tm_mday = 31;
+    t.tm_year = 2079 - 1900;
+    t.tm_wday = 7;  // out of range: held to Sunday, never read past the table
+    folloup::live_rules::DateWords(t, weekday, sizeof weekday, date, sizeof date);
+    Check(std::strcmp(weekday, "Sunday") == 0 && std::strcmp(date, "Dec 31, 2079") == 0,
+          "the last day the rollers reach, and a weekday out of range");
+}
+
 int main()
 {
     TestNoCard();
@@ -98,6 +144,8 @@ int main()
     TestTracker();
     TestUnread();
     TestCharging();
+    TestHours();
+    TestDateWords();
     std::printf("live rules test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

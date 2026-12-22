@@ -1,10 +1,14 @@
 // The live model's rules that need no board: how the card's state and the archive's counts become Home's banner,
-// badges and tracker. Pure, so tests/host checks them on the computer (FOLLOUP_UI_PORT §19); live_model.cpp fills
-// HomeData from it, and mock_model.h takes the banner from here.
+// badges and tracker, and how the clock becomes the 12-hour way and Home's date line. Pure, so tests/host checks
+// them on the computer (FOLLOUP_UI_PORT §19); live_model.cpp fills HomeData from it, and mock_model.h takes the
+// banner from here.
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <ctime>
 
 namespace folloup {
 
@@ -57,6 +61,40 @@ constexpr int kChargingMinMa = 10;
 constexpr bool Charging(int current_ma)
 {
     return current_ma >= kChargingMinMa;
+}
+
+// --- The clock (slice 2) --------------------------------------------------------------------------------------------
+// The system clock keeps 0 to 23; the bar, Home and Time's rollers speak the 12-hour way, 12 AM being just past
+// midnight (FOLLOUP_UI_PORT §17).
+
+constexpr int Hour12(int hour24)
+{
+    const int h = hour24 % 12;
+    return h == 0 ? 12 : h;
+}
+
+constexpr bool IsPm(int hour24)
+{
+    return hour24 >= 12;
+}
+
+constexpr int Hour24(int hour12, bool pm)
+{
+    return hour12 % 12 + (pm ? 12 : 0);
+}
+
+// Home's date line, the old's form (FOLLOUP_UI_PORT §5): the weekday, "Sunday", and the date, "Nov 29, 2026", with no
+// leading zero on the day. Written by hand, not by strftime, so no locale can change the words.
+inline void DateWords(const std::tm &local, char *weekday, size_t weekday_size, char *date, size_t date_size)
+{
+    static constexpr const char *kWeekdays[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
+                                                "Thursday", "Friday", "Saturday"};
+    static constexpr const char *kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const int day = local.tm_wday >= 0 && local.tm_wday < 7 ? local.tm_wday : 0;
+    const int month = local.tm_mon >= 0 && local.tm_mon < 12 ? local.tm_mon : 0;
+    std::snprintf(weekday, weekday_size, "%s", kWeekdays[day]);
+    std::snprintf(date, date_size, "%s %d, %d", kMonths[month], local.tm_mday, local.tm_year + 1900);
 }
 
 }  // namespace live_rules

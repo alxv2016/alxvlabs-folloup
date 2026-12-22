@@ -46,7 +46,8 @@ down at the board — never at a feature.**
 | `components/storage_service` | The earlier firmware's storage service, ported with its logic kept (FOLLOUP_UI_PORT §19): the card mounted before the panel and kept mounted, every operation with the shared bus held, Format SD on a worker of its own. A shared component that names no feature | `board`, `board_config`, ESP-IDF's `esp_driver_gpio`, `esp_driver_sdspi`, `sdmmc`, `fatfs`, `esp_timer` and `log` |
 | `components/recording_archive_service` | The earlier firmware's archive of recordings on the card, ported with its logic kept (FOLLOUP_UI_PORT §19). A shared component that names no feature | `storage_service`, `recording_service` (public: its clip type is in the archive's header), `espressif/cjson`, ESP-IDF's `esp_timer`, `log` and `freertos` |
 | `components/recording_service` | The earlier firmware's recorded clip, ported in slices (FOLLOUP_UI_PORT §19): the clip type now, the microphone's capture in slice 3. A shared component that names no feature | ESP-IDF's `heap` |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service` |
+| `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time is written to both. A shared component that names no feature | `devices`, ESP-IDF's `log` and `nvs_flash` |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `timezone_service` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -364,10 +365,13 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds nothing of FolloUp's yet** — `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it
-  up again only when it has no free pages or holds a newer format. No part of the firmware writes a key to it. An
-  erase loses nothing today. The three parts keep NVS for the first feature that stores something there, and that
-  change updates `KEPT` in `make_dist.py` and this rule.
+- **NVS holds one setting of FolloUp's, the time zone** — `app_main` in `main/main.cpp` sets NVS up at boot. It
+  erases and sets it up again only when it has no free pages or holds a newer format. `timezone_service` keeps the
+  zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a board it set up keeps its zone
+  (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the person's decision (`[P]`
+  2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's default; the RTC keeps the
+  wall clock. The three parts keep NVS, and a feature that stores something more there updates `KEPT` in
+  `make_dist.py` and this rule.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial

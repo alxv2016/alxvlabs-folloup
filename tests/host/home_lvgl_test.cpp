@@ -575,6 +575,29 @@ void TestStatusBar()
     }
 }
 
+// SetStatusBars, the minute tick's (FOLLOUP_UI_PORT §19): every bar LVGL holds takes the status — Home's, and one on a
+// screen not loaded — and a bar deleted with its screen is forgotten, so the next call touches nothing freed.
+void TestStatusBars()
+{
+    Show(folloup::Variant::kP1);
+    lv_obj_t *home_bar = Child(Root(), 0);
+    lv_obj_t *other = lv_obj_create(nullptr);
+    lv_obj_t *other_bar = widgets::MakeStatusBar(other);
+    widgets::DeviceStatus status = folloup::Status();
+    status.clock = "9:07 PM";
+    widgets::SetStatusBars(status);
+    Check(std::string(widgets::StatusBarClockName(home_bar)) == "9:07 PM", "SetStatusBars: Home's bar says 9:07 PM");
+    Check(std::string(widgets::StatusBarClockName(other_bar)) == "9:07 PM",
+          "SetStatusBars: a bar on a screen not loaded says it too");
+    lv_obj_delete(other);
+    status.clock = nullptr;
+    widgets::SetStatusBars(status);
+    Check(std::string(widgets::StatusBarClockName(home_bar)) == "Time not set",
+          "SetStatusBars after a bar's screen is deleted: the bars left are set, the deleted one forgotten");
+    folloup::home::Apply(folloup::Home(), folloup::Status());
+    Settle();
+}
+
 // The count badges, at rest and on a focused row: a pill at every count, never a circle — the box is 32 high and 48 wide at least, so "3", "5"
 // and "12" stand as wide as each other in a column (DESIGN → Components → Count badge). The digits' ink is centred in it by ink: 7 px from
 // the top and the bottom, and left and right within one pixel of each other (an odd ink in an even box is half a pixel off the middle at best,
@@ -1020,6 +1043,7 @@ int main()
     TestMenuRowHit();
     TestMoves();
     TestStatusBar();
+    TestStatusBars();
     TestBadges();
     TestChrome();
     TestFocusedRowFill();

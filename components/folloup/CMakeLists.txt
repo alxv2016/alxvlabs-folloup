@@ -26,4 +26,5 @@ idf_component_register(SRCS "folloup.cpp"
                             "welcome.cpp"
                             "mock_model.cpp"
                        PRIV_REQUIRES app_hooks router widgets ui design_tokens lvgl_display esp_hw_support lvgl__lvgl log
-                                     devices storage_service recording_archive_service recording_service esp_timer)
+                                     devices storage_service recording_archive_service recording_service
+                                     timezone_service esp_timer)

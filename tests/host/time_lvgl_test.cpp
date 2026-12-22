@@ -717,7 +717,18 @@ void TestSaveNoWifi()
     // The next save succeeds: the arm served one.
     Ring(p.save);
     Ok();
-    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5, "the failure was armed for one save: the next one lands");
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5, "the failure left the rollers' time edited, so the next Save writes it");
+    AnyPress();
+    // A Save of the zone alone writes no clock (the person, 2026-12-21: "Write only if edited"). The Hour roller is
+    // moved with no event, a time the person did not keep, so a clock written from the rollers would show.
+    widgets::SetRollerValue(p.hour, 9);
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 7));  // UK Time
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().zone == 7 && D().clock.hour == 5 && D().clock.minute == 30,
+          "a zone-only Save keeps the zone and leaves the clock at 5:30");
     // T7 and T8 are those two outcomes, told on opening.
     Open(TimeVariant::kT7);
     Check(widgets::ToastShowing() && ToastWords() == "Time saved" && D().save.told, "T7 opens on the Time saved toast");
@@ -808,6 +819,39 @@ void TestSaveWifi()
     SaveWifiSynced();
     SaveWifiFailed();
     SaveWifiVariants();
+}
+
+// A failed save leaves the rollers' edit pending only for a Save that wrote it: a Save with Wi-Fi after it asks the
+// network and uses no roller, so the edit is spent, though the failed save's phase still stands. A later Save with no
+// Wi-Fi and no roller kept then writes no clock.
+void TestSaveAfterFailThenSync()
+{
+    Open(TimeVariant::kT2);
+    tp::Parts p = P();
+    SetBy(p.hour, 5);
+    folloup::SetNextSaveFails(true);
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 10, "the edited Save fails, the clock at 10:42");
+    AnyPress();
+    folloup::SetWifi(true);
+    Settle();
+    Ring(p.save);
+    Ok();
+    Check(D().sync.phase == TimePhase::kStarted && D().save.phase == TimePhase::kFailed,
+          "Save with Wi-Fi asks the network; the failed save's phase still stands");
+    folloup::FinishTimeSync(false);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    AnyPress();
+    folloup::SetWifi(false);
+    Settle();
+    widgets::SetRollerValue(p.hour, 9);  // moved with no event: a time the person did not keep
+    Check(!Disabled(p.save), "the sync's outcome told, Save is enabled again");
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 10 && D().clock.minute == 42,
+          "the next Save with no Wi-Fi writes no clock: the edit was spent on the Save with Wi-Fi");
 }
 
 // The wait and the outcome are told once, only while Time is on top: an outcome that lands under a covering screen is told when Time is on top again, and a screen built after it tells nothing.
@@ -1113,14 +1157,16 @@ void TestModel()
     Check(d.zone == 3 && d.clock_set && d.clock.hour == 10 && d.clock.minute == 42 && !d.clock.pm && d.clock.year == 2026 && d.clock.month == 11 && d.clock.day == 29 && d.connected, "T1 is 10:42 AM, 11/29/2026, Pacific Time, Wi-Fi connected");
     Check(!folloup::FinishTimeSync(true), "no sync lands with none running");
     const TimeClock rollers = {2027, 3, 4, 5, 6, true};
-    Check(folloup::SaveTime(9, rollers) && folloup::Time().sync.phase == TimePhase::kStarted && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone and starts a sync, leaving the clock");
-    Check(!folloup::SaveTime(2, rollers) && folloup::Time().zone == 9, "a second Save while a sync runs does nothing");
+    Check(folloup::SaveTime(9, rollers, true) && folloup::Time().sync.phase == TimePhase::kStarted && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone and starts a sync, leaving the clock");
+    Check(!folloup::SaveTime(2, rollers, true) && folloup::Time().zone == 9, "a second Save while a sync runs does nothing");
     Check(folloup::FinishTimeSync(true) && folloup::Time().sync.phase == TimePhase::kSucceeded && folloup::Time().sync.generation == 2 && !folloup::Time().sync.told && folloup::Time().clock.hour == 3, "the sync's outcome lands: the generation up, untold, the clock the network's");
     folloup::MarkTimeSyncTold();
     Check(folloup::Time().sync.told, "told");
     folloup::Use(TimeVariant::kT2);
     Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "T2 is Wi-Fi off");
-    Check(folloup::SaveTime(2, rollers) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2027 && folloup::Time().zone == 2 && folloup::Time().sync.phase == TimePhase::kIdle,
+    Check(folloup::SaveTime(4, rollers, false) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2026 && folloup::Time().clock.hour == 10 && folloup::Time().zone == 4,
+          "a Save of the zone alone keeps the zone and leaves the clock (the person, 2026-12-21: \"Write only if edited\")");
+    Check(folloup::SaveTime(2, rollers, true) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2027 && folloup::Time().zone == 2 && folloup::Time().sync.phase == TimePhase::kIdle,
           "Save with no Wi-Fi keeps the zone and the rollers' time at once");
     folloup::MarkTimeSaveTold();
     Check(folloup::Time().save.told, "told");
@@ -1155,6 +1201,7 @@ void RunChecks()
     TestZoneSheet();
     TestExtremes();
     TestSaveNoWifi();
+    TestSaveAfterFailThenSync();
     TestSaveWifi();
     TestUnderCover();
     TestWaitComesBack();

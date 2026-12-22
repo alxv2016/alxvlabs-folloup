@@ -67,8 +67,9 @@ Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Gene
 the chip itself encrypts it.** Say in FolloUp's docs which it is. Encrypt only with the chip's own encryption; a
 scheme the firmware invents keeps its key next to the data.
 
-- **NVS holds nothing of FolloUp's today** (APP_ARCHITECTURE §8). The first feature that stores the Wi-Fi password or
-  the Gemini key in NVS records the person's decision on its store in that section, in the same change.
+- **NVS holds no secret of FolloUp's today, only the time zone** (APP_ARCHITECTURE §8). The first feature that stores
+  the Wi-Fi password or the Gemini key in NVS records the person's decision on its store in that section, in the same
+  change.
 - **Plain NVS is the person's decision, recorded, never a default an agent picks.** Without NVS encryption, anyone with
   the board, the CH343P and `esptool read-flash` can read, change, erase or add entries. No button is needed, since
   the CH343P's DTR and RTS put the chip in download mode (STICKY_HARDWARE_SPECS §1.1). When the person chooses plain

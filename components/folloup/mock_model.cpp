@@ -1964,6 +1964,13 @@ uint32_t s_time_revision = 0;
 // The bar's own while Time is the screen: Settings' (the Wi-Fi glyph and the star follow the two toggles and the joined network) with the clock this model keeps, --:-- until it is set.
 DeviceStatus s_time_bar;
 char s_time_bar_clock[12];
+const LiveClock *s_live_clock = nullptr;
+
+// The live clock stands in for the variant's, unless a `mock` word forces the mock.
+bool LiveClockOn()
+{
+    return s_live_clock != nullptr && !s_mock_forced;
+}
 
 bool WifiConnected()
 {
@@ -2004,7 +2011,14 @@ const TimeData &Time()
         Use(TimeVariant::kT1);  // T1 until a variant is chosen, as Home's is P1
     }
     s_time_view = s_time;
-    s_time_view.connected = WifiConnected();
+    s_time_view.connected = !LiveClockOn() && WifiConnected();
+    if (LiveClockOn()) {
+        s_time_view.zone = static_cast<int8_t>(s_live_clock->zone());
+        s_time_view.clock_set = s_live_clock->read(&s_time_view.clock);
+        if (!s_time_view.clock_set) {
+            s_time_view.clock = kNeverSet;  // the rollers start where T3's do
+        }
+    }
     s_time_view.clock_revision = s_time_revision;
     SyncTimeBar();  // the connection may have changed under another screen: the bar says what is true now
     return s_time_view;
@@ -2024,13 +2038,23 @@ void Use(TimeVariant variant)
     SyncTimeBar();
 }
 
-bool SaveTime(int zone, const TimeClock &rollers)
+bool SaveTime(int zone, const TimeClock &rollers, bool time_edited)
 {
-    (void)Time();
+    const TimeData &now = Time();
     if (s_time.sync.phase == TimePhase::kStarted) {
         return false;
     }
-    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : s_time.zone;
+    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
+    time_edited = time_edited || !now.clock_set;  // a clock never set has no time to leave running: the rollers' is kept
+    if (LiveClockOn()) {
+        // No Wi-Fi until slice 4. The zone first, keeping the wall clock, then the clock when a roller was edited: the
+        // rollers are a wall time in the zone just kept. A refused zone keeps nothing, so a retry is safe; a refused
+        // clock keeps the zone, and the screen's retry writes the same rollers again.
+        bool written = s_live_clock->write_zone(kept);
+        written = written && (!time_edited || s_live_clock->write(rollers));
+        s_time.save = {written ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.save.generation + 1, false};
+        return true;
+    }
     if (WifiConnected()) {
         s_time.zone = kept;  // the zone is kept and the network is asked for the time: the manual time is skipped (`ApplySettingsPatch`)
         s_time.sync = {TimePhase::kStarted, s_time.sync.generation + 1, false};
@@ -2042,8 +2066,10 @@ bool SaveTime(int zone, const TimeClock &rollers)
         return true;
     }
     s_time.zone = kept;
-    s_time.clock = rollers;
-    s_time.clock_set = true;
+    if (time_edited) {
+        s_time.clock = rollers;
+        s_time.clock_set = true;
+    }
     s_time.save = {TimePhase::kSucceeded, s_time.save.generation + 1, false};
     SyncTimeBar();
     return true;
@@ -2062,10 +2088,15 @@ bool FinishTimeSync(bool succeeded)
     return true;
 }
 
+void SetLiveClock(const LiveClock *clock)
+{
+    s_live_clock = clock;
+}
+
 bool NetworkTime()
 {
     (void)Time();
-    if (!WifiConnected()) {
+    if (LiveClockOn() || !WifiConnected()) {
         return false;
     }
     SetClock(kNetworkClock);

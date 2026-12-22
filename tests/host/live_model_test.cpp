@@ -4,13 +4,16 @@
 // Status() return (FOLLOUP_UI_PORT §19). It checks that the archive's counts reach Home() as badges, the tracker and
 // the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built
 // and not while the mock is forced, that charging is read from the gauge's current at 10 mA or more, that the status
-// task polls the card each 2 s and reads the battery once a minute, and that the `archive` and `card` console words
-// answer. LVGL's headers give the status bar's types; nothing of LVGL is linked.
+// task polls the card each 2 s and reads the battery once a minute, and that the `archive`, `card` and `clock` console
+// words answer. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
+// through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
+// status bar's types; nothing of LVGL is linked.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
 
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -24,6 +27,7 @@
 #include "recording_archive_service.h"
 #include "recording_service.h"
 #include "storage_service.h"
+#include "timezone_service.h"
 
 namespace archive = recording_archive_service;
 using folloup::Banner;
@@ -75,6 +79,19 @@ int s_applies = 0;
 folloup::HomeData s_applied = {};
 int s_locks = 0;
 int s_unlocks = 0;
+
+// The clock, and every status bar.
+bool s_clock_valid = false;
+std::tm s_now = {};
+bool s_clock_write_ok = true;
+std::tm s_clock_written = {};
+int s_clock_writes = 0;
+// The zone the service holds, and its NVS write.
+int s_zone = 0;
+bool s_zone_write_ok = true;
+int s_zone_writes = 0;
+int s_bar_sets = 0;
+std::string s_bar_clock;
 
 // The tasks.
 void (*s_status_task)(void *) = nullptr;
@@ -181,6 +198,60 @@ esp_err_t ReadBattery(Battery *out)
 }
 }  // namespace devices
 
+namespace timezone_service {
+esp_err_t Init()
+{
+    return s_clock_valid ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+RuntimeSnapshot GetSnapshot()
+{
+    RuntimeSnapshot snapshot;
+    snapshot.time_valid = s_clock_valid;
+    return snapshot;
+}
+bool ReadLocalTime(std::tm *out)
+{
+    if (s_clock_valid) {
+        *out = s_now;
+    }
+    return s_clock_valid;
+}
+bool SetManualDateTime(const std::tm &local)
+{
+    ++s_clock_writes;
+    s_clock_written = local;
+    if (!s_clock_write_ok) {
+        return false;
+    }
+    s_now = local;
+    s_clock_valid = true;
+    return true;
+}
+const char *TimeSourceName(TimeSource) { return "rtc"; }
+int ZoneIndex()
+{
+    return s_zone;
+}
+const char *ZoneName(int) { return "North_America_Eastern"; }
+bool SetZone(int index)
+{
+    ++s_zone_writes;
+    if (!s_zone_write_ok) {
+        return false;
+    }
+    s_zone = index;
+    return true;
+}
+}  // namespace timezone_service
+
+namespace widgets {
+void SetStatusBars(const DeviceStatus &status)
+{
+    ++s_bar_sets;
+    s_bar_clock = status.clock != nullptr ? status.clock : "--:--";
+}
+}  // namespace widgets
+
 namespace lvgl_display {
 bool Lock(uint32_t)
 {
@@ -210,9 +281,17 @@ BaseType_t NoteTask(void (*task)(void *), const char *name, void *)
 }
 
 // The status task's delay: the test lets it run s_delay_limit polls, then ends its loop by throwing.
+// The clock turns to s_turn_to during the task's first wait, once the task has read the minute it starts on.
+bool s_turn_pending = false;
+std::tm s_turn_to = {};
+
 void CountDelay(TickType_t ticks)
 {
     Check(ticks == 2000, "the status task polls each 2 s");
+    if (s_turn_pending) {
+        s_now = s_turn_to;
+        s_turn_pending = false;
+    }
     if (++s_delays > s_delay_limit) {
         throw StopTask{};
     }
@@ -389,14 +468,201 @@ void TestStatusTask()
     RunStatusTask(29);
     Check(s_battery_reads == reads && !folloup::Status().charging, "the battery is not read before a minute");
     applies = s_applies;
+    int bars = s_bar_sets;
     RunStatusTask(30);
     Check(s_battery_reads == reads + 1 && folloup::Status().charging, "a minute on: the battery is read");
-    Check(s_applies == applies + 1, "a changed battery redraws Home");
-    applies = s_applies;
+    Check(s_bar_sets == bars + 1 && s_applies == applies, "a changed battery sets every bar, and Home's date stays");
+    bars = s_bar_sets;
     reads = s_battery_reads;
     RunStatusTask(30);
-    Check(s_battery_reads == reads + 1 && s_applies == applies, "an unchanged battery draws nothing");
+    Check(s_battery_reads == reads + 1 && s_bar_sets == bars, "an unchanged battery draws nothing");
     Check(s_locks == s_unlocks, "every lock is released");
+}
+
+std::tm At(int year, int month, int day, int wday, int hour, int minute)
+{
+    std::tm t = {};
+    t.tm_year = year - 1900;
+    t.tm_mon = month - 1;
+    t.tm_mday = day;
+    t.tm_wday = wday;
+    t.tm_yday = day;  // a key for the minute, not a true day of the year
+    t.tm_hour = hour;
+    t.tm_min = minute;
+    return t;
+}
+
+std::string Words(const char *text)
+{
+    return text != nullptr ? text : "(none)";
+}
+
+void TestClockAtBoot()
+{
+    // Never set: the bar's "--:--" and Home's date line not set.
+    s_clock_valid = false;
+    Boot();
+    Check(folloup::Status().clock == nullptr, "a clock never set: the bar says --:--");
+    Check(!folloup::Home().date_set, "a clock never set: Home's date line says so");
+    Check(!folloup::Time().clock_set && !folloup::Time().connected, "a clock never set: Time knows, and has no Wi-Fi");
+
+    // Set from the RTC: the bar's words, the 12-hour way, and Home's date line in the old's form.
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 10, 42);
+    Boot();
+    Check(Words(folloup::Status().clock) == "10:42 AM", "the bar says 10:42 AM");
+    const folloup::HomeData &home = folloup::Home();
+    Check(home.date_set && Words(home.weekday) == "Sunday" && Words(home.date) == "Nov 29, 2026",
+          "Home's date line: Sunday, Nov 29, 2026");
+    const folloup::TimeData &time = folloup::Time();
+    Check(time.clock_set && time.clock.year == 2026 && time.clock.month == 11 && time.clock.day == 29 &&
+              time.clock.hour == 10 && time.clock.minute == 42 && !time.clock.pm,
+          "Time's rollers stand on the clock");
+
+    // Midnight, noon and the last minute of the day, the 12-hour way.
+    s_now = At(2026, 3, 5, 4, 0, 5);
+    Boot();
+    Check(Words(folloup::Status().clock) == "12:05 AM" && Words(folloup::Home().date) == "Mar 5, 2026",
+          "just past midnight: 12:05 AM, no leading zero on the day");
+    s_now = At(2026, 3, 5, 4, 12, 0);
+    Boot();
+    Check(Words(folloup::Status().clock) == "12:00 PM" && folloup::Time().clock.pm, "noon: 12:00 PM");
+    s_now = At(2026, 3, 5, 4, 23, 59);
+    Boot();
+    Check(Words(folloup::Status().clock) == "11:59 PM" && folloup::Time().clock.hour == 11, "11:59 PM");
+}
+
+void TestTimeSave()
+{
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 10, 42);
+    Boot();
+
+    // Save with no Wi-Fi: the rollers' time, 4:05 PM on Feb 3, 2027, becomes the clock, and every bar follows it.
+    const int bars = s_bar_sets;
+    const int writes = s_clock_writes;
+    s_clock_write_ok = true;
+    s_zone = 0;
+    s_zone_write_ok = true;
+    Check(folloup::Time().zone == 0, "Time's zone is the service's");
+    const int8_t zone = 3;
+    Check(folloup::SaveTime(zone, {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 5, .pm = true}, true),
+          "Save is taken");
+    Check(s_clock_writes == writes + 1 && s_clock_written.tm_year == 127 && s_clock_written.tm_mon == 1 &&
+              s_clock_written.tm_mday == 3 && s_clock_written.tm_hour == 16 && s_clock_written.tm_min == 5,
+          "the clock is written 2027-02-03 16:05");
+    Check(folloup::Time().save.phase == folloup::TimePhase::kSucceeded && folloup::Time().zone == zone &&
+              s_zone == zone,
+          "the save lands as done, the zone kept by the service");
+    Check(s_bar_sets == bars + 1 && s_bar_clock == "4:05 PM", "every bar says 4:05 PM at once");
+
+    // A Save of the zone alone: the zone is kept and the clock is not written, so it runs on (the person,
+    // 2026-12-21: "Write only if edited").
+    int clock_writes = s_clock_writes;
+    Check(folloup::SaveTime(4, {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 5, .pm = true}, false) &&
+              folloup::Time().save.phase == folloup::TimePhase::kSucceeded,
+          "a zone-only Save lands as done");
+    Check(s_clock_writes == clock_writes && s_zone == 4 && folloup::Time().zone == 4,
+          "a zone-only Save keeps the zone and writes no clock");
+
+    // The mock forced: Time is the variant's, and Save writes no clock and no zone.
+    folloup::ForceMock(true);
+    const int forced_writes = s_clock_writes;
+    const int forced_zones = s_zone_writes;
+    folloup::Use(folloup::TimeVariant::kT2);
+    folloup::SaveTime(zone, {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 7, .pm = true}, true);
+    Check(s_clock_writes == forced_writes && s_zone_writes == forced_zones,
+          "the mock forced: Save writes no clock and no zone");
+    folloup::ForceMock(false);
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The zone is kept first, then the clock: a refused zone keeps nothing, so the screen's retry is safe, and a refused
+// clock keeps the zone, so the retry writes the same rollers again.
+void TestTimeSaveRefused()
+{
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 10, 42);
+    Boot();
+    s_zone = 4;
+    s_zone_write_ok = true;
+    s_clock_write_ok = true;
+    constexpr folloup::TimeClock kRollers = {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 6, .pm = true};
+
+    // A zone NVS refuses, with a roller edited: failed, and neither the zone nor the clock written.
+    s_zone_write_ok = false;
+    int clock_writes = s_clock_writes;
+    folloup::SaveTime(5, kRollers, true);
+    Check(folloup::Time().save.phase == folloup::TimePhase::kFailed && folloup::Time().zone == 4 &&
+              s_clock_writes == clock_writes,
+          "a refused zone: failed, the zone as it was, no clock written");
+    s_zone_write_ok = true;
+
+    // A write the RTC refuses: failed, with the zone already kept.
+    s_clock_write_ok = false;
+    folloup::SaveTime(5, kRollers, true);
+    Check(folloup::Time().save.phase == folloup::TimePhase::kFailed && folloup::Time().zone == 5 &&
+              s_clock_writes == clock_writes + 1,
+          "a refused clock: failed, the zone kept before it");
+    s_clock_write_ok = true;
+
+    // The retry: the zone is already kept, so only the clock is written.
+    const int zone_writes = s_zone_writes;
+    folloup::SaveTime(5, kRollers, true);
+    Check(folloup::Time().save.phase == folloup::TimePhase::kSucceeded && s_clock_writes == clock_writes + 2 &&
+              s_zone_writes == zone_writes + 1 && s_zone == 5,
+          "the retry writes the clock, the zone unchanged");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+void TestMinuteTick()
+{
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_card_changed = false;
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 23, 58);
+    Boot();
+
+    // The same minute: nothing read, nothing drawn, however many polls (fewer than a minute's).
+    int bars = s_bar_sets;
+    int reads = s_battery_reads;
+    RunStatusTask(29);
+    Check(s_bar_sets == bars && s_battery_reads == reads, "the same minute: nothing read or drawn");
+
+    // The minute turns: the battery is read with it, and every bar set once.
+    s_turn_to = At(2026, 11, 29, 0, 23, 59);
+    s_turn_pending = true;
+    int applies = s_applies;
+    RunStatusTask(3);
+    Check(s_bar_sets == bars + 1 && s_bar_clock == "11:59 PM", "the minute turns: every bar says 11:59 PM, once");
+    Check(s_battery_reads == reads + 1, "the battery is read as the minute turns");
+    Check(s_applies == applies, "the same day: Home's date line is not redrawn");
+
+    // Midnight: the date line changes, and Home is redrawn with it.
+    s_turn_to = At(2026, 11, 30, 1, 0, 0);
+    s_turn_pending = true;
+    bars = s_bar_sets;
+    applies = s_applies;
+    RunStatusTask(1);
+    Check(s_bar_sets == bars + 1 && s_applies == applies + 1 && Words(s_applied.weekday) == "Monday" &&
+              Words(s_applied.date) == "Nov 30, 2026",
+          "midnight: Home's date line says Monday, Nov 30, 2026");
+
+    // The mock forced: the minute turns and nothing is drawn.
+    folloup::ForceMock(true);
+    s_turn_to = At(2026, 11, 30, 1, 0, 1);
+    s_turn_pending = true;
+    bars = s_bar_sets;
+    RunStatusTask(1);
+    Check(s_bar_sets == bars, "the mock forced: the tick draws nothing");
+    folloup::ForceMock(false);
+    Check(s_locks == s_unlocks, "every lock is released");
+    s_clock_valid = false;
 }
 
 void TestConsoleWords()
@@ -452,6 +718,26 @@ void TestConsoleWords()
     Check(app_hooks::RunConsoleWord("card") && s_card_logs == 1, "`card` logs the card's state");
 }
 
+void TestConsoleClock()
+{
+    Check(app_hooks::RunConsoleWord("clock"), "`clock` is a word");
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_clock_write_ok = true;
+    const int writes = s_clock_writes;
+    const int bars = s_bar_sets;
+    app_hooks::RunConsoleWord("clock set 2026-12-21 19:05");
+    Check(s_clock_writes == writes + 1 && s_clock_written.tm_year == 126 && s_clock_written.tm_mon == 11 &&
+              s_clock_written.tm_mday == 21 && s_clock_written.tm_hour == 19 && s_clock_written.tm_min == 5,
+          "`clock set 2026-12-21 19:05` writes the clock");
+    Check(s_bar_sets == bars + 1 && s_bar_clock == "7:05 PM", "`clock set`: every bar says 7:05 PM");
+    app_hooks::RunConsoleWord("clock set tomorrow");
+    app_hooks::RunConsoleWord("clock sideways");
+    Check(s_clock_writes == writes + 1, "`clock set` with no date, and an unknown word, write nothing");
+    Check(s_locks == s_unlocks, "every lock is released");
+    s_clock_valid = false;
+}
+
 }  // namespace
 
 int main()
@@ -463,7 +749,12 @@ int main()
     TestCharging();
     TestArchiveEvents();
     TestStatusTask();
+    TestClockAtBoot();
+    TestTimeSave();
+    TestTimeSaveRefused();
+    TestMinuteTick();
     TestConsoleWords();
+    TestConsoleClock();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }
