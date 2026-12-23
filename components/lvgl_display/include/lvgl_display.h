@@ -124,6 +124,11 @@ void SetKeyObserver(void (*seen)(uint32_t key));
 // it (lv_async_call). Holding OK records (FOLLOUP_UI_PORT §14); it never goes back. nullptr for either stops it.
 void SetOkHoldHandlers(void (*began)(), void (*ended)());
 
+// The power chord — OK pressed while UP is held (key_rules.h's UpOkChord): `chord` runs once at that OK's press, on LVGL's
+// task, under the lock, from the keypad's read, so a handler that builds objects defers it (lv_async_call). That OK presses
+// and holds nothing, and the held UP steps no more. Power-off's (FOLLOUP_UI_PORT §19). nullptr stops it.
+void SetUpOkChordHandler(void (*chord)());
+
 // Run on every read of the buttons, and of the touch panel, after the read has filled `data` and before LVGL acts on it, on
 // LVGL's task: for a caller that must see each read as LVGL will — the router's focus rules. nullptr stops it.
 void SetKeyReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
@@ -141,6 +146,9 @@ enum class Button : uint8_t { kUp, kDown, kOk };
 // as a recording should run. For the bench console's key walks; blocks for the press's length, so call it from a task
 // that may wait, never under the lock. While input is held (HoldInput) it presses nothing.
 void PressButton(Button button, bool hold, uint32_t hold_ms = 0);
+// The power chord as fingers make it: UP down, then OK pressed and let go while UP is held, then UP up, through the same queue
+// and ticks as the pins. For the bench console's `key chord`; blocks for the presses' length, as PressButton does.
+void PressChord();
 
 struct TouchPoint {
     bool pressed = false;

@@ -167,4 +167,29 @@ struct PressDrop {
     }
 };
 
+// The power chord: OK pressed while UP is held, in the order the watcher saw them (FOLLOUP_UI_PORT §19). The keypad read
+// gives it every press and release, before anything else sees them. The OK it took is spent: that press neither presses
+// nor holds, and its release does nothing, so the dialog the chord opens is not answered by the chord's own OK. UP alone, OK
+// alone, and OK pressed first with UP after are no chord.
+struct UpOkChord {
+    bool up_down = false;
+    int64_t spent_since_us = -1;  // the OK press the chord took, named by when it began
+
+    // One press or release; true when it completes the chord.
+    constexpr bool Take(Key key, bool pressed, int64_t since_us)
+    {
+        if (key == Key::kUp) {
+            up_down = pressed;
+            return false;
+        }
+        if (key != Key::kOk || !pressed || !up_down) {
+            return false;
+        }
+        spent_since_us = since_us;
+        return true;
+    }
+    // Whether the OK press that began at `since_us` was the chord's.
+    constexpr bool Spent(int64_t since_us) const { return since_us == spent_since_us; }
+};
+
 }  // namespace lvgl_display

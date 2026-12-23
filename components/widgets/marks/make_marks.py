@@ -352,6 +352,8 @@ def all_marks(sources):
     width = box[2] - box[0]
     height = round(width * (ink[3] - ink[1]) / (ink[2] - ink[0]))
     marks.append((name, cut_crop(byte90 / f"{art}.png", ink, width, height, HALF), what))
+    # The status bar's power mark, last so the marks before it stay where they were: the earlier firmware's power.png cut as the star is.
+    marks.append(("glyph_status_power", trim(cut(old / "power.png", STATUS, COVER)), "the status bar's power mark: power-off's Ok was chosen"))
     return marks
 
 

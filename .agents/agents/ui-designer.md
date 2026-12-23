@@ -171,7 +171,7 @@ with `--nit`; fixing a nit never re-opens the review. What must change before it
 
 - Mock and review edit nothing in the repo. Build edits only what the task needs.
 - Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd` — the guard
-  refuses a script's write to the repo, and asks before `sed -i` or `perl -i` on one (AGENTS.md rule 12; HARNESS §1
+  refuses a script's write to the repo, and `sed -i` or `perl -i` on one (AGENTS.md rule 12; HARNESS §1
   Do 6). A mechanical rewrite across many lines or files is the trap: make it several Edit calls, or one Write of the
   whole file, never a one-line `sed`, a `printf >>` or a Python snippet.
 - Never commit or push unless the person asked; never burn an eFuse, and never ask to.

@@ -56,8 +56,9 @@ guard's self-test cases are its policy's examples. Steps: the [`harness`](skills
    home: AGENTS.md and every agent that edits link here. Why: the guard judges each edit tool's write but reads a
    script only as text. So a script's write to a file of the repo is refused (§2.1): an ask did not hold, because in
    auto mode a background agent's ask is approved for it, and two agents edited repo files by script on 2026-12-13.
-   An in-place edit of a repo file and a path after a `cd` the guard cannot follow still ask. The time those prompts
-   cost is measured in the finding in `.agents/evals/judgements.jsonl`.
+   An in-place edit of a repo file is refused the same way: its ask was approved in auto mode for the agent itself on
+   `hw_test.cpp`, 2026-12-23. A path after a `cd` the guard cannot follow still asks. The time those prompts cost is
+   measured in the finding in `.agents/evals/judgements.jsonl`.
 7. **Log every change to a skill or an agent with `verify.py kitlog`**, by file, in plain words, and show the person
    the same lines — the guard lets the edit through without asking, and `finish` holds the hand-over until the log
    covers the files as they are (§2.6).
@@ -109,7 +110,8 @@ accidents, not an agent set on getting round it; the pre-commit hook, CI and the
 - **A script that writes a file of the repo's own is refused** (§1 Do 6) — inline, or a file outside the repo run by
   path. It counts a quoted path on a write call's line, or bound to a name that line uses
   (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell; after one it cannot follow (§2.5), a repo
-  file from the call's folder is refused, any other path asks. A harness file asks; so does `sed -i` or `perl -i`.
+  file from the call's folder is refused, any other path asks. A harness file asks. `sed -i` or `perl -i` on a file
+  of the repo's own is refused, a harness file's included.
   GENERATED output such as `.cache/` passes. Not read:
   `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
   a new root file named by a relative path.
@@ -189,7 +191,6 @@ standing yes (§2.7) an ask marked **held** still asks; every other one passes a
 | `ASK_COMMANDS` in `project.py`: publishing — `npm`, `pnpm` or `yarn publish`, `twine upload`, `cargo publish`, `gh release create` | Outward-facing; a Seeed registry entry goes out through the person ([`launchpad-dist`](skills/launchpad-dist/SKILL.md)) |
 | A branch switch or merge that rewrites the kit | Codex's sandbox cannot write `.agents/` or `.claude/`; git would stop halfway |
 | Writing the guard, the git hooks, `project.py`, the rubrics, `.agents/evals/`, the harness's own scripts (`skills/harness/scripts/`), `.claude/settings.json`, `.codex/`, `.github/workflows/`, and the loop's state in `.cache/harness/` (`task.json`, `snapshots/`, `history/`, `autonomy.json` — **held**) | The controls themselves, and the records of what the person said |
-| `sed -i` or `perl -i` on a file of the repo | A script's edit the guard reads only as text (§1 Do 6) |
 | The `verify.py` commands that record the person's words — `approve`, `decline`, `signoff`, `accept`, `taste`, `rate` (**held**), `weight` — and `autonomy grant` (**held**) | Only the person says them; the prompt is where they do |
 | Creating a skill or agent — its prompt names the scope it carries, so the person confirms it was theirs; from the shell, where the content cannot be read — a new skill's file or folder, or a copy into the skills or agents folder — it asks the question (**held**). With no scope, it is denied first (§2.2) | Its scope, `portable` or `project`, is the person's choice ([AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills)) |
 | A `NEEDS_DOC` file written from the shell, where its rule needs no look at the content (**held**) | The spec comes first |

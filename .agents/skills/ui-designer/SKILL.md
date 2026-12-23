@@ -269,7 +269,7 @@ python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test     # its
 
 - **A long build rewrites a repo file with `sed -i` or a Python snippet** → a mechanical change across many lines or
   files tempts a script, even when the brief says edit tools only → make it several Edit calls, or one Write of the
-  whole file; the guard asks before an in-place edit and refuses a script that writes a repo file (AGENTS.md rule 12).
+  whole file; the guard refuses an in-place edit and a script that writes a repo file (AGENTS.md rule 12).
 - **A widget drawn outside its host never shows** → LVGL clips a child to its parent's area plus the parent's
   draw-size reach (`LV_EVENT_REFR_EXT_DRAW_SIZE`) → a part that stands outside its host, such as a ring, widens the
   host's reach to cover it, and the built frame is checked for it beside the draft.

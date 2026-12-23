@@ -772,6 +772,8 @@ namespace {
 const HomeData *s_live_home = nullptr;
 const DeviceStatus *s_live_status = nullptr;
 std::atomic<bool> s_mock_forced = false;
+std::atomic<bool> s_powering_off = false;  // MarkPoweringOff: set at Ok, cleared only by a leaving that fell through
+DeviceStatus s_powering_off_status;
 
 }  // namespace
 
@@ -782,7 +784,18 @@ const HomeData &Home()
 
 const DeviceStatus &Status()
 {
-    return s_live_status != nullptr && !s_mock_forced ? *s_live_status : *s_status;
+    const DeviceStatus &base = s_live_status != nullptr && !s_mock_forced ? *s_live_status : *s_status;
+    if (!s_powering_off) {
+        return base;
+    }
+    s_powering_off_status = base;  // the bar's own copy: the base is the variant's or the live model's
+    s_powering_off_status.powering_off = true;
+    return s_powering_off_status;
+}
+
+void MarkPoweringOff(bool on)
+{
+    s_powering_off = on;
 }
 
 void SetLive(const HomeData *home, const DeviceStatus *status)

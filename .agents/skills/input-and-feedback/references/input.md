@@ -235,6 +235,7 @@ a check, a host test or a build log never passes a walk.**
 - **The bench walks the keys through the real input path** — `python3 tests/bench/console_word.py key up|down|ok|hold
   [n]` presses a button n times (1 to 20). Each press lasts 80 ms and never repeats, and each waits out a full refresh
   before the next, so no OK lands inside one. `key hold` holds OK past the hold, which records and presses nothing.
+  `key chord` presses OK while UP is held, once: the power chord, which asks "Shut down device?" (FOLLOUP_UI_PORT §19).
   With no ring on the glass the first `key` press only rings, so count one extra press per fresh screen. The
   `bench-runner` agent runs these walks and takes the glass's frame (`tests/bench/screenshot.py`).
 - **Touch is walked by the person** — the bench has no finger; a host test drives LVGL's real input with a scripted

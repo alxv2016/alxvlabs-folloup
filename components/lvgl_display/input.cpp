@@ -62,6 +62,7 @@ std::atomic<void (*)(Cue)> s_cue{nullptr};
 void (*s_key_seen)(uint32_t key) = nullptr;
 void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_UI_PORT §14)
 void (*s_hold_ended)() = nullptr;
+void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (FOLLOUP_UI_PORT §19)
 
 // Every button's press, before LVGL turns UP and DOWN into focus moves that no object sees.
 void KeySeen(uint32_t key)
@@ -236,6 +237,7 @@ struct Keypad {
     bool enter_sent = false;     // the pending OK's press has gone out
     OkHold ok_hold;              // the OK press a hold has already taken: it records and never presses
     OkGate ok_gate;              // drops an OK pressed before the last OK's frame was drawn
+    UpOkChord chord;             // OK pressed while UP is held: its OK presses and holds nothing
     KeyRepeat repeat;            // the held UP or DOWN
     uint32_t repeat_key = LV_KEY_NEXT;
     bool repeat_press_next = false;  // a step's release went out: its press is the next read
@@ -249,6 +251,9 @@ void TakeOkHold(Keypad &pad)
 {
     const bool held = s_ok_held;
     const int64_t since = s_ok_since;
+    if (pad.chord.Spent(since)) {
+        return;  // the chord's OK records nothing
+    }
     if (pad.ok_hold.WhileDown(held, since, esp_timer_get_time()) && s_hold_began != nullptr) {
         s_hold_began();
     }
@@ -284,6 +289,20 @@ void SendStepPress(Keypad &pad, lv_indev_data_t *data)
 // taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::EndsAt), and tells the recording where it began and ended.
 void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
 {
+    // The power chord: its OK reaches nothing else, and the UP it rides on steps no more — a held UP stepping on would walk the
+    // dialog the chord opens. UP's own press has already reached LVGL; its release still does.
+    if (pad.chord.Take(KeyOf(e.key), e.pressed, e.since_us)) {
+        pad.repeat.Release();
+        if (s_chord != nullptr) {
+            s_chord();
+        }
+        data->continue_reading = true;
+        return;
+    }
+    if (e.key == LV_KEY_ENTER && pad.chord.Spent(e.since_us)) {
+        data->continue_reading = true;  // the chord's OK coming up: no press, no hold's end
+        return;
+    }
     if (e.pressed) {
         KeySeen(e.key);
         if (KeyRepeats(KeyOf(e.key))) {
@@ -442,6 +461,11 @@ void SetOkHoldHandlers(void (*began)(), void (*ended)())
     s_hold_ended = ended;
 }
 
+void SetUpOkChordHandler(void (*chord)())
+{
+    s_chord = chord;
+}
+
 void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data))
 {
     s_touch_hook = hook;
@@ -483,19 +507,22 @@ void HoldInput(bool held)
     s_input_held = held;
 }
 
-void PressButton(Button button, bool hold, uint32_t hold_ms)
+namespace {
+
+constexpr int64_t kPressUs = 80 * 1000;  // a bench press: quick, well under the back hold
+
+uint32_t KeyOfButton(Button button)
 {
-    constexpr int64_t kPressUs = 80 * 1000;      // a quick press, well under the back hold
-    constexpr int64_t kPastHoldUs = 100 * 1000;  // a hold that clearly passes it
-    if (s_key_events == nullptr || s_input_held) {
-        return;  // held: dropped as the watcher drops a press that begins now
-    }
-    const uint32_t key = button == Button::kUp ? LV_KEY_PREV : button == Button::kDown ? LV_KEY_NEXT : LV_KEY_ENTER;
-    const bool ok = key == LV_KEY_ENTER;
+    return button == Button::kUp ? LV_KEY_PREV : button == Button::kDown ? LV_KEY_NEXT : LV_KEY_ENTER;
+}
+
+// A bench press's down, as the watcher queues one: returns when it began.
+int64_t BenchDown(uint32_t key)
+{
     const int64_t began = esp_timer_get_time();
     const KeyEvent down = {key, true, began, began};
     xQueueSend(s_key_events, &down, portMAX_DELAY);
-    if (ok) {
+    if (key == LV_KEY_ENTER) {
         s_ok_since = began;  // as the watcher: the start before held, so a reader that sees held sees this press's start
         s_ok_held = true;
     } else {
@@ -503,16 +530,48 @@ void PressButton(Button button, bool hold, uint32_t hold_ms)
         s_step_held[StepSlot(key)] = true;
     }
     Tick();
-    const int64_t held_us = hold_ms > 0 ? static_cast<int64_t>(hold_ms) * 1000 : kOkHoldUs + kPastHoldUs;
-    const int64_t length = ok && hold ? held_us : kPressUs;
-    vTaskDelay(pdMS_TO_TICKS(length / 1000));
-    if (ok) {
+    return began;
+}
+
+void BenchUp(uint32_t key, int64_t began)
+{
+    if (key == LV_KEY_ENTER) {
         s_ok_held = false;
     } else {
         s_step_held[StepSlot(key)] = false;
     }
     const KeyEvent up = {key, false, began, esp_timer_get_time()};
     xQueueSend(s_key_events, &up, portMAX_DELAY);
+}
+
+}  // namespace
+
+void PressButton(Button button, bool hold, uint32_t hold_ms)
+{
+    constexpr int64_t kPastHoldUs = 100 * 1000;  // a hold that clearly passes it
+    if (s_key_events == nullptr || s_input_held) {
+        return;  // held: dropped as the watcher drops a press that begins now
+    }
+    const uint32_t key = KeyOfButton(button);
+    const bool ok = key == LV_KEY_ENTER;
+    const int64_t began = BenchDown(key);
+    const int64_t held_us = hold_ms > 0 ? static_cast<int64_t>(hold_ms) * 1000 : kOkHoldUs + kPastHoldUs;
+    const int64_t length = ok && hold ? held_us : kPressUs;
+    vTaskDelay(pdMS_TO_TICKS(length / 1000));
+    BenchUp(key, began);
+}
+
+void PressChord()
+{
+    if (s_key_events == nullptr || s_input_held) {
+        return;
+    }
+    const int64_t up_began = BenchDown(LV_KEY_PREV);
+    vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
+    const int64_t ok_began = BenchDown(LV_KEY_ENTER);
+    vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
+    BenchUp(LV_KEY_ENTER, ok_began);
+    BenchUp(LV_KEY_PREV, up_began);
 }
 
 TouchPoint LastTouch()

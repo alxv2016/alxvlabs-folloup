@@ -25,7 +25,7 @@ namespace app_hooks {
 //   kLate     the last thing in Run()
 enum class Phase : uint8_t { kBoardUp, kReady, kLate };
 
-inline constexpr size_t kMaxBootSteps = 16;
+inline constexpr size_t kMaxBootSteps = 20;
 
 // --- The registering side: called from an Install() -----------------------------------------------------------
 

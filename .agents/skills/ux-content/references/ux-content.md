@@ -246,7 +246,8 @@ lowercase letters as well as the capitals (§3.4).
 - **The same action keeps its verb in its button, its dialog, its status and its toast**: "Delete" → "Delete this
   note?" → "Delete" → "Note deleted"; "Mark complete" → "Marked complete".
 - **The keys have one name each, everywhere they are named**: UP, DOWN and OK, as printed on the case — never "the
-  button" on one card and "the key" on another; OK is the key's name, never a button's label (§5.2).
+  button" on one card and "the key" on another; OK is the key's name, and a button reads "Ok" only on the confirm
+  §5.2 allows.
 
 ### 4.2 Naming a feature or a setting
 
@@ -310,7 +311,10 @@ is the screen's `headline`, the first line of its content, under the status bar 
 would be unclear** (DESIGN → Voice & Content Strategy → Labels and states).
 
 - **A specific verb, never a generic one** — "Save", "Join", "Delete", "Format"; not "OK", "Yes", "Submit", "Go" or
-  "Confirm". OK is the key's name, never a button's label.
+  "Confirm" on its own. OK is the key's name.
+- **"Ok" confirms only where the dialog's title names the action and its message asks the question** — "Shut down
+  device?" over "Your device will power off. Do you want to continue?", with Cancel and Ok; where either leaves the
+  action unnamed, the button names it (DESIGN → Voice & Content Strategy → Labels and states).
 - **Never restate the title or the object it names** — under "Delete this note?" the button is "Delete"; in a list of
   actions, "Make it a to-do".
 - **No articles, no end punctuation, sentence case.**

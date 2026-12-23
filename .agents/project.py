@@ -43,8 +43,8 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 # 2026-12-21: "stop doing ui ux work, focus on the logic port"). A new screen's files are added here.
 FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
     "card.*", "details.*", "empty_block.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
-    "network_details.*", "news.*", "notes.*", "record.*", "request_button.*", "settings.*", "sticky.*", "summary.*",
-    "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
+    "network_details.*", "news.*", "notes.*", "power_off.*", "record.*", "request_button.*", "settings.*",
+    "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
             "components/hw_test/", "components/router/") + FOLLOUP_UI
 

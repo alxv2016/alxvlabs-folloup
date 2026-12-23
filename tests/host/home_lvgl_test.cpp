@@ -821,6 +821,63 @@ void TestBarGaps()
     }
 }
 
+// The power mark (DESIGN → Components → Status bar): with `powering_off` it is one more ink group left of the leftmost glyph, 24 x 26, centred
+// by its ink on the bar's 44 px, `step-gap` ink to ink from its neighbour; without it the bar is the same as before, and the one change between the
+// two frames lies inside the mark's own box (plus its keyline).
+void TestPowerMark()
+{
+    for (const bool star : {true, false}) {
+        Frame frames[2];
+        std::vector<std::pair<int, int>> groups[2];
+        for (const bool off : {false, true}) {
+            Show(folloup::Variant::kP1);
+            widgets::DeviceStatus st;
+            st.clock = "12:00 PM";
+            st.wifi = widgets::WifiState::kConnected;
+            st.gemini_ready = star;
+            st.battery_percent = 100;
+            st.powering_off = off;
+            widgets::SetStatusBar(Child(Root(), 0), st);
+            Settle();
+            frames[off] = Draw();
+            groups[off] = InkGroups(frames[off], 4, 40, 160, 479, 9);
+        }
+        const std::string what = star ? "with the star" : "without the star";
+        const int base = (star ? 3 : 2) + 1;
+        Check(static_cast<int>(groups[0].size()) == base, std::string("power mark absent: ") + what + ", " + N(base) + " inks (" + N(static_cast<int>(groups[0].size())) + ")");
+        Check(static_cast<int>(groups[1].size()) == base + 1, std::string("power mark shown: ") + what + ", one more ink group (" + N(static_cast<int>(groups[1].size())) + ")");
+        if (groups[1].size() < 2) {
+            continue;
+        }
+        const std::pair<int, int> mark = groups[1][0];
+        Check(mark.second - mark.first + 1 == 24, what + ": the power mark is 24 wide (" + N(mark.second - mark.first + 1) + ")");
+        Check(groups[1][1].first - mark.second - 1 == dt::kSpacingStepGap, what + ": the power mark is 12 ink to ink from its neighbour (" + N(groups[1][1].first - mark.second - 1) + ")");
+        int top = -1, bottom = -1;
+        for (int y = 0; y < dt::kSpacingStatusBar; ++y) {
+            for (int x = mark.first; x <= mark.second; ++x) {
+                if (At(frames[1].full, x, y) == 0) {
+                    top = top < 0 ? y : top;
+                    bottom = y;
+                }
+            }
+        }
+        Check(bottom - top + 1 == 26, what + ": the power mark is 26 high (" + N(bottom - top + 1) + ")");
+        Check(top + bottom == dt::kSpacingStatusBar - 1, what + ": the power mark is centred by its ink on the bar (rows " + N(top) + " to " + N(bottom) + ")");
+        // Everything outside the mark's box and its 2 px keyline is as it was without it.
+        int outside = 0;
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                const bool in_box = x >= mark.first - 2 && x <= mark.second + 2 && y < dt::kSpacingStatusBar;
+                if (!in_box && (At(frames[0].full, x, y) != At(frames[1].full, x, y) || At(frames[0].partial, x, y) != At(frames[1].partial, x, y))) {
+                    ++outside;
+                }
+            }
+        }
+        Check(outside == 0, what + ": the glass differs from the bar without the mark only inside the mark's box (" + N(outside) + " px outside)");
+        Check(GreyNearInk(frames[1], {0, 0, 479, 43}) == 0, what + ": no ink of the power mark has grey within 2 px of it");
+    }
+}
+
 // The banner: one shape. Inside it nothing is off its dither between the disc and the words; outside it nothing but white, on both refreshes.
 void TestBanner()
 {
@@ -1048,6 +1105,7 @@ int main()
     TestChrome();
     TestFocusedRowFill();
     TestBarGaps();
+    TestPowerMark();
     TestBanner();
     TestRingsOverDividers();
     TestRings();

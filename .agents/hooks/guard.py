@@ -17,7 +17,7 @@ decides:
           folders, the keychain, `.env` files, private keys, the project's SECRET_FILES) and the project's
           DENY_COMMANDS — those, and commands that change a device for good, such as burning an eFuse, and a board
           write while the build holds a setting or a call that burns one (BURNS_EFUSES); a script that writes a file
-          of the repo's own;
+          of the repo's own, and `sed -i` or `perl -i` on one;
   deny until corrected — a call the agent mends itself, after asking the person: a new skill or agent written with
           no `scope:` of `portable` or `project` in its frontmatter (the corrected call is then asked), and a file
           the project's NEEDS_DOC holds until a doc exists — a new ESP-IDF project while docs/ has no hardware spec;
@@ -26,7 +26,7 @@ decides:
           `rm` or a write, a relative `rm` or write after a `cd` the guard cannot follow, skipping or moving the git
           hooks, sending data off the machine or fetching from a host outside ALLOWED_HOSTS, a branch switch or merge
           that rewrites the kit, editing the harness's settings, hooks, rubrics, evals (.agents/evals/) or own scripts
-          (.agents/skills/harness/scripts/), `sed -i` or `perl -i` on a file of the repo, the verify.py commands that
+          (.agents/skills/harness/scripts/), the verify.py commands that
           record the person's words (approve, decline, signoff, accept, taste, weight, rate), creating a skill or agent
           (its prompt names the scope it will carry, or asks for one), a NEEDS_DOC file written from the shell when its
           rule needs no look at the content, and the project's ASK_COMMANDS — publishing;
@@ -43,9 +43,10 @@ Files are judged when written through the edit tools, apply_patch, a shell redir
 `cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text. A
 script, inline or a file kept outside the repo that the command runs, that writes a file of the repo's own is
-refused, and `sed`/`perl` in place on one asks: repo files change through the edit tools (HARNESS §1 Do 6), and an ask
-is approved for a background agent in auto mode. A script's relative path resolves where a followed `cd` left the
-shell; after one it cannot follow, a repo file from the call's own folder is refused and any other path asks. A path
+refused, and so is `sed`/`perl` in place on one: repo files change through the edit tools (HARNESS §1 Do 6), and
+an ask is approved for a background agent, or the agent itself, in auto mode. A script's relative path resolves where
+a followed `cd` left the shell; after one it cannot follow, a repo file from the call's own folder is refused and
+any other path asks. A path
 built from parts in the script, a script in the repo and an unknown write call are not followed; nor are `touch`, `dd` and the rest
 HARNESS §2.1 lists. A move's sources count as writes, and one moved
 out of the repo is logged as a delete. Every other path — an `rm`, a redirect, a copy's destination, `sed -i` — is
@@ -946,7 +947,7 @@ def check_segment(words: list[str], cwd: str, lost: bool = False) -> tuple[str, 
         files = [a for a in args if a and not a.startswith("-")]  # `sed -i ''`: the empty suffix is no file
         if not any(a in ("-e", "-f") or a.startswith(("--expression", "--file")) for a in args):
             files = files[1:]  # the script, whose `$` is an anchor, not a variable
-        results += [check_write(a, cwd, lost) or in_place_write(prog, a, cwd) for a in files]
+        results += [check_write(a, cwd, lost) for a in files] + [in_place_write(prog, a, cwd) for a in files]
     if prog == "git":
         results.append(check_git(args, cwd, lost))
     if prog == "verify.py":
@@ -995,13 +996,15 @@ def in_place(prog: str, args: list[str]) -> bool:
 
 
 def in_place_write(prog: str, path: str, cwd: str) -> tuple[str, str] | None:
-    """`sed -i` or `perl -i` on a file of the repo's own — not the build's or a tool's output (GENERATED) — asks, as a
-    script's write does: repo files change through the Edit and Write tools (HARNESS §1 Do 6)."""
+    """`sed -i` or `perl -i` on a file of the repo's own — not the build's or a tool's output (GENERATED) — is
+    refused, as a script's write is: repo files change through the Edit and Write tools (HARNESS §1 Do 6). An ask
+    did not hold: auto mode approved one on hw_test.cpp, 2026-12-23."""
     rel = repo_path(path, cwd)
     if rel is None or rel == "." or project.matches(rel, project.GENERATED):
         return None
-    return ask(f"`{prog} -i` rewrites {rel}, a file of the repo: change it with the Edit or Write tool, which the guard "
-               "checks, never an in-place edit (HARNESS §1 Do 6)")
+    return ("deny", f"Blocked by the harness guard: `{prog} -i` rewrites {rel}, a file of the repo. Change it with "
+                    "the Edit or Write tool, which the guard checks — never an in-place edit (AGENTS.md rule 12; "
+                    "HARNESS §1 Do 6).")
 
 
 def quoted_paths(text: str) -> list[str]:
@@ -1463,7 +1466,7 @@ CASES = [
     (f"cd /tmp && chdir {_R}; rm -rf src", "ask"),
     ("pushd /tmp; cd /tmp/y; popd; rm -rf src", "ask"),
     (f"cd /tmp && builtin cd {_R} && echo x > .agents/project.py", "ask"),
-    (f"cd /tmp && pushd {_R} && sed -i '' s/a/b/ .agents/project.py", "ask"),
+    (f"cd /tmp && pushd {_R} && sed -i '' s/a/b/ .agents/project.py", "deny"),
     ("cd /tmp && echo x > $HOME/repo/.agents/project.py", "ask"),
     ("cd /tmp && rm -rf $HOME/repo/src", "ask"),
     ("cd /tmp && rm -rf $(git rev-parse --show-toplevel)/src", "ask"),
@@ -1495,7 +1498,7 @@ CASES = [
     ("bash -c \"cd /private/tmp/x && rm -rf y\"", None),
     ("bash -c \"cd /private/tmp/x\" && rm -rf src", "log"),  # the cd moved its own shell; src is the repo's
     ("cd .agents && echo x > project.py", "ask"),  # a write after a cd lands where the cd left it
-    ("cd .agents/skills/harness && sed -i '' 's/a/b/' SKILL.md", "ask"),
+    ("cd .agents/skills/harness && sed -i '' 's/a/b/' SKILL.md", "deny"),
     ("cd /private/tmp/x && echo x > build/y.txt", None),
     ("cd ~ && cat .aws/credentials", "deny"),  # a credential named relative to the cd
     ("(true); rm -rf src", "ask"),  # `);` is two operators, not an argument of `true`
@@ -1514,13 +1517,15 @@ CASES = [
     ("cp /private/tmp/x/autonomy.json .cache/harness/", "ask"),
     ("idf.py flash > .agents/project.py", "ask"),  # a logged flash never hides the write beside it
     # a script writing a protected file
-    ("sed -i '' 's/a/b/' .agents/skills/harness/SKILL.md", "ask"),
-    ("perl -pi -e 's/a/b/' .agents/project.py", "ask"),
-    # an in-place edit of any file of the repo asks, as a script's write does (HARNESS §1 Do 6)
-    ("sed -i 's/a/b/' docs/AGENT_HARNESS.md", "ask"),
-    ("sed -i.bak 's/a/b/' tests/host/record_lvgl_test.cpp", "ask"),
-    ("perl -pi -e 's/a/b/' components/folloup/words.h", "ask"),
-    ("cd components/folloup && sed -i '' 's/a/b/' words.h", "ask"),
+    ("sed -i '' 's/a/b/' .agents/skills/harness/SKILL.md", "deny"),
+    ("perl -pi -e 's/a/b/' .agents/project.py", "deny"),
+    # an in-place edit of any file of the repo is refused, as a script's write is: an ask was approved in auto mode on
+    # hw_test.cpp, 2026-12-23 (HARNESS §1 Do 6)
+    ("sed -i 's/a/b/' docs/AGENT_HARNESS.md", "deny"),
+    ("sed -i.bak 's/a/b/' tests/host/record_lvgl_test.cpp", "deny"),
+    ("perl -pi -e 's/a/b/' components/folloup/words.h", "deny"),
+    ("cd components/folloup && sed -i '' 's/a/b/' words.h", "deny"),
+    ("sed -i '' 's/kOld/kNew/' components/hw_test/hw_test.cpp", "deny"),  # the slip of 2026-12-23, as it was sent
     ("sed -i '' 's/a/b/' /private/tmp/x/y.txt", None),
     ("cd /private/tmp/x && sed -i 's/a/b/' words.h", None),
     ("sed -n '1,5p' components/folloup/words.h", None),
@@ -1583,17 +1588,17 @@ CASES = [
     ("echo '{}' >> .agents/evals/scores.jsonl", "ask"),
     ("cp /tmp/w.json .agents/evals/weights.json", "ask"),
     ("python3 -c \"open('.agents/evals/judgements.jsonl','a').write('x')\"", "ask"),
-    ("sed -i '' 's/a/b/' .agents/evals/anchors/ui-designer/spacing.md", "ask"),
+    ("sed -i '' 's/a/b/' .agents/evals/anchors/ui-designer/spacing.md", "deny"),
     ("cat .agents/evals/scores.jsonl", None),
     ("python3 .agents/skills/motion/scripts/motion_check.py --test", None),
     ("python3 .agents/skills/input-and-feedback/scripts/input_check.py --test", None),
     ("python3 .agents/skills/design-system/scripts/layout_check.py --test", None),
     ("python3 .agents/skills/design-system/scripts/typography_check.py --test", None),
     ("cat > .agents/skills/zz-new/SKILL.md <<'EOF'\nx\nEOF", "ask"),  # a new skill from the shell: the scope question
-    ("sed -Ei 's/a/b/' .agents/project.py", "ask"),
-    ("sed -i.bak 's/a/b/' .agents/project.py", "ask"),
-    ("sed --in-place=.bak 's/a/b/' .agents/project.py", "ask"),
-    ("perl -lpi -e 's/a/b/' .agents/project.py", "ask"),
+    ("sed -Ei 's/a/b/' .agents/project.py", "deny"),
+    ("sed -i.bak 's/a/b/' .agents/project.py", "deny"),
+    ("sed --in-place=.bak 's/a/b/' .agents/project.py", "deny"),
+    ("perl -lpi -e 's/a/b/' .agents/project.py", "deny"),
     ("sed -n 's/a/b/p' .agents/project.py", None),
     ("python3 <<'EOF'\nopen('.agents/project.py','w').write('x')\nEOF", "ask"),
     (".venv/bin/python -c \"open('.agents/project.py','w')\"", "ask"),

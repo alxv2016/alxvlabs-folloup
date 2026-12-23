@@ -34,6 +34,7 @@
 #include "../../components/folloup/live_model.h"
 #include "../../components/folloup/live_summary.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/power_off.h"
 #include "../../components/folloup/record.h"
 #include "app_hooks.h"
 #include "board.h"
@@ -136,6 +137,10 @@ int s_current_ma = 0;
 int s_percent = 50;
 int s_battery_reads = 0;
 bool s_usb = false;  // USB plugged in, by GPIO9's VIN sense
+// Power-off: the leaving the live model hands power_off, the leaving's steps in order, and its poll's timer.
+const folloup::power_off::Leaving *s_leaving = nullptr;
+std::string s_leave_steps;
+lv_timer_cb_t s_timer_cb = nullptr;
 
 // NVS, for Welcome's first-run flag: the one key the live model keeps, and whether a call fails.
 bool s_onboarded_stored = false;
@@ -402,7 +407,42 @@ bool UsbPresent()
 {
     return s_usb;
 }
+// The rail never falls here: PowerOff returns, as on a board where it did not.
+esp_err_t PowerOff()
+{
+    s_leave_steps += "power-off ";
+    return ESP_OK;
+}
+esp_err_t EnterDeepSleep(bool keep_panel_powered)
+{
+    s_leave_steps += keep_panel_powered ? "sleep(panel on) " : "sleep ";
+    return ESP_OK;
+}
 }  // namespace board
+
+namespace devices {
+void Silence() { s_leave_steps += "silence "; }
+esp_err_t ClearRtcWake()
+{
+    s_leave_steps += "rtc ";
+    return ESP_OK;
+}
+}  // namespace devices
+
+// power_off.cpp is LVGL's side, not built here: the live model hands it the device's leaving, which the test keeps.
+namespace folloup::power_off {
+void SetLeaving(const Leaving *leaving) { s_leaving = leaving; }
+void Failed() { s_leave_steps += "failed "; }  // the keys back and the mark cleared: power_off_lvgl_test's
+}  // namespace folloup::power_off
+
+// The leaving's poll: one timer, which the test fires.
+alignas(8) unsigned char s_timer_storage[64];
+extern "C" lv_timer_t *lv_timer_create(lv_timer_cb_t cb, uint32_t, void *)
+{
+    s_timer_cb = cb;
+    return reinterpret_cast<lv_timer_t *>(s_timer_storage);
+}
+extern "C" void lv_timer_delete(lv_timer_t *) { s_timer_cb = nullptr; }
 
 // Only app_state/onboarded is kept; any other namespace or key is not found.
 esp_err_t nvs_open(const char *name_space, nvs_open_mode_t, nvs_handle_t *out_handle)
@@ -524,6 +564,11 @@ bool Lock(uint32_t)
 void Unlock() { ++s_unlocks; }
 void AfterNextFrame(void (*run)()) { s_after_frame = run; }
 void HoldInput(bool held) { s_input_held = held; }
+esp_err_t SleepPanel()
+{
+    s_leave_steps += "panel ";
+    return ESP_OK;
+}
 }  // namespace lvgl_display
 
 // LVGL's next pass: the call handed to it waits until the test runs it, on LVGL's task under the lock.
@@ -2931,6 +2976,65 @@ void TestSummaryRequest()
     Check(s_lists == lists + 1, "and the card is listed again, so the sources are counted again");
 }
 
+// The leaving that Ok on "Shut down device?" runs (power_off has held every press already): on the poll the RTC cleared, the panel
+// asleep and the latch released on battery, or soft-off on USB; a card write is waited out, at most 10 s (FOLLOUP_UI_PORT §19).
+// The stand-ins return from both, so each run ends in the fall-through.
+void Leave()
+{
+    s_leave_steps.clear();
+    s_input_held = false;
+    s_leaving->leave();
+}
+
+void TestPowerOff()
+{
+    host_stub::g_task_delay = [](TickType_t) {};  // the buzzer's settle before sleep: no status task here
+    Check(s_leaving != nullptr && s_leaving->busy != nullptr && s_leaving->leave != nullptr, "Install hands power-off the device's leaving");
+    s_write_busy = true;
+    Check(s_leaving->busy(), "a card write is busy");
+    s_write_busy = false;
+    s_formatting = true;
+    Check(s_leaving->busy(), "and so is a format");
+    s_formatting = false;
+    Check(!s_leaving->busy(), "and nothing else");
+
+    s_usb = false;
+    Leave();
+    Check(!s_input_held && s_timer_cb != nullptr && s_leave_steps.empty(),
+          "the leaving waits for LVGL's poll, and holds no input itself: power_off did at Ok");
+    s_timer_cb(nullptr);
+    Check(s_timer_cb == nullptr, "the poll runs once with no write");
+    Check(s_leave_steps == "silence rtc panel silence power-off rtc sleep failed ",
+          "on battery: the RTC cleared, the panel asleep, the latch released; the rail stays, so the RTC cleared again, soft-off, "
+          "and a board still running gets its keys back (" + s_leave_steps + ")");
+
+    s_usb = true;
+    Leave();
+    s_timer_cb(nullptr);
+    Check(s_leave_steps == "silence rtc panel silence sleep failed ", "on USB: soft-off, no latch released (" + s_leave_steps + ")");
+
+    s_write_busy = true;
+    Leave();
+    s_timer_cb(nullptr);
+    Check(s_timer_cb != nullptr && s_leave_steps.empty(), "a card write is waited out");
+    s_write_busy = false;
+    s_timer_cb(nullptr);
+    Check(s_timer_cb == nullptr && !s_leave_steps.empty(), "and the board leaves once it ends");
+
+    s_write_busy = true;
+    Leave();
+    for (int i = 0; i < 200 && s_timer_cb != nullptr; ++i) {
+        s_timer_cb(nullptr);
+    }
+    Check(s_timer_cb != nullptr && s_leave_steps.empty(), "for 10 s of polls");
+    s_timer_cb(nullptr);
+    Check(s_timer_cb == nullptr && !s_leave_steps.empty(), "and then the board leaves anyway");
+    s_write_busy = false;
+    s_usb = false;
+    s_input_held = false;
+    host_stub::g_task_delay = CountDelay;
+}
+
 // A request never started, refused at once or told by the service, and Summary drawn again only on top.
 void TestSummaryNotStartedAndLinks()
 {
@@ -3005,6 +3109,7 @@ int main()
     TestSummaryRead();
     TestSummaryRequest();
     TestSummaryNotStartedAndLinks();
+    TestPowerOff();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

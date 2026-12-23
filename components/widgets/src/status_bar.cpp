@@ -16,7 +16,7 @@ namespace {
 constexpr ui::Type kWords = ui::Type::kCaptionStrong;
 
 // The bar's children, in the order they are made.
-enum Part : uint32_t { kClock, kPercent, kBattery, kWifi, kStar };
+enum Part : uint32_t { kClock, kPercent, kBattery, kWifi, kStar, kPower };
 
 lv_obj_t *Words(lv_obj_t *bar)
 {
@@ -121,6 +121,7 @@ lv_obj_t *MakeStatusBar(lv_obj_t *parent)
     Mark(bar);    // kBattery
     Mark(bar);    // kWifi
     Mark(bar);    // kStar
+    Mark(bar);    // kPower
     KeepBar(bar);
     return bar;
 }
@@ -178,6 +179,7 @@ void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)
     place(kBattery, BatteryArt(status), true);
     place(kWifi, WifiArt(status.wifi), true);
     place(kStar, &widgets_mark_glyph_status_star, status.gemini_ready);
+    place(kPower, &widgets_mark_glyph_status_power, status.powering_off);
 }
 
 }  // namespace widgets

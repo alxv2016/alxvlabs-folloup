@@ -77,7 +77,8 @@ Every string is purposeful, short, human and means one thing — and is edited i
 7. **Name a feature or a setting for what the person gets; describe a setting by what happens when it is on**
    (UX_CONTENT §4.2, §5.5).
 8. **Name a button in one word for its result** — "Save", "Keep", "Discard", "Record", "Delete" — a second word only
-   where one is unclear, never restating the title, never "OK" (UX_CONTENT §5.2).
+   where one is unclear, never restating the title, never "OK" on its own — "Ok" only where the dialog's title names
+   the action and its message asks the question (UX_CONTENT §5.2).
 9. **Fit a button's words on one line in its room** — 22 characters of `label` full width, 10 for a half or a dialog's,
    6 for a third; shorten, never cut or wrap (UX_CONTENT §2.4).
 10. **Confirm only what cannot be undone, in a dialog: the title the specific action asked, one verb, and Cancel** —

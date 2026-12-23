@@ -18,6 +18,7 @@
 #define FOLLOUP_LIVE_MODEL 1
 #endif
 #include "notes.h"
+#include "power_off.h"
 #include "record.h"
 #include "router/router.h"
 #include "settings.h"
@@ -502,6 +503,7 @@ void Install()
     // The first run shows Welcome instead of Home: Home's first entry is inside the shell's SetRoot, before the first refresh (FOLLOUP_UI_PORT §18).
     app_hooks::OnHomeEntered(welcome::OpenAtFirstEntry);
     record::Install();
+    power_off::Install();
     app_hooks::OnConsoleWord("mock", ConsoleMock);
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();

@@ -37,6 +37,7 @@
 #include "mock_model.h"
 #include "notes.h"
 #include "nvs.h"
+#include "power_off.h"
 #include "record.h"
 #include "record_rules.h"
 #include "recording_archive_service.h"
@@ -1578,6 +1579,76 @@ void StartWelcome()
     SetLiveWelcome(&kLiveWelcome);
 }
 
+// --- Power-off (slice 6) ------------------------------------------------------------------------------------------------
+//
+// Ok on "Shut down device?" leaves as the earlier firmware's ShutdownTask and RequestShutdown did: the RTC's interrupts
+// cleared, so they cannot turn the board on again, then the latch released on battery; on USB, which feeds the rail
+// whatever the latch says, soft-off — deep sleep until a key (STICKY_HARDWARE_SPECS §5.3). A card write still running is
+// waited out first: the power going mid-write would spoil the card. Every press is dropped from Ok on (power_off holds the
+// input); a leaving that falls through gives the keys back and clears the mark (`power_off::Failed`).
+
+constexpr uint32_t kLeavePollMs = 50;
+constexpr uint32_t kLeaveWriteWaitMs = 10 * 1000;  // the longest a card write is waited for before the power goes anyway
+constexpr uint32_t kSilenceSettleMs = 10;          // many of the buzzer task's 1 ms steps, so its duty 0 is out before sleep
+uint32_t s_leave_waited_ms = 0;
+
+bool CardBusy()
+{
+    return storage_service::IsWriteBusy() || storage_service::GetSnapshot().mode == storage_service::Mode::kFormatting;
+}
+
+// On LVGL's task, under the lock: the frame with the power mark is on the glass, and nothing draws again.
+void LeaveNow()
+{
+    if (CardBusy()) {
+        ESP_LOGE(kTag, "power-off: a card write still runs after %u ms; leaving anyway",
+                 static_cast<unsigned>(kLeaveWriteWaitMs));
+    }
+    devices::Silence();
+    if (devices::ClearRtcWake() != ESP_OK) {
+        ESP_LOGE(kTag, "power-off: RTC interrupts not cleared; the board may turn on again");
+    }
+    const bool panel_asleep = lvgl_display::SleepPanel() == ESP_OK;
+    if (!panel_asleep) {
+        ESP_LOGE(kTag, "power-off: the panel did not sleep; its power stays on");
+    }
+    devices::Silence();  // a press since ticked; the buzzer task wakes within a step to stop it
+    vTaskDelay(pdMS_TO_TICKS(kSilenceSettleMs));
+    if (!board::UsbPresent()) {
+        (void)board::PowerOff();  // returns only when the rail did not fall
+        ESP_LOGW(kTag, "power-off: the rail did not fall; soft-off instead");
+        // Only the keys wake soft-off: an RTC alarm armed since the first clear would turn the board on again.
+        if (devices::ClearRtcWake() != ESP_OK) {
+            ESP_LOGE(kTag, "power-off: RTC interrupts not cleared before deep sleep");
+        }
+    } else {
+        ESP_LOGW(kTag, "power-off: USB feeds the rail; soft-off until a key");
+    }
+    board::EnterDeepSleep(!panel_asleep);
+    ESP_LOGE(kTag, "power-off: still running after deep sleep");
+    power_off::Failed();
+}
+
+void LeaveWhenWritten(lv_timer_t *timer)
+{
+    if (CardBusy() && s_leave_waited_ms < kLeaveWriteWaitMs) {
+        s_leave_waited_ms += kLeavePollMs;
+        return;
+    }
+    lv_timer_delete(timer);
+    LeaveNow();
+}
+
+void LeaveBoard()
+{
+    s_leave_waited_ms = 0;
+    if (lv_timer_create(LeaveWhenWritten, kLeavePollMs, nullptr) == nullptr) {
+        LeaveNow();  // no memory for the timer: no wait for a write
+    }
+}
+
+constexpr power_off::Leaving kLeaving = {CardBusy, LeaveBoard};
+
 // `welcome` prints the flag; `welcome unset` erases it, so the next boot is a first run again — for a walk of it.
 void ConsoleWelcome(const char *arg)
 {
@@ -1853,6 +1924,7 @@ void Install()
     app_hooks::OnConsoleWord("welcome", ConsoleWelcome);
     app_hooks::OnConsoleWord("gemini", live_gemini::Console);
     app_hooks::OnConsoleWord("wifi", live_wifi::Console);
+    power_off::SetLeaving(&kLeaving);  // a table, read only once Ok is chosen: nothing runs here
 }
 
 }  // namespace folloup::live_model

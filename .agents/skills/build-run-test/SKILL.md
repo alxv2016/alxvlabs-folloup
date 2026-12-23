@@ -113,7 +113,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # the firmware's console: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], shot
+python tests/bench/console_word.py help             # the firmware's console: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], key chord, shot
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   bench and anim replace every screen above Home; with no ring on the glass (a screen just opened, or after a touch)

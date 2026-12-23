@@ -81,5 +81,7 @@ void KeyboardJoinField(const Keyboard &keyboard, lv_obj_t *field, lv_obj_t *butt
 // The text changed behind the keyboard's back: the count line and the action's disabled look are read again. Does nothing for a
 // keyboard that has closed, or a screen that is no open keyboard's.
 void KeyboardTextChanged(lv_obj_t *screen);
+// Whether a keyboard is open: one that has closed and waits for its screen's deletion is not.
+bool KeyboardOpen();
 
 }  // namespace widgets

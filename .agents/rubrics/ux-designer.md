@@ -16,6 +16,7 @@ a skill or the agent.
 
 | Item | Since | From the person | Looks for |
 | --- | --- | --- | --- |
+| L1 | 2026-12-23 | ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action." | A confirm button labelled "Ok" scored down although its title names the action and its message asks the question (T1; DESIGN.md → Labels and states); a bare "OK" fails only where neither says what it does |
 
 ## Quality
 
@@ -46,3 +47,5 @@ a row is recorded and promoted.
 
 | Item | Since | From the person | Dimension | Anchor |
 | --- | --- | --- | --- | --- |
+| T1 | 2026-12-23 | ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action." (good) | `clear` | [.agents/evals/anchors/ux-designer/clear.md](../evals/anchors/ux-designer/clear.md) |
+| T2 | 2026-12-23 | "Up + Ok is not hidden as it's part of the onboarding screen that teaches the user the button interaction." (good) | `learnability` | [.agents/evals/anchors/ux-designer/learnability.md](../evals/anchors/ux-designer/learnability.md) |

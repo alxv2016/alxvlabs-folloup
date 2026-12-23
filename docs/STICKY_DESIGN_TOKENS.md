@@ -348,6 +348,10 @@ their value on each refresh — the design check reads them (§7).
   (`TestBarGaps`). Each battery is cut 1:1 from the earlier firmware's 44 px art on the rows of one shared crop and trimmed to its own
   columns — the charging glyph is 41 px wide where the others are 42, the one pixel that read 13. The bar places every glyph by its
   ink `[HOST]`.
+- **The status bar's power mark is one more glyph at the group's left** — `glyph_status_power`, 24 × 26, the earlier firmware's `power.png` cut by
+  `make_marks.py` as the star is (the 32 px status art box, ink at 16 of 255, trimmed). `DeviceStatus.powering_off` shows it, ink to ink `step-gap` from
+  the leftmost glyph and centred on the bar by its ink; no token, no stop. `TestPowerMark` holds its size, its place, that it is absent when the flag is off, and
+  that the mark's box and keyline are the only pixels that change `[HOST]`. Its frame matches the approved mock at 0 px on a partial and a full refresh.
 
 ### 4.5 The count badge's pill
 

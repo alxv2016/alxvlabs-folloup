@@ -5,7 +5,8 @@
 // nothing at its release — a hold begins a recording and its release ends it (`EndsAt`); and an OK pressed before the last OK's frame was drawn is dropped, the way
 // opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
 // STICKY_DESIGN_TOKENS §5). While input is held, a press begun meanwhile is dropped to its release, and one begun before
-// passes to its end (FOLLOUP_UI_PORT §19).
+// passes to its end (FOLLOUP_UI_PORT §19). OK pressed while UP is held is the power chord, and that OK presses nothing
+// (`UpOkChord`, FOLLOUP_UI_PORT §19).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -204,6 +205,24 @@ void TestPressDrop()
     Check(drop.Begins(false) && drop.Ends(), "and the press after it acts");
 }
 
+void TestUpOkChord()
+{
+    UpOkChord chord;
+    Check(!chord.Take(Key::kOk, true, 100) && !chord.Take(Key::kOk, false, 100), "OK alone is no chord");
+    Check(!chord.Spent(100), "and its press is not spent: it presses");
+    Check(!chord.Take(Key::kUp, true, 200), "UP's press alone is no chord");
+    Check(chord.Take(Key::kOk, true, 300), "OK pressed while UP is held is the chord");
+    Check(chord.Spent(300), "and that OK is spent");
+    Check(!chord.Take(Key::kOk, false, 300) && chord.Spent(300), "its release takes nothing, and stays spent");
+    Check(!chord.Take(Key::kDown, true, 350), "DOWN is never part of it");
+    Check(chord.Take(Key::kOk, true, 400), "a second OK while UP is still held is the chord again");
+    Check(!chord.Take(Key::kUp, false, 200), "UP's release");
+    Check(!chord.Take(Key::kOk, true, 500) && !chord.Spent(500), "then OK alone presses again");
+    UpOkChord late;
+    Check(!late.Take(Key::kOk, true, 100), "OK first");
+    Check(!late.Take(Key::kUp, true, 150) && !late.Spent(100), "then UP: no chord, and that OK still presses");
+}
+
 }  // namespace
 
 int main()
@@ -218,6 +237,7 @@ int main()
     TestOkEnds();
     TestOkGate();
     TestPressDrop();
+    TestUpOkChord();
     std::printf("key rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

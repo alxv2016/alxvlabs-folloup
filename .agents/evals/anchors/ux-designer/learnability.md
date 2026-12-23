@@ -17,3 +17,7 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 ## 0 — what fails it
 
 - The person must remember a code, a hidden gesture or a sequence nothing on screen shows.
+
+## From the person
+
+- **2026-12-23, good** (T2) — "Up + Ok is not hidden as it's part of the onboarding screen that teaches the user the button interaction."

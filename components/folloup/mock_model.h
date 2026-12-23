@@ -28,6 +28,9 @@ const HomeData &Home();
 // The device status in the bar: B1 normal, B2 low and offline, B3 charging on phone setup, B4 unset, B5 widest. Each variant has its own
 // (P1 B1, P2 B2, P3 B4, E B3, N B1); UseStatus sets one by hand, for B5, which no variant has.
 const widgets::DeviceStatus &Status();
+// The power-off dialog's Ok was chosen (`true`): from then on Status() carries the bar's power mark, whatever it is drawn from, until the board
+// turns off; `false` only when the leaving fell through and the board still runs (FOLLOUP_UI_PORT §19).
+void MarkPoweringOff(bool on);
 void Use(Variant variant);
 enum class Bar : uint8_t { kB1, kB2, kB3, kB4, kB5 };
 void UseStatus(Bar bar);

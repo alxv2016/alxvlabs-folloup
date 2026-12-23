@@ -1838,7 +1838,8 @@ void CreateAbout(lv_obj_t *screen, lv_group_t *, void *)
 // Lines typed on the console (UART0, the CH343P) run bench commands, so a test can be started and read from a
 // computer (tests/bench/): `bench` opens the refresh benchmark and runs it, its results to the log; `anim` runs its bar
 // without end; `pages [n]` walks the hardware test's rows; `stop` ends either; `speed [n]` picks the partial refresh's tuning;
-// `key up|down|ok|hold [n]` presses a button through the real input path; `shot` sends the one-bit frame on the glass;
+// `key up|down|ok|hold [n]` presses a button through the real input path, `key chord` OK while UP is held;
+// `shot` sends the one-bit frame on the glass;
 // `sound [name|band]` lists, plays or measures the buzzer's sounds; `help` lists them.
 
 // The glass as base64 lines, each marked so a log line landing between them is told apart:
@@ -1944,17 +1945,23 @@ void SetSpeed(const char *arg)
 // `key up|down|ok|hold [n]`: presses a button n times (1 to 20) through the real input path, so a bench script can walk
 // the screens a person would press to; each press waits out a full refresh before the next, so no OK lands in one. As on the
 // buttons, with no ring on the glass — a screen just opened, or after a touch — the first press only shows the ring
-// (DESIGN → Focus and input): `key down` there rings, and the next `key down` moves.
+// (DESIGN → Focus and input): `key down` there rings, and the next `key down` moves. `key chord` presses OK while UP is
+// held, once: power-off's chord (FOLLOUP_UI_PORT §19).
 void PressKeys(const char *arg)
 {
     constexpr int kBetweenMs = 1800;  // over a full refresh on either board, 1.58 s at most (STICKY_EPAPER_WAVEFORMS §4)
     char which[8] = {};
     int count = 1;
     if (std::sscanf(arg, "%7s %d", which, &count) < 1) {
-        std::printf("key: up, down, ok or hold, and a count\n");
+        std::printf("key: up, down, ok or hold, and a count; or chord\n");
         return;
     }
     using lvgl_display::Button;
+    if (std::strcmp(which, "chord") == 0) {
+        lvgl_display::PressChord();  // UP held, OK pressed: power-off's chord (FOLLOUP_UI_PORT §19)
+        std::printf("key chord\n");
+        return;
+    }
     const bool hold = std::strcmp(which, "hold") == 0;
     Button button;
     if (std::strcmp(which, "up") == 0) {
@@ -1964,7 +1971,7 @@ void PressKeys(const char *arg)
     } else if (std::strcmp(which, "ok") == 0 || hold) {
         button = Button::kOk;
     } else {
-        std::printf("key: up, down, ok or hold, and a count\n");
+        std::printf("key: up, down, ok or hold, and a count; or chord\n");
         return;
     }
     count = std::clamp(count, 1, 20);
@@ -2119,8 +2126,8 @@ void ConsoleTask(void *)
         } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
             SoundCommand(line[5] == ' ' ? line + 6 : "");
         } else if (std::strcmp(line, "help") == 0) {
-            std::printf("commands: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], sound [name|band], shot, "
-                        "help");
+            std::printf("commands: bench, anim, pages [n], stop, speed [n], key up|down|ok|hold [n], key chord, sound [name|band], "
+                        "shot, help");
             for (size_t i = 0; i < app_hooks::ConsoleWordCount(); ++i) {
                 std::printf(", %s", app_hooks::ConsoleWord(i));  // the words a feature added (app_hooks::OnConsoleWord)
             }

@@ -172,6 +172,7 @@ flowchart TD
 | `summary.cpp`, `summary.h` | The Summary screen (§9) |
 | `details.cpp`, `details.h` | The Details screen (§13) |
 | `record.cpp`, `record.h`, `record_rules.h` | Record: the hold's two handlers, the clip's cap, the sheet and the news over the screen on top, and the rule for a clip's length (§14) |
+| `power_off.cpp`, `power_off.h` | Power-off: the chord's handler, "Shut down device?" over the screen on top, and Ok's power mark before the device's leaving, which the live model hands it (§19, Power-off) |
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
@@ -1333,7 +1334,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
-| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by holding OK and UP, with the earlier firmware's "Shut down device?" dialog drafted for the person's yes. Part 3: auto-sleep, with the earlier firmware's sleep mark in the bar drafted for their yes (`[P]` 2026-12-23) |
+| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off). Part 3: auto-sleep, with the earlier firmware's sleep mark in the bar drafted for their yes (`[P]` 2026-12-23) |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
 ### Rules
@@ -2312,3 +2313,69 @@ power-input ADC are `board::Init`'s, and the gauge and the RTC are `devices`'.
   130 s, past two battery reads, and on Settings.
 - **Not seen on the board:** the bolt going and coming back as USB is pulled and plugged in, a `welcome unset`
   walk, and a V2.0.
+
+### Power-off
+
+**Slice 6's part 2: OK pressed while UP is held asks "Shut down device?", and its Ok turns the Sticky off with the
+bar's power mark left on the glass.** It ports the earlier firmware's chord (`app_shell.cpp`), `ShowShutdownModal`,
+`ShutdownTask` and `power_service::RequestShutdown`. The dialog is the kit's, drawn for the person's yes
+(`poweroff_dialog_mock1.png`, `poweroff_bar_optB.png`, `[P]` 2026-12-23).
+
+- **The chord is UP already down when OK goes down**, in the order the input watcher saw them
+  (`key_rules.h`'s `UpOkChord`). Its OK presses nothing and records nothing, its release does nothing, and the held
+  UP steps no more. UP's own press has already reached the screen. UP alone, OK alone, or OK first with UP after,
+  do what they always do. There is no touch way to it, as in the earlier firmware.
+- **It opens the kit's dialog over the screen on top**, with the earlier firmware's title and message:
+  "Shut down device?" and "Your device will power off. Do you want to continue?" (`[P]` 2026-12-23, "Keep the old's
+  words"). The action reads "Ok" (`[P]` 2026-12-23, "Change the shutdown button's label to just "Ok""; DESIGN →
+  Labels and states). The ring starts on Cancel, as the earlier firmware's did. Cancel closes it, and the dialog leaves
+  nothing behind. What the chord's UP press did on the screen beneath, before the dialog opened, stays.
+- **The chord does nothing while the card is being written or formatted**, as the earlier firmware's did. It also does nothing
+  while a dialog or the keyboard is open (`[P]` 2026-12-23, "Nothing"; `widgets::KeyboardOpen`); over its own dialog
+  it only puts the ring back on Cancel, where the chord's UP press moved it off. It opens over any
+  other overlay: over an actions sheet `[HOST]`, over the Sticky `[FW]` 2026-12-23. The earlier firmware replaced its
+  own modal.
+- **Ok sounds the press's tick and nothing more** (`[P]` 2026-12-23, "The tick only"). The earlier firmware played a
+  shutdown melody of its own.
+- **Ok puts the power mark in the bar** in the partial refresh that closes the dialog (`[P]` 2026-12-23, "Show the
+  power glyph"). `MarkPoweringOff` keeps it in `Status()` whatever the bar is drawn from next. Every press is
+  dropped from Ok on (`HoldInput`), and the chord opens nothing again.
+- **The board leaves once that frame is on the glass** (`AfterNextFrame`). A card write still running is waited
+  for, at most 10 s, polled every 50 ms. The RTC's interrupts are then cleared, the panel sleeps, and on battery the
+  latch is released (STICKY_HARDWARE_SPECS §5.3). A rail that does not fall, and USB, which feeds the rail whatever
+  the latch says, end in soft-off: deep sleep until a key. A rail that did not fall has the RTC cleared again first.
+- **A leaving that falls through gives the keys back** (`power_off::Failed`): a board still running after deep sleep
+  clears the power mark and drops presses no more, as the earlier firmware's `ShutdownTask` did on a failed
+  shutdown. It is not yet seen on the board.
+- **Two departures from the earlier firmware's leaving.** It cut the power at once, mid-write or not; the port waits
+  out a write. Its soft-off woke on the power button only; the board's deep sleep wakes on OK, UP or DOWN.
+- **`key chord`** presses OK while UP is held, once, for a bench walk (`lvgl_display::PressChord`).
+
+### Power-off: tests and walk
+
+**The host tests cover the chord, the dialog and the leaving; the walk on a V1.0 is below.**
+
+- **`key_rules_test`** checks the chord: OK while UP is held, its OK spent to its release, a second chord while UP
+  stays down, and no chord for OK alone or OK before UP.
+- **`power_off_lvgl_test`** checks, on LVGL's real dialog and router:
+  - the deferred open, the words, the two stops and the ring on Cancel;
+  - Cancel leaving nothing;
+  - the chord ignored while the card is busy, another dialog or the keyboard is open, and opened over an actions
+    sheet;
+  - the chord again over its own dialog, which puts the ring back on Cancel, and a later dialog never taken for it
+    once it was deleted unanswered;
+  - Ok's held presses and power mark, kept in `Status()`, the chord refused after Ok, and one leaving after the
+    frame;
+  - a leaving that fell through, which gives the keys back and clears the mark. It has 28 checks.
+- **`live_model_test`** checks the leaving's steps in order, on battery and on USB, the RTC cleared again when the
+  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 690 checks.
+- **The walks on a V1.0 passed** (`[FW]`, 2026-12-23):
+  - the chord opened the dialog over Home, over Notes and over the Sticky, the ring on Cancel, and Cancel left the
+    screen as it was;
+  - a second chord over the open dialog put the ring back on Cancel, from Cancel and from Ok;
+  - Ok logged the leaving and soft-off on USB, and a reset booted clean with NVS kept.
+- **The chord's UP press reaches the screen first:** with no ring showing, it shows one, which stays on the screen
+  under the dialog after Cancel (`[FW]`).
+- **Not seen on the board:** the power mark on the sleeping glass (no frame can be read from a sleeping board), the
+  chord over the keyboard (`[HOST]` only; no bench word holds a keyboard open), a leaving that falls through, the
+  latch released on battery, a key waking the board from soft-off, and a V2.0.

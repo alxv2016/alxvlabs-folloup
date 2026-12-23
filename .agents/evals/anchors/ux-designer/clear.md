@@ -17,4 +17,8 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 
 ## 0 — what fails it
 
-- Ambiguous or misleading: "Error", "Invalid", an `esp_err_t` name the person cannot read, a button labelled "OK" — OK is the key's name, never a label (DESIGN.md → Labels and states).
+- Ambiguous or misleading: "Error", "Invalid", an `esp_err_t` name the person cannot read, a button labelled "OK" where the title and message do not name the action — OK is the key's name, never a label on its own (DESIGN.md → Labels and states). Where the title names the action and the message asks the question, "Ok" confirms it and is clear (T1; DESIGN.md → Labels and states).
+
+## From the person
+
+- **2026-12-23, good** (T1) — ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action."

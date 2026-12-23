@@ -77,7 +77,7 @@ points at `board_config` and the display drivers. The check, `esp_idf.py check`,
     FolloUp README did; never a port in progress and never the agent harness, whose guide is
     [.agents/AGENT_HARNESS.md](.agents/AGENT_HARNESS.md).
 12. **Edit repo files only with the Edit and Write tools, never by script, and never `rm` a path relative to a `cd`.**
-    The guard refuses a script that writes one. It asks before `sed -i` or `perl -i` edits one
+    The guard refuses a script that writes one, and `sed -i` or `perl -i` on one
     ([HARNESS §1](.agents/HARNESS.md#1-rules) Do 6).
 13. **Take every board fact — a pin, a rail, an address, a waveform value — from the hardware spec, and change the spec
     first** ([`sticky-hardware`](.agents/skills/sticky-hardware/SKILL.md);
@@ -155,12 +155,12 @@ a bench script has walked the change on the Sticky and passed (`target --walk`) 
 The guard runs before every tool call:
 
 - **It denies**, even with a yes: reading credentials and secret files, burning a chip's eFuses — a flash of a build
-  that would burn one included — and printing a registry token. It also denies a new skill or agent until it carries
+  that would burn one included — printing a registry token, and a script, `sed -i` or `perl -i` writing a repo file
+  (rule 12). It also denies a new skill or agent until it carries
   the person's choice of scope (rule 9), and a new ESP-IDF project until `docs/` holds its hardware spec.
 - **It asks** before a commit, a push, discarding changes git could not give back, deleting files outside the repo,
   sending data off the machine, a fetch from a host outside the allow-list, and publishing. It asks before editing the
-  harness's hooks, settings, rubrics, evals or own scripts (`.agents/skills/harness/scripts/`), and before `sed -i` or
-  `perl -i` on a repo file.
+  harness's hooks, settings, rubrics, evals or own scripts (`.agents/skills/harness/scripts/`).
 - **It logs, and does not ask,** before writing, erasing, resetting or walking a Sticky, installing ESP-IDF or its
   tools, deleting the repo's files and writing a generated file by hand (rules 14 and 15).
 - **It allows** reading, building, testing, running the host app, and editing what git tracks with the edit tools,

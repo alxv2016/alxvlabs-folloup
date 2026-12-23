@@ -496,5 +496,9 @@ void KeyboardTextChanged(lv_obj_t *screen)
     }
 }
 
+bool KeyboardOpen()
+{
+    return s_active != nullptr && !s_active->finished;
+}
 
 }  // namespace widgets
