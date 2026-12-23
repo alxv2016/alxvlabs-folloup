@@ -3,4 +3,4 @@
 # Its Storage screen reads the card through storage_service while the service holds it (FOLLOUP_UI_PORT §19).
 idf_component_register(SRCS "hw_test.cpp"
                        PRIV_REQUIRES app_hooks board devices design_tokens lvgl_display router ui widgets lvgl__lvgl esp_app_format esp_hw_support esp_timer
-                                     esp_psram spi_flash esp_driver_uart freertos log storage_service mbedtls)
+                                     esp_psram spi_flash freertos log storage_service)

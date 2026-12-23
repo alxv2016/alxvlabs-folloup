@@ -8,3 +8,4 @@
 // Only lines starting FEATURE( are read, by the preprocessor and by CMake alike.
 FEATURE(folloup)
 FEATURE(hw_test)
+FEATURE(bench_console)

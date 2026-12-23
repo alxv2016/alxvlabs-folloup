@@ -193,10 +193,10 @@ Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack place
 — is off in source and in every shipped build, turned on by a Kconfig switch with `default n`, never by an edit to the
 switch.**
 
-- **FolloUp's console is the `hw_test` feature's**, on UART0 through the CH343P (`sdkconfig.defaults`:
-  `CONFIG_ESP_CONSOLE_UART_DEFAULT`), and it runs in every build: `bench`, `anim`, `pages`, `stop`, `speed`, `key`,
-  `sound`, `shot`, `help`, and the words a feature adds through `app_hooks::OnConsoleWord` (the `folloup` feature's
-  `mock` words). None takes a secret, and a new word that would goes behind its own switch.
+- **FolloUp's console is the `bench_console` feature's**, on UART0 through the CH343P (`sdkconfig.defaults`:
+  `CONFIG_ESP_CONSOLE_UART_DEFAULT`), and it runs in every build: its own `key`, `sound`, `shot` and `help`, and the
+  words a feature adds through `app_hooks::OnConsoleWord` (`hw_test`'s `bench`, `anim`, `pages`, `stop` and `speed`;
+  the `folloup` feature's `mock` words). None takes a secret, and a new word that would goes behind its own switch.
 - **One word takes a secret, behind its switch**: `gemini key <key>` stores the Gemini key, and `gemini forget`
   erases it, only with `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` (`default n`, on in `sdkconfig.bench`). Its answers name the
   outcome, never the key, and `tests/bench/gemini_key.py` sends it from the person's own file, the environment or a

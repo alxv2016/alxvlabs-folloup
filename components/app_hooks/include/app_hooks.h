@@ -41,8 +41,8 @@ inline constexpr size_t kMaxHomeEntered = 4;
 void OnHomeEntered(void (*entered)());
 
 // A bench word a feature adds to the serial console: a line that starts with `word` (then a space or the end) runs `run` with the rest of
-// the line, `nullptr` when there is none. The console that reads the line is whichever feature owns the UART (hw_test today).
-inline constexpr size_t kMaxConsoleWords = 10;
+// the line, `nullptr` when there is none. The console that reads the line is whichever feature owns the UART (bench_console).
+inline constexpr size_t kMaxConsoleWords = 16;
 void OnConsoleWord(const char *word, void (*run)(const char *arg));
 
 // --- The shell's side: called from app_shell::Run() -----------------------------------------------------------

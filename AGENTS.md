@@ -37,7 +37,7 @@ and the code: find out which is intended before changing either
 | `.agents/` | The agent kit: skills, agents, rubrics, hooks, the project settings ([.agents/README.md](.agents/README.md)) |
 
 Every arrow points at `app_hooks` or down at the board, never at a feature. Main points at `app_shell` and the listed features. The shell,
-`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `hw_test`) points at `app_hooks`
+`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `hw_test`, `bench_console`) points at `app_hooks`
 and the shared components, `router` among them. The `widgets` component points at `router`, and `router` at `lvgl_display`. The `board` component
 points at `board_config` and the display drivers. The check, `esp_idf.py check`, fails a break (E1–E5,
 [APP_ARCHITECTURE §2](docs/APP_ARCHITECTURE.md#2-rules)).

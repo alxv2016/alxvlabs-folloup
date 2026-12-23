@@ -14,7 +14,9 @@ A review scores the change, an audit the product. Bare, the audit keeps only the
 change touched (against HEAD): each screen is mapped to the function in components/hw_test/hw_test.cpp that builds it
 (SCREENS), and a function is touched when the change wrote in it or it calls one that is — across files by the names the
 UI's headers declare, so a widget change touches every screen that uses that widget. A change to the shared foundation
-(EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; a change to no UI source touches none, and the
+(EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; app_hooks is read like the widgets, so a hook
+touches the screens that call it, and a hook table's size none. A deletion after a whole statement blames no line beside
+it. A change to no UI source touches none, and the
 program is not even built — no screen cap applies, and only the words a change wrote are measured. With --all, every
 metric is kept.
 
@@ -62,8 +64,9 @@ HW_TEST = "components/hw_test/hw_test.cpp"
 # Each screen the audit names (its kScreens and its views) → the functions in hw_test.cpp it is built from — the route's
 # factory, which names its create, enter and leave callbacks — and any file that is wholly its own.
 SCREENS = {
-    # Home's builder is app_hooks::BuildHome, in the foundation (EVERY_SCREEN), so a change to it touches every screen.
-    "home": {"roots": ("BuildHome",), "files": ("components/app_shell/screen_home.cpp",
+    # Home's builder is app_hooks::BuildHome, read with the UI sources: a change to it, or to a hook it calls, touches
+    # home. A root is a function in HW_TEST unless its spec names the file it is in (`in`).
+    "home": {"roots": ("BuildHome",), "in": "components/app_hooks/app_hooks.cpp", "files": ("components/app_shell/screen_home.cpp",
                                                 "components/app_shell/screen_home.h")},
     "display": {"roots": ("DisplayScreen",)}, "four greys": {"roots": ("GraysScreen",)},
     "type scale": {"roots": ("TypeScaleScreen",)}, "kit": {"roots": ("KitScreen",)},
@@ -78,9 +81,11 @@ SCREENS = {
 }
 # The foundation every screen stands on: a change here touches them all.
 EVERY_SCREEN = ("components/ui/", "components/lvgl_display/", "components/router/", "components/design_tokens/",
-                "components/app_hooks/", "components/widgets/marks/")
+                "components/widgets/marks/")
 # The sources whose functions are read for who calls whom; the headers' names are what one file may call in another.
-UI_SOURCES = ("components/hw_test/", "components/app_shell/screen_", "components/widgets/")
+# app_hooks is read, not taken whole: a screen reaches it only by calling it, as home's builders, and most of it — boot
+# steps, console words and their tables — no screen calls.
+UI_SOURCES = ("components/hw_test/", "components/app_shell/screen_", "components/widgets/", "components/app_hooks/")
 C_EXT = (".c", ".cc", ".cpp", ".h", ".hpp")
 DECLARED = re.compile(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:[=\[({;:]|$)")
 
@@ -97,9 +102,12 @@ def declared_on(line: str) -> str | None:
     return names[-1] if names else None
 
 
-def names_on_lines(code: str, lines: set, inside: list) -> tuple[set, bool]:
+def names_on_lines(code: str, lines: set, inside: list, deleted: set = frozenset()) -> tuple[set, bool]:
     """The names the changed lines outside every function declare — a line inside an initializer gives the name of the
-    array or struct it fills — and whether a changed line could not be placed (then the whole file is taken)."""
+    array or struct it fills — and whether a changed line could not be placed (then the whole file is taken). `deleted`
+    holds the lines a deletion-only hunk marks: the line before the lines removed, itself unchanged. When it ends a
+    whole statement, what was removed was statements of its own, and a removed name still used would not build, so its
+    users carry the change; inside an initializer, it still names the array it fills."""
     rows = code.split("\n")
     names, lost = set(), False
     for n in sorted(lines):
@@ -108,6 +116,8 @@ def names_on_lines(code: str, lines: set, inside: list) -> tuple[set, bool]:
         text = rows[n - 1].strip()
         if not text or text in ("{", "}", "};", "});"):
             continue  # blank, a comment (blanked) or a brace: nothing drawn changes
+        if n in deleted and text.endswith(";"):
+            continue  # unchanged, after a deletion of whole statements
         name = declared_on(text) if re.match(r"[A-Za-z_]", text) else None
         k = n
         while name is None and k > 1 and n - k < 400:  # inside an initializer: the declaration that opens it
@@ -122,9 +132,11 @@ def names_on_lines(code: str, lines: set, inside: list) -> tuple[set, bool]:
     return names, lost
 
 
-def touched_screens(sources: dict, changes: dict) -> tuple[set, str]:
+def touched_screens(sources: dict, changes: dict, deleted: dict | None = None) -> tuple[set, str]:
     """The screens a change touched, and why. `sources` {path: text} holds the UI sources; `changes` {path: changed
-    lines, or None for a new file} holds every file the change wrote."""
+    lines, or None for a new file} holds every file the change wrote; `deleted` {path: lines} the lines its
+    deletion-only hunks mark (names_on_lines)."""
+    deleted = deleted or {}
     ui = sorted(f for f in changes if is_ui_source(f))
     if not ui:
         return set(), "no UI source changed — no screen is in the change's scope"
@@ -150,13 +162,14 @@ def touched_screens(sources: dict, changes: dict) -> tuple[set, str]:
             if lines is None:
                 names.update((path, n.split("::")[-1]) for n, *_ in found)
                 continue
-            declared, lost = names_on_lines(code, lines, spans)
+            declared, lost = names_on_lines(code, lines, spans, deleted.get(path, set()))
             names.update((path, n) for n in declared)
             if lost:
                 names.update((path, n.split("::")[-1]) for n, *_ in found)
     whole = {s for s, spec in SCREENS.items() if any(f in changes for f in spec.get("files", ()))}
     touched = called_by(fns, names, public)
-    hit = {s for s, spec in SCREENS.items() if any((HW_TEST, r) in touched for r in spec["roots"])} | whole
+    hit = {s for s, spec in SCREENS.items() if any((spec.get("in", HW_TEST), r) in touched for r in spec["roots"])}
+    hit |= whole
     return hit, f"{len(touched)} function(s) and name(s) touched in {', '.join(ui[:3])}"
 
 
@@ -192,6 +205,19 @@ def change_against_head() -> dict:
         out[f] = code_proxies.changed_lines(f) if (ROOT / f).is_file() else set()
     for f in git("ls-files", "--others", "--exclude-standard").split():
         out[f] = None
+    return out
+
+
+def deleted_against_head(changes: dict) -> dict:
+    """{path: lines} the deletion-only hunks against HEAD mark: with -U0 a hunk `+n,0` removed lines after line n, and
+    code_proxies.changed_lines counts n as changed."""
+    out = {}
+    for f, lines in changes.items():
+        if lines:
+            marks = {int(m.group(1)) for m in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+),0 @@",
+                                                           git("diff", "-U0", "HEAD", "--", f), re.M)}
+            if marks:
+                out[f] = marks
     return out
 
 
@@ -497,27 +523,35 @@ checks = [0]
 
 def scope_checks(check) -> None:
     """Which screens a change touches, on sources of the test's own, and the real hw_test.cpp holds every root."""
+    HOOKS = "components/app_hooks/include/app_hooks.h"  # noqa: N806 — the hooks' header and source, by their paths
+    HOOKS_CPP = SCREENS["home"]["in"]  # noqa: N806
     hw = """namespace hw_test {
 namespace {
 lv_obj_t *s_label = nullptr;
-constexpr Entry kRows[] = {
-    {"One", "first"},
-};
 void Shared(lv_obj_t *s) { lv_obj_clean(s); }
 // a comment
 void CreateDisplay(lv_obj_t *s) { Shared(s); widgets::MakeButton(s, "Go"); }
 void CreateKit(lv_obj_t *s) { Shared(s); widgets::MakeChip(s, "x"); s_label = nullptr; }
 std::unique_ptr<router::Screen> DisplayScreen() { return TestScreen(CreateDisplay); }
 std::unique_ptr<router::Screen> KitScreen() { return TestScreen(CreateKit); }
-void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
 }  // namespace
 }  // namespace hw_test
+"""
+    hooks_cpp = """namespace app_hooks {
+constexpr Entry kRows[] = {
+    {"One", "first"},
+};
+void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
+}  // namespace app_hooks
 """
     button = "namespace widgets {\nlv_obj_t *MakeButton(lv_obj_t *p, const char *t)\n{\n    return Face(p, t);\n}\n}\n"
     chip = "namespace widgets {\nlv_obj_t *MakeChip(lv_obj_t *p, const char *t)\n{\n    return nullptr;\n}\n}\n"
     header = "namespace widgets {\nlv_obj_t *MakeButton(lv_obj_t *, const char *);\nlv_obj_t *MakeChip(lv_obj_t *, const char *);\n}\n"
+    hooks = ("namespace app_hooks {\n// the words\ninline constexpr size_t kMaxWords = 16;\n"
+             "inline int Count(int n)\n{\n    return n;\n}\n}\n")
+    hw = hw.replace('widgets::MakeChip(s, "x");', 'widgets::MakeChip(s, "x"); app_hooks::Count(1);')
     src = {HW_TEST: hw, "components/widgets/src/button.cpp": button, "components/widgets/src/chip.cpp": chip,
-           "components/widgets/include/widgets/button.h": header}
+           "components/widgets/include/widgets/button.h": header, HOOKS: hooks, HOOKS_CPP: hooks_cpp}
     line = lambda text, needle: {next(k for k, ln in enumerate(text.split("\n"), 1) if needle in ln)}  # noqa: E731
     cases = [
         ("a change to one screen's create touches that screen", {HW_TEST: line(hw, "void CreateDisplay")}, {"display"}),
@@ -528,15 +562,29 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
          {"display", "kit", "keyboard", "dialog", "select sheet"}),
         ("a static a screen reads touches it", {HW_TEST: line(hw, "s_label = nullptr;")},
          {"kit", "keyboard", "dialog", "select sheet"}),
-        ("a row in an initializer touches what reads the array", {HW_TEST: line(hw, '"One"')}, {"home"}),
+        ("a row in an initializer touches what reads the array", {HOOKS_CPP: line(hooks_cpp, '"One"')}, {"home"}),
+        ("home's builder, a hook, touches home", {HOOKS_CPP: line(hooks_cpp, "void BuildHome")}, {"home"}),
         ("a comment touches no screen", {HW_TEST: line(hw, "// a comment")}, set()),
         ("the foundation touches every screen", {"components/router/router.cpp": {1}}, set(SCREENS)),
+        ("a hook a screen calls touches that screen", {HOOKS: line(hooks, "return n;")},
+         {"kit", "keyboard", "dialog", "select sheet"}),
+        ("a hook table's size no screen names touches none", {HOOKS: line(hooks, "kMaxWords")}, set()),
+        ("a comment in the hooks touches none", {HOOKS: line(hooks, "// the words")}, set()),
         ("home's own file touches home", {"components/app_shell/screen_home.cpp": {3}}, {"home"}),
         ("no UI source, no screen", {".agents/skills/x/SKILL.md": {1}, "docs/A.md": None}, set()),
     ]
     for name, changes, want in cases:
         checks[0] += 1
         got, _ = touched_screens(src, changes)
+        check(got == want, f"{name}: {sorted(got)}, want {sorted(want)}")
+    # A deletion-only hunk marks the line before it: after a whole statement it blames nothing; inside an initializer
+    # it still names the array.
+    for name, path, text, needle, want in (
+            ("a deletion after a whole statement touches none", HW_TEST, hw, "s_label = nullptr;", set()),
+            ("a deletion inside an initializer touches what reads the array", HOOKS_CPP, hooks_cpp, '"One"', {"home"})):
+        checks[0] += 1
+        at = line(text, needle)
+        got, _ = touched_screens(src, {path: at}, {path: at})
         check(got == want, f"{name}: {sorted(got)}, want {sorted(want)}")
     m = lambda *screens: {"screens": list(screens)}  # noqa: E731
     checks[0] += 3
@@ -631,12 +679,15 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
         check(len(twice["metrics"]) == len(once["metrics"]), "the words are added once, however often the audit runs")
     real = (ROOT / HW_TEST).read_text(errors="replace") if (ROOT / HW_TEST).is_file() else ""
     defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(real)}
-    # A root the foundation defines (Home's, in app_hooks) is touched with every screen, so it need not be in HW_TEST.
-    for base in ROOT.glob("components/app_hooks/*.cpp"):
-        defined |= {n.split("::")[-1] for n, *_ in code_proxies.functions(base.read_text(errors="replace"))}
-    missing = sorted({r for spec in SCREENS.values() for r in spec["roots"]} - defined)
-    check(not real or not missing, f"every screen's root is a function in {HW_TEST} or the foundation: missing "
-                                   f"{missing}")
+    missing = sorted(r for spec in SCREENS.values() if "in" not in spec for r in spec["roots"] if r not in defined)
+    for spec in SCREENS.values():  # a root in a file of its own (Home's, in app_hooks) is a function there
+        if "in" in spec:
+            path = ROOT / spec["in"]
+            there = {n.split("::")[-1] for n, *_ in code_proxies.functions(path.read_text(errors="replace"))} \
+                if path.is_file() else set()
+            missing += [r for r in spec["roots"] if r not in there]
+    check(not real or not missing, f"every screen's root is a function in {HW_TEST} or the file its spec names: "
+                                   f"missing {missing}")
 
 
 def main(argv: list) -> int:
@@ -652,7 +703,8 @@ def main(argv: list) -> int:
         return self_test()
     screens, why = set(SCREENS), "every screen (--all)"
     if not args.all:
-        screens, why = touched_screens(ui_sources(), change_against_head())
+        changes = change_against_head()
+        screens, why = touched_screens(ui_sources(), changes, deleted_against_head(changes))
         print(f"scope: the change — {why}; screens: {', '.join(sorted(screens)) or 'none'}")
         if not screens:
             at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

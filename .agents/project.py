@@ -158,7 +158,7 @@ ASK_COMMANDS = [
 # OTA tools, resetting and walking the Sticky; and "Kit edits + installs": ESP-IDF and its tools. The line keeps the
 # program, the words matched here, the port, the build folder and the key a walk pressed — never another argument.
 # The first row that fits is the one logged.
-CONSOLE_WORDS = ("key", "bench", "anim", "pages", "stop", "speed", "mock", "shot", "help")  # hw_test's console
+CONSOLE_WORDS = ("key", "bench", "anim", "pages", "stop", "speed", "mock", "shot", "help")  # bench_console's and the features'
 LOGGED_COMMANDS = [
     # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG
     ("idf.py", (FLASH_TARGETS,), "wrote the board's flash", "writes"),
@@ -296,7 +296,7 @@ JUDGES = {
     "ux-designer": UI_PATHS,
     # The app's shape: main composes, the shell sequences, the hooks and the router, each feature (APP_ARCHITECTURE).
     "app-reviewer": ("main/", "components/app_shell/", "components/app_hooks/", "components/router/",
-                     "components/folloup/", "components/hw_test/"),
+                     "components/folloup/", "components/hw_test/", "components/bench_console/"),
     # The board: bring-up, pins, the display drivers and the refresh, the devices, the build's settings, and the
     # spec and the refresh doc they answer to (the sticky-hardware skill and agent).
     "sticky-hardware": ("components/board/", "components/board_config/", "components/epaper/", "components/ssd1677/",

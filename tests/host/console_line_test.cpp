@@ -1,4 +1,4 @@
-// Host tests of the bench console's line (components/hw_test/console_line.h), on the computer with no board: a line
+// Host tests of the bench console's line (components/bench_console/console_line.h), on the computer with no board: a line
 // of up to 159 characters is run as sent; a longer one is dropped whole, never cut, so a cut key is never stored as
 // another; the line after a drop starts clean; a return, a newline or both end a line, and an empty one is a line too.
 // Build and run: bash tests/host/run.sh console_line
@@ -7,9 +7,9 @@
 #include <cstring>
 #include <string>
 
-#include "../../components/hw_test/console_line.h"
+#include "../../components/bench_console/console_line.h"
 
-namespace cl = hw_test::console_line;
+namespace cl = bench_console::console_line;
 
 namespace {
 

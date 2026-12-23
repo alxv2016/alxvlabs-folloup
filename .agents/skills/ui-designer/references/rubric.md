@@ -160,7 +160,9 @@ are capped by** — `PROXIES` in `.agents/project.py` names it for both.
 - **A review measures the change; an audit measures the product.** Bare, it keeps only the screens whose sources the
   change touched. Each screen is mapped to the function that builds it, and a function is touched when the change wrote
   in it or in one it calls, so a widget's change reaches every screen that uses it. A change to the foundation — `ui`,
-  `lvgl_display`, `router`, the tokens, `app_hooks` — touches every screen; a change to no UI source touches none.
+  `lvgl_display`, `router`, the tokens — touches every screen. `app_hooks` is read like the widgets: a hook touches the
+  screens that call it, and a hook table's size none. A deletion after a whole statement blames no line beside it. A
+  change to no UI source touches none.
   `--all` keeps every screen. Each metric carries its `base`, its value where HEAD draws the same place, so only what the
   change made worse caps (HARNESS §12.5).
 - **It proves the measure first** — a fixture of labels at known gaps and rings cut, let out and doubled is drawn and

@@ -103,7 +103,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | `eink_input` | 5 | `lvgl_display` | Polls the keys and the GT911 every 10 ms, ticks, queues changes; above LVGL's, so a press is read while a refresh holds LVGL's |
 | LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel |
 | `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans, the clean-up at rest (STICKY_EPAPER_WAVEFORMS §3.3) |
-| `hw_test_console` | 2 | `hw_test` | The bench console's words on UART0; takes the lock around any `lv_*` |
+| `bench_console` | 2 | `bench_console` | The bench console's words on UART0, its own and the features'; takes the lock around any `lv_*` |
 | `storage` | 2 | `storage_service` | Format SD, from its queue, with the shared bus held a step at a time; created at the first Format SD, not at boot. The card's other operations hold the bus on their caller's task (FOLLOUP_UI_PORT §19) |
 | `arc_refresh` | 2 | `recording_archive_service` | `RefreshAsync()`'s scan of the card, started on demand and ended with it; it runs the consumer's event handler — `folloup`'s live model, which takes the lock before drawing Home |
 | `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting or dropping a card that came or went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists in and redraws the one on top under the lock |

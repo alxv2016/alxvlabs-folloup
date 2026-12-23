@@ -162,8 +162,8 @@ The firmware is in `main/` and `components/`, and the knowledge in `docs/`.
 
 | Path | Contents |
 | --- | --- |
-| [main/](main/) | The entry point and `app_features.def`, the features built in (`folloup`, `hw_test`) |
-| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `folloup` (FolloUp's own screens), `hw_test`, and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
+| [main/](main/) | The entry point and `app_features.def`, the features built in (`folloup`, `hw_test`, `bench_console`) |
+| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `folloup` (FolloUp's own screens), `hw_test`, `bench_console` (the serial console), and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
 | [tests/host/](tests/host/) | The host tests: the kit's rules and screens on your computer |
 | [tests/bench/](tests/bench/) | The reTerminal Sticky scripts: `flash.py`, `boot_check.py`, `console_word.py`, `screenshot.py`, `boardport.py` (the port) |
 | [docs/](docs/) | The hardware, the e-paper refresh, the design tokens, the app's architecture, the UI kit's plan |

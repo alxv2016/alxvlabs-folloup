@@ -145,7 +145,7 @@ def selftest() -> int:
         ("a refused key", ["W gemini: " + REFUSED, "W live_gemini: gemini: " + REFUSED], (REFUSED, None)),
         ("a shipped build", ["W live_gemini: gemini: unknown word (try: gemini, gemini check)"],
          (OUTCOMES[-1][1], None)),
-        ("a line holding the key is never read", [f"W hw_test: console: unknown command \"{key} gemini: key saved\""],
+        ("a line holding the key is never read", [f"W bench_console: console: unknown command \"{key} gemini: key saved\""],
          (None, None)),
         ("no Wi-Fi: saved, no check", ["I live_gemini: gemini: key saved"], (SAVED, None)),
     ]

@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace hw_test::console_line {
+namespace bench_console::console_line {
 
 // Room for the longest word a bench script sends, `gemini key` and a key of up to 128 characters (gemini_service's
 // kApiKeyMax), with the terminating zero.
@@ -45,4 +45,4 @@ inline Step Feed(Line &line, uint8_t c)
     return Step::kLine;
 }
 
-}  // namespace hw_test::console_line
+}  // namespace bench_console::console_line
