@@ -5,7 +5,10 @@
 // address Google named, a 44-byte PCM header then every sample, with no key; the request naming the uploaded file with
 // the old's prompt and temperature 0. It checks the transcript, trimmed and its parts joined; each step's failure with
 // its own error and the last step's status, Google's RESOURCE_EXHAUSTED kept as the code; no request with no key or an
-// empty clip; the key's copy wiped on every path; and that no line logged holds the key (FOLLOUP_UI_PORT §19).
+// empty clip; the key's copy wiped on every path; and that no line logged holds the key (FOLLOUP_UI_PORT §19). Part 3's
+// GenerateText and CountTokens, which the summaries ask: each one request of the old's model with the prompt as its one
+// part, the key in its header, temperature 0 for the generation alone; the words and the count read back, Google's
+// errors kept, an empty prompt and no key asking nothing, and no line logged holding the prompt's or the answer's words.
 // host-sources: components/gemini_service/gemini_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // host-sources: components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh gemini_transcribe
@@ -17,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "cJSON.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -79,6 +83,9 @@ struct Script {
     int generate_status = 200;
     std::string generate_body =
         R"({"candidates":[{"content":{"parts":[{"text":"  Buy milk"},{"text":" and eggs.\n"}],"role":"model"}}]})";
+    esp_err_t count_err = ESP_OK;
+    int count_status = 200;
+    std::string count_body = R"({"totalTokens":1234,"promptTokensDetails":[{"modality":"TEXT","tokenCount":1234}]})";
 };
 Script s_script;
 size_t s_read_at = 0;  // how far the finalize's body has been read
@@ -94,6 +101,11 @@ Request &Current(esp_http_client_handle_t client)
 bool IsStart(const Request &r)
 {
     return r.url == "https://generativelanguage.googleapis.com/upload/v1beta/files";
+}
+
+bool IsCount(const Request &r)
+{
+    return r.url.size() > 12 && r.url.compare(r.url.size() - 12, 12, ":countTokens") == 0;
 }
 
 bool IsGenerate(const Request &r)
@@ -194,6 +206,12 @@ esp_err_t esp_http_client_perform(esp_http_client_handle_t client)
         Emit(r, HTTP_EVENT_ON_DATA, s_script.start_body);
         return ESP_OK;
     }
+    if (IsCount(r)) {
+        if (s_script.count_err == ESP_OK) {
+            Emit(r, HTTP_EVENT_ON_DATA, s_script.count_body);
+        }
+        return s_script.count_err;
+    }
     if (s_script.generate_err != ESP_OK) {
         return s_script.generate_err;
     }
@@ -241,6 +259,9 @@ int esp_http_client_get_status_code(esp_http_client_handle_t client)
     }
     if (IsGenerate(r)) {
         return s_script.generate_err != ESP_OK ? 0 : s_script.generate_status;
+    }
+    if (IsCount(r)) {
+        return s_script.count_err != ESP_OK ? 0 : s_script.count_status;
     }
     return s_script.finalize_status;
 }
@@ -368,6 +389,11 @@ void TestNoKey()
     gs::ClearStoredApiKey();
     const gs::TranscriptionResult r = Run(MakeClip(100));
     Check(!r.success && r.error_code == "not_configured" && s_requests.empty(), "with no key nothing is asked");
+    const gs::TextResult text = gs::GenerateText("A prompt.");
+    const gs::TokenCountResult count = gs::CountTokens("A prompt.");
+    Check(!text.success && text.error_code == "not_configured" && !count.success &&
+              count.error_code == "not_configured" && s_requests.empty(),
+          "with no key no text is generated and nothing counted");
     gs::SetApiKey(kKey.c_str());
 }
 
@@ -460,6 +486,82 @@ void TestGenerateFailures()
     Check(!r.success && r.error_code == "empty_transcript", "an answer past 32 KB is cut, never kept whole");
 }
 
+// The prompt the summaries' requests carry, with words no line logged may hold.
+const std::string kPrompt = "Summarize the notes.\n\nTranscript:\nMeet Priya at the harbour.";
+
+// Part 3's two requests: each its own, of the old's model, the prompt its one part and the key in its header.
+void TestTextRequests()
+{
+    s_script = {};
+    s_requests.clear();
+    s_key_wipes = 0;
+    const gs::TextResult text = gs::GenerateText(kPrompt);
+    Check(text.success && text.http_status == 200 && text.text == "  Buy milk and eggs.\n",
+          "the generation's parts are joined, as the old's: the caller trims them");
+    Check(s_requests.size() == 1, "one request for the words");
+    if (s_requests.size() == 1) {
+        Request gen = s_requests[0];
+        Check(IsGenerate(gen) && gen.method == HTTP_METHOD_POST && gen.bundle &&
+                  gen.url.find("/models/gemini-2.5-flash-lite:") != std::string::npos,
+              "the words are asked of the old's model, over TLS");
+        Check(gen.headers["x-goog-api-key"] == kKey && gen.headers["Content-Type"] == "application/json",
+              "the request carries the key and is JSON");
+        cJSON *root = cJSON_Parse(gen.post.c_str());
+        cJSON *part = cJSON_GetArrayItem(
+            cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(root, "contents"), 0), "parts"), 0);
+        cJSON *temperature = cJSON_GetObjectItem(cJSON_GetObjectItem(root, "generationConfig"), "temperature");
+        Check(cJSON_IsString(cJSON_GetObjectItem(part, "text")) &&
+                  std::string(cJSON_GetObjectItem(part, "text")->valuestring) == kPrompt &&
+                  cJSON_IsNumber(temperature) && temperature->valuedouble == 0,
+              "the prompt is the one part, at temperature 0");
+        cJSON_Delete(root);
+    }
+    s_requests.clear();
+    const gs::TokenCountResult count = gs::CountTokens(kPrompt);
+    Check(count.success && count.total_tokens == 1234 && s_requests.size() == 1 && IsCount(s_requests[0]),
+          "the count is Google's totalTokens, from countTokens");
+    Check(s_requests.size() == 1 && s_requests[0].headers["x-goog-api-key"] == kKey &&
+              s_requests[0].post.find("generationConfig") == std::string::npos &&
+              s_requests[0].post.find("harbour") != std::string::npos,
+          "the count carries the key and the prompt, and no generation settings");
+    Check(s_key_wipes == 2, "the key's copy is wiped after each");
+}
+
+void TestTextFailures()
+{
+    s_script = {};
+    s_script.generate_status = 429;
+    s_script.generate_body = R"({"error":{"code":429,"message":"Quota exceeded.","status":"RESOURCE_EXHAUSTED"}})";
+    gs::TextResult text = gs::GenerateText(kPrompt);
+    Check(!text.success && text.http_status == 429 && text.error_code == "RESOURCE_EXHAUSTED",
+          "Google's limit keeps its status as the code, for the summaries' limit sentence");
+    s_script = {};
+    s_script.generate_body = R"({"candidates":[]})";
+    text = gs::GenerateText(kPrompt);
+    Check(!text.success && text.error_code == "empty_response", "no words is an empty response");
+    s_script = {};
+    s_script.generate_err = ESP_FAIL;
+    text = gs::GenerateText(kPrompt);
+    Check(!text.success && text.http_status == 0 && text.error_code == "transport_error", "no answer: transport");
+    s_requests.clear();
+    text = gs::GenerateText("");
+    Check(!text.success && text.error_code == "empty_prompt" && s_requests.empty(), "an empty prompt asks nothing");
+
+    s_script = {};
+    s_script.count_status = 503;
+    s_script.count_body = R"({"error":{"code":503,"message":"Busy.","status":"UNAVAILABLE"}})";
+    gs::TokenCountResult count = gs::CountTokens(kPrompt);
+    Check(!count.success && count.http_status == 503 && count.error_code == "UNAVAILABLE",
+          "a count Google refused fails with its status, and the caller estimates");
+    s_script = {};
+    s_script.count_body = "{}";
+    count = gs::CountTokens(kPrompt);
+    Check(!count.success && count.error_code == "empty_response", "an answer with no total is no count");
+    s_requests.clear();
+    count = gs::CountTokens("");
+    Check(count.success && count.total_tokens == 0 && s_requests.empty(), "an empty prompt is no tokens, asked of no one");
+}
+
 void TestLogHoldsNoKey()
 {
     bool clean = true;
@@ -468,6 +570,11 @@ void TestLogHoldsNoKey()
                 line.find(kUploadAddress) == std::string::npos;
     }
     Check(clean, "no line logged holds the key or the upload's address");
+    bool no_words = true;
+    for (const std::string &line : s_log) {
+        no_words = no_words && line.find("harbour") == std::string::npos && line.find("Buy milk") == std::string::npos;
+    }
+    Check(no_words, "no line logged holds a prompt's or an answer's words");
 }
 
 }  // namespace
@@ -483,6 +590,8 @@ int main()
     TestStartFailures();
     TestUploadFailures();
     TestGenerateFailures();
+    TestTextRequests();
+    TestTextFailures();
     TestNoKey();
     TestLogHoldsNoKey();
     std::printf("gemini transcribe: %d checks, %d failed\n", s_checks, s_failures);

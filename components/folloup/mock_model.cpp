@@ -311,6 +311,8 @@ constexpr const char *kTodosExtreme =
 
 SummaryData s_summary;  // zero until Use() fills it, which Summary() and every write call first: so it is in RAM only, and not in the image
 bool s_summary_loaded = false;
+const LiveSummary *s_live_summary = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19, slice 5 part 3)
+bool LiveSummaryOn();
 
 // One row for each variant, in the enum's order, kept small: a row names only what differs from the populated, idle one. The two summaries (nullptr: none yet)
 // and how many notes or to-dos feed each (-1: unknown), whether the card, Wi-Fi and Gemini are there, the request (idle; its generation is 1 while it waits and
@@ -971,9 +973,24 @@ void Use(StickyVariant variant)
     s_sticky = kVariants[static_cast<size_t>(variant)];
 }
 
+namespace {
+bool LiveSummaryOn()
+{
+    return s_live_summary != nullptr && !s_mock_forced;
+}
+}  // namespace
+
+void SetLiveSummary(const LiveSummary *live)
+{
+    s_live_summary = live;
+}
+
+// Live, all but the request is read afresh each time; the request is the model's own.
 const SummaryData &Summary()
 {
-    if (!s_summary_loaded) {
+    if (LiveSummaryOn()) {
+        s_live_summary->read(&s_summary);
+    } else if (!s_summary_loaded) {
         Use(SummaryVariant::kU1);  // U1 until a variant is chosen, as Home's is P1
     }
     return s_summary;
@@ -994,6 +1011,9 @@ bool RequestSummary(SummaryKind kind)
         return false;
     }
     s_summary.request = {SummaryPhase::kStarted, kind, SummaryFailure::kGeneric, s_summary.request.generation + 1, false};
+    if (LiveSummaryOn() && !s_live_summary->request(kind)) {
+        (void)FinishSummary(false, SummaryFailure::kNotStarted);
+    }
     return true;
 }
 
@@ -1021,7 +1041,7 @@ bool FinishSummary(bool succeeded, SummaryFailure failure)
     req.failure = succeeded ? SummaryFailure::kGeneric : failure;
     ++req.generation;
     req.told = false;
-    if (succeeded) {
+    if (succeeded && !LiveSummaryOn()) {
         (req.kind == SummaryKind::kNotes ? s_summary.notes : s_summary.todos).text = req.kind == SummaryKind::kNotes ? kNotesNew : kTodosNew;
     }
     return true;

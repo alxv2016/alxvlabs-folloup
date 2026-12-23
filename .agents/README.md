@@ -17,7 +17,8 @@ guarded, checked and judged. Where this page and one of them disagree, they win 
   report. Builders make things; reviewers judge a diff, read-only; runners operate the board.
 - **Every skill and agent is `project`** — written for FolloUp on the reTerminal Sticky alone: the e-paper, held as
   a 480 × 800 portrait glass, and its refresh, GT911 touch, the UP, DOWN and OK keys, the buzzer. The person chose this on 2026-12-21; no web, iOS
-  or Android guidance is kept. What a scope means, and the check that holds it, is
+  or Android guidance is kept. One skill is `portable` by their choice of 2026-12-23: `gemini-text`, whose folder
+  works in any repo. What a scope means, and the check that holds it, is
   [AGENT_HARNESS §7.3](AGENT_HARNESS.md#73-the-harnesss-skills).
 - **Some skills are typed, some are applied** — `/teach` and `/harness-help` are typed by the person; the rest load
   when a task matches their description.
@@ -67,7 +68,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | Folder | Holds |
 | --- | --- |
 | [`project.py`](project.py) | The project's facts every script reads |
-| [`skills/`](skills/) | The 19 skills, each a `SKILL.md` with its `scripts/` and `references/` |
+| [`skills/`](skills/) | The 20 skills, each a `SKILL.md` with its `scripts/` and `references/` |
 | [`agents/`](agents/) | The 9 agents, one prompt each |
 | [`rubrics/`](rubrics/) | What each reviewer scores |
 | [`hooks/`](hooks/) | The guard before every tool call, and the injection flag after reading outside content |
@@ -111,6 +112,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | --- | --- | --- | --- |
 | [`sticky-hardware`](skills/sticky-hardware/SKILL.md) | The reTerminal Sticky's hardware rules condensed from [STICKY_HARDWARE_SPECS](../docs/STICKY_HARDWARE_SPECS.md): its Never list, bring-up order, one image for the SSD1677 (V1.0) and SSD2677 (V2.0), the shared SPI bus, the power latch, sleep and power-off, the fuel gauge; the pin and shared-bus check (`sticky_check.py`) | `sticky-hardware`, `bench-runner` | `project` |
 | [`esp-idf-app`](skills/esp-idf-app/SKILL.md) | The firmware's shape from the hardware spec: `main`, `app_shell`, `app_hooks`, the board, LVGL; adding a feature; the layering check (`esp_idf.py`); the lifecycle rules (`references/lifecycle-rules.md`) — start and stop through the router, claims on the shared bus, tasks, ISRs and LVGL's threading rule | `app-reviewer`, `sticky-hardware` | `project` |
+| [`gemini-text`](skills/gemini-text/SKILL.md) | Turning a clip into words and many transcripts into one summary through Gemini's REST API: the key check, generateContent, countTokens, the resumable upload, one request a task, the hand-off to LVGL's task, the token budget, split and rollup, the card's copy, the key's copies (`references/text.md`, `GEMINI_TEXT`); no scripts | — (loaded by task) | `portable` |
 | [`secrets-handling`](skills/secrets-handling/SKILL.md) | The Sticky's secrets — Wi-Fi credentials and the Gemini key in NVS, encryption and secure boot as the person's decision, bench and CI credentials, after a leak; the secret scan (`secret_scan.py`, counts only) | `code-reviewer` | `project` |
 
 ## Agents

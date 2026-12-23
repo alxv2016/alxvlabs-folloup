@@ -206,6 +206,17 @@ bool FinishSummary(bool succeeded, SummaryFailure failure = SummaryFailure::kGen
 // or Gemini comes or goes, as the bench does it while a request is in flight.
 void MarkSummaryTold();
 void SetSummaryLink(bool wifi, bool gemini);
+// The live summaries (FOLLOUP_UI_PORT §19, slice 5 part 3): once live_model sets it on the device, and while no `mock`
+// word forces the mock, Summary()'s card, Wi-Fi, Gemini, the two summaries and their sources are `read`'s, and
+// RequestSummary starts the ported summary_service's request through `request`. A request `request` cannot start ends at
+// once as not started. The request keeps the model's phase, generation and told, and its outcome lands through
+// FinishSummary, as the bench's words land the mock's, which then leaves the summaries to `read`. The host never sets
+// it but live_model_test.
+struct LiveSummary {
+    void (*read)(SummaryData *data);
+    bool (*request)(SummaryKind kind);
+};
+void SetLiveSummary(const LiveSummary *live);
 
 // --- Vibe check (FOLLOUP_UI_PORT §10) -------------------------------------------------------------------------------------------------
 

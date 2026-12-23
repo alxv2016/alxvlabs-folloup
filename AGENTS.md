@@ -66,10 +66,10 @@ points at `board_config` and the display drivers. The check, `esp_idf.py check`,
 9. **Ask the person whether a new skill or agent is `portable` or `project` before creating it**, and write their answer
    as `metadata: scope:` — the guard holds the file until it has one
    ([AGENT_HARNESS §7.3](.agents/AGENT_HARNESS.md#73-the-harnesss-skills)). Every skill and agent here is `project`,
-   written for the reTerminal Sticky's e-ink alone — the person's choice, 2026-12-21. **Edit a skill or an agent
-   without asking, and log what changed**: `verify.py kitlog "<file: what it now does; …>"`, every changed file named,
-   then the same short bullets to the person in the chat. `finish` holds the hand-over until the log covers the files
-   as they are ([HARNESS §2.6](.agents/HARNESS.md#26-logged-with-no-approval)).
+   written for the reTerminal Sticky's e-ink alone: the person's choice, 2026-12-21. One is `portable`: `gemini-text`,
+   by their choice of 2026-12-23. **Edit a skill or an agent without asking, and log what changed**:
+   `verify.py kitlog "<file: what it now does; …>"`, every changed file named. Then show the person the same short
+   bullets in the chat. `finish` holds the hand-over until the log covers the files as they are ([HARNESS §2.6](.agents/HARNESS.md#26-logged-with-no-approval)).
 10. **Make every file, doc section and URL you show the person a link they can click** — `[name](path#L42)` from the
     repo root, `[DOC §n](docs/DOC.md#n-heading)`, `[what it is](https://…)`; never a bare path or URL in backticks
     ([AGENT_HARNESS §10.4](.agents/AGENT_HARNESS.md#104-the-hand-over)).
@@ -98,7 +98,8 @@ points at `board_config` and the display drivers. The check, `esp_idf.py check`,
 
 A skill is a folder with a `SKILL.md` — its rules, steps, checks and sources. Read the one the task matches first.
 Every skill is `project`: written for the reTerminal Sticky's e-paper, held as a 480 × 800 portrait glass, its touch, keys and buzzer
-([AGENT_HARNESS §7.3](.agents/AGENT_HARNESS.md#73-the-harnesss-skills)).
+([AGENT_HARNESS §7.3](.agents/AGENT_HARNESS.md#73-the-harnesss-skills)). One is `portable`: `gemini-text`, whose folder
+works in any repo.
 
 | Skill | Use when | Scope |
 | --- | --- | --- |
@@ -113,6 +114,7 @@ Every skill is `project`: written for the reTerminal Sticky's e-paper, held as a
 | [`show-me`](.agents/skills/show-me/SKILL.md) | Any picture the work needs, at the lowest fidelity that answers: a diagram, a sketch beside the real frames, a mock at 480 × 800 in the four levels — the `ux-designer` and `ui-designer` draw with it, and the person can ask for one any time | `project` |
 | [`esp-idf-app`](.agents/skills/esp-idf-app/SKILL.md) | The firmware's shape: `main`, `app_shell`, `app_hooks`, the board, LVGL, adding a feature, layering E1–E5. Its lifecycle rules: a feature's and a screen's start and stop through the router, claims on the shared SPI bus, tasks, ISRs, LVGL's threading rule and the refresh task | `project` |
 | [`sticky-hardware`](.agents/skills/sticky-hardware/SKILL.md) | **Read first for any reTerminal Sticky firmware work.** Its Never list, bring-up, a driver or pin, the e-paper refresh on V1.0 (SSD1677) and V2.0 (SSD2677) in one image, sleep, wake and power-off, battery and charging, a symptom in the spec's traps; the pin and shared-bus check | `project` |
+| [`gemini-text`](.agents/skills/gemini-text/SKILL.md) | A feature transcribes a clip or summarizes transcripts through Gemini: the key check, generateContent and countTokens, the resumable upload, one request a task, the outcome landed once on LVGL's task, the token budget, split and rollup, the card's copy, the key's copies, the host tests, the traps | `portable` |
 | [`secrets-handling`](.agents/skills/secrets-handling/SKILL.md) | The Sticky's secrets: Wi-Fi credentials and the Gemini key on the device, NVS and flash encryption, secure boot as the person's decision, the console, bench and CI credentials, after a leak; the secret scan | `project` |
 | [`build-run-test`](.agents/skills/build-run-test/SKILL.md) | Building, the host tests and their frames, flashing a Sticky and reading its boot, driving it by bench words, screenshots of the glass, a fresh clone, a board that will not boot | `project` |
 | [`launchpad-dist`](.agents/skills/launchpad-dist/SKILL.md) | A release for flashing from the browser: the reTerminal Sticky's one image into `dist/` for esptool-js as three parts, never one merged image; a new version of the FolloUp entry in Seeed's Sticky Playground registry; `make_dist.py`, its `--check` and `--seeed` | `project` |

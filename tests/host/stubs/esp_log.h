@@ -23,5 +23,6 @@ inline void Log(const char *tag, const char *format, const Args &...args)
 #define ESP_LOGI(tag, ...) ::host_stub::Log(tag, __VA_ARGS__)
 #define ESP_LOGW(tag, ...) ::host_stub::Log(tag, __VA_ARGS__)
 #define ESP_LOGE(tag, ...) ::host_stub::Log(tag, __VA_ARGS__)
+#define ESP_LOGD(tag, ...) ::host_stub::Log(tag, __VA_ARGS__)  // heard too: a debug line holds no secret either
 typedef enum { ESP_LOG_NONE, ESP_LOG_ERROR, ESP_LOG_WARN, ESP_LOG_INFO, ESP_LOG_DEBUG, ESP_LOG_VERBOSE } esp_log_level_t;
 inline void esp_log_level_set(const char *, esp_log_level_t) {}

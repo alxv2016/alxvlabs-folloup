@@ -1,0 +1,7 @@
+## IDF Component Manager manifest for summary_service. ESP-IDF 6 dropped its built-in `json` component; cJSON comes from
+## the registry, resolved into the committed dependencies.lock (APP_ARCHITECTURE §5). Private: only the .cpp includes
+## cJSON.h, for the summaries' metadata on the card.
+dependencies:
+  espressif/cjson:
+    version: '^1.7.19'
+    require: private

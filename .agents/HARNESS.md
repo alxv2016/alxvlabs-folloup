@@ -153,7 +153,8 @@ what to write, and the corrected call goes on:
 
 - **A new skill or agent written with no `scope:` of `portable` or `project` in its frontmatter** — the person is
   asked "portable or project?" and their answer written; the corrected call is then asked (§2.4). Every skill and
-  agent here is `project`: the person chose Sticky e-ink only on 2026-12-21.
+  agent here is `project`: the person chose Sticky e-ink only on 2026-12-21. The one exception is `gemini-text`,
+  `portable` by their answer of 2026-12-23.
 - **A file `NEEDS_DOC` in `project.py` holds** — a new ESP-IDF project's `CMakeLists.txt` (one that includes
   `project.cmake`), `sdkconfig.defaults` or `main/idf_component.yml`, while no doc in `docs/` named like a hardware spec
   names an ESP32 chip outside a template's `<…>` placeholders. The person is asked for the board's facts, which are
@@ -640,6 +641,10 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 | --- | --- |
 | A judge with dimensions that the files call for, or that reviewed this task, passed with no quality score | The verdict alone passed work the person found poor |
 | Its quality score is under `QUALITY_BAR` and the person has not accepted that score, or a lower one of that judge's earlier in the task | The bar is the person's; only they lower it, by name |
+
+- **A yes to what caps a dimension accepts that cost, not the score.** A size's growth the person allows is recorded
+  with `decision`, and the other dimensions are raised to the bar; `accept` is for a score, in the person's words
+  about the score.
 
 - **The evals never make a run or a pass stale.** The loop writes `.agents/evals/` itself — a finding, a scored
   review, a taste — so the tree's and each judge's fingerprints leave it out (§4).

@@ -102,7 +102,9 @@ flowchart TD
     their image as `--anchor` — it becomes an anchor, a Taste row the judge reads, and a weight that moves on a miss
     (HARNESS §12.3). On the prompt after a second miss, write the learned item and record their yes with `decision`.
 17. **Hand over at or above the quality bar** — below it, raise the dimensions the judge names, or ask the person;
-    only their words accept the score: `verify.py accept <judge> "<their words>"`.
+    only their words accept the score: `verify.py accept <judge> "<their words>"`. A yes to what caps a dimension —
+    a size's growth, say — accepts that cost, not the score: record it with `decision` and raise the rest, so the
+    dimension is still met, not waived (HARNESS §12.4).
 18. **One fix pass, one review round.** Wait until every judge asked has reported, then gather every finding from
     all of them into one list, and brief one agent to fix them all — and to make every gate-2 sheet the fixes need,
     with the `ui-designer` skill's `frame_diff.py` and `side_by_side.py`. Then run the judges once, on the delta

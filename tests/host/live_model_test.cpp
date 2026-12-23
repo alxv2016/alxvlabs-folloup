@@ -14,8 +14,12 @@
 // meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card. Vibe check: the ideas
 // as a fourth list of the same listing, the session's counter, Refresh, Delete and Follow up on the card. Slice 3:
 // Record's steps through a stand-in recording session — the hold as the press and long press, the release's outcomes,
-// the save once the wait is on the glass, the lists listed again, and the refusals.
+// the save once the wait is on the glass, the lists listed again, and the refusals. Slice 5 part 3: the summaries
+// through a stand-in summary service and the live summaries' own code — the card's summaries read at kReady, the
+// sources a listing counts, Summarize's request and its outcome landed once on LVGL's task, Google's limit and a
+// request never started, a recount after none to summarize, a card change and a format.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
+// host-sources: components/folloup/live_summary.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
 
@@ -27,6 +31,7 @@
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/live_model.h"
+#include "../../components/folloup/live_summary.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/record.h"
 #include "app_hooks.h"
@@ -40,6 +45,7 @@
 #include "storage_service.h"
 #include "timezone_service.h"
 #include "gemini_service.h"
+#include "summary_service.h"
 #include "transcription_service.h"
 
 namespace archive = recording_archive_service;
@@ -743,6 +749,54 @@ Snapshot GetSnapshot()
 }
 bool RequestInFlight() { return s_ts_in_flight; }
 }  // namespace transcription_service
+
+// Slice 5 part 3's summary service, as the live model and the live summaries reach it: its own code is tested in
+// summary_service_test. CountSources here counts the kind's transcribed recordings, with no window.
+namespace {
+int s_ss_inits = 0;
+summary_service::EventHandler s_ss_handler = nullptr;
+std::vector<summary_service::SummaryKind> s_ss_requests;
+bool s_ss_request_ok = true;
+int s_ss_refreshes = 0;
+int s_ss_resets = 0;
+lv_obj_t *s_summary_root = nullptr;
+int s_summary_applies = 0;
+}  // namespace
+namespace summary_service {
+esp_err_t Init()
+{
+    ++s_ss_inits;
+    return ESP_OK;
+}
+void SetEventHandler(EventHandler handler, void *) { s_ss_handler = handler; }
+bool RequestSummary(SummaryKind kind)
+{
+    s_ss_requests.push_back(kind);
+    return s_ss_request_ok;
+}
+bool RefreshCachedSummaries()
+{
+    ++s_ss_refreshes;
+    return true;
+}
+void ResetForFormat() { ++s_ss_resets; }
+int CountSources(const std::vector<recording_archive_service::RecordingEntry> &entries, SummaryKind kind, int64_t)
+{
+    int count = 0;
+    for (const auto &entry : entries) {
+        const bool todo = entry.metadata.tag == recording_archive_service::RecordingTag::kTask;
+        count += todo == (kind == SummaryKind::kTodos) && !entry.transcript_text.empty() ? 1 : 0;
+    }
+    return count;
+}
+const char *SummaryKindName(SummaryKind kind) { return kind == SummaryKind::kTodos ? "todos" : "notes"; }
+}  // namespace summary_service
+
+// Summary on the glass: up while its root is set, on top while it is the active screen.
+namespace folloup::summary {
+lv_obj_t *Root() { return s_summary_root; }
+void Apply(const SummaryData &, const widgets::DeviceStatus &) { ++s_summary_applies; }
+}  // namespace folloup::summary
 
 namespace gemini_service {
 Snapshot GetSnapshot()
@@ -2061,6 +2115,7 @@ void TestFormatSd()
     RunStatusTask(1);
     Check(folloup::Settings().format.phase == folloup::FormatPhase::kStarted, "not ended while the worker holds it");
     const int listed = s_lists;  // the lists the event made due were listed at that poll
+    const int summary_resets = s_ss_resets;
     s_write_busy = false;
     s_free_bytes = 32212254720ULL;  // 30.0 GB, all of it free
     s_used_percent = 0;
@@ -2070,6 +2125,7 @@ void TestFormatSd()
     Check(format.phase == folloup::FormatPhase::kSucceeded && format.generation == generation + 2 && !format.told,
           "formatted: the outcome, its generation up one, not yet told");
     Check(s_archive_resets == 1 && folloup::Home().banner == Banner::kFirstCapture, "the archive empty: Home invites");
+    Check(s_ss_resets == summary_resets + 1, "the summaries dropped with it, as the old's app_shell did");
     Check(FreeIs("30.0 GB free") && s_settings_changes == changes + 1, "the space read with it: Settings told once");
     Check(s_lists == listed + 1 && folloup::Notes().list.day_count == 0, "the lists listed again, empty");
     Check(!s_input_held, "presses act again with the outcome");
@@ -2496,7 +2552,7 @@ void TestTranscribeIdea()
     Check(!folloup::TranscriptionRunning(), "nothing runs now");
     const int after = s_lists;
     RunStatusTask(1);
-    Check(s_lists == after, "the transcript's own rescan costs no listing");
+    Check(s_lists == after + 1, "a transcript saved lists the card again, so the summaries' sources count it");
     folloup::MarkTranscribeTold();
 }
 
@@ -2617,6 +2673,143 @@ void TestTranscribeStale()
     s_gemini_ready = s_gemini_network = false;
 }
 
+// --- Summaries (slice 5 part 3) --------------------------------------------------------------------------------------
+
+using folloup::SummaryFailure;
+using folloup::SummaryKind;
+using folloup::SummaryPhase;
+using ServicePhase = summary_service::RequestPhase;
+
+// The summary service tells a state; LVGL's next pass lands it. `notes` and `todos` are the summaries it holds, nullptr
+// for none; the request is the notes' unless `todos_asked`.
+void SummaryNews(uint32_t generation, ServicePhase phase, const char *notes, const char *todos, const char *code = "",
+                 bool todos_asked = false, uint32_t sequence = 0)
+{
+    static uint32_t told = 0;  // the service numbers each event it tells; 0 here means the next number
+    summary_service::Event event;
+    event.sequence = sequence != 0 ? sequence : ++told;
+    event.snapshot.initialized = true;
+    event.snapshot.notes = {notes != nullptr, notes != nullptr ? notes : "", {}};
+    event.snapshot.todos = {todos != nullptr, todos != nullptr ? todos : "", {}};
+    event.snapshot.request.in_flight = phase == ServicePhase::kStarted;
+    event.snapshot.request.kind = todos_asked ? summary_service::SummaryKind::kTodos : summary_service::SummaryKind::kNotes;
+    event.snapshot.request.phase = phase;
+    event.snapshot.request.error_code = code;
+    event.snapshot.request_generation = generation;
+    s_ss_handler(event, nullptr);
+    Check(s_async != nullptr, "the summary's news is handed to LVGL's pass");
+    Pass();
+}
+
+bool NotesSay(const char *words)
+{
+    const char *text = folloup::Summary().notes.text;
+    return words == nullptr ? text == nullptr : text != nullptr && std::string(text) == words;
+}
+
+// The card's summaries at kReady, the sources a listing counts, and Summarize refused with no Wi-Fi or Gemini.
+void TestSummaryRead()
+{
+    Check(s_ss_inits == 1 && s_ss_handler != nullptr, "kReady starts the summary service and hears its events");
+    s_gemini_ready = s_gemini_network = false;
+    SummaryNews(0, ServicePhase::kIdle, "The card's summary.", nullptr);
+    Check(NotesSay("The card's summary.") && folloup::Summary().todos.text == nullptr,
+          "the summaries kept on the card reach Summary, a kind with none says none");
+    Check(folloup::Summary().request.phase == SummaryPhase::kIdle, "the card's read lands no outcome");
+    SummaryNews(0, ServicePhase::kIdle, "The card's summary.", nullptr);  // the second told, so the first is older
+    SummaryNews(0, ServicePhase::kIdle, "An older summary.", nullptr, "", false, 1);
+    Check(NotesSay("The card's summary."), "an event older than one landed is dropped, its words with it");
+    CardWithNotes();
+    s_listing[0].transcript_text = "A to-do's words.";
+    s_listing.back().transcript_text = "An idea's words.";
+    Boot();
+    Check(folloup::Summary().notes.sources == 1 && folloup::Summary().todos.sources == 1,
+          "the boot listing counts the transcribed notes and to-dos that would feed each summary");
+    Check(folloup::Summary().card && !folloup::Summary().wifi && !folloup::Summary().gemini &&
+              !folloup::RequestSummary(SummaryKind::kNotes) && s_ss_requests.empty(),
+          "with no Wi-Fi and Gemini not ready, Summarize asks the service nothing");
+    s_mounted = false;
+    Boot();
+    Check(!folloup::Summary().card && folloup::Summary().notes.sources == -1 && folloup::Summary().todos.sources == -1,
+          "with no card, the card is gone from Summary and the sources are unknown");
+    s_mounted = true;
+    const int refreshes = s_ss_refreshes;
+    s_card_changed = true;
+    RunStatusTask(1);
+    s_card_changed = false;
+    Check(s_ss_refreshes == refreshes + 1, "a card put in or taken out reads its summaries again");
+}
+
+// Summarize on the device: the service asked, the start's news landing nothing, the outcome landed once and drawn with
+// Summary on top, Google's limit, none to summarize counted again, and a request the service cannot start.
+void TestSummaryRequest()
+{
+    s_gemini_ready = s_gemini_network = true;
+    static int screen;
+    s_summary_root = s_active_screen = reinterpret_cast<lv_obj_t *>(&screen);
+    Check(folloup::RequestSummary(SummaryKind::kNotes) && s_ss_requests.size() == 1 &&
+              s_ss_requests.back() == summary_service::SummaryKind::kNotes &&
+              folloup::Summary().request.phase == SummaryPhase::kStarted,
+          "Summarize asks the service for the notes' summary, and the request starts");
+    const uint32_t generation = folloup::Summary().request.generation;
+    const int before_start = s_summary_applies;
+    SummaryNews(1, ServicePhase::kStarted, "The card's summary.", nullptr);
+    Check(folloup::Summary().request.phase == SummaryPhase::kStarted && s_summary_applies == before_start,
+          "the start's news lands no outcome, and with the same words draws nothing, so a reader keeps their page");
+    const int applies = s_summary_applies;
+    SummaryNews(2, ServicePhase::kSucceeded, "A new summary.", nullptr);
+    Check(folloup::Summary().request.phase == SummaryPhase::kSucceeded &&
+              folloup::Summary().request.generation == generation + 1 && !folloup::Summary().request.told &&
+              NotesSay("A new summary.") && s_summary_applies == applies + 1,
+          "the outcome lands once on LVGL's task: the new summary in Summary, which is drawn");
+    folloup::MarkSummaryTold();
+    SummaryNews(2, ServicePhase::kSucceeded, "A new summary.", nullptr);
+    Check(folloup::Summary().request.told && folloup::Summary().request.generation == generation + 1,
+          "news of an outcome already landed lands nothing again");
+
+    Check(folloup::RequestSummary(SummaryKind::kTodos), "the to-dos' summary asked");
+    SummaryNews(2, ServicePhase::kSucceeded, "A new summary.", nullptr);
+    Check(folloup::Summary().request.phase == SummaryPhase::kStarted,
+          "the last outcome told again, as a card's read tells it, does not end the request just asked");
+    SummaryNews(4, ServicePhase::kFailed, "A new summary.", nullptr, "RESOURCE_EXHAUSTED", true);
+    Check(folloup::Summary().request.phase == SummaryPhase::kFailed &&
+              folloup::Summary().request.failure == SummaryFailure::kLimit && NotesSay("A new summary."),
+          "Google's limit is the Gemini-limit failure, and the summaries stay");
+
+    const int lists = s_lists;
+    Check(folloup::RequestSummary(SummaryKind::kNotes), "the notes' asked again");
+    SummaryNews(6, ServicePhase::kFailed, "A new summary.", nullptr, "no_summary_source");
+    Check(folloup::Summary().request.failure == SummaryFailure::kGeneric, "none to summarize is a failure");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "and the card is listed again, so the sources are counted again");
+}
+
+// A request never started, refused at once or told by the service, and Summary drawn again only on top.
+void TestSummaryNotStartedAndLinks()
+{
+    s_ss_request_ok = false;
+    Check(folloup::RequestSummary(SummaryKind::kNotes) && folloup::Summary().request.phase == SummaryPhase::kFailed &&
+              folloup::Summary().request.failure == SummaryFailure::kNotStarted,
+          "a request the service cannot start ends at once, as not started");
+    s_ss_request_ok = true;
+    Check(folloup::RequestSummary(SummaryKind::kNotes), "the notes' asked once more");
+    SummaryNews(8, ServicePhase::kFailed, "A new summary.", nullptr, "task_start_failed");
+    Check(folloup::Summary().request.failure == SummaryFailure::kNotStarted,
+          "a request whose task would not start, told by the service, is not started too");
+    const int drawn = s_summary_applies;
+    s_wifi_bar(widgets::WifiState::kNotConnected);
+    Check(s_summary_applies == drawn + 1, "Wi-Fi changing redraws Summary on top, so its cause shows");
+    folloup::live_summary::LinkChanged();
+    folloup::live_summary::SetSources(folloup::Summary().notes.sources, folloup::Summary().todos.sources);
+    Check(s_summary_applies == drawn + 2, "a link told changed draws Summary, the same sources told again do not");
+    s_active_screen = nullptr;
+    s_wifi_bar(widgets::WifiState::kConnected);
+    Check(s_summary_applies == drawn + 2, "and draws nothing with Summary under another screen");
+    s_summary_root = nullptr;
+    s_gemini_ready = s_gemini_network = false;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 int main()
 {
     host_stub::g_task_create = NoteTask;
@@ -2659,6 +2852,9 @@ int main()
     TestTranscribeDetails();
     TestTranscribeAfterSave();
     TestTranscribeStale();
+    TestSummaryRead();
+    TestSummaryRequest();
+    TestSummaryNotStartedAndLinks();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

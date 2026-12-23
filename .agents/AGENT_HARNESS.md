@@ -23,7 +23,7 @@ recheck them when a tool's major version changes.
 **This repo's kit.** The doc explains harnesses in general; where it lists the kit — the skills (§7.3), the agents
 (§8.2), their models (§18.2) and the walk-through (§22) — it lists this repo's: FolloUp's firmware for the reTerminal
 Sticky, an 800 × 480 e-paper device with GT911 touch, the UP, DOWN and OK keys and a buzzer. Every skill and agent here
-is `project`, written for that device alone.
+is `project`, written for that device alone, but one portable skill, `gemini-text`.
 
 **Related.** DOCUMENTATION_GUIDELINES — how docs are written, and the split the harness rests on — kept in the
 docs-authoring-and-sync skill (`.agents/skills/docs-authoring-and-sync/references/guidelines.md`), so the skill carries
@@ -450,8 +450,9 @@ A skill's body holds the sections in this table.
 The template ships the kit's own skills — `harness`, `commit-message` and `harness-help`, which copy across with the
 kit — a family of design, docs and firmware skills written to work in any repo, and `build-run-test`, filled in from
 the project. A project adds its own domain skills as the code grows, and may write the template's over for its own
-product. This repo's kit holds nineteen skills: the template's, written over for the reTerminal Sticky, and two of its
-own — `sticky-hardware`, the board's rules, and `launchpad-dist`, the release flashed from the browser.
+product. This repo's kit holds twenty skills: the template's, written over for the reTerminal Sticky, and three of its
+own — `sticky-hardware`, the board's rules, `launchpad-dist`, the release flashed from the browser, and `gemini-text`,
+a clip transcribed and transcripts summarized through Gemini.
 
 **Scope** is each skill's and agent's `metadata: scope:` label. `portable` — it works copied into any repo. A portable skill is a
 folder on its own, taking every value from that project's files and linking nothing outside itself. A portable agent is a file in the project's agents folder (`.claude/agents/`) with the portable skills it names in `metadata.requires`. It uses `verify.py` when the kit is there and records by hand when it is not. `project` — it belongs to this repo. It needs the kit around it (`verify.py`, the rubrics, the settings file) or is filled in for this project. `verify.py run`
@@ -462,7 +463,8 @@ not portable, or with a link to a file. The guard denies a new skill or agent un
 
 **This repo's scope.** Every skill and agent here is `project`, by the person's choice: each is written for FolloUp on
 the Sticky alone, takes its values from FolloUp's `DESIGN.md` and docs, cites them as `DOC §n`, and carries no web, iOS
-or Android guidance. A portable skill trades the product's specifics for reach; this kit serves one device, and its
+or Android guidance. The one exception, also theirs, is `gemini-text`: `portable`, a technique any ESP32-S3 board can
+use. A portable skill trades the product's specifics for reach; this kit serves one device, and its
 skills are sharper for naming it.
 
 **The device.** The design skills — `ui-designer`, `ux-designer`, `accessibility`, `design-system` (with its layout

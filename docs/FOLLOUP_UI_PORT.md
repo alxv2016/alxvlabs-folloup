@@ -158,6 +158,7 @@ flowchart TD
 | --- | --- |
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.wifi.network`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
 | `live_wifi.cpp`, `live_wifi.h` | The live Wi-Fi (§19, Wi-Fi): `wifi_service` behind the Wi-Fi screen's `WifiData`, Settings' Wi-Fi toggle and the status bar's Wi-Fi glyph, through `LiveWifi`; the `wifi` bench word |
+| `live_summary.cpp`, `live_summary.h` | The live summaries (§19, Summarize): `summary_service` behind Summary's `SummaryData` through `LiveSummary`, its news landed on LVGL's task, the sources each listing counts, and Summary drawn again on top |
 | `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
 | `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
@@ -445,7 +446,6 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot itself has not been on a board, since the mock's flag resets at boot, and the host test covers it | Open | The first-run boot on a V1.0 and a V2.0, with the flag unset by a real first run |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
-| Summarize with no SD card: enabled; the view says "No SD card" when there is no summary. Whether a request may start without the card (summaries auto-save to it) is the ported logic's | Open | The ported summary service |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-designer` in write mode, or the hardware test going (§6) |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
@@ -1331,7 +1331,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
-| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3, Summarize, not started |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
@@ -1669,7 +1669,8 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome, or
   past three times the estimate, at least 2 min, with the format still shown running.
 - **After a format** the archive is empty, counted with no scan (`ResetForFormat`). Its event lists the card again
-  and redraws Home, which invites the first capture. The old also reset `summary_service`, which is slice 5's part 3.
+  and redraws Home, which invites the first capture. The summaries go with it, as the old's reset of
+  `summary_service` did (Summarize, below).
 - **After a failed format** the archive is scanned again, as the failure may have wiped the card all the same; the
   old kept its counts.
 - **An outcome ends only a format the live model started**, once; an outcome with no format running is dropped.
@@ -2042,7 +2043,7 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
 ### Gemini
 
 **`gemini_service` is the earlier firmware's key store and its check with Google, and `live_gemini.cpp` puts it
-behind the status bar's Gemini star; Transcribe is part 2's (below), and Summarize stays the mock's until part 3**
+behind the status bar's Gemini star; Transcribe is part 2's and Summarize part 3's (below)**
 (`[P]` 2026-12-22, "Three parts").
 The key comes from the bench build's console until the setup page takes it (`[P]` 2026-12-22, "Bench build only").
 
@@ -2153,7 +2154,8 @@ through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on t
 - **The outcome lands on LVGL's task.** The service tells its end on its own task, with no lock held; `live_model`
   hands it to LVGL's next pass, where the session writes the transcript (`SaveTranscript`), every live list takes the
   words in place, and the model's request lands on its owner — Vibe check's, Notes' or To-dos' after a save (told by
-  Record on whatever screen is on top), or Details' own. The write's own rescan costs no listing.
+  Record on whatever screen is on top), or Details' own. A transcript saved lists the card again at the next poll, so
+  the summaries' sources count it (Summarize, below).
 - **"Transcribing…" is a mark on the live lists**, never on the card: the row of the recording being transcribed says
   it in every list, the Sticky and Vibe check's deck, and each listing while it runs marks it again. A save's row joins
   at the next listing already marked.
@@ -2168,7 +2170,8 @@ through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on t
 
 ### Transcribe's host tests and walk
 
-- **`gemini_transcribe_test`** runs `Transcribe` on scripted stand-ins for the HTTP client, in 42 checks. It checks
+- **`gemini_transcribe_test`** runs `Transcribe` on scripted stand-ins for the HTTP client, in 59 checks in all, 17
+  of them part 3's text requests (Summarize's host tests, below). It checks
   the three requests, their headers and order, the WAV header and the samples across chunks, the prompt and the file's
   URI, and a transcript joined and trimmed. It checks the key: one wipe a run, none on the upload, and neither it nor
   the upload address in the log. It checks each failure: no key, an empty clip, 403 at the start, no upload address, a
@@ -2180,11 +2183,85 @@ through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on t
   task that cannot start, and no words in the log.
 - **`recording_session_test`** adds the session's three paths — a save that transcribes or not, an archived start,
   its refusals and a clip that does not load, the transcript written or kept out — 106 checks in all.
-- **`live_model_test`** adds the glue — 613 checks in all: Vibe check's Transcribe through a listing, Details'
-  through Google's limit and then its words, a save's transcription landing through Record, and stale ends dropped.
+- **`live_model_test`** adds the glue: Vibe check's Transcribe through a listing, Details' through Google's limit and
+  then its words, a save's transcription landing through Record, and stale ends dropped.
 - **The walk on a V1.0** (`[MEAS]`, 2026-12-22): a 5.8 s note held and saved with Gemini ready landed its transcript
   6.3 s after the save, with Gemini's three requests at 6.0 s (the upload 2.0 s). The transcript and metadata write held
   the card 150 ms, and the WAV's 379 ms. Its row and Details showed the words, and both kept them after a reset.
   Transcribe on an older audio-only note loaded its 4.8 s clip in 111 ms and landed in 8.6 s. The worker kept 3868 of
   its 8192 bytes unused. Not seen: "Transcribing…" on the glass, which the walk's port held through the wait, and a
   fresh save of clear speech: the room drowned the Mac's voice, so Gemini answered timestamps. Not walked on a V2.0.
+
+### Summarize
+
+**Summary's two summaries are the earlier firmware's `summary_service`: Gemini's words about the last three days'
+transcripts, one request at a time, each kept on the card in `summaries/`; `live_summary.cpp` puts them behind the
+mock's approved Summary, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
+
+- **The sources are the earlier firmware's**: the archive's recordings of the kind — a To-do for the to-dos', a Note or an Idea
+  for the notes' — saved in the last three days, oldest first, each with its transcript. An audio-only recording is
+  counted and left out: summarizing never transcribes. While the clock reads under a week past 1970, every recording is
+  in the window.
+- **The requests are the earlier firmware's** (`gemini_service::GenerateText` and `CountTokens`): `countTokens`
+  measures the prompt, where a refused count falls back to four characters a token; `generateContent` of
+  `gemini-2.5-flash-lite` at temperature 0 writes the summary. Each carries the key as Transcribe's do. The prompts and
+  the budgets are its own, word for word.
+- **Over 120 000 tokens the oldest entries go first**, and the summary is marked `truncated`. When one entry alone is
+  still over, it takes the earlier firmware's chunked path. The entry is cut into parts of 60 000 tokens at most, at
+  the first break near the middle in this order: paragraph, line, sentence, semicolon, comma, else the middle itself.
+  Each chunk is summarized. The rollup then merges the chunks' summaries into one, a level at a time, four levels at
+  most.
+- **The summary and its metadata are saved as the earlier firmware's files**, `summaries/notes_latest.txt` and
+  `.json` and the to-dos' `todos_latest`, so a card it wrote reads as it is. They are read at kReady and again when a
+  card is put in or taken out. A format drops them, as its `app_shell` did. A summary the card will not take is
+  a failure, and the one before it stays.
+
+### Summarize's request and outcome
+
+**A summary is asked on a task of its own and lands on LVGL's task, where the screens tell it in the approved
+sentences.**
+
+- **One runs at a time** on a `summary` task of 8192 bytes at priority 2, which ends with it. A second request, or one
+  before Init, is refused with nothing changed. A task that cannot start is the earlier firmware's queue failure, which the screen
+  tells as the request never started.
+- **The outcome lands on LVGL's task.** The service tells each change with no lock held, numbered by its `sequence`.
+  `live_summary` hands it to LVGL's next pass, which drops an event older than one landed. It keeps the summaries'
+  words and lands an outcome once, by its generation, through `FinishSummary`. Summary on top is drawn again only for
+  new words or an outcome, so a reader keeps their page, and when Wi-Fi or Gemini changes or the sources do.
+- **The failures are the screens' approved sentences.** Google's limit (`RESOURCE_EXHAUSTED`) is the Gemini-limit
+  sentence, and a task that cannot start is "Couldn’t start the summary". Every other code is the generic one:
+  `gemini_not_ready`, `storage_read_failed` with no card or a card that does not list, `no_summary_source`, a blank or
+  failed answer, a chunk that cannot be cut, a rollup still too large, and a save the card refused.
+- **The sources are counted at each listing of the card** (`summary_service::CountSources`, the worker's own window).
+  Summary's "nothing to summarize" cause shows at a count of 0, and with no card the count is unknown. A transcript
+  saved, a card change and a `no_summary_source` failure each list the card again.
+- **What the port changes from the earlier firmware**: a task per request in place of a worker always running, and
+  the handler told with no lock held. The loop that cuts text to fit and the loop that groups items to fit are each
+  written once, where it had two of each. The source count for Summary's cause is new. The log names lengths and counts, never
+  a transcript's or a summary's words.
+
+### Summarize's host tests and walk
+
+- **`summary_service_test`** runs the service on a temporary card folder with stand-ins for the archive and Gemini,
+  in 68 checks. Gemini counts 50 tokens for each `j`, which the earlier firmware's words never hold, so a case reaches
+  each budget on purpose. It checks the refusals, the card's summaries at Init, and the window, kinds and order. It
+  checks the prompts word for word, the metadata, and the files on the card. It checks every failure a request can
+  reach, with the summary before it kept. The chunk and rollup splits that fail and `summary_empty` are guards kept
+  from the earlier firmware, which no input reaches. It checks the oldest dropped first, and the chunked path's four
+  parts, chunks and rollup. It checks a rollup that never fits, a refused count, a refresh and a format,
+  `CountSources`, and no words in the log.
+- **`gemini_transcribe_test`** adds `GenerateText` and `CountTokens`: one request each of the earlier firmware's
+  model, the prompt as its one part, temperature 0 for the generation alone, and Google's errors kept. An empty prompt and no key ask
+  nothing, and no line logged holds a prompt's or an answer's words.
+- **`live_model_test`** compiles `live_summary.cpp` with a stand-in service: the card's summaries at kReady, the
+  sources at a listing, and Summarize refused with no Wi-Fi or Gemini. It checks an outcome landed once and drawn, an
+  outcome told again that does not end the next request, and an older event dropped. It checks that the same words
+  draw nothing, Google's limit, a recount after none to summarize, and a request never started, either way. It checks
+  a link change, a card change and a format, in 653 checks in all.
+- **The walk on a V1.0 passed** (`[MEAS]`, 2026-12-23). Gemini read ready 25 s after boot. Summarize on Notes counted 9
+  recordings in the window, 2 transcribed and 7 audio only, and sent one request of 172 tokens. The summary of 397
+  characters landed 2.4 s after the press, and the `summary` task kept 3556 of its 8192 bytes unused. It ran to two
+  pages, and the second stayed in view after a `gemini` word. The To-dos' Summarize stayed disabled at 0 sources.
+  After a reset, the notes' summary came back from the card. No glyph showed as a box.
+- **Not seen on the board:** the wait's frame, not caught; Summary on page 2 when Wi-Fi changes;
+  a chunked summary; a V2.0.

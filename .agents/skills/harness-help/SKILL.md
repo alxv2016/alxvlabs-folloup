@@ -1,6 +1,6 @@
 ---
 name: harness-help
-description: Answers questions about FolloUp's agent harness and hands back a prompt to send — which of its 19 skills or 9 agents fits a task on the reTerminal Sticky's firmware, how the verify loop works and what comes next on the current task, why the guard denied, asked or only logged a call (board writes, repo deletes, kit edits and installs pass with a line in .agents/evals/actions.jsonl; commits and pushes ask; an eFuse burn is denied), how a bench walk that passes with a clean boot stands for the sign-off, how to set up a fresh clone, how to steer with a principle's name, how to add a skill or an agent, and what to do when a run went wrong (exit 3, a refused hand-over, a skill that did not load, the stop reminder). Reads the repo's state first — the git hooks path, the specs in docs/, verify.py status — and mentions it only where it changes the answer; links the file each answer came from; never starts the work. Use when the person asks "which skill do I use for…", "how do I…", "what's next?", "why was this blocked?", "how do I set this up?", "what can this harness do?", or types /harness-help.
+description: Answers questions about FolloUp's agent harness and hands back a prompt to send — which of its 20 skills or 9 agents fits a task on the reTerminal Sticky's firmware, how the verify loop works and what comes next on the current task, why the guard denied, asked or only logged a call (board writes, repo deletes, kit edits and installs pass with a line in .agents/evals/actions.jsonl; commits and pushes ask; an eFuse burn is denied), how a bench walk that passes with a clean boot stands for the sign-off, how to set up a fresh clone, how to steer with a principle's name, how to add a skill or an agent, and what to do when a run went wrong (exit 3, a refused hand-over, a skill that did not load, the stop reminder). Reads the repo's state first — the git hooks path, the specs in docs/, verify.py status — and mentions it only where it changes the answer; links the file each answer came from; never starts the work. Use when the person asks "which skill do I use for…", "how do I…", "what's next?", "why was this blocked?", "how do I set this up?", "what can this harness do?", or types /harness-help.
 disable-model-invocation: true
 metadata:
   scope: project
@@ -116,6 +116,7 @@ The skills load by their description; name one only to insist on it. The full in
 | Build, run the host tests, set up a fresh clone | [`build-run-test`](../build-run-test/SKILL.md) |
 | Flash a Sticky, check its boot, walk a screen, benchmark the refresh, take a frame of the glass | The [`bench-runner`](../../agents/bench-runner.md), with [`build-run-test`](../build-run-test/SKILL.md)'s bench scripts |
 | Package a release for flashing from the browser, or a new Sticky Playground version | [`launchpad-dist`](../launchpad-dist/SKILL.md) |
+| Transcribe a clip or summarize transcripts through Gemini — the key check, the requests, the token budget | [`gemini-text`](../gemini-text/SKILL.md) |
 | Handle a Wi-Fi password or another secret in the firmware | [`secrets-handling`](../secrets-handling/SKILL.md) |
 | Understand how something works and why | [`teach`](../teach/SKILL.md) — type `/teach` |
 | Know what a change could break beyond its diff | [`principles`](../principles/SKILL.md) → [blast radius](../principles/references/blast-radius.md) |
@@ -160,7 +161,7 @@ Close calls:
 
 - **A new skill or agent** — the agent asks whether it is `portable` or `project` first, and the guard holds the file
   until it carries `metadata: scope:` ([AGENT_HARNESS §7.3](../../AGENT_HARNESS.md#73-the-harnesss-skills)). Every
-  skill and agent here is `project`: specialised to the Sticky's e-ink.
+  skill and agent here is `project`, specialised to the Sticky's e-ink, but `gemini-text`, which is `portable`.
 - **A lesson** — `verify.py finding --route …` turns it into a check, a rubric item, a guard rule, a skill line or a doc
   rule ([AGENT_HARNESS §9.2](../../AGENT_HARNESS.md#92-recording-what-was-learned)).
 - **The project's own facts** — the checks, judges, UI paths, gates and the guard's logged and asked commands live in

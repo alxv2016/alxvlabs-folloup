@@ -639,11 +639,12 @@ std::string BuildTranscriptRequestJson(const std::string &file_uri)
     return PrintAndDelete(root);
 }
 
-HttpResponse PerformGenerateContent(const char *api_key, const std::string &body)
+// A POST of `body` to the model's `method` (generateContent or countTokens), the old's PerformGeminiPost.
+HttpResponse PerformModelPost(const char *api_key, const char *method, const std::string &body)
 {
     HttpResponse response;
     response.max_body = kMaxTranscriptBodyBytes;
-    const std::string url = std::string(kGeminiApiBaseUrl) + kDefaultModelName + ":generateContent";
+    const std::string url = std::string(kGeminiApiBaseUrl) + kDefaultModelName + ":" + method;
     esp_http_client_config_t config = {};
     config.url = url.c_str();
     config.method = HTTP_METHOD_POST;
@@ -733,7 +734,7 @@ void TranscribeWithKey(const char *api_key, const recording_service::RecordedCli
         result->error_message = "Gemini upload did not return a file URI";
         return;
     }
-    const HttpResponse http = PerformGenerateContent(api_key, BuildTranscriptRequestJson(file_uri));
+    const HttpResponse http = PerformModelPost(api_key, "generateContent", BuildTranscriptRequestJson(file_uri));
     result->http_status = http.status_code;
     result->total_elapsed_ms = static_cast<uint64_t>((esp_timer_get_time() - started_us) / 1000);
     if (!http.error_code.empty()) {
@@ -747,6 +748,74 @@ void TranscribeWithKey(const char *api_key, const recording_service::RecordedCli
         if (!result->success) {
             result->error_code = "empty_transcript";
             result->error_message = "Gemini returned no transcript text";
+        }
+    } else {
+        PopulateHttpError(root, http, &result->error_code, &result->error_message);
+    }
+    cJSON_Delete(root);
+}
+
+// The old's BuildTextRequestBody: the prompt as the one part, and temperature 0 when `generation_config`.
+std::string BuildTextRequestJson(const std::string &prompt, bool generation_config)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON *contents = cJSON_AddArrayToObject(root, "contents");
+    cJSON *content = cJSON_CreateObject();
+    cJSON_AddItemToArray(contents, content);
+    cJSON *parts = cJSON_AddArrayToObject(content, "parts");
+    cJSON *prompt_part = cJSON_CreateObject();
+    cJSON_AddStringToObject(prompt_part, "text", prompt.c_str());
+    cJSON_AddItemToArray(parts, prompt_part);
+    if (generation_config) {
+        cJSON *config = cJSON_AddObjectToObject(root, "generationConfig");
+        cJSON_AddNumberToObject(config, "temperature", 0);
+    }
+    return PrintAndDelete(root);
+}
+
+// The old's GenerateText with the key copied for it. Fills `result`.
+void GenerateWithKey(const char *api_key, const std::string &prompt, TextResult *result)
+{
+    const HttpResponse http = PerformModelPost(api_key, "generateContent", BuildTextRequestJson(prompt, true));
+    result->http_status = http.status_code;
+    if (!http.error_code.empty()) {
+        result->error_code = http.error_code;
+        result->error_message = TrimForLog(http.error_message);
+        return;
+    }
+    cJSON *root = cJSON_ParseWithLength(http.body.c_str(), http.body.size());
+    if (http.status_code >= 200 && http.status_code < 300) {
+        result->text = ExtractCandidateText(root);
+        result->success = !result->text.empty();
+        if (!result->success) {
+            result->error_code = "empty_response";
+            result->error_message = "Gemini returned no text";
+        }
+    } else {
+        PopulateHttpError(root, http, &result->error_code, &result->error_message);
+    }
+    cJSON_Delete(root);
+}
+
+// The old's CountTokens with the key copied for it. Fills `result`.
+void CountWithKey(const char *api_key, const std::string &prompt, TokenCountResult *result)
+{
+    const HttpResponse http = PerformModelPost(api_key, "countTokens", BuildTextRequestJson(prompt, false));
+    result->http_status = http.status_code;
+    if (!http.error_code.empty()) {
+        result->error_code = http.error_code;
+        result->error_message = TrimForLog(http.error_message);
+        return;
+    }
+    cJSON *root = cJSON_ParseWithLength(http.body.c_str(), http.body.size());
+    if (http.status_code >= 200 && http.status_code < 300) {
+        cJSON *total = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, "totalTokens") : nullptr;
+        if (cJSON_IsNumber(total)) {
+            result->total_tokens = total->valueint;
+            result->success = true;
+        } else {
+            result->error_code = "empty_response";
+            result->error_message = "Gemini returned no token count";
         }
     } else {
         PopulateHttpError(root, http, &result->error_code, &result->error_message);
@@ -964,6 +1033,50 @@ TranscriptionResult Transcribe(const recording_service::RecordedClip &clip)
         TranscribeWithKey(api_key, clip, &result);
     }
     Wipe(api_key);
+    return result;
+}
+
+TextResult GenerateText(const std::string &prompt)
+{
+    TextResult result;
+    char api_key[kKeyBytes] = "";
+    if (!CopyApiKey(api_key)) {
+        result.error_code = "not_configured";
+        result.error_message = "No Gemini API key configured";
+    } else if (prompt.empty()) {
+        result.error_code = "empty_prompt";
+        result.error_message = "Prompt was empty";
+    } else {
+        GenerateWithKey(api_key, prompt, &result);
+    }
+    Wipe(api_key);
+    if (result.success) {
+        ESP_LOGI(kTag, "generateContent: http %d, %u characters", result.http_status,
+                 static_cast<unsigned>(result.text.size()));
+    } else {
+        ESP_LOGW(kTag, "generateContent failed: http %d, %s: %s", result.http_status, result.error_code.c_str(),
+                 result.error_message.c_str());
+    }
+    return result;
+}
+
+TokenCountResult CountTokens(const std::string &prompt)
+{
+    TokenCountResult result;
+    char api_key[kKeyBytes] = "";
+    if (!CopyApiKey(api_key)) {
+        result.error_code = "not_configured";
+        result.error_message = "No Gemini API key configured";
+    } else if (prompt.empty()) {
+        result.success = true;  // the old's: an empty prompt is no tokens
+    } else {
+        CountWithKey(api_key, prompt, &result);
+    }
+    Wipe(api_key);
+    if (!result.success) {
+        // The caller falls back to an estimate, so a debug line, as the old's.
+        ESP_LOGD(kTag, "countTokens failed: http %d, %s", result.http_status, result.error_code.c_str());
+    }
     return result;
 }
 

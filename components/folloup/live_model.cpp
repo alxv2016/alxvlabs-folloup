@@ -30,6 +30,7 @@
 #include "live_gemini.h"
 #include "live_lists.h"
 #include "live_rules.h"
+#include "live_summary.h"
 #include "live_wifi.h"
 #include "lvgl_display.h"
 #include "mock_model.h"
@@ -41,6 +42,7 @@
 #include "recording_session_service.h"
 #include "settings.h"
 #include "storage_service.h"
+#include "summary_service.h"
 #include "time_page.h"
 #include "time_rules.h"
 #include "timezone_service.h"
@@ -274,8 +276,10 @@ bool Today(live_rules::CivilDay *today)
 
 // Lists the card once and builds each list into its buffer `buffers[list]`, the headers for `today` (null while the
 // clock is not set), the recording `transcribing` marked; false, and the lists unchanged, when a mounted card did not
-// list.
-bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today, const std::string &transcribing)
+// list. `sources` takes how many notes and to-dos would feed each summary, -1 with no card (FOLLOUP_UI_PORT §19, slice 5
+// part 3).
+bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today, const std::string &transcribing,
+              int sources[2])
 {
     const bool mounted = storage_service::IsMounted();
     std::vector<archive::RecordingEntry> entries;
@@ -285,6 +289,9 @@ bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today, cons
         if (status != ESP_OK) {
             return false;  // the archive logged why; the lists keep the last good listing
         }
+        const int64_t now = static_cast<int64_t>(std::time(nullptr));
+        sources[0] = summary_service::CountSources(entries, summary_service::SummaryKind::kNotes, now);
+        sources[1] = summary_service::CountSources(entries, summary_service::SummaryKind::kTodos, now);
     }
     for (int list = 0; list < kLists; ++list) {
         live_lists::List &built = s_lists[list].buffers[buffers[list]];
@@ -303,6 +310,7 @@ struct Listing {
     bool dated = false;
     int64_t start_us = 0;
     std::string transcribing;  // s_transcribing_id as the listing began
+    int sources[2] = {-1, -1};  // the notes and to-dos that would feed each summary, -1 with no card
 };
 
 // On the status task, the lock held only to read the state: when the lists are due, or today is not the day their
@@ -331,7 +339,7 @@ Listing BuildLists()
         return listing;
     }
     listing.start_us = esp_timer_get_time();
-    if (ListCard(listing.back, listing.dated ? &listing.day : nullptr, listing.transcribing)) {
+    if (ListCard(listing.back, listing.dated ? &listing.day : nullptr, listing.transcribing, listing.sources)) {
         s_list_failures = 0;
         listing.built = true;
     } else if (++s_list_failures >= kListTries && lvgl_display::Lock()) {
@@ -356,6 +364,7 @@ unsigned SwapLists(const Listing &listing)
     s_lists_seen = listing.events;
     s_lists_day = listing.day;
     s_lists_dated = listing.dated;
+    live_summary::SetSources(listing.sources[0], listing.sources[1]);
     unsigned changed = 0;
     for (int list = 0; list < kLists; ++list) {
         LiveList &live = s_lists[list];
@@ -936,10 +945,10 @@ bool FormatRunning()
 
 // On the status task: a format's outcome ends the request, once the worker has let the card go, so the card's space
 // is read with it and Settings draws both in one refresh. After a format the archive is empty, counted with no scan,
-// and its event relists the card and redraws Home, as the old's app_shell reset it (summary_service's reset is slice
-// 5's). A failed format may have wiped the card all the same, so the archive is scanned again: the old kept its
-// counts. A failure with the card not found is no card, the old's mapping. No other format can start meanwhile: the
-// request stays started until this ends it. True when Settings was drawn.
+// and its event relists the card and redraws Home, and the summaries go, as the old's app_shell reset both. A failed
+// format may have wiped the card all the same, so the archive is scanned again: the old kept its counts. A failure
+// with the card not found is no card, the old's mapping. No other format can start meanwhile: the request stays
+// started until this ends it. True when Settings was drawn.
 bool FinishFormatLive()
 {
     const int outcome = s_format_outcome;
@@ -956,6 +965,7 @@ bool FinishFormatLive()
              static_cast<long long>((esp_timer_get_time() - s_format_start_us) / 1000));
     if (outcome == kFormatted) {
         archive::ResetForFormat();
+        summary_service::ResetForFormat();
     } else if (storage_service::GetSnapshot().mounted) {
         archive::Refresh();
     }
@@ -1025,6 +1035,7 @@ bool ReconcileCard()
     }
     s_archive_read = false;
     MarkListsDue();  // a card taken out sends no event
+    (void)summary_service::RefreshCachedSummaries();  // the new card's summaries, or none with the card out
     const bool mounted = storage_service::GetSnapshot().mounted;
     if (mounted && archive::Refresh()) {
         return true;
@@ -1162,8 +1173,10 @@ void StartCard()
     for (int list = 0; list < kLists; ++list) {
         fronts[list] = s_lists[list].front;
     }
-    if (ListCard(fronts, dated ? &today : nullptr, s_transcribing_id)) {
+    int sources[2] = {-1, -1};
+    if (ListCard(fronts, dated ? &today : nullptr, s_transcribing_id, sources)) {
         s_lists_seen = s_list_events;
+        live_summary::SetSources(sources[0], sources[1]);  // no screen is built yet, so no lock
     } else {
         MarkListsDue();
     }
@@ -1435,7 +1448,9 @@ void LandTranscription(void *raw)
         }
     }
     changed |= MarkTranscribing("");
-    Wrote(events);  // a listing begun before is listed again, and the write's own rescan costs none
+    // A listing begun before is listed again, and the write's own rescan costs none — but a transcript saved is listed
+    // again, so the summaries' sources count it (FOLLOUP_UI_PORT §19, slice 5 part 3).
+    Wrote(events, snap.transcript_saved);
     const TranscribeFailure failure =
         event->snapshot.last_error_code == "RESOURCE_EXHAUSTED" ? TranscribeFailure::kLimit : TranscribeFailure::kGeneric;
     ESP_LOGI(kTag, "transcribe: %s, %u characters, http %d%s%s", snap.transcript_saved ? "saved" : "not saved",
@@ -1508,6 +1523,7 @@ void ShowWifi(widgets::WifiState state)
     if (!MockForced() && home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
     }
+    live_summary::LinkChanged();
 }
 
 // kReady, once the screens are up: the station joins the saved network, or waits with none (FOLLOUP_UI_PORT §19,
@@ -1524,6 +1540,14 @@ void ShowGemini(bool star)
     if (!MockForced() && home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
     }
+    live_summary::LinkChanged();
+}
+
+// kReady, after the recorder: the summaries kept on the card, and Summarize through the ported summary_service
+// (FOLLOUP_UI_PORT §19, slice 5 part 3).
+void StartSummary()
+{
+    live_summary::Start(MarkListsDue);
 }
 
 // kReady, before Wi-Fi starts: the stored key is loaded, and the first join checks it (FOLLOUP_UI_PORT §19, slice 5).
@@ -1728,6 +1752,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartRecorder);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartSummary);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartGemini);  // before Wi-Fi, so its first join is heard
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartWifi);
     app_hooks::OnConsoleWord("archive", ConsoleArchive);

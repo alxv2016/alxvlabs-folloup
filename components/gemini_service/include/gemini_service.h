@@ -106,4 +106,30 @@ struct TranscriptionResult {
 // `x-goog-api-key` alone, in a copy wiped on every path. It does not ask whether Gemini is ready: the caller does.
 TranscriptionResult Transcribe(const recording_service::RecordedClip &clip);
 
+// What a text generation came to (the old's TextResult): the words of the first candidate, or the error, as
+// TranscriptionResult's.
+struct TextResult {
+    bool success = false;
+    int http_status = 0;
+    std::string text;
+    std::string error_code;
+    std::string error_message;
+};
+
+// What a token count came to (the old's TokenCountResult).
+struct TokenCountResult {
+    bool success = false;
+    int http_status = 0;
+    int total_tokens = 0;
+    std::string error_code;
+    std::string error_message;
+};
+
+// The old's GenerateText and CountTokens, blocking, on the caller's task: a generateContent or a countTokens of the
+// model with `prompt` as its one part, generateContent at temperature 0. The key goes in `x-goog-api-key` alone, as
+// Transcribe's does. Neither asks whether Gemini is ready, and neither logs the prompt or the answer's words. An empty
+// prompt counts as no tokens, and is refused by GenerateText (FOLLOUP_UI_PORT §19, slice 5 part 3).
+TextResult GenerateText(const std::string &prompt);
+TokenCountResult CountTokens(const std::string &prompt);
+
 }  // namespace gemini_service
