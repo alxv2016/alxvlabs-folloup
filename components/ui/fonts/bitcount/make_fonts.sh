@@ -26,6 +26,6 @@ for weight in 600 700; do
     for size in "${FIGURE_SIZES[@]}"; do conv "$weight" "$file" "$size" "$FIGURE_RANGE"; done
 done
 # The regular weight, at the two sizes a role takes it: body at 30 px, and `caption-regular` at 26 (DESIGN → Typography → Scale and
-# roles). No FolloUp screen sets `caption-regular` yet; the hardware test's Type scale draws it, and line_floor_lvgl_test checks its line.
+# roles). No FolloUp screen sets `caption-regular` yet; line_floor_lvgl_test checks its line.
 conv 400 BitcountSingle-Regular.ttf 26 "$TEXT_RANGE"
 conv 400 BitcountSingle-Regular.ttf 30 "$TEXT_RANGE"

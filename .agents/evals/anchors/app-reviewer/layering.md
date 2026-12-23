@@ -1,6 +1,6 @@
 # app-reviewer — Layering: main composes, the shell sequences, features meet only through app_hooks
 
-What scores of 0, 2 and 4 look like on this dimension, for the `app-reviewer` judge. The app's shape kept: `main` composes, `app_shell` sequences and styles Home's root, a feature — `folloup`, `hw_test` — registers with `app_hooks` from an `Install()` that only registers, and every dependency points at the hooks or down at the board (R1–R5; APP_ARCHITECTURE §1, §2, §3, §4, §5; E1–E5). Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
+What scores of 0, 2 and 4 look like on this dimension, for the `app-reviewer` judge. The app's shape kept: `main` composes, `app_shell` sequences and styles Home's root, a feature — `folloup`, `bench_console`, and the bench build's `hw_test` — registers with `app_hooks` from an `Install()` that only registers, and every dependency points at the hooks or down at the board (R1–R5; APP_ARCHITECTURE §1, §2, §3, §4, §5; E1–E5). Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
 **Measured proxies — built.** `check_proxies.py` reads `esp_idf.py check`'s layering count, in range from 0 to its baseline of 0; one over it caps this dimension at 2 wherever it stands — an audit's reach, since `verify.py run` gates the change on the same check. `verify.py proxies --judge app-reviewer` runs it. What the script counts is a floor; the rest of the dimension is read.
 
@@ -13,7 +13,7 @@ What scores of 0, 2 and 4 look like on this dimension, for the `app-reviewer` ju
 
 ## 2 — acceptable, with a clear gap
 
-- E1–E5 at 0, with one requirement in the wrong list: `hw_test` naming `widgets` under `REQUIRES` though none of its public headers includes it, so every component requiring `hw_test` inherits the kit (written — no case yet).
+- E1–E5 at 0, with one requirement in the wrong list: a feature naming `widgets` under `REQUIRES` though none of its public headers includes it, so every component requiring that feature inherits the kit (written — no case yet).
 
 ## 0 — what fails it
 

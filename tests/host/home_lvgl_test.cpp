@@ -243,7 +243,7 @@ private:
 };
 std::unique_ptr<router::Screen> MakePage(const char *) { return std::make_unique<Page>(folloup::Here::kNone); }
 std::unique_ptr<router::Screen> MakeHere(const char *) { return std::make_unique<Page>(folloup::Here::kSettings); }
-constexpr router::Route kHwRoute[] = {{"hw", MakePage}, {"hw.here", MakeHere}};
+constexpr router::Route kCoverRoute[] = {{"cover", MakePage}, {"cover.here", MakeHere}};
 constexpr router::Route kNotesRoute[] = {{"notes", MakePage}};
 constexpr router::Route kSettingsRoute[] = {{"settings", MakePage}};
 constexpr router::Route kWifiRoute[] = {{"settings.wifi", MakePage}};
@@ -479,16 +479,16 @@ void TestMoves()
     Settle();
     click(folloup::home::Row(0));
     Check(router::Depth() == 1, "Follow-ups still opens nothing: its route is not registered");
-    // Settings, Wi-Fi and Time have their own screens, the routes "settings", "settings.wifi" and "settings.time" (FOLLOUP_UI_PORT §15, §16, §17); the hardware test's route "hw" is no tile's.
+    // Settings, Wi-Fi and Time have their own screens, the routes "settings", "settings.wifi" and "settings.time" (FOLLOUP_UI_PORT §15, §16, §17); a stand-in route, "cover", is no tile's.
     click(Tile(0));
     Check(router::Depth() == 1, "Settings opens nothing while its route is not registered");
-    router::AddRoutes({kHwRoute, 2});
+    router::AddRoutes({kCoverRoute, 2});
     click(Tile(0));
-    Check(router::Depth() == 1, "and the hardware test's route does not stand in for it");
+    Check(router::Depth() == 1, "and the stand-in route does not stand in for it");
     click(Tile(1));
-    Check(router::Depth() == 1, "Wi-Fi opens nothing while its route is not registered, and the hardware test's route does not stand in for it");
+    Check(router::Depth() == 1, "Wi-Fi opens nothing while its route is not registered, and the stand-in route does not stand in for it");
     click(Tile(2));
-    Check(router::Depth() == 1, "Time opens nothing while its route is not registered, and the hardware test's route does not stand in for it any more");
+    Check(router::Depth() == 1, "Time opens nothing while its route is not registered, and the stand-in route does not stand in for it");
     router::AddRoutes({kTimeRoute, 1});
     click(Tile(2));
     Check(router::Depth() == 2, "Time opens its screen once the route is registered");
@@ -535,7 +535,7 @@ void TestMovesAboveHome()
     // Pressing the tile of the screen you are on only ticks.
     router::PopToRoot();
     Settle();
-    router::PushRoute("hw.here");
+    router::PushRoute("cover.here");
     Settle();
     const int built_here = s_pages_built;
     click(Child(s_page_footer, 1));

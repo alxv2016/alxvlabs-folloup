@@ -310,7 +310,7 @@ def self_test() -> int:
                    "// holding OK records; no LV_EVENT_LONG_PRESSED here\n"
                    "ESP_LOGI(kTag, \"lv_obj_add_event_cb(x, y, LV_EVENT_LONG_PRESSED, z)\");", []),
         ("az.cpp", "lv_obj_add_event_cb(pad, OnHold, LV_EVENT_LONG_PRESSED, nullptr);  // a11y-exception: the "
-                   "hardware test shows a hold itself", []),
+                   "kit page shows a hold itself", []),
     ]
     bad = 0
     for name, text, want in cases:

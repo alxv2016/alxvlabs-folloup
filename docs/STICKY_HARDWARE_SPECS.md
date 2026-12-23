@@ -58,7 +58,7 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **Every GPIO is taken** — GPIO0–21 and GPIO38–48 carry the board's signals (§3), and the ESP32-S3R8's QSPI flash
   takes GPIO26–32 and its octal PSRAM GPIO33–37 `[SCH]` `[DS]`. A new signal needs a pin given up or an I/O expander
   `[D]`.
-- **What started the board is logged once at boot** — `hw_test: started by: <cause>`, decided from the chip's
+- **What started the board is logged once at boot** — `bench_console: started by: <cause>`, decided from the chip's
   reset reason and, on a power-on, the RTC's flag and USB: `RTC timer`, `USB`, `OK button`, `deep-sleep wake` or
   `restart`. Plugging USB in later never changes it; `tests/bench/boot_check.py` prints it `[FW]`.
 - **Strapping pins carry live signals: GPIO0 (sensor I2C SCL), GPIO3 (touch I2C SDA), GPIO45 (`PWR_HOLD`) and GPIO46
@@ -303,11 +303,10 @@ Seeed's hardware block diagram `[DOC]`.
   holds the I2C driver's bus semaphore `[FW]`. So `SetClock` from LVGL's task or the time service's `time_sync` task may run beside the status
   task's reads. A sequence of transfers, such as the SHT40's measure then read, is not held as one.
   `SetClock` writes the time it is given, seconds included, so the network's time reaches the RTC to the second; a
-  manual time and the hardware test's Clock screen set the seconds to 0 themselves. It keeps the date it is given (the
+  manual time sets the seconds to 0 itself (`timezone_service`). It keeps the date it is given (the
   date `ReadClock` returned). The write clears
   the oscillator-stop flag (VL, bit 7 of the seconds register), which `pcf8563_get_time` reads as "clock integrity
-  lost" and refuses to return a time for. So a clock never set reads nothing, and the hardware test's Clock screen
-  starts such a set from Thursday 2026-01-01 `[SRC]`. The year is two BCD digits with the century bit: 1900 to 2099
+  lost" and refuses to return a time for. So a clock never set reads nothing `[SRC]`. The year is two BCD digits with the century bit: 1900 to 2099
   `[SRC]`. Whether the set sticks across a power-off is the person's to see on the board `[?]`.
 - **The buzzer plays notes, not just a tone** — `devices::Play` takes a sound in the note format of `sound_rules.h`.
   Each note's pitch is the LEDC timer's frequency (`ledc_set_freq`, 100 Hz to 10 kHz, which the 10-bit timer divides
@@ -340,9 +339,8 @@ Seeed's hardware block diagram `[DOC]`.
   its level only, since `gpio_config` on a pin already driven logs "gpio: conflict found for GPIO[38]" each time `[MEAS]`.
 - **`microphone_service` is the microphone's one owner** — it holds the I2S PDM RX channel and `PDM_EN`'s level, through
   `pdm_mic`, the earlier firmware's driver, ported. Nothing else opens a channel on GPIO19 and GPIO20, and after
-  `board::Init` nothing else sets GPIO38's level but power-off. Four callers go through the service: `devices`'
-  listener for the console's `sound band`, the same listener for the hardware test's Listen screen on LVGL's task, the
-  bench's `mic record`, and `recording_service`, which Record's hold arms.
+  `board::Init` nothing else sets GPIO38's level but power-off. Three callers go through the service: `devices`'
+  listener for the console's `sound band`, the bench's `mic record`, and `recording_service`, which Record's hold arms.
 - **They take the microphone one at a time, by an atomic claim** `[FW]`. `Enable` takes it. Of two callers, even two
   at once, one is granted it and the other is refused with `ESP_ERR_INVALID_STATE`, even during the first's lead on
   `PDM_EN`. The earlier firmware answers OK to both, so its first `Disable` cuts the second. Only the granted caller
@@ -486,7 +484,7 @@ flowchart LR
 
 - **`PWR_EN` drives the buck-boost's enable** — the power button (K3, through D1), the latch (Q7) and `RTC_INTn` pull
   the power-on node, Q2's gate, low, and Q2 then raises `PWR_EN` through D5. USB reaches `PWR_EN` through D2 alone
-  `[SCH]`. The RTC path powers the board on: the hardware test's Off, 60 s started a V2.0 board on battery by
+  `[SCH]`. The RTC path powers the board on: a power-off with the RTC countdown set 60 s ahead started a V2.0 board on battery by
   itself `[MEAS]`.
 - **U3 is a D flip-flop: `PWR_HOLD` (GPIO45) is its D input and `PWR_LOCK` (GPIO46) its clock** — it samples
   `PWR_HOLD` on a rising edge of `PWR_LOCK`, so a 0 → 1 → 0 pulse of about 50 µs commits a level. Its Q drives Q7's
@@ -527,8 +525,8 @@ flowchart LR
   start, after the firmware reads whether the RTC started the board (`devices::ClearRtcWake`, `RtcStartedBoard`)
   `[SCH]` `[FW]`.
 - **The RTC's countdown can power the board on from off** — `devices::SetRtcWake(seconds)` counts at 1 Hz, up to
-  255 s, then holds `RTC_INTn` low until cleared; the hardware test's "Off, 60 s" sets it before a power-off
-  `[DS]` `[FW]`, and it powered a V2.0 board on from off (§5.2) `[MEAS]`.
+  255 s, then holds `RTC_INTn` low until cleared `[DS]` `[FW]`. No firmware screen sets it. A power-off with it
+  set to 60 s powered a V2.0 board on from off (§5.2) `[MEAS]`.
 
 ### 5.4 Charger and power sensing
 
@@ -602,8 +600,8 @@ alone (§6.4).**
   woke `[MEAS]`.
 - **Silence the buzzer before leaving, and let its task step once** — LEDC drives `BUZZER_PWM` through the GPIO
   matrix, so setting the pin low does not stop a sound still playing; one runs up to 600 ms. The hold would keep
-  whichever level it caught. The hardware test's leaving path calls `devices::Silence()` as it starts and again before
-  sleep or power-off, then waits 10 ms `[FW]`.
+  whichever level it caught. The power-off path (`live_model.cpp`) and the chip's light sleep (`live_sleep.cpp`) call `devices::Silence()` as they start,
+  then wait 10 ms (`kSilenceSettleMs`) `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
   stays on the glass with the panel unpowered `[DOC]`. On a V1.0 the sleep first finishes what the scans left (the
   clean-up pass of a clean-up preset) and turns the drive's supply off (`Standby`), as a refresh by scans or a full leaves

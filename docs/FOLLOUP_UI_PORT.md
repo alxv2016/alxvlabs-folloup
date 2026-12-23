@@ -35,7 +35,7 @@ the port, and where the temporary pieces are.
 | 3 | [How Home is built](#3-how-home-is-built) | The parts, the files, the footer's moves |
 | 4 | [The mock model](#4-the-mock-model) | What Home shows, the variants, how the logic replaces them |
 | 5 | [Decisions](#5-decisions) | What the person decided and what the plan recommends |
-| 6 | [Marked for removal](#6-marked-for-removal) | The hardware test, the footer's stand-in routes, the mock word |
+| 6 | [Marked for removal](#6-marked-for-removal) | The mock model and the `mock` word |
 | 7 | [Open items](#7-open-items) | What only the glass or the logic can settle |
 | 8 | [How Follow-ups and the Sticky are built](#8-how-follow-ups-and-the-sticky-are-built) | The parts and files, the timeline, the actions, the Sticky card, the model's data and its variants |
 | 9 | [How Summary and the Toast are built](#9-how-summary-and-the-toast-are-built) | Summary's parts and walk, the Toast's box and life, and what the 26 px scale forced against the approved previews |
@@ -253,8 +253,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The tile's 1.14 : 1 edge on white is accepted under the track-edge exception, with no outline; the chrome reads white on a greyscale refresh | `[P]` 2026-12-01 | The glyph, the ring and the five at fixed places identify a tile; no product screen draws a greyscale frame (DESIGN → Exceptions) |
 | A row opens its route once that route is registered | `[P]` 2026-11-29 | No stand-in screens |
 | A touch is answered twice: the control's pressed look, drawn as a frame of its own, then the result once it has landed, on both boards — P-fill (black) for menu rows, footer tiles, tonal, outline and ghost buttons, the link and chips; P-edge (white in a 3 px edge) for the action button, toggle icon button, segment, radio row and choice card; a touch only, never OK or a hold; none for keys, list-view and sheet rows, the mic, the screen's own tile, or a disabled or locked control (a Home row with no screen yet is pressed-looked like any row: the tick, the look, then rest); a slid-off press is undrawn at the lift; the frame counts toward the twenty partials | `[P]` 2026-12-01 | "give the menu items and buttons press states" — the tick alone left a tap on the glass unanswered for 0.5 to 1.2 s; the cost, +425 ms (V1.0) and +291 ms (V2.0) on a tap that acts, is the person's (DESIGN → Motion → Press) |
-| The footer's Time tile opens Time's own route, `settings.time`; no tile opens the hardware test, which the bench console reaches | `[R]` | §6: the hardware test is a bench tool, reached by no tile (§17) |
-| The hardware test keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to bench screens marked for removal |
+| The footer's Time tile opens Time's own route, `settings.time`; no tile opens a bench screen | `[R]` | §6: the shipped app builds no bench screen; the bench build's hardware test opens by the console word `bench`, never a tile (§17) |
+| The kit page, host-only, keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to the fixture (DESIGN → Exceptions → The kit page) |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
 | The mock's clock is static; the device's is the RTC's and ticks on the minute (§19) | `[R]` | DESIGN's `motion.clock-tick`; the tick's refresh cost is measured on the glass (§7) |
@@ -340,7 +340,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
 | Setup guide pushes `welcome` and Welcome opens on its first card | `[R]` | The earlier firmware's Settings button raised the onboarding page again (`app_shell.cpp`); Welcome is built (§18) |
-| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide; the hardware test is reached only from the bench console | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
+| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 | Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
 | Five networks a page, each one line; the password field leaves the screen: a secured network chosen opens the kit's keyboard with the password input, and the foot keeps Scan and Connect | `[P]` 2026-11-30 | The person's answer to mock 2, quoted in the next row |
 | The icons smaller, five rows a page, no password input on the page, the keyboard for the password, and the two foot buttons kept | `[P]` 2026-11-30 | The person, in `wifi_mock3.md`'s opening line: "reduce the wifi icon sizes, fit 5 rows per page, remove the password input, click on a network would bring up the keyboard with the password input… keep the two buttons scan and disconnect or connect" |
@@ -408,13 +408,12 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 ## 6. Marked for removal
 
-**The hardware test is a bench tool until every screen in §2 is Done, and the person signs off; then it goes.**
+**What is left marked for removal is the mock model and the `mock` word; the hardware test is kept, in the bench build only, and is not marked for removal.**
 
-- **Delete** the `FEATURE(hw_test)` line in `main/app_features.def` and the route `hw`'s way in. No footer tile opens the hardware test now:
-  the Time tile goes to `settings.time` as Settings' and Wi-Fi's go to theirs (§15, §16, §17), and the bench console is its only way in.
-- **The serial console is out of `hw_test`** — the `bench_console` feature owns UART0 and `key`, `shot`, `sound` and `help`;
-  `hw_test`'s `bench`, `anim`, `pages`, `stop` and `speed` ride on it through `app_hooks::OnConsoleWord` and go with `hw_test`.
-- **`hw_test`'s `Install()` carries a comment citing this section**, a marker the pre-commit hook leaves alone (`DEBUG-TEMP` it is not).
+- **`main/app_features.def` lists `FEATURE(folloup)` and `FEATURE(bench_console)`.** `bench_console` owns UART0 and `key`, `sound`, `shot` and `help`;
+  features add their words through `app_hooks::OnConsoleWord`. In the shipped app no route `hw` exists and no tile opens a bench screen.
+- **`components/hw_test` is the bench build's feature, in the bench build only** (`[P]` 2026-12-23, "Bench build only"): the shipped image holds none of its code ([APP_ARCHITECTURE §4](APP_ARCHITECTURE.md#4-adding-a-feature)).
+- **The UI kit page is a host-only fixture**, `tests/host/kit_page.cpp`: routes `kit` and `kit.status`, built by no firmware (`[P]` 2026-12-23, "Keep it, host-only").
 - **The `mock` word and `mock_model` go with the logic** — the model's two writes, `SetFollowupCompleted` and `DeleteFollowup`, with them: the ported logic
   sets `follow_up_completed` and deletes the recording itself, and `followups.cpp` calls whatever replaces them. Summary's two, `RequestSummary` and
   `FinishSummary`, `MarkSummaryTold` and `SetSummaryLink`, and the `mock ok|fail|limit|queue` words that land a request's outcome, go the same way: `summary_service` starts the request and tells its outcome.
@@ -449,9 +448,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot ran on a V1.0 (§19, Welcome's first-run flag and the charger), and not yet on a V2.0 | Open | The first-run boot on a V2.0, with the stored flag unset |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
-| Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the hardware test's Power page, reading the same ADC, ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk with the Power page open on USB; `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent; or the hardware test's removal (§6) |
+| Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the same ADC ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk on USB watching the bolt over many polls; or `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
-| The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-designer` in write mode, or the hardware test going (§6) |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
 | Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The live list holds every follow-up on the card, with no bound (§19, the lists): past about 100 rows the timeline must build only the pages near the one shown, measured on the board first |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
@@ -1337,7 +1335,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
-| 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the serial console moved out of `hw_test` into the `bench_console` feature (§6). Part 2: `hw_test` and its route deleted, with `bench`, `anim`, `pages`, `stop` and `speed`. Part 3: the mock data, variants and `mock` words stripped from the model, the live services its only source; the variants' data moved to a fixture in `tests/host` that feeds the screens through the live hooks, the frames byte-identical; Settings' access point row kept as approved, starting no hotspot until slice 4's setup page |
+| 7. Removal | — | §6: the mock model and the `mock` word go; the hardware test leaves the app for the bench build | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1 Done: the serial console is the `bench_console` feature's (§6). Part 2 in progress, until the person signs it off: the hardware test leaves the app for the bench build — `components/hw_test`, its route `hw` and its words `bench`, `anim`, `pages`, `stop` and `speed` are installed by `bench_features.def` in the bench build only (`[P]` 2026-12-23, "Bench build only"), and the shipped image holds none of it; the UI kit page is the host-only fixture `tests/host/kit_page.cpp`, routes `kit` and `kit.status` (`[P]` 2026-12-23, "Keep it, host-only"); the screen audit draws FolloUp's own screens (`[P]` 2026-12-23, "FolloUp's own screens"); the boot line `bench_console: started by: <cause>` is `bench_console`'s, and the hardware test's Battery and power screen no longer shows a "Started by" line. Part 3 still to do: the mock data, variants and `mock` words stripped from the model, the live services its only source; the variants' data moved to a fixture in `tests/host` that feeds the screens through the live hooks, the frames byte-identical; Settings' access point row kept as approved, starting no hotspot until slice 4's setup page |
 
 ### Rules
 
@@ -1362,8 +1360,8 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. The secrets also follow the
    `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
-   through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
-   only in a build where the service never started, as the hardware test's Storage screen alone.
+   through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, has
+   no caller in the firmware.
 
 ### The walk
 
@@ -1691,22 +1689,20 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
 ### The microphone
 
 **`microphone_service` and `pdm_mic` come over with the old's names, and `microphone_service` is the one owner of the
-microphone: the hardware test's listener goes through it too.**
+microphone: the console's listener goes through it too.**
 
 - **The owner is `microphone_service`** (`[P]` 2026-12-22, "Yes I approve"). How it holds
   the microphone, one user at a time, is STICKY_HARDWARE_SPECS §4.2's. `devices` keeps its listener's functions and
-  signatures, which the hardware test's Listen and the console's `sound band` use, and each now goes through the
+  signatures, which the console's `sound band` uses, and each goes through the
   service. Two owners would each allocate a channel on GPIO19 and GPIO20 and race `PDM_EN`. The arrow is `devices` →
   `microphone_service` → `pdm_mic` → `board_config`; the service names no `devices`, so there is no cycle
   (`esp_idf.py check`, 0 hits). The reverse, the service on `devices`, is refused: the old's recording service would
-  reach the board through the hardware test's component, and `pdm_mic` would stay a second driver.
+  reach the board through a feature's component, and `pdm_mic` would stay a second driver.
 - **The one-user claim is atomic** (`microphone_service::Enable`; its mechanics are STICKY_HARDWARE_SPECS §4.2's).
-  Four callers can ask for the microphone today. The console's `sound band` runs on the console's task. The hardware
-  test's Listen screen calls `devices::StartListening` on LVGL's task. The bench's capture runs on the task
+  Three callers can ask for the microphone. The console's `sound band` runs on the console's task. The bench's capture runs on the task
   `mic record` starts. Record's hold arms `recording_service` on LVGL's task (The recording, below).
   A refused caller never waits on LVGL's task and never shares the channel. Each caller disables only after its own
-  `Enable` answered OK. `microphone_service_test` fails on the old's shared `Enable`, which answers OK to both. The
-  hardware test's two go with slice 7.
+  `Enable` answered OK. `microphone_service_test` fails on the old's shared `Enable`, which answers OK to both.
 - **What is kept of the old:** `Init`, `Enable`, `Disable`, `ReadSamples`, `CalculateLevelPercent`,
   `LastInputLevelPercent`, `LogDebugStatus`, 16 kHz, `PdmMic`'s channel (six descriptors of 240 frames, mono, the PCM
   slot format) and the level as the mean of the absolute values against 32768. **What changes:** the pins come from
@@ -1767,8 +1763,7 @@ still to walk.**
   gave 2248 lines whose CRC-32 matched zlib's of the decoded bytes, twice, on two different captures. The buzzer's
   error, success and recording-start sounds played at 0.5, 1.5 and 2.5 s into a capture. The samples held each as a
   burst at 0.6, 1.7 and 2.7 s, peak 5249 (`[MEAS]`). `sound band` read through the same owner, the room at 47.7 and 57.0 RMS and
-  4 kHz the loudest of its twelve pitches (STICKY_HARDWARE_SPECS §4.2 holds the figures). Not yet seen: a V2.0 and the
-  hardware test's own Listen screen.
+  4 kHz the loudest of its twelve pitches (STICKY_HARDWARE_SPECS §4.2 holds the figures). Not yet seen: a V2.0.
 - **The claim, raced on a V1.0** (`[FW]`, 2026-12-22): `mic record 5000` and, about two seconds later, `sound band`.
   The capture ran whole, `mic: recorded #1 80000 samples in 5000 ms, level 4%, peak 2139`; `sound band` got a refusal at
   once, `devices: StartListening: the microphone is not free, or PDM open`, and printed "the microphone did not

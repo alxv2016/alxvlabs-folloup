@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's bench, anim, pages, key and mock words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound, shot and mock words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -113,13 +113,12 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, sound, shot; then the features' words — bench, anim, pages [n], stop, speed [n]
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, sound, shot; then the folloup feature's words — mock, sleep and the rest; the bench build adds bench, anim, pages, stop and speed
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
-#   bench and anim replace every screen above Home; with no ring on the glass (a screen just opened, or after a touch)
+#   with no ring on the glass (a screen just opened, or after a touch)
 #   the first key up|down|ok only shows the ring — count one extra press per fresh screen (APP_ARCHITECTURE §7)
 python tests/bench/console_word.py --listen 8 key down 3   # presses a button through the real input path, to reach a screen
-python tests/bench/console_word.py --listen 120 bench  # the refresh benchmark: one `animation` line a preset
 python tests/bench/screenshot.py -o <SP>/home.png   # the one-bit frame on the glass, as a portrait PNG
 ```
 
@@ -145,11 +144,10 @@ with `verify.py signoff` in their words.
 
 `tests/bench/screenshot.py` takes the frame the firmware sent to the glass, 480 x 800 portrait, black and white — not
 the ink: ghosting, contrast and pixels left part-way are seen only on the glass, by the person or a photo. A grey frame
-is not sent. To hold a state for a shot or a photo: `console_word.py anim` runs the benchmark's bar without end on the
-current speed, `stop` freezes it. For a ghosting run, `console_word.py --listen 255 "pages 40"` opens each of the hardware
-test's rows but the benchmark's and goes back to Home, 3 s on each — 40 rows by default, one walk at a time; `stop` ends it — while
-the person watches the glass before each full refresh. `console_word.py mock p1|p2|p3|e|n` shows Home in one of the mock model's variants
-(FOLLOUP_UI_PORT §4). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
+is not sent. Each refresh logs its kind and time, `eink_display: <kind> refresh: <n> ms`, which a walk's `--listen`
+catches. `console_word.py mock p1|p2|p3|e|n` shows Home in one of the mock model's variants
+(FOLLOUP_UI_PORT §4). For a photo of the glass in motion, the bench build's `anim` holds the benchmark's bar moving
+until `stop`; for ghosting, its `pages 40` walks the hardware test's screens forty times (The bench build, below). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
 stop on `ModuleNotFoundError: serial` before they open the port.
 
 ### The microphone
@@ -173,12 +171,30 @@ with `afplay`. `mic dump` then brings the clip back, and the script checks its C
   card with `mic dump <id>`. The session's check must open the sheet; the judge then runs on the card's clip. Walk it
   whenever Record, the capture or the session changed. Without `--hold`, `mic record` checks the microphone alone.
 
+### The bench build
+
+The bench build is the app plus the console's `gemini key` word and the features in `main/bench_features.def` — the
+hardware test, `components/hw_test`, the reference for exercising each part of the board. The shipped image holds none
+of their code (APP_ARCHITECTURE §4). Build it in its own folder, `idf.py -B build-bench
+-DSDKCONFIG=build-bench/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build`, and flash it with
+`flash.py --build-dir build-bench`, which writes the three parts and leaves NVS; `verify.py run`'s `bench-build` check
+builds it on every run. The hardware test's list, route `hw`, holds a screen for each part: Display (with Greys and
+Type scale), the refresh benchmark, Touch, Buttons, Sensors, Clock, Welcome, Power, Storage, Microphone, Reminders and
+About. Its words:
+
+```sh
+python tests/bench/console_word.py --listen 120 bench  # the refresh benchmark: one `animation` line a preset, its ms a frame and fps
+python tests/bench/console_word.py anim        # the benchmark's bar moving without end on the preset in use; `stop` ends it
+python tests/bench/console_word.py pages 40    # opens each of the list's screens in turn, n times (40 by default); `stop` ends it
+python tests/bench/console_word.py speed [n]   # lists the partial refresh's tuning presets, or picks one
+```
+
+Flash the shipping build back from `build/` before the hand-over.
+
 ### The Gemini key
 
 The person stores their Gemini key on the board; an agent never sees, reads or sends it (`secrets-handling` skill).
-Build the bench build in its own folder, `idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig
--DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build`, and flash it with `flash.py --build-dir build-bench`,
-which writes the three parts and leaves NVS. The person then runs `python3
+Flash the bench build (above). The person then runs `python3
 tests/bench/gemini_key.py` from their own terminal; it asks for the key without echoing it when neither
 `GEMINI_API_KEY` nor `~/.folloup/gemini_key` holds one, and prints only "key saved (N characters)", "key refused" and
 Google's answer. It never judges the key's shape (`secrets-handling` skill).
@@ -206,7 +222,7 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
 - **A build fails with `empty filename in #include` in `sdkconfig.h` after LVGL's version changed** → `sdkconfig` keeps
   the other version's Kconfig values → build a version experiment in its own folder with its own settings
   (`idf.py -B <folder> -D SDKCONFIG=<folder>/sdkconfig build`), and flash that folder with `flash.py --build-dir`.
-- **A benchmark moves by a few milliseconds a frame with no change to the drivers** → `main/idf_component.yml` takes
+- **A refresh's logged time moves by a few milliseconds with no change to the drivers** → `main/idf_component.yml` takes
   LVGL and the port by major version, and a fresh build picks the newest → compare `dependencies.lock`'s versions
   first (LVGL 9.6.0 against 9.5.0: 1–5 ms a frame, STICKY_EPAPER_WAVEFORMS §4.2).
 - **`idf.py: not found` from a script or the wrapper** → `idf.py` is a shell function the activation script defines,
@@ -222,7 +238,7 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
   (`boardport.bridge_released`); never kill the bridge.
 - **Console commands sent right after a flash do nothing** → the board is still booting → wait for the boot check's
   `console: ready`, or send `help` first and read its answer.
-- **A command kept in a shell variable runs as one word under zsh** (`$W speed 3`) → zsh does not split variables → use a
+- **A command kept in a shell variable runs as one word under zsh** (`$W key down 3`) → zsh does not split variables → use a
   shell function or write the command out.
 - **`verify.py target --walk` says the guard logged no walk, though the bench walked after the last edit** → a walk is
   a `console_word.py` call with `key` among its arguments as the guard logged them (`WALKS` in `.agents/project.py`);

@@ -1,6 +1,6 @@
 ---
 name: esp-idf-app
-description: FolloUp's ESP-IDF 6.1.1 app on the reTerminal Sticky (ESP32-S3R8, 32 MB flash, 8 MB octal PSRAM, the e-paper glass on SSD1677 or SSD2677, GT911 touch, the UP, DOWN and OK keys, the buzzer) — how it is set up, extended and kept, carried in the skill (references/esp-idf.md) — the ESP-IDF installed (the Espressif Installation Manager's record, the version each tree declares, the latest stable release) and the 6.1 series pinned; docs/STICKY_HARDWARE_SPECS.md as the spec, a pin changed there before board_config.h; the app's shape — main with app_features.def, app_hooks, app_shell, board_config, board, the features folloup and hw_test — and the layering rules E1–E5; adding a feature; LVGL 9 through lvgl_display with esp_lvgl_port's task, tick and lock only; with its lifecycle rules (references/lifecycle-rules.md and lifecycle.md — a screen's OnCreate, OnEnter, OnExit and OnCovered through the router, Push or GoTo, the shared SPI bus the panel and the microSD card hold one lock for, the buzzer's one player, the microphone's one listener, the keys' and the GT911's one reader, the tasks and their priorities, the refresh on LVGL's task, ISRs that defer, the LVGL lock); plus esp_idf.py (doctor, spec, generate, check). Use when adding a feature or a screen's start and stop, writing a task, timer, ISR or boot step, touching the shared bus, the buzzer or the microphone, calling LVGL or the router from outside LVGL's task, when idf.py, the ESP-IDF version or the app's layering is in question, or when the person reports jitter, a ghost after a card read, a bus error or a use-after-free.
+description: FolloUp's ESP-IDF 6.1.1 app on the reTerminal Sticky (ESP32-S3R8, 32 MB flash, 8 MB octal PSRAM, the e-paper glass on SSD1677 or SSD2677, GT911 touch, the UP, DOWN and OK keys, the buzzer) — how it is set up, extended and kept, carried in the skill (references/esp-idf.md) — the ESP-IDF installed (the Espressif Installation Manager's record, the version each tree declares, the latest stable release) and the 6.1 series pinned; docs/STICKY_HARDWARE_SPECS.md as the spec, a pin changed there before board_config.h; the app's shape — main with app_features.def, app_hooks, app_shell, board_config, board, the features folloup and bench_console — and the layering rules E1–E5; adding a feature; LVGL 9 through lvgl_display with esp_lvgl_port's task, tick and lock only; with its lifecycle rules (references/lifecycle-rules.md and lifecycle.md — a screen's OnCreate, OnEnter, OnExit and OnCovered through the router, Push or GoTo, the shared SPI bus the panel and the microSD card hold one lock for, the buzzer's one player, the microphone's one listener, the keys' and the GT911's one reader, the tasks and their priorities, the refresh on LVGL's task, ISRs that defer, the LVGL lock); plus esp_idf.py (doctor, spec, generate, check). Use when adding a feature or a screen's start and stop, writing a task, timer, ISR or boot step, touching the shared bus, the buzzer or the microphone, calling LVGL or the router from outside LVGL's task, when idf.py, the ESP-IDF version or the app's layering is in question, or when the person reports jitter, a ghost after a card read, a bus error or a use-after-free.
 metadata:
   scope: project
 ---
@@ -24,7 +24,8 @@ The board's own pin, bus and driver checks are the [`sticky-hardware`](../sticky
 
 ## When to use
 
-- A feature is added — one `FEATURE(<name>)` line in `main/app_features.def` — or a screen joins `components/folloup`.
+- A feature is added — one `FEATURE(<name>)` line in `main/app_features.def`, or in `main/bench_features.def` for a
+  bench-only one such as `hw_test` — or a screen joins `components/folloup`.
 - A screen's `OnEnter`, `OnExit` or `OnCovered`, a task, an `lv_timer`, an ISR or a boot step is written:
   [references/lifecycle-rules.md](references/lifecycle-rules.md).
 - A change touches the shared SPI bus, the buzzer, the microphone, the keys or the GT911.
@@ -68,13 +69,15 @@ The board's own pin, bus and driver checks are the [`sticky-hardware`](../sticky
 
 ### Adding a feature
 
-1. Create `components/<name>/` shaped like `components/hw_test` (a bench feature) or `components/folloup` (FolloUp's
-   screens): `CMakeLists.txt` with `PRIV_REQUIRES app_hooks …`, and `<name>.cpp` defining `<name>::Install()`, which
+1. Create `components/<name>/` shaped like `components/bench_console` (a bench feature) or `components/folloup`
+   (FolloUp's screens): `CMakeLists.txt` with `PRIV_REQUIRES app_hooks …`, and `<name>.cpp` defining `<name>::Install()`, which
    registers with `app_hooks` (APP_ARCHITECTURE §4).
 2. Register its routes in a `kBoardUp` step and start its tasks in a `kReady` step; write each screen's start and stop
    to [references/lifecycle-rules.md](references/lifecycle-rules.md).
-3. Add `FEATURE(<name>)` to `main/app_features.def`, and its row to APP_ARCHITECTURE §1.
-4. `esp_idf.py check`, then the build through `build-run-test`.
+3. Add `FEATURE(<name>)` to `main/app_features.def`, and its row to APP_ARCHITECTURE §1. A bench-only feature — a
+   tool for the bench, never shipped, as `components/hw_test` is — goes in `main/bench_features.def` instead: every
+   build compiles it, and only the bench build (`sdkconfig.bench`) installs it (APP_ARCHITECTURE §4).
+4. `esp_idf.py check`, then the build through `build-run-test` — and the bench build too for a bench-only feature.
 
 ### A fresh clone, or a broken environment
 

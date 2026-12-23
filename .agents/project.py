@@ -46,7 +46,7 @@ FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
     "network_details.*", "news.*", "notes.*", "power_off.*", "record.*", "request_button.*", "settings.*",
     "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/hw_test/", "components/router/") + FOLLOUP_UI
+            "components/router/") + FOLLOUP_UI
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check
@@ -158,7 +158,8 @@ ASK_COMMANDS = [
 # OTA tools, resetting and walking the Sticky; and "Kit edits + installs": ESP-IDF and its tools. The line keeps the
 # program, the words matched here, the port, the build folder and the key a walk pressed — never another argument.
 # The first row that fits is the one logged.
-CONSOLE_WORDS = ("key", "bench", "anim", "pages", "stop", "speed", "mock", "shot", "help")  # bench_console's and the features'
+CONSOLE_WORDS = ("key", "sound", "shot", "help", "mock", "sleep",  # bench_console's and the features'
+                 "bench", "anim", "pages", "stop", "speed")  # and the hardware test's, in the bench build
 LOGGED_COMMANDS = [
     # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG
     ("idf.py", (FLASH_TARGETS,), "wrote the board's flash", "writes"),
@@ -273,6 +274,15 @@ CHECKS = {
     "build": {"run": ["bash", "-c", 'python "$IDF_PATH/tools/idf.py" build'],
               "when": ("main/", "components/", "CMakeLists.txt", "sdkconfig.defaults", "partitions.csv"),
               "counts": True},
+    # The bench build in its own folder: the app plus main/bench_features.def — the hardware test — so a change
+    # elsewhere cannot break the bench's reference unseen (the person's choice, 2026-12-23). It waits for the build,
+    # as both fetch into managed_components/.
+    "bench-build": {"run": ["bash", "-c", 'python "$IDF_PATH/tools/idf.py" -B build-bench '
+                            '-DSDKCONFIG=build-bench/sdkconfig '
+                            '-DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build'],
+                    "when": ("main/", "components/", "CMakeLists.txt", "sdkconfig.defaults", "sdkconfig.bench",
+                             "partitions.csv"),
+                    "wait": True, "counts": True},
     "sticky-selftest": {"run": ["python3", ".agents/skills/sticky-hardware/scripts/sticky_check.py", "--test"],
                         "when": (".agents/skills/sticky-hardware/",)},
     # The host tests: the firmware's pure logic (glass_rules.h, swipe_rules.h) and the swipe against LVGL's own sources,
@@ -296,12 +306,12 @@ JUDGES = {
     "ux-designer": UI_PATHS,
     # The app's shape: main composes, the shell sequences, the hooks and the router, each feature (APP_ARCHITECTURE).
     "app-reviewer": ("main/", "components/app_shell/", "components/app_hooks/", "components/router/",
-                     "components/folloup/", "components/hw_test/", "components/bench_console/"),
+                     "components/folloup/", "components/bench_console/", "components/hw_test/"),
     # The board: bring-up, pins, the display drivers and the refresh, the devices, the build's settings, and the
     # spec and the refresh doc they answer to (the sticky-hardware skill and agent).
     "sticky-hardware": ("components/board/", "components/board_config/", "components/epaper/", "components/ssd1677/",
-                        "components/ssd2677/", "components/devices/", "sdkconfig.defaults",
-                        "docs/STICKY_HARDWARE_SPECS.md", "docs/STICKY_EPAPER_WAVEFORMS.md"),
+                        "components/ssd2677/", "components/devices/", "components/hw_test/", "sdkconfig.defaults",
+                        "sdkconfig.bench", "docs/STICKY_HARDWARE_SPECS.md", "docs/STICKY_EPAPER_WAVEFORMS.md"),
     # The kit itself: its skills, agents, hooks, settings, rubrics and evals, the adapters, CI and the index.
     "harness-reviewer": (".agents/", ".claude/", ".codex/", ".mcp.json", ".github/", "AGENTS.md", "CLAUDE.md"),
 }

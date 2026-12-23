@@ -858,7 +858,7 @@ void TestSaveAfterFailThenSync()
 void TestUnderCover()
 {
     Open(TimeVariant::kT4);
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Time");
     const int ok0 = s_success;
@@ -871,7 +871,7 @@ void TestUnderCover()
     Check(ToastWords() == "Time synced" && D().sync.told && s_success == ok0 + 1, "back on top, Time tells it once, with the sound (" + ToastWords() + ")");
     Check(ShownClock() == "03:07 PM 12/01/2026", "and the rollers show the network's time");
     AnyPress();
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     router::Pop();
     Settle();
@@ -1125,7 +1125,7 @@ void TestTouchAndWords()
     Ok();
 }
 
-// The footer's tile: from Home the Time tile opens Time and replaces what is above Home; on Time it only ticks; another tile replaces it; the hardware test is no tile's.
+// The footer's tile: from Home the Time tile opens Time and replaces what is above Home; on Time it only ticks; another tile replaces it; a stand-in route is no tile's.
 void TestFooterTile()
 {
     router::PopToRoot();
@@ -1141,10 +1141,10 @@ void TestFooterTile()
     Check(router::Depth() == 2 && P().root == nullptr, "the Settings tile replaces Time with Settings' stand-in");
     router::PopToRoot();
     Settle();
-    Check(router::FindRoute("hw") != nullptr, "the hardware test's route stands in this test, and no tile opens it");
+    Check(router::FindRoute("cover") != nullptr, "a stand-in route, `cover`, is registered, and no tile opens it");
     lv_obj_send_event(widgets::NavFooterTile(folloup::home::Footer(), 2), LV_EVENT_CLICKED, nullptr);
     Settle();
-    Check(P().root != nullptr, "Time opens by its own route, never the hardware test's");
+    Check(P().root != nullptr, "Time opens by its own route, never the stand-in's");
     router::PopToRoot();
     Settle();
 }
@@ -1254,8 +1254,8 @@ int main()
         std::printf("time test: home did not build\n");
         return 1;
     }
-    // Time's route, and an empty screen standing in for the hardware test (which covers Time as the bench console can), for Settings and for Wi-Fi.
-    static const router::Route kRoutes[] = {{"settings.time", router::NoParam<tp::Make>}, {"hw", router::NoParam<StandIn>}, {"settings", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
+    // Time's route, and an empty screen standing in for another screen over Time (`cover`), for Settings and for Wi-Fi.
+    static const router::Route kRoutes[] = {{"settings.time", router::NoParam<tp::Make>}, {"cover", router::NoParam<StandIn>}, {"settings", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
     router::AddRoutes({kRoutes, 4});
     Settle();
     mkdir("build/host/time", 0755);

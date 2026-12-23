@@ -52,7 +52,7 @@ moment** — the same Sticky is brisk on "Marked complete" and plain and calm on
 
 - **FolloUp's voice is DESIGN → Voice & Content Strategy → Voice's: calm, plain and warm** — short sentences, everyday
   words, no exclamation marks, no jargon, since the glass is read in passing.
-- **The voice holds on every screen, the hardware test and the bench screens included**; nothing in a corner of the
+- **The voice holds on every screen and overlay, the dialogs and the host's kit page included**; nothing in a corner of the
   product gets a different personality.
 - **A new trait is added to DESIGN.md with a pair of examples**, one that sounds like FolloUp and one that does not — a
   trait with no example is a wish.
@@ -489,7 +489,7 @@ dialog (§5.6) that says what the person gets and what is sent.
 - **There are no tooltips** — no hover; help is a word on the glass, or Welcome behind Settings' Setup guide.
 - **No hint stands for an interaction, unusual or not** — no "UP or DOWN steps", "OK keeps", "Hold OK cancels", "Tap
   each corner mark", "Press Listen" in a footer, sheet, roller, dialog, empty state or caption, on any screen but
-  Welcome. The hardware test and the bench screens are included (DESIGN → Accessibility; `ACCESSIBILITY §14`).
+  Welcome. Every overlay and the host's kit page are included (DESIGN → Accessibility; `ACCESSIBILITY §14`).
   A legend the
   code draws today is a defect to remove, never a precedent to copy.
 - **A screen states what is true** — "Asleep", "Off", "Turns on in 60 s", "No tap yet" — and never which key or gesture

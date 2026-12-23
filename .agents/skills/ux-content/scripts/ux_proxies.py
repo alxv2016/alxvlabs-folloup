@@ -252,7 +252,7 @@ def self_test() -> int:
     ui::NewLabel(s, Type::kBody, "Please wait!");
 }
 '''
-    path = "components/hw_test/selftest.cpp"
+    path = "components/folloup/selftest.cpp"
     lx = ux_lint.Lexer(path)
     code, tokens = lx.lex(src)
     found = {raw: enclosing(code, tokens, pos)[:2] for pos, raw in ux_lint.literals(path, src, ux_lint.DEFAULT_CALLS + (

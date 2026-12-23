@@ -3,3 +3,5 @@
 # Never a secret here: this file is committed, and every setting in it ends up in the image (SECRETS §9).
 # The console's gemini key and gemini forget words, for testing until the setup page (FOLLOUP_UI_PORT §19, slice 5).
 CONFIG_FOLLOUP_BENCH_GEMINI_KEY=y
+# The features in main/bench_features.def, the hardware test among them (APP_ARCHITECTURE §4).
+CONFIG_FOLLOUP_BENCH_FEATURES=y

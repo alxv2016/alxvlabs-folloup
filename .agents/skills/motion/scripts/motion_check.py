@@ -9,7 +9,7 @@ e-paper glass, where nothing animates and every step of a move is a refresh — 
 
 Which files: UI_PATHS from `.agents/project.py` (empty there means none yet); in a repo without it, every tracked C or
 C++ file outside vendored and generated folders. A line that carries `motion-exception` is skipped — write the reason
-beside it (the hardware test's benchmark, which moves a bar to measure the refresh, is the kind of exception meant).
+beside it (a bench tool's bar, moved to measure the refresh, is the kind of exception meant).
 
   M1–M6  reserved numbers, never reused
   M7  a duration given as a literal number (`lv_anim_set_duration(&a, 300)`, `lv_obj_fade_in(obj, 300, 0)`,

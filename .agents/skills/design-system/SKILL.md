@@ -55,8 +55,7 @@ apply these rules at their gates.
 2. **Take every grey, size, space, stroke, radius and timing from a token** — a screen never holds a literal
    (DESIGN_BRIEF §3; STICKY_DESIGN_TOKENS §1).
 3. **Use roles at the call site** — `kColorTextSecondary`, `kSpacingItem`, `ui::Type::kLabel`; never
-   `kColorScalePrimary1`, `16` or a Bitcount primitive. Only the hardware test's type scale page shows the primitives
-   (DESIGN_BRIEF §3, §6).
+   `kColorScalePrimary1`, `16` or a Bitcount primitive. No screen shows the primitives (DESIGN_BRIEF §3, §6).
 4. **Decide a token in DESIGN.md's front matter, then STICKY_DESIGN_TOKENS's tables, then the header, in one change**
    (DESIGN_BRIEF §3, §15; STICKY_DESIGN_TOKENS §1 Do 6).
 5. **Design every frame in its partial-refresh form first** — a partial refresh draws two levels, so it is how the

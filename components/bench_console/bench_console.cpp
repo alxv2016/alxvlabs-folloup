@@ -1,11 +1,11 @@
 // The bench console: lines typed on UART0 through the CH343P run bench words, so a walk can be driven and read from a
 // computer (tests/bench/). Its own words press the keys, take the glass's frame and sound the buzzer; every other word
 // is one a feature added through app_hooks::OnConsoleWord. It is a feature with no screen: it meets the shell only
-// through app_hooks (APP_ARCHITECTURE §2), and moved out of the hardware test so the test can go (FOLLOUP_UI_PORT §6).
+// through app_hooks (APP_ARCHITECTURE §2).
 //
 // `key up|down|ok|hold [n]` presses a button through the real input path, `key chord` OK while UP is held;
 // `shot` sends the one-bit frame on the glass; `sound [name|band]` lists, plays or measures the buzzer's sounds;
-// `help` lists every word.
+// `help` lists every word. At boot it logs what started the board.
 
 #include <algorithm>
 #include <array>
@@ -15,12 +15,15 @@
 #include <cstring>
 
 #include "app_hooks.h"
+#include "board.h"
 #include "console_line.h"
 #include "devices.h"
 #include "sounds.h"
+#include "started_by.h"
 #include "lvgl_display.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -262,6 +265,20 @@ void ConsoleTask(void *)
     }
 }
 
+// A kReady step: what started the board, read once at kReady from the chip's reset reason and, on a power-on, the RTC's
+// flag and USB, and logged for the boot check (started_by.h).
+void NoteStart()
+{
+    using started_by::Reset;
+    const esp_reset_reason_t reason = esp_reset_reason();
+    const Reset reset = reason == ESP_RST_POWERON     ? Reset::kPowerOn
+                        : reason == ESP_RST_DEEPSLEEP ? Reset::kDeepSleep
+                                                      : Reset::kOther;
+    const bool power_on = reset == Reset::kPowerOn;
+    ESP_LOGI(kTag, "started by: %s",
+             started_by::Cause(reset, power_on && devices::RtcStartedBoard(), power_on && board::UsbPresent()));
+}
+
 // A kReady step: the console reads once every feature's words are registered and the screens are up.
 void StartConsole()
 {
@@ -280,6 +297,7 @@ void StartConsole()
 
 void Install()
 {
+    app_hooks::OnBoot(app_hooks::Phase::kReady, NoteStart);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartConsole);
 }
 

@@ -109,7 +109,7 @@ proxy for it.**
 - **When stuck, read the actual state** — a temporary log line marked `DEBUG-TEMP`, the serial log through
   `boot_check.py`, the heap figure each push logs — instead of reasoning about it.
 - **Leave a cheap signal** — when the cause took a long dig, propose the always-on log line, `static_assert` or check
-  that would have shown it at first look; the boot's `hw_test: started by: <cause>` line is one
+  that would have shown it at first look; the boot's `bench_console: started by: <cause>` line is one
   ([STICKY_HARDWARE_SPECS §1.1](../../../../docs/STICKY_HARDWARE_SPECS.md#11-pins-and-boot)).
 - **The test:** name the line where the system first went wrong. Until you can, the cause is not found.
 
@@ -150,7 +150,7 @@ internals change.**
 
 **Before trusting or reporting a measured number, name what limits it and rule out that it measured something else.**
 
-- **When:** a refresh time, a frame of the benchmark's animation, the internal heap, the binary size, battery, an eval
+- **When:** a refresh time, the internal heap, the binary size, battery, an eval
   score.
 - **Write the decision before the run** — the result that would change it, and the run-to-run noise. Stop when the
   noise is larger than the effect.
@@ -179,7 +179,7 @@ passes.**
 - **Each unit is a bracket** — a known-good state, one change, the check, then on.
 - **Run the check per unit even when a script made the edit.**
 - **Deliver in the order that proves itself** — the failing host test before the fix, the removal before the rebuild,
-  the benchmark's baseline before a waveform change.
+  the refresh log's baseline times before a waveform change.
 - **Say what a deferred step leaves missing** — beside each step a plan puts off, write what the person will notice
   is absent until it lands ("the status bar's clock stays at the mock's 10:42 until the RTC read is ported"). The
   gap then reads as planned and not as a fault. They can ask for it sooner. This is §18's impact from their side,
@@ -431,9 +431,10 @@ instead of working by hand.**
   decision that depends on feel.
 - **Make the options differ in kind**, not in one value.
 - **Compare them side by side, on the glass where feel matters** — a mock at 480 × 800 in DESIGN.md's tokens, then a
-  bench screen — show the person and recommend one with the evidence.
+  `mock` variant on the Sticky — show the person and recommend one with the evidence.
 - **Settle by prototype what a prototype can settle**; leave to the person what only taste or product direction can.
-- **Keep prototypes cheap** — a mock in the scratchpad, a `mock` variant, a bench screen in `hw_test`.
+- **Keep prototypes cheap** — a mock in the scratchpad, a `mock` variant, a host fixture such as
+  `tests/host/kit_page.cpp`.
 - **Follow the precedent where one exists** — the kit's widgets, the agent deck's ported look; consistency beats
   novelty.
 - **In the kit:** the `ui-designer` skill's first gate offers two or three options before the full draft, and the

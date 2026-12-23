@@ -3,7 +3,7 @@
 // one change, a circular roller wraps with no at-end cue and any other stops at its ends with one, the footer is the same while it is
 // open and has no Cancel, a tap steps and keeps (a neighbour row's reaching 4 px beyond the roller), and one swipe steps once
 // (STICKY_DESIGN_TOKENS §9).
-// Beside it, the Clock screen's set (components/hw_test/clock_rules.h): the date written is the RTC's as read just before the write, and a
+// Beside it, the bench Clock screen's set (components/hw_test/clock_rules.h): the date written is the RTC's as read just before the write, and a
 // failed set leaves the rollers at what the person chose.
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).

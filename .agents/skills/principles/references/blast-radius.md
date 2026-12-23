@@ -121,6 +121,8 @@ No script reads a blast radius; these are read.
   (Do 2).
 - **"Safe — nothing else calls it"** → a search for the symbol, not for the NVS key, the route id or the console word a
   bench script sends → look where a search stops (Do 3).
+- **A deleted component's words still taught** → the sweep searched for the component's name, not for the console
+  words, screens and routes it owned → grep each of them across `docs/`, README and `.agents/` before the hand-over.
 - **A token changed in the header and not in DESIGN.md** → one side checked → the token parity check and every
   `static_assert` that reads it.
 - **Right on the V1.0, wrong on the V2.0** → only one controller checked → both boards, whenever the refresh or a

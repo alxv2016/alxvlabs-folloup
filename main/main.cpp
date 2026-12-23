@@ -13,6 +13,7 @@
 #include "esp_err.h"
 #include "esp_event.h"
 #include "nvs_flash.h"
+#include "sdkconfig.h"
 
 /*
  * Each feature's Install(), declared from app_features.def — the same lines main/CMakeLists.txt turns into
@@ -20,6 +21,9 @@
  */
 #define FEATURE(name) namespace name { void Install(); }
 #include "app_features.def"
+#if CONFIG_FOLLOUP_BENCH_FEATURES
+#include "bench_features.def"  // the bench build's own, after the app's (sdkconfig.bench)
+#endif
 #undef FEATURE
 
 extern "C" void app_main(void)
@@ -39,6 +43,9 @@ extern "C" void app_main(void)
     app_shell::Install();
 #define FEATURE(name) name::Install();
 #include "app_features.def"
+#if CONFIG_FOLLOUP_BENCH_FEATURES
+#include "bench_features.def"
+#endif
 #undef FEATURE
 
     app_shell::Run();

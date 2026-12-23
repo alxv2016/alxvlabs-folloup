@@ -289,8 +289,8 @@ For its topic, a doc captures the items below.
 | `[?]` | Unverified — tracked as an open item |
 
 - **Measurement conditions**: the build and the commit, the board (V1.0 SSD1677 or V2.0 SSD2677), the waveform or
-  preset, the temperature the SHT40 read, USB or battery, the managed components' versions, the method (the console's
-  `bench`, a stopwatch, a photo of the glass) and how many runs.
+  preset, the temperature the SHT40 read, USB or battery, the managed components' versions, the method (the refresh
+  log, a stopwatch, a photo of the glass) and how many runs.
 - **Mark anything unverified** (`[?]`, "unverified") and track it as an open item.
 - **A tuned constant's comment carries its method, date and value** — `// <value>: <how measured>, <date>,
   <conditions>, <runs>` — not "placeholder" or "feels right". A value nobody has measured says so (`[?]`,

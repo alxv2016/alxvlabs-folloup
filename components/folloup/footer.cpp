@@ -31,7 +31,7 @@ void OpenWifi(lv_event_t *)
     }
 }
 
-// Time goes to its route once it is registered (FOLLOUP_UI_PORT §17), as Settings and Wi-Fi do. The hardware test is no tile's: the bench console reaches it (FOLLOUP_UI_PORT §6).
+// Time goes to its route once it is registered (FOLLOUP_UI_PORT §17), as Settings and Wi-Fi do.
 void OpenTime(lv_event_t *)
 {
     if (router::FindRoute("settings.time") != nullptr) {

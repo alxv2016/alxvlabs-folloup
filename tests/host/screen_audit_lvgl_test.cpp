@@ -1,5 +1,6 @@
-// The screen audit: every hardware-test screen, home, the status line, the UI kit page (a view per glass-full as it scrolls) and the kit's
-// overlays, built by the firmware's own code (components/hw_test/hw_test.cpp, included below) on LVGL's real renderer with the
+// The screen audit: FolloUp's screens — Home and every route folloup.cpp registers — its overlays (the Sticky, Record, the power-off
+// dialog), the status line, the UI kit page (a view per glass-full as it scrolls) and the kit's overlays, built by the firmware's
+// own code (components/folloup, on the mock model) and the kit's host fixture (tests/host/kit_page.cpp) on LVGL's real renderer with the
 // real Bitcount fonts and widgets, 480 x 800, each pixel read as the glass reads it (`OneBitWhite`). It walks each view's object
 // tree and measures what a reviewer otherwise judges by eye — the ui-designer judge's measured proxies (plan: a proxy outside
 // its range caps its quality dimension):
@@ -28,7 +29,7 @@
 //   medium       the share of the glass a ring move changes, at most kScanMaxChanged's 15 % (STICKY_DESIGN_TOKENS §5)
 // It writes .cache/harness/proxies/ui-designer.json, a PNG of each view to build/host/audit/ and of each ringed stop to
 // build/host/audit/rings/ (screen__stop_name.png, for cmp after a refactor). For the ux-designer judge it walks the routes
-// the controls push from Home, and writes the screens opened and the presses to reach each (at most 3 deep) to
+// the controls push from Home, pressing each control in turn, and writes the screens opened and the presses to reach each (at most 3 deep) to
 // .cache/harness/proxies/ux-designer.json. Every metric names the screens it measured ("screens"), so the wrapper,
 // .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the program
 // itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two cards, a
@@ -37,7 +38,7 @@
 // ink gap, a ring, a reason or an edge reads wrong.
 // Otherwise it reports and never fails: it exits non-zero only when it cannot run or the fixture misreads. The wrapper
 // builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp tests/host/kit_page.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -55,88 +56,43 @@
 #include <sys/stat.h>
 #include <vector>
 
-#include "board.h"
+#include "app_hooks.h"
+#include "design_tokens.h"
 #include "esp_err.h"
+#include "kit_page.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "router/router.h"
 #include "ui.h"
+#include "widgets/toast.h"
+#include "widgets/widgets.h"
 #include "src/core/lv_obj_draw_private.h"  // lv_obj_get_ext_draw_size: how far a container lets its children draw
 
-// The board calls the hardware test makes, as the real board.h declares them; the stand-in board.h has only the display type.
-namespace board {
-esp_err_t SetChargingEnabled(bool enabled);
-bool ChargingEnabled();
-bool ChargeStatusLow();
-int PowerInputMillivolts();
-bool UsbPresent();
-esp_err_t EnterDeepSleep(bool keep_panel_powered);
-esp_err_t PowerOff();
-}  // namespace board
-
-// The firmware's hardware test, as it is: its screens and its routes, and FolloUp's Home beside it.
-#include "../../components/hw_test/hw_test.cpp"
+// FolloUp, as main's feature list installs it, with the screens it opens by route and the overlays it opens over them.
 #include "../../components/app_shell/screen_home.h"
-#include "../../components/folloup/home.h"
+#include "../../components/folloup/details.h"
+#include "../../components/folloup/followups.h"
+#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/network_details.h"
+#include "../../components/folloup/notes.h"
+#include "../../components/folloup/power_off.h"
+#include "../../components/folloup/record.h"
+#include "../../components/folloup/settings.h"
+#include "../../components/folloup/sticky.h"
+#include "../../components/folloup/summary.h"
+#include "../../components/folloup/time_page.h"
+#include "../../components/folloup/todos.h"
+#include "../../components/folloup/vibe.h"
+#include "../../components/folloup/welcome.h"
+#include "../../components/folloup/wifi.h"
+
+namespace folloup {
+void Install();  // folloup.cpp's, which main's generated list calls
+}
 
 namespace dt = design_tokens;
 
-// --- The board, its devices and lvgl_display, as a V2.0 on USB with every part answering ------------------------------------
-
-namespace board {
-namespace {
-bool s_charging = true;
-}
-esp_err_t SetChargingEnabled(bool enabled) { s_charging = enabled; return ESP_OK; }
-bool ChargingEnabled() { return s_charging; }
-bool ChargeStatusLow() { return true; }
-int PowerInputMillivolts() { return 2506; }
-bool UsbPresent() { return true; }
-esp_err_t EnterDeepSleep(bool) { return ESP_OK; }
-esp_err_t PowerOff() { return ESP_OK; }
-}  // namespace board
-
-namespace devices {
-Present Found() { Present p; p.sht40 = p.imu = p.gauge = p.rtc = p.buzzer = true; return p; }
-esp_err_t ReadAmbient(Ambient *out) { out->temperature_c = 21.4f; out->humidity_pct = 46; return ESP_OK; }
-esp_err_t ReadMotion(Motion *out)
-{
-    out->accel_g[0] = 0.01f; out->accel_g[1] = -0.02f; out->accel_g[2] = 1.00f;
-    out->gyro_dps[0] = 0.4f; out->gyro_dps[1] = -0.3f; out->gyro_dps[2] = 0.1f;
-    return ESP_OK;
-}
-esp_err_t ReadBattery(Battery *out)
-{
-    out->voltage_mv = 4012; out->current_ma = 182; out->percent = 78; out->health_pct = 97;
-    out->remaining_mah = 1560; out->full_mah = 2000; out->temperature_c = 24.5f; out->cycles = 12;
-    return ESP_OK;
-}
-esp_err_t ReadClock(std::tm *out)
-{
-    *out = std::tm{};
-    out->tm_year = 126; out->tm_mon = 10; out->tm_mday = 23; out->tm_hour = 9; out->tm_min = 41;
-    return ESP_OK;
-}
-bool RtcStartedBoard() { return false; }
-esp_err_t ClearRtcWake() { return ESP_OK; }
-esp_err_t SetClock(const std::tm &) { return ESP_OK; }
-esp_err_t SetRtcWake(uint8_t) { return ESP_OK; }
-void Play(sound::Word) {}
-void Play(const sound::Sound &) {}
-void Silence() {}
-void Tick() {}
-void Tone(uint32_t) {}
-esp_err_t ListenLevel(uint32_t, float *rms, int *peak) { *rms = 0; *peak = 0; return ESP_OK; }
-esp_err_t StartListening(uint32_t) { return ESP_OK; }
-esp_err_t ReadLevel(uint32_t, float *rms, int *peak) { *rms = 0; *peak = 0; return ESP_OK; }
-void StopListening() {}
-esp_err_t ProbeCard(Card *out) { *out = Card{}; return ESP_OK; }
-}  // namespace devices
-
-// The storage service never started here, so the Storage screen's Read takes devices::ProbeCard's way.
-namespace storage_service {
-Snapshot GetSnapshot() { return Snapshot{}; }
-bool IsCardInserted() { return false; }
-bool GetStorageStats(StorageStats *stats) { *stats = StorageStats{}; return false; }
-esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler, void *) { return ESP_ERR_INVALID_STATE; }
-}  // namespace storage_service
+// --- lvgl_display, as the board's display task answers -------------------------------------------------------------------------
 
 namespace {
 lv_group_t *s_group = nullptr;
@@ -162,35 +118,17 @@ void SetGroup(lv_group_t *group)
 bool Lock(uint32_t) { return true; }
 void Unlock() {}
 void RequestFull() {}
-void RequestGray() {}
-void Redraw() {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
-void SetKeyObserver(void (*)(uint32_t)) {}
 void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-const char *const kTunings[] = {"Waveform rate", "75 Hz", "85 Hz"};
-int TuningCount() { return 3; }
-const char *TuningName(int preset) { return preset >= 0 && preset < 3 ? kTunings[preset] : ""; }
-int Tuning() { return 2; }
-int DefaultTuning() { return 2; }
-esp_err_t SetTuning(int) { return ESP_OK; }
+void SetOkHoldHandlers(void (*)(), void (*)()) {}
+void SetUpOkChordHandler(void (*)()) {}
+void AfterNextFrame(void (*)()) {}
+void HoldInput(bool) {}
+void SetPressGate(bool (*)(Press)) {}
 esp_err_t SleepPanel() { return ESP_OK; }
-Stats GetStats()
-{
-    Stats s;
-    s.ssd2677 = true;
-    s.last = Refresh::kFull;
-    s.last_ms = 1003; s.latch_ms = 41; s.stream_ms = 12; s.power_on_ms = 80; s.drive_ms = 870;
-    s.temperature_c = 22;
-    return s;
-}
-const uint8_t *GlassFrame() { return nullptr; }
-void PressButton(Button, bool, uint32_t) {}
-void PressChord() {}
-TouchPoint LastTouch() { return TouchPoint{}; }
-bool TouchReady() { return true; }
-bool Turned180() { return false; }
+void HoldGlass(bool) {}
 void PlayCue(Cue) {}
 }  // namespace lvgl_display
 
@@ -478,7 +416,6 @@ void Add(const std::string &dimension, const std::string &name, double value, do
 
 struct View {
     std::string name;
-    bool specimen = false;  // the type scale: every size, by design (DESIGN → Exceptions)
     std::vector<uint8_t> frame, bare;  // the glass, and the glass with every text's ink taken away
     std::map<lv_obj_t *, Node> nodes;
     std::vector<lv_obj_t *> order;     // depth first
@@ -742,14 +679,14 @@ void CheckType(View &v)
     for (lv_obj_t *o : v.order) {
         const Node &n = v.nodes[o];
         if (!n.text) continue;
-        if (!IsRole(n.face) && !v.specimen) {
+        if (!IsRole(n.face)) {
             s_off_role.emplace(RoleOf(n.face) + " '" + Short(n.words) + "' in " + v.name, ScreenOf(v.name));
         }
         if (sizes.insert(n.face.size).second) {
             named.push_back(std::to_string(n.face.size) + " px '" + Short(n.words) + "'");
         }
     }
-    if (!v.specimen && !sizes.empty()) {
+    if (!sizes.empty()) {
         Add("hierarchy", "type sizes on the view", static_cast<double>(sizes.size()), 1, 3, v.name + ": " + Join(named, 4));
     }
 }
@@ -847,7 +784,7 @@ void NotePair(View &v, lv_obj_t *p, const std::vector<const Node *> &kids, size_
     }
     // A title over a wrapped text may take a step more than a label over its one line (LAYOUT §7.1): spread apart.
     const bool wrapped = b.font.y2 - b.font.y1 + 1 > lv_font_get_line_height(lv_obj_get_style_text_font(b.obj, LV_PART_MAIN));
-    if (!v.specimen) s_pairs_seen.push_back({v.name, {roles + (wrapped ? " over wrapped lines" : ""), box_gap}});
+    s_pairs_seen.push_back({v.name, {roles + (wrapped ? " over wrapped lines" : ""), box_gap}});
     const int group_gap = GroupGap(v, p, kids, i);
     if (group_gap != (1 << 20) && group_gap > 0) {
         const double glue = static_cast<double>(pair_gap) / group_gap;
@@ -869,7 +806,6 @@ void CheckPairs(View &v)
             if (a.text && b.text && b.ink.y1 > a.ink.y2 && OverlapX(a.glass, b.glass)) NotePair(v, p, kids, i, found);
         }
     }
-    if (v.specimen) return;
     for (const auto &[roles, w] : found.worst) {
         Add("hierarchy", "pair size ratio " + roles, w.ratio, 1.0, 1.5, v.name + ": " + w.ratio_at);
         Add("hierarchy", "pair weight order " + roles + " (secondary − primary)", w.order, -400, 0, v.name + ": " + w.order_at);
@@ -1014,38 +950,9 @@ std::vector<std::string> LeftEdges(const View &v)
 // Where start-aligned words begin, measured on a view (LeftEdges).
 void CheckLeftEdges(View &v)
 {
-    if (v.specimen) return;
     const std::vector<std::string> edges = LeftEdges(v);
     if (edges.empty()) return;
     Add("balance", "left edges of start-aligned words", static_cast<double>(edges.size()), 1, 3, v.name + ": " + Join(edges, 6));
-}
-
-// The hardware test's menu: no row's name or description is ended in LVGL's dots — a description wraps and the row grows to hold it. The
-// rest of the kit cuts a name with three stops on purpose (a network's name, a value row's value), so only this menu is held to it.
-int DottedMenuWords()
-{
-    router::PopToRoot();
-    Settle();
-    if (router::GoToRoute("hw") != ESP_OK) {
-        std::printf("screen audit: the hardware test's menu did not open\n");
-        return 1;
-    }
-    Settle();
-    int dotted = 0;
-    for (lv_obj_t *o : AllObjects()) {
-        if (!lv_obj_check_type(o, &lv_label_class) || lv_label_get_long_mode(o) != LV_LABEL_LONG_MODE_DOTS) continue;
-        lv_point_t size;
-        lv_text_get_size(&size, lv_label_get_text(o), lv_obj_get_style_text_font(o, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        const int32_t room = lv_obj_get_content_width(o);
-        if (size.x > room) {
-            ++dotted;
-            std::printf("screen audit: the hardware test's menu ends '%s' in dots (%d px of words in %d)\n", lv_label_get_text(o), static_cast<int>(size.x),
-                        static_cast<int>(room));
-        }
-    }
-    router::PopToRoot();
-    Settle();
-    return dotted;
 }
 
 // Words wider than the box that holds them are cut at its edge: a button's label past its sides. A page or a pager that
@@ -1072,8 +979,7 @@ void CheckCut(View &v)
 }
 
 // No screen but Welcome draws an instruction: a sentence that opens with Press, Hold, Tap or Swipe, or a line that names what
-// a key does (DESIGN → Accessibility). The hardware-test and bench screens, the kit page and the sleep and power-off
-// screens are screens too; a fact that holds the word ("No tap yet", "3 presses") is not an instruction.
+// a key does (DESIGN → Accessibility). The kit's pages and FolloUp's overlays are screens too; a fact that holds the word ("No tap yet", "3 presses") is not an instruction.
 bool IsInstruction(const std::string &words)
 {
     std::string t;
@@ -1402,12 +1308,11 @@ void CheckRings(const std::string &screen, lv_obj_t *scroller)
 std::vector<std::string> s_views;
 std::map<std::string, Box> s_back;  // the footer's Back on each screen
 
-void Measure(const std::string &name, bool specimen)
+void Measure(const std::string &name)
 {
     s_screen = ScreenOf(name);
     View v;
     v.name = name;
-    v.specimen = specimen;
     Capture(v);
     CheckType(v);
     CheckPairs(v);
@@ -1458,12 +1363,12 @@ lv_obj_t *Scroller()
 }
 
 // A screen: each glass-full of it, then its rings.
-void Screen(const std::string &name, bool specimen = false)
+void Screen(const std::string &name)
 {
     Settle();
     lv_obj_t *scroller = Scroller();
     if (scroller == nullptr) {
-        Measure(name, specimen);
+        Measure(name);
     } else {
         // A glass-full a view, each overlapping the last by the page's own padding; the ring move inside a view may scroll, so
         // each view sets its own place.
@@ -1475,7 +1380,7 @@ void Screen(const std::string &name, bool specimen = false)
         for (int page = 0; page < pages; ++page) {
             lv_obj_scroll_to_y(scroller, std::min(page * step, room), LV_ANIM_OFF);
             Settle();
-            Measure(name + " p" + std::to_string(page + 1), specimen);
+            Measure(name + " p" + std::to_string(page + 1));
         }
         lv_obj_scroll_to_y(scroller, 0, LV_ANIM_OFF);
         Settle();
@@ -1598,50 +1503,67 @@ void WriteJson(const char *path, const char *judge, const std::vector<Metric> &m
 
 // --- The screens, by route -------------------------------------------------------------------------------------------------
 
-// Every hardware-test screen the audit opens, by its route, and the name its views and metrics carry — the names
-// screen_audit.py maps to the sources that build each screen.
-struct Route { const char *id, *name; bool specimen; };
+// Every routed screen the audit opens, by its route and the param it takes, and the name its views and metrics carry — the
+// names screen_audit.py maps to the sources that build each screen. `root` gives the screen's LVGL screen while it is built,
+// which is how the route walk knows the screen a press opened; the kit's pages are the audit's own, and no control opens them.
+struct Route { const char *id, *param, *name; lv_obj_t *(*root)(); };
 const Route kScreens[] = {
-    {"hw", "hardware test", false},
-    {"hw.display", "display", false},         {"hw.display.grays", "four greys", false},
-    {"hw.display.type-scale", "type scale", true}, {"hw.display.kit", "kit", false},
-    {"hw.benchmark", "benchmark", false},     {"hw.touch", "touch", false},
-    {"hw.buttons", "buttons", false},         {"hw.sensors", "sensors", false},
-    {"hw.clock", "clock", false},             {"hw.welcome", "welcome", false},
-    {"hw.power", "power", false},             {"hw.storage", "storage", false},
-    {"hw.microphone", "microphone", false},   {"hw.reminders", "reminders", false},
-    {"hw.about", "about", false},
+    {"followups", nullptr, "follow-ups", folloup::followups::Root},
+    {"summary", nullptr, "summary", folloup::summary::Root},
+    {"vibe-check", nullptr, "vibe check", folloup::vibe::Root},
+    {"notes", nullptr, "notes", folloup::notes::Root},
+    {"todos", nullptr, "to-dos", folloup::todos::Root},
+    {"details", "rec-01", "details", folloup::details::Root},
+    {"settings", nullptr, "settings", folloup::settings::Root},
+    {"settings.wifi", nullptr, "wi-fi", folloup::wifi::Root},
+    {"settings.wifi.network", nullptr, "network details", folloup::network_details::Root},
+    {"settings.time", nullptr, "time", folloup::time_page::Root},
+    {"welcome", nullptr, "welcome", folloup::welcome::Root},
+    {"kit", nullptr, "kit", nullptr},
 };
 
-std::string NameOfRoute(const std::string &id)
+// --- The ux-designer's proxy: the presses from Home to each screen, pressing each control in turn -----------------------------
+
+// The routed screen on the glass, by its root; nullptr for Home or a screen the audit does not know.
+const Route *ScreenOnGlass()
 {
     for (const Route &r : kScreens) {
-        if (id == r.id) return r.name;
-    }
-    return id;  // a route the audit does not open: screen_audit.py counts it touched by any UI change
-}
-
-// --- The ux-designer's proxy: the presses from Home to each screen, through the routes the controls push ---------------------
-
-// The route a control pushes when OK presses it: a home row's entry, or a button's route by name (hw_test's own callbacks).
-const char *RouteOf(lv_obj_t *o)
-{
-    for (uint32_t i = 0; i < lv_obj_get_event_count(o); ++i) {
-        lv_event_dsc_t *dsc = lv_obj_get_event_dsc(o, i);
-        const lv_event_cb_t cb = lv_event_dsc_get_cb(dsc);
-        if (cb == hw_test::OnEntry) return static_cast<const hw_test::Entry *>(lv_event_dsc_get_user_data(dsc))->route;
-        if (cb == hw_test::OnPushRoute) return static_cast<const char *>(lv_event_dsc_get_user_data(dsc));
+        if (r.root != nullptr && r.root() != nullptr && r.root() == lv_screen_active()) return &r;
     }
     return nullptr;
 }
 
-struct Reach { std::vector<std::string> path; int presses; std::string trail; };
+// A control whose press changes a setting rather than going anywhere: a switch or a box. The walk leaves it as it is, so
+// the screens it builds again are the ones it saw first.
+bool ChangesASetting(lv_obj_t *o)
+{
+    return lv_obj_has_flag(o, LV_OBJ_FLAG_CHECKABLE) || lv_obj_check_type(o, &lv_switch_class) ||
+           lv_obj_check_type(o, &lv_checkbox_class);
+}
+
+// Home again, nothing over it, then the stops at `stops` pressed one after another, each the k-th stop of the screen it is on:
+// a screen the walk reached, built again. False when a stop is not there.
+bool Replay(const std::vector<size_t> &stops)
+{
+    router::DismissOverlays();
+    router::PopToRoot();
+    Settle();
+    for (size_t k : stops) {
+        const std::vector<lv_obj_t *> walk = Focusables();
+        if (k >= walk.size()) return false;
+        lv_obj_send_event(walk[k], LV_EVENT_CLICKED, nullptr);
+        Settle();
+    }
+    return true;
+}
+
+struct Reach { std::vector<size_t> stops; std::vector<std::string> path; int presses; std::string trail; };
 
 // The screens a walk passes: Home and each it opens on the way.
 std::set<std::string> PathScreens(const Reach &r)
 {
     std::set<std::string> out = {"home"};
-    for (const std::string &id : r.path) out.insert(NameOfRoute(id));
+    out.insert(r.path.begin(), r.path.end());
     return out;
 }
 
@@ -1676,55 +1598,61 @@ void WriteFlow(const std::map<std::string, Reach> &seen)
 // (ux-designer: the task flow, fewest steps).
 void WalkRoutes()
 {
+    // A press that opens a sheet or a dialog opens no screen here: it is closed, and the walk goes on. So Details, which an item's
+    // actions sheet opens, is out of its reach — pressing through those sheets would mark items done and change what it walks.
     std::map<std::string, Reach> seen;
     std::vector<std::string> queue = {""};
-    seen[""] = {{}, 0, "Home"};
-    // No tile opens the hardware test now: the bench console does, one word (FOLLOUP_UI_PORT §17). It is seeded as one press from Home so its screens keep their place in the flow. The Settings, Wi-Fi and Time tiles go to `settings`, `settings.wifi` and `settings.time`, routes this audit does not link, so they tick here.
-    seen["hw"] = {{"hw"}, 1, "Home > hardware test (bench console)"};
-    queue.push_back("hw");
+    seen[""] = {{}, {}, 0, "Home"};
     for (size_t q = 0; q < queue.size(); ++q) {
         const Reach here = seen[queue[q]];
-        router::PopToRoot();
-        Settle();
-        for (const std::string &id : here.path) router::PushRoute(id.c_str());
-        Settle();
-        const std::vector<lv_obj_t *> walk = Focusables();
-        for (size_t k = 0; k < walk.size(); ++k) {
-            const char *route = RouteOf(walk[k]);
-            if (route == nullptr || seen.count(route)) continue;
+        if (!Replay(here.stops)) continue;
+        const size_t stops = Focusables().size();
+        for (size_t k = 0; k < stops; ++k) {
+            if (!Replay(here.stops)) break;
+            const std::vector<lv_obj_t *> walk = Focusables();
+            if (k >= walk.size() || ChangesASetting(walk[k])) continue;
+            const std::string name = Name(walk[k]);
+            const size_t depth = router::Depth();
+            lv_obj_send_event(walk[k], LV_EVENT_CLICKED, nullptr);
+            Settle();
+            const Route *opened = router::Depth() == depth + 1 ? ScreenOnGlass() : nullptr;
+            if (opened == nullptr || seen.count(opened->name)) continue;
             Reach next = here;
-            next.path.push_back(route);
+            next.stops.push_back(k);
+            next.path.push_back(opened->name);
             // The ring, then DOWN k times or UP round the end (the walk wraps, router.cpp), then OK.
             next.presses = here.presses + 1 + static_cast<int>(std::min(k, walk.size() - k)) + 1;
-            next.trail = here.trail + " > " + Name(walk[k]);
-            seen[route] = next;
-            queue.push_back(route);
+            next.trail = here.trail + " > " + name;
+            seen[opened->name] = next;
+            queue.push_back(opened->name);
         }
     }
+    router::DismissOverlays();
     WriteFlow(seen);
 }
 
-// Every hardware-test screen, opened by its route over home, as a home row or Display's button opens it.
+// Every routed screen, opened by its route over Home, as a Home row, a footer tile or a screen's own control opens it.
 void AuditScreens()
 {
     for (const Route &r : kScreens) {
         router::PopToRoot();
         Settle();
-        if (router::PushRoute(r.id) != ESP_OK) {
+        if (router::PushRoute(r.id, r.param) != ESP_OK) {
             std::printf("screen audit: %s did not open\n", r.id);
             continue;
         }
-        Screen(r.name, r.specimen);
+        Screen(r.name);
     }
 }
 
-// The status line under a screen's title, showing news as Storage says it when no card is in (router::Say).
+// The status line under a screen's title, showing news as a screen says it when no card is in (router::Say). No FolloUp
+// screen has one yet: the kit's `kit.status` page holds it.
 void AuditStatusLine()
 {
     router::PopToRoot();
     Settle();
-    if (router::PushRoute("hw.storage") != ESP_OK) {
-        std::printf("screen audit: hw.storage did not open for the status line\n");
+    if (router::PushRoute("kit.status") != ESP_OK) {
+        std::printf("screen audit: kit.status did not open for the status line\n");
         return;
     }
     Settle();
@@ -1735,23 +1663,40 @@ void AuditStatusLine()
     Screen("status line");
 }
 
-// The screens the board leaves on: asleep, off, and off with the timed turn-on. They are no route, so each is built as Leave
-// hands it to the router; they say what is true and never which key wakes the board (DESIGN → Accessibility).
-void AuditLeaving()
+// FolloUp's overlays over Home: the Sticky, Home while Record listens (the mic on the bar), the sheet that saves what it heard,
+// and the dialog the UP and OK chord asks with. Each is opened as its own code opens it, and closed unanswered.
+void OpenSticky() { folloup::sticky::Open(); }
+void OpenSaveAs()
 {
-    struct Leaving { hw_test::LeaveBy how; const char *name; };
-    static const Leaving kLeaving[] = {{hw_test::LeaveBy::kSleep, "asleep"},
-                                       {hw_test::LeaveBy::kPowerOff, "off"},
-                                       {hw_test::LeaveBy::kPowerOffTimed, "off, timed"}};
-    for (const Leaving &l : kLeaving) {
+    folloup::record::Begin();
+    for (int i = 0; i < 20; ++i) Settle();  // about 2.4 s heard: a clip long enough to keep
+    folloup::record::End();
+}
+
+void AuditFolloupOverlays()
+{
+    struct Overlay { const char *name; void (*open)(); bool sheet; };
+    static const Overlay kOverlays[] = {{"sticky", OpenSticky, true},
+                                        {"record", folloup::record::Begin, false},
+                                        {"save as", OpenSaveAs, true},
+                                        {"power off", folloup::power_off::Open, true}};
+    for (const Overlay &o : kOverlays) {
+        router::DismissOverlays();
         router::PopToRoot();
         Settle();
-        if (router::GoTo(router::MakeScreen(hw_test::CreateLeave, nullptr, nullptr, nullptr,
-                                            reinterpret_cast<void *>(static_cast<uintptr_t>(l.how)))) != ESP_OK) {
-            std::printf("screen audit: the %s screen did not open\n", l.name);
+        o.open();
+        Settle();
+        if (o.sheet && !router::OverlayOpen()) {
+            std::printf("screen audit: the %s overlay did not open\n", o.name);
             continue;
         }
-        Screen(l.name);
+        Measure(o.name);
+        CheckRings(o.name, nullptr);
+        folloup::record::End();  // Record's listening stops; nothing else is recording
+        router::DismissOverlays();
+        Settle();
+        widgets::ClearToast();  // what closing said ("Too short", the clip thrown away) stands on no later view
+        Settle();
     }
 }
 
@@ -1763,13 +1708,13 @@ void AuditOverlays()
     for (const Overlay &o : kOverlays) {
         router::PopToRoot();
         Settle();
-        router::PushRoute("hw.display.kit");
+        router::PushRoute("kit");
         Settle();
         if (!Press(o.control)) {
             std::printf("screen audit: the kit's %s did not open\n", o.name);
             continue;
         }
-        Measure(o.name, false);
+        Measure(o.name);
         CheckRings(o.name, nullptr);
         router::DismissOverlays();
         Settle();
@@ -2157,31 +2102,34 @@ int main()
     if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckLeftEdgeFixture() != 0 || CheckInstructionFixture() != 0) return 1;
     PrepareOutput();
 
-    // Home and the routes, as app_shell builds them.
-    hw_test::Install();
-    app_hooks::OnHomeBuilt(folloup::home::Build);
-    app_hooks::OnHomeEntered(folloup::home::Enter);
+    // FolloUp as main's feature list and app_shell start it — Install, Seal, its routes at kBoardUp, Home the root — and the kit's
+    // pages beside it. Welcome was seen, so Home's first entry leaves Home on the glass (FOLLOUP_UI_PORT §18).
+    folloup::Install();
     app_hooks::Seal();
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
-    if (router::SetRoot(router::MakeScreen(screen_home::Build)) != ESP_OK) {
+    if (kit_page::AddRoutes() != ESP_OK) {
+        std::printf("screen audit: the kit's routes were refused\n");
+        return 1;
+    }
+    folloup::MarkWelcomeSeen();
+    if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK || router::Depth() != 1) {
         std::printf("screen audit: home did not build\n");
         return 1;
     }
     Screen("home");
-    // The deepest the footer and the hardware test go: Home, then Hardware test, Display and Greys is the router's limit of four.
+    // The deepest FolloUp goes: Home, then Settings, Wi-Fi and Network details is the router's limit of four.
     router::PopToRoot();
     Settle();
-    if (router::GoToRoute("hw") != ESP_OK || router::PushRoute("hw.display") != ESP_OK ||
-        router::PushRoute("hw.display.grays") != ESP_OK || router::Depth() != router::kMaxDepth) {
-        std::printf("screen audit: Home > Hardware test > Display > Greys did not stand four deep (%zu)\n", router::Depth());
+    if (router::PushRoute("settings") != ESP_OK || router::PushRoute("settings.wifi") != ESP_OK ||
+        router::PushRoute("settings.wifi.network") != ESP_OK || router::Depth() != router::kMaxDepth) {
+        std::printf("screen audit: Home > Settings > Wi-Fi > Network details did not stand four deep (%zu)\n", router::Depth());
         return 1;
     }
     router::PopToRoot();
     Settle();
-    if (DottedMenuWords() != 0) return 1;
     AuditScreens();
     AuditStatusLine();
-    AuditLeaving();
+    AuditFolloupOverlays();
     AuditOverlays();
     router::PopToRoot();
     Settle();

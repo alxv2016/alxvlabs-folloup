@@ -90,7 +90,7 @@ each once and never overwrites a file that exists.**
 | File | Holds | Committed |
 | --- | --- | --- |
 | `CMakeLists.txt` | The project: `project.cmake`, `MINIMAL_BUILD`, the firmware's version, `project(folloup)` | Yes |
-| `main/` | `main.cpp`, `app_features.def`, its `CMakeLists.txt`, `idf_component.yml` | Yes |
+| `main/` | `main.cpp`, `app_features.def`, `bench_features.def`, `Kconfig.projbuild`, its `CMakeLists.txt`, `idf_component.yml` | Yes |
 | `components/` | `app_hooks`, `app_shell`, `board_config`, `board`, the display drivers, `devices`, `lvgl_display`, `ui`, `widgets`, `router`, `design_tokens`, the features | Yes |
 | `sdkconfig.defaults` | The settings that differ from ESP-IDF's defaults, each with its reason | Yes |
 | `sdkconfig` | The full configuration, generated from the defaults | No |
@@ -123,9 +123,12 @@ depend on are APP_ARCHITECTURE §1.
 - **`main`** does what ESP-IDF requires — the default event loop, NVS — then calls `app_shell::Install()`, each
   feature's `Install()`, and `app_shell::Run()`. It includes no feature's header.
 - **A feature is one line.** `main/app_features.def` holds one `FEATURE(<component>)` per feature — `folloup` and
-  `hw_test` today. The preprocessor reads the lines to declare and call each `<component>::Install()`; CMake reads the
+  `bench_console`. The preprocessor reads the lines to declare and call each `<component>::Install()`; CMake reads the
   same lines to make each a requirement of `main`. Wiring a feature therefore cannot drift from building it, and
-  deleting the line removes it.
+  deleting the line removes it. `main/bench_features.def` holds the bench build's features the same way — `hw_test`,
+  the hardware test: every build compiles them, but `main.cpp` installs them only while
+  `CONFIG_FOLLOUP_BENCH_FEATURES` is on (`sdkconfig.bench`), so the shipped image holds none of their code
+  (APP_ARCHITECTURE §4).
 - **`app_hooks`** is the registry: boot steps by phase (`kBoardUp`, `kReady`, `kLate`), what features add to home
   (`OnHomeBuilt`) and do each time it is entered (`OnHomeEntered`), and the bench console's words (`OnConsoleWord`).
   Registration happens in `Install()`, on the main task, before `Run()` seals it; a late or overflowing registration is
@@ -141,8 +144,10 @@ depend on are APP_ARCHITECTURE §1.
   error, so the shell stops the boot with it in the log.
 - **Adding a feature**: a component with `<name>.cpp` defining `<name>::Install()`, which registers with `app_hooks`.
   Add `PRIV_REQUIRES` for what it uses and no header unless another component needs one, then the `FEATURE(<name>)`
-  line. `components/folloup` is the shape for a FolloUp screen and `components/hw_test` for a bench feature
-  (APP_ARCHITECTURE §4); the template's `hello` feature is the bare shape.
+  line. `components/folloup` is the shape for a FolloUp screen and `components/bench_console` for a bench feature
+  (APP_ARCHITECTURE §4); the template's `hello` feature is the bare shape. A feature that must never ship, as
+  `components/hw_test`, takes its line in `bench_features.def` instead, and `verify.py run`'s `bench-build` check
+  builds it every run.
 
 The layering check, `esp_idf.py check`, holds these rules:
 

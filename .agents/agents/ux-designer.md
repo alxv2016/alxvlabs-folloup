@@ -118,7 +118,7 @@ next table.
 ## Mode: rewrite
 
 Input: a string table the person said yes to. Change exactly those strings, where they live in the firmware's sources
-— FolloUp's screens and words (`FOLLOUP_UI`), `components/widgets/`, `components/hw_test/` — and nothing else; then
+— FolloUp's screens and words (`FOLLOUP_UI`) and `components/widgets/` — and nothing else; then
 run the string check on the files you changed and fix every hit on the lines you wrote. Return the files and strings changed, and the check's
 command and count. A changed string reaches the glass only by a build and a flash: hand that to the `bench-runner`.
 

@@ -370,7 +370,7 @@ void TestEditInAnOverlay()
     Wait(10);
 }
 
-// A text view with no spare (`spare_below` 0, every screen but Summary's: the Sticky's, hw_test's, this page's) keeps the height, the padding and the
+// A text view with no spare (`spare_below` 0, every screen but Summary's: the Sticky's, the kit page's, this page's) keeps the height, the padding and the
 // pages it had before the spare existed, and draws no strip; the same view given a spare is taller by exactly that and has the one strip more.
 void TestTextViewSpare()
 {

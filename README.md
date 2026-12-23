@@ -145,12 +145,11 @@ The firmware keeps a small serial console for the bench. Type a word into a moni
 | --- | --- |
 | `shot` | Sends a screenshot of the reTerminal Sticky's screen (read it with the script below) |
 | `key up\|down\|ok\|hold [n]` | Presses a button `n` times through the real input path |
-| `bench` | Runs the refresh benchmark, one `animation` line a preset |
-| `anim`, `stop` | Runs the benchmark's bar without end; `stop` ends it, and the page walk |
-| `pages [n]` | Opens each home row and goes back, to walk every screen |
-| `speed [n]` | Picks the partial refresh's tuning, or lists them |
 | `sound [name\|band]` | Lists or plays the buzzer's sounds |
 | `help` | Lists them |
+
+A bench build adds the hardware test, with its own screens and the words `bench`, `anim`, `pages`, `stop` and `speed`; the shipped firmware holds none of it. Build it with
+`idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build` and flash it with `python3 tests/bench/flash.py --build-dir build-bench`.
 
 ```sh
 python3 tests/bench/screenshot.py -o shot.png   # the reTerminal Sticky's screen as a 480 × 800 portrait PNG
@@ -162,8 +161,8 @@ The firmware is in `main/` and `components/`, and the knowledge in `docs/`.
 
 | Path | Contents |
 | --- | --- |
-| [main/](main/) | The entry point and `app_features.def`, the features built in (`folloup`, `hw_test`, `bench_console`) |
-| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `folloup` (FolloUp's own screens), `hw_test`, `bench_console` (the serial console), and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
+| [main/](main/) | The entry point, `app_features.def`, the features built in (`folloup`, `bench_console`), and `bench_features.def`, the bench build's (`hw_test`) |
+| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board`, `board_config` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `design_tokens`, `folloup` (FolloUp's own screens), `bench_console` (the serial console), `hw_test` (the hardware test, in the bench build only), and Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` |
 | [tests/host/](tests/host/) | The host tests: the kit's rules and screens on your computer |
 | [tests/bench/](tests/bench/) | The reTerminal Sticky scripts: `flash.py`, `boot_check.py`, `console_word.py`, `screenshot.py`, `boardport.py` (the port) |
 | [docs/](docs/) | The hardware, the e-paper refresh, the design tokens, the app's architecture, the UI kit's plan |

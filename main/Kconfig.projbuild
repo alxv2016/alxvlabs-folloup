@@ -1,0 +1,11 @@
+menu "FolloUp bench features"
+
+    config FOLLOUP_BENCH_FEATURES
+        bool "Bench: install the features in main/bench_features.def"
+        default n
+        help
+            Adds the features listed in main/bench_features.def, such as the hardware test, to the build after the
+            app's own (APP_ARCHITECTURE §4). Off in every shipped build; the bench turns it on in sdkconfig.bench,
+            built in build-bench/.
+
+endmenu

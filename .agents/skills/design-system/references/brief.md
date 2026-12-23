@@ -108,8 +108,8 @@ calls the tokens normative and the prose their context.
 - **Name by role, not by value** — `colors.text-secondary`, `spacing.item`, `rounded.lg`; never `grey`, `sixteen` or
   `black` at a call site. The name outlives the value.
 - **The primitives live in the front matter and the header only** — `colors.scale.primary.*`, `colors.scale.sparse.*`,
-  `typography.scale-*`, the bare spacing steps; the roles refer to them, and a screen names a role. The hardware test's
-  type scale page is the one screen that shows primitives (DESIGN → Exceptions → The hardware-test demo).
+  `typography.scale-*`, the bare spacing steps; the roles refer to them, and a screen names a role. No screen shows
+  a primitive.
 - **One owner per value.** DESIGN.md decides it; the header carries it; a design file or the agent deck is a source for
   intent, never a second owner.
 - **A new token answers a need the scale cannot meet on more than one screen.** One screen's odd value is an exception

@@ -23,7 +23,7 @@ board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md
 | `[INK]` | From InkBoy (`github.com/kuslota/InkBoy`), whose scan method our SSD1677 scans adapt |
 | `[OSS]` | From the open-source drivers that load a waveform into an SSD2677's RAM: SolarOS (`github.com/nilseuropa/solar_os` at `8147f3e0`), on a Sticky V2.0, and the FreeInk SDK (`github.com/Free-Ink/freeink-sdk` at `9969055`), whose tables come from the Onyx Picco's firmware on a 3.97-inch SSD2677 panel |
 | `[FW]` | Proven by our firmware running on the board |
-| `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark is `hw_test`'s, the median of 30 partial frames per preset |
+| `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark, a bench screen then and the bench build's `hw_test` now (`bench`, run with `console_word.py --listen 120 bench` on a build from `tests/bench/flash.py --build-dir build-bench`), took the median of 30 partial frames per preset |
 | `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
 | `[D]` | Derived from the cited values, not measured |
 | `[?]` | Unverified — tracked in Open items |
@@ -268,7 +268,8 @@ Where it lives: `components/lvgl_display/display.cpp`.
 **The V1.0's presets, rated by the person after a test animation stopped**, one run each on a V1.0 at 30–34 °C,
 2026-12-13 `[SEEN]`. A sweep moved a rectangle across four lanes (white, light dither, dark dither, black); a bounce
 dropped four balls (a sparse eighth, the light dither, the dark dither, black). Both came from a test screen that is
-not in the firmware; the benchmark's bar (`anim`) is the moving test it keeps. Frames are those drawn in 20 s.
+in no firmware today; the moving test that followed, the benchmark's bar (`anim`), is in the bench build only, in
+`hw_test`. Frames are those drawn in 20 s.
 
 | Preset | Frames, sweep / bounce | After the sweep: white, light, dark, black | After the bounce: four balls |
 | --- | --- | --- | --- |
@@ -277,7 +278,7 @@ not in the firmware; the benchmark's bar (`anim`) is the moving test it keeps. F
 | P2 Balanced | 158 / 71 | none, faint, clear, clear | faint, clear, faint, faint |
 | P6 Clean-up | 159 / 71 | none, none, none, none | none, faint, faint, none |
 
-- **A preset is chosen on the board** — the Display screen's Speed button, or `speed <n>` on the console `[FW]`.
+- **A preset is chosen in code** — `lvgl_display::SetTuning(preset)`, the default `DefaultTuning()`; no screen and no console word calls it `[FW]`.
 - **Each driver refuses a value off its allow-list** — the SSD2677's frame rate `0x02`–`0x05` or `0x08`; the SSD1677's
   scans 1–8 frames and a budget of 2–15 `[FW]`.
 
@@ -491,13 +492,13 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | How the SSD2677's OTP data is laid out — a marker, `5A` `xx` `0F` `5A` with `xx` `0x5E`, `0x0F` or `0xAF`, opens eight blocks, 455 bytes apart but for two gaps of 870; most bytes are `0xFF` with a few bits cleared, like the RAM waveform's counts (§3.6) `[MEAS]`. No public document gives the layout `[?]` | Open | The same dump, its blocks matched against the RAM waveform's tables and groups |
 | Whether a RAM waveform (`0x20`) drives our V2.0 safely and faster than 85 Hz partials `[OSS]` | Open — its scans move pixels 3 times faster but fade the held ones (§3.6) | The level codes from Solomon Systech or Seeed: one that holds a pixel undriven, or a VCOM setting that keeps held pixels unmoved; then the held-pixel test of §3.6 again on a bench V2.0 |
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
-| The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
-| Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | The benchmark with a forced 35 °C and 50 °C partial slot on a V2.0 board |
+| The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | A benchmark with a 65 Hz preset on a V2.0 board — the bench build's benchmark (`bench`) holds none, so its `hw_test` gets one |
+| Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | A benchmark build with a forced 35 °C and 50 °C partial slot on a V2.0 board |
 | Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
-| Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
+| Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]`. On 2026-12-23 the bench build's `bench` on a V1.0, on USB, gave Seeed 547, Keep waveform 546, Scan 2 x 12 106, Scan 3 x 10 125, Scan 4 x 10 144, P2 Balanced 107 and P6 Clean-up 106 ms a frame `[MEAS]`: the full partials within 2–5 ms of §4.2, every scan preset about 20 ms slower — a per-frame offset whose cause (the restored bench screen, LVGL, the board) is not known | Open | A benchmark build run three times on a V1.0 board at room temperature, beside §4.2's commit |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
 | Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the dynamic rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
-| Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset: the benchmark's bar (`anim`), or a sweep and a bounce on a test screen built for it |
+| Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset, on the bench build's moving test (`anim`, in `hw_test`) |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
 | Whether auto-sleep's leaf, drawn by scans and finished by the clean-up pass at once before `SleepPanel`'s standby and deep sleep (§3.3), reads clean on a V1.0 for the minutes before the chip sleeps, and whether the supply left on at deep sleep before this change had marked the glass | Open | The leaf photographed on a V1.0 after the panel sleeps, with the pass and without |

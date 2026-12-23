@@ -408,13 +408,13 @@ their value on each refresh — the design check reads them (§7).
 | `kSoundBandLowHz`, `kSoundBandHighHz` | 2000, 6000 Hz | `sound.band-low`, `sound.band-high`: every pitch between, round the buzzer's 4 kHz resonance; the header's `static_assert`s hold the six to it as it compiles (§6), and `tests/host/sound_rules_test.cpp` checks the sounds as played `[HOST]` |
 | `kSoundTickMaxMs`, `kSoundMaxMs` | 40, 600 ms | `sound.tick-max`, `sound.max`: a tick's longest and any other sound's, held by the same two |
 | `kWaitIndicatorDelayMs` | 1000 ms | Declared for DESIGN.md's rule — a wait's indicator drawn only once the wait has run this long, `motion.wait-indicator`; no screen has a wait indicator yet |
-| `kSelfUpdateMinMs` | 5000 ms | The period of the hardware-test screens' self-updates (Sensors, Battery and power) — DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`, which no code enforces |
+| `kSelfUpdateMinMs` | 5000 ms | Declared for DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`; no code uses or enforces it, since no screen redraws itself on a timer |
 | `kClockTickMs` | 60000 ms | Declared for DESIGN.md's clock redraw, `motion.clock-tick`: the live model redraws the bars when the clock's minute turns, read every 2 s, not on a timer of this period, so the tick stays on the minute (docs/FOLLOUP_UI_PORT.md §19) |
 | `kMotionKeyRepeatDelayMs` | 600 ms | How long UP or DOWN is held before it steps again, `motion.key-repeat-delay` — `kKeyRepeatDelayUs` in `key_rules.h`, which also lets a step that drew nothing be followed this long after it |
 | `kMotionKeyRepeatPeriodMs` | 500 ms | How often a held UP or DOWN steps after that, `motion.key-repeat-period` — `kKeyRepeatPeriodUs` in `key_rules.h` |
 
 - **The six sound words are DESIGN.md's `sound.*` tokens, and `devices` plays them by word** (`sounds.h`: `kSounds`, in
-  `sound::Word`'s order, `devices::Play(Word)`); the hardware test's Buttons and buzzer screen has a row for each, and the
+  `sound::Word`'s order, `devices::Play(Word)`); the
   console's `sound <name>` plays one by its token's name (`tick`, `at-end`, `error`, `success`, `recording-start`,
   `recording-stop`). The person chose each by ear on a V1.0 from candidates in the agent deck's style.
 - **A widget asks the at-end sound by cue, never the buzzer** — `lvgl_display::PlayCue(Cue::kAtEnd)`, which the shell
@@ -426,11 +426,10 @@ their value on each refresh — the design check reads them (§7).
   lift. UP and DOWN that walk a list's rows leave it at its end for the next control, as the group wraps, and ask nothing.
   `tests/host/slide_off_lvgl_test.cpp` and `swipe_lvgl_test.cpp` count the cue `[HOST]`. On a V1.0 and a V2.0 the at-end
   sound cuts a key's tick, and the outcome sounds read through a refresh in flight `[SEEN]`.
-- **Outcomes sound where they happen** — the hardware test's Microphone screen plays `sound.recording-start` at the press,
+- **Outcomes sound where they happen** — a recording plays `sound.recording-start` at the press,
   lets the microphone settle at least as long as the sound has left, so the recording never holds it, and closes on
-  `sound.recording-stop`, or `sound.error` when the read failed; its Storage screen's Read says its outcome in the
-  status line — "Card read." sounds `sound.success`, "No card. Insert one to read it." and the mount failure sound
-  `sound.error` — while its label keeps the facts (the next bullet). The kit page's keyboard and dialog
+  `sound.recording-stop`, or `sound.error` when the read failed; a status line's success sounds `sound.success` and its
+  error `sound.error` (the next bullet). The kit page's keyboard and dialog
   are samples with no real outcome — Join with too short a password is a disabled action, which gets the tick alone, and
   a destructive action confirmed gets the press's tick (DESIGN → Motion → Sound) — so they sound none.
 - **The status line sounds by cue and refreshes the band alone** — `router::Say` asks `lvgl_display::PlayCue(Cue::kSuccess)`
@@ -444,14 +443,12 @@ their value on each refresh — the design check reads them (§7).
   leave a faint trace of; on a V1.0 and a V2.0 a retraction leaves none and the band reads as plain words with no box, so
   the rule stays drawn only while news shows `[SEEN]`.
   `tests/host/status_rules_test.cpp` and `status_line_lvgl_test.cpp` hold the rules and the layout `[HOST]`.
-- **A full refresh is drawn for**: the first frame after boot or wake; a full a screen asks for (`RequestFull`, the
-  hardware-test screens'); the update after `kRefreshPartialLimit` partials; the one-bit frame after a greyscale
+- **A full refresh is drawn for**: the first frame after boot or wake; a full a screen asks for (`RequestFull`, Home's tile pressed on Home); the update after `kRefreshPartialLimit` partials; the one-bit frame after a greyscale
   refresh; on the V1.0, the pause of 2 s after 150 frames by scans; and, as a recovery, a partial that fails — drawn
   again in full at once — and the next frame after a failed refresh, settle or standby, since the glass is then
   unknown. In order, with the code that sets each:
   [STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets). A greyscale full refresh is
-  for a still screen showing an image (DESIGN → Colors → The four levels); no product screen has one yet, and the
-  hardware-test Four greys screen draws one as a fixture.
+  for a still screen showing an image (DESIGN → Colors → The four levels); no screen draws one.
 - **DESIGN.md also keeps a full refresh for closing a full-glass overlay and for the first frame after waking** (DESIGN →
   Motion → Nothing animates): the router sets one as a full-glass overlay closes — the keyboard is the one —
   (`router::CloseOverlay` calls `lvgl_display::RequestFull`). Going to sleep is no full refresh: the sleep mark (`DeviceStatus.asleep`) is drawn by
@@ -545,8 +542,8 @@ their value on each refresh — the design check reads them (§7).
 - **An open overlay holds the screen under it, by DESIGN.md's rule** — what changes underneath is kept in state and
   drawn when the overlay closes, so the overlay's own refresh is never queued behind the page's. The select sheet, the dialog
   and the keyboard are overlays on the router's stack (APP_ARCHITECTURE §7): the screen under one hears `OnCovered(true)` as the
-  first opens and `OnCovered(false)` as the last closes, and the hardware-test screens that update themselves (Sensors, Battery
-  and power) pause their timer meanwhile and, uncovered, read at once (`lv_timer_ready`).
+  first opens and `OnCovered(false)` as the last closes, and a list that changed under it
+  is drawn as the last closes (Follow-ups, Notes, To-dos).
 - **Which refresh a frame gets is the display's policy** — a refresh by the controller's own waveform, or, on the
   SSD1677, scans for a small change; scans never count toward `kRefreshPartialLimit`, and after 150 scan frames the next
   pause of 2 s gets the full refresh ([STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets)).
@@ -658,7 +655,7 @@ their value on each refresh — the design check reads them (§7).
 - **The screen audit reads every screen for an instruction, range 0** — each view's text, but Welcome's, is searched for a
   sentence that opens with Press, Hold, Tap, Swipe, Click or Scroll, and for the lines that name what a key does ("hold
   OK", "UP or DOWN", "to wake").
-  The hardware-test, bench, kit and the sleep and power-off screens are searched like the rest
+  The kit page and the sleep and power-off screens are searched like the rest
   (DESIGN → Accessibility).
   A lone word is a name, and a fact such as "No tap yet" or "3 presses" is no instruction.
   A fixture of the strings once drawn runs first and stops the audit if it misses one or flags a fact `[HOST]`.
@@ -854,7 +851,7 @@ their value on each refresh — the design check reads them (§7).
   There is no cancel and no footer bar.
   The footer is the screen's own while a roller is open.
   `tests/host/roller_rules_test.cpp` and `roller_lvgl_test.cpp` hold the rules and the widget on LVGL's real input — the rows' sizes,
-  the name's place, the reach, the touch on each row and beyond — and the Clock screen's set (`hw_test/clock_rules.h`) `[HOST]`.
+  the name's place, the reach, the touch on each row and beyond `[HOST]`.
   The host render of Time's rollers, in the six states of Time mock 7, is pixel for pixel the approved draft with the draft's own column widths
   (139, 138, 139), and one pixel apart in two columns with LVGL's `flex-grow`.
 - **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel). The card is 432 × 580 on the
@@ -873,8 +870,7 @@ their value on each refresh — the design check reads them (§7).
   the drag to go to. Skip leaves at any depth, the root included; holding OK does not leave (it records, DESIGN → Focus and input). The host render of the built screen is pixel for pixel the approved draft `[HOST]`.
   That holds for cards 1, 2 and 4, with the ring on each stop, on a partial and on a full refresh.
   The test in `tests/host/carousel_lvgl_test.cpp` drives it with a scripted finger and the buttons, and pins Skip's box, its tap rectangle to the pixel and the
-  focus order `[HOST]`. The hardware test's "Welcome" screen shows it with four
-  cards of illustrative copy.
+  focus order `[HOST]`. FolloUp's Welcome screen is built on it.
   `CarouselOptions` lets a screen set the title's and the words' roles, the gap between them and the card it opens on (`first`). The dots and the card are made on that
   card. LVGL lays a dot's width out from its state only once the first frame is drawn, so a turn before it would leave the dots stale. A card may carry
   a `CarouselIllustration`. Its picture stands in a holder 392 wide and as tall as the picture, on the card's inner foot, at the left or centred.
@@ -918,10 +914,8 @@ their value on each refresh — the design check reads them (§7).
   - **A click on another one** clears the group's other tagged children and then sends `LV_EVENT_VALUE_CHANGED` on itself.
   - **A card of any number** flips and sends each time.
   - **`SetRadioChosen` and `SetChoiceChosen`** set the state, clearing the group when they choose, and send nothing.
-  - **The hardware test's Reminders screen** does no clearing of its own: it listens for the change and says the choice in the
-    status line (`router::Say`).
   - **`tests/host/choice_group_lvgl_test.cpp`** drives OK and a tap through the real input.
-- **The kit page shows every widget on the glass** (`UI kit` on the hardware-test home), each with a disabled sample where it can be disabled.
+- **The kit page shows every widget on the glass** (`tests/host/kit_page.cpp`, route `kit`, host-only), each with a disabled sample where it can be disabled.
   - **Buttons and rows:** buttons, buttons with a glyph, icon buttons, toggle rows, toggle icon rows, checkbox rows, radio button rows, rows, chips and segments.
   - **Progress and choice:** progress, step and page dots, radio rows, choice cards and sliders.
   - **Lists and text:** a paged list view and text view, and Wi-Fi network rows.
@@ -1216,7 +1210,7 @@ The actions sheet with `no_foot` (DESIGN → Exceptions → The save sheet has n
 - **The actions sheet is the select sheet with no field**. `OpenActionsSheet` shares `OpenSelectSheet`'s sheet: its height for the options it has
   (three: 408, top 392), its overlay and its Cancel. No option is chosen. Its answer is the option's index, reported after the sheet has closed
   and focus is back on the row.
-- **The text view takes a role and a width** (`TextViewSpec`). The default is the hardware test's, `caption-loose` across the content, unchanged.
+- **The text view takes a role and a width** (`TextViewSpec`). The default is `caption-loose` across the content.
   - The Sticky's is `title` on a 36 px line, 408 wide and 13 lines high, with `FitLineBox` on each line.
   - Its words run in 392, or 380 while the view has pages, so the lane stands inside it.
   - Its thumb is the view's share of the text's own lines (`lane_by_lines`).

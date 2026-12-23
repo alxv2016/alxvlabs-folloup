@@ -19,7 +19,7 @@ load, what each mode returns and where you stop.
 
 - [DESIGN.md](../../DESIGN.md), and FolloUp's screens, overlays, widgets, styles, tokens, glyphs and copy —
   `components/folloup/`'s screens, widgets and words (`FOLLOUP_UI` in `.agents/project.py`; its model and logic,
-  `live_*`, `mock_model.*` and `*_rules.h`, are not yours), `components/hw_test/`'s screens, `components/widgets/`,
+  `live_*`, `mock_model.*` and `*_rules.h`, are not yours), `components/widgets/`,
   `components/ui/`, `components/design_tokens/`, and the refresh policy in `components/lvgl_display/` where a screen's
   change costs the glass.
 - Accessibility, focus and input; tokens, type, spacing, strokes, radius, dithers, the refresh, feedback; components;
@@ -108,7 +108,7 @@ today's frame of the screen.
 
 Draw no key legend or instruction on any screen: no "UP or DOWN steps", "OK keeps", "Hold OK cancels", "Tap each
 corner mark", in a footer, a sheet, a caption or anywhere, even where today's code draws one. The rule covers every
-screen — the hardware-test and bench screens and the sleep and power-off screens included — and a hint once allowed is
+screen and overlay — the host's kit page and the "Shut down device?" dialog included — and a hint once allowed is
 no precedent. That code is a defect to flag, not a precedent (`ui-designer` → Never; DESIGN.md → Accessibility). The
 one exception is Welcome, which teaches the keys like an instruction manual; no other screen does.
 

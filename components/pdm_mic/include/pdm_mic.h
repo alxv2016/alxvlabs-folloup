@@ -1,6 +1,6 @@
 // The PDM microphone, ported from the earlier firmware's pdm_mic with its names and logic kept (FOLLOUP_UI_PORT §19,
-// slice 3). It owns the I2S PDM RX channel and PDM_EN's level — the one owner of both, which the hardware test's
-// listener reaches through microphone_service too (STICKY_HARDWARE_SPECS §4.2).
+// slice 3). It owns the I2S PDM RX channel and PDM_EN's level — the one owner of both, which the bench console's
+// listener in `devices` reaches through microphone_service too (STICKY_HARDWARE_SPECS §4.2).
 
 #ifndef PDM_MIC_H_
 #define PDM_MIC_H_

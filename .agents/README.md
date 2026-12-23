@@ -133,18 +133,18 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | Agent | What it reviews | Model / effort | Scope |
 | --- | --- | --- | --- |
 | [`code-reviewer`](agents/code-reviewer.md) | The code: correctness, the project's rules, coupled changes, what must never ship, docs in the same change | sonnet / high | `project` |
-| [`app-reviewer`](agents/app-reviewer.md) | `main/`, the shell, the hooks, the router and features: layering E1–E5, lifecycle, claims, LVGL threading | sonnet / high | `project` |
+| [`app-reviewer`](agents/app-reviewer.md) | `main/`, the shell, the hooks, the router and features, the bench build's `hw_test` among them: layering E1–E5, lifecycle, claims, LVGL threading | sonnet / high | `project` |
 | [`doc-reviewer`](agents/doc-reviewer.md) | The docs: form against the guidelines, truth against the code | sonnet / medium | `project` |
 | [`harness-reviewer`](agents/harness-reviewer.md) | The kit: every agent and skill listed, every judge wired, every lesson, yes and weight recorded | sonnet / medium | `project` |
 | [`ui-designer`](agents/ui-designer.md) | UI and DESIGN.md, in review mode: the gates, accessibility, principles, tokens, components | sonnet / high | `project` |
 | [`ux-designer`](agents/ux-designer.md) | The experience and the words of a UI change, in review mode | sonnet / high | `project` |
-| [`sticky-hardware`](agents/sticky-hardware.md) | The board, its drivers, the spec and `sdkconfig.defaults`, in review mode | sonnet / high | `project` |
+| [`sticky-hardware`](agents/sticky-hardware.md) | The board, its drivers, the bench build's hardware test (`components/hw_test`), the spec, `sdkconfig.defaults` and `sdkconfig.bench`, in review mode | sonnet / high | `project` |
 
 ### Runners — they operate the board
 
 | Agent | What it is for | Model / effort | Scope |
 | --- | --- | --- | --- |
-| [`bench-runner`](agents/bench-runner.md) | Flashes a reTerminal Sticky, checks its boot, drives it by bench words and keys, benchmarks the refresh and takes the glass's frame, with the bench scripts in `tests/bench/`; a walk that passes stands for the sign-off | sonnet / medium | `project` |
+| [`bench-runner`](agents/bench-runner.md) | Flashes a reTerminal Sticky, checks its boot, drives it by bench words and keys, times the refresh and takes the glass's frame, with the bench scripts in `tests/bench/`; a walk that passes stands for the sign-off | sonnet / medium | `project` |
 
 Why each runs on the model it does: [HARNESS.md](HARNESS.md) §8.
 

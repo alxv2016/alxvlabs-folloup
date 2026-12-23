@@ -28,7 +28,7 @@ enforce one belong to the skills that own them.
 - Before writing logic, a type, a stored format, a driver's frame or a screen's state.
 - Debugging a failure — a crash, a ghost, a reset — or after a second fix fails for the same reason.
 - Writing, reviewing or keeping a host test or a bench check.
-- Measuring a refresh time, the benchmark's frame, the internal heap or the binary's size.
+- Measuring a refresh time, the internal heap or the binary's size.
 - Planning a migration, a rename, a refactor, a screen's port or any multi-step change.
 - Before declaring a task done, or reporting a result.
 - Tempted to ask the person "should I do X?".
@@ -121,6 +121,8 @@ No script reads a principle; these are read.
   decision (Do 1).
 - **The fix passes the check and the bug comes back** → the symptom was guarded, not the cause → find the state's
   origin (Do 3).
+- **A deleted component's words still taught by the kit** → the sweep searched for its name alone → grep the console
+  words, screens and routes it owned too ([blast radius](references/blast-radius.md) → Traps).
 - **Every refactor breaks a dozen tests that check nothing a user sees** → tests pinned to internals → rewrite them
   against the interface (Do 4).
 - **A partial "twice as fast" that vanishes on the next run** → the other controller, another temperature's waveform,

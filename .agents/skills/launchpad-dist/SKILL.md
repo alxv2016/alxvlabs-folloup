@@ -111,7 +111,7 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
 7. The device test on a V1.0 and a V2.0, from `firmware/<version>/`'s parts with `tests/bench/flash.py --build-dir`
    pointed at a folder holding them and a `flash_args` of their offsets — a write below the app, which needs no yes
    and leaves a line in `.agents/evals/actions.jsonl` (AGENTS.md rule 14) — then `boot_check.py`; the bench scripts
-   walk Home and a hardware-test screen with the keys, and the person tries touch, restarts the device, unplugs and
+   walk Home and one of FolloUp's screens with the keys, and the person tries touch, restarts the device, unplugs and
    replugs USB; a second install. The results into the README's record.
 8. Commit in the clone (`feat: add FolloUp <version>`); on the person's word, push to `origin` and open the pull
    request against Seeed's `main` with their template filled in, titled `Update FolloUp <version>`.
@@ -139,8 +139,8 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
   delete `sdkconfig` before a release to be sure.
 - **`dist/` refused by the pre-commit hook or ignored by git** → `dist/` listed in `GENERATED` or `.gitignore` → it is
   committed on purpose here, so neither lists it.
-- **The app's screens or what a release holds change** → `ABOUT` in `make_dist.py` still says the release is the UI
-  kit and hardware test, and `--check` regenerates the texts from it, so it cannot see it stale → change `ABOUT`
+- **The app's screens or what a release holds change** → `ABOUT` in `make_dist.py` still names the screens the
+  release held before, and `--check` regenerates the texts from it, so it cannot see it stale → change `ABOUT`
   in the same change, then run `make_dist.py`.
 - **A feature starts keeping something more in NVS** → the texts name only what `KEPT` lists → change `KEPT`
   in `make_dist.py` and APP_ARCHITECTURE §8 in the same commit, and say in the steps what an erase then loses.

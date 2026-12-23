@@ -11,7 +11,7 @@ e-paper panel (SSD1677 on V1.0, SSD2677 on V2.0, one image for both), GT911 touc
 a microphone, a fuel gauge and an RTC ([STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md)). It is built with
 ESP-IDF 6.1.1 and LVGL 9, flashed over USB or from the browser ([APP_ARCHITECTURE §8](docs/APP_ARCHITECTURE.md#8-browser-flashing)).
 FolloUp's screens are being ported onto the e-ink UI kit over a mocked model, with the old logic kept
-([FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md)); the hardware test is the second feature. This is the entry point for any
+([FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md)); `bench_console`, the bench's serial console, is the second feature. This is the entry point for any
 coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI…): where knowledge lives, which skills and agents exist,
 and the rules for every change.
 
@@ -27,7 +27,7 @@ and the code: find out which is intended before changing either
 
 | Path | Holds |
 | --- | --- |
-| [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `hw_test` plug in — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
+| [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `folloup` and `bench_console` plug in, and `hw_test`, the hardware test kept as the hardware skill's reference, is the bench build's alone (`main/bench_features.def`, `sdkconfig.bench`) — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
 | [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature, each ported over a mocked model — [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) |
 | [`components/epaper`](components/epaper/), [`ssd1677`](components/ssd1677/), [`ssd2677`](components/ssd2677/) | The display drivers: the panel interface and bus, and each controller — how the glass is refreshed is [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) |
 | [`DESIGN.md`](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: principles, and every token in its front matter — its code side is [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) |
@@ -37,7 +37,7 @@ and the code: find out which is intended before changing either
 | `.agents/` | The agent kit: skills, agents, rubrics, hooks, the project settings ([.agents/README.md](.agents/README.md)) |
 
 Every arrow points at `app_hooks` or down at the board, never at a feature. Main points at `app_shell` and the listed features. The shell,
-`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `hw_test`, `bench_console`) points at `app_hooks`
+`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `bench_console`, and the bench build's `hw_test`) points at `app_hooks`
 and the shared components, `router` among them. The `widgets` component points at `router`, and `router` at `lvgl_display`. The `board` component
 points at `board_config` and the display drivers. The check, `esp_idf.py check`, fails a break (E1–E5,
 [APP_ARCHITECTURE §2](docs/APP_ARCHITECTURE.md#2-rules)).
@@ -136,7 +136,7 @@ An agent is a focused role with its own prompt in [.agents/agents/](.agents/agen
 | [`ux-designer`](.agents/agents/ux-designer.md) | Frames flows as UX briefs, plans research, writes the words on screens and judges every UI change's experience and words, from the ux-designer and ux-content skills; modes frame, research, write, rewrite and review | `project` |
 | [`doc-writer`](.agents/agents/doc-writer.md) | Creates and writes docs in `docs/` from verified facts, and proposes closing the open items new results answer; modes outline, write, rewrite and curate | `project` |
 | [`sticky-hardware`](.agents/agents/sticky-hardware.md) | Builds board drivers, judges every change to the board, its drivers, the spec and `sdkconfig.defaults`, diagnoses a board and keeps the hardware spec true; modes build, review, diagnose and spec | `project` |
-| [`bench-runner`](.agents/agents/bench-runner.md) | Flashes a Sticky, checks its boot, drives it by bench words and keys, benchmarks the refresh and takes the glass's frame; a walk that passes stands for the sign-off | `project` |
+| [`bench-runner`](.agents/agents/bench-runner.md) | Flashes a Sticky, checks its boot, drives it by bench words and keys, times the refresh and takes the glass's frame; a walk that passes stands for the sign-off | `project` |
 | [`code-reviewer`](.agents/agents/code-reviewer.md) | Reviews a diff to the code against the project's rules | `project` |
 | [`app-reviewer`](.agents/agents/app-reviewer.md) | Reviews diffs to `main/`, the shell, the hooks, the router and features — layering E1–E5, lifecycle, claims, LVGL threading | `project` |
 | [`doc-reviewer`](.agents/agents/doc-reviewer.md) | Checks docs against the guidelines (form) and the code (drift) | `project` |

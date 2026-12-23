@@ -113,7 +113,7 @@ hand-over that skipped a gate.
   `design-system` skill).
 - **Draw a key legend or an instruction on any screen but Welcome** — no "UP or DOWN steps", "OK keeps", "Hold OK
   cancels", "Tap each corner mark" in a footer, sheet, roller, dialog, empty state or caption, in any mock or build.
-  The rule covers every screen — the hardware-test and bench screens and the sleep and power-off screens included —
+  The rule covers every screen and overlay — the host's kit page and the "Shut down device?" dialog included —
   and a hint the build once allowed is no precedent. The Sticky has no screen reader: an accessible name is never drawn
   as text, and words on the glass never stand in for one (ACCESSIBILITY §14). A legend the existing code draws, or a
   doc line that defers its removal, is a defect to flag, never a precedent to copy. Welcome, the onboarding carousel,

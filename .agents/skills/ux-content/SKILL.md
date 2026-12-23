@@ -23,7 +23,7 @@ sounds carry the outcome's kind; there is no screen reader, so the visible word 
 that changes is a partial refresh.
 
 **The scripts.** [scripts/ux_lint.py](scripts/ux_lint.py), the string check, reads `UX_STRINGS` from
-`.agents/project.py` — the C++ files of `components/folloup`, `components/hw_test` and the widgets kit, with the calls
+`.agents/project.py` — the C++ files of FolloUp's screens and words (`FOLLOUP_UI`) and the widgets kit, with the calls
 that carry words (`widgets::Make…`, `ui::NewLine`, `router::Say`, LVGL's own). [scripts/ux_proxies.py](scripts/ux_proxies.py)
 measures each string against the room its element has (UX_CONTENT §2.4) and the share each rule flags; the screen
 audit adds its numbers to the `ux-designer` judge's results (UX_CONTENT_RUBRIC §5). Both need git and Python 3.9+.
@@ -109,8 +109,8 @@ Every string is purposeful, short, human and means one thing — and is edited i
 - **An exclamation mark anywhere** — DESIGN's voice has none (UX_CONTENT §3.2).
 - **"Please" in an instruction, "we" for FolloUp, or "sorry" for a routine fault** (UX_CONTENT §1.3, §7.5).
 - **A key legend or an instruction on any screen but Welcome** — "UP or DOWN steps", "OK keeps", "Hold OK cancels",
-  "Tap each corner mark", in a footer, sheet, roller, dialog, empty state or caption; the hardware-test and bench
-  screens included; a legend the code draws is a defect to remove (UX_CONTENT §5.14; DESIGN → Accessibility).
+  "Tap each corner mark", in a footer, sheet, roller, dialog, empty state or caption; every screen and overlay
+  included; a legend the code draws is a defect to remove (UX_CONTENT §5.14; DESIGN → Accessibility).
 - **"How to fill it" in an empty state** — "Hold OK to record a note" (UX_CONTENT §5.8).
 - **A placeholder as the only label** — an `lv_textarea`'s placeholder included (UX_CONTENT §5.4).
 - **A direction, a shape or a place as the only way to find a control** — name it or its key (UX_CONTENT §4.3).

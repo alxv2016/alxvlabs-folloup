@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The screen audit: builds and runs tests/host/screen_audit_lvgl_test.cpp — every screen, the UI kit page a glass-full at a
-time and its overlays, drawn by the firmware's own code on LVGL's renderer — and prints what it measured for the
+"""The screen audit: builds and runs tests/host/screen_audit_lvgl_test.cpp — every FolloUp screen and overlay, the UI kit page
+(tests/host/kit_page.cpp) a glass-full at a time and its overlays, drawn by the firmware's own code on LVGL's renderer — and
+prints what it measured for the
 ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and the ux-designer judge (flow, and the
 words' clear, short, human and next-step from the ux-content skill's ux_proxies.py, in the same scope: with_words).
 
@@ -11,12 +12,14 @@ words' clear, short, human and next-step from the ux-content skill's ux_proxies.
     python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test
 
 A review scores the change, an audit the product. Bare, the audit keeps only the metrics of the screens whose sources the
-change touched (against HEAD): each screen is mapped to the function in components/hw_test/hw_test.cpp that builds it
-(SCREENS), and a function is touched when the change wrote in it or it calls one that is — across files by the names the
+change touched (against HEAD): each screen is mapped to the functions that build it, each named with its file — a FolloUp
+screen's Make in components/folloup, the kit's in tests/host/kit_page.cpp (SCREENS) — and a function is touched when the
+change wrote in it or it calls one that is — across files by the names the
 UI's headers declare, so a widget change touches every screen that uses that widget. A change to the shared foundation
 (EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; app_hooks is read like the widgets, so a hook
-touches the screens that call it, and a hook table's size none. A deletion after a whole statement blames no line beside
-it. A change to no UI source touches none, and the
+touches the screens that call it, and a hook table's size none. FolloUp's UI files are project.py's FOLLOUP_UI: its model
+and logic (live_*, mock_model.*, *_rules.h) draw nothing and touch no screen. A deletion after a whole statement blames no
+line beside it. A change to no UI source touches none, and the
 program is not even built — no screen cap applies, and only the words a change wrote are measured. With --all, every
 metric is kept.
 
@@ -48,6 +51,7 @@ import tempfile
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
+from fnmatch import fnmatch
 from pathlib import Path
 
 ROOT = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
@@ -57,41 +61,52 @@ JUDGES = ("ui-designer", "ux-designer")
 _spec = importlib.util.spec_from_file_location("code_proxies", ROOT / ".agents/skills/harness/scripts/code_proxies.py")
 code_proxies = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(code_proxies)  # its C/C++ function reader, comments and strings blanked
+_spec = importlib.util.spec_from_file_location("project", ROOT / ".agents/project.py")
+project = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(project)  # FOLLOUP_UI: FolloUp's files that draw, by the person's ruling of 2026-12-21
 
 # --- Which screens a change touched -------------------------------------------------------------------------------------
 
-HW_TEST = "components/hw_test/hw_test.cpp"
-# Each screen the audit names (its kScreens and its views) → the functions in hw_test.cpp it is built from — the route's
-# factory, which names its create, enter and leave callbacks — and any file that is wholly its own.
+FOLLOUP = "components/folloup/"
+KIT = "tests/host/kit_page.cpp"
+# Home is built by app_hooks::BuildHome, which runs the builder FolloUp registers (home.cpp's Build) and its Enter; the
+# overlays the audit draws over Home are Home's too.
+HOME = (("components/app_hooks/app_hooks.cpp", "BuildHome"), (FOLLOUP + "home.cpp", "Build"),
+        (FOLLOUP + "home.cpp", "Enter"))
+# Each screen the audit names (its kScreens, its overlays and its views) → the functions it is built from, each (file,
+# name) — a routed screen's Make, the factory that names its create callback; an overlay's Open — and any file that is
+# wholly its own.
 SCREENS = {
-    # Home's builder is app_hooks::BuildHome, read with the UI sources: a change to it, or to a hook it calls, touches
-    # home. A root is a function in HW_TEST unless its spec names the file it is in (`in`).
-    "home": {"roots": ("BuildHome",), "in": "components/app_hooks/app_hooks.cpp", "files": ("components/app_shell/screen_home.cpp",
-                                                "components/app_shell/screen_home.h")},
-    "display": {"roots": ("DisplayScreen",)}, "four greys": {"roots": ("GraysScreen",)},
-    "type scale": {"roots": ("TypeScaleScreen",)}, "kit": {"roots": ("KitScreen",)},
-    "benchmark": {"roots": ("BenchmarkScreen",)}, "touch": {"roots": ("TouchScreen",)},
-    "buttons": {"roots": ("ButtonsScreen",)}, "sensors": {"roots": ("SensorsScreen",)},
-    "clock": {"roots": ("ClockScreenRoute",)}, "welcome": {"roots": ("WelcomeScreen",)},
-    "power": {"roots": ("PowerScreen",)}, "storage": {"roots": ("StorageScreen",)},
-    "microphone": {"roots": ("MicrophoneScreen",)}, "reminders": {"roots": ("RemindersScreen",)},
-    "about": {"roots": ("AboutScreen",)},
-    "status line": {"roots": ("StorageScreen",)},  # Storage's news, said through router::Say
-    "keyboard": {"roots": ("KitScreen",)}, "dialog": {"roots": ("KitScreen",)}, "select sheet": {"roots": ("KitScreen",)},
+    "home": {"roots": HOME, "files": ("components/app_shell/screen_home.cpp", "components/app_shell/screen_home.h")},
+    **{name: {"roots": ((FOLLOUP + f"{stem}.cpp", "Make"),)} for name, stem in (
+        ("follow-ups", "followups"), ("summary", "summary"), ("vibe check", "vibe"), ("notes", "notes"),
+        ("to-dos", "todos"), ("details", "details"), ("settings", "settings"), ("wi-fi", "wifi"),
+        ("network details", "network_details"), ("time", "time_page"), ("welcome", "welcome"))},
+    "sticky": {"roots": HOME + ((FOLLOUP + "sticky.cpp", "Open"),)},
+    "record": {"roots": HOME + ((FOLLOUP + "record.cpp", "Begin"),)},  # Home with the mic on its bar
+    "save as": {"roots": HOME + ((FOLLOUP + "record.cpp", "End"),)},   # the sheet End opens
+    "power off": {"roots": HOME + ((FOLLOUP + "power_off.cpp", "Open"),)},
+    "status line": {"roots": ((KIT, "StatusScreen"),)},  # the kit's page whose title has news under it (router::Say)
+    **{name: {"roots": ((KIT, "KitScreen"),)} for name in ("kit", "keyboard", "dialog", "select sheet")},
 }
 # The foundation every screen stands on: a change here touches them all.
 EVERY_SCREEN = ("components/ui/", "components/lvgl_display/", "components/router/", "components/design_tokens/",
                 "components/widgets/marks/")
 # The sources whose functions are read for who calls whom; the headers' names are what one file may call in another.
 # app_hooks is read, not taken whole: a screen reaches it only by calling it, as home's builders, and most of it — boot
-# steps, console words and their tables — no screen calls.
-UI_SOURCES = ("components/hw_test/", "components/app_shell/screen_", "components/widgets/", "components/app_hooks/")
+# steps, console words and their tables — no screen calls. FolloUp's own, file by file: FOLLOUP_UI's.
+UI_SOURCES = ("components/app_shell/screen_", "components/widgets/", "components/app_hooks/", KIT, KIT[:-3] + "h")
 C_EXT = (".c", ".cc", ".cpp", ".h", ".hpp")
 DECLARED = re.compile(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:[=\[({;:]|$)")
 
 
+def is_read(path: str) -> bool:
+    """A file whose functions are read for who calls whom: a UI source, or one of FolloUp's files that draw."""
+    return path.startswith(UI_SOURCES) or any(fnmatch(path, g) for g in project.FOLLOUP_UI)
+
+
 def is_ui_source(path: str) -> bool:
-    return path.endswith(C_EXT) and path.startswith(UI_SOURCES + EVERY_SCREEN)
+    return path.endswith(C_EXT) and (is_read(path) or path.startswith(EVERY_SCREEN))
 
 
 def declared_on(line: str) -> str | None:
@@ -168,7 +183,7 @@ def touched_screens(sources: dict, changes: dict, deleted: dict | None = None) -
                 names.update((path, n.split("::")[-1]) for n, *_ in found)
     whole = {s for s, spec in SCREENS.items() if any(f in changes for f in spec.get("files", ()))}
     touched = called_by(fns, names, public)
-    hit = {s for s, spec in SCREENS.items() if any((spec.get("in", HW_TEST), r) in touched for r in spec["roots"])}
+    hit = {s for s, spec in SCREENS.items() if any(root in touched for root in spec["roots"])}
     hit |= whole
     return hit, f"{len(touched)} function(s) and name(s) touched in {', '.join(ui[:3])}"
 
@@ -224,7 +239,7 @@ def deleted_against_head(changes: dict) -> dict:
 def ui_sources() -> dict:
     names = set(git("ls-files").split()) | set(git("ls-files", "--others", "--exclude-standard").split())
     return {f: (ROOT / f).read_text(errors="replace") for f in sorted(names)
-            if f.startswith(UI_SOURCES) and f.endswith(C_EXT) and (ROOT / f).is_file()}
+            if is_read(f) and f.endswith(C_EXT) and (ROOT / f).is_file()}
 
 
 def in_scope(metric: dict, screens: set) -> bool:
@@ -522,21 +537,30 @@ checks = [0]
 
 
 def scope_checks(check) -> None:
-    """Which screens a change touches, on sources of the test's own, and the real hw_test.cpp holds every root."""
+    """Which screens a change touches, on sources of the test's own, and every root is a function in the real file it
+    names."""
     HOOKS = "components/app_hooks/include/app_hooks.h"  # noqa: N806 — the hooks' header and source, by their paths
-    HOOKS_CPP = SCREENS["home"]["in"]  # noqa: N806
-    hw = """namespace hw_test {
+    HOOKS_CPP = HOME[0][0]  # noqa: N806
+    kit = """namespace kit_page {
 namespace {
 lv_obj_t *s_label = nullptr;
 void Shared(lv_obj_t *s) { lv_obj_clean(s); }
 // a comment
-void CreateDisplay(lv_obj_t *s) { Shared(s); widgets::MakeButton(s, "Go"); }
+void CreateStatus(lv_obj_t *s) { Shared(s); widgets::MakeButton(s, "Go"); }
 void CreateKit(lv_obj_t *s) { Shared(s); widgets::MakeChip(s, "x"); s_label = nullptr; }
-std::unique_ptr<router::Screen> DisplayScreen() { return TestScreen(CreateDisplay); }
-std::unique_ptr<router::Screen> KitScreen() { return TestScreen(CreateKit); }
+std::unique_ptr<router::Screen> StatusScreen() { return router::MakeScreen(CreateStatus); }
+std::unique_ptr<router::Screen> KitScreen() { return router::MakeScreen(CreateKit); }
 }  // namespace
-}  // namespace hw_test
+}  // namespace kit_page
 """
+    # Two FolloUp screens over one shared page: a change to the page touches both, to a screen's own create that one.
+    NOTES, TODOS, PAGE, PAGE_H = (FOLLOUP + f for f in ("notes.cpp", "todos.cpp", "timeline_page.cpp",  # noqa: N806
+                                                        "timeline_page.h"))
+    page = "namespace folloup::timeline_page {\nvoid Build(lv_obj_t *s)\n{\n    lv_obj_clean(s);\n}\n}\n"
+    page_h = "namespace folloup::timeline_page {\nvoid Build(lv_obj_t *s);\n}\n"
+    notes = ("namespace folloup::notes {\nnamespace {\nvoid Create(lv_obj_t *s)\n{\n    timeline_page::Build(s);\n}\n}\n"
+             "std::unique_ptr<router::Screen> Make()\n{\n    return router::MakeScreen(Create);\n}\n}\n")
+    todos = notes.replace("folloup::notes", "folloup::todos")
     hooks_cpp = """namespace app_hooks {
 constexpr Entry kRows[] = {
     {"One", "first"},
@@ -549,22 +573,29 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
     header = "namespace widgets {\nlv_obj_t *MakeButton(lv_obj_t *, const char *);\nlv_obj_t *MakeChip(lv_obj_t *, const char *);\n}\n"
     hooks = ("namespace app_hooks {\n// the words\ninline constexpr size_t kMaxWords = 16;\n"
              "inline int Count(int n)\n{\n    return n;\n}\n}\n")
-    hw = hw.replace('widgets::MakeChip(s, "x");', 'widgets::MakeChip(s, "x"); app_hooks::Count(1);')
-    src = {HW_TEST: hw, "components/widgets/src/button.cpp": button, "components/widgets/src/chip.cpp": chip,
-           "components/widgets/include/widgets/button.h": header, HOOKS: hooks, HOOKS_CPP: hooks_cpp}
+    kit = kit.replace('widgets::MakeChip(s, "x");', 'widgets::MakeChip(s, "x"); app_hooks::Count(1);')
+    src = {KIT: kit, "components/widgets/src/button.cpp": button, "components/widgets/src/chip.cpp": chip,
+           "components/widgets/include/widgets/button.h": header, HOOKS: hooks, HOOKS_CPP: hooks_cpp,
+           NOTES: notes, TODOS: todos, PAGE: page, PAGE_H: page_h}
     line = lambda text, needle: {next(k for k, ln in enumerate(text.split("\n"), 1) if needle in ln)}  # noqa: E731
     cases = [
-        ("a change to one screen's create touches that screen", {HW_TEST: line(hw, "void CreateDisplay")}, {"display"}),
-        ("a widget change touches every screen that uses it", {"components/widgets/src/button.cpp": {4}}, {"display"}),
+        ("a change to one screen's create touches that screen", {KIT: line(kit, "void CreateStatus")}, {"status line"}),
+        ("a widget change touches every screen that uses it", {"components/widgets/src/button.cpp": {4}},
+         {"status line"}),
         ("another widget, the screens that use it", {"components/widgets/src/chip.cpp": {4}},
          {"kit", "keyboard", "dialog", "select sheet"}),
-        ("a shared helper touches each screen that calls it", {HW_TEST: line(hw, "void Shared")},
-         {"display", "kit", "keyboard", "dialog", "select sheet"}),
-        ("a static a screen reads touches it", {HW_TEST: line(hw, "s_label = nullptr;")},
+        ("a shared helper touches each screen that calls it", {KIT: line(kit, "void Shared")},
+         {"status line", "kit", "keyboard", "dialog", "select sheet"}),
+        ("a static a screen reads touches it", {KIT: line(kit, "s_label = nullptr;")},
          {"kit", "keyboard", "dialog", "select sheet"}),
-        ("a row in an initializer touches what reads the array", {HOOKS_CPP: line(hooks_cpp, '"One"')}, {"home"}),
-        ("home's builder, a hook, touches home", {HOOKS_CPP: line(hooks_cpp, "void BuildHome")}, {"home"}),
-        ("a comment touches no screen", {HW_TEST: line(hw, "// a comment")}, set()),
+        ("a FolloUp screen's own create touches it alone", {NOTES: line(notes, "timeline_page::Build")}, {"notes"}),
+        ("a page two FolloUp screens build on touches both", {PAGE: {4}}, {"notes", "to-dos"}),
+        ("FolloUp's model draws nothing: no screen", {FOLLOUP + "mock_model.cpp": {1}}, set()),
+        ("a row in an initializer touches what reads the array", {HOOKS_CPP: line(hooks_cpp, '"One"')},
+         {"home", "sticky", "record", "save as", "power off"}),
+        ("home's builder, a hook, touches home and the overlays over it", {HOOKS_CPP: line(hooks_cpp, "void BuildHome")},
+         {"home", "sticky", "record", "save as", "power off"}),
+        ("a comment touches no screen", {KIT: line(kit, "// a comment")}, set()),
         ("the foundation touches every screen", {"components/router/router.cpp": {1}}, set(SCREENS)),
         ("a hook a screen calls touches that screen", {HOOKS: line(hooks, "return n;")},
          {"kit", "keyboard", "dialog", "select sheet"}),
@@ -580,16 +611,17 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
     # A deletion-only hunk marks the line before it: after a whole statement it blames nothing; inside an initializer
     # it still names the array.
     for name, path, text, needle, want in (
-            ("a deletion after a whole statement touches none", HW_TEST, hw, "s_label = nullptr;", set()),
-            ("a deletion inside an initializer touches what reads the array", HOOKS_CPP, hooks_cpp, '"One"', {"home"})):
+            ("a deletion after a whole statement touches none", KIT, kit, "s_label = nullptr;", set()),
+            ("a deletion inside an initializer touches what reads the array", HOOKS_CPP, hooks_cpp, '"One"',
+             {"home", "sticky", "record", "save as", "power off"})):
         checks[0] += 1
         at = line(text, needle)
         got, _ = touched_screens(src, {path: at}, {path: at})
         check(got == want, f"{name}: {sorted(got)}, want {sorted(want)}")
     m = lambda *screens: {"screens": list(screens)}  # noqa: E731
     checks[0] += 3
-    check(in_scope(m("kit"), {"kit"}) and not in_scope(m("about"), {"kit"}), "a metric is kept for its screens only")
-    check(in_scope(m("hw.unmapped"), {"kit"}) and not in_scope(m("kit"), set()), "an unmapped screen goes with any "
+    check(in_scope(m("kit"), {"kit"}) and not in_scope(m("settings"), {"kit"}), "a metric is kept for its screens only")
+    check(in_scope(m("unmapped"), {"kit"}) and not in_scope(m("kit"), set()), "an unmapped screen goes with any "
           "UI change; nothing touched keeps nothing")
     # The base: a place is matched by its key — a kit page renumbered is the same place; new words are a new one.
     off = {"dimension": "spacing", "name": "spacing values off the token scale", "value": 1, "range": [0, 0],
@@ -677,17 +709,16 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
         check(flow in once["metrics"] and once["in_scope"][0] == "home" and not problems(once),
               f"the words keep the flow's metric and the screens in scope: {once['in_scope'][:2]}")
         check(len(twice["metrics"]) == len(once["metrics"]), "the words are added once, however often the audit runs")
-    real = (ROOT / HW_TEST).read_text(errors="replace") if (ROOT / HW_TEST).is_file() else ""
-    defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(real)}
-    missing = sorted(r for spec in SCREENS.values() if "in" not in spec for r in spec["roots"] if r not in defined)
-    for spec in SCREENS.values():  # a root in a file of its own (Home's, in app_hooks) is a function there
-        if "in" in spec:
-            path = ROOT / spec["in"]
-            there = {n.split("::")[-1] for n, *_ in code_proxies.functions(path.read_text(errors="replace"))} \
-                if path.is_file() else set()
-            missing += [r for r in spec["roots"] if r not in there]
-    check(not real or not missing, f"every screen's root is a function in {HW_TEST} or the file its spec names: "
-                                   f"missing {missing}")
+    # The real tree: each root a function in the file it names, and that file one whose functions are read — else no
+    # change could ever touch the screen.
+    checks[0] += 1
+    missing = []
+    for path, name in sorted({root for spec in SCREENS.values() for root in spec["roots"]}):
+        there = {n.split("::")[-1] for n, *_ in code_proxies.functions((ROOT / path).read_text(errors="replace"))} \
+            if (ROOT / path).is_file() else set()
+        if name not in there or not is_read(path):
+            missing.append(f"{path}:{name}")
+    check(not missing, f"every screen's root is a function, read, in the file it names: missing {missing}")
 
 
 def main(argv: list) -> int:

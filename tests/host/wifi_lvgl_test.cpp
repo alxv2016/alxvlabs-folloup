@@ -922,7 +922,7 @@ void TestLongNameNews()
 void TestUnderCover()
 {
     Open(WifiVariant::kW8);
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Wi-Fi");
     const int ok0 = s_success;
@@ -934,7 +934,7 @@ void TestUnderCover()
     Settle();
     Check(ToastWords() == "Connected to Office-5G" && D().connect.told && s_success == ok0 + 1, "back on top, Wi-Fi tells it once, with the sound (" + ToastWords() + ")");
     KeyDown();
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     router::Pop();
     Settle();
@@ -1510,8 +1510,8 @@ int main()
         std::printf("wifi test: home did not build\n");
         return 1;
     }
-    // Wi-Fi's route, and an empty screen standing in for the hardware test and for Settings.
-    static const router::Route kRoutes[] = {{"settings.wifi", router::NoParam<fw::Make>}, {"settings.wifi.network", router::NoParam<nd::Make>}, {"hw", router::NoParam<StandIn>},
+    // Wi-Fi's route, and an empty screen standing in for another screen over Wi-Fi (`cover`) and for Settings.
+    static const router::Route kRoutes[] = {{"settings.wifi", router::NoParam<fw::Make>}, {"settings.wifi.network", router::NoParam<nd::Make>}, {"cover", router::NoParam<StandIn>},
                                             {"settings", router::NoParam<StandIn>}};
     router::AddRoutes({kRoutes, 4});
     Settle();

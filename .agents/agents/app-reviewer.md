@@ -1,6 +1,6 @@
 ---
 name: app-reviewer
-description: Reviews a diff to FolloUp's app layers — main/ (main.cpp, app_features.def, CMakeLists.txt, idf_component.yml), components/app_shell, components/app_hooks, components/router and the features components/folloup, components/hw_test and components/bench_console — and any task, timer, ISR, boot step, observer, overlay or claim on a part of the reTerminal Sticky more than one owner drives (the shared SPI bus the e-paper panel and the MicroSD card hold one lock for, the sensor I2C bus, GPIO7's two interrupts, the buzzer's LEDC channel, the keys and the GT911, the microphone, the latch) wherever it sits — for layering breaks against APP_ARCHITECTURE §1–§6 and the rules E1–E5 (a feature named by the shell or the hooks, main requiring more than the shell and the listed features, a feature's header included outside it, an Install() that acts instead of registering, a task started outside a kReady step, REQUIRES where PRIV_REQUIRES belongs, logic in main or the shell), for lifecycle, claim and threading faults against the esp-idf-app skill's lifecycle rules (work with no stop, OnCreate that starts work, look-only work left running under an overlay, a claim never released, an SD transaction inside a refresh, LEDC written beside the buzzer task, an ISR that blocks or touches a bus, a registration after Seal()), for lv_* and router calls off LVGL's task or outside lvgl_display::Lock(), and for the router's rules in APP_ARCHITECTURE §7 (the screen stack and kMaxDepth, overlays and OnCovered, the status line, routes, the footer's moves, going back on the glass). Use after adding, moving or removing a feature, a screen, a component or a dependency, after writing a task, timer, ISR, boot step or claim, before committing such a change, when verify.py run names it, or when the person reports a frozen glass, a stutter, a ghost after a card read, a crash on a screen change or two owners fighting over a part. Quotes the line and the rule for every finding and fixes nothing. Returns a Verdict line scored against its rubric. Read-only.
+description: Reviews a diff to FolloUp's app layers — main/ (main.cpp, app_features.def, CMakeLists.txt, idf_component.yml), components/app_shell, components/app_hooks, components/router and the features components/folloup and components/bench_console, and the bench build's components/hw_test, installed only through main/bench_features.def — and any task, timer, ISR, boot step, observer, overlay or claim on a part of the reTerminal Sticky more than one owner drives (the shared SPI bus the e-paper panel and the MicroSD card hold one lock for, the sensor I2C bus, GPIO7's two interrupts, the buzzer's LEDC channel, the keys and the GT911, the microphone, the latch) wherever it sits — for layering breaks against APP_ARCHITECTURE §1–§6 and the rules E1–E5 (a feature named by the shell or the hooks, main requiring more than the shell and the listed features, a feature's header included outside it, an Install() that acts instead of registering, a task started outside a kReady step, REQUIRES where PRIV_REQUIRES belongs, logic in main or the shell), for lifecycle, claim and threading faults against the esp-idf-app skill's lifecycle rules (work with no stop, OnCreate that starts work, look-only work left running under an overlay, a claim never released, an SD transaction inside a refresh, LEDC written beside the buzzer task, an ISR that blocks or touches a bus, a registration after Seal()), for lv_* and router calls off LVGL's task or outside lvgl_display::Lock(), and for the router's rules in APP_ARCHITECTURE §7 (the screen stack and kMaxDepth, overlays and OnCovered, the status line, routes, the footer's moves, going back on the glass). Use after adding, moving or removing a feature, a screen, a component or a dependency, after writing a task, timer, ISR, boot step or claim, before committing such a change, when verify.py run names it, or when the person reports a frozen glass, a stutter, a ghost after a card read, a crash on a screen change or two owners fighting over a part. Quotes the line and the rule for every finding and fixes nothing. Returns a Verdict line scored against its rubric. Read-only.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: high
@@ -16,10 +16,12 @@ the rule. You never fix.
 
 ## Scope
 
-- **The app's layers** — `main/` (`main.cpp`, `app_features.def`, `CMakeLists.txt`, `idf_component.yml`),
-  `components/app_shell/`, `components/app_hooks/`, `components/router/`, and each feature `main/app_features.def`
-  lists — `components/folloup/` (FolloUp's screens over the mock model), `components/hw_test/` (the bench screens) and
-  `components/bench_console/` (the serial console) — with every `CMakeLists.txt` in the diff.
+- **The app's layers** — `main/` (`main.cpp`, `app_features.def`, `bench_features.def`, `Kconfig.projbuild`,
+  `CMakeLists.txt`, `idf_component.yml`), `components/app_shell/`, `components/app_hooks/`, `components/router/`, and
+  each feature `main/app_features.def` lists — `components/folloup/` (FolloUp's screens over the mock model) and
+  `components/bench_console/` (the serial console) — and the bench build's feature `main/bench_features.def` lists,
+  `components/hw_test/` (the hardware test, shaped like a feature, installed only with
+  `CONFIG_FOLLOUP_BENCH_FEATURES`), with every `CMakeLists.txt` in the diff.
 - **Lifecycle, claims and threading, wherever they sit** — every task, `lv_timer`, `esp_timer`, ISR, `esp_event`
   handler, boot step, key or press observer, overlay and claim on a part more than one owner drives: `SPI2_HOST`, which
   the panel and the card share under `board::LockSharedBus()` (STICKY_HARDWARE_SPECS §1.2); the sensor I2C bus and
@@ -64,7 +66,8 @@ say so rather than answering from memory. The board's facts come from STICKY_HAR
 
 A diff — `git diff HEAD`, `git diff --cached`, `git diff <base>...HEAD` — or the paths given. List the files with
 `git diff --name-only HEAD` first, and read every changed file in full, not only the hunks. With no diff and no paths,
-review `main/`, `components/app_shell/`, `components/router/` and every feature `main/app_features.def` lists.
+review `main/`, `components/app_shell/`, `components/router/` and every feature `main/app_features.def` and
+`main/bench_features.def` list.
 
 A delta — `verify.py delta app-reviewer`, given when your last review went stale — is a re-review of only the hunks
 marked `[changed]` and what they touch. Your earlier passes stand for the rest; say so in the Verdict line (`delta: <n>
@@ -77,15 +80,17 @@ Walk the steps the changed files reach; each names the rules it reads against.
 ### The app's layers
 
 1. **`main`** — `main.cpp` holds only the default event loop, NVS, `app_shell::Install()`, each feature's `Install()`
-   expanded from `app_features.def`, and `app_shell::Run()`; it includes no feature's header. `main/CMakeLists.txt`
-   requires `app_shell`, ESP-IDF's own components and the listed features only (E3; APP_ARCHITECTURE §1, §2 → Never).
-2. **`app_shell` and `app_hooks`** — neither names `folloup`, `hw_test` or any feature, in its sources or its
+   expanded from `app_features.def` — and from `bench_features.def` only under `#if CONFIG_FOLLOUP_BENCH_FEATURES`,
+   after the app's — and `app_shell::Run()`; it includes no feature's header. `main/CMakeLists.txt` requires
+   `app_shell`, ESP-IDF's own components and the features both files list only (E3; APP_ARCHITECTURE §1, §2 → Never,
+   §4); a bench feature in `app_features.def` would ship, and is a finding.
+2. **`app_shell` and `app_hooks`** — neither names `folloup`, `bench_console` or any feature, in its sources or its
    `CMakeLists.txt` (E1, E2); `app_hooks` requires nothing of the app's and carries no router type. The shell gains only
    boot order and wiring: it styles Home's root and calls `app_hooks::BuildHome` and `EnterHome`, and builds no status
    bar or footer of its own (APP_ARCHITECTURE §1, §7 → The global footer's moves). A new `app_hooks` table is
    fixed-size, logs an overflow by name, and its size sits beside it (APP_ARCHITECTURE §6).
-3. **Features** — shaped like `components/folloup` for a FolloUp screen, `components/hw_test` for a bench one, and
-   `components/bench_console` for one with no screen (APP_ARCHITECTURE §4): `<name>::Install()` only registers — boot steps, Home's builders (`OnHomeBuilt`,
+3. **Features** — shaped like `components/folloup` for a FolloUp screen and `components/bench_console` for a bench
+   feature with no screen (APP_ARCHITECTURE §4); `components/hw_test`, the bench build's, is held to the same rules: `<name>::Install()` only registers — boot steps, Home's builders (`OnHomeBuilt`,
    `OnHomeEntered`), console words (`OnConsoleWord`) — with no hardware, no tasks and nothing drawn (APP_ARCHITECTURE
    §2 → Do 1); its routes register in a `kBoardUp` step and its tasks start in a `kReady` step (APP_ARCHITECTURE §2 →
    Do 4, §7 → Routes); it takes every pin and size from `board_config.h` and every value from `design_tokens.h`; the

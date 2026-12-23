@@ -107,8 +107,8 @@ KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
 ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "
-         "follow-ups that matter in view as Stickies. This release is its UI kit and hardware test: home lists each "
-         "part of the board and opens a screen that exercises it. The app's own screens are not in it yet.")
+         "follow-ups that matter in view as Stickies. This release is FolloUp's own screens: hold OK to record, and "
+         "Home opens Follow-ups, Summaries, Vibe check, Notes and To-dos.")
 DRIVER = "Its USB-C goes through a WCH CH343P USB-serial chip; if no port appears, install WCH's CH34x driver."
 
 # The entry's folder and id in Seeed's Sticky Playground registry: ALXV Labs' FolloUp entry, `followup`, which

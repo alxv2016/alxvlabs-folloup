@@ -1,5 +1,5 @@
 // A stand-in for ESP-IDF's esp_heap_caps.h, for the host tests: the router logs the internal heap on each push, and the
-// computer has none to report; the hardware test's screenshot copy takes the computer's own heap. The preferring calls
+// computer has none to report; an allocation with caps takes the computer's own heap. The preferring calls
 // take the computer's heap too, and tell host_stub::g_prefer the caps asked for, first and then, when a test sets it.
 #pragma once
 #include <cstdarg>

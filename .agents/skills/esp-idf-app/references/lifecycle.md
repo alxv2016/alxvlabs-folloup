@@ -42,7 +42,7 @@ feature written as functions and statics.
 - **`OnCreate` starts nothing.** A factory may build a screen that a full stack then refuses, so a timer or a sound
   started there runs for a screen never shown.
 - **The two shapes a screen takes**: a quick read — the RTC, the fuel gauge, the SHT40 — is polled by an `lv_timer`
-  made in `OnEnter` (hw_test's Sensors and Battery and power screens). Slow work — a card mount, a microphone level,
+  made in `OnEnter`. Slow work — a card mount, a microphone level,
   a join or a transcription when the logic comes — runs on a task of its own. That task never touches LVGL; it leaves
   its result, and the screen's timer, or an `lv_async_call` made under the lock, shows it.
 - **`OnExit` and `OnCovered` can both run on one change**, so every stop is safe to run twice: an `lv_timer_delete`
@@ -104,6 +104,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel |
 | `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans, the clean-up at rest (STICKY_EPAPER_WAVEFORMS §3.3) |
 | `bench_console` | 2 | `bench_console` | The bench console's words on UART0, its own and the features'; takes the lock around any `lv_*` |
+| `hw_test_pages` | 2 | `hw_test` | The bench build only: the `pages [n]` walk through the hardware test's screens, started by the word and ended after n or at `stop`; takes the lock around each push and pop |
 | `storage` | 2 | `storage_service` | Format SD, from its queue, with the shared bus held a step at a time; created at the first Format SD, not at boot. The card's other operations hold the bus on their caller's task (FOLLOUP_UI_PORT §19) |
 | `arc_refresh` | 2 | `recording_archive_service` | `RefreshAsync()`'s scan of the card, started on demand and ended with it; it runs the consumer's event handler — `folloup`'s live model, which takes the lock before drawing Home |
 | `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting or dropping a card that came or went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists in and redraws the one on top under the lock |
@@ -180,5 +181,6 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
    (`lv_timer_ready`).
 4. **`OnExit`**: stop timers and tasks first — a task must be off its blocking read or write — then let go of the part:
    unmount the card's device, `StopListening`, put back a tuning preset.
-5. Write what the screen starts and stops in its section of FOLLOUP_UI_PORT, and model it on hw_test's Sensors screen
-   (a timer) and its storage test (the card on the shared bus).
+5. Write what the screen starts and stops in its section of FOLLOUP_UI_PORT, and model it on `StartCap` and `StopCap`
+   in `components/folloup/record.cpp` (a timer) and Settings' Format SD, asked of `storage_service` (the card on the
+   shared bus).

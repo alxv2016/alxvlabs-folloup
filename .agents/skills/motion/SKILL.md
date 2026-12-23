@@ -142,8 +142,9 @@ M1–M6 are reserved numbers, never reused. The check reads C and C++ files (`.c
 argument that names something. M8 reads one `lv_anim_t` from `lv_anim_init` to `lv_anim_start` in one file and knows
 only LVGL's own x, y and translate setters. M10 knows only LVGL's own setters and an `lv_style_prop_t` array. M11 reads
 the `LV_ANIM_ON` token in code, never in a comment or a string. M12 passes an `anim_duration` of a literal 0 only. A
-sanctioned hit carries `motion-exception` on its line with the reason — the hardware test's benchmark bar is the kind
-meant. The check cannot see a redraw larger than the change, a self-update written as an `lv_timer` period, a pressed
+sanctioned hit carries `motion-exception` on its line with the reason — a bench tool's bar that moves to measure the
+refresh is the kind meant. No line in the firmware carries one: the hardware test's benchmark bar, in the bench build's
+`components/hw_test`, outside `UI_PATHS`, moves on an `lv_timer`, which the check does not read. The check cannot see a redraw larger than the change, a self-update written as an `lv_timer` period, a pressed
 frame a change did not need, a ghost or a print — the brief, the review and the glass find those.
 
 ## Traps

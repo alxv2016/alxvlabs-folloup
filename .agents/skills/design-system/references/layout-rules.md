@@ -89,8 +89,8 @@ button, a tap and a swipe do. `verify.py run` runs the check.
    ([FOLLOUP_UI_PORT](../../../../docs/FOLLOUP_UI_PORT.md) for FolloUp's own).
 2. **Name the screen's one primary item** — what the person came for and its one or two actions, which stand in the
    content above the footer, two at most (LAYOUT §11.1).
-3. **Choose the regions** — the status bar on every screen but the keyboard and the hardware test, which keep a title
-   bar; the footer on every screen but Welcome; the status band only on a screen that can get news (LAYOUT §3).
+3. **Choose the regions** — the status bar on every screen but the keyboard and the host's kit page, which keep a
+   title bar; the footer on every screen but Welcome; the status band only on a screen that can get news (LAYOUT §3).
 4. **Set the spacing by relationship** — a pair's gap by its larger text, row to row, group to group, a section — each
    a token, with room for the ring (LAYOUT §7); and count the rows a page holds (LAYOUT §8).
 5. **Fit the content** — the longest string, the longest list, inside `spacing.content` (LAYOUT §9).

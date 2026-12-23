@@ -13,7 +13,7 @@ stack and every overlay; the shared-part, threading and boot-phase rules apply f
 ## When to use
 
 - Writing a screen's `OnCreate`, `OnEnter`, `OnExit` or `OnCovered`, its `lv_timer`s or its tasks — Home, Notes,
-  To-dos, Follow-ups, Settings, Wi-Fi, a hw_test screen.
+  To-dos, Follow-ups, Settings, Wi-Fi, Time.
 - Starting a task or a timer from a feature, with or without a screen.
 - Driving a part others also drive — the panel and the microSD card on the shared SPI bus, the buzzer, the
   microphone, the keys and the GT911, GPIO7's two interrupts.
@@ -65,8 +65,9 @@ stack and every overlay; the shared-part, threading and boot-phase rules apply f
 ## Procedure — a screen that drives a shared part
 
 LIFECYCLE §6: `OnCreate` builds from what is fitted; `OnEnter` starts through the part's owner; `OnCovered` stops and
-restarts look-only work; `OnExit` stops timers and tasks, then lets the part go. hw_test's Sensors screen is the timer
-shape and its Storage screen the card on the shared bus.
+restarts look-only work; `OnExit` stops timers and tasks, then lets the part go. `StartCap` and `StopCap` in
+`components/folloup/record.cpp` are the timer shape, and Settings' Format SD, asked of `storage_service`, the card on the
+shared bus.
 
 ## Checks
 

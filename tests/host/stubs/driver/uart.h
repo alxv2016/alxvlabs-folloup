@@ -1,4 +1,4 @@
-// A stand-in for ESP-IDF's driver/uart.h, for the host tests: no UART, so the hardware test's console never starts.
+// A stand-in for ESP-IDF's driver/uart.h, for the host tests: no UART, so a console never starts.
 #pragma once
 #include <cstddef>
 #include <cstdint>

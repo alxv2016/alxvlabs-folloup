@@ -2,7 +2,7 @@
 """Sends one console command to the Sticky and prints what it answers.
 
     console_word.py [--port PORT] [--listen 2] help
-    console_word.py --listen 70 bench
+    console_word.py --listen 8 key down 3
 
 The command goes out at the console's 115200 baud; then, for --listen seconds, every line the board prints is shown —
 the answer, an error, a log line — except a `shot`'s data (tests/bench/screenshot.py takes those). The commands are

@@ -1,6 +1,6 @@
 ---
 name: bench-runner
-description: Flashes, walks and checks the FolloUp firmware on a reTerminal Sticky — V1.0 (SSD1677, glossy) or V2.0 (SSD2677, matte), both on a WCH CH343P at /dev/cu.wchusbserial* — with the bench scripts in tests/bench, which borrow the port from the agent deck's bridge rather than stopping it - flashes, erases, writes below the app and resets a Sticky without asking, each logged by the guard in .agents/evals/actions.jsonl (tests/bench/flash.py), runs the boot check (boot_check.py), sends console commands (console_word.py - bench, anim, pages, stop, speed, key, mock, shot, help; `key up|down|ok|hold [n]` presses the buttons through the real input path to reach any screen — a press lasts 80 ms and never repeats, `key hold` presses nothing (holding OK records, and never closes an edit or an overlay or goes back; a screen is left by Back, Cancel or Skip, which `key ok` reaches; `key chord` presses OK while UP is held, which asks "Shut down device?"), `bench` and `anim` replace every screen above Home, and with no ring on the glass — a screen just opened, or after a touch — the first `key up|down|ok` only shows the ring, so count one extra press per fresh screen), takes the glass's one-bit frame as a PNG (screenshot.py), opens each one and says what it shows against the approved mock, runs and reads the refresh benchmark, and returns the walk's PASS or FAIL — a walk that passes with a clean boot stands for the person's sign-off, which the caller records with verify.py target --walk — with what only a person at the glass can judge. Use when a change needs the board before a hand-over, when asked to flash, walk a screen, check a boot, benchmark the refresh, take a shot of the screen, or explain a boot log. Reports and never fixes.
+description: Flashes, walks and checks the FolloUp firmware on a reTerminal Sticky — V1.0 (SSD1677, glossy) or V2.0 (SSD2677, matte), both on a WCH CH343P at /dev/cu.wchusbserial* — with the bench scripts in tests/bench, which borrow the port from the agent deck's bridge rather than stopping it - flashes, erases, writes below the app and resets a Sticky without asking, each logged by the guard in .agents/evals/actions.jsonl (tests/bench/flash.py), runs the boot check (boot_check.py), sends console commands (console_word.py - key, sound, shot, help, and the folloup feature's words such as mock and sleep, and in the bench build the hardware test's bench, anim, pages, stop and speed; `key up|down|ok|hold [n]` presses the buttons through the real input path to reach any screen — a press lasts 80 ms and never repeats, `key hold` presses nothing (holding OK records, and never closes an edit or an overlay or goes back; a screen is left by Back, Cancel or Skip, which `key ok` reaches; `key chord` presses OK while UP is held, which asks "Shut down device?"), and with no ring on the glass — a screen just opened, or after a touch — the first `key up|down|ok` only shows the ring, so count one extra press per fresh screen), takes the glass's one-bit frame as a PNG (screenshot.py), opens each one and says what it shows against the approved mock, reads each refresh's logged time or runs the bench build's refresh benchmark, and returns the walk's PASS or FAIL — a walk that passes with a clean boot stands for the person's sign-off, which the caller records with verify.py target --walk — with what only a person at the glass can judge. Use when a change needs the board before a hand-over, when asked to flash, walk a screen, check a boot, time the refresh, take a shot of the screen, or explain a boot log. Reports and never fixes.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium
@@ -27,9 +27,10 @@ apart (STICKY_EPAPER_WAVEFORMS §3.5, §4).
 
 ## Scope
 
-- **In** — building `build/`; flashing it, or a folder a version experiment built (`flash.py --build-dir`); an erase or
+- **In** — building `build/`; flashing it, the bench build's `build-bench/`, or a folder a version experiment built
+  (`flash.py --build-dir`); an erase or
   a write below the app when the task needs one; resets; `boot_check.py`, `console_word.py`, `screenshot.py`,
-  `speak_record.py` and the benchmark; reading logs, frames and clips; the walk's verdict.
+  `speak_record.py`; reading logs, frames and clips; the walk's verdict.
 - **Out** — firmware, docs, the kit, commits. A walk that needs a console word the firmware lacks is reported as that
   need, with the word's shape; the coordinator adds it. Never run `gemini_key.py` or send `gemini key`: the person
   stores their key themselves (build-run-test → The Gemini key); `gemini` reads its state.
@@ -40,7 +41,7 @@ apart (STICKY_EPAPER_WAVEFORMS §3.5, §4).
    walk that stands for a sign-off), Run on the target, Screenshots and Traps.
 2. [`sticky-hardware`](../skills/sticky-hardware/SKILL.md) — its Never list and the V1.0 and V2.0 gate (its Do 16);
    for a boot log or a symptom, its Procedure → A symptom on the board.
-3. [STICKY_EPAPER_WAVEFORMS](../../docs/STICKY_EPAPER_WAVEFORMS.md) §4 — the times a benchmark should show on each
+3. [STICKY_EPAPER_WAVEFORMS](../../docs/STICKY_EPAPER_WAVEFORMS.md) §4 — the times a refresh should take on each
    board — and §6.2, what a frame cannot show.
 4. [`harness`](../skills/harness/SKILL.md) → The target — what the caller records from your report.
 
@@ -82,12 +83,16 @@ Or a log to triage.
    Report the board's `mic:` and `live: record:` lines, the saved id, the speech over the room, the envelope
    correlation, the lag and PASS or FAIL. Never record the person, and never commit a clip. Press at least one `key`
    as well, so the guard logs a walk.
-8. **The refresh, when the display changed** — `python tests/bench/console_word.py --listen 120 bench`; report each
-   `animation` line against STICKY_EPAPER_WAVEFORMS §4, and every `refresh failed`, `scan failed` or panic.
+8. **The refresh, when the display changed** — walk to the changed states with `--listen` long enough to catch each
+   refresh and report each `eink_display: <kind> refresh: <n> ms` line; or flash the bench build (build-run-test →
+   The bench build) and run `console_word.py --listen 120 bench`, the hardware test's refresh benchmark, reporting
+   each preset's `animation` line. Report either against STICKY_EPAPER_WAVEFORMS §4, and every `refresh failed`,
+   `scan failed` or panic.
 9. **Report every reset** — a ROM banner, `rst:0x…`, or a second boot no reset asked for — with the last lines before
    it.
-10. **Clean up** — stop what you started (`console_word.py stop` after `anim`), and flash the shipping build back when
-    you flashed anything else; say what is left running.
+10. **Clean up** — stop what you started (`console_word.py stop` after `anim` or `pages`), back out of what you
+    opened to Home, and flash the shipping build back when you flashed the bench build or anything else; say what is
+    left running.
 11. **If the board stops answering, stop** — build-run-test → Traps; never loop on retries. A replug or the reset
     pinhole is the person's.
 

@@ -148,7 +148,7 @@ Find the row, read that one section; never the whole spec to wire one driver.
 2. Feed the SSD2677 a waveform temperature — the SHT40's at start-up, or the controller's own (STICKY_HARDWARE_SPECS
    §4.5).
 3. Run the change on a V1.0 and a V2.0 board: a full refresh, partials up to the forced full refresh, greyscale, sleep
-   and wake. A walk by the bench scripts that passes stands for the sign-off on each board; what only the ink shows —
+   and wake — the bench build's hardware test has a screen for each and times every preset with `bench` (Sources). A walk by the bench scripts that passes stands for the sign-off on each board; what only the ink shows —
    ghosting, the greys, a pale edge, black fading — goes on the "Judge on the target" list for the person
    (STICKY_EPAPER_WAVEFORMS §6.2). What V2.0 shows settles its open items (STICKY_HARDWARE_SPECS §10).
 
@@ -283,6 +283,7 @@ check says it was skipped and passes.
 | How the judge scores a review | [rubrics/sticky-hardware.md](../../rubrics/sticky-hardware.md) |
 | The schematic and the block diagram | [STICKY_assets/](../../../STICKY_assets/) |
 | The 3D model, kept out of git | [Seeed's download](https://files.seeedstudio.com/wiki/reterminal_sticky/res/reTerminal_Sticky_3D.stp), linked in STICKY_HARDWARE_SPECS §9 |
+| Exercising each part of the board in this firmware — a screen per part (display, greys, touch, buttons and buzzer, sensors, clock, power, storage, microphone), the refresh benchmark, the `bench`, `anim`, `pages`, `stop` and `speed` words; in the bench build only | [`components/hw_test`](../../../components/hw_test/hw_test.cpp), flashed as build-run-test → The bench build says |
 | Seeed's ESP-IDF demos, the reference for both controllers | [sticky-esp-idf-peripherals](https://github.com/Seeed-Projects/sticky-esp-idf-peripherals), [sticky-esp-idf-dashboard](https://github.com/Seeed-Projects/sticky-esp-idf-dashboard) |
 | The ESP-IDF project, its layering and lifecycle rules | [`esp-idf-app`](../esp-idf-app/SKILL.md) |
 | The design system on the glass, and how the firmware implements it | [DESIGN.md](../../../DESIGN.md), [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |

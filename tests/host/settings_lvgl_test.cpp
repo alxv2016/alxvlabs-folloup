@@ -350,7 +350,7 @@ Box Ink(int x1, int y1, int x2, int y2)
     return ink;
 }
 
-// An empty screen: the hardware test's route, which a test pushes over Settings as the bench console can, and Wi-Fi's, which its tile opens.
+// An empty screen: a stand-in route, `cover`, which a test pushes over Settings as another screen can, and Wi-Fi's, which its tile opens.
 std::unique_ptr<router::Screen> StandIn()
 {
     return router::MakeScreen([](lv_obj_t *root, lv_group_t *, void *) { ui::StyleScreen(root); });
@@ -667,33 +667,33 @@ void TestRingUnderToast()
     Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide, "the next press takes the toast away and the focus stays");
 }
 
-// A bench outcome that lands while a screen pushed over Settings (the bench's hardware test) covers it is not told on the hidden screen: it stays untold, and Settings tells it once, when it
+// An outcome that lands while a screen pushed over Settings covers it is not told on the hidden screen: it stays untold, and Settings tells it once, when it
 // is back on top. A wait that still runs shows again.
 void TestOutcomeUnderCover()
 {
     Open(SettingsVariant::kG5);
     Check(widgets::ToastShowing() && ToastWords() == kWait25, "G5 tells the wait");
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
-    Check(router::Depth() == 3, "the hardware test covers Settings");
+    Check(router::Depth() == 3, "another screen covers Settings");
     router::Pop();
     Settle();
     Check(widgets::ToastShowing() && ToastWords() == kWait25 && Disabled(P().format) && widgets::DisabledReason(P().format) == widgets::ToastNow().words,
           "back on top, a wait that still runs is told again, and is Format SD's reason");
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     const int ok0 = s_success;
     folloup::FinishFormat(true);
     fs::Apply(folloup::Settings(), folloup::Status());
     Settle();
-    Check(ToastWords() != "SD card formatted" && !folloup::Settings().format.told && s_success == ok0, "an outcome landing under the hardware test draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
+    Check(ToastWords() != "SD card formatted" && !folloup::Settings().format.told && s_success == ok0, "an outcome landing under the cover draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
     router::Pop();
     Settle();
     Check(ToastWords() == "SD card formatted" && folloup::Settings().format.told && s_success == ok0 + 1, "back on top, Settings tells it once, with the sound (" + ToastWords() + ")");
     Check(!Disabled(P().format) && TextOf(P().sd_free) == "32.0 GB free", "and the screen shows the card as the outcome left it");
     KeyDown();
     Check(!widgets::ToastShowing(), "the next press takes it away");
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     router::Pop();
     Settle();
@@ -781,11 +781,11 @@ void TestLiveCard()
     Check(s_live_starts == 1 && Disabled(P().format), "Format asks the live card once, and the button waits");
     Check(ToastWords() == "Formatting SD card\xE2\x80\xA6 About 40 seconds. Nothing responds.",
           "the wait says the live card's estimate (" + ToastWords() + ")");
-    router::PushRoute("hw");
+    router::PushRoute("cover");
     Settle();
     s_live.format = {folloup::FormatPhase::kSucceeded, FormatFailure::kGeneric, s_live.format.generation + 1, false};
     s_live.free_words = "30.0 GB free";
-    Check(!fs::StorageChanged(), "not drawn under the hardware test");
+    Check(!fs::StorageChanged(), "not drawn under the cover");
     router::Pop();
     Settle();
     Check(TextOf(P().sd_free) == "30.0 GB free" && ToastWords() == "SD card formatted" && s_live.format.told,
@@ -858,8 +858,8 @@ int main()
         std::printf("settings test: home did not build\n");
         return 1;
     }
-    // The hardware test's route stands in with an empty screen, which a test pushes over Settings; the Wi-Fi route's stand-in is the Wi-Fi tile's.
-    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"hw", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>},
+    // A stand-in route, `cover`, is an empty screen a test pushes over Settings; the Wi-Fi route's stand-in is the Wi-Fi tile's.
+    static const router::Route kRoutes[] = {{"settings", router::NoParam<fs::Make>}, {"cover", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>},
                                             {"welcome", router::NoParam<folloup::welcome::Make>}};
     router::AddRoutes({kRoutes, 4});
     Settle();

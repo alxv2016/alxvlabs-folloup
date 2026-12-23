@@ -1540,9 +1540,10 @@ CASES = [
     ("python3 -c \"open('docs/APP_ARCHITECTURE.md','w').write('x')\"", "deny"),
     ("cat > /private/tmp/x/s.py <<'EOF'\np='DESIGN.md'\nopen(p,'w').write('x')\nEOF\npython3 /private/tmp/x/s.py",
      "deny"),
-    # the two scripts that edited repo files in auto mode on 2026-12-13, as the agents sent them
+    # the two scripts that edited repo files in auto mode on 2026-12-13, as the agents sent them; the second's path,
+    # components/hw_test, is swapped for components/bench_console's, as hw_test was briefly gone on 2026-12-23
     (f"cd {_R}; python3 - <<'E'\np='docs/STICKY_EPAPER_WAVEFORMS.md'\ns=open(p).read()\nopen(p,'w').write(s)\nE", "deny"),
-    (f"cd {_R}/components/hw_test && python3 - <<'EOF'\nimport re\np='hw_test.cpp'\ns=open(p).read()\n"
+    (f"cd {_R}/components/bench_console && python3 - <<'EOF'\nimport re\np='bench_console.cpp'\ns=open(p).read()\n"
      "open(p,'w').write(s)\nEOF", "deny"),
     ("python3 - <<'EOF'\nd=open('DESIGN.md').read()\nopen('/private/tmp/x/out.txt','w').write(d)\nEOF", None),
     ("python3 - <<'EOF'\nfrom pathlib import Path\nOUT = Path('/private/tmp/x')\n(OUT / 'a.json').write_text('x')\n"

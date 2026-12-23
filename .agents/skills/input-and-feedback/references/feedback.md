@@ -184,5 +184,5 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
   the six to 2–6 kHz and their lengths, and `tests/host/sound_rules_test.cpp` checks them as played.
 - **The buzzer is a note player, never a sample path** — a synth streamed through the pin by the sigma-delta modulator
   hissed on a V2.0 at both carrier rates tried.
-- **The console plays and measures** — `sound <name>` plays a word by its token's name, and `sound band` measures the
-  buzzer's band with the board's own microphone; the hardware test's Buttons and buzzer screen has a row for each word.
+- **The console lists, plays and measures** — `sound` lists every sound by its token's name, `sound <name>` plays one,
+  and `sound band` measures the buzzer's band with the board's own microphone.

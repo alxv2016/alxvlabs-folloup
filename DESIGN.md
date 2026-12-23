@@ -356,7 +356,7 @@ components:
     typography: "{typography.caption-strong}"
     height: "{spacing.status-bar}"
     padding: "{spacing.md}"
-  title-bar:  # a full-glass screen's title on white over a hairline: the keyboard's and the hardware test's
+  title-bar:  # a full-glass screen's title on white over a hairline: the keyboard's and the kit page's
     backgroundColor: "{colors.background}"
     textColor: "{colors.text-primary}"
     typography: "{typography.label}"
@@ -924,8 +924,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   grows: 56 px at 50, 64 at 60, 72 at 70 and 80 at 80, each on the 4 px grid and never under the font's own height.
   Figures sit on the height of their digits: 68 px at 100, 80 at 120 and 108 at 160. Thirty px also comes at 400,
   `typography.scale-30-regular`, and `body` sets it on a 40 px line; 26 px comes at 400 too, `typography.scale-26-regular`,
-  which `caption-regular` takes on its 32 px line. A screen takes a role, never a primitive. Only the
-  hardware test's type scale page shows the primitives themselves (DESIGN → Exceptions).
+  which `caption-regular` takes on its 32 px line. A screen takes a role, never a primitive. No screen
+  shows the primitives themselves.
 - **A role is one primitive:**
 
 | Role | Primitive | Size | Use |
@@ -966,8 +966,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   chosen, or in its place the sleep mark while the Sticky sleeps; the Gemini star while Gemini is ready; the Wi-Fi glyph; the battery glyph and its
   percentage. Each word and glyph has the 2 px keyline. A screen's title is its `headline`,
   the first line of its content. It redraws on the minute (`motion.clock-tick`) and with any redraw that happens anyway, and waits
-  while an overlay covers the screen. The keyboard and the hardware test keep a **title bar** instead — a title on white over a hairline
-  (Exceptions → The hardware-test demo).
+  while an overlay covers the screen. The keyboard and the kit page keep a **title bar** instead — a title on white over a hairline
+  (Exceptions → The kit page).
 - **The status band** — optional: a screen that can get news reserves `spacing.list-row-height` between its title bar and its
   content, and leaves it white until news comes, so nothing moves when it does; its words stand between the title bar's
   rule above and a `spacing.stroke.hairline` rule below that shows only with news, no box and no fill. A screen that
@@ -1482,7 +1482,7 @@ serves, reached and used by the keys and by touch.
   glyphs and lit bars white and the unlit bars the dark dither. They differ by the check and the words. A failed join is no row
   state: the row goes back to rest and the screen says why (the Wi-Fi screen's toast). Rows are `spacing.md` apart in a list view, no box.
 - **Network line** — a Wi-Fi network as one line, `spacing.target` 64 high, `rounded.lg`, in a list view of five a page, `spacing.md` apart (FOLLOUP_UI_PORT §16). It is the Wi-Fi
-  screen's row; the two-line network row above stays for the hardware test.
+  screen's row; the two-line network row above is drawn by no screen.
   - **Its name** is `label`, `spacing.md` in from the row's left edge. It takes the room the marks leave less `spacing.md`: 356 px, 19 characters, on an open network; 328 px, 18, on a secured one;
     320 px, 17, on the one in use and open; 292 px, 16, on the one in use and secured.
   - **Its marks** stand at the right end, centred on the row's height, `spacing.sm` apart and the last `spacing.md` in from the edge. From right to left they are the signal, the padlock
@@ -1659,8 +1659,8 @@ serves, reached and used by the keys and by touch.
     off that control (UP, DOWN) or a finger lands; a button on any other control takes it away at the key-down as before.
   - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
     lasts (FOLLOUP_UI_PORT §9).
-  - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, kept by Settings'
-    screens and the hardware test; a screen that gets news uses one or the other, never both. Summary and the screens ported after it use the toast.
+  - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
+    FolloUp screen, only the kit page's `kit.status`; a screen that gets news uses one or the other, never both. Summary and the screens ported after it use the toast.
   - **Cost:** showing or hiding it is one partial refresh of its box.
 - **Wait indicator** — still words and a segmented progress bar, stepping no faster than every 5 s.
 - **Progress bar, step bar, page dots** — round-capped pieces `spacing.progress` high (the one that runs out first
@@ -1876,8 +1876,7 @@ serves, reached and used by the keys and by touch.
   on the glass do not stand in for one (EN 301 549 5.1.3.1 asks for speech or touch, not text).
 - **No key legend or instructional text is ever drawn, on any screen** — "UP or DOWN steps", "OK keeps", "Hold OK
   cancels", "Tap each corner mark", "Press Listen" and their like appear in no footer, sheet, roller, dialog, empty
-  state or caption. They appear in no mock and in no build, and not "until Help ships". That covers every screen: the hardware-test
-  and bench screens, the sleep and power-off screens and the kit page included, whatever their audience. This is an
+  state or caption. They appear in no mock and in no build, and not "until Help ships". That covers every screen: the sleep and power-off screens and the kit page included, whatever their audience. This is an
   embedded device, not a web page: an accessible name is never drawn as on-screen text. Where the kit's code draws a
   legend today, that is a defect to remove, never a precedent to copy. The one exception is Welcome, the onboarding
   carousel: it teaches the keys and the device like an instruction manual, in plain steps, and only there. A screen
@@ -1886,9 +1885,8 @@ serves, reached and used by the keys and by touch.
   the first press shows the ring and moves nothing. The rule is to teach them once, at first run in the Welcome
   carousel, and keep them on one Help screen, always in the same place (WCAG 3.2.6). No other screen restates them.
   The product's Welcome is built over the mocked model (`components/folloup/welcome.cpp`): six cards, opened at the first run and from
-  Settings' Setup guide, with no Help screen yet. The hardware test keeps its own Welcome carousel (`components/hw_test/hw_test.cpp`, `kWelcomeCards`), four cards with illustrative words.
-- **No hint stands for an interaction, unusual or not** — the person's decision: there are no allowed hints. The leaving
-  screens say "Asleep", "Off" and, for the timed turn-on, "Turns on in 60 s", and never which key wakes the board; an
+  Settings' Setup guide, with no Help screen yet.- **No hint stands for an interaction, unusual or not** — the person's decision: there are no allowed hints. The leaving
+  screens say what is true, such as "Asleep" and "Off", and never which key wakes the board; an
   empty state names what is empty and never how to fill it. Welcome alone teaches a key or a gesture.
 - **WCAG 2.2 AA where it applies, and EN 301 549's closed functionality where the hardware allows** — the device has
   a buzzer and no speaker, so it cannot speak, and a person who cannot see the glass is not served today. What is not
@@ -1942,44 +1940,29 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 
 A value off these tokens is argued here — what, where and why — before a screen uses it.
 
-### The hardware-test demo
+### The kit page
 
-`components/hw_test` — a bench tool for V1.0 and V2.0 boards, not a FolloUp screen.
+`tests/host/kit_page.cpp` — a fixture drawn only on the host, for the screen audit and the `ui-designer`; no firmware builds
+it and no screen of FolloUp's is one. It adds the routes `kit`, the page, and `kit.status`, a "Storage" page whose title has
+the status line under it.
 
-- **What:** the demo keeps these outside the rules.
-  - **Fixtures' sizes:** the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track and
-    its step, the footer's Back.
-  - **The title bar and its own Back footer:** its screens stand on a white `title-bar` and keep their Back in a footer of their own,
-    with no global footer and no device status bar; the bench's walks (`pages`, `bench`) reach them by route. No footer tile
-    opens it: Time opens FolloUp's own screen, and the bench console's word reaches the demo.
-  - **A test's absolute grey levels:** the words on each grey band.
-  - **Timers and lengths:** the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a screen,
-    the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
-  - **The buzzer's sounds beyond the six:** the Buttons screen's one-second tone, at Seeed's 4 kHz, and the console's `sound band`,
-    held pitches across the band.
-  - **The refresh benchmark's bar:** it animates as fast as the glass allows.
-  - **The page walk:** it changes screen by itself from the console.
-  - **The type scale page:** it draws every primitive rather than a role.
-  - **The UI kit page:** it shows every widget of the kit live on one long page.
-  - **Scrolling on both pages:** they scroll by pixel, with no animation, momentum or overscroll.
-  - **Focus stops for reaching a sample:** the type scale page makes each sample a focus stop so UP and DOWN reach it; the kit
-    page's art specimens — the wordmark and the six illustrations, which are no control on a screen — are each a focus stop for the
-    same reason.
-  - **Coming into view:** each focused widget on the kit page comes into view at once, as on every screen that scrolls
+- **What:** the page keeps these outside the rules.
+  - **The UI kit page:** it shows every widget of the kit live, with each state beside the others, on one long page.
+  - **The title bar and its own Back footer:** it stands on a white `title-bar` and keeps its Back in a footer of its own,
+    with no global footer and no device status bar; the audit reaches it by route.
+  - **Scrolling by pixel:** the page scrolls by pixel, with no animation, momentum or overscroll.
+  - **Focus stops for reaching a sample:** the art specimens — the wordmark and the six illustrations, which are no control on
+    a screen — are each a focus stop, so UP and DOWN reach them.
+  - **Coming into view:** each focused widget comes into view at once, as on every screen that scrolls
     (the theme's `ui::ShowWhenFocused`).
-  - **Paging inside the page:** the list view and the text view on the kit page still turn pages, as they do everywhere; only the
+  - **Paging inside the page:** the list view and the text view on the page still turn pages, as they do everywhere; only the
     page that holds them scrolls.
-- **Why:** each measures the glass, the touch, the buzzer or a sensor — a fixture sized to the test, not to reading — the
-  benchmark exists to drive the glass as fast as it goes, the page walk to change screen many times over for a
-  ghosting run, the type scale page to show the whole scale for choosing the roles, and the kit page to show every
-  widget and its states beside one another for the person to judge on the glass, each more than one page holds, so
-  Nothing animates, Nothing leaves on a timer, A screen takes a role, Content turns by page and Six words cannot hold
-  there.
+  - **The buzzer's sounds beyond the six, outside the page:** the console's `sound band`, held pitches across the band.
+- **Why:** the page shows every widget and its states beside one another for the person to judge on the host's frames, more
+  than one page holds, so Nothing animates, A screen takes a role, Content turns by page and Six words cannot hold there.
 - **Where it stops:** a size that matches a token uses the token; text, colours by role, focus and hit areas follow
-  this file; nothing outside `components/hw_test` uses the exception. Its bench screens, which run several tests from
-  one screen, and the kit page, which shows every button variant with words, are outside the two-boxed-buttons and Z
-  rules (Components → The kit); a FolloUp screen is not. The type scale page's sample frames and the Touch
-  screen's tap layer are the only controls built outside the kit.
+  this file; nothing outside `tests/host/kit_page.cpp` uses the exception. The page shows every button variant with words,
+  so it is outside the two-boxed-buttons and Z rules (Components → The kit); a FolloUp screen is not.
 - **Not this exception:** A `touch-exception` marker in `components/widgets` is the touch check being told that a line
   keeps a rule of this file by a way the check cannot see. Two cases: no momentum and a claimed band, which is how a swipe
   turns one page and nothing scrolls by pixel (Layout → Paging). And no pressed look for a row of a sheet or list view
@@ -2165,8 +2148,7 @@ The status bar's and the footer tiles' fill is a sparse dither, and a greyscale 
 - **What:** `chrome` is `scale.sparse.eighth-diamond`, one of the sparse codes whose top two bits are level 3, so on a greyscale refresh the bar and the
   tiles have no fill. Their words and glyphs stand on the white glass, 21 : 1, with the keyline invisible. `band`, which it replaces on the bar and the tiles,
   is the panel's true level 2 there.
-- **Why:** the person chose the lighter chrome (2026-12-01) and accepted this. No product screen draws a greyscale refresh: only the hardware test's Four
-  greys page does, and it has no bar or tile (STICKY_DESIGN_TOKENS §5), so nothing visible is lost. Every pair holds: black words on white are 21 : 1, higher than on the dither.
+- **Why:** the person chose the lighter chrome (2026-12-01) and accepted this. No screen draws a greyscale refresh, so nothing visible is lost (STICKY_DESIGN_TOKENS §5). Every pair holds: black words on white are 21 : 1, higher than on the dither.
 - **Where it stops:** the status bar and the footer's tiles, and a screen that one day draws an image in a greyscale frame knows that its bar reads white there.
 
 ### Status glyphs without a word

@@ -114,7 +114,7 @@ The skills load by their description; name one only to insist on it. The full in
 | Add a feature or a screen's route, a task, an ISR, or a claim on the shared SPI bus or the buzzer | [`esp-idf-app`](../esp-idf-app/SKILL.md) → [lifecycle rules](../esp-idf-app/references/lifecycle-rules.md); reviewed by the [`app-reviewer`](../../agents/app-reviewer.md) |
 | Write, review or debug board code — bring-up, a pin, a driver, the e-paper refresh on either controller, sleep, power, a symptom in the spec's traps | [`sticky-hardware`](../sticky-hardware/SKILL.md) skill and the [`sticky-hardware`](../../agents/sticky-hardware.md) agent |
 | Build, run the host tests, set up a fresh clone | [`build-run-test`](../build-run-test/SKILL.md) |
-| Flash a Sticky, check its boot, walk a screen, benchmark the refresh, take a frame of the glass | The [`bench-runner`](../../agents/bench-runner.md), with [`build-run-test`](../build-run-test/SKILL.md)'s bench scripts |
+| Flash a Sticky, check its boot, walk a screen, time the refresh, take a frame of the glass | The [`bench-runner`](../../agents/bench-runner.md), with [`build-run-test`](../build-run-test/SKILL.md)'s bench scripts |
 | Package a release for flashing from the browser, or a new Sticky Playground version | [`launchpad-dist`](../launchpad-dist/SKILL.md) |
 | Transcribe a clip or summarize transcripts through Gemini — the key check, the requests, the token budget | [`gemini-text`](../gemini-text/SKILL.md) |
 | Handle a Wi-Fi password or another secret in the firmware | [`secrets-handling`](../secrets-handling/SKILL.md) |
@@ -173,7 +173,7 @@ Swap in the real names; informal wording works.
 
 - New screen: `add a <screen> where people can <task>. start with the UX brief, then a mock at 480 x 800 for my yes.`
 - Bug: `<symptom> on <screen> on the <V1.0|V2.0>. reproduce it first, then fix the cause and walk it on the board.`
-- Refresh: `benchmark the partial refresh on both boards and explain the number.`
+- Refresh: `time the partial refresh on both boards from the refresh log and explain the number.`
 - Understand: `/teach how the refresh policy decides a full refresh, and why.`
 - Risk: `what could this change break outside the diff? prove the one fact it's safe because of.`
 - Steer: `apply prove it works. show me the frame from the glass, not the build log.`

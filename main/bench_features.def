@@ -1,0 +1,9 @@
+// The bench build's extra features — one line each, FEATURE(<component>). Every build compiles them; only a build with
+// CONFIG_FOLLOUP_BENCH_FEATURES on (sdkconfig.bench) installs them, after the app's features in app_features.def, so a
+// shipped image holds none of their code (main/CMakeLists.txt).
+//
+// The hardware test: a screen for each part of the board and the refresh benchmark, kept as the reference the
+// sticky-hardware skill and the bench reach for (APP_ARCHITECTURE §4).
+//
+// Only lines starting FEATURE( are read, by the preprocessor and by CMake alike.
+FEATURE(hw_test)

@@ -262,7 +262,7 @@ Sticky it is a hero figure.**
 | Concept | LVGL in FolloUp |
 | --- | --- |
 | A role | `ui::Type` — `kHeadline`, `kBody`, `kLabel`, `kTitle`, `kCaption`, `kCaptionStrong` and their siblings |
-| A font | `ui::Font(role)`, the compiled `lv_font_t` for the role's primitive; `ui::Bitcount(size, weight)` for a primitive, the theme's and the hardware test's alone |
+| A font | `ui::Font(role)`, the compiled `lv_font_t` for the role's primitive; `ui::Bitcount(size, weight)` for a primitive, the theme's alone |
 | A label | `ui::NewLabel(parent, role, text)`, or a kit widget's words |
 | Line pitch | `text_line_space` set to the pitch less the font's `line_height`, by `ui::NewLabel` and the screen's style |
 | Letter spacing | None |

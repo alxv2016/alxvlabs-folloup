@@ -77,7 +77,7 @@ Does not apply on the Sticky: one glass at one size, no rotation, no window — 
 
 | Region | Holds | Rule |
 | --- | --- | --- |
-| Status bar | The clock at the left; the Gemini star, the Wi-Fi glyph, the battery and its percentage at the right | `spacing.status-bar`, 44 px, along the top, on `chrome`, no title and no rule; every word and glyph keylined. The keyboard and the hardware test keep a title bar instead |
+| Status bar | The clock at the left; the Gemini star, the Wi-Fi glyph, the battery and its percentage at the right | `spacing.status-bar`, 44 px, along the top, on `chrome`, no title and no rule; every word and glyph keylined. The keyboard and the host's kit page keep a title bar instead |
 | Status band | News — a recording saved, Wi-Fi lost | Optional: a screen that can get news reserves `spacing.list-row-height` under the bar and leaves it white until news comes, so nothing moves |
 | Content | The screen's title as its `headline`, its one primary item, its own action buttons (two at most) | One column inside `spacing.edge` margins, `spacing.content` wide; the only region that turns |
 | Footer | The mic status at the left; five `nav-tile`s at the right — Settings, Wi-Fi, Time, Sticky, Home | `spacing.footer`, 96 px, along the bottom, on every screen but Welcome; a bottom sheet's foot stands in its place |

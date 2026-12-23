@@ -1,6 +1,6 @@
 # app-reviewer — Fit with the codebase: the shape of its neighbours, citations, docs in step
 
-What scores of 0, 2 and 4 look like on this dimension, for the `app-reviewer` judge. The change reads as the codebase's author would write it: names and layout like its neighbours in `folloup` and `hw_test`, comments citing `DOC §n`, a new component's row in APP_ARCHITECTURE §1, a new router call in §7, FolloUp's screens in step with FOLLOUP_UI_PORT, and the script checks at their baselines (R12, R13). Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
+What scores of 0, 2 and 4 look like on this dimension, for the `app-reviewer` judge. The change reads as the codebase's author would write it: names and layout like its neighbours in `folloup`, `bench_console` and the bench build's `hw_test`, comments citing `DOC §n`, a new component's row in APP_ARCHITECTURE §1, a new router call in §7, FolloUp's screens in step with FOLLOUP_UI_PORT, and the script checks at their baselines (R12, R13). Its weight is in `.agents/evals/weights.json`; how it is scored is the judge's rubric, Quality (.agents/HARNESS.md §12).
 
 **Measured proxies — none.** The judge scores this dimension on its reading alone; `esp_idf.py check` (E1–E5) and `sticky_check.py` are a floor its R13 reads, not a score.
 

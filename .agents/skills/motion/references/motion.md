@@ -32,7 +32,7 @@ measurements in STICKY_EPAPER_WAVEFORMS §4.
 | 7 | [Rendering and the refresh budget](#7-rendering-and-the-refresh-budget) | What a change costs, the twenty, ghosting and the clean-up, the UI task, covered screens; the numbers and the cheap alternatives (§7.1) |
 | 8 | [Safe by design](#8-safe-by-design) | No reduced-motion setting; the full refresh as a flash; nothing self-updates fast or forever |
 | 9 | [The refresh brief](#9-the-refresh-brief) | What is settled before a change that redraws is built |
-| 10 | [Debugging on the glass](#10-debugging-on-the-glass) | Symptoms mapped to causes, the benchmark, the refresh log, the frame against the ink |
+| 10 | [Debugging on the glass](#10-debugging-on-the-glass) | Symptoms mapped to causes, the refresh log, the frame against the ink |
 | 11 | [Reviewing a change that redraws](#11-reviewing-a-change-that-redraws) | What a review checks, what it leaves alone, the order of fixes |
 | 12 | [Glossary](#12-glossary) | The words for refreshes and the press, so a brief and a review mean the same thing |
 
@@ -75,8 +75,8 @@ change jumps to its end state in one frame.**
 
 - **The motion check finds the ones code can show** (the skill's M11 and M12): an `LV_ANIM_ON`, scroll-on-focus added
   back, an `lv_anim_t` started, a style transition, a spinner, a fade, a screen-load animation.
-- **An approved exception still follows LVGL's rules** — the hardware test's benchmark moves a bar on a timer to
-  measure the refresh, and an `lv_anim_t` in an exception sets its path, since `lv_anim_init` leaves
+- **An approved exception still follows LVGL's rules** — a bench tool that moves a bar on a timer to measure the
+  refresh is the kind, and an `lv_anim_t` in an exception sets its path, since `lv_anim_init` leaves
   `lv_anim_path_linear` and `lv_screen_load_anim` never sets one (LVGL source, `lv_anim.c`, `lv_display.c`).
 
 ## 3. Duration
@@ -268,10 +268,12 @@ left blank.**
 | Touch and keys dead for 8 s on a V1.0 | A standby retried with the clock already off (STICKY_EPAPER_WAVEFORMS §6.1) |
 | Motion on a V1.0 jumps | The `Keep waveform` preset: every frame a whole partial |
 
-- **Change one thing at a time** — a preset (the Display screen's Speed, or `speed <n>` on the console), the area, the
+- **Change one thing at a time** — a preset, the area, the
   refresh a frame asks for — and compare the glass before and after.
-- **Measure on the board** — the console's `bench` runs the refresh benchmark and `anim` its moving bar
-  (`tests/bench/console_word.py`); the refresh log names each refresh and its time.
+- **Measure on the board** — the refresh log names each refresh and its time, `eink_display: <kind> refresh: <n> ms`
+  with its render, stream and drive parts; a walk by `tests/bench/console_word.py`'s `key` words catches them. In the
+  bench build, `bench` times the hardware test's moving bar on every preset, one `animation` line each, and `anim`
+  keeps it moving for a photo until `stop`.
 - **Judge the ink, not the frame** — `tests/bench/screenshot.py` sends the frame the firmware asked for, which is clean
   even where the glass ghosts; ghosting, prints and fading are seen by eye or in a photograph.
 - **Each cause found is a lesson for the repo**, not just a fix.
