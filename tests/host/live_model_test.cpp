@@ -141,6 +141,11 @@ int s_clock_writes = 0;
 int s_zone = 0;
 bool s_zone_write_ok = true;
 int s_zone_writes = 0;
+// The network's time: the handler the live model gives the service, and the syncs it asks for.
+timezone_service::SyncHandler s_sync_handler = nullptr;
+bool s_sync_ok = true;  // false, RequestSync starts none
+int s_sync_requests = 0;
+int s_time_applies = 0;  // Time told of a change
 int s_bar_sets = 0;
 std::string s_bar_clock;
 
@@ -421,7 +426,17 @@ bool SetZone(int index)
     s_zone = index;
     return true;
 }
+void SetSyncHandler(SyncHandler handler) { s_sync_handler = handler; }
+bool RequestSync()
+{
+    ++s_sync_requests;
+    return s_sync_ok;
+}
 }  // namespace timezone_service
+
+namespace folloup::time_page {
+void Apply(const TimeData &, const widgets::DeviceStatus &) { ++s_time_applies; }
+}  // namespace folloup::time_page
 
 namespace widgets {
 void SetStatusBars(const DeviceStatus &status)
@@ -442,7 +457,40 @@ void AfterNextFrame(void (*run)()) { s_after_frame = run; }
 void HoldInput(bool held) { s_input_held = held; }
 }  // namespace lvgl_display
 
+// LVGL's next pass: the call handed to it waits until the test runs it, on LVGL's task under the lock.
+lv_async_cb_t s_async = nullptr;
+void *s_async_arg = nullptr;
+extern "C" lv_result_t lv_async_call(lv_async_cb_t cb, void *arg)
+{
+    if (s_async != nullptr) {
+        return LV_RESULT_INVALID;  // the test runs each before the next
+    }
+    s_async = cb;
+    s_async_arg = arg;
+    return LV_RESULT_OK;
+}
+
 namespace {
+// LVGL's next pass runs what was handed to it.
+void Pass()
+{
+    lv_async_cb_t run = s_async;
+    s_async = nullptr;
+    if (run != nullptr) {
+        lvgl_display::Lock();
+        run(s_async_arg);
+        lvgl_display::Unlock();
+    }
+}
+
+// The sync's task ends: it hands the outcome to LVGL, whose next pass lands it.
+void SyncEnds(bool succeeded, bool asked)
+{
+    s_sync_handler(succeeded, asked);
+    Check(s_async != nullptr, "the sync's end is handed to LVGL's pass");
+    Pass();
+}
+
 // The frame LVGL draws next ends, the wait on the glass: what waited for it runs, on LVGL's task under the lock.
 void DrawFrame()
 {
@@ -977,6 +1025,90 @@ void TestTimeSaveRefused()
     Check(folloup::Time().save.phase == folloup::TimePhase::kSucceeded && s_clock_writes == clock_writes + 2 &&
               s_zone_writes == zone_writes + 1 && s_zone == 5,
           "the retry writes the clock, the zone unchanged");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The network's time: the rollers a Save with Wi-Fi joined never writes.
+constexpr folloup::TimeClock kSyncRollers = {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 6, .pm = true};
+
+// Booted with the live clock set and the live Wi-Fi joined.
+void JoinForSync()
+{
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    s_clock_valid = true;
+    s_now = At(2026, 11, 29, 0, 10, 42);
+    Boot();
+    Check(s_sync_handler != nullptr, "the live clock hears the network's time");
+    static folloup::WifiData joined = {};
+    joined.wifi = true;
+    joined.in_use = 0;
+    static const folloup::LiveWifi kJoined = {.read = [] () -> const folloup::WifiData & { return joined; }};
+    folloup::SetLiveWifi(&kJoined);
+    Check(folloup::Time().connected, "Wi-Fi joined: Time knows");
+}
+
+// Save with Wi-Fi joined keeps the zone and asks the network, writing no rollers; a sync that cannot start fails.
+void TestTimeSyncAsked()
+{
+    JoinForSync();
+    constexpr folloup::TimeClock kRollers = kSyncRollers;
+
+    // A sync that cannot start: the sync's failure, the rollers not written.
+    s_zone_write_ok = true;
+    s_sync_ok = false;
+    const int clock_writes = s_clock_writes;
+    folloup::SaveTime(2, kRollers, true);
+    Check(folloup::Time().sync.phase == folloup::TimePhase::kFailed && s_clock_writes == clock_writes && s_zone == 2,
+          "no sync started: failed, the zone kept, no rollers written");
+    s_sync_ok = true;
+
+    // Asked: the zone kept, the network asked, the rollers skipped, and Save waits.
+    const int requests = s_sync_requests;
+    Check(folloup::SaveTime(3, kRollers, true) && s_sync_requests == requests + 1 && s_zone == 3 &&
+              s_clock_writes == clock_writes && folloup::Time().sync.phase == folloup::TimePhase::kStarted,
+          "Save with Wi-Fi: the zone kept, the network asked, no rollers written, the sync running");
+    Check(!folloup::SaveTime(3, kRollers, true) && s_sync_requests == requests + 1, "a second Save waits for it");
+}
+
+// The sync's end lands on LVGL's pass: as Save's outcome when it asked, and a sync that succeeded moves every bar and
+// Time's rollers to the clock. Runs after TestTimeSyncAsked, with Save's sync running.
+void TestTimeSyncLands()
+{
+    // A join's sync that ended before Save started its own, unasked and failed: nothing changes for Save.
+    const uint32_t revision = folloup::Time().clock_revision;
+    SyncEnds(false, false);
+    Check(folloup::Time().sync.phase == folloup::TimePhase::kStarted && folloup::Time().clock_revision == revision,
+          "an earlier join's failed sync: Save still waits, the rollers stay");
+
+    // Save's sync answers: nothing drawn on the sync's task; on LVGL's pass, done, the bars and the rollers follow.
+    s_now = At(2026, 12, 1, 0, 15, 7);
+    const int bars = s_bar_sets;
+    const int applies = s_time_applies;
+    s_sync_handler(true, true);
+    Check(s_bar_sets == bars && s_time_applies == applies && folloup::Time().sync.phase == folloup::TimePhase::kStarted,
+          "on the sync's own task: nothing drawn, nothing landed");
+    Pass();
+    Check(folloup::Time().sync.phase == folloup::TimePhase::kSucceeded && folloup::Time().clock_revision != revision,
+          "Save's sync answered: done, and the rollers follow");
+    Check(s_bar_sets == bars + 1 && s_bar_clock == "3:07 PM" && s_time_applies == applies + 1,
+          "every bar says 3:07 PM, and Time is told");
+
+    // A join's sync that answers with no Save: the bars follow, no outcome.
+    const folloup::TimeRequest sync = folloup::Time().sync;
+    s_now = At(2026, 12, 1, 0, 15, 9);
+    SyncEnds(true, false);
+    Check(folloup::Time().sync.generation == sync.generation && s_bar_clock == "3:09 PM",
+          "a join's sync: the bars follow, Save's news unchanged");
+
+    // Save's sync with no answer: failed, the clock as it was.
+    folloup::SaveTime(3, kSyncRollers, true);
+    const uint32_t before = folloup::Time().clock_revision;
+    SyncEnds(false, true);
+    Check(folloup::Time().sync.phase == folloup::TimePhase::kFailed && folloup::Time().clock_revision == before,
+          "no answer: failed, the rollers stay");
+    folloup::SetLiveWifi(nullptr);
+    Check(!folloup::Time().connected, "no live Wi-Fi: Time has none");
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -2152,6 +2284,8 @@ int main()
     TestClockAtBoot();
     TestTimeSave();
     TestTimeSaveRefused();
+    TestTimeSyncAsked();
+    TestTimeSyncLands();
     TestMinuteTick();
     TestConsoleWords();
     TestConsoleClock();

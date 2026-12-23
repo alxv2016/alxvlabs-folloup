@@ -130,6 +130,9 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
   LVGL's task under the lock, inside a read: they stay short, and one that builds or deletes objects defers it with
   `lv_async_call` (`components/folloup/record.cpp`). A bench word arrives on the console task and takes the lock
   itself (`Locked` in `components/folloup/folloup.cpp`).
+- **A service's handler runs on the service's task, whose stack is sized for the service's work, not for drawing.**
+  It takes the lock only to hand the drawing to LVGL's task with `lv_async_call`, the outcome in the call's argument
+  (`OnNetworkTime` in `components/folloup/live_model.cpp`, `DrawSoon` in `components/folloup/live_wifi.cpp`).
 - **A large static stands in PSRAM** (`EXT_RAM_BSS_ATTR`) and is never read from an ISR or while a flash write has the
   cache off (STICKY_HARDWARE_SPECS §2).
 

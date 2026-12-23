@@ -8,7 +8,8 @@
 // join's outcome is read only from an event of its own join, and a refused saved password makes Connect ask again
 // until the saved network joins or another is saved; that Disconnect is noted for its toast; that the radio's toggle
 // reaches the service only as a change, and a refused toggle leaves it as it was; that the screen is drawn again once
-// per pass, only while it is up and the mock not forced; and that every lock is released.
+// per pass, only while it is up and the mock not forced; that the time service hears each event's connection, even when
+// the display's lock is refused, so a join asks the network for the time; and that every lock is released.
 // host-sources: components/folloup/live_wifi.cpp
 // Build and run: bash tests/host/run.sh live_wifi
 
@@ -83,6 +84,7 @@ widgets::DeviceStatus s_status = {};
 const folloup::LiveWifi *s_live = nullptr;
 std::vector<WifiState> s_bar;
 std::vector<std::string> s_wiped;
+std::vector<bool> s_network_told;  // what the time service heard of the connection, each event
 
 void OnBar(WifiState state) { s_bar.push_back(state); }
 void NoteWiped(void *buf, size_t len) { s_wiped.emplace_back(static_cast<const char *>(buf), len); }
@@ -172,6 +174,10 @@ bool Lock(uint32_t)
 }
 void Unlock() { ++s_unlocks; }
 }  // namespace lvgl_display
+
+namespace timezone_service {
+void SetNetworkConnected(bool connected) { s_network_told.push_back(connected); }
+}  // namespace timezone_service
 
 extern "C" lv_result_t lv_async_call(lv_async_cb_t cb, void *)
 {
@@ -299,6 +305,7 @@ void TestScanAndList()
     Joined("home", -62);
     const folloup::WifiData joined = s_live->read();
     Check(joined.in_use == 9 && s_bar.back() == WifiState::kConnected, "home joined: in use, the bar connected");
+    Check(!s_network_told.empty() && s_network_told.back(), "the time service told the network is joined");
     Joined("hidden", -45);
     const folloup::WifiData hidden = s_live->read();
     Check(Listed(hidden, hidden.in_use) == "hidden" && hidden.in_use == 9 && hidden.networks[9].signal == 3,
@@ -338,6 +345,7 @@ void TestConnect()
     Check(failed.connect.phase == ConnectPhase::kFailed && failed.connect.failure == ConnectFailure::kPassword &&
               failed.connect.generation == generation + 1 && !failed.connect.told,
           "the join's own failure: the password refused, news to tell");
+    Check(!s_network_told.empty() && !s_network_told.back(), "the time service told no network is joined");
     s_live->connect_told();
     Check(s_live->read().connect.told, "told once");
 
@@ -541,9 +549,11 @@ void TestDrawing()
 
     s_lock_ok = false;
     const uint32_t revision = s_live->read().revision;
+    s_network_told.clear();
     Joined("elsewhere", -40);
     s_lock_ok = true;
     Check(s_live->read().revision == revision && s_async == nullptr, "no lock: the event changes nothing");
+    Check(s_network_told.size() == 1 && s_network_told.front(), "but the time service still hears the join");
     folloup::live_wifi::Console(nullptr);
     folloup::live_wifi::Console("x");
     Check(s_locks == s_unlocks, "every lock is released");

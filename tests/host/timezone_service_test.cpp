@@ -8,6 +8,9 @@
 // before the RTC is read, the old's default when none is kept or its name is unknown; the floor is the local date, so
 // 2020-01-01 saves east of UTC; a zone change is kept by name and moves the system clock so the wall clock stays,
 // writing no RTC; the same zone, one out of range or NVS refusing changes nothing (FOLLOUP_UI_PORT §19, The clock).
+// The network's time (SNTP stand-ins here, the sync's task held and run by the test): a join starts one sync and Save
+// joins it, Save is refused with no network, an answer writes the RTC from source `ntp`, SNTP is stopped after each
+// sync answered or not, China asks cn.pool.ntp.org, and a task that cannot start leaves nothing running.
 // host-sources: components/timezone_service/timezone_service.cpp
 // Build and run: bash tests/host/run.sh timezone_service
 
@@ -18,6 +21,9 @@
 #include <sys/time.h>
 
 #include "devices.h"
+#include "esp_netif_sntp.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "timezone_service.h"
 
@@ -126,9 +132,71 @@ esp_err_t SetClock(const std::tm &when)
 }
 }  // namespace devices
 
+// SNTP: the server asked, the answer (or none), and the stop after each sync.
+std::string s_sntp_server;
+esp_err_t s_sntp_init_err = ESP_OK;
+esp_err_t s_sntp_wait_err = ESP_OK;
+TickType_t s_sntp_wait_ticks = 0;
+int s_sntp_inits = 0;
+int s_sntp_deinits = 0;
+
+esp_err_t esp_netif_sntp_init(const esp_sntp_config_t *config)
+{
+    ++s_sntp_inits;
+    s_sntp_server = config->server;
+    return s_sntp_init_err;
+}
+esp_err_t esp_netif_sntp_sync_wait(TickType_t ticks)
+{
+    s_sntp_wait_ticks = ticks;
+    return s_sntp_wait_err;
+}
+void esp_netif_sntp_deinit(void)
+{
+    ++s_sntp_deinits;
+}
+
 namespace {
 
 namespace tz = timezone_service;
+
+// The sync's task: held until the test runs it, so a second ask can land while one is running.
+void (*s_held_task)(void *) = nullptr;
+int s_tasks_made = 0;
+int s_tasks_deleted = 0;
+BaseType_t s_task_result = pdPASS;
+
+BaseType_t HoldTask(void (*task)(void *), const char *name, void *)
+{
+    if (s_task_result != pdPASS) {
+        return s_task_result;
+    }
+    ++s_tasks_made;
+    Check(std::string(name) == "time_sync", "the sync's task is time_sync");
+    s_held_task = task;
+    return pdPASS;
+}
+
+void RunHeldTask()
+{
+    void (*task)(void *) = s_held_task;
+    s_held_task = nullptr;
+    if (task != nullptr) {
+        task(nullptr);
+    }
+}
+
+// What the handler heard.
+int s_handled = 0;
+bool s_handled_succeeded = false;
+bool s_handled_asked = false;
+
+void OnSync(bool succeeded, bool asked)
+{
+    ++s_handled;
+    s_handled_succeeded = succeeded;
+    s_handled_asked = asked;
+}
 
 void TestBoot()
 {
@@ -269,6 +337,107 @@ void TestZoneChange()
     s_read_err = ESP_OK;
 }
 
+// A join starts one sync and Save joins it; the answer sets the clock and the RTC from source ntp.
+void TestSyncJoin()
+{
+    host_stub::g_task_create = HoldTask;
+    host_stub::g_task_delete = [](TaskHandle_t) { ++s_tasks_deleted; };
+    tz::SetSyncHandler(OnSync);
+    s_nvs_name = "UTC";
+    tz::Init();
+
+    // No network: Save's ask is refused and nothing starts.
+    Check(!tz::RequestSync() && s_tasks_made == 0 && !tz::IsSyncInProgress(), "no network: no sync is asked");
+
+    // A join starts one sync; another "joined" while it runs starts none.
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == 1 && tz::IsSyncInProgress(), "a join starts a sync");
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == 1, "still joined: no second sync");
+
+    // Save asks while the join's sync runs: it joins that sync, and the outcome is told as the save's.
+    Check(tz::RequestSync() && s_tasks_made == 1, "Save joins the sync already running");
+
+    // A drop and a rejoin while it runs: the rejoin joins it too, and Save's ask is kept.
+    tz::SetNetworkConnected(false);
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == 1, "a rejoin during the sync starts no second one");
+
+    // The network answers: the RTC takes the local time, the source is ntp, SNTP is stopped and the task ends.
+    const int rtc_writes = s_rtc_writes;
+    RunHeldTask();
+    Check(s_sntp_server == "pool.ntp.org", "outside China the server is pool.ntp.org");
+    Check(s_sntp_wait_ticks == pdMS_TO_TICKS(15000), "the sync waits 15 s for the answer");
+    Check(s_sntp_inits == 1 && s_sntp_deinits == 1, "SNTP is stopped after its answer");
+    Check(s_rtc_writes == rtc_writes + 1 && s_rtc_written.tm_year + 1900 >= 2020, "the RTC is written with the time");
+    Check(tz::GetSnapshot().time_source == tz::TimeSource::kNtp && tz::GetSnapshot().time_valid,
+          "the clock is set, from source ntp");
+    Check(std::string(tz::TimeSourceName(tz::TimeSource::kNtp)) == "ntp", "the source's name is ntp");
+    Check(s_handled == 1 && s_handled_succeeded && s_handled_asked, "the handler hears a success Save asked for");
+    Check(!tz::IsSyncInProgress() && s_tasks_deleted == 1, "the sync's task ends");
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == 1 && !tz::IsSyncInProgress(), "still joined after the sync: no new one");
+}
+
+// No answer, SNTP that will not start, and an RTC that refuses the answer's write.
+void TestSyncFailures()
+{
+    const int rtc_writes = s_rtc_writes;
+
+    // Save asks alone, and the network does not answer: SNTP is stopped all the same, and no RTC write.
+    s_sntp_wait_err = ESP_ERR_TIMEOUT;
+    Check(tz::RequestSync() && s_tasks_made == 2, "Save asks the network");
+    RunHeldTask();
+    Check(s_sntp_deinits == 2 && s_rtc_writes == rtc_writes, "no answer: SNTP stopped, the RTC not written");
+    Check(s_handled == 2 && !s_handled_succeeded && s_handled_asked, "the handler hears Save's sync fail");
+
+    // SNTP refuses to start: no wait, no stop, and the handler hears a failure.
+    s_sntp_init_err = ESP_FAIL;
+    Check(tz::RequestSync(), "Save asks again");
+    RunHeldTask();
+    Check(s_sntp_inits == 3 && s_sntp_deinits == 2 && s_handled == 3 && !s_handled_succeeded,
+          "SNTP not started: the sync fails");
+    s_sntp_init_err = ESP_OK;
+    s_sntp_wait_err = ESP_OK;
+
+    // The RTC refuses the answer's write: the system clock is the network's all the same, from source ntp.
+    Check(tz::SetManualDateTime(At(2027, 2, 3, 16, 5)) && tz::GetSnapshot().time_source == tz::TimeSource::kManual,
+          "a manual time first");
+    s_write_err = ESP_FAIL;
+    Check(tz::RequestSync(), "Save asks with an RTC that will refuse");
+    RunHeldTask();
+    Check(s_handled == 4 && s_handled_succeeded && tz::GetSnapshot().time_source == tz::TimeSource::kNtp,
+          "the RTC refused: the sync still succeeds, from source ntp");
+    s_write_err = ESP_OK;
+}
+
+// A drop refuses Save; a join in China asks China's server; a task that cannot start leaves nothing running.
+void TestSyncRejoin()
+{
+    // A drop, then a join in China: the next sync asks cn.pool.ntp.org, and is not Save's.
+    tz::SetNetworkConnected(false);
+    Check(!tz::RequestSync(), "dropped: Save's ask is refused");
+    Check(tz::SetZone(11), "the zone becomes China");
+    tz::SetNetworkConnected(true);
+    RunHeldTask();
+    Check(s_sntp_server == "cn.pool.ntp.org", "in China the server is cn.pool.ntp.org");
+    Check(s_handled == 5 && s_handled_succeeded && !s_handled_asked, "a join's sync is not told as Save's");
+
+    // The task cannot start: the ask fails, and nothing is left running.
+    tz::SetNetworkConnected(false);
+    s_task_result = pdFAIL;
+    tz::SetNetworkConnected(true);
+    Check(!tz::IsSyncInProgress(), "a join whose task cannot start leaves no sync running");
+    Check(!tz::RequestSync() && !tz::IsSyncInProgress(), "a sync whose task cannot start fails");
+    s_task_result = pdPASS;
+    Check(tz::RequestSync() && s_held_task != nullptr, "the next ask starts one");
+    RunHeldTask();
+
+    tz::SetSyncHandler(nullptr);
+    host_stub::g_task_create = nullptr;
+    host_stub::g_task_delete = nullptr;
+}
+
 }  // namespace
 
 int main()
@@ -279,6 +448,9 @@ int main()
     TestManual();
     TestZone();
     TestZoneChange();
+    TestSyncJoin();
+    TestSyncFailures();
+    TestSyncRejoin();
     std::printf("timezone service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

@@ -36,6 +36,7 @@
 #include "recording_session_service.h"
 #include "settings.h"
 #include "storage_service.h"
+#include "time_page.h"
 #include "time_rules.h"
 #include "timezone_service.h"
 #include "todos.h"
@@ -690,7 +691,44 @@ bool WriteTimeZone(int zone)
     return true;
 }
 
-constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone};
+// Time's Save with Wi-Fi joined asks the network; the outcome comes back through OnNetworkTime.
+bool AskNetworkTime()
+{
+    return timezone_service::RequestSync();
+}
+
+// A sync's end, on LVGL's task under the display's lock: Time's news when Save asked for it, and on success every bar,
+// Home's date line and Time's rollers follow the clock, as the minute's tick and `tnet` do.
+constexpr uintptr_t kSyncSucceeded = 1;
+constexpr uintptr_t kSyncAsked = 2;
+
+void LandSync(void *outcome)
+{
+    const uintptr_t bits = reinterpret_cast<uintptr_t>(outcome);
+    const bool succeeded = (bits & kSyncSucceeded) != 0;
+    if (LandNetworkTime(succeeded, (bits & kSyncAsked) != 0)) {
+        if (succeeded) {
+            ShowStatus(FillClock());
+        }
+        time_page::Apply(Time(), Status());
+    }
+}
+
+// On the sync's own task (timezone_service::SetSyncHandler), whose small stack only syncs: the drawing is handed to
+// LVGL's next pass, on LVGL's own stack, as live_wifi's is. The outcome rides in the call's argument.
+void OnNetworkTime(bool succeeded, bool asked)
+{
+    if (!lvgl_display::Lock()) {
+        return;
+    }
+    const uintptr_t bits = (succeeded ? kSyncSucceeded : 0) | (asked ? kSyncAsked : 0);
+    if (lv_async_call(LandSync, reinterpret_cast<void *>(bits)) != LV_RESULT_OK) {
+        ESP_LOGW(kTag, "the network's time not landed: LVGL refused the call");
+    }
+    lvgl_display::Unlock();
+}
+
+constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone, AskNetworkTime};
 static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the service's zones, one for one");
 
 // --- Settings' storage and Format SD (slice 1) ----------------------------------------------------------------------
@@ -1286,6 +1324,7 @@ void StartClock()
     timezone_service::Init();  // logs whether the RTC had a time
     FillClock();
     SetLiveClock(&kLiveClock);
+    timezone_service::SetSyncHandler(OnNetworkTime);  // before kReady starts Wi-Fi, whose first join asks the network
 }
 
 // The bar's Wi-Fi glyph from live_wifi, under the display's lock: every bar redrawn, as the clock's tick does.

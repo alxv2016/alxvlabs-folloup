@@ -8,6 +8,9 @@
 
 #include "devices.h"
 #include "esp_log.h"
+#include "esp_netif_sntp.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs.h"
 
 namespace timezone_service {
@@ -46,6 +49,18 @@ constexpr Zone kZones[kZoneCount] = {
     {"Australia_Western", "AWST-8"},
 };
 
+// The network's time (slice 4): the old's servers, chosen by the zone as its PickDefaultNtpServer did.
+constexpr const char *kDefaultNtpServer = "pool.ntp.org";
+constexpr const char *kChinaNtpServer = "cn.pool.ntp.org";
+// How long a sync waits for the network's answer. The old waited 2 s, but lwIP's SNTP sends its first request after a
+// random delay of up to 5 s (CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY), so most of its syncs ended unanswered while the
+// answer still set the clock later; 15 s covers that delay, the server's name and the answer (FOLLOUP_UI_PORT §19).
+constexpr uint32_t kSyncTimeoutMs = 15000;
+// The old's sync worker's 6 KB: its note says SNTP's path overflowed a 4 KB task. In internal RAM for a sync's length
+// only, as the task ends with it; the handler draws nothing on it, so the stack holds SNTP, the RTC write and the log.
+constexpr uint32_t kSyncStackBytes = 6144;
+constexpr UBaseType_t kSyncPriority = 2;  // under LVGL's task and the input watcher, beside the status task
+
 std::atomic<bool> s_time_valid = false;
 // A manual time's two writes, the RTC's and the system's, as one, and a zone's NVS write, its TZ and the system clock
 // it moves: Time's Save on LVGL's task and the bench's `clock set` on the console's could otherwise interleave and
@@ -54,6 +69,13 @@ std::atomic<bool> s_time_valid = false;
 std::mutex s_write_mutex;
 std::atomic<TimeSource> s_time_source = TimeSource::kUnknown;
 std::atomic<int> s_zone = kDefaultZone;
+
+// One sync at a time. s_sync_mutex covers the four below and is never held with s_write_mutex or across a task's start.
+std::mutex s_sync_mutex;
+bool s_network_connected = false;
+bool s_sync_running = false;
+bool s_sync_asked = false;  // Time's Save asked for the running sync: its outcome is told as the save's
+std::atomic<SyncHandler> s_sync_handler = nullptr;
 
 bool BeforeFloor(const std::tm &local)
 {
@@ -156,6 +178,78 @@ bool StoreZone(int index)
     return err == ESP_OK;
 }
 
+// Asks the network once and waits for its answer. SNTP sets the system clock itself as the answer lands; the RTC holds
+// local wall time, so it follows. Stopped after one answer, or none, so no later answer moves the clock unasked.
+bool SyncOnce()
+{
+    const bool china = std::strcmp(kZones[s_zone].tz_string, "CST-8") == 0;
+    esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(china ? kChinaNtpServer : kDefaultNtpServer);
+    esp_err_t err = esp_netif_sntp_init(&config);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "network time not asked: %s", esp_err_to_name(err));
+        return false;
+    }
+    err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(kSyncTimeoutMs));
+    esp_netif_sntp_deinit();
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "network time: no answer in %u ms", static_cast<unsigned>(kSyncTimeoutMs));
+        return false;
+    }
+    const std::lock_guard<std::mutex> lock(s_write_mutex);
+    const time_t now = time(nullptr);
+    std::tm local = {};
+    if (localtime_r(&now, &local) == nullptr || BeforeFloor(local)) {
+        ESP_LOGW(kTag, "network time refused: before the clock's floor");
+        return false;
+    }
+    if (devices::SetClock(local) != ESP_OK) {
+        ESP_LOGW(kTag, "network time set the clock, but not the RTC: the next boot reads the RTC's");
+    }
+    s_time_source = TimeSource::kNtp;
+    s_time_valid = true;
+    ESP_LOGI(kTag, "clock set from the network");
+    return true;
+}
+
+void SyncTask(void *)
+{
+    const bool succeeded = SyncOnce();
+    bool asked = false;
+    {
+        const std::lock_guard<std::mutex> lock(s_sync_mutex);
+        asked = s_sync_asked;
+        s_sync_asked = false;
+        s_sync_running = false;
+    }
+    if (const SyncHandler handler = s_sync_handler.load(); handler != nullptr) {
+        handler(succeeded, asked);
+    }
+    ESP_LOGI(kTag, "time_sync: %u bytes of its stack never used", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+    vTaskDelete(nullptr);
+}
+
+// Starts a sync, or joins the one running: a Save's ask then takes that sync's outcome.
+bool StartSync(bool asked)
+{
+    {
+        const std::lock_guard<std::mutex> lock(s_sync_mutex);
+        if (s_sync_running) {
+            s_sync_asked = s_sync_asked || asked;
+            return true;
+        }
+        s_sync_running = true;
+        s_sync_asked = asked;
+    }
+    if (xTaskCreate(SyncTask, "time_sync", kSyncStackBytes, nullptr, kSyncPriority, nullptr) == pdPASS) {
+        return true;
+    }
+    ESP_LOGW(kTag, "network time not asked: its task did not start");
+    const std::lock_guard<std::mutex> lock(s_sync_mutex);
+    s_sync_running = false;
+    s_sync_asked = false;
+    return false;
+}
+
 }  // namespace
 
 esp_err_t Init()
@@ -249,6 +343,41 @@ bool SetZone(int index)
     }
     ESP_LOGI(kTag, "zone: %s", kZones[index].name);
     return true;
+}
+
+void SetSyncHandler(SyncHandler handler)
+{
+    s_sync_handler = handler;
+}
+
+void SetNetworkConnected(bool connected)
+{
+    bool joined = false;
+    {
+        const std::lock_guard<std::mutex> lock(s_sync_mutex);
+        joined = connected && !s_network_connected;
+        s_network_connected = connected;
+    }
+    if (joined) {
+        StartSync(false);
+    }
+}
+
+bool RequestSync()
+{
+    {
+        const std::lock_guard<std::mutex> lock(s_sync_mutex);
+        if (!s_network_connected) {
+            return false;
+        }
+    }
+    return StartSync(true);
+}
+
+bool IsSyncInProgress()
+{
+    const std::lock_guard<std::mutex> lock(s_sync_mutex);
+    return s_sync_running;
 }
 
 const char *TimeSourceName(TimeSource source)

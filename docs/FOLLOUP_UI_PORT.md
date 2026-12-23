@@ -1158,7 +1158,7 @@ None in the glass.
 
 ### The network's time
 
-- **While Wi-Fi is connected the rollers and the bar follow `NetworkTime()`** in the mock, as a reconnect's sync gives it, with no toast and no sound.
+- **While Wi-Fi is connected the rollers and the bar follow `NetworkTime()`** in the mock, as a reconnect's sync gives it, with no toast and no sound. On the device they follow each sync's answer (§19, The clock from the network).
 - **A roller that is open is left as it is.** The page keeps the network's time pending and shows it when the roller closes, unless the page is edited.
 - **A page the person edited and did not save** is not overwritten; Save clears the mark, and the rollers follow again (§5).
 
@@ -1191,7 +1191,7 @@ None in the glass.
   - `mock tnet` brings the network's time.
 - **Vibe check's `tok`, `tfail` and `tlimit` never meet Time's words:** theirs are named, and a numbered `t` word is a letter and a digit.
 - **The model's functions** are the ones §6 lists. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told.
-- **The logic must give later:** the clock and the zone, the save and the sync with their failures, and the network's time.
+- **The logic gives on the device** the clock and the zone, the save and the sync with their failures, and the network's time (§19, The clock and The clock from the network).
 
 ### Differences from the approved draw
 
@@ -1328,9 +1328,9 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
-| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time waits on slice 4 |
+| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal"), and the network's time follows the join |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
@@ -1447,7 +1447,8 @@ it.**
   redrawn when the day changes. The battery is read as the minute turns, so the two share that refresh (`[P]`
   2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
   minute.
-- **Time's Save** takes no network time until slice 4's part for it, after a join. The zone is kept first (`timezone_service::SetZone`), keeping the wall
+- **Time's Save with no network joined** writes the clock itself; with one, it asks the network (The clock from the
+  network, below). The zone is kept first (`timezone_service::SetZone`), keeping the wall
   clock; a zone NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone just
   kept, goes to the RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
   change or the clock is unset. Every bar follows at once. A time the RTC refuses fails the save with the zone kept,
@@ -1457,9 +1458,59 @@ it.**
   (`[FW]`, 2026-12-22).
 - **One lock** (`s_write_mutex`) covers a manual time's two writes, a zone's change and every read of the local time,
   so the status task never reads the old instant in the new zone.
-- **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`), the local
-  date and time, the zone and the bar's words; **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own write, so
-  a walk needs no rollers.
+- **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`, `ntp`), the
+  local date and time, the zone and the bar's words; **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own
+  write, so a walk needs no rollers.
+
+### The clock from the network
+
+**Each join asks the network for the time once, and Time's Save with a network joined asks it too; an answer sets the
+system clock and the RTC, and the bar and Time's rollers follow it.**
+
+- **`timezone_service` asks by SNTP** (`esp_netif_sntp_init`, `esp_netif_sntp_sync_wait`), as the earlier firmware's
+  `SyncNow` did. The server is the old's: `pool.ntp.org`, or `cn.pool.ntp.org` with the China zone. SNTP is stopped
+  after each sync, answered or not, so no later answer moves the clock unasked.
+- **A sync waits up to 15 s** (`kSyncTimeoutMs`). The old waited 2 s, but lwIP sends the first request after a random
+  delay of up to 5 s (`CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY`), so most of the old's syncs ended unanswered while the
+  answer still set the clock later. The 15 s is chosen, not measured.
+- **An answer is written to the RTC as local wall time**, and the source becomes `ntp`. An RTC that refuses the write
+  is only logged: the system clock is set, and the next boot reads the RTC's older time. An answer before 2020 is
+  refused.
+- **A join starts a sync** (`SetNetworkConnected`, told by `live_wifi` at each of the service's events, before the
+  display's lock, as the old's `app_shell` told it). Only a change from no network to joined starts one, so a rejoin
+  at boot or after a drop sets the clock with no press, no toast and no sound.
+- **One sync at a time**, on its own task, `time_sync`: 6 KB of internal RAM for the sync's length, priority 2. The
+  6 KB is the old sync worker's size: its comment says SNTP's path overflows a 4 KB task. The task logs how much of
+  its stack it never used.
+- **4,732 of the 6,144 bytes are never used**, after a join's sync and after Save's, on a V1.0 (`[MEAS]` 2026-12-22).
+- **Save pressed while a join's sync runs joins it**, and that sync's outcome is told as the save's. A drop and a
+  rejoin while a sync runs join it too, so a sync that then ends unanswered leaves the clock for the next join or Save.
+- **Save with a network joined** keeps the zone, then asks (`RequestSync`); the rollers are not written, as the old's
+  `ApplySettingsPatch` skipped them. A zone NVS refuses, or a sync whose task cannot start, is told as "Couldn’t sync
+  the time. Try again." at once. A sync with no answer in 15 s is told the same.
+- **The outcome lands on LVGL's next pass** (`lv_async_call`, then `LandNetworkTime`), so the sync's task draws
+  nothing. Save's wait ends in "Time synced" or the failure, and an answer moves every bar's clock and, unless the
+  page is edited, Time's rollers (§17, The network's time).
+- **No switch turns it off.** Only the old's setup page sets its `enabled` flag, and that page is deferred.
+
+### The clock from the network: tests and walk
+
+**Host tests run the sync, Save's ask and the landing on stand-ins; a V1.0 set its clock from the network at each
+boot and at Save.**
+
+- **`timezone_service_test`** runs the sync on stand-ins for SNTP and its task. A join starts one and Save joins it;
+  no network refuses Save; an answer writes the RTC from `ntp`. SNTP is stopped after each sync, China has its own
+  server, and a task that cannot start leaves nothing running. An RTC that refuses the answer's write leaves the
+  clock set from `ntp`.
+- **`live_model_test`** checks Save asking the network, a second Save waiting, nothing drawn on the sync's task, and
+  each outcome reaching Time and the bars on LVGL's pass. `live_wifi_test` checks that each event tells the service.
+- **The checks catch their faults**: 7 faults put into the three sources one at a time, such as a later join dropping
+  Save's ask or SNTP left running after no answer, each failed a check (2026-12-22).
+- **On a V1.0** (`[FW]` 2026-12-22): after a reset the clock is set from the network 3 to 5 s after the address
+  comes, and `clock` says `source=ntp`. On Time, Save with the network joined says "Time synced" and the rollers move
+  to the network's minute. No panic. Not yet seen: a sync with no answer, a China zone, and a V2.0.
+- **Not checked by a host test**: an answer before 2020, refused (the host's `time()` is the real clock), and the
+  network's seconds reaching the RTC, since `devices::SetClock` has no host build.
 
 ### The lists
 
@@ -1970,10 +2021,11 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
   Forget, a full queue, the scan and both timers. A password the service is done with is wiped.
 - **`live_wifi_test`** runs `live_wifi.cpp` on a stand-in service. It checks the list with the saved network kept,
   the bar's glyph, each join's own outcome, the refused saved password, Disconnect, Forget with its one news and a
-  refused one, the address and mask, the radio's toggle and the drawing.
+  refused one, the address and mask, the radio's toggle and the drawing, and that the time service hears each
+  event's connection.
 - **`lv_mem_psram_test`** checks that LVGL's blocks prefer PSRAM, then internal RAM.
-- **Each new test catches its faults**: 17 faults put into the three sources one at a time, such as a refused toggle
-  taken as done or the saved network left out of the list, each failed a check (2026-12-22).
+- **Each new Wi-Fi test catches its faults**: 17 faults put into the three Wi-Fi sources one at a time, such as a
+  refused toggle taken as done or the saved network left out of the list, each failed a check (2026-12-22).
 - **On a V1.0** (`[FW]` 2026-12-22): the boot is clean, the service starts with no network saved and ESP-IDF saves
   its PHY calibration to NVS; the screen's scan listed ten networks with their bars and padlocks. The person joined
   their network with its password typed on the glass: "Connected to …" and the check. After a reset the station
@@ -1982,4 +2034,4 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
   toggle turned the radio and the bar's glyph off, and on again rejoined. A wrong password typed for the saved
   network said "Couldn't connect to 2cats. Check the password." (a handshake timeout) and stopped. Connect with
   nothing typed then opened the keyboard, and after the toggle's rejoin it joined with none. No panic in any of it.
-  Not yet seen: the network's time, and a V2.0.
+  Not yet seen on a V2.0.

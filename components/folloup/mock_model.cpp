@@ -2334,6 +2334,16 @@ bool WifiConnected()
     return Settings().wifi && s_in_use_net >= 0;
 }
 
+// With the live clock: a network joined on the live Wi-Fi; none while the Wi-Fi is the mock's.
+bool LiveWifiConnected()
+{
+    if (!LiveWifiOn()) {
+        return false;
+    }
+    const WifiData &wifi = s_live_wifi->read();
+    return wifi.wifi && wifi.in_use >= 0;
+}
+
 void SyncTimeBar()
 {
     SyncSettingsBar();
@@ -2368,7 +2378,7 @@ const TimeData &Time()
         Use(TimeVariant::kT1);  // T1 until a variant is chosen, as Home's is P1
     }
     s_time_view = s_time;
-    s_time_view.connected = !LiveClockOn() && WifiConnected();
+    s_time_view.connected = LiveClockOn() ? LiveWifiConnected() : WifiConnected();
     if (LiveClockOn()) {
         s_time_view.zone = static_cast<int8_t>(s_live_clock->zone());
         s_time_view.clock_set = s_live_clock->read(&s_time_view.clock);
@@ -2404,9 +2414,15 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited)
     const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
     time_edited = time_edited || !now.clock_set;  // a clock never set has no time to leave running: the rollers' is kept
     if (LiveClockOn()) {
-        // No network time until slice 4's part for it. The zone first, keeping the wall clock, then the clock when a roller was edited: the
-        // rollers are a wall time in the zone just kept. A refused zone keeps nothing, so a retry is safe; a refused
-        // clock keeps the zone, and the screen's retry writes the same rollers again.
+        // The zone first, keeping the wall clock. With Wi-Fi joined the network is asked and the rollers are skipped, as
+        // the old's ApplySettingsPatch did; a zone NVS refuses, or a sync that cannot start, is the sync's failure.
+        // With none, the clock when a roller was edited: the rollers are a wall time in the zone just kept. A refused
+        // zone keeps nothing, so a retry is safe; a refused clock keeps the zone, and the retry writes the same rollers.
+        if (now.connected) {
+            const bool asked = s_live_clock->write_zone(kept) && s_live_clock->sync();
+            s_time.sync = {asked ? TimePhase::kStarted : TimePhase::kFailed, s_time.sync.generation + 1, false};
+            return true;
+        }
         bool written = s_live_clock->write_zone(kept);
         written = written && (!time_edited || s_live_clock->write(rollers));
         s_time.save = {written ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.save.generation + 1, false};
@@ -2448,6 +2464,24 @@ bool FinishTimeSync(bool succeeded)
 void SetLiveClock(const LiveClock *clock)
 {
     s_live_clock = clock;
+}
+
+bool LandNetworkTime(bool succeeded, bool asked)
+{
+    (void)Time();
+    if (!LiveClockOn()) {
+        return false;
+    }
+    bool changed = false;
+    if (asked && s_time.sync.phase == TimePhase::kStarted) {
+        s_time.sync = {succeeded ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.sync.generation + 1, false};
+        changed = true;
+    }
+    if (succeeded) {
+        ++s_time_revision;  // the clock Time() reads moved: the rollers follow it, unless the page is edited
+        changed = true;
+    }
+    return changed;
 }
 
 bool NetworkTime()

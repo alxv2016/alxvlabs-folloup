@@ -1,7 +1,9 @@
 // The Sticky's devices beyond the glass and touch, each read the way Seeed's drivers and demos do: the SHT40, the
 // LSM6DS3TR-C, the BQ27220, the PCF8563 on the sensor bus; the buzzer; the PDM microphone; the MicroSD card on the
-// shared SPI2 bus (STICKY_HARDWARE_SPECS §4). Call Init() once the board is up. Every read is safe from any one task at
-// a time; none is called from an interrupt.
+// shared SPI2 bus (STICKY_HARDWARE_SPECS §4). Call Init() once the board is up. Every read is safe from one task at a
+// time; none is called from an interrupt. Each I2C transfer, not a sequence of them, holds the driver's bus semaphore,
+// so the RTC's one-transfer write (SetClock, from LVGL's task or the time service's sync) may run beside the status
+// task's reads (STICKY_HARDWARE_SPECS §4).
 
 #pragma once
 
@@ -59,7 +61,7 @@ esp_err_t ReadBattery(Battery *out);
 // --- PCF8563 -----------------------------------------------------------------------------------------------------
 
 esp_err_t ReadClock(std::tm *out);
-// Sets the RTC to `when`, its seconds at 0 and its date as given — the date a ReadClock returned, kept (STICKY_HARDWARE_SPECS §4). One
+// Sets the RTC to `when`, seconds included, and its date as given — the date a ReadClock returned, kept (STICKY_HARDWARE_SPECS §4). One
 // block write of the seven time registers, which also clears the oscillator-stop flag a never-set clock reads with. ESP_ERR_INVALID_STATE
 // with no RTC, ESP_FAIL when the write or the date is refused (a date outside 1900 to 2099 or a day the month lacks).
 esp_err_t SetClock(const std::tm &when);

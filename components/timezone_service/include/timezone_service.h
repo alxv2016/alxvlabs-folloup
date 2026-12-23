@@ -2,7 +2,8 @@
 // system clock, and a date and time the person saves on Time is written to both. Ported from the earlier firmware's
 // timezone_service with its names kept, slice 2 of the port (FOLLOUP_UI_PORT §19). The RTC holds local wall time, as
 // the old's did, and the system clock is that wall time in the applied zone, so a zone change moves no clock on the
-// glass. The network's time comes with slice 4.
+// glass. The network's time (slice 4) is asked once at each Wi-Fi join and at Time's Save with Wi-Fi, on a task of its
+// own for one sync's length, and the RTC follows its answer.
 //
 // Threads: Init() once at boot, before anything is saved; the rest from any task but an interrupt. A call that touches
 // the RTC is one I2C transaction on the sensor bus (devices::ReadClock, devices::SetClock); SetZone writes NVS. One
@@ -24,7 +25,7 @@ inline constexpr int kZoneCount = 15;
 // The zone when NVS keeps none: North_America_Eastern, the old's default (CONFIG_FOLLOWUP_DEFAULT_TIMEZONE_NAME).
 inline constexpr int kDefaultZone = 0;
 
-// Where the clock's time came from. kNtp is slice 4's.
+// Where the clock's time came from.
 enum class TimeSource : uint8_t {
     kUnknown = 0,
     kRtc,
@@ -64,6 +65,24 @@ const char *ZoneName(int index);
 // same local time reads in the new zone. False, and nothing changes, out of range or when NVS refuses the write; true
 // with no write when it is already the zone.
 bool SetZone(int index);
+
+// --- The network's time ------------------------------------------------------------------------------------------------
+// The old's SyncNow, one sync at a time: SNTP asks pool.ntp.org (cn.pool.ntp.org in China's zone) and waits up to 15 s.
+// The answer sets the system clock and then the RTC, from source kNtp; SNTP stops after it, so nothing moves the clock
+// unasked. A sync is "succeeded" only when the network answered, not when the clock already reads past 2020 as the
+// old's did (FOLLOUP_UI_PORT §5).
+
+// A sync's end, on its own task with a small stack: `succeeded` when the network answered and the clock follows it,
+// `asked` when Time's Save asked for it (RequestSync) rather than a join. Hand any drawing to LVGL's task.
+using SyncHandler = void (*)(bool succeeded, bool asked);
+void SetSyncHandler(SyncHandler handler);
+// Wi-Fi joined (true) or left (false), as the Wi-Fi service tells it. Each join, a left-to-joined change, asks the
+// network once, as the old's did at each reconnect; another "joined" while joined asks nothing.
+void SetNetworkConnected(bool connected);
+// Time's Save with Wi-Fi joined: asks the network now, or joins the sync already running, which is then told as asked.
+// False, and nothing starts, while no network is joined or when the sync's task cannot start.
+bool RequestSync();
+bool IsSyncInProgress();
 
 const char *TimeSourceName(TimeSource source);
 

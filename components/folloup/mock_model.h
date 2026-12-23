@@ -709,8 +709,13 @@ struct LiveClock {
     bool (*write)(const TimeClock &clock);  // false when the clock refused it
     int (*zone)();                          // the applied zone: an index into TimeZoneNames()
     bool (*write_zone)(int zone);           // false when the zone was not kept
+    bool (*sync)();                         // asks the network for the time; false when no sync could start
 };
 void SetLiveClock(const LiveClock *clock);
+// The live clock's sync ended (LiveClock::sync's, or a join's): `asked` lands the outcome of the sync Save started,
+// and a sync that `succeeded` moves the rollers and the bars to the clock, as `tnet` does. True when Time's data
+// changed. With the live clock on only; under the display's lock.
+bool LandNetworkTime(bool succeeded, bool asked);
 // The next Save with no Wi-Fi fails (true) or succeeds (false), the mock's stand-in for a write the storage refuses; one save uses it.
 void SetNextSaveFails(bool fails);
 // The screen has shown the outcome of the current save, or the current sync, as a toast.
