@@ -774,5 +774,13 @@ void Use(WelcomeVariant variant);
 void OpenWelcome(bool from_settings);
 // Finishing or skipping Welcome at the first run: the flag is set, as `MarkOnboardingViewed` sets it. Opened from Settings it changes nothing.
 void MarkWelcomeSeen();
+// The live first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1): once live_model sets it on the device, and while no `mock` word forces the mock, Welcome()'s
+// flag is `seen`'s, and MarkWelcomeSeen at the first run calls `mark_seen`, which keeps it in NVS. How Welcome opened and its card stay the model's. The host
+// never sets it but live_model_test.
+struct LiveWelcome {
+    bool (*seen)();
+    void (*mark_seen)();
+};
+void SetLiveWelcome(const LiveWelcome *live);
 
 }  // namespace folloup

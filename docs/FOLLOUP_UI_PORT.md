@@ -159,7 +159,7 @@ flowchart TD
 | `folloup.cpp` | `Install()`: registers Home's builder and entry step, the `followups`, `summary`, `vibe-check`, `notes`, `todos`, `details`, `settings`, `settings.wifi`, `settings.wifi.network`, `settings.time` and `welcome` routes, the Home-entered step that opens Welcome at the first run, and the `mock` console word with `app_hooks`, `mock live` among its words; on the device, the live model's `Install()` (§19) |
 | `live_wifi.cpp`, `live_wifi.h` | The live Wi-Fi (§19, Wi-Fi): `wifi_service` behind the Wi-Fi screen's `WifiData`, Settings' Wi-Fi toggle and the status bar's Wi-Fi glyph, through `LiveWifi`; the `wifi` bench word |
 | `live_summary.cpp`, `live_summary.h` | The live summaries (§19, Summarize): `summary_service` behind Summary's `SummaryData` through `LiveSummary`, its news landed on LVGL's task, the sources each listing counts, and Summary drawn again on top |
-| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the `archive`, `card` and `clock` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
+| `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the bar's bolt while USB is plugged in, Welcome's first-run flag in NVS, the `archive`, `card`, `clock` and `welcome` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
 | `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
@@ -389,7 +389,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The word on screen is "focus", never "ring" or "black frame"; card 2 adds "Recordings are kept on the SD card."; card 5 is the shorter line | `[P]` 2026-11-30 | The person: "call it Focus not ring or black frame", and the answers beside it |
 | Card 4's words end "To turn it off, hold OK and UP together." and drop "or use Settings", since Settings has no Turn off | `[P]` 2026-12-07 | The person: "Drop \"or use Settings\"" |
 | Card 4's label "Off: hold OK + UP" wraps to two lines, "Off: hold" over "OK + UP", beside its arrow, and the art stays | `[P]` 2026-12-07 | The person: "Wrap to two lines". It closes the open item of §7 |
-| The first-run flag is `Welcome().seen` in the mock model, set by default, so a boot and every other screen stand as they were; `mock o1..o6` unset it | `[R]` | The old `OnboardingViewed` is a stored flag, which the logic will replace. A default of set keeps the port's frames unchanged (§18) |
+| The first-run flag is `Welcome().seen` in the mock model, set by default, so a boot and every other screen stand as they were; `mock o1..o6` unset it | `[R]` | The old `OnboardingViewed` is a stored flag, which the live model reads on the device (§19). A default of set keeps the port's frames unchanged (§18) |
 | At the first run Welcome is the first frame, instead of Home, and Home is never drawn before it | `[R]` | The old showed onboarding instead of Home (`app_shell.cpp`, `OnboardingViewed`). The build pushes it from Home's first entry, inside `router::SetRoot`, before the first refresh (§18) |
 | Skip and Done on the first run mark Welcome seen and return to Home; from Setup guide they return to Settings and leave the flag alone | `[R]` | The old `HandleOnboardingDismissIfRequested` marks the flag only for the first run |
 | Holding OK records over Welcome and never leaves it; Skip is the way out | `[R]` | DESIGN → Focus and input: holding OK records on every screen |
@@ -444,8 +444,9 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The clock's tick on a V1.0: each minute's partial scans with a clean-up settle; its cost over an hour on a still screen | Open | An hour of ticks on a V1.0 (the tick is live, §19) |
 | The clock's tick on a V2.0: a full refresh every twenty partials, about every twenty minutes on a still screen | Open | An hour of ticks on a V2.0 (the tick is live, §19) |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
-| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot itself has not been on a board, since the mock's flag resets at boot, and the host test covers it | Open | The first-run boot on a V1.0 and a V2.0, with the flag unset by a real first run |
+| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot ran on a V1.0 (§19, Welcome's first-run flag and the charger), and not yet on a V2.0 | Open | The first-run boot on a V2.0, with the stored flag unset |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
+| Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the hardware test's Power page, reading the same ADC, ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk with the Power page open on USB; `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent; or the hardware test's removal (§6) |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The hardware test's status line "No card. Insert one to read it." is an instruction and, at 26 px, wraps to two lines | Open | The `ux-designer` in write mode, or the hardware test going (§6) |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
@@ -1276,10 +1277,10 @@ None in the glass.
 
 ### The first run and Setup guide
 
-- **At the first run Welcome is the first frame, instead of Home.** `Install()` registers `welcome::OpenAtFirstEntry` as a Home-entered step. The shell makes Home's first entry inside `router::SetRoot`, before the glass's first refresh. While `Welcome().seen` is false the step pushes Welcome over Home on card 1, so the first full refresh draws Welcome and Home is never drawn first. A later entry of Home does nothing; with the flag set, which is the default, the first one shows nothing. The model's flag stands in for the old's stored one (§5).
+- **At the first run Welcome is the first frame, instead of Home.** `Install()` registers `welcome::OpenAtFirstEntry` as a Home-entered step. The shell makes Home's first entry inside `router::SetRoot`, before the glass's first refresh. While `Welcome().seen` is false the step pushes Welcome over Home on card 1, so the first full refresh draws Welcome and Home is never drawn first. A later entry of Home does nothing; with the flag set, which is the default, the first one shows nothing. On the host the model's flag stands in for the stored one, which the device reads (§19).
 - **The push is safe there** because the router puts Home on its stack and loads it before it calls `OnEnter`, Home has no exit step, and `Install()` adds the routes at `kBoardUp`. The step takes no lock: `FirstScreen` runs under the display's. `welcome_lvgl_test.cpp` starts the root the shell's way and checks that no flush came before the first refresh and that its frame is card 1's.
 - **Setup guide calls `OpenWelcome(true)` and pushes `welcome`.** Welcome then stands over Settings, and leaving pops to Settings.
-- **The stored flag is the logic's later:** the real one is read at boot and written when Welcome is finished at the first run.
+- **On the device the flag is stored:** NVS's `app_state/onboarded` is read at boot and written when Welcome is finished at the first run (§19, Welcome's first-run flag and the charger).
 
 ### The mock variants
 
@@ -1293,7 +1294,7 @@ None in the glass.
 
 - **The bench words** are `mock o1` to `mock o8`.
 - **The model's functions** are the ones §6 lists. The data is `WelcomeData`: the flag, whether Settings opened it, and the card it starts on.
-- **The logic must give later:** the stored first-run flag.
+- **The live model gives** the stored first-run flag on the device; a `mock` word puts the variant's in front of it until `mock live`.
 
 ### Differences from the approved draw
 
@@ -1331,8 +1332,8 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
-| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0 |
-| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
+| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by holding OK and UP, with the earlier firmware's "Shut down device?" dialog drafted for the person's yes. Part 3: auto-sleep, with the earlier firmware's sleep mark in the bar drafted for their yes (`[P]` 2026-12-23) |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
 ### Rules
@@ -1354,8 +1355,8 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
 5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it"), the Wi-Fi
    network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), and the Gemini key in plain NVS (`[P]` 2026-12-22,
-   "Plain NVS, old's names"), each by the person's decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the
-   scan at boot replaces the cache. The first-run flag (slice 6) waits on that decision. The secrets also follow the
+   "Plain NVS, old's names"), and Welcome's first-run flag (`[P]` 2026-12-23, "Plain NVS, old's names"), each by the person's
+   decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. The secrets also follow the
    `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
@@ -1414,16 +1415,17 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
 
 ### What the port adds to the old
 
-**Two behaviours the earlier firmware did not have, by the person's yes of 2026-12-21 (`[P]`).**
+**Two behaviours the earlier firmware did not have, each by the person's yes (`[P]`).**
 
 - **A card put in or taken out after boot is noticed**: the live model reads card detect every 2 s, and
   `storage_service::ReconcileCard` tries once to mount a card that came, and scans it, or unmounts one that went;
   Home is redrawn either way. A card whose mount failed is tried again only once it is taken out and put back
   (`card_detect.h`, which `tests/host/card_detect_test.cpp` checks). A card swapped within one poll keeps its mount
   until the next read fails and remounts. It plays no sound: Home's redraw is the whole answer. The old noticed a
-  card only at boot.
-- **Charging shows in the status bar** while the gauge reads 10 mA or more flowing in (`live_rules::Charging`), until
-  slice 6 brings the charger's own status. The 10 mA is chosen, not measured.
+  card only at boot (2026-12-21).
+- **The bar's bolt shows while USB is plugged in**, within one 2 s poll of a plug in or out (2026-12-23; §19,
+  Welcome's first-run flag and the charger). The old's bolt read the charger's STAT, which a full battery on USB
+  holds high.
 
 ### The clock
 
@@ -2265,3 +2267,48 @@ sentences.**
   After a reset, the notes' summary came back from the card. No glyph showed as a box.
 - **Not seen on the board:** the wait's frame, not caught; Summary on page 2 when Wi-Fi changes;
   a chunked summary; a V2.0.
+
+### Welcome's first-run flag and the charger
+
+**Slice 6's part 1 stores Welcome's first-run flag in NVS and draws the bar's bolt while USB is plugged in; no
+screen changes.** It ports the earlier firmware's `OnboardingViewed` and `MarkOnboardingViewed`. The bolt follows USB
+by the person's call, in place of the charge state the old's `power_service` read. The rest of `power_service` is the
+board's already: the latch, the charger's pins and the
+power-input ADC are `board::Init`'s, and the gauge and the RTC are `devices`'.
+
+- **The flag is NVS's `app_state/onboarded`**, a `u8` of 1, by the earlier firmware's names (`[P]` 2026-12-23, "Plain
+  NVS, old's names"; APP_ARCHITECTURE §8). A board that ran the earlier firmware and finished its onboarding skips
+  Welcome.
+- **It is read at `kBoardUp`, before the shell builds Home**, so Home's first entry opens Welcome only at a first
+  run (§18). A namespace or key not found, or a read that fails, is a first run, as the old's.
+- **Leaving Welcome at the first run sets it** on LVGL's task, as the zone's Save writes NVS. Leaving from Setup
+  guide leaves it alone. A write that fails is logged, and the boot still counts Welcome seen, so it shows again
+  only at the next boot.
+- **The mock model reads it through `LiveWelcome`.** A `mock o1` to `o8` word puts the variant's flag in front until
+  `mock live`, and leaving a forced first run sets the mock's flag only.
+- **`welcome`** prints the flag this boot holds and the one stored; **`welcome unset`** erases the key, so the next
+  boot is a first run again, for a walk of it.
+- **The bolt shows while USB is plugged in** (`[P]` 2026-12-23, "the battery icon should have a bolt version when
+  usb is plugged in indicating charging"). `board::UsbPresent` reads it on GPIO9's VIN sense (STICKY_HARDWARE_SPECS
+  §5.4). The status task reads it at each 2 s poll, and a plug in or out reads the battery and sets every bar
+  once. With no level read there is no bolt, as the old's.
+- **A USB read that fails counts as unplugged**: `board::PowerInputMillivolts` gives -1, and `board::UsbPresent`
+  reads that as no USB, so the bolt would go for one poll. Whether a read fails on the board is open (§7).
+- **The charger's STAT goes high once the battery is full**: on a V1.0 at 100 % on USB it read low only in the first
+  minute after each boot (`[FW]`, 2026-12-23). The old's bar, which read STAT, would show no bolt on USB then.
+
+### Welcome's first-run flag and the charger: tests and walk
+
+**The host test covers the flag, its words and the bolt; a V1.0 walked the first run and the bolt on USB.**
+
+- **`live_model_test`** checks the bolt on USB whatever the gauge's current, and with no level. It checks a plug in
+  and out drawn at the next poll, once each. It checks the flag read at boot, set and committed at a first run's
+  leaving, and untouched from Setup guide. It checks a stored 0, a forced mock's flag and `mock live`, a read or a
+  write that fails, and the `welcome` words, in 678 checks.
+- **The walk on a V1.0 passed** (`[FW]`, 2026-12-23). The first boot after the flash logged the flag not seen,
+  and Welcome's card 1 was the first frame. Skip returned to Home and stored the flag, and after a reset Home was
+  the first frame. Setup guide opened Welcome over Settings, and Skip left the flag stored.
+- **The bolt on USB walked on a V1.0** (`[FW]`, 2026-12-23): at 100 % on USB it showed at boot, at about 70 s and
+  130 s, past two battery reads, and on Settings.
+- **Not seen on the board:** the bolt going and coming back as USB is pulled and plugged in, a `welcome unset`
+  walk, and a V2.0.

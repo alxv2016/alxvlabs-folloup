@@ -2673,13 +2673,31 @@ constexpr WelcomeData kWelcomeRows[] = {
 };
 static_assert(sizeof(kWelcomeRows) / sizeof(kWelcomeRows[0]) == static_cast<size_t>(WelcomeVariant::kO8) + 1, "one row for each Welcome variant");
 
-// Seen until a first-run variant is chosen: the board's boot reads no flag yet, and a boot that showed Welcome would change every screen's first frame.
+// Seen until a first-run variant is chosen: the host reads no flag, and a boot that showed Welcome would change every screen's first frame.
 WelcomeData s_welcome = {true, false, 0};
+// The device's stored flag, once live_model sets it (SetLiveWelcome); s_welcome_live is what Welcome() returns then.
+const LiveWelcome *s_live_welcome = nullptr;
+WelcomeData s_welcome_live = {true, false, 0};
+
+bool LiveWelcomeOn()
+{
+    return s_live_welcome != nullptr && !s_mock_forced;
+}
 }  // namespace
 
 const WelcomeData &Welcome()
 {
-    return s_welcome;
+    if (!LiveWelcomeOn()) {
+        return s_welcome;
+    }
+    s_welcome_live = s_welcome;
+    s_welcome_live.seen = s_live_welcome->seen();
+    return s_welcome_live;
+}
+
+void SetLiveWelcome(const LiveWelcome *live)
+{
+    s_live_welcome = live;
 }
 
 void Use(WelcomeVariant variant)
@@ -2696,9 +2714,14 @@ void OpenWelcome(bool from_settings)
 
 void MarkWelcomeSeen()
 {
-    if (!s_welcome.from_settings) {
-        s_welcome.seen = true;
+    if (s_welcome.from_settings) {
+        return;
     }
+    if (LiveWelcomeOn()) {
+        s_live_welcome->mark_seen();
+        return;
+    }
+    s_welcome.seen = true;
 }
 
 void UseStatus(Bar bar)

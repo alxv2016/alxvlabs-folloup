@@ -54,7 +54,7 @@ down at the board — never at a feature.**
 | `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
 | `components/transcription_service` | The earlier firmware's transcription service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
 | `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `mbedtls` |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag) |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -373,7 +373,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds three settings of FolloUp's** — the time zone, the Wi-Fi network and the Gemini key, each below.
+- **NVS holds four settings of FolloUp's** — the time zone, the Wi-Fi network, the Gemini key and Welcome's
+  first-run flag, each below.
   `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
   board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
@@ -394,6 +395,11 @@ packaged, `dist/` does not exist and the section holds only its marks.
   judges it. Until the setup page takes it, the bench build's `gemini key` word stores it
   (`CONFIG_FOLLOUP_BENCH_GEMINI_KEY`, never in a release). An erase forgets it, and so does the bench's
   `gemini forget`.
+- **Welcome's first-run flag is in plain NVS** — the `folloup` feature's live model keeps it under namespace
+  `app_state`, key `onboarded`, a `u8` of 1, the earlier firmware's, so a board it set up skips Welcome
+  (FOLLOUP_UI_PORT §19, Welcome's first-run flag). Plain NVS is the person's decision (`[P]` 2026-12-23, "Plain NVS,
+  old's names"); it is no secret. It is set when Welcome is finished or skipped at the first run. An erase, or the
+  bench's `welcome unset`, shows Welcome at the next boot.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial

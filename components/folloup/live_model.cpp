@@ -17,6 +17,7 @@
 #include <string>
 
 #include "app_hooks.h"
+#include "board.h"
 #include "details.h"
 #include "devices.h"
 #include "esp_log.h"
@@ -35,6 +36,7 @@
 #include "lvgl_display.h"
 #include "mock_model.h"
 #include "notes.h"
+#include "nvs.h"
 #include "record.h"
 #include "record_rules.h"
 #include "recording_archive_service.h"
@@ -79,9 +81,9 @@ constexpr int kSeedMax = 64;
 // is built, so a screen never reads half of a change.
 HomeData s_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1, .notes = -1,
                    .todos = -1, .greeting = -1, .date_set = false, .banner = Banner::kNone};
-// Wi-Fi's glyph is live_wifi's from kReady, and the Gemini star live_gemini's; charging is read from the gauge's
-// current until slice 6 brings the charger's status. The clock points at s_clock_words while it is set, and Home's
-// date line at s_weekday and s_date.
+// Wi-Fi's glyph is live_wifi's from kReady, and the Gemini star live_gemini's; charging is USB plugged in, read with
+// the gauge's level and at each poll. The clock points at s_clock_words while it is set, and Home's date line at s_weekday and
+// s_date.
 widgets::DeviceStatus s_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
 char s_clock_words[12] = "";
 char s_weekday[12] = "";
@@ -126,7 +128,14 @@ void FillHome()
     s_home.todos_total = home.todos_total;
 }
 
-// The battery's level and whether it charges, by live_rules::Charging.
+// Whether the bar's bolt shows: USB plugged in, read on GPIO9's VIN sense (STICKY_HARDWARE_SPECS §5.4) — the person's
+// call over the earlier firmware's STAT, which went high once the battery was full (FOLLOUP_UI_PORT §19).
+bool OnUsb()
+{
+    return board::UsbPresent();
+}
+
+// The battery's level, and the bolt by OnUsb. With no level read, no bolt, as the old's.
 void ReadBattery(int *percent, bool *charging)
 {
     devices::Battery battery;
@@ -136,7 +145,14 @@ void ReadBattery(int *percent, bool *charging)
         return;
     }
     *percent = battery.percent < 0 ? 0 : (battery.percent > 100 ? 100 : battery.percent);
-    *charging = live_rules::Charging(battery.current_ma);
+    *charging = OnUsb();
+}
+
+// USB plugged in or out since the bar last drew, read at each poll so the bolt follows within one: a level is known
+// and the bolt differs. Only the status task writes s_status's battery, so it reads it here with no lock.
+bool UsbChanged()
+{
+    return s_status.battery_percent >= 0 && OnUsb() != s_status.charging;
 }
 
 // Home stands under every screen and is redrawn in place: a change while another screen is on top waits on the glass
@@ -1117,7 +1133,8 @@ void StatusTask(void *)
         // none, every kStatusPeriodMs. A poll is 2 s, so the tick lands within 2 s of the minute.
         const int64_t now = ClockMinute();
         const bool tick = now != minute;
-        const bool battery_due = now >= 0 ? tick : since_battery_ms >= kStatusPeriodMs;
+        // USB plugged in or out reads the battery at once, so the bolt lands within one poll.
+        const bool battery_due = (now >= 0 ? tick : since_battery_ms >= kStatusPeriodMs) || UsbChanged();
         minute = now;
         if (battery_due) {
             since_battery_ms = 0;
@@ -1506,6 +1523,80 @@ void StartRecorder()
     SetLiveTranscribe(&kLiveTranscribe);
 }
 
+// --- Welcome's first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1) --------------------------------------------------
+// The earlier firmware's flag under its own names, in plain NVS by the person's decision (APP_ARCHITECTURE §8): a u8
+// set to 1 once Welcome was finished or skipped at the first run. It lives outside the card, so a format keeps it.
+constexpr const char *kOnboardingNvsNamespace = "app_state";
+constexpr const char *kOnboardingNvsKey = "onboarded";
+// Read at kBoardUp, before Home's first entry asks it; set on LVGL's task, and read by the console's `welcome`.
+std::atomic<bool> s_onboarded = false;
+
+// The old's OnboardingViewed: a namespace or key not found, or any failed read, is a first run.
+bool OnboardingViewed()
+{
+    nvs_handle_t handle = 0;
+    if (nvs_open(kOnboardingNvsNamespace, NVS_READONLY, &handle) != ESP_OK) {
+        return false;
+    }
+    uint8_t viewed = 0;
+    const esp_err_t err = nvs_get_u8(handle, kOnboardingNvsKey, &viewed);
+    nvs_close(handle);
+    return err == ESP_OK && viewed != 0;
+}
+
+bool ReadOnboarded()
+{
+    return s_onboarded;
+}
+
+// The old's MarkOnboardingViewed, on LVGL's task as Welcome leaves: a failed write is logged, and this boot still
+// counts Welcome seen, so a write that fails shows it again only at the next boot.
+void MarkOnboardingViewed()
+{
+    s_onboarded = true;
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open(kOnboardingNvsNamespace, NVS_READWRITE, &handle);
+    if (err == ESP_OK) {
+        err = nvs_set_u8(handle, kOnboardingNvsKey, 1);
+        if (err == ESP_OK) {
+            err = nvs_commit(handle);
+        }
+        nvs_close(handle);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "Welcome's first-run flag not kept: %s", esp_err_to_name(err));
+    }
+}
+
+constexpr LiveWelcome kLiveWelcome = {ReadOnboarded, MarkOnboardingViewed};
+
+// kBoardUp, before the shell builds Home: the flag is read, so Home's first entry opens Welcome only at a first run.
+void StartWelcome()
+{
+    s_onboarded = OnboardingViewed();
+    ESP_LOGI(kTag, "Welcome's first-run flag: %s", s_onboarded ? "seen" : "not seen, a first run");
+    SetLiveWelcome(&kLiveWelcome);
+}
+
+// `welcome` prints the flag; `welcome unset` erases it, so the next boot is a first run again — for a walk of it.
+void ConsoleWelcome(const char *arg)
+{
+    if (arg != nullptr && std::strcmp(arg, "unset") == 0) {
+        nvs_handle_t handle = 0;
+        esp_err_t err = nvs_open(kOnboardingNvsNamespace, NVS_READWRITE, &handle);
+        if (err == ESP_OK) {
+            err = nvs_erase_key(handle, kOnboardingNvsKey);
+            if (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND) {
+                err = nvs_commit(handle);
+            }
+            nvs_close(handle);
+        }
+        ESP_LOGI(kTag, "welcome unset: %s; the next boot opens Welcome", esp_err_to_name(err));
+        return;
+    }
+    ESP_LOGI(kTag, "welcome: seen=%d stored=%d", s_onboarded ? 1 : 0, OnboardingViewed() ? 1 : 0);
+}
+
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
 // on has its date, and Home's first frame has its date line and the bar its clock (FOLLOUP_UI_PORT §19, slice 2).
 void StartClock()
@@ -1750,6 +1841,7 @@ void Install()
 {
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartClock);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
+    app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartWelcome);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartRecorder);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartSummary);
@@ -1758,6 +1850,7 @@ void Install()
     app_hooks::OnConsoleWord("archive", ConsoleArchive);
     app_hooks::OnConsoleWord("card", ConsoleCard);
     app_hooks::OnConsoleWord("clock", ConsoleClock);
+    app_hooks::OnConsoleWord("welcome", ConsoleWelcome);
     app_hooks::OnConsoleWord("gemini", live_gemini::Console);
     app_hooks::OnConsoleWord("wifi", live_wifi::Console);
 }

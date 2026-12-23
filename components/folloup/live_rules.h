@@ -58,16 +58,6 @@ constexpr HomeCounts FromArchive(bool card_mounted, bool archive_available, int 
     return home;
 }
 
-// The least current flowing in, in mA, that shows charging. The gauge's current is positive charging and negative
-// discharging; 10 mA is the person's yes of 2026-12-21, chosen to sit above a full battery on USB, and not yet measured
-// (FOLLOUP_UI_PORT §19). Slice 6 replaces it with the charger's own status.
-constexpr int kChargingMinMa = 10;
-
-constexpr bool Charging(int current_ma)
-{
-    return current_ma >= kChargingMinMa;
-}
-
 // --- The clock (slice 2) --------------------------------------------------------------------------------------------
 // The system clock keeps 0 to 23; the bar, Home and Time's rollers speak the 12-hour way, 12 AM being just past
 // midnight (FOLLOUP_UI_PORT §17).

@@ -3,8 +3,8 @@
 // code — registered through app_hooks as on the device — maps them onto the HomeData and DeviceStatus that Home() and
 // Status() return (FOLLOUP_UI_PORT §19). It checks that the archive's counts reach Home() as badges, the tracker and
 // the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built
-// and not while the mock is forced, that charging is read from the gauge's current at 10 mA or more, that the status
-// task polls the card each 2 s and reads the battery once a minute, and that the `archive`, `card` and `clock` console
+// and not while the mock is forced, that the bolt shows while USB is plugged in, with a level read, and follows a plug within a poll, that the status
+// task polls the card each 2 s and reads the battery once a minute and at once on a USB plug, and that the `archive`, `card` and `clock` console
 // words answer. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
 // through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
@@ -17,7 +17,8 @@
 // the save once the wait is on the glass, the lists listed again, and the refusals. Slice 5 part 3: the summaries
 // through a stand-in summary service and the live summaries' own code — the card's summaries read at kReady, the
 // sources a listing counts, Summarize's request and its outcome landed once on LVGL's task, Google's limit and a
-// request never started, a recount after none to summarize, a card change and a format.
+// request never started, a recount after none to summarize, a card change and a format. Slice 6 part 1: Welcome's
+// first-run flag read from NVS's app_state/onboarded at kBoardUp and kept there when Welcome leaves at the first run.
 // host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
 // host-sources: components/folloup/live_summary.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
@@ -35,10 +36,12 @@
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/record.h"
 #include "app_hooks.h"
+#include "board.h"
 #include "devices.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 #include "lvgl_display.h"
+#include "nvs.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
 #include "recording_session_service.h"
@@ -132,6 +135,13 @@ esp_err_t s_battery_err = ESP_OK;
 int s_current_ma = 0;
 int s_percent = 50;
 int s_battery_reads = 0;
+bool s_usb = false;  // USB plugged in, by GPIO9's VIN sense
+
+// NVS, for Welcome's first-run flag: the one key the live model keeps, and whether a call fails.
+bool s_onboarded_stored = false;
+uint8_t s_onboarded_value = 0;
+esp_err_t s_nvs_open_err = ESP_OK;
+int s_nvs_commits = 0;
 
 // Home and the lock.
 lv_obj_t *s_footer = nullptr;
@@ -386,6 +396,56 @@ esp_err_t ReadBattery(Battery *out)
     return s_battery_err;
 }
 }  // namespace devices
+
+namespace board {
+bool UsbPresent()
+{
+    return s_usb;
+}
+}  // namespace board
+
+// Only app_state/onboarded is kept; any other namespace or key is not found.
+esp_err_t nvs_open(const char *name_space, nvs_open_mode_t, nvs_handle_t *out_handle)
+{
+    *out_handle = 7;
+    if (s_nvs_open_err != ESP_OK) {
+        return s_nvs_open_err;
+    }
+    if (std::string(name_space) != "app_state") {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    return ESP_OK;
+}
+esp_err_t nvs_get_u8(nvs_handle_t, const char *key, uint8_t *out_value)
+{
+    if (std::string(key) != "onboarded" || !s_onboarded_stored) {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    *out_value = s_onboarded_value;
+    return ESP_OK;
+}
+esp_err_t nvs_set_u8(nvs_handle_t, const char *key, uint8_t value)
+{
+    if (std::string(key) == "onboarded") {
+        s_onboarded_stored = true;
+        s_onboarded_value = value;
+    }
+    return ESP_OK;
+}
+esp_err_t nvs_erase_key(nvs_handle_t, const char *key)
+{
+    if (std::string(key) != "onboarded" || !s_onboarded_stored) {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    s_onboarded_stored = false;
+    return ESP_OK;
+}
+esp_err_t nvs_commit(nvs_handle_t)
+{
+    ++s_nvs_commits;
+    return ESP_OK;
+}
+void nvs_close(nvs_handle_t) {}
 
 namespace timezone_service {
 esp_err_t Init()
@@ -937,17 +997,16 @@ void TestCharging()
     s_gauge = true;
     s_battery_err = ESP_OK;
     s_percent = 64;
-    s_current_ma = 10;
-    Boot();
-    Check(status.battery_percent == 64 && status.charging, "10 mA in: charging");
-    s_current_ma = 9;
-    Boot();
-    Check(!status.charging, "9 mA in: not charging");
+    s_usb = true;
     s_current_ma = -120;
     Boot();
-    Check(!status.charging, "a current flowing out: not charging");
-    s_percent = 130;
+    Check(status.battery_percent == 64 && status.charging, "USB plugged in: the bolt, whatever the gauge's current");
+    s_usb = false;
     s_current_ma = 500;
+    Boot();
+    Check(!status.charging, "no USB: no bolt, whatever the gauge's current");
+    s_usb = true;
+    s_percent = 130;
     Boot();
     Check(status.battery_percent == 100 && status.charging, "a level over 100 is held to 100");
     s_percent = -4;
@@ -955,14 +1014,83 @@ void TestCharging()
     Check(status.battery_percent == 0, "a level under 0 is held to 0");
     s_battery_err = ESP_FAIL;
     Boot();
-    Check(status.battery_percent == -1 && !status.charging, "a failed read: no level, not charging");
+    Check(status.battery_percent == -1 && !status.charging, "a failed read: no level, and no bolt on USB");
     s_battery_err = ESP_OK;
     s_gauge = false;
     Boot();
-    Check(status.battery_percent == -1 && !status.charging, "no gauge: no level, not charging");
+    Check(status.battery_percent == -1 && !status.charging, "no gauge: no level, and no bolt on USB");
     s_gauge = true;
+    s_usb = false;
     s_percent = 64;
     s_current_ma = 0;
+    Boot();
+}
+
+// Welcome's first-run flag (slice 6 part 1): read from app_state/onboarded at kBoardUp, set there when Welcome is
+// finished at the first run, untouched from Setup guide, and the mock's own while a `mock` word forces it.
+void TestWelcomeFlag()
+{
+    s_onboarded_stored = false;
+    Boot();
+    Check(!folloup::Welcome().seen, "no flag stored: a first run, Welcome not seen");
+    folloup::OpenWelcome(true);
+    folloup::MarkWelcomeSeen();
+    Check(!s_onboarded_stored && !folloup::Welcome().seen, "leaving from Setup guide: the flag is untouched");
+    folloup::OpenWelcome(false);
+    const int commits = s_nvs_commits;
+    folloup::MarkWelcomeSeen();
+    Check(s_onboarded_stored && s_onboarded_value == 1 && s_nvs_commits == commits + 1,
+          "leaving at the first run: app_state/onboarded is set to 1 and committed");
+    Check(folloup::Welcome().seen, "and this boot counts Welcome seen");
+    Boot();
+    Check(folloup::Welcome().seen, "a boot with the flag stored: Welcome seen");
+    s_onboarded_value = 0;
+    Boot();
+    Check(!folloup::Welcome().seen, "a stored 0: a first run");
+
+    // The mock's flag while forced, and the stored one back with `mock live`; a forced first run writes nothing.
+    s_onboarded_value = 1;
+    Boot();
+    folloup::ForceMock(true);
+    folloup::Use(folloup::WelcomeVariant::kO1);
+    Check(!folloup::Welcome().seen, "forced O1: the mock's first run");
+    s_onboarded_stored = false;
+    folloup::MarkWelcomeSeen();
+    Check(!s_onboarded_stored && folloup::Welcome().seen, "leaving a forced first run sets the mock's flag only");
+    folloup::ForceMock(false);
+    Check(folloup::Welcome().seen && !s_onboarded_stored, "mock live: the flag the boot read again, NVS untouched");
+
+    // A failed read is a first run; a failed write still counts this boot seen.
+    s_onboarded_stored = true;
+    s_nvs_open_err = ESP_FAIL;
+    Boot();
+    Check(!folloup::Welcome().seen, "NVS will not open: a first run");
+    folloup::OpenWelcome(false);
+    folloup::MarkWelcomeSeen();
+    Check(folloup::Welcome().seen, "a write that fails: this boot still counts Welcome seen");
+    s_nvs_open_err = ESP_OK;
+    s_onboarded_value = 1;
+    Boot();
+}
+
+// `welcome` reads and changes nothing; `welcome unset` erases the key and commits, and again with none stored.
+void TestWelcomeWords()
+{
+    s_onboarded_stored = true;
+    s_onboarded_value = 1;
+    Boot();
+    const int commits = s_nvs_commits;
+    Check(app_hooks::RunConsoleWord("welcome") && s_onboarded_stored && s_nvs_commits == commits,
+          "`welcome` is a word, and changes nothing");
+    Check(app_hooks::RunConsoleWord("welcome unset") && !s_onboarded_stored && s_nvs_commits == commits + 1,
+          "`welcome unset` erases app_state/onboarded and commits");
+    Check(folloup::Welcome().seen, "and this boot keeps Welcome seen until the next");
+    Check(app_hooks::RunConsoleWord("welcome unset") && s_nvs_commits == commits + 2,
+          "`welcome unset` with nothing stored still commits");
+    Boot();
+    Check(!folloup::Welcome().seen, "the next boot is a first run");
+    s_onboarded_stored = true;
+    s_onboarded_value = 1;
     Boot();
 }
 
@@ -1064,20 +1192,39 @@ void TestStatusTask()
 
     // The battery is read once a minute: not on the 29th poll, on the 30th.
     s_card_changed = false;
-    s_current_ma = 40;
+    s_percent = 63;
     int reads = s_battery_reads;
     RunStatusTask(29);
-    Check(s_battery_reads == reads && !folloup::Status().charging, "the battery is not read before a minute");
+    Check(s_battery_reads == reads && folloup::Status().battery_percent == 64, "the battery is not read before a minute");
     applies = s_applies;
     int bars = s_bar_sets;
     RunStatusTask(30);
-    Check(s_battery_reads == reads + 1 && folloup::Status().charging, "a minute on: the battery is read");
+    Check(s_battery_reads == reads + 1 && folloup::Status().battery_percent == 63, "a minute on: the battery is read");
     Check(s_bar_sets == bars + 1 && s_applies == applies, "a changed battery sets every bar, and Home's date stays");
     bars = s_bar_sets;
     reads = s_battery_reads;
     RunStatusTask(30);
     Check(s_battery_reads == reads + 1 && s_bar_sets == bars, "an unchanged battery draws nothing");
     Check(s_locks == s_unlocks, "every lock is released");
+    s_percent = 64;
+}
+
+// USB plugged in or out shows within one poll, with the battery read with it; one bar set each way. After
+// TestStatusTask, whose status task and level it keeps.
+void TestUsbBolt()
+{
+    s_percent = 63;
+    const int bars = s_bar_sets;
+    s_usb = true;
+    RunStatusTask(1);
+    Check(folloup::Status().charging && s_bar_sets == bars + 1, "USB plugged in: the bolt at the next poll");
+    RunStatusTask(1);
+    Check(s_bar_sets == bars + 1, "still plugged in: nothing drawn again");
+    s_usb = false;
+    RunStatusTask(1);
+    Check(!folloup::Status().charging && s_bar_sets == bars + 2, "USB out: the bolt goes at the next poll");
+    Check(s_locks == s_unlocks, "every lock is released");
+    s_percent = 64;
 }
 
 std::tm At(int year, int month, int day, int wday, int hour, int minute)
@@ -2817,8 +2964,11 @@ int main()
     folloup::live_model::Install();
     TestHomeFromTheArchive();
     TestCharging();
+    TestWelcomeFlag();
+    TestWelcomeWords();
     TestArchiveEvents();
     TestStatusTask();
+    TestUsbBolt();
     TestClockAtBoot();
     TestTimeSave();
     TestTimeSaveRefused();

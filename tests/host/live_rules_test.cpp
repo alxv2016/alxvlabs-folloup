@@ -2,7 +2,7 @@
 // how the card's state and the archive's counts become Home's banner, badges and tracker (FOLLOUP_UI_PORT §19). No
 // card is the No SD card banner and no badges; a read archive with no recordings invites the first capture; a count
 // above 0 is a badge and 0 shows none; the tracker counts the To-dos done of all; a mounted card whose archive was not
-// read shows no banner; 10 mA flowing in or more shows charging. Slice 2: every hour goes the 12-hour way and back,
+// read shows no banner. Slice 2: every hour goes the 12-hour way and back,
 // 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day. The lists: a
 // local date reads only as "YYYY-MM-DD"; days count across years and leap days; the day headers are Today, Yesterday,
 // "Thu 26 Nov" and "Wed 26 Nov 2025", every day with its year while the clock is not set; a length is "1 s" at least.
@@ -17,7 +17,6 @@
 #include "../../components/folloup/live_rules.h"
 
 using folloup::Banner;
-using folloup::live_rules::Charging;
 using folloup::live_rules::FromArchive;
 using folloup::live_rules::HomeCounts;
 
@@ -84,16 +83,6 @@ void TestUnread()
     const HomeCounts kept = FromArchive(true, false, 25, 17, 8, 2, 7);
     Check(kept.banner == Banner::kNone && NoBadges(kept), "counts kept from an earlier scan: no banner, no badges");
     Check(kept.todos_total == 0 && kept.todos_done == 0, "counts kept from an earlier scan: no tracker");
-}
-
-void TestCharging()
-{
-    // The gauge's current is positive charging: 10 mA in or more shows the bolt; a full battery on USB, near 0, not.
-    Check(!Charging(-120), "discharging: no bolt");
-    Check(!Charging(0), "no current: no bolt");
-    Check(!Charging(9), "9 mA in: under the threshold, no bolt");
-    Check(Charging(10), "10 mA in: the bolt");
-    Check(Charging(500), "500 mA in: the bolt");
 }
 
 }  // namespace
@@ -324,7 +313,6 @@ int main()
     TestBadges();
     TestTracker();
     TestUnread();
-    TestCharging();
     TestHours();
     TestDateWords();
     std::printf("live rules test: %d checks, %d failed\n", s_checks, s_failures);

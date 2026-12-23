@@ -965,7 +965,7 @@ void TestLivePrecedence()
 }
 
 // Home on the live data the walk read (7, 17, 8, 2 of 8 done), its battery part-charged, with and without the gauge
-// reading charging: the bolt the live model sets (live_rules::Charging) changes the status bar's ink and nothing
+// reading charging: the bolt the live model sets while USB is plugged in changes the status bar's ink and nothing
 // below it. Saved as build/host/home/live_charging_* and live_battery_*, the frames the bolt is judged by.
 void TestLiveCharging()
 {
