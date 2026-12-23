@@ -1,0 +1,12 @@
+menu "FolloUp bench"
+
+    config FOLLOUP_BENCH_GEMINI_KEY
+        bool "Bench: the console's gemini key and gemini forget words"
+        default n
+        help
+            Lets the bench console store a Gemini API key (gemini key <key>) and erase it (gemini forget), for testing
+            until the setup page takes the key (FOLLOUP_UI_PORT §19, slice 5). Off in every shipped build: an image
+            with it on takes a secret over its serial line (SECRETS §7). The bench turns it on in sdkconfig.bench,
+            built in build-bench/, and tests/bench/gemini_key.py sends the key from the person's own file.
+
+endmenu

@@ -173,6 +173,19 @@ with `afplay`. `mic dump` then brings the clip back, and the script checks its C
   card with `mic dump <id>`. The session's check must open the sheet; the judge then runs on the card's clip. Walk it
   whenever Record, the capture or the session changed. Without `--hold`, `mic record` checks the microphone alone.
 
+### The Gemini key
+
+The person stores their Gemini key on the board; an agent never sees, reads or sends it (`secrets-handling` skill).
+Build the bench build in its own folder, `idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig
+-DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build`, and flash it with `flash.py --build-dir build-bench`,
+which writes the three parts and leaves NVS. The person then runs `python3
+tests/bench/gemini_key.py` from their own terminal; it asks for the key without echoing it when neither
+`GEMINI_API_KEY` nor `~/.folloup/gemini_key` holds one, and prints only "key saved (N characters)", "key refused" and
+Google's answer. It never judges the key's shape (`secrets-handling` skill).
+An agent may run its `--selftest`, which needs no board and no key, after changing the script.
+Flash the shipping build back from `build/` before the hand-over. NVS keeps the key through every later flash that
+erases nothing. `console_word.py gemini` reads its state, never the key (FOLLOUP_UI_PORT §19, Gemini).
+
 The clip records the room, so keep it in `build/`, which git ignores, and never commit it.
 
 ## Checks

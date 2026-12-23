@@ -20,6 +20,7 @@
 #include "app_hooks.h"
 #include "board.h"
 #include "clock_rules.h"
+#include "console_line.h"
 #include "design_tokens.h"
 #include "devices.h"
 #include "sounds.h"
@@ -40,6 +41,7 @@
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mbedtls/platform_util.h"
 #include "sdkconfig.h"
 
 namespace hw_test {
@@ -47,6 +49,7 @@ namespace {
 
 namespace dt = design_tokens;
 namespace clock_rules = hw_test::clock_rules;
+namespace console_line = hw_test::console_line;
 using ui::Type;
 constexpr const char *kTag = "hw_test";
 
@@ -2072,23 +2075,27 @@ void StartPages(const char *arg);  // the page walk, below the hardware test's r
 std::atomic<bool> s_pages_stop{false};
 std::atomic<bool> s_pages_running{false};  // one walk at a time
 
+// The console's line gathers and drops by console_line.h's rules; it is wiped after each command and each drop, so a
+// key sent by a bench word does not stay in this task's stack (SECRETS §5).
 void ConsoleTask(void *)
 {
-    char line[32];
-    size_t len = 0;
+    console_line::Line gathered;
+    const char *const line = gathered.text;
     for (;;) {
         uint8_t c = 0;
         if (uart_read_bytes(UART_NUM_0, &c, 1, portMAX_DELAY) != 1) {
             continue;
         }
-        if (c != '\n' && c != '\r') {
-            if (len < sizeof(line) - 1) {
-                line[len++] = static_cast<char>(c);
-            }
+        const console_line::Step step = console_line::Feed(gathered, c);
+        if (step == console_line::Step::kMore) {
             continue;
         }
-        line[len] = '\0';
-        len = 0;
+        if (step == console_line::Step::kDropped) {
+            mbedtls_platform_zeroize(gathered.text, sizeof gathered.text);
+            ESP_LOGW(kTag, "console: a line past %u characters dropped",
+                     static_cast<unsigned>(console_line::kBytes - 1));
+            continue;
+        }
         if (std::strcmp(line, "bench") == 0) {
             ESP_LOGI(kTag, "console: running the refresh benchmark");
             RunBenchmark();
@@ -2119,8 +2126,11 @@ void ConsoleTask(void *)
             }
             std::printf("\n");
         } else if (line[0] != '\0' && !app_hooks::RunConsoleWord(line)) {
-            ESP_LOGW(kTag, "console: unknown command \"%s\" (try: help)", line);
+            // The first word only: the rest of a line may be a secret meant for a word this build lacks (SECRETS §7).
+            ESP_LOGW(kTag, "console: unknown command \"%.*s\" (try: help)", static_cast<int>(std::strcspn(line, " ")),
+                     line);
         }
+        mbedtls_platform_zeroize(gathered.text, sizeof gathered.text);
     }
 }
 

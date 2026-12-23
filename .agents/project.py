@@ -29,7 +29,8 @@ PROJECT_WIDE_DOCS = ()
 # --- Where things are -------------------------------------------------------------------------------------------
 
 # The source code: the firmware, its host and bench tests, and what configures the build.
-CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.defaults", "partitions.csv")
+CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.defaults", "sdkconfig.bench",
+              "partitions.csv")
 
 # The files that change what a person sees: screens, components, styles, copy, icons. Empty: no UI gates and no
 # ui-designer judge. Fill it in for any project with an interface.
@@ -92,8 +93,8 @@ TOKEN_FILES = ("components/design_tokens/include/design_tokens.h",)
 # write by hand in .agents/evals/actions.jsonl (.agents/HARNESS.md §2.6). Keep these in .gitignore as well. `dist/` is
 # not one: the browser release is committed, written by the launchpad-dist skill's make_dist.py and served from `main`
 # (APP_ARCHITECTURE §8).
-GENERATED = ("build/", "out/", "coverage/", ".cache/", ".venv/", "__pycache__/",
-             "managed_components/", "sdkconfig", "sdkconfig.old")  # these three: ESP-IDF's
+GENERATED = ("build/", "build-bench/", "out/", "coverage/", ".cache/", ".venv/", "__pycache__/",
+             "managed_components/", "sdkconfig", "sdkconfig.old")  # these four: ESP-IDF's (build-bench/: SECRETS §7)
 
 # Files a tool manages that ARE committed. An agent may edit one by hand, and git shows it; the tool's next run writes
 # over the edit, so change the manifest (main/idf_component.yml) too.

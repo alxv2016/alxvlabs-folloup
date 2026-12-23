@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "gemini_service.h"
 #include "live_rules.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
@@ -158,8 +159,10 @@ void OnEvent(const wifi_service::Event &event, void *)
         snapshot = wifi_service::GetScanSnapshot();  // before the lock: it copies every name
     }
     const wifi_service::UiState &ui = event.ui_state;
-    // Before the lock, as the old's app_shell told it: a join asks the network for the time (FOLLOUP_UI_PORT §19).
+    // Before the lock, as the old's app_shell told them: a join asks the network for the time and Google to check the
+    // Gemini key (FOLLOUP_UI_PORT §19).
     timezone_service::SetNetworkConnected(ui.connected);
+    gemini_service::SetNetworkState(ui.connected);
     if (!lvgl_display::Lock()) {
         return;
     }

@@ -509,15 +509,35 @@ namespace {
 void (*s_wifi_bar)(widgets::WifiState) = nullptr;
 int s_wifi_starts = 0;
 int s_wifi_words = 0;
+int s_starts = 0;            // Wi-Fi's and Gemini's starts, in turn
+int s_wifi_started_at = -1;  // which start was Wi-Fi's
 }  // namespace
 namespace folloup::live_wifi {
 void Start(void (*bar)(widgets::WifiState))
 {
     s_wifi_bar = bar;
     ++s_wifi_starts;
+    s_wifi_started_at = s_starts++;
 }
 void Console(const char *) { ++s_wifi_words; }
 }  // namespace folloup::live_wifi
+
+// Slice 5's Gemini is its own file, live_gemini.cpp, with its own test: the stand-in keeps what the live model hands it.
+namespace {
+void (*s_gemini_bar)(bool) = nullptr;
+int s_gemini_starts = 0;
+int s_gemini_started_at = -1;
+std::string s_gemini_word = "(none)";
+}  // namespace
+namespace folloup::live_gemini {
+void Start(void (*bar)(bool))
+{
+    s_gemini_bar = bar;
+    ++s_gemini_starts;
+    s_gemini_started_at = s_starts++;
+}
+void Console(const char *arg) { s_gemini_word = arg != nullptr ? arg : ""; }
+}  // namespace folloup::live_gemini
 
 namespace folloup::home {
 lv_obj_t *Footer() { return s_footer; }
@@ -834,6 +854,22 @@ void CheckWifiStarted()
     Check(app_hooks::RunConsoleWord("wifi") && s_wifi_words == 1, "`wifi` is a word, answered by live_wifi");
 }
 
+// Slice 5: kReady starts Gemini once, before Wi-Fi so its first join is heard, and the star it hands back is the bar's.
+void CheckGeminiStarted()
+{
+    Check(s_gemini_starts == 1 && s_gemini_bar != nullptr, "kReady starts Gemini once, with the bar's hook");
+    Check(s_gemini_started_at >= 0 && s_gemini_started_at < s_wifi_started_at, "Gemini starts before Wi-Fi");
+    if (s_gemini_bar != nullptr) {
+        const int bars = s_bar_sets;
+        s_gemini_bar(true);
+        Check(folloup::Status().gemini_ready && s_bar_sets == bars + 1, "the star is the bar's, and every bar is drawn");
+        s_gemini_bar(false);
+        Check(!folloup::Status().gemini_ready, "and follows each change");
+    }
+    Check(app_hooks::RunConsoleWord("gemini") && s_gemini_word.empty(), "`gemini` is a word, answered by live_gemini");
+    Check(app_hooks::RunConsoleWord("gemini check") && s_gemini_word == "check", "with what follows it handed on");
+}
+
 void TestStatusTask()
 {
     app_hooks::RunBoot(app_hooks::Phase::kReady);
@@ -842,6 +878,7 @@ void TestStatusTask()
         return;
     }
     CheckWifiStarted();
+    CheckGeminiStarted();
 
     // A card taken out: the poll draws Home with the no-card banner itself.
     s_mounted = false;

@@ -51,7 +51,8 @@ down at the board — never at a feature.**
 | `components/pdm_mic` | The earlier firmware's PDM microphone driver, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): the I2S PDM RX channel and `PDM_EN`'s level, set and never configured. Reached through `microphone_service` alone. A shared component that names no feature | ESP-IDF's `esp_driver_gpio` and `esp_driver_i2s` |
 | `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time is written to both. Each Wi-Fi join, and Time's Save with a network joined, asks the network by SNTP on a `time_sync` task that ends with the sync (slice 4). A shared component that names no feature | `devices`, ESP-IDF's `esp_netif`, `log` and `nvs_flash` |
 | `components/wifi_service` | The earlier firmware's Wi-Fi service, its station side ported with its names kept (FOLLOUP_UI_PORT §19, slice 4): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops. One worker task does the radio's work in order and a second hands each change to one handler. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `mbedtls` |
+| `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. A shared component that names no feature | ESP-IDF's `esp_http_client`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over a mocked model on the host and the ported logic's live data on the device, slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `mbedtls` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -370,8 +371,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds two settings of FolloUp's, the time zone and the Wi-Fi network** — `app_main` in `main/main.cpp` sets
-  NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
+- **NVS holds three settings of FolloUp's** — the time zone, the Wi-Fi network and the Gemini key, each below.
+  `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
   board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
   person's decision (`[P]` 2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's
@@ -384,6 +385,13 @@ packaged, `dist/` does not exist and the section holds only its marks.
   (`WIFI_STORAGE_RAM`), so the network is in one place. ESP-IDF's PHY calibration is in NVS too, under its own
   namespace. An erase forgets the network, and so does Forget on the network details page (FOLLOUP_UI_PORT §16); the
   next join on the glass saves it again.
+- **The Gemini API key is in plain NVS, readable by anyone with the board and a USB cable** — `gemini_service` keeps
+  it under namespace `gemini`, key `api_key`, the earlier firmware's, so a board it set up keeps its key
+  (FOLLOUP_UI_PORT §19, Gemini). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS, old's names"), for
+  the Wi-Fi password's reason. Any 1 to 128 characters of printable ASCII with no space is stored, and Google's check
+  judges it. Until the setup page takes it, the bench build's `gemini key` word stores it
+  (`CONFIG_FOLLOUP_BENCH_GEMINI_KEY`, never in a release). An erase forgets it, and so does the bench's
+  `gemini forget`.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial

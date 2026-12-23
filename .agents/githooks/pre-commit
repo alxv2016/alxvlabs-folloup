@@ -35,7 +35,7 @@ SECRETS = [
     (r"\b(ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}", "a GitHub token"),
     (r"\bsk-[A-Za-z0-9_-]{20,}", "an API secret key (sk-…)"),
     (r"\bAKIA[0-9A-Z]{16}\b", "an AWS access key"),
-    (r"\bAIza[0-9A-Za-z_-]{35}\b", "a Google API key"),
+    (r"\bAIza[0-9A-Za-z_-]{35,124}\b", "a Google API key"),
     (r"\bxox[abpr]-[A-Za-z0-9-]{10,}", "a Slack token"),
 ]
 SELF = ".agents/githooks/pre-commit"

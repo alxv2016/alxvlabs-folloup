@@ -91,15 +91,18 @@ PRODUCT = "FolloUp"
 TITLE = "reTerminal Sticky"
 SECURE = re.compile(r"^CONFIG_SECURE_(FLASH_ENC_ENABLED|BOOT)=y$", re.M)  # an eFuse burned for good on first boot
 KCONFIG_CREDENTIAL = re.compile(r'^CONFIG_\w*(SSID|PASSWORD|PASSPHRASE|PSK)="(.+)"$', re.M)
+# A bench switch, such as the console's `gemini key` word: on only in sdkconfig.bench, never in a release (SECRETS §7).
+BENCH_SWITCH = re.compile(r"^(CONFIG_FOLLOUP_BENCH_\w+)=y$", re.M)
 # A PEM private key block: the marker, then its base64 body. mbedTLS keeps the bare markers as string constants for
 # its PEM parser, so a marker alone is no key.
 KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
-# at boot, timezone_service keeps the time zone there, and wifi_service the Wi-Fi network it last joined. Change this,
+# at boot, timezone_service keeps the time zone there, wifi_service the Wi-Fi network it last joined, and
+# gemini_service the Gemini key. Change this,
 # and the texts that use it, when a feature keeps something more there.
-KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, and the Wi-Fi network is forgotten "
-        "until it is joined again on the Wi-Fi screen")
+KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, the Wi-Fi network is forgotten "
+        "until it is joined again on the Wi-Fi screen, and the Gemini key is forgotten until it is entered again")
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
 ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "
@@ -174,9 +177,13 @@ def part_problem(role: str, offset: str, data: bytes, nvs: tuple[int, int] | Non
 
 
 def config_problem(name: str, text: str) -> str | None:
-    """What makes a config unfit to ship: eFuse-burning security, or a credential in a Kconfig value."""
+    """What makes a config unfit to ship: eFuse-burning security, a bench switch, or a credential in a Kconfig value."""
     if SECURE.search(text):
         return f"{name} turns on flash encryption or secure boot, which burns eFuses on first boot"
+    bench = BENCH_SWITCH.search(text)
+    if bench:
+        return (f"{name} turns on the bench switch {bench[1]}, which takes a secret over the serial line — build a "
+                "release from build/ and sdkconfig.defaults alone (secrets-handling)")
     hit = KCONFIG_CREDENTIAL.search(text)
     if hit:  # the value is never printed
         return (f"{name} sets a Wi-Fi name or password in a Kconfig value ({hit[0].split('=')[0]}) — a secret "
@@ -694,6 +701,8 @@ def self_test() -> int:
            part_problem("app", "0x10000", b"-----BEGIN " + marker + b"\0-----END " + marker, nvs) is None)
     expect("flash encryption refused", config_problem("x", "CONFIG_SECURE_FLASH_ENC_ENABLED=y\n") is not None)
     expect("secure boot refused", config_problem("x", "CONFIG_SECURE_BOOT=y\n") is not None)
+    expect("a bench switch refused", config_problem("x", "CONFIG_FOLLOUP_BENCH_GEMINI_KEY=y\n") is not None)
+    expect("a bench switch off passes", config_problem("x", "# CONFIG_FOLLOUP_BENCH_GEMINI_KEY is not set\n") is None)
     expect("a Kconfig password refused", config_problem("x", 'CONFIG_EXAMPLE_WIFI_PASSWORD="hunter2"\n') is not None)
     expect("an empty Kconfig password passes", config_problem("x", 'CONFIG_EXAMPLE_WIFI_PASSWORD=""\n') is None)
     expect("a Kconfig password's value never printed",

@@ -26,7 +26,7 @@ board.
 | 1 | [Where a secret comes from](#1-where-a-secret-comes-from) | From the person at run time; never in the source, Kconfig, `sdkconfig`, a header or the image |
 | 2 | [Where a secret lives](#2-where-a-secret-lives) | NVS, plain or encrypted, as the person's recorded decision; what encryption costs on the Sticky |
 | 3 | [Showing a secret](#3-showing-a-secret) | State only on the glass; the glass keeps its last image with no power |
-| 4 | [Entering a secret](#4-entering-a-secret) | The kit's keyboard and password field, the mask and the reveal, the setup page, shape-checking the Gemini key |
+| 4 | [Entering a secret](#4-entering-a-secret) | The kit's keyboard and password field, the mask and the reveal, the setup page, taking the Gemini key as printable text |
 | 5 | [Working copies](#5-working-copies) | The field's fixed buffer and `mbedtls_platform_zeroize`, `wifi_config_t` on the stack, the frames the drivers keep |
 | 6 | [Writing a secret to storage](#6-writing-a-secret-to-storage) | Flash writes from a task with an internal-RAM stack |
 | 7 | [Development consoles and debug builds](#7-development-consoles-and-debug-builds) | The bench console on UART0, which takes no secret; a word that would, behind its own switch |
@@ -67,8 +67,8 @@ Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Gene
 the chip itself encrypts it.** Say in FolloUp's docs which it is. Encrypt only with the chip's own encryption; a
 scheme the firmware invents keeps its key next to the data.
 
-- **NVS holds one secret of FolloUp's, the Wi-Fi password, in plain NVS by the person's decision** (APP_ARCHITECTURE
-  §8), beside the time zone. The Gemini key, when slice 5 stores it, records the person's decision on its store in
+- **NVS holds two secrets of FolloUp's, the Wi-Fi password and the Gemini key, each in plain NVS by the person's
+  decision** (APP_ARCHITECTURE §8), beside the time zone. A third secret records the person's decision on its store in
   that section, in the same change.
 - **Plain NVS is the person's decision, recorded, never a default an agent picks.** Without NVS encryption, anyone with
   the board, the CH343P and `esptool read-flash` can read, change, erase or add entries. No button is needed, since
@@ -131,9 +131,11 @@ replaces it.
 - **The Gemini key is long and typed on the setup page**, from a phone or a computer joined to the Sticky's access
   point. The page uses the browser's password field and is served only while the person has the access point on
   (§13).
-- **Shape-check the Gemini key on entry** — a Google API key is `AIza` and 35 more of `[A-Za-z0-9_-]` — and refuse a bad
-  one on the page with a clear message, so a mistyped key fails there, not later as "Gemini not ready". Trim surrounding
-  whitespace before the check: a paste often carries a newline.
+- **Never judge the Gemini key by its shape; Google judges it.** Take any 1 to 128 characters of printable ASCII with
+  no space, trimmed of the whitespace round it, since a paste often carries a newline, and refuse only text no key could
+  be. A working AI Studio key measured 53 characters on BYTE-90 (`[M]` 2026-12-14), so a check for `AIza` and 35 more
+  would refuse a good key, and did here on 2026-12-22. A wrong key comes back from Google's check as "key not
+  accepted" (400, 401 or 403). Log a stored key's length, never its characters.
 - **A Wi-Fi password has no shape to check** beyond WPA's 8 to 63 characters; whether the keyboard's Connect takes an
   empty or short password is an open item for the ported Wi-Fi service (FOLLOUP_UI_PORT §7).
 
@@ -195,9 +197,16 @@ switch.**
   `CONFIG_ESP_CONSOLE_UART_DEFAULT`), and it runs in every build: `bench`, `anim`, `pages`, `stop`, `speed`, `key`,
   `sound`, `shot`, `help`, and the words a feature adds through `app_hooks::OnConsoleWord` (the `folloup` feature's
   `mock` words). None takes a secret, and a new word that would goes behind its own switch.
+- **One word takes a secret, behind its switch**: `gemini key <key>` stores the Gemini key, and `gemini forget`
+  erases it, only with `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` (`default n`, on in `sdkconfig.bench`). Its answers name the
+  outcome, never the key, and `tests/bench/gemini_key.py` sends it from the person's own file, the environment or a
+  prompt that does not echo (§9; FOLLOUP_UI_PORT §19, Gemini). The console's line takes 159 characters, room for the
+  word and a 128-character key; a longer line is dropped whole, never cut, so a cut key is never stored.
 - **Why:** a shipped image that takes a secret over its serial line hands it to anyone with a USB-C cable.
-- **The console echoes an unknown line in its warning** (`console: unknown command "…"`), so a secret typed at the
-  console by mistake lands in the serial log; type secrets only where a field takes them.
+- **The console names only an unknown line's first word in its warning** (`console: unknown command "…"`), and
+  `gemini`'s answer to a word it lacks echoes nothing after `gemini`, so a key sent to a shipped build stays out of
+  the serial log. Other words, `wifi` among them, still echo what follows them: type secrets only where a field or
+  their own word takes them. The console's line is wiped after each command.
 - **A switch's bench value lives in a bench defaults file** layered in with
   `SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench"`. The defaults apply only when `sdkconfig` is created or for
   an option it does not yet hold, so an existing `sdkconfig` keeps the bench value until it is regenerated. Build each
@@ -268,10 +277,11 @@ Sources: ESP-IDF Programming Guide, "Secure Boot v2" (generating the signing key
 - **`grep -n` and `git grep` print the matching line**; `grep -l` and `grep -c` print only names and counts.
 - **Nothing a file contains reaches the scan's output** — only paths, pattern ids, counts and line numbers; the place
   is opened in an editor.
-- **A key-shaped pattern finds keys with a known shape** — a private key header, a Google API key (the Gemini key's
-  shape, `AIza…`), another service's token by its fixed prefix, a JSON Web Token, a URL carrying a password. It also
-  finds a name ending in a credential word assigned a value: `CONFIG_ESP_WIFI_PASSWORD` in `sdkconfig`, a
-  `wifi_config_t`'s `.password`, a `#define` of a Wi-Fi password or a PSK, `GEMINI_API_KEY`.
+- **A key-shaped pattern finds keys with a known shape** — a private key header, a Google API key (`AIza` and 35 or
+  more; a Gemini key in another form has no prefix to find), another service's token by its fixed prefix, a JSON Web
+  Token, a URL carrying a password. It also finds a name ending in a credential word assigned a value:
+  `CONFIG_ESP_WIFI_PASSWORD` in `sdkconfig`, a `wifi_config_t`'s `.password`, a `#define` of a Wi-Fi password or a
+  PSK, `GEMINI_API_KEY`.
 - **What a pattern scan does not see:** a secret with no fixed shape, a Kconfig `default` on a line apart from its
   option's name, and a value split across lines or encoded. It also misses a letters-only password short enough to
   pass for a word, a binary file (an NVS image, a frame of the glass) and a file too large to read. A pass is a floor,

@@ -23,6 +23,7 @@
 #include "freertos/task.h"
 #include "followups.h"
 #include "home.h"
+#include "live_gemini.h"
 #include "live_lists.h"
 #include "live_rules.h"
 #include "live_wifi.h"
@@ -71,8 +72,9 @@ constexpr int kSeedMax = 64;
 // is built, so a screen never reads half of a change.
 HomeData s_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1, .notes = -1,
                    .todos = -1, .greeting = -1, .date_set = false, .banner = Banner::kNone};
-// Wi-Fi's glyph is live_wifi's from kReady, Gemini off until slice 5; charging is read from the gauge's current until
-// slice 6 brings the charger's status. The clock points at s_clock_words while it is set, and Home's date line at s_weekday and s_date.
+// Wi-Fi's glyph is live_wifi's from kReady, and the Gemini star live_gemini's; charging is read from the gauge's
+// current until slice 6 brings the charger's status. The clock points at s_clock_words while it is set, and Home's
+// date line at s_weekday and s_date.
 widgets::DeviceStatus s_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
 char s_clock_words[12] = "";
 char s_weekday[12] = "";
@@ -1343,6 +1345,21 @@ void StartWifi()
     live_wifi::Start(ShowWifi);
 }
 
+// The bar's Gemini star from live_gemini, under the display's lock, as the Wi-Fi glyph.
+void ShowGemini(bool star)
+{
+    s_status.gemini_ready = star;
+    if (!MockForced() && home::Footer() != nullptr) {
+        widgets::SetStatusBars(Status());
+    }
+}
+
+// kReady, before Wi-Fi starts: the stored key is loaded, and the first join checks it (FOLLOUP_UI_PORT §19, slice 5).
+void StartGemini()
+{
+    live_gemini::Start(ShowGemini);
+}
+
 void StartStatus()
 {
     if (xTaskCreate(StatusTask, "live_status", kStatusStackBytes, nullptr, kStatusPriority, nullptr) != pdPASS) {
@@ -1539,10 +1556,12 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartRecorder);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartGemini);  // before Wi-Fi, so its first join is heard
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartWifi);
     app_hooks::OnConsoleWord("archive", ConsoleArchive);
     app_hooks::OnConsoleWord("card", ConsoleCard);
     app_hooks::OnConsoleWord("clock", ConsoleClock);
+    app_hooks::OnConsoleWord("gemini", live_gemini::Console);
     app_hooks::OnConsoleWord("wifi", live_wifi::Console);
 }
 

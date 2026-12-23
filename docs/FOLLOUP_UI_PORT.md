@@ -1331,7 +1331,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
-| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Not started |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2, Transcribe, and part 3, Summarize, not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
@@ -1352,10 +1352,11 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
-5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it") and the Wi-Fi
-   network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), each by the person's decision (APP_ARCHITECTURE §8). The
-   old archive cached its counts there; the scan at boot replaces the cache. Two things wait on that decision: the Gemini key (slice 5)
-   and the first-run flag (slice 6). The secrets also follow the `secrets-handling` skill.
+5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it"), the Wi-Fi
+   network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), and the Gemini key in plain NVS (`[P]` 2026-12-22,
+   "Plain NVS, old's names"), each by the person's decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the
+   scan at boot replaces the cache. The first-run flag (slice 6) waits on that decision. The secrets also follow the
+   `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, runs
    only in a build where the service never started, as the hardware test's Storage screen alone.
@@ -1386,11 +1387,11 @@ reaches each screen the slice turned real by `key` words.
 other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
 - **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
-  Access point toggle reads the mock** until the setup page is ported (Wi-Fi), and Vibe check's Transcribe until slice 5. Details
+  Access point toggle reads the mock** until the setup page is ported (Wi-Fi), and Vibe check's Transcribe until slice 5's part 2. Details
   opened from a live list shows the card's recording, found in whichever live list holds it (`FindInDecks` in
   `mock_model.cpp`): a row's day, time, kind, words and pin are the same in each. Its pin is the card's `follow_up`,
   as the old's Details drew it (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up`
-  cleared, opens with no pin. Its Transcribe is the mock's until slice 5.
+  cleared, opens with no pin. Its Transcribe is the mock's until slice 5's part 2.
 - **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
   in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
@@ -1599,7 +1600,7 @@ listing on LVGL's task.**
 - **Each follow-up** is its row's: the day's header as its date, "Today" or "Sat 28 Nov", the time, the length, the
   kind, and the transcript, trimmed, or the audio glyph. With no transcript the card says the approved "No transcript";
   the old said "Audio only follow-up item." (`[R]`: the approved words, `[P]` 2026-12-21, "focus on the logic port").
-  A row still transcribing would say "Transcribing…", but no live row is one until slice 5.
+  A row still transcribing would say "Transcribing…", but no live row is one until slice 5's part 2.
 - **None open** shows the approved empty page, "No SD card" with no card; the old showed a toast in place of the card.
 - **Built as it opens**, on LVGL's task, from the list the screens read (`Sticky()` through `LiveSticky`): no card is
   read there (rule 3), every write already shows, and the old's listing at each opening is not needed. The Sticky's
@@ -1641,7 +1642,7 @@ writes go to the card as the other lists' do.**
   marked stale and drawn when the overlay closes (`vibe::DeckChanged`, `vibe::ShowIfStale`), as the lists' screens
   are (§19, the lists' listings).
 - **Transcribe stays disabled** on an idea with no transcript, with the approved "To transcribe it, connect to
-  Wi-Fi." under "No transcript" (§10). The live deck has no Gemini until slice 5, so the line shows even with Wi-Fi joined, and
+  Wi-Fi." under "No transcript" (§10). The live deck transcribes nothing until slice 5's part 2, so the line shows even with Wi-Fi joined, and
   `StartTranscribe` refuses. An idea with its transcript has no Transcribe.
 
 ### Settings' storage and Format SD
@@ -1668,7 +1669,7 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome, or
   past three times the estimate, at least 2 min, with the format still shown running.
 - **After a format** the archive is empty, counted with no scan (`ResetForFormat`). Its event lists the card again
-  and redraws Home, which invites the first capture. The old also reset `summary_service`, which is slice 5's.
+  and redraws Home, which invites the first capture. The old also reset `summary_service`, which is slice 5's part 3.
 - **After a failed format** the archive is scanned again, as the failure may have wiped the card all the same; the
   old kept its counts.
 - **An outcome ends only a format the live model started**, once; an outcome with no format running is dropped.
@@ -1814,9 +1815,9 @@ Record drives them (Record's hold and save, below).**
   - `SubmitTagSelection`, which saves through `recording_archive_service::SaveClip`.
 
   **What changes:** the transcription in flight comes from the caller's `Context`, the model's
-  `TranscriptionRunning()`, until slice 5 ports `transcription_service`. A save starts no transcription, so a saved
+  `TranscriptionRunning()`, until slice 5's part 2 ports `transcription_service`. A save starts no transcription, so a saved
   clip ends Complete, "saved without transcription". The release reads the phase and moves Recording to Saving in one
-  step under the session's lock. **Left for slice 5:** `BeginArchivedTranscription` and `HandleTranscriptionEvent`.
+  step under the session's lock. **Left for slice 5's part 2:** `BeginArchivedTranscription` and `HandleTranscriptionEvent`.
 - **The check takes a window's peak from its own mean** (the person's decision, 2026-12-22). The old took it from
   zero, and a capture's offset, 1400 to 1900 (The microphone's walk), passes 700 in every window, so silence opened
   the sheet. A 15 ms window's mean is the offset, and speech is what swings about it; the threshold and the three
@@ -1856,7 +1857,7 @@ approved ones.**
   refuses every hold.
 - **The save waits until "Saving…" is on the glass** (`lvgl_display::AfterNextFrame`, as Format SD's request
   does), then runs on LVGL's task. `SubmitTagSelection` writes the WAV and its metadata and rescans, and the outcome
-  lands at once through `record::LandSave`. A to-do is the session's Task. Gemini stays off until slice 5, so a save
+  lands at once through `record::LandSave`. A to-do is the session's Task. A save transcribes nothing until slice 5's part 2, so it
   says "Recording saved". On a V1.0 the write took 260 to 278 ms for a 4 to 5 s clip and 465 ms for 10 s (`[MEAS]`,
   Record's walk), holding LVGL's task that long. The wait for the frame is one slot, which Format SD's request uses
   too, so a format confirmed while a save waits is refused as failed.
@@ -2035,3 +2036,94 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
   network said "Couldn't connect to 2cats. Check the password." (a handshake timeout) and stopped. Connect with
   nothing typed then opened the keyboard, and after the toggle's rejoin it joined with none. No panic in any of it.
   Not yet seen on a V2.0.
+
+### Gemini
+
+**`gemini_service` is the earlier firmware's key store and its check with Google, and `live_gemini.cpp` puts it
+behind the status bar's Gemini star; Transcribe and Summarize stay the mock's until parts 2 and 3** (`[P]` 2026-12-22,
+"Three parts").
+The key comes from the bench build's console until the setup page takes it (`[P]` 2026-12-22, "Bench build only").
+
+- **The key is the earlier firmware's NVS entry**, namespace `gemini`, key `api_key`, in plain NVS
+  (APP_ARCHITECTURE §8), so a board the old firmware set up keeps its key. It is loaded at kReady, before Wi-Fi
+  starts. A stored value that is no key's text counts as no key.
+- **A key is never judged by its shape; Google judges it** (SECRETS §4). Any 1 to 128 characters of printable ASCII
+  with no space, trimmed, is taken, as BYTE-90's `ai_keys` takes; a working AI Studio key measured 53 characters there.
+  A stored key's length is logged, never its characters.
+- **The check is the earlier firmware's request**: a GET of `models/gemini-2.5-flash-lite` with the key in the
+  `x-goog-api-key` header and the certificate bundle, on a `gemini_auth` task of 8192 bytes that ends with the check.
+  Each check logs its stack's room never used: 4420 to 4500 bytes on a V1.0, at boot and on `gemini check`
+  (`[MEAS]` 2026-12-22). Gemini is ready while a key is stored and Google answered 2xx. An answer for a key since
+  changed is dropped, by the earlier firmware's generation count.
+- **The key is written to NVS outside the state's lock**, under a lock of its own, so a status read never waits on
+  flash; the state changes only once the write or erase has returned.
+- **The star shows while Gemini is ready and Wi-Fi joined**, the earlier firmware's status bar rule. The service's
+  events arrive on its own tasks, and `live_gemini` asks LVGL for one pass (`lv_async_call`), as `live_wifi` does. The
+  pass reads the
+  service's state then, so many events make one pass and an older event's state never wins.
+- **What the port changes from the earlier firmware's service**, by the secrets rules (`secrets-handling` skill):
+  - The key lives in one fixed buffer, wiped where it stands, never a `std::string`. The check's copy is wiped as its
+    task ends.
+  - Text no key could be is refused before it is stored, and writes nothing.
+  - The old's Kconfig key, its last four characters and the setup page's routes are gone; the portal waits.
+  - A key Google refused (400, 401 or 403) is not sent again at every Wi-Fi event, where the earlier firmware sent it.
+    A rejoin, a new key or `gemini check` sends it again. Any other answer — 408, 429, a 5xx — or none is tried at the
+    first Wi-Fi event a minute or more later, so the scans and other events while joined do not repeat a check Google
+    turned away for its quota or its own fault. A rejoin, a new key or `gemini check` goes at once.
+  - The HTTP client and TLS log at warning, so no build prints the header.
+
+### Gemini's key at the bench
+
+**Only a bench build takes the key, by a console word the person's own script sends, and the console keeps none of
+it** (`[P]` 2026-12-22, "You run the script once"). The setup page replaces this when the portal is ported.
+
+- **The bench words**: `gemini` logs whether a key is stored (never the key), the network, the check, Google's last
+  status, the model's name, the error and the star; `gemini check` checks the key again. With
+  `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` on, `gemini key <key>` stores a key and `gemini forget` erases it. Each answers
+  only "key saved", "key refused", "key not saved" or the like. The switch is `default n`
+  (`components/folloup/Kconfig`), on only in `sdkconfig.bench`, built in `build-bench/`; a shipped build answers
+  `gemini key …` as an unknown word, without echoing it. `make_dist.py` refuses a release built with any `CONFIG_FOLLOUP_BENCH_` switch on. After
+  `gemini key` the console logs its own stack's room never used, since the word runs on the console's task.
+- **The console's line is 160 bytes and wiped after each command**, so a key a bench word took does not stay on its
+  stack. By `console_line.h`'s rules, a longer line is dropped whole with "a line past 159 characters dropped", never
+  cut, as BYTE-90's console does, so a cut key is never stored as another. An unknown command's warning names its
+  first word only.
+- **Known gaps**: the HTTP client keeps its own copy of the header until it is freed, unwiped; and the UART driver's
+  receive buffer holds the bench word's bytes until they are read over. Both are in internal RAM, read back only by a
+  core dump or a debugger.
+
+### Gemini's host tests and walk
+
+- **`gemini_service_test`** runs the service on stand-ins for NVS, the HTTP client and the check's task — 105
+  checks:
+  - **Boot**: a key of 39, one of 53 not starting `AIza`, none, a space inside, too long, NVS closed.
+  - **Store**: any key's text, trimmed; text no key could be refused; the length logged and the characters not; NVS
+    refusing a write or an erase.
+  - **Check**: the request and the wipe of its key; Google's yes and no.
+  - **Retry**: none for a refused key (400, 401, 403) until a rejoin; 408, 429, 500, 503 and no answer a minute on,
+    never sooner.
+  - **Races**: a rejoin, a new key and `gemini check` at once; a dropped answer for a changed key; a task that cannot
+    start.
+  - **Forget and logs**: forgetting erases the key, and no line logged holds a key.
+- **`live_gemini_test`** checks the star's rule, one LVGL pass for many events, a pass reading the state then and not
+  an older event's, a bar told only of a change, and that a shipped build's console stores and erases nothing — 16
+  checks.
+- **`live_gemini_bench_test`** compiles `live_gemini.cpp` as the bench build does, through
+  `tests/host/stubs/bench/live_gemini.cpp`, and checks that `gemini key <key>` hands the service exactly the key and
+  answers only the outcome, that `gemini forget` says whether it erased, that a word only starting with "key" is
+  unknown, and that no line holds the key — 12 checks.
+- **`gemini_key.py --selftest`** checks the script's reading of the console with no board: a line holding the key
+  is never kept, Google's answer counts only after this key's check started, the stored length is read, and its rule
+  for a key's text matches the board's — 15 cases.
+- **`console_line_test`** checks the console's line (`components/hw_test/console_line.h`): 159 characters are run as
+  sent, 160 or more are dropped whole, a key cut by the room is never run, and the line after a drop starts clean —
+  13 checks.
+- **`live_wifi_test`** checks that the Gemini service hears each Wi-Fi event's connection, and **`live_model_test`**
+  that kReady starts Gemini once, before Wi-Fi, and its star reaches every bar.
+- **The walk**: flash the bench build, run `python3 tests/bench/gemini_key.py` from the person's terminal (the key from
+  `GEMINI_API_KEY`, `~/.folloup/gemini_key` or a prompt that does not echo, never seen by an agent), then flash the
+  shipping build back. The star should show once Wi-Fi joins and Google accepts the key.
+- **On a V1.0 with the person's AI Studio key** `[MEAS]` 2026-12-22: Google answers 200 for Gemini 2.5 Flash-Lite,
+  `gemini` reads `ready=1 star=1`, and the star stands beside the Wi-Fi mark on Home's bar. After a reset the key
+  loads and Google accepts it 0.9 s after the check begins, on the bench build and on the shipping build. Not seen on
+  a V2.0.

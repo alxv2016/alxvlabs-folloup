@@ -31,7 +31,8 @@ apart (STICKY_EPAPER_WAVEFORMS §3.5, §4).
   a write below the app when the task needs one; resets; `boot_check.py`, `console_word.py`, `screenshot.py`,
   `speak_record.py` and the benchmark; reading logs, frames and clips; the walk's verdict.
 - **Out** — firmware, docs, the kit, commits. A walk that needs a console word the firmware lacks is reported as that
-  need, with the word's shape; the coordinator adds it.
+  need, with the word's shape; the coordinator adds it. Never run `gemini_key.py` or send `gemini key`: the person
+  stores their key themselves (build-run-test → The Gemini key); `gemini` reads its state.
 
 ## Load first
 

@@ -1,0 +1,630 @@
+// The Gemini service (gemini_service.h): the earlier firmware's key store and its check with Google, ported with their
+// names, NVS keys, model and request kept (FOLLOUP_UI_PORT §19, slice 5). What changed from the old's, and why: the
+// key lives in one fixed buffer wiped where it stands, never a std::string (SECRETS §5); text no key could be is
+// refused before it is stored, and Google judges the rest (SECRETS §4); the old's Kconfig key, its last four
+// characters and the setup page's routes are gone (SECRETS §1, §3; the portal is deferred); and a key Google refused
+// is not sent again at every Wi-Fi event.
+
+#include "gemini_service.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <new>
+
+#include "cJSON.h"
+#include "esp_crt_bundle.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "mbedtls/platform_util.h"
+#include "nvs.h"
+
+namespace gemini_service {
+namespace {
+
+constexpr const char *kTag = "gemini";
+constexpr const char *kStorageNamespace = "gemini";
+constexpr const char *kStorageApiKey = "api_key";
+constexpr const char *kDefaultModelName = "models/gemini-2.5-flash-lite";
+constexpr const char *kGeminiApiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/";
+constexpr int kAuthTimeoutMs = 15000;
+// A minute between checks Google turned away for no fault of the key.
+constexpr int64_t kRetryFloorUs = 60LL * 1000 * 1000;
+// The check's task runs one TLS handshake with the certificate bundle and parses a short answer: the old's 8192 bytes,
+// its room never used logged at each check (FOLLOUP_UI_PORT §19).
+constexpr uint32_t kAuthStackBytes = 8192;
+constexpr UBaseType_t kAuthPriority = 2;  // under LVGL's task and the input watcher, as the time sync's
+constexpr size_t kKeyBytes = kApiKeyMax + 1;
+// A model's description is under 1 KB; an answer longer than this is cut, so a wrong server cannot fill the heap.
+constexpr size_t kMaxBodyBytes = 4096;
+constexpr size_t kMaxLoggedMessage = 96;
+
+struct AuthResult {
+    bool success = false;
+    int http_status = 0;
+    std::string model_display_name;
+    std::string error_code;
+    std::string error_message;
+};
+
+struct HttpResponse {
+    int status_code = 0;
+    std::string body;
+    std::string error_code;
+    std::string error_message;
+};
+
+struct AuthTaskContext {
+    char api_key[kKeyBytes];
+    uint32_t generation;
+};
+
+std::mutex s_mutex;
+// Held across a write or an erase of the key in NVS, which can take a flash page's erase: the state's lock is taken
+// only to swap the key in, so GetSnapshot never waits on flash.
+std::mutex s_store_mutex;
+EventHandler s_event_handler = nullptr;
+void *s_event_context = nullptr;
+bool s_initialized = false;
+bool s_network_connected = false;
+bool s_request_in_flight = false;
+bool s_auth_checked = false;
+bool s_authenticated = false;
+bool s_key_refused = false;  // Google answered 400, 401 or 403 for this key since it was stored or Wi-Fi last joined
+// After any other failed answer, the time before which a Wi-Fi event starts no check: scans and other events while
+// joined do not repeat a check Google just turned away for its quota or its own fault. 0 with none.
+int64_t s_retry_after_us = 0;
+uint32_t s_auth_generation = 0;
+int s_last_http_status = 0;
+char s_api_key[kKeyBytes] = "";  // the stored key, or "" with none
+std::string s_last_status_message;
+std::string s_last_model_display_name;
+std::string s_last_error_code;
+std::string s_last_error_message;
+
+void Wipe(char (&key)[kKeyBytes])
+{
+    mbedtls_platform_zeroize(key, sizeof key);
+}
+
+std::string TrimForLog(std::string value)
+{
+    if (value.size() > kMaxLoggedMessage) {
+        value.resize(kMaxLoggedMessage);
+    }
+    return value;
+}
+
+// The key in `text`, the spaces round it trimmed, when it could be one: 1 to kApiKeyMax characters of printable ASCII
+// with no space, as BYTE-90's ai_keys takes. Its shape is never judged — Google says whether it is a key (SECRETS §4).
+// Its start and length. Reads `text` only.
+bool FindKey(const char *text, const char **start, size_t *length)
+{
+    if (text == nullptr) {
+        return false;
+    }
+    while (*text != '\0' && std::isspace(static_cast<unsigned char>(*text))) {
+        ++text;
+    }
+    size_t n = std::strlen(text);
+    while (n > 0 && std::isspace(static_cast<unsigned char>(text[n - 1]))) {
+        --n;
+    }
+    if (n == 0 || n > kApiKeyMax) {
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < 0x21 || c > 0x7E) {
+            return false;
+        }
+    }
+    *start = text;
+    *length = n;
+    return true;
+}
+
+// --- NVS: the old's namespace and key --------------------------------------------------------------------------------
+
+// The stored key into `out`, or "" with none, one NVS refused, or one that is no key's text.
+void LoadStoredApiKey(char (&out)[kKeyBytes])
+{
+    out[0] = '\0';
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open(kStorageNamespace, NVS_READONLY, &handle);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        return;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "the key's store did not open: %s", esp_err_to_name(err));
+        return;
+    }
+    char stored[kKeyBytes + 1] = "";  // one more, so a longer value is refused by NVS rather than cut to fit
+    size_t size = sizeof stored;
+    err = nvs_get_str(handle, kStorageApiKey, stored, &size);
+    nvs_close(handle);
+    const char *start = nullptr;
+    size_t length = 0;
+    if (err == ESP_OK && FindKey(stored, &start, &length)) {
+        std::memcpy(out, start, length);
+        out[length] = '\0';
+    } else if (err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(kTag, "the stored key was not read or is no key's text: no key");
+    }
+    mbedtls_platform_zeroize(stored, sizeof stored);
+}
+
+esp_err_t SaveStoredApiKey(const char *api_key)
+{
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open(kStorageNamespace, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(handle, kStorageApiKey, api_key);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}
+
+esp_err_t ClearStoredApiKeyFromNvs()
+{
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open(kStorageNamespace, NVS_READWRITE, &handle);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        return ESP_OK;
+    }
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_erase_key(handle, kStorageApiKey);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        err = ESP_OK;
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}
+
+// --- State and events ------------------------------------------------------------------------------------------------
+
+void SetLastErrorLocked(const std::string &code, const std::string &message)
+{
+    s_last_error_code = code;
+    s_last_error_message = message;
+}
+
+void ClearLastErrorLocked()
+{
+    s_last_error_code.clear();
+    s_last_error_message.clear();
+}
+
+// A new key, a cleared one or a join: the check starts again from nothing, and a running one's answer is dropped.
+void ResetAuthenticationLocked(const char *status)
+{
+    ++s_auth_generation;
+    s_request_in_flight = false;
+    s_auth_checked = false;
+    s_authenticated = false;
+    s_key_refused = false;
+    s_retry_after_us = 0;
+    s_last_http_status = 0;
+    s_last_status_message = status;
+    s_last_model_display_name.clear();
+    ClearLastErrorLocked();
+}
+
+Snapshot BuildSnapshotLocked()
+{
+    Snapshot snapshot;
+    snapshot.settings.configured = s_api_key[0] != '\0';
+    snapshot.settings.model_name = kDefaultModelName;
+    snapshot.runtime.initialized = s_initialized;
+    snapshot.runtime.ready = snapshot.settings.configured && s_authenticated;
+    snapshot.runtime.network_connected = s_network_connected;
+    snapshot.runtime.request_in_flight = s_request_in_flight;
+    snapshot.runtime.auth_checked = s_auth_checked;
+    snapshot.runtime.authenticated = s_authenticated;
+    snapshot.runtime.last_http_status = s_last_http_status;
+    snapshot.runtime.last_status_message = s_last_status_message;
+    snapshot.runtime.last_model_display_name = s_last_model_display_name;
+    snapshot.runtime.last_error_code = s_last_error_code;
+    snapshot.runtime.last_error_message = s_last_error_message;
+    return snapshot;
+}
+
+void Notify()
+{
+    EventHandler handler = nullptr;
+    void *context = nullptr;
+    Event event;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        handler = s_event_handler;
+        context = s_event_context;
+        event.snapshot = BuildSnapshotLocked();
+    }
+    if (handler != nullptr) {
+        handler(event, context);
+    }
+}
+
+// Google's answers about the key itself: a malformed or invalid key (400), none it accepts (401), or one not allowed
+// this API (403). Any other answer — 408, 429 (the quota), a 5xx — or none says nothing of the key, and a Wi-Fi event
+// at least kRetryFloorUs later checks it again.
+bool IsKeyRefusal(int http_status)
+{
+    return http_status == 400 || http_status == 401 || http_status == 403;
+}
+
+bool ShouldStartAuthenticationLocked()
+{
+    return s_initialized && s_network_connected && !s_request_in_flight && !s_authenticated && !s_key_refused &&
+           s_api_key[0] != '\0' && esp_timer_get_time() >= s_retry_after_us;
+}
+
+// --- The check with Google -------------------------------------------------------------------------------------------
+
+esp_err_t HttpEventHandler(esp_http_client_event_t *event)
+{
+    if (event == nullptr) {
+        return ESP_FAIL;
+    }
+    auto *response = static_cast<HttpResponse *>(event->user_data);
+    if (event->event_id == HTTP_EVENT_ON_DATA && response != nullptr && event->data != nullptr &&
+        event->data_len > 0) {
+        const size_t room = kMaxBodyBytes - std::min(kMaxBodyBytes, response->body.size());
+        response->body.append(static_cast<const char *>(event->data),
+                              std::min(room, static_cast<size_t>(event->data_len)));
+    }
+    return ESP_OK;
+}
+
+std::string JsonStringField(cJSON *root, const char *key)
+{
+    cJSON *item = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, key) : nullptr;
+    return cJSON_IsString(item) && item->valuestring != nullptr ? item->valuestring : "";
+}
+
+// Google's error: its `status` and `message`, or the body's start when it sent no JSON.
+void PopulateHttpError(cJSON *root, const HttpResponse &response, AuthResult *result)
+{
+    result->error_code = "http_error";
+    cJSON *error = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, "error") : nullptr;
+    if (cJSON_IsObject(error)) {
+        const std::string status = JsonStringField(error, "status");
+        if (!status.empty()) {
+            result->error_code = status;
+        }
+        result->error_message = JsonStringField(error, "message");
+    }
+    if (result->error_message.empty()) {
+        result->error_message = response.body.empty() ? "Gemini request failed" : response.body;
+    }
+    result->error_message = TrimForLog(result->error_message);
+}
+
+// GET the model with the key in its header, the old's request: the key goes nowhere else, and neither the request nor
+// its headers are logged (SECRETS §8). The HTTP client keeps its own copy of the header until cleanup.
+HttpResponse PerformGeminiModelGet(const char *api_key)
+{
+    HttpResponse response;
+    const std::string url = std::string(kGeminiApiBaseUrl) + kDefaultModelName;
+    esp_http_client_config_t config = {};
+    config.url = url.c_str();
+    config.method = HTTP_METHOD_GET;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.timeout_ms = kAuthTimeoutMs;
+    config.event_handler = &HttpEventHandler;
+    config.user_data = &response;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == nullptr) {
+        response.error_code = "http_client_init_failed";
+        response.error_message = "Failed to initialize Gemini HTTP client";
+        return response;
+    }
+    esp_http_client_set_header(client, "x-goog-api-key", api_key);
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "User-Agent", "folloup-sticky");
+    const esp_err_t err = esp_http_client_perform(client);
+    response.status_code = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    if (err != ESP_OK) {
+        response.error_code = "transport_error";
+        response.error_message = esp_err_to_name(err);
+    }
+    return response;
+}
+
+AuthResult Authenticate(const char *api_key)
+{
+    AuthResult result;
+    const HttpResponse http = PerformGeminiModelGet(api_key);
+    result.http_status = http.status_code;
+    if (!http.error_code.empty()) {
+        result.http_status = 0;  // no answer to read, whatever the client last held
+        result.error_code = http.error_code;
+        result.error_message = TrimForLog(http.error_message);
+        return result;
+    }
+    cJSON *root = cJSON_ParseWithLength(http.body.c_str(), http.body.size());
+    if (http.status_code >= 200 && http.status_code < 300) {
+        result.success = true;
+        result.model_display_name = JsonStringField(root, "displayName");
+    } else {
+        PopulateHttpError(root, http, &result);
+    }
+    cJSON_Delete(root);
+    return result;
+}
+
+void CompleteAuthentication(uint32_t generation, const AuthResult &result)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (generation != s_auth_generation) {
+            ESP_LOGI(kTag, "a check for a key since changed ended: its answer is dropped");
+            return;
+        }
+        s_request_in_flight = false;
+        s_auth_checked = true;
+        s_last_http_status = result.http_status;
+        s_authenticated = result.success;
+        s_key_refused = !result.success && IsKeyRefusal(result.http_status);
+        s_retry_after_us = result.success || s_key_refused ? 0 : esp_timer_get_time() + kRetryFloorUs;
+        if (result.success) {
+            s_last_model_display_name = result.model_display_name;
+            s_last_status_message = s_last_model_display_name.empty()
+                                        ? "Authenticated with Gemini"
+                                        : "Authenticated with " + s_last_model_display_name;
+            ClearLastErrorLocked();
+        } else {
+            s_last_model_display_name.clear();
+            s_last_status_message = "Authentication failed";
+            SetLastErrorLocked(result.error_code, result.error_message);
+        }
+    }
+    if (result.success) {
+        ESP_LOGI(kTag, "key accepted: model %s, http %d",
+                 result.model_display_name.empty() ? "unknown" : result.model_display_name.c_str(), result.http_status);
+    } else {
+        ESP_LOGW(kTag, "key not accepted: http %d %s: %s", result.http_status, result.error_code.c_str(),
+                 result.error_message.c_str());
+    }
+    Notify();
+}
+
+void AuthenticationTask(void *arg)
+{
+    auto *context = static_cast<AuthTaskContext *>(arg);
+    const AuthResult result = Authenticate(context->api_key);
+    const uint32_t generation = context->generation;
+    Wipe(context->api_key);
+    delete context;
+    ESP_LOGI(kTag, "gemini_auth: %u bytes of its stack never used",
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+    CompleteAuthentication(generation, result);
+    vTaskDelete(nullptr);
+}
+
+void MaybeBeginAuthentication()
+{
+    bool should_start = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        should_start = ShouldStartAuthenticationLocked();
+    }
+    if (should_start) {
+        (void)BeginAuthentication();
+    }
+}
+
+}  // namespace
+
+esp_err_t Init()
+{
+    bool configured = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_initialized) {
+            return ESP_OK;
+        }
+        LoadStoredApiKey(s_api_key);
+        configured = s_api_key[0] != '\0';
+        s_last_status_message = configured ? "Gemini API key available" : "No Gemini API key configured";
+        ClearLastErrorLocked();
+        s_initialized = true;
+    }
+    // The HTTP client and TLS print headers at debug: kept at warning, so no build prints the key's header
+    // (SECRETS §8).
+    esp_log_level_set("HTTP_CLIENT", ESP_LOG_WARN);
+    esp_log_level_set("esp-tls", ESP_LOG_WARN);
+    ESP_LOGI(kTag, "started: key %s", configured ? "stored" : "none");
+    Notify();
+    MaybeBeginAuthentication();
+    return ESP_OK;
+}
+
+void SetEventHandler(EventHandler handler, void *context)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_event_handler = handler;
+    s_event_context = context;
+}
+
+Snapshot GetSnapshot()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return BuildSnapshotLocked();
+}
+
+bool IsApiKeyText(const char *text)
+{
+    const char *start = nullptr;
+    size_t length = 0;
+    return FindKey(text, &start, &length);
+}
+
+KeyResult SetApiKey(const char *api_key)
+{
+    const char *start = nullptr;
+    size_t length = 0;
+    if (!FindKey(api_key, &start, &length)) {
+        ESP_LOGW(kTag, "key refused: not 1 to %u characters of printable ASCII with no space",
+                 static_cast<unsigned>(kApiKeyMax));
+        return KeyResult::kRefused;
+    }
+    char trimmed[kKeyBytes] = "";
+    std::memcpy(trimmed, start, length);
+    trimmed[length] = '\0';
+    esp_err_t err = ESP_OK;
+    bool should_start = false;
+    {
+        std::lock_guard<std::mutex> store(s_store_mutex);
+        err = SaveStoredApiKey(trimmed);  // the flash write, with the state's lock free
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (err == ESP_OK) {
+            std::memcpy(s_api_key, trimmed, sizeof s_api_key);
+            ResetAuthenticationLocked("Gemini API key stored");
+            should_start = ShouldStartAuthenticationLocked();
+        } else {
+            SetLastErrorLocked("nvs_write_failed", "Failed to store Gemini API key");
+        }
+    }
+    Wipe(trimmed);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "key not stored: %s", esp_err_to_name(err));
+        Notify();
+        return KeyResult::kNotStored;
+    }
+    ESP_LOGI(kTag, "key stored: %u characters", static_cast<unsigned>(length));  // its length only, as BYTE-90's
+    Notify();
+    if (should_start) {
+        (void)BeginAuthentication();
+    }
+    return KeyResult::kStored;
+}
+
+bool ClearStoredApiKey()
+{
+    esp_err_t err = ESP_OK;
+    {
+        std::lock_guard<std::mutex> store(s_store_mutex);
+        err = ClearStoredApiKeyFromNvs();  // the flash erase, with the state's lock free
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (err == ESP_OK) {
+            Wipe(s_api_key);
+            ResetAuthenticationLocked("Gemini API key cleared");
+        } else {
+            SetLastErrorLocked("nvs_clear_failed", "Failed to clear Gemini API key");
+        }
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "key not cleared: %s", esp_err_to_name(err));
+    } else {
+        ESP_LOGI(kTag, "key cleared");
+    }
+    Notify();
+    return err == ESP_OK;
+}
+
+bool HasApiKey()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_api_key[0] != '\0';
+}
+
+std::string GetEffectiveModelName()
+{
+    return kDefaultModelName;
+}
+
+bool BeginAuthentication()
+{
+    auto *context = new (std::nothrow) AuthTaskContext{};
+    if (context == nullptr) {
+        ESP_LOGE(kTag, "the check did not start: no memory");
+        return false;
+    }
+    bool missing_api_key = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (!s_initialized || s_request_in_flight || (s_api_key[0] != '\0' && !s_network_connected)) {
+            delete context;
+            return false;
+        }
+        if (s_api_key[0] == '\0') {
+            s_auth_checked = false;
+            s_authenticated = false;
+            s_last_http_status = 0;
+            s_last_status_message = "Authentication skipped";
+            s_last_model_display_name.clear();
+            SetLastErrorLocked("not_configured", "No Gemini API key configured");
+            missing_api_key = true;
+        } else {
+            s_request_in_flight = true;
+            s_auth_checked = false;
+            s_authenticated = false;
+            s_last_http_status = 0;
+            s_last_status_message = "Authenticating with Gemini";
+            s_last_model_display_name.clear();
+            ClearLastErrorLocked();
+            std::memcpy(context->api_key, s_api_key, sizeof context->api_key);
+            context->generation = ++s_auth_generation;
+        }
+    }
+    if (missing_api_key) {
+        delete context;
+        Notify();
+        return false;
+    }
+    Notify();
+    ESP_LOGI(kTag, "checking the key with Google");
+    const uint32_t generation = context->generation;
+    if (xTaskCreate(AuthenticationTask, "gemini_auth", kAuthStackBytes, context, kAuthPriority, nullptr) != pdPASS) {
+        Wipe(context->api_key);
+        delete context;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (generation == s_auth_generation) {
+                s_request_in_flight = false;
+                s_last_status_message = "Failed to start Gemini authentication";
+                SetLastErrorLocked("task_start_failed", "Failed to start Gemini authentication task");
+            }
+        }
+        ESP_LOGE(kTag, "the check did not start: no task");
+        Notify();
+        return false;
+    }
+    return true;
+}
+
+void SetNetworkState(bool connected)
+{
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        changed = connected != s_network_connected;
+        if (changed && connected) {
+            s_key_refused = false;  // a join checks the key again, refused or turned away before or not
+            s_retry_after_us = 0;
+        }
+        s_network_connected = connected;
+    }
+    if (changed) {
+        Notify();
+    }
+    MaybeBeginAuthentication();
+}
+
+}  // namespace gemini_service

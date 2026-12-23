@@ -1,6 +1,6 @@
 ---
 name: secrets-handling
-description: How FolloUp's firmware on the reTerminal Sticky handles the person's secrets — the Wi-Fi password and the Gemini API key — carried in the skill (references/secrets.md) — every secret from the person at run time (the kit's keyboard and password field, the access point's setup page) and none in the source, a Kconfig default, sdkconfig, a header, an NVS image or the release in dist/; NVS holding the Wi-Fi password beside the time zone, in plain NVS by the person's recorded decision in APP_ARCHITECTURE §8, and the next secret stored there only by another such decision; state only on the e-paper glass, which keeps its last image with no power, and the mask back before a screen leaves; the password field's fixed buffer wiped with mbedtls_platform_zeroize, a wifi_config_t on the stack, the frames the drivers keep in PSRAM; a flash write from a task with an internal-RAM stack; the bench console on UART0 that takes no secret, and a word that would behind its own default-n switch; the serial log through the CH343P and frames of the glass; bench Wi-Fi and a test key in ignored files or the environment, sent at run time; flash encryption, secure boot and every eFuse never burnt by an agent, never flashed in a build that burns, and never asked of the person — the guard denies it; what to do after a leak (stop and tell, rotate first, re-enter, then clean up); plus secret_scan.py, which counts key-shaped strings in a change — the Gemini key's AIza shape, PEM keys, Wi-Fi passwords in sdkconfig, a wifi_config_t or a define — without printing them. Use when touching how the Wi-Fi password or the Gemini key is entered, stored, shown, logged or sent; the password field, the Wi-Fi screen, Settings' Access point or the setup page; NVS, the console, a bench script that takes a secret, .gitignore, .env or sdkconfig files; before committing anything near credentials; or after a secret appears where it should not.
+description: How FolloUp's firmware on the reTerminal Sticky handles the person's secrets — the Wi-Fi password and the Gemini API key — carried in the skill (references/secrets.md) — every secret from the person at run time (the kit's keyboard and password field, the access point's setup page) and none in the source, a Kconfig default, sdkconfig, a header, an NVS image or the release in dist/; NVS holding the Wi-Fi password and the Gemini key beside the time zone, each in plain NVS by the person's recorded decision in APP_ARCHITECTURE §8, and the next secret stored there only by another such decision; state only on the e-paper glass, which keeps its last image with no power, and the mask back before a screen leaves; the password field's fixed buffer wiped with mbedtls_platform_zeroize, a wifi_config_t on the stack, the frames the drivers keep in PSRAM; a flash write from a task with an internal-RAM stack; the bench console on UART0 that takes no secret in a shipped build, and the one word that does — gemini key — behind its own default-n switch in a bench build; the serial log through the CH343P and frames of the glass; bench Wi-Fi and a test key in ignored files or the environment, sent at run time; flash encryption, secure boot and every eFuse never burnt by an agent, never flashed in a build that burns, and never asked of the person — the guard denies it; what to do after a leak (stop and tell, rotate first, re-enter, then clean up); plus secret_scan.py, which counts key-shaped strings in a change — a Google key's AIza prefix and a key assigned to a key's name, PEM keys, Wi-Fi passwords in sdkconfig, a wifi_config_t or a define — without printing them. Use when touching how the Wi-Fi password or the Gemini key is entered, stored, shown, logged or sent; the password field, the Wi-Fi screen, Settings' Access point or the setup page; NVS, the console, a bench script that takes a secret, .gitignore, .env or sdkconfig files; before committing anything near credentials; or after a secret appears where it should not.
 metadata:
   scope: project
 ---
@@ -50,7 +50,8 @@ restate them. It covers what the firmware does with the person's secrets and wha
 5. **Mask the password field again before its screen leaves** — the glass keeps the last image through sleep and
    power-off (SECRETS §3, §4).
 6. **Open a secret's field empty; never put a saved value back into a widget** (SECRETS §4).
-7. **Shape-check the Gemini key on entry — `AIza` and 35 more — and trim whitespace first** (SECRETS §4).
+7. **Never judge the Gemini key by its shape** — trim it, take 1 to 128 characters of printable ASCII with no space,
+   and let Google's check say whether it is a key; a working key measured 53 characters (SECRETS §4).
 8. **Keep a typed secret in a fixed buffer and wipe every working copy with `mbedtls_platform_zeroize()`** —
    `detail::SecureZero` in the widgets, a `wifi_config_t` on the stack after `esp_wifi_set_config()` (SECRETS §5).
 9. **Write a secret to flash from a task with an internal-RAM stack, commit, and check every return** (SECRETS §6).
@@ -72,8 +73,8 @@ restate them. It covers what the firmware does with the person's secrets and wha
   fixture or `dist/`** (SECRETS §1, §9).
 - **Store a secret in NVS without the person's recorded decision, on the microSD card, or in a file** (SECRETS §2).
 - **Leave a revealed password on the glass, or take a bench frame while one shows** (SECRETS §3, §8).
-- **Type a secret at the bench console** — its unknown-command warning echoes the line into the serial log
-  (SECRETS §7).
+- **Type a secret at the bench console, but to the one word that takes it in a bench build** — `gemini key`, sent by
+  `tests/bench/gemini_key.py`; other words, `wifi` among them, echo what follows them into the serial log (SECRETS §7).
 - **Rename an ignored bench file** — only the exact names are ignored (SECRETS §9).
 - **Search for a leaked key with a command that prints the matching line** — `grep -n` and `git grep` show the key;
   use `grep -l`, `grep -c` or the scan (SECRETS §11).
@@ -142,7 +143,7 @@ not compile exits 2.
 ## Traps
 
 - **"Gemini not ready" long after the key was saved** → a mistyped or truncated key, or one with a trailing newline →
-  shape-check on entry and trim whitespace (Do 7).
+  trim whitespace on entry, refuse only text no key could be, and let Google's check judge the rest (Do 7).
 - **A password is still on the Sticky after it slept or was switched off** → the screen left with the field revealed,
   and e-paper keeps its last image with no power → mask before the screen leaves (Do 5).
 - **A faint trace of a character after the password is masked** → the partial refresh's ghost → judge it on the

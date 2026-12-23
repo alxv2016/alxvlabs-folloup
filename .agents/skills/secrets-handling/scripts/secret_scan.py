@@ -15,7 +15,7 @@ The patterns (SECRETS §11):
   private-key  a PEM private key header (RSA, EC, DSA, OPENSSH, ENCRYPTED or bare)
   github       a GitHub token (classic `gh?_` and fine-grained `github_pat_`)
   aws          an AWS access key ID (`AKIA` or `ASIA` and 16 more)
-  google       a Google API key (`AIza` and 35 more)
+  google       a Google API key (`AIza` and 35 or more; a key in another form is found by `literal` only)
   slack        a Slack token (`xox?-`) or incoming-webhook URL
   sk           an `sk-` secret key (OpenAI, Anthropic and others)
   stripe       a Stripe live secret or restricted key (`sk_live_`, `rk_live_`)
@@ -95,7 +95,9 @@ COMMON = [
     ("github", r"(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{36,251}|github_pat_[A-Za-z0-9_]{60,251})(?![A-Za-z0-9_])",
      "a GitHub token"),
     ("aws", r"(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])", "an AWS access key ID"),
-    ("google", r"(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])", "a Google API key"),
+    # 35 more or longer: a working Gemini key can be longer than AIza and 35 (SECRETS §4). A key in another form has no
+    # prefix to find; `literal` finds it where it is assigned to a key's name.
+    ("google", r"(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35,124}(?![A-Za-z0-9_-])", "a Google API key"),
     ("slack", r"(?<![A-Za-z0-9])xox[abposr]-[A-Za-z0-9-]{10,250}"
               r"|hooks\.slack\.com/services/T[A-Z0-9]{6,20}/B[A-Z0-9]{6,20}/[A-Za-z0-9]{20,40}",
      "a Slack token or webhook"),
@@ -377,6 +379,7 @@ def _fixtures() -> list:
         ("aws", "AS" + "IA" + "7Q" * 8, "XAS" + "IA" + "7Q" * 8),
         ("aws", "AS" + "IA" + "7Q" * 8, "AK" + "IA" + "IOSFODNN7" + "EXAMPLE"),
         ("google", "key: " + "AI" + "za" + "Sy" + "a_b-" * 8 + "c", "AI" + "za" + "Sy" + "a_b-" * 8),
+        ("google", "key: " + "AI" + "za" + "Sy" + "a_b-" * 12 + "c", "AI" + "zb" + "Sy" + "a_b-" * 12 + "c"),
         ("slack", "xo" + "xb-" + "1234567890-abcdef", "xo" + "xz-" + "1234567890-abcdef"),
         ("slack", "https://hooks.slack.com/services/" + "T0ABC1234/" + "B0ABC1234/" + "abcDEF123" * 3,
          "https://hooks.slack.com/services/" + "T0ABC1234/" + "B0ABC1234/" + "short"),
