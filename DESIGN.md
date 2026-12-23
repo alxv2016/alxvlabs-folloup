@@ -962,8 +962,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 ### Regions
 
 - **The status bar** — `spacing.status-bar` along the top edge, on `chrome`, with no title and no rule: the device's own state, on every
-  screen. At the left the clock ("--:--" while it is not set); at the right, left to right, the power mark once the power-off dialog's Ok is chosen,
-  the Gemini star while Gemini is ready, the Wi-Fi glyph, the battery glyph and its percentage, each word and glyph with the 2 px keyline. A screen's title is its `headline`,
+  screen. At the left is the clock ("--:--" while it is not set). At the right, left to right: the power mark once the power-off dialog's Ok is
+  chosen, or in its place the sleep mark while the Sticky sleeps; the Gemini star while Gemini is ready; the Wi-Fi glyph; the battery glyph and its
+  percentage. Each word and glyph has the 2 px keyline. A screen's title is its `headline`,
   the first line of its content. It redraws on the minute (`motion.clock-tick`) and with any redraw that happens anyway, and waits
   while an overlay covers the screen. The keyboard and the hardware test keep a **title bar** instead — a title on white over a hairline
   (Exceptions → The hardware-test demo).
@@ -1110,7 +1111,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
   kept for the first frame after waking, the update after twenty partial refreshes, a 2 s pause after 150 frames
   drawn by scans on the V1.0, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual
-  clear, the person's answer), and the frame left on the glass before sleep. A bottom sheet or a
+  clear, the person's answer). Going to sleep is no full refresh: the sleep mark is drawn by one partial refresh, the size of the mark, as the
+  panel sleeps (the person, 2026-12-23: "Quick update"), and the first frame after waking is the full refresh that takes it away. A bottom sheet or a
   dialog is part of the page it stands on, and opens and closes on a partial refresh; it leaves no ghost on the
   glass. While the keyboard is open only the presses that type, and a page switch, count toward the twenty — the ring moving
   between rows and keys does not, but after sixty of those a full refresh is drawn.
@@ -1232,7 +1234,7 @@ serves, reached and used by the keys and by touch.
 - **Status bar, title bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions).
   The status bar's words are `caption-strong`, the title bar's title `label`, the band's news `caption`.
 - **Status bar** (`status-bar`) — the device's own state on `chrome`. The clock and the percentage are in `caption-strong` (26 px, bold), the clock `spacing.md` from the left. From the right, `spacing.md` in,
-  stand the percentage, then the battery, the Wi-Fi glyph, the Gemini star while it is ready and, left of them all, the power mark, each placed by its ink `spacing.step-gap` from
+  stand the percentage, then the battery, the Wi-Fi glyph, the Gemini star while it is ready and, left of them all, the power mark or the sleep mark, each placed by its ink `spacing.step-gap` from
   the next, every word and glyph on the keyline. The star and the Wi-Fi glyph are `spacing.status-glyph` of art; the battery is the earlier
   firmware's 44 px art 1:1, 42 × 22 (41 × 22 charging), as tall as the Wi-Fi beside it. Each is centred on the bar's height and placed by
   its own ink. So the right group is `spacing.step-gap`, 12 px, ink to ink in every state, a charging glyph's one narrower column included
@@ -1241,6 +1243,10 @@ serves, reached and used by the keys and by touch.
     the dialog draws it, so the last frame the glass keeps says the device is off (Principles: a screen stays true with no power). On
     USB, which keeps the board powered, the board sleeps until a key, with the same frame on the glass. It is the earlier firmware's
     power glyph, 24 × 26 by the one cut rule, 4 px strokes, centred by its ink on the bar's height, black on the keyline, and no new token.
+  - **The sleep mark** shows while the Sticky sleeps (`DeviceStatus.asleep`), in the power mark's place: left of the star while Gemini is ready, left of the Wi-Fi glyph when it is not,
+    `spacing.step-gap` ink to ink from it. The partial refresh that draws it as the panel sleeps leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
+    a screen stays true with no power), and it stays through both stages of sleep; the full refresh on waking takes it away (Motion). It never shows with the power mark, and if both are set the power
+    mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
 - **Global footer** (`footer`) — Layout → Regions' footer, one table for every screen: the mic glyph in a `spacing.target` box `spacing.md`
   from the left, centred by its ink, and five `nav-tile`s `spacing.sm` apart ending `spacing.md` from the right, at fixed places, so
   the drawing order never moves one. A `nav-tile` is an icon button on `chrome`: a `spacing.target` square, `rounded.lg`, with a black
@@ -1606,9 +1612,11 @@ serves, reached and used by the keys and by touch.
     The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
     without a word on a follow-up). The empty pages' pin is cut at a 64 px art box, 42 × 56 (Exceptions → The empty-state pin). The 24 px checkbox
     mark's check is BYTE-90's, box-averaged to 16 × 12 (`glyph_check_s16`).
-  - **The status bar's set:** the Gemini star, the four Wi-Fi glyphs — connected, not connected, off and phone setup (32 × 22, 32 × 22, 32 × 27 and 28 × 24) — and the power mark (24 × 26),
-    which shows only once the power-off dialog's Ok is chosen (Components → Status bar).
-    The star, the power mark and the Wi-Fi glyphs are cut from the earlier firmware's art at `spacing.status-glyph` (32 px) of art. The battery has five levels — 10 % or under, 30, 50, 75 and above —
+  - **The status bar's set:** the Gemini star, the four Wi-Fi glyphs — connected, not connected, off and phone setup (32 × 22, 32 × 22, 32 × 27 and 28 × 24) — the power mark (24 × 26),
+    which shows only once the power-off dialog's Ok is chosen, and the sleep mark (24 × 24), which shows while the Sticky sleeps (Components → Status bar).
+    The star, the power mark and the Wi-Fi glyphs are cut from the earlier firmware's art at `spacing.status-glyph` (32 px) of art. The sleep mark, the earlier firmware's leaf, is cut at a 34 px art box of its own, `SLEEP` in
+    `make_marks.py` (the person's B, 2026-12-23). That box is not a spacing token, as `LOCK_SMALL` and `ROW_ART` are not. It keeps the leaf's walls at the 4 px weight
+    the bar's other outlines have; at 32 px it cuts 22 × 22 with 3 px walls. The battery has five levels — 10 % or under, 30, 50, 75 and above —
     and charging, 1:1 from the 44 px art, 42 × 22. Each means one thing; the network row's signal glyph is another.
   - **The footer's five and the mic** are drawn at 44 px, native: a 64 px tile leaves 10 px or more each side of the ink, the ring's reach
     inside the footer's own.
@@ -1807,8 +1815,11 @@ serves, reached and used by the keys and by touch.
   The chord's own keys, still down, do nothing when released, and the chord does nothing while another dialog or the keyboard is open. Ok sounds the press's tick alone and the
   status bar shows the power mark (Components → Status bar); on USB, which keeps the board powered, it sleeps until a key (STICKY_HARDWARE_SPECS §5.3).
   A touch cannot open it.
-- **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep glyph added to the status
-  row; the lock screen's clock, when locked. OK wakes it.
+- **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep mark added to the status
+  row; the lock screen's clock, when locked. The Sticky sleeps in two stages (the person's, 2026-12-23), and never while USB is plugged in:
+  after 3 minutes still and untouched it sleeps, the panel off and the glass keeping its frame with the sleep mark, and a key, a touch or picking the Sticky up wakes it —
+  OK's waking press does nothing else, while UP, DOWN and a touch act as they would awake (the earlier firmware's); after 30 minutes it
+  sleeps deeper, and only OK wakes it, and that press does nothing else.
 - **The first button press shows the focus ring and moves nothing**; the next moves it, and focus wraps at the ends of
   a list. With no ring on the glass — a screen just opened, a sheet or a dialog opened by touch, or after a touch — the
   first UP, DOWN or OK rings the focused control and moves and presses nothing; only the next acts, so the
@@ -2162,13 +2173,13 @@ The status bar's and the footer tiles' fill is a sparse dither, and a greyscale 
 
 The status bar's glyphs and the footer's mic carry no word beside them.
 
-- **What:** the Gemini star, Wi-Fi, battery and power glyphs, and the mic, each a glyph alone — against Components → Icons' "a meaningful icon
+- **What:** the Gemini star, Wi-Fi, battery, power and sleep glyphs, and the mic, each a glyph alone — against Components → Icons' "a meaningful icon
   always has its word beside it" — as the signal glyph is (Exceptions → The signal glyph without a word). The battery has its percentage
   beside it in words.
 - **Why:** each is a status the glass shows at a glance, a conventional shape; none is a control, so no press depends on knowing it.
   Each is no stop and takes no press, so the exception to a button's name does not apply, and what it says is repeated where it matters:
   a banner says there is no card, and Settings and Wi-Fi say the rest.
-- **Where it stops:** the status bar's set, the power mark included, and the footer's mic.
+- **Where it stops:** the status bar's set, the power and sleep marks included, and the footer's mic.
 
 ### The count badge
 

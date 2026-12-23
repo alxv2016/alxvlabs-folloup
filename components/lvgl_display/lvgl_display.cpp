@@ -30,4 +30,10 @@ esp_err_t Start(const board::Display &display, bool *touch_ok, void (*first_scre
     return err;
 }
 
+esp_err_t SuspendTick(bool suspended)
+{
+    // esp_lvgl_port's own: stops or starts the periodic 2 ms esp_timer and pauses or resumes LVGL's timers.
+    return suspended ? lvgl_port_stop() : lvgl_port_resume();
+}
+
 }  // namespace lvgl_display

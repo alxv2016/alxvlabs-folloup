@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 
 #include "board.h"
 #include "board_config.h"
@@ -49,6 +50,7 @@ std::atomic<int64_t> s_step_since[2] = {};
 std::atomic<bool> s_input_held{false};  // HoldInput: presses that begin now are dropped by the watcher
 
 GT911 s_touch;
+std::mutex s_touch_lock;  // the watcher reads the GT911 under it, RestartTouch resets it under it
 bool s_touch_ready = false;
 TouchPoint s_last;
 lv_indev_t *s_keys = nullptr;
@@ -63,6 +65,19 @@ void (*s_key_seen)(uint32_t key) = nullptr;
 void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_UI_PORT §14)
 void (*s_hold_ended)() = nullptr;
 void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (FOLLOUP_UI_PORT §19)
+std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_UI_PORT §19)
+
+// Tells the gate of a press that begins, or of a touch's move; true when it swallows the press.
+bool Gated(Press press)
+{
+    bool (*gate)(Press) = s_gate;
+    return gate != nullptr && gate(press);
+}
+
+Press PressOfKey(uint32_t key)
+{
+    return key == LV_KEY_PREV ? Press::kUp : key == LV_KEY_NEXT ? Press::kDown : Press::kOk;
+}
 
 // Every button's press, before LVGL turns UP and DOWN into focus moves that no object sees.
 void KeySeen(uint32_t key)
@@ -127,6 +142,44 @@ TouchPoint ReadPanel(const TouchPoint &last)
     return now;
 }
 
+// The panel as ReadPanel reads it, unless RestartTouch holds the GT911: then the last report stands, and the watcher goes
+// on to the buttons rather than wait on a reset that takes a second.
+TouchPoint ReadPanelUnlessRestarting(const TouchPoint &last)
+{
+    std::unique_lock<std::mutex> lock(s_touch_lock, std::try_to_lock);
+    return lock.owns_lock() ? ReadPanel(last) : last;
+}
+
+// The watcher's touch half, each poll: reads the panel against the last report `touch`, tells the press gate, and queues
+// the change for LVGL, ticking on a press — or follows a press input held drops to its release (`drop`).
+void WatchTouch(TouchPoint &touch, PressDrop &drop)
+{
+    const TouchPoint next = ReadPanelUnlessRestarting(touch);
+    const bool edge = next.pressed != touch.pressed;
+    const bool moved = next.pressed && (next.x != touch.x || next.y != touch.y);
+    const bool held = s_input_held;
+    const bool swallowed = edge && next.pressed && !held && Gated(Press::kTouch);
+    const bool passes = !edge ? drop.Continues() : next.pressed ? drop.Begins(held || swallowed) : drop.Ends();
+    if (swallowed) {
+        Tick();
+    } else if (passes && moved && !edge) {
+        (void)Gated(Press::kTouchMove);
+    }
+    // A press needs room for its release too, and so does a move, so a release always finds a place: the GT911 reports a
+    // lift once. A change that finds no room waits for the next poll.
+    const UBaseType_t room = uxQueueSpacesAvailable(s_touch_events);
+    if (!passes) {
+        touch = next;
+    } else if ((edge && (next.pressed ? room > 1 : room > 0)) || (!edge && moved && room > 1)) {
+        xQueueSend(s_touch_events, &next, 0);
+        if (edge && next.pressed) {
+            Tick();
+            ESP_LOGI(kTag, "touch raw (%d, %d) → screen (%d, %d)", next.raw_x, next.raw_y, next.x, next.y);
+        }
+        touch = next;
+    }
+}
+
 // The watcher: reads the buttons and the touch panel every kWatchMs whatever LVGL is doing, ticks on each press, and
 // queues each change for LVGL to replay. The only reader of the GT911 and the button pins. While input is held, a press
 // that begins is followed to its release and neither queued nor ticked (PressDrop).
@@ -146,7 +199,12 @@ void WatchTask(void *)
             if (down == was[i]) {
                 continue;
             }
-            if (!(down ? drop[i].Begins(s_input_held) : drop[i].Ends())) {
+            const bool held = s_input_held;
+            const bool swallowed = down && !held && Gated(PressOfKey(keys[i]));
+            if (!(down ? drop[i].Begins(held || swallowed) : drop[i].Ends())) {
+                if (swallowed) {
+                    Tick();  // the gate took the press — a wake — and it still ticks
+                }
                 was[i] = down;
                 continue;
             }
@@ -169,25 +227,7 @@ void WatchTask(void *)
             }
         }
         if (s_touch_ready) {
-            const TouchPoint next = ReadPanel(touch);
-            const bool edge = next.pressed != touch.pressed;
-            const bool moved = next.pressed && (next.x != touch.x || next.y != touch.y);
-            const bool passes = !edge          ? touch_drop.Continues()
-                                : next.pressed ? touch_drop.Begins(s_input_held)
-                                               : touch_drop.Ends();
-            // A press needs room for its release too, and so does a move, so a release always finds a place: the GT911
-            // reports a lift once. A change that finds no room waits for the next poll.
-            const UBaseType_t room = uxQueueSpacesAvailable(s_touch_events);
-            if (!passes) {
-                touch = next;
-            } else if ((edge && (next.pressed ? room > 1 : room > 0)) || (!edge && moved && room > 1)) {
-                xQueueSend(s_touch_events, &next, 0);
-                if (edge && next.pressed) {
-                    Tick();
-                    ESP_LOGI(kTag, "touch raw (%d, %d) → screen (%d, %d)", next.raw_x, next.raw_y, next.x, next.y);
-                }
-                touch = next;
-            }
+            WatchTouch(touch, touch_drop);
         }
         vTaskDelay(pdMS_TO_TICKS(kWatchMs));
     }
@@ -507,6 +547,40 @@ void HoldInput(bool held)
     s_input_held = held;
 }
 
+void SetPressGate(bool (*seen)(Press press))
+{
+    s_gate = seen;
+}
+
+void HoldTouch(bool held)
+{
+    if (held) {
+        s_touch_lock.lock();  // the watcher's read holds it: this waits that read out, and the watcher's try_lock skips after
+    } else {
+        s_touch_lock.unlock();
+    }
+}
+
+esp_err_t RestartTouch()
+{
+    if (!s_touch_ready) {
+        return ESP_OK;  // no GT911 answered at boot: there is nothing to restart
+    }
+    // The GT911 keeps its power in light sleep but forgets its scan state (STICKY_HARDWARE_SPECS §6.1, §8.2). begin() is
+    // the boot's own reset — the INT sync pulse and the ID read — and no TP_INT interrupt is attached here: the watcher
+    // polls. The same quiet for the probe's other-address miss as StartInput's.
+    std::lock_guard<std::mutex> lock(s_touch_lock);
+    esp_log_level_set("i2c.master", ESP_LOG_NONE);
+    const bool ok = s_touch.begin(bc::kTpInt, bc::kTpRst, bc::kPanelWidth, bc::kPanelHeight, board::TouchBus());
+    esp_log_level_set("i2c.master", ESP_LOG_WARN);
+    if (!ok) {
+        ESP_LOGW(kTag, "GT911 did not answer after the restart");
+        return ESP_ERR_NOT_FOUND;
+    }
+    ESP_LOGI(kTag, "GT911 restarted at 0x%02X", s_touch.address());
+    return ESP_OK;
+}
+
 namespace {
 
 constexpr int64_t kPressUs = 80 * 1000;  // a bench press: quick, well under the back hold
@@ -554,6 +628,11 @@ void PressButton(Button button, bool hold, uint32_t hold_ms)
     }
     const uint32_t key = KeyOfButton(button);
     const bool ok = key == LV_KEY_ENTER;
+    if (Gated(PressOfKey(key))) {
+        Tick();  // swallowed, as the watcher swallows a pin's press: it ticks and presses nothing
+        vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
+        return;
+    }
     const int64_t began = BenchDown(key);
     const int64_t held_us = hold_ms > 0 ? static_cast<int64_t>(hold_ms) * 1000 : kOkHoldUs + kPastHoldUs;
     const int64_t length = ok && hold ? held_us : kPressUs;

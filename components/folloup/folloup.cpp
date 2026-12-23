@@ -14,9 +14,11 @@
 // (FOLLOUP_UI_PORT §19).
 #if __has_include("recording_archive_service.h")
 #include "live_model.h"
+#include "live_sleep.h"
 #include "mic_bench.h"
 #define FOLLOUP_LIVE_MODEL 1
 #endif
+#include "auto_sleep.h"
 #include "notes.h"
 #include "power_off.h"
 #include "record.h"
@@ -505,9 +507,11 @@ void Install()
     record::Install();
     power_off::Install();
     app_hooks::OnConsoleWord("mock", ConsoleMock);
+    auto_sleep::Install();
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();
-    mic_bench::Install();  // slice 3: the bench word `mic`, on the device with the live model (FOLLOUP_UI_PORT §19)
+    live_sleep::Install();  // slice 6: auto-sleep's board side (FOLLOUP_UI_PORT §19)
+    mic_bench::Install();   // slice 3: the bench word `mic`, on the device with the live model (FOLLOUP_UI_PORT §19)
 #endif
 }
 

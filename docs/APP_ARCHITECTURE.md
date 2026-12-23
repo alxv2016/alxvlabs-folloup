@@ -283,7 +283,10 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   ([FOLLOUP_UI_PORT §14](FOLLOUP_UI_PORT.md#14-how-record-is-built)). OK pressed while UP is held is the power chord: `lvgl_display`
   spends that OK, so it neither presses nor holds (`UpOkChord`, `key_rules.h`), and hands it to the one handler
   `lvgl_display::SetUpOkChordHandler` carries, which `folloup` registers at `kReady` to ask "Shut down device?"
-  ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)). An overlay's `dismiss` is only what a screen change calls. When the lock screen exists, a hold on it does nothing, as everywhere.
+  ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)). Every press, touch and touch move also reaches the one gate
+  `lvgl_display::SetPressGate` carries, before its tick. `folloup`'s auto-sleep counts it as activity. While the panel
+  sleeps, the gate swallows OK's waking press, which still ticks. `lvgl_display::HoldGlass` keeps every frame off the
+  sleeping panel's glass, and its release draws the screen in one full refresh. An overlay's `dismiss` is only what a screen change calls. When the lock screen exists, a hold on it does nothing, as everywhere.
 
 ### Overlays
 

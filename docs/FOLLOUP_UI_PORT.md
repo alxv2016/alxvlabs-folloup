@@ -173,6 +173,8 @@ flowchart TD
 | `details.cpp`, `details.h` | The Details screen (§13) |
 | `record.cpp`, `record.h`, `record_rules.h` | Record: the hold's two handlers, the clip's cap, the sheet and the news over the screen on top, and the rule for a clip's length (§14) |
 | `power_off.cpp`, `power_off.h` | Power-off: the chord's handler, "Shut down device?" over the screen on top, and Ok's power mark before the device's leaving, which the live model hands it (§19, Power-off) |
+| `auto_sleep.cpp`, `auto_sleep.h`, `sleep_rules.h` | Auto-sleep: the press gate, the poll's task, what holds sleep off, the panel's sleep with the bar's sleep mark and its wake, the chip's sleep, and the `sleep` bench word; the stillness and the two stages as pure rules (§19, Auto-sleep) |
+| `live_sleep.cpp`, `live_sleep.h` | Auto-sleep's board side: the accelerometer, USB, the card's write and the clock's sync, and the chip's light sleep until OK (§19, Auto-sleep) |
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
@@ -1334,7 +1336,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
-| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off). Part 3: auto-sleep, with the earlier firmware's sleep mark in the bar drafted for their yes (`[P]` 2026-12-23) |
+| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep) |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
 ### Rules
@@ -2379,3 +2381,72 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
 - **Not seen on the board:** the power mark on the sleeping glass (no frame can be read from a sleeping board), the
   chord over the keyboard (`[HOST]` only; no bench word holds a keyboard open), a leaving that falls through, the
   latch released on battery, a key waking the board from soft-off, and a V2.0.
+
+### Auto-sleep
+
+**Slice 6's part 3: after 3 min still and untouched the bar takes the sleep mark and the panel sleeps; after 30 min the
+chip light-sleeps until OK.** It ports the earlier firmware's `device_sleep_service` and `device_sleep_runtime`, in the
+person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier firmware's leaf, drawn for their yes
+(`sleep_mock1_optB.png`, "B"; `sleep_motion1.md`, "Quick update").
+
+- **The countdown runs only while the board lies still and nobody touches it** (`[P]` 2026-12-23, "Still and
+  untouched"). The accelerometer is read every 200 ms. A change of 60 mg summed over the axes, or 25 mg on one, is
+  motion; under 20 mg and 8 mg for 2 s is settled (`sleep_rules.h`, the earlier firmware's values `[FW]`). The count
+  starts from the later of the last press, the last motion and the moment the board settled. A board whose
+  accelerometer does not answer counts as settled, so it still sleeps.
+- **A press on a board lying still starts the count again.** In the earlier firmware a press stopped the count, and only
+  moving the board and setting it down started it again, so a Sticky left on a desk after a press never slept.
+- **At 3 min the bar takes the sleep mark** in one partial refresh, and once that frame is whole on the glass
+  (`AfterNextFrame`) the panel sleeps and the glass is held (`lvgl_display::HoldGlass`): LVGL draws on, and nothing
+  reaches the glass, so the minute's clock and a toast wait.
+- **A key, a touch or motion wakes the panel.** The mark goes and the screen as it is now is drawn in one full
+  refresh. OK's waking press does nothing else, and still ticks; UP, DOWN and a touch act as they would awake, as in
+  the earlier firmware (`lvgl_display::SetPressGate`).
+- **At 30 min from the same start the chip light-sleeps, and only OK wakes it** (`board::LightSleepUntilOk`). Every
+  press is swallowed until that wake is told; touch is brought up again (`lvgl_display::RestartTouch`), and the screen
+  is drawn in one full refresh. A light sleep the board refuses wakes the glass the same way, and so does a panel that
+  did not sleep, which keeps the chip awake (STICKY_HARDWARE_SPECS §6.5); the next try is a full count later.
+- **Nothing sleeps under an overlay, during a recording, a card write or format, or a time sync** (`[P]` 2026-12-23,
+  "DESIGN's and the old's"): an overlay is a sheet, a dialog, the Sticky's card or the keyboard (`router::OverlayOpen`).
+  The count starts when the last of them ends. With the panel asleep, one keeps the chip awake. The earlier firmware
+  also waited on the setup hotspot, which this port does not have yet.
+- **Nothing sleeps while USB is plugged in** (`[P]` 2026-12-23, "Stay awake on USB"), and plugging it in wakes a
+  sleeping panel. The earlier firmware slept on USB too.
+- **`sleep`** says where the count is; `sleep now` puts the panel to sleep at the next poll and `sleep chip` the chip
+  after it, with USB let be until the wake, since the bench is on USB. Nothing that holds sleep off is let be: a
+  forced sleep held off is dropped, and USB keeps the Sticky awake again.
+- **Not built yet:** the low battery's sleep and its words (DESIGN → Accessibility, Sleep never loses work), so an
+  overlay left open keeps the Sticky awake whatever the battery. A Gemini request in flight does not hold sleep off: its
+  toast and sound reach LVGL, and the glass shows them at the wake.
+
+### Auto-sleep: tests and walk
+
+**The host tests cover the stillness, the stages and the module; the walk on a V1.0 is below.**
+
+- **`sleep_rules_test`** checks the classifier — the base sample, motion by sum and by axis, settled after 2 s and
+  kept through a sample between still and motion — and the clock: both stages from one start, a press restarting it,
+  a hold and USB keeping it from counting, USB waking a sleeping panel. It has 37 checks.
+- **`auto_sleep_lvgl_test`** checks, on LVGL's real router and dialog:
+  - the mark in `Status()` at 3 min, the panel asleep and the glass held only once that frame is whole;
+  - OK's waking press swallowed, UP's and a touch's not, motion and USB waking it, a wake before the frame leaving the
+    panel awake;
+  - a dialog, a recording, a card write and USB holding it off;
+  - the chip at 30 min, every press swallowed until its wake, a refused sleep waking the glass, a panel that did not
+    sleep keeping the chip awake;
+  - the board counted as settled without an accelerometer, `sleep now` and `sleep chip` on USB, and `sleep now` under a
+    dialog dropped. It has 53 checks.
+- **`live_sleep_test`** checks the board side against stand-ins: the accelerometer in mg and unread without one, busy
+  as a card write, a format or a time sync, and the chip's sleep in order — the buzzer silenced, LVGL's tick stopped,
+  the touch bus held across the light sleep, then let go, the tick started and touch restarted — with a refused sleep
+  or a tick that would not stop returning false and leaving nothing held. It has 19 checks.
+- **The panel's stage walked on a V1.0 passed** (`[FW]`, 2026-12-23, the working tree after `5938485`), by the bench
+  scripts on USB with `sleep now`. The bar took the leaf, and the panel slept after the clean-up pass that finishes it
+  (STICKY_EPAPER_WAVEFORMS §3.3 has its time); the clock stayed undrawn for 10 s. OK woke the panel with a full
+  refresh, with no leaf and nothing pressed. DOWN woke it and moved the ring. Under the "Shut down device?" dialog,
+  sleep held off, and `sleep now` sent there is dropped.
+- **The chip's stage walked on a V1.0 passed** (`[FW]`, 2026-12-23, the same tree), on USB with `sleep chip`. It ran
+  twice; the second run's log holds the wake. The leaf went on and the chip slept. UP, DOWN and a tap while it slept
+  woke nothing. OK woke it after 12 s, and touch restarted. The screen came back in a full refresh with no leaf. A tap
+  on a Home tab answered 4 s later. Wi-Fi rejoined on its first retry and the clock synced; the sync held sleep off
+  for 0.2 s. The count started again after 2 s still.
+- **Not yet walked:** either stage on a V2.0; a board on battery; the card after a wake (STICKY_HARDWARE_SPECS §10).

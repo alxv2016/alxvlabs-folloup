@@ -106,6 +106,7 @@ std::atomic<int64_t> s_last_refresh_us{0};  // when the last refresh or scan end
 int64_t s_flash_end_us = 0;
 uint32_t s_flash_ms = 0;
 bool s_standby = false;
+bool s_glass_held = false;  // HoldGlass: no frame is sent and the panel is left alone, asleep
 
 // --- Scans ------------------------------------------------------------------------------------------------------
 // A frame that changes at most this many pixels is drawn by scans; a bigger change — a new screen — by the
@@ -284,19 +285,18 @@ void TakeTiming()
 // shows, finishing what the short drives left part-way (STICKY_EPAPER_WAVEFORMS §3.3). Run by the scan task once the
 // scans have rested kCleanupRestMs; a frame that came meanwhile has the engine first, and puts the pass off: the rest
 // is counted from the last refresh, as standby's is, and the scan task waits again.
-void CleanUpAtRest()
+// Under s_engine. `needs_rest` is the scan task's: the scans must have rested kCleanupRestMs. SleepPanel's does not wait,
+// as the glass is about to be left (STICKY_EPAPER_WAVEFORMS §3.3).
+void CleanUpLocked(bool needs_rest)
 {
-    xSemaphoreTake(s_engine, portMAX_DELAY);
-    const bool rested = esp_timer_get_time() - s_last_refresh_us >= int64_t{kCleanupRestMs} * 1000;
+    const bool rested = !needs_rest || esp_timer_get_time() - s_last_refresh_us >= int64_t{kCleanupRestMs} * 1000;
     if (s_scan_work || !s_cleanup_due || !rested) {
-        xSemaphoreGive(s_engine);
         return;
     }
     // A full refresh comes next and drives every pixel: after standby, after a failed refresh, or at this pause after
     // 150 frames by scans. The pass is dropped — and Settle on a panel not ready for a partial would draw a full itself.
     if (s_standby || s_want_full || !s_sent_valid || s_scan_frames >= kScanFramesBeforeFull) {
         ForgetMoved();
-        xSemaphoreGive(s_engine);
         return;
     }
     const int64_t start = esp_timer_get_time();
@@ -319,12 +319,18 @@ void CleanUpAtRest()
         s_stats.last_ms = ms;
         ++s_stats.partial_count;
     }
-    xSemaphoreGive(s_engine);
     if (err != ESP_OK) {
         ESP_LOGE(kTag, "clean-up failed: %s; the next frame is full", esp_err_to_name(err));
     } else {
         ESP_LOGI(kTag, "clean-up refresh: %lu ms", static_cast<unsigned long>(ms));
     }
+}
+
+void CleanUpAtRest()
+{
+    xSemaphoreTake(s_engine, portMAX_DELAY);
+    CleanUpLocked(true);
+    xSemaphoreGive(s_engine);
 }
 
 // Scans while any pixel has budget left, then one all-hold scan; each finished scan wakes a waiting flush. At rest, a
@@ -629,7 +635,9 @@ void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
     const int64_t t = esp_timer_get_time();
     PackMono(px_map, *area);
     s_pack_us += esp_timer_get_time() - t;
-    if (lv_display_flush_is_last(display)) {
+    if (s_glass_held) {
+        s_pack_us = 0;  // the frame is kept, not sent: the release draws the whole screen
+    } else if (lv_display_flush_is_last(display)) {
         Send(display, px_map);
         s_pack_us = 0;
     }
@@ -694,7 +702,7 @@ void RunAfterFrame(lv_timer_t *timer)
 void UpdateTemperature()
 {
     const int64_t now = esp_timer_get_time();
-    if (s_read_temperature == nullptr || s_scan_work ||
+    if (s_read_temperature == nullptr || s_scan_work || s_glass_held ||
         (s_temperature_at_us != 0 && now - s_temperature_at_us < kTemperatureEveryMs * 1000LL)) {
         return;
     }
@@ -924,14 +932,40 @@ esp_err_t SleepPanel()
 {
     xSemaphoreTake(s_engine, portMAX_DELAY);
     SettleScans();
+    // A frame drawn by scans just before — auto-sleep's leaf — has its clean-up still due, which waits kCleanupRestMs: it
+    // runs now, or the glass is left with the scans' short drives for as long as the panel sleeps.
+    CleanUpLocked(false);
     ForgetMoved();  // the wake's first frame is full
     board::LockSharedBus();
-    const esp_err_t err = s_panel->Sleep();
+    // The drive's supply off first: a full, a grey frame and the scans leave it on, and Sleep() sends the deep-sleep command
+    // alone. Standby turns the supply off only when it is on, once and with no retry, so it cannot hit the 8 s freeze
+    // (STICKY_EPAPER_WAVEFORMS §6.1); the SSD2677's Sleep() powers itself off, and its Standby() does nothing.
+    // A Standby that timed out still ends in Sleep(): the deep-sleep command is the one that stops the drive, and the first
+    // error is the one told.
+    esp_err_t err = s_panel->Standby();
+    const esp_err_t slept = s_panel->Sleep();
+    if (err == ESP_OK) {
+        err = slept;
+    }
     board::UnlockSharedBus();
     xSemaphoreGive(s_engine);
     s_standby = true;  // the idle timer leaves a sleeping panel alone
     s_want_full = true;
     return err;
+}
+
+void HoldGlass(bool held)
+{
+    if (s_glass_held == held) {
+        return;
+    }
+    s_glass_held = held;
+    if (!held) {
+        s_want_full = true;  // the glass may lag every frame drawn while held: all of it, in full
+        lv_obj_invalidate(lv_screen_active());
+        lv_obj_invalidate(lv_layer_top());
+        lv_obj_invalidate(lv_layer_sys());
+    }
 }
 
 Stats GetStats()

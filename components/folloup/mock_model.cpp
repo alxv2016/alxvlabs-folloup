@@ -773,7 +773,8 @@ const HomeData *s_live_home = nullptr;
 const DeviceStatus *s_live_status = nullptr;
 std::atomic<bool> s_mock_forced = false;
 std::atomic<bool> s_powering_off = false;  // MarkPoweringOff: set at Ok, cleared only by a leaving that fell through
-DeviceStatus s_powering_off_status;
+std::atomic<bool> s_asleep = false;        // MarkAsleep: set as auto-sleep puts the panel to sleep, cleared at the wake
+DeviceStatus s_marked_status;
 
 }  // namespace
 
@@ -785,17 +786,23 @@ const HomeData &Home()
 const DeviceStatus &Status()
 {
     const DeviceStatus &base = s_live_status != nullptr && !s_mock_forced ? *s_live_status : *s_status;
-    if (!s_powering_off) {
+    if (!s_powering_off && !s_asleep) {
         return base;
     }
-    s_powering_off_status = base;  // the bar's own copy: the base is the variant's or the live model's
-    s_powering_off_status.powering_off = true;
-    return s_powering_off_status;
+    s_marked_status = base;  // the bar's own copy: the base is the variant's or the live model's
+    s_marked_status.powering_off = s_powering_off;
+    s_marked_status.asleep = s_asleep;
+    return s_marked_status;
 }
 
 void MarkPoweringOff(bool on)
 {
     s_powering_off = on;
+}
+
+void MarkAsleep(bool on)
+{
+    s_asleep = on;
 }
 
 void SetLive(const HomeData *home, const DeviceStatus *status)

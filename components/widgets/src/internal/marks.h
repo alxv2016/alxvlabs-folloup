@@ -71,6 +71,7 @@ extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_on;      // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_lost;    // 32 x 22
 extern const lv_image_dsc_t widgets_mark_glyph_status_wifi_phone;   // 28 x 24
 extern const lv_image_dsc_t widgets_mark_glyph_status_power;         // 24 x 26, shown once power-off's Ok is chosen, left of the star's place
+extern const lv_image_dsc_t widgets_mark_glyph_status_sleep;         // 24 x 24, the leaf, cut at its own 34 px art box (SLEEP): shown while auto-sleep has the panel asleep, in the power mark's place
 // The one-line network row's glyphs (the Wi-Fi screen's, FOLLOUP_UI_PORT §16), cut at their own 28 px art box:
 // the three signals on one canvas, the padlock and the check.
 extern const lv_image_dsc_t widgets_mark_glyph_row_signal_weak;     // 28 x 21

@@ -1,9 +1,9 @@
 // Host test of folloup's own feature file (components/folloup/folloup.cpp) on LVGL's real objects, the real widgets and the real router, on the
-// computer with no board: Install() registers Home's two steps and one console word with app_hooks, and the shell's Seal(), root and read of the
+// computer with no board: Install() registers Home's two steps and two console words, `mock` and auto-sleep's `sleep`, with app_hooks, and the shell's Seal(), root and read of the
 // word then work as on the board; the word `mock p1|p2|p3|e|n` takes the router to Home, applies that variant's data and status and holds the LVGL lock
 // across it; a word that is not one of the five, a bare `mock` and a longer word that merely begins with `mock` change nothing, and the lock is
 // never taken for them; and a lock that cannot be had leaves Home as it was.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -69,6 +69,9 @@ void SetOkHoldHandlers(void (*)(), void (*)()) {}
 void SetUpOkChordHandler(void (*)()) {}
 void AfterNextFrame(void (*)()) {}
 void HoldInput(bool) {}
+void SetPressGate(bool (*)(Press)) {}
+esp_err_t SleepPanel() { return ESP_OK; }
+void HoldGlass(bool) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() { ++s_full_requests; }
@@ -151,12 +154,14 @@ void TestInstall()
 {
     std::printf("Install registers Home's steps and the word\n");
     folloup::Install();
-    Check(app_hooks::ConsoleWordCount() == 1, "one console word is registered");
-    Check(app_hooks::ConsoleWordCount() == 1 && std::strcmp(app_hooks::ConsoleWord(0), "mock") == 0, "the word is `mock`");
+    Check(app_hooks::ConsoleWordCount() == 2, "two console words are registered");
+    Check(app_hooks::ConsoleWordCount() == 2 && std::strcmp(app_hooks::ConsoleWord(0), "mock") == 0 &&
+              std::strcmp(app_hooks::ConsoleWord(1), "sleep") == 0,
+          "the words are `mock` and auto-sleep's `sleep`");
     app_hooks::Seal();
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
     folloup::Install();
-    Check(app_hooks::ConsoleWordCount() == 1, "an Install() after Seal() adds no word");
+    Check(app_hooks::ConsoleWordCount() == 2, "an Install() after Seal() adds no word");
     // The boot's routes, as the shell's `kBoardUp` step adds them: Welcome's push needs its route, and Install() alone must have wired the step that pushes it.
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
     TestFirstRunWiring();

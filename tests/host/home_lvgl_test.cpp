@@ -878,6 +878,86 @@ void TestPowerMark()
     }
 }
 
+// The sleep mark (DESIGN → Components → Status bar): with `asleep` it is one more ink group in the power mark's place, left of the leftmost
+// glyph, 24 x 24 (the leaf cut at its 34 px art box), centred by its ink on the bar's 44 px, `step-gap` ink to ink from its neighbour; without it
+// the bar is the same as before, the one change between the two frames lies inside the mark's own box (plus its keyline), and the power mark,
+// when both are set, is the one drawn.
+// Home's first greeting — the frame the approved mock drew — under a bar with the star or not, asleep or not, powering off
+// or not.
+Frame DrawSleepBar(bool star, bool asleep, bool powering_off)
+{
+    Show(folloup::Variant::kP1, 0);
+    widgets::DeviceStatus st;
+    st.clock = "10:42 AM";
+    st.wifi = widgets::WifiState::kConnected;
+    st.gemini_ready = star;
+    st.battery_percent = 82;
+    st.powering_off = powering_off;
+    st.asleep = asleep;
+    widgets::SetStatusBar(Child(Root(), 0), st);
+    Settle();
+    return Draw();
+}
+
+// The pixels two frames differ by, on either refresh, outside the bar's columns `x0`–`x1` (the mark's box).
+int PixelsOutside(const Frame &a, const Frame &b, int x0, int x1)
+{
+    int outside = 0;
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            const bool in_box = x >= x0 && x <= x1 && y < dt::kSpacingStatusBar;
+            if (!in_box && (At(a.full, x, y) != At(b.full, x, y) || At(a.partial, x, y) != At(b.partial, x, y))) {
+                ++outside;
+            }
+        }
+    }
+    return outside;
+}
+
+void TestSleepMark()
+{
+    for (const bool star : {true, false}) {
+        Frame frames[2];
+        std::vector<std::pair<int, int>> groups[2];
+        for (const bool asleep : {false, true}) {
+            frames[asleep] = DrawSleepBar(star, asleep, false);
+            groups[asleep] = InkGroups(frames[asleep], 4, 40, 160, 479, 9);
+            if (asleep && star) {
+                Save("p1_asleep_b1", frames[asleep]);
+            }
+        }
+        const std::string what = star ? "with the star" : "without the star";
+        const int base = (star ? 3 : 2) + 1;
+        Check(static_cast<int>(groups[0].size()) == base, std::string("sleep mark absent: ") + what + ", " + N(base) + " inks (" + N(static_cast<int>(groups[0].size())) + ")");
+        Check(static_cast<int>(groups[1].size()) == base + 1, std::string("sleep mark shown: ") + what + ", one more ink group (" + N(static_cast<int>(groups[1].size())) + ")");
+        if (groups[1].size() < 2) {
+            continue;
+        }
+        const std::pair<int, int> mark = groups[1][0];
+        Check(mark.second - mark.first + 1 == 24, what + ": the sleep mark is 24 wide (" + N(mark.second - mark.first + 1) + ")");
+        Check(groups[1][1].first - mark.second - 1 == dt::kSpacingStepGap, what + ": the sleep mark is 12 ink to ink from its neighbour (" + N(groups[1][1].first - mark.second - 1) + ")");
+        int top = -1, bottom = -1;
+        for (int y = 0; y < dt::kSpacingStatusBar; ++y) {
+            for (int x = mark.first; x <= mark.second; ++x) {
+                if (At(frames[1].full, x, y) == 0) {
+                    top = top < 0 ? y : top;
+                    bottom = y;
+                }
+            }
+        }
+        Check(bottom - top + 1 == 24, what + ": the sleep mark is 24 high (" + N(bottom - top + 1) + ")");
+        Check(top + bottom == dt::kSpacingStatusBar - 1, what + ": the sleep mark is centred by its ink on the bar (rows " + N(top) + " to " + N(bottom) + ")");
+        const int outside = PixelsOutside(frames[0], frames[1], mark.first - 2, mark.second + 2);
+        Check(outside == 0, what + ": the glass differs from the bar without the mark only inside the mark's box (" + N(outside) + " px outside)");
+        Check(GreyNearInk(frames[1], {0, 0, 479, 43}) == 0, what + ": no ink of the sleep mark has grey within 2 px of it");
+
+        // Both set: the power mark wins, and the frame is the power mark's alone.
+        const Frame both = DrawSleepBar(star, true, true);
+        const Frame power = DrawSleepBar(star, false, true);
+        Check(both.full == power.full && both.partial == power.partial, what + ": with the power mark and asleep both set, the frame is the power mark's alone");
+    }
+}
+
 // The banner: one shape. Inside it nothing is off its dither between the disc and the words; outside it nothing but white, on both refreshes.
 void TestBanner()
 {
@@ -1106,6 +1186,7 @@ int main()
     TestFocusedRowFill();
     TestBarGaps();
     TestPowerMark();
+    TestSleepMark();
     TestBanner();
     TestRingsOverDividers();
     TestRings();

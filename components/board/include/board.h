@@ -54,4 +54,22 @@ esp_err_t EnterDeepSleep(bool keep_panel_powered = false);
 // anything else returns ESP_ERR_TIMEOUT with the board still powered.
 esp_err_t PowerOff();
 
+// Light sleep until OK (the AI/OK button, GPIO4) is pressed — and only OK: UP, DOWN and touch wake nothing
+// (STICKY_HARDWARE_SPECS §6.4). Every output keeps its level through it, the latch high. Blocks the calling task for the
+// whole sleep, so it is called from a task of its own whose stack is in internal RAM (xTaskCreate's), never one made with
+// a PSRAM stack: esp_light_sleep_start() refuses that with ESP_ERR_NOT_ALLOWED.
+//
+// The caller has, before (STICKY_HARDWARE_SPECS §6.5): silenced the buzzer (devices::Silence(), then 10 ms); put the panel
+// to sleep and held the glass (lvgl_display::SleepPanel, HoldGlass); taken LVGL's lock and stopped its tick
+// (lvgl_display::SuspendTick), whose periodic esp_timer would replay every tick of the sleep on the wake; and held the
+// touch bus (lvgl_display::HoldTouch). The sensor bus has no lock: a gauge or clock read the sleep cuts is an open item
+// (STICKY_HARDWARE_SPECS §10). After, it restarts the GT911 (lvgl_display::RestartTouch) and releases the glass; Wi-Fi
+// is down after the sleep and the station reconnects by its own loop.
+//
+// Takes the shared bus lock for the sleep (at most 2 s to get it). Returns once OK is up again, or 2 s after the wake, so
+// the input watcher sees the waking press while the caller still swallows it. An error — the lock not got, OK held for
+// 5 s, the wake source or the sleep refused — leaves the sleep configuration as it was and the chip awake; the caller
+// does not retry in a loop.
+esp_err_t LightSleepUntilOk();
+
 }  // namespace board

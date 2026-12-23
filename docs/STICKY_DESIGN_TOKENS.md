@@ -352,6 +352,7 @@ their value on each refresh — the design check reads them (§7).
   `make_marks.py` as the star is (the 32 px status art box, ink at 16 of 255, trimmed). `DeviceStatus.powering_off` shows it, ink to ink `step-gap` from
   the leftmost glyph and centred on the bar by its ink; no token, no stop. `TestPowerMark` holds its size, its place, that it is absent when the flag is off, and
   that the mark's box and keyline are the only pixels that change `[HOST]`. Its frame matches the approved mock at 0 px on a partial and a full refresh.
+  The sleep mark takes the same place (§4.7).
 
 ### 4.5 The count badge's pill
 
@@ -379,6 +380,18 @@ their value on each refresh — the design check reads them (§7).
   The test `home_lvgl_test` reads a clear patch of the bar and of each tile as one black pixel in eight on the partial frame and white on the greyscale one.
   No product screen draws a greyscale frame (§5), so nothing visible is lost; DESIGN → Exceptions → The chrome on a greyscale refresh holds the rule.
   A disabled `nav-tile` takes the kit's disabled face (`band`, no keyline) rather than the chrome, whose face the disabled words' sparse codes would barely differ from.
+
+### 4.7 The status bar's sleep mark
+
+**The sleep mark takes the power mark's place in the status bar, cut at an art box of its own.**
+
+- **It is the earlier firmware's leaf** — `glyph_status_sleep`, 24 × 24, its `sleep.png` cut by `make_marks.py` at its own art box `SLEEP`, 34 px (the
+  person's B, 2026-12-23; not a token, as `LOCK_SMALL` is not), ink at 16 of 255, trimmed: 4 px walls where the 32 px status box cuts 22 × 22 with 3.
+- **`DeviceStatus.asleep` shows it** ink to ink `step-gap` from the leftmost glyph, centred on the bar by its ink. It never shows with the power mark
+  (§4.4), which wins when both are set.
+- **`TestSleepMark` holds it** `[HOST]`: its size, its place with and without the star, that it is absent when the flag is off, that the mark's box and
+  keyline are the only pixels that change, and that the power mark wins. At the build, `frame_diff.py` found the frame it saves 0 px from the
+  approved mock on a partial and a full refresh (2026-12-23); the test itself compares no mock.
 
 ## 5. Refresh and feedback
 
@@ -439,9 +452,10 @@ their value on each refresh — the design check reads them (§7).
   [STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets). A greyscale full refresh is
   for a still screen showing an image (DESIGN → Colors → The four levels); no product screen has one yet, and the
   hardware-test Four greys screen draws one as a fixture.
-- **DESIGN.md also keeps a full refresh for closing a full-glass overlay and for the frame left before sleep** (DESIGN →
+- **DESIGN.md also keeps a full refresh for closing a full-glass overlay and for the first frame after waking** (DESIGN →
   Motion → Nothing animates): the router sets one as a full-glass overlay closes — the keyboard is the one —
-  (`router::CloseOverlay` calls `lvgl_display::RequestFull`), and no screen has that last frame yet. A bottom sheet and a dialog
+  (`router::CloseOverlay` calls `lvgl_display::RequestFull`). Going to sleep is no full refresh: the sleep mark (`DeviceStatus.asleep`) is drawn by
+  one partial refresh, 335 px in a 27 × 27 box, as the panel sleeps (the person, 2026-12-23: "Quick update"), and the wake's full refresh takes it away. A bottom sheet and a dialog
   are part of the page and open and close on a partial, and the router asks no full refresh for them; the sheet's partial close leaves no
   ghost where its inverted chosen row stood, on a V1.0 and a V2.0 `[SEEN]`.
 - **While the keyboard is open only the presses that type, and a page switch, count toward the twenty** (the person's decisions): the keyboard sets

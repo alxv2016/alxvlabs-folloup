@@ -57,7 +57,7 @@ Find the row, read that one section; never the whole spec to wire one driver.
 | **The MicroSD card** and its detection | STICKY_HARDWARE_SPECS §3.3, §1.2 |
 | **Sensors** — the I2C buses, addresses, the IMU, SHT40, RTC, gauge | STICKY_HARDWARE_SPECS §4.1, §4.2, §4.4 |
 | **Power** — rails, the latch, power-off, the charger | STICKY_HARDWARE_SPECS §5.1, §5.2, §5.3, §5.4 |
-| **Sleep and wake** — light sleep, deep sleep, the IMU | STICKY_HARDWARE_SPECS §6.1, §6.2, §6.3 |
+| **Sleep and wake** — light sleep, deep sleep, the IMU, the chip's light sleep until OK and what its caller holds | STICKY_HARDWARE_SPECS §6.1, §6.2, §6.3, §6.4, §6.5 |
 | Bring-up order | STICKY_HARDWARE_SPECS §7 |
 | A symptom and its cause | STICKY_HARDWARE_SPECS §8.1 display and bus, §8.2 touch, §8.3 power, battery and boot |
 | The enclosure and its controls | STICKY_HARDWARE_SPECS §9 |
@@ -161,7 +161,8 @@ Find the row, read that one section; never the whole spec to wire one driver.
 ### Sleep and power-off
 
 1. Follow STICKY_HARDWARE_SPECS §5.3 for the order before the latch release and §6 for the sleep holds and wake
-   sources.
+   sources; a light sleep follows §6.4 and §6.5 — the panel asleep, the glass held, LVGL's lock taken and its tick
+   stopped, the touch bus held, OK alone armed, and touch restarted after the wake.
 2. Test on battery alone — USB keeps the rail up through D2, so on the bench a power-off never cuts the rail and a
    latch let go in light sleep goes unseen (STICKY_HARDWARE_SPECS §5.3, §6).
 3. What the board shows settles the matching open item in STICKY_HARDWARE_SPECS §10: write the result into the owning

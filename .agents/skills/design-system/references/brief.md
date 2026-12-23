@@ -176,8 +176,9 @@ STICKY_DESIGN_TOKENS §2.1 gives both columns, and the design check reads them a
   vanish there, so neither is the only sign of anything (DESIGN → Exceptions → The chrome on a greyscale refresh).
 - **There is no dark theme, no high-contrast theme and no theme setting** — black on white is the product, and the
   glass is read in sunlight and on a dim desk alike.
-- **The frame left on the glass before sleep is designed** — it stays with no power, so it is drawn with a full
-  refresh and reads as a finished screen (DESIGN → Overview → Principles, 4).
+- **The frame left on the glass before sleep is designed** — it stays with no power, so it reads as a finished screen:
+  the screen it shows, with the bar's sleep mark drawn by one partial refresh (DESIGN → Overview → Principles, 4;
+  DESIGN → Motion).
 
 ## 6. Type
 
@@ -301,7 +302,7 @@ overlays.**
 - **Every motion token is `steps(1, start)` with no duration** — a change is the next frame; a token holds only the time
   the code waits (`kMotionWaitIndicatorDelayMs`) (STICKY_DESIGN_TOKENS §6).
 - **The refresh policy is part of the brief** — a partial refresh for a change, a full one for the first frame after
-  waking, after twenty partial refreshes, on closing the keyboard, on Home pressed on Home and before sleep. The V1.0's
+  waking, after twenty partial refreshes, on closing the keyboard and on Home pressed on Home. The V1.0's
   scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates; STICKY_DESIGN_TOKENS §5; STICKY_EPAPER_WAVEFORMS §3.4).
 - **The feedback ladder is tokens too** — the buzzer's tick within 100 ms of every press, a wait silent for its first
   second (`motion.wait-indicator`), nothing updating on its own faster than every 5 s (`motion.self-update`), the clock

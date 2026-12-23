@@ -290,7 +290,7 @@ Seeed's hardware block diagram `[DOC]`.
 | Touch controller | GT911 | Touch I2C | `0x14`, or `0x5D` | Answers at `0x14`; Seeed probes `0x14` first | `[DOC]` `[MEAS]` `[SRC]` |
 | Fuel gauge | BQ27220 | Sensor I2C | `0x55` | 100 mΩ sense resistor (R46); a 10 kΩ NTC on the board at `BIN` (R19); `GPOUT` to GPIO7; stock profile read at a tenth (§1) | `[SCH]` `[SRC]` |
 | RTC | PCF8563, its own 32.768 kHz crystal (X2) | Sensor I2C | `0x51` | Supplied from `VDD_3V3` or `RTC_3V3` through D21 and D22; `INT` to `RTC_INTn`; `CLKOUT` disabled, as it reaches a test point only `[SRC]`; alarm and timer flags cleared before power-off (§5.3) `[SCH]` | `[SCH]` `[SRC]` |
-| IMU | LSM6DS3TR-C, on every unit — confirmed on a V1.0 and a V2.0, though the schematic's block diagram draws it with a dashed border | Sensor I2C | `0x6A` | `SA0` low, `CS` high for I2C; `WHO_AM_I` reads `0x6A`; accel 4 g at 104 Hz, gyro 245 dps at 104 Hz | `[SCH]` `[DS]` `[FW]` `[TEAM]` |
+| IMU | LSM6DS3TR-C, on every unit — confirmed on a V1.0 and a V2.0, though the schematic's block diagram draws it with a dashed border | Sensor I2C | `0x6A` | `SA0` low, `CS` high for I2C; `WHO_AM_I` reads `0x6A`; accel ±2 g at 104 Hz, gyro 245 dps at 104 Hz (the earlier firmware ran the accelerometer at ±4 g) | `[SCH]` `[DS]` `[FW]` `[TEAM]` |
 | Temperature and humidity | SHT40-AD1B | Sensor I2C | `0x44` | Placed in a milled groove away from heat sources | `[SCH]` `[DS]` |
 | Microphone | MSM261DDB020, PDM | I2S PDM RX | — | 16 kHz, 16-bit, mono; `PDM_EN` powers it, 20 ms before the clock starts (Seeed's); a level drops its first 200 ms (`kMicLevelSettleMs`), since a fresh power-up read louder than the room (below) | `[SCH]` `[FW]` `[DOC]` |
 | Buzzer | FUET-5018, magnetic, externally driven | LEDC | — | Q8 (CJ2324) switches it low-side from `VDD_3V3` through 4.7 Ω; 10-bit duty on the 80 MHz APB clock, 50 % duty for the loudest tone; resonant at 4 kHz, where Seeed drives it; a note player sets the pitch and the voice per note (below) | `[SCH]` `[FW]` |
@@ -557,7 +557,8 @@ flowchart LR
 ## 6. Sleep and wake
 
 **The buttons wake the chip from light sleep and from deep sleep through EXT1, active low. Light sleep can also wake
-through GPIO wake, or on motion read from the IMU. This repo's firmware sleeps deeply only.**
+through GPIO wake, or on motion read from the IMU. This repo's firmware sleeps deeply to turn off, and light-sleeps the
+chip 30 minutes into auto-sleep, woken by OK alone through GPIO wake.**
 
 - **RTC GPIOs are GPIO0–21**, so EXT1 can wake on `PWR_BUTTON` (GPIO4), `BUTTON_UP` (GPIO5), `BUTTON_DOWN` (GPIO6),
   `BFG_INT` (GPIO7) and `TP_INT` (GPIO21), through `esp_sleep_enable_ext1_wakeup_io()` `[DS]`.
@@ -568,18 +569,22 @@ through GPIO wake, or on motion read from the IMU. This repo's firmware sleeps d
 ### 6.1 Light sleep
 
 **On this board, light sleep needs the latch pins driven high, lets the other outputs keep their level if told to, and
-wakes on the buttons through EXT1 or GPIO wake; this repo's firmware does not light-sleep.**
+wakes on the buttons through EXT1 or GPIO wake; this repo's firmware light-sleeps with the glass held and wakes on OK
+alone (§6.4).**
 
 - **In light sleep, drive `PWR_HOLD` and `PWR_LOCK` high through `gpio_sleep_sel_en()`** — ESP-IDF's own sleep GPIO
   handling otherwise lets the latch pins go, and the board loses power on battery; USB masks it on the bench `[MEAS]`.
+  Why: this build sets `CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND`, so at start-up ESP-IDF 6.1.1 gives every GPIO a sleep
+  configuration of direction disabled and no pull, and switches it on for all of them (`sleep_gpio.c`) `[D]`.
 - **A light sleep that keeps the other outputs needs `gpio_sleep_sel_dis()` on them** — the panel's and touch panel's
   power, the shared bus's chip selects, the card's power, charge enable, the microphone and the buzzer. With the latch
   driven so and these kept, a V2.0 on battery stayed on through light sleep: seen by the person, 2026-11-28 `[SEEN]`.
 - **Light sleep can wake on the three buttons through GPIO wake instead of EXT1** — `gpio_wakeup_enable()` at low
   level, armed for each sleep and disarmed after, beside `esp_sleep_enable_gpio_wakeup()`; it woke a V2.0, seen by the
-  person, 2026-11-28 `[SEEN]`.
+  person, 2026-11-28 `[SEEN]`. It reads the pad digitally, so unlike EXT1 no RTC-mux release follows the wake.
 - **After light sleep, reset and re-initialise the GT911 and re-attach `TP_INT`** — the controller stays silent
-  otherwise `[MEAS]`.
+  otherwise `[MEAS]`. This firmware polls the GT911 and attaches no `TP_INT` interrupt, so its restart is the reset
+  and the read of the ID alone (`lvgl_display::RestartTouch`) `[FW]`.
 
 ### 6.2 Deep sleep and leaving
 
@@ -600,15 +605,23 @@ wakes on the buttons through EXT1 or GPIO wake; this repo's firmware does not li
   whichever level it caught. The hardware test's leaving path calls `devices::Silence()` as it starts and again before
   sleep or power-off, then waits 10 ms `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
-  stays on the glass with the panel unpowered `[DOC]`.
+  stays on the glass with the panel unpowered `[DOC]`. On a V1.0 the sleep first finishes what the scans left (the
+  clean-up pass of a clean-up preset) and turns the drive's supply off (`Standby`), as a refresh by scans or a full leaves
+  it on and `Sleep()` alone sends only the deep-sleep command (STICKY_EPAPER_WAVEFORMS §3.3) `[FW]` `[?]`.
 
 ### 6.3 The IMU
 
-**This repo's firmware probes the LSM6DS3TR-C (`devices::ProbeImu`, `WHO_AM_I` `0x6A`) and nothing polls it; the polling and the wake recipe below are recommendations.**
+**This repo's firmware probes the LSM6DS3TR-C (`devices::ProbeImu`, `WHO_AM_I` `0x6A`), leaves it running, and auto-sleep polls it with `devices::ReadMotion`; the wake recipe below is a recommendation.**
 
-- **Poll the IMU rather than take its interrupt**, while GPIO7 has no shared owner (§1). Observed, not in this
-  repo's code: a poll every 200 ms counted motion from a 60 mg sum of axis deltas or 25 mg on one axis, and stillness
-  under 20 mg and 8 mg held for 2 s `[?]`, with no date or board on record.
+- **The IMU is left running at 104 Hz, accelerometer ±2 g and gyro 245 dps** — `CTRL3_C` `0x44` (block data update,
+  address auto-increment), `CTRL1_XL` `0x40`, `CTRL2_G` `0x40`; `ReadMotion` reads the twelve output bytes from `0x22`
+  on, so each poll finds a sample at most 9.6 ms old, and a 200 ms poll a fresh one every time. The accelerometer reads
+  at 0.061 mg a count `[FW]` `[D]`. Its current in this mode, the gyro's half of it unneeded by the classifier, is
+  unmeasured (§10) `[?]`.
+- **Poll the IMU rather than take its interrupt**, while GPIO7 has no shared owner (§1). The earlier firmware's
+  classifier (`device_sleep_runtime.cpp`), kept by auto-sleep: a poll every 200 ms counts motion from a 60 mg sum of
+  axis deltas or 25 mg on one axis, and stillness under 20 mg and 8 mg held for 2 s `[FW]`; on this firmware's board,
+  picked up and set down, it is unwalked `[?]` (§10).
 - **To wake a light sleep on motion, read the latched `WAKE_UP_SRC` (`0x1B`, its `WU_IA` bit) over the bus** — the
   line is the gauge's too (§1.3). Arming, from the datasheet `[DS]` `[?]`:
   - The accelerometer alone at 26 Hz in low power: `CTRL1_XL` `0x20`, `CTRL6_C` `0x10`, the gyro off.
@@ -617,6 +630,71 @@ wakes on the buttons through EXT1 or GPIO wake; this repo's firmware does not li
   - `INT1` open-drain and active low (`CTRL3_C` `0x74`), so it never drives the shared line high.
 
   Not run in this repo; whether 62.5 mg wakes on a pick-up and not on a knocked desk is an open item (§10).
+
+### 6.4 Light sleep until OK
+
+**`board::LightSleepUntilOk` light-sleeps the chip with the panel asleep and the glass held, and only OK wakes it.**
+
+- **Its source and its walk** — it is built from the earlier firmware's `EnterLightSleep` (`device_sleep_runtime.cpp`),
+  with a GPIO wake in place of that firmware's EXT1 wake. It ran on a V1.0 on USB on 2026-12-23 `[FW]`: OK woke it
+  after 12 s, with the wake cause GPIO; UP, DOWN and a tap pressed while it slept woke nothing; touch answered after
+  `RestartTouch`. The panel's half — the clean-up pass, `Standby()` then `Sleep()`, and the held glass — walked the
+  same day (STICKY_EPAPER_WAVEFORMS §3.3). On battery and on a V2.0 it is the code's design until walked (§10).
+
+- **It follows the panel's sleep and the buzzer's silence, and holds the glass** — the caller silences the buzzer
+  (`devices::Silence()`, then 10 ms), puts the panel to sleep (`lvgl_display::SleepPanel`) and holds the glass
+  (`lvgl_display::HoldGlass`); nothing sends to the panel or the card until the wake `[D]`. While the glass is held,
+  `screenshot.py` shows LVGL's frame, not the ink (STICKY_EPAPER_WAVEFORMS §6.2).
+- **It takes the shared bus lock for the sleep, at most 2 s to get it** — no transaction is in flight as the chip stops,
+  and a task that wants the bus waits until the wake. A bus still busy at 2 s is an error and the chip does not sleep
+  `[D]`.
+- **It holds the latch and keeps every other output** — `PWR_HOLD` and `PWR_LOCK` high through `gpio_sleep_sel_en()` and
+  `gpio_sleep_set_direction()`; `EP_PWR_EN`, `TP_PWR_EN`, `TP_RST`, `SD_PWR_EN`, `PDM_EN`, `BUZZER_PWM`, `EN_BAT_CHG`,
+  the panel's `EP_CS`, `EP_DC` and `EP_RST`, the card's `SD_D3` and the bus's clock and data-out through
+  `gpio_sleep_sel_dis()`. The bus lines are kept so a card on the shared bus sees them idle, not floating `[D]` `[?]`.
+  The sleep selections go back to ESP-IDF's after the wake `[D]`.
+- **It arms OK alone and waits for it to be up** — `PWR_BUTTON` (GPIO4) must read high 10 samples running, 20 ms
+  apart (5 s at most) before GPIO wake is armed on it at low level; UP, DOWN and `TP_INT` are isolated in sleep and wake
+  nothing `[FW]` on a V1.0 (the earlier firmware's `kPowerButtonReleaseStableSamples`, `kPowerButtonReleasePollDelay`).
+- **On the wake it disarms first, then waits for OK to come up** — the GPIO4 wake is disabled, the pin is a digital
+  input with its pull-up again, and the function returns once OK reads high or 2 s have passed (the earlier firmware's
+  `kWakeGestureTimeoutUs`), so the input watcher sees the waking press while the sleep logic is still swallowing it
+  `[D]`. A wake with GPIO4 high — a glitch — sleeps again, up to 8 times, then returns an error `[D]`.
+- **After the wake, restart the touch panel** — `lvgl_display::RestartTouch()` (§6.1), then release the glass, start the
+  tick again and let the wake's full refresh draw the screen — on a V1.0 the GT911 answered at `0x14` 330 ms after the
+  wake, and the full refresh took 1582 ms `[FW]`.
+
+### 6.5 Around the light sleep
+
+**What the caller of `board::LightSleepUntilOk` must stop, hold and expect: an internal stack, LVGL's tick stopped,
+LVGL's lock and the touch bus held, Wi-Fi down after it, and a refusal waited out rather than retried. Code reading, but for what a V1.0
+on USB showed `[FW]`.**
+
+- **A panel that did not sleep keeps the chip awake** — `SleepPanel` sends `Sleep()` even after a `Standby()` that
+  timed out, and reports the first error. On any error auto-sleep holds the glass but skips the chip's sleep, since the
+  drive's supply (`EP_PWR_EN`, kept high through sleep) may still be on. The glass wakes and the count starts again, so
+  the next try is a full count later `[D]`.
+- **A refused sleep is not retried at once** — a bus busy at 2 s, OK held for 5 s, a refused wake source or more than 8
+  glitch wakes return an error; auto-sleep wakes the glass, and the next try comes after the next full count `[D]`.
+- **The caller holds the touch bus; the sensor bus has no lock** — `lvgl_display::HoldTouch(true)` waits out a GT911
+  read in flight and keeps the input task off the touch bus until the wake. A gauge, clock or SHT40 read on the sensor
+  bus that the sleep cuts is not guarded; whether one can leave that bus busy is open (§10) `[?]`.
+- **The caller holds LVGL's lock for the whole sleep** — `SuspendTick` is called under it, and auto-sleep's poll keeps
+  it until the wake is told. Any other task that calls `lvgl_display::Lock()` waits through the sleep and the wake's
+  steps, the wait for OK to come up (2 s at most) and the GT911's restart, before it runs `[D]`.
+- **A caller's task has its stack in internal RAM** — with PSRAM and `CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`
+  set, `esp_light_sleep_start()` returns `ESP_ERR_NOT_ALLOWED` for a task whose stack is in PSRAM, since the cache is off
+  during sleep `[D]`.
+- **The periodic `esp_timer`s must not replay the sleep** — on the wake `esp_timer` advances by the time slept and
+  dispatches every unhandled periodic callback; the LVGL port's 2 ms tick would run once for each of the 900,000 ticks of
+  30 minutes. `lvgl_display::SuspendTick(true)` stops it before the sleep and `(false)` starts it after `[D]`.
+- **FreeRTOS's tick does not count the sleep; `esp_timer` does** — `esp_light_sleep_start()` called by a task leaves
+  the tick count where it was, so the log's timestamps and every `vTaskDelay` skip the time asleep: on a V1.0 the log
+  moved 52 ms across a 12 s sleep `[FW]`. Time a countdown that spans a sleep by `esp_timer_get_time()`, as auto-sleep
+  does.
+- **Wi-Fi does not survive it, and rejoins on its own** — the radio is powered down in light sleep and a connection is
+  not kept, with or without `esp_wifi_stop()` `[D]`. On a V1.0 the beacon timed out at the wake, and the station's own
+  reconnect on `STA_DISCONNECTED` rejoined at its first retry, 2.6 s after the wake `[FW]`.
 
 ---
 
@@ -704,7 +782,13 @@ the card before the panel, then the rest.**
 - **The board dies in light sleep on battery but not on USB** → the latch pins are let go in sleep → drive them high
   through `gpio_sleep_sel_en()` (§6) `[MEAS]`.
 - **The press that wakes the board also acts as a button press** → GPIO4 is both the wake source and the power button
-  → mark the wake press as consumed before sleeping `[FW]`.
+  → mark the wake press as consumed before sleeping `[FW]`. After a light sleep it is the watcher that sees the press, so
+  `board::LightSleepUntilOk` returns only once OK is up or 2 s have passed (§6.4) `[D]` `[?]`.
+- **`esp_light_sleep_start()` returns `ESP_ERR_NOT_ALLOWED`** → the calling task's stack is in PSRAM, which this build
+  allows, and the cache is off in sleep → call it from a task made with `xTaskCreate` (an internal stack) (§6.5) `[D]`.
+- **After a long light sleep the interface runs a burst of ticks, and LVGL's clock leaps** → the LVGL port's periodic
+  2 ms `esp_timer` replays each tick it missed on the wake → stop it before the sleep with
+  `lvgl_display::SuspendTick(true)` (§6.5) `[D]`.
 - **The board boots into download mode, or the flash fails to start** → a level on GPIO0, GPIO45 or GPIO46 at reset →
   no pulls on those pins, and the sensor bus created after boot (§1).
 - **Battery shutdown falls back to deep sleep** → the latch release did not collapse the rail → check that `RTC_INTn`
@@ -757,7 +841,13 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | Whether V2.0 changes anything off the pin map — Seeed's demos drive both controllers with one pin map, but the schematic in `STICKY_assets/` is Rev 01 and names no controller | Open | Seeed's schematic for V2.0, or the team |
 | Whether the CH343P's Q4 on GPIO0 disturbs the sensor I2C bus when a serial monitor toggles DTR or RTS | Open | A logic analyser on GPIO0 while a monitor opens the port |
 | A frame's transfer with the card writing (§4.3), with a date and a build | Open | A refresh timed while the card writes |
-| The IMU motion thresholds in §6, with a date and a build | Open | The motion log on the board, picked up and set down |
+| The IMU motion thresholds in §6.3 on this firmware, with a date and a build — the earlier firmware's are in code (`[FW]`), unwalked here | Open | The motion log on the board, picked up and set down |
+| This firmware's light sleep (§6.4) on battery alone, 30 minutes into auto-sleep: the latch holds through it on a V1.0 and a V2.0; on a V2.0, OK alone wakes it and touch answers after `RestartTouch`, as a V1.0 on USB showed on 2026-12-23 | Open | The board asleep on battery, woken by OK, on both boards, a touch and UP and DOWN tried while asleep |
+| Whether the MicroSD card stays mounted across a light sleep with `SD_PWR_EN` and the bus lines kept (§6.4) — the earlier firmware remounted it after every wake, after a first read timed out (`0x107`); this firmware has no remount | Open | A file read and written after the first wake, on a V1.0 and a V2.0 with a card |
+| Whether a Gemini request succeeds after a light sleep's rejoin (§6.5) — the rejoin itself walked on a V1.0 | Open | A Summarize or Transcribe after the first wake, on a joined board |
+| Whether a sensor-bus read (the gauge, the clock, the SHT40) that a light sleep cuts leaves the bus busy after the wake — the sensor bus has no lock the sleep can hold (§6.5) | Open | Many `sleep chip` cycles on a V1.0, the gauge's percentage and the clock read after each wake |
+| The auto-sleep task's stack, 8 KB in internal RAM, against what a light sleep and the status bar's redraw use | Open | `uxTaskGetStackHighWaterMark` on the task after a chip wake |
+| The LSM6DS3TR-C's current at 104 Hz with the accelerometer and gyro both on (§6.3) — whether the gyro, which auto-sleep does not read, is worth turning off | Open | The rail's current with `CTRL2_G` at `0x40` and `0x00` |
 | The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |
 | The microphone's slow offset (§4.2): a quiet capture's mean near 1900 falling to about 1400, so the level meter reads 4 to 5 % in silence — its cause, which is not known. The speech check takes each window's peak from its mean, so silence is no speech (§4.2) | Open | Captures of 30 s or more in a quiet room, from power-up and after a minute on, on a V1.0 and a V2.0 |

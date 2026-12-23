@@ -199,7 +199,7 @@ whatever a gesture does, a key does too.**
 | WCAG 2.5.1 Pointer Gestures | A swipe also works with one pointer, without a path | A swipe up or down turns one page of a list view or a text view, and UP and DOWN turn it too; no gesture needs two fingers |
 | WCAG 2.5.7 Dragging Movements | Anything dragged can also be done without dragging | A range slider takes a tap on its track and OK then UP and DOWN; a sheet has no drag, throw or handle — its way out is Cancel |
 | WCAG 2.5.2 Pointer Cancellation | An action fires on the lift, over the control; sliding off cancels it | Below |
-| WCAG 2.5.4 Motion Actuation | Anything triggered by moving the device also has a control, and the motion can be turned off | The IMU is probed and nothing polls it (STICKY_HARDWARE_SPECS §6.3), so no function listens to motion; one that does — a wake on pick-up — owes a key path and a setting |
+| WCAG 2.5.4 Motion Actuation | Anything triggered by moving the device also has a control, and the motion can be turned off | Auto-sleep polls the IMU, and motion wakes a sleeping panel (FOLLOUP_UI_PORT §19, Auto-sleep); every key and a touch wake it too, so motion is never the only way. The wake by motion has no setting to turn it off: the person's decision, 2026-12-23, as the earlier firmware's. A new function that listens to motion owes a key path |
 | WCAG 1.3.4 Orientation | Every screen works in both orientations unless one is essential | The glass is drawn portrait, 480 × 800, the keys on its right edge; one orientation, essential to the keys' place |
 
 - **WCAG's 24 CSS px on this glass** is 6.35 mm at the CSS reference pixel's 96 ppi, 59 px, or 35 px by the
@@ -250,7 +250,8 @@ nothing animates, and a full refresh is never repeated back to back.**
   — "Transcribing…" — never a spinner, which would read as frozen on a glass that cannot move it.
 - **The full refresh flashes the whole glass black and white**: 1 s on a V2.0, 1.6 s on a V1.0. It is drawn on the first
   frame after waking, after twenty partials, after 150 scan frames on the V1.0 at a 2 s pause, on closing the keyboard,
-  on Home pressed on Home, and on the frame left before sleep (DESIGN → Motion → Nothing animates). A full or grey
+  on Home pressed on Home (DESIGN → Motion → Nothing animates). Going to sleep is no full refresh: the sleep mark is
+  one partial. A full or grey
   refresh asked for sooner after the last one ended than that one took waits out the rest, so two never run back to
   back (`WaitAfterFlash`, STICKY_EPAPER_WAVEFORMS §3.4). How many times one full refresh's waveform flashes within its
   second, against WCAG's three, is an open item (DESIGN → Open items); until it is measured, a change never adds a full
@@ -470,7 +471,7 @@ Conformance.
 | 2.5.1 Pointer Gestures | Rule | §6 |
 | 2.5.2 Pointer Cancellation | Rule | Slide-off (§6) |
 | 2.5.3 Label in Name | Closed | The visible label is the name (§4, §14) |
-| 2.5.4 Motion Actuation | Not here | No function listens to motion (§6) |
+| 2.5.4 Motion Actuation | Rule | Motion wakes a sleeping panel, and every key does too (FOLLOUP_UI_PORT §19) |
 | 2.5.7 Dragging Movements | Rule | §6 |
 | 2.5.8 Target Size (Minimum) | Rule | 64 px (§6) |
 | 3.1.1 Language of Page | Closed | One language at a time (§4, §14) |

@@ -47,6 +47,8 @@ Icons):
      BYTE-90's close at its ink box scaled to `CLOSE`, 30 px, at about half (30 x 30). It is the
      one cross in the product: the foot's, the bench screen's, the toast's error mark and a text
      field's clear button all draw it (the person, 2026-12-21: "Use new X everywhere").
+  9. The status bar's sleep mark, the earlier firmware's `sleep.png` (a leaf), is cut at its own art box `SLEEP`, 34 px
+     (sleep_mock1, option B; not a token), by the same rule: 24 x 24 of ink, its walls 4 px.
 """
 import math
 import re
@@ -62,6 +64,7 @@ SD_CARD = 40  # Settings' SD card glyph's art box: 26 x 34 of ink, as the approv
 PIN_EMPTY = 64  # the empty pages' pin's art box (Follow-ups and the Sticky): 42 x 56 of ink, its strokes about 6 px — an exception to the 4 px weight
 ROW_ART = 28  # the network line's signal and padlock art box: 28 x 21 and 20 x 26 (wifi_marks_mock1, option A)
 CHEVRON = 38  # the Sticky's chevrons' art box: 19 x 32 of ink at about half coverage (sticky_close_mock1, option C)
+SLEEP = 34  # the status bar's sleep mark's art box (the person's B, 2026-12-23; not a token): 24 x 24 of ink, its walls the bar's 4 px. At STATUS, 32, it cuts 22 x 22 with 3 px walls
 CLOSE = 30  # Close, the one cross: BYTE-90's cross scaled from its ink box to 30 x 30, the chevrons' weight
 CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
 EYE = 36     # the person's D (2026-12-22), not a token: the password field's eyes' art box, 34 x 30 of ink, so an eye stands whole in the field's 34 px button
@@ -354,6 +357,9 @@ def all_marks(sources):
     marks.append((name, cut_crop(byte90 / f"{art}.png", ink, width, height, HALF), what))
     # The status bar's power mark, last so the marks before it stay where they were: the earlier firmware's power.png cut as the star is.
     marks.append(("glyph_status_power", trim(cut(old / "power.png", STATUS, COVER)), "the status bar's power mark: power-off's Ok was chosen"))
+    # The status bar's sleep mark, after the power mark so the marks before it stay where they were: the earlier firmware's sleep.png, a leaf,
+    # cut by the same rule at its own art box SLEEP, 34 px, so its walls keep the 4 px weight (sleep_mock1, option B).
+    marks.append(("glyph_status_sleep", trim(cut(old / "sleep.png", SLEEP, COVER)), "the status bar's sleep mark: auto-sleep has put the panel to sleep"))
     return marks
 
 

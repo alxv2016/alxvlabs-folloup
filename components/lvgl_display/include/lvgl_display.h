@@ -63,6 +63,10 @@ void AfterNextFrame(void (*run)());
 
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
 esp_err_t SleepPanel();
+// While held, no frame reaches the glass and the panel is left alone: LVGL draws on, and the glass keeps the frame it
+// shows — for a panel asleep that a frame would wake (auto-sleep's, FOLLOUP_UI_PORT §19). Releasing draws the whole
+// screen as it is then, as one full refresh. On LVGL's task, under the lock.
+void HoldGlass(bool held);
 
 struct Stats {
     bool ssd2677 = false;
@@ -139,6 +143,31 @@ void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
 // a wait no press may cut through: Format SD's (FOLLOUP_UI_PORT §19). Safe from any task. One flag with one holder:
 // a second holder's release would release the first's too.
 void HoldInput(bool held);
+
+// Every press as it begins — a button's or a touch's — and every move of a touch, for auto-sleep's countdown and its wake
+// (FOLLOUP_UI_PORT §19). `seen` runs on the input task, or a bench press's, before the press's tick, so it must be safe
+// from any task and quick. Returning true swallows a press that begins: it ticks, and neither it nor its release reaches
+// LVGL; a move's answer is ignored. Not run for a press HoldInput drops. nullptr stops it.
+enum class Press : uint8_t { kUp, kDown, kOk, kTouch, kTouchMove };
+void SetPressGate(bool (*seen)(Press press));
+
+// Stops LVGL's tick — its 2 ms periodic esp_timer — and its timers (true), or starts them again (false), for a chip light
+// sleep. esp_timer is advanced by the time slept on the wake and replays every periodic callback it missed, so a 30-minute
+// sleep would run 900,000 ticks in a burst and leap LVGL's clock (STICKY_HARDWARE_SPECS §6.5). Under the lock, from the
+// task that sleeps the chip; LVGL's own clock is still for as long as it is stopped.
+esp_err_t SuspendTick(bool suspended);
+
+// Resets and re-initialises the GT911 after a light sleep, which it comes out of silent (STICKY_HARDWARE_SPECS §6.1, §8.2):
+// the boot's own sequence, the INT sync pulse and the ID read. The input task skips the GT911 while it runs — about 0.2 s,
+// 0.9 s when it finds nothing: three tries at each of its two addresses — and the keys go on. No TP_INT
+// interrupt is attached in this firmware: touch is polled, so there is none to re-attach. ESP_OK too when no GT911 answered
+// at boot; ESP_ERR_NOT_FOUND when none answers now, the keys still working. Any task; no retry loop.
+esp_err_t RestartTouch();
+
+// Keeps the input task off the touch bus (true) — waiting out a GT911 read in flight, so a light sleep never cuts one —
+// or lets it back (false). The input task skips the GT911 while it is held, and the keys go on. Held and released from
+// the same task, with RestartTouch called only once it is released.
+void HoldTouch(bool held);
 
 enum class Button : uint8_t { kUp, kDown, kOk };
 // Presses a button as a finger would, through the same queue, tick and OK gates as the pins: down, then up after a short

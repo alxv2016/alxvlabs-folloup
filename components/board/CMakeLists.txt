@@ -6,4 +6,4 @@ idf_component_register(SRCS "board.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES epaper esp_driver_i2c
                        PRIV_REQUIRES board_config ssd1677 ssd2677 log esp_driver_gpio esp_driver_spi esp_adc esp_hw_support
-                                     esp_system)
+                                     esp_system esp_timer)

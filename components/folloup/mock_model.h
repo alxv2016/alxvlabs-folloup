@@ -31,6 +31,8 @@ const widgets::DeviceStatus &Status();
 // The power-off dialog's Ok was chosen (`true`): from then on Status() carries the bar's power mark, whatever it is drawn from, until the board
 // turns off; `false` only when the leaving fell through and the board still runs (FOLLOUP_UI_PORT §19).
 void MarkPoweringOff(bool on);
+// Auto-sleep has put the panel to sleep (`true`): Status() carries the bar's sleep mark until the wake (FOLLOUP_UI_PORT §19).
+void MarkAsleep(bool on);
 void Use(Variant variant);
 enum class Bar : uint8_t { kB1, kB2, kB3, kB4, kB5 };
 void UseStatus(Bar bar);

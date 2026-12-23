@@ -204,8 +204,13 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
 - **A clean-up preset finishes the moved pixels at rest** — `P6 Clean-up` adds every pixel a scan frame changes to a
   moved mask. Once the scans rest `kCleanupRestMs` (2 s) with no new frame, `CleanUpAtRest` drives the mask by one OTP
   partial (`Settle`, about 0.5 s on a V1.0 `[SEEN]`, a partial's time in §4.2) and clears it. Any frame starts the
-  rest again: the pass checks 2 s have gone since the last refresh. A full or grey refresh, a new preset and sleep
-  clear the mask, and so does a full about to come: after standby, after a failed refresh, or the full after 150 scan
+  rest again: the pass checks 2 s have gone since the last refresh. A full or grey refresh and a new preset clear the
+  mask. Sleep (`SleepPanel`) runs the pass at once, without the 2 s rest, then turns the drive's supply off and sends
+  deep sleep, so a frame drawn by scans just before — auto-sleep's leaf — is not left part-way on the glass `[FW]` `[?]`.
+  On a V1.0, 2026-12-23, the working tree after `5938485`, the firmware's own log over the bench's walks of both sleep
+  stages: that pass took 515 to 657 ms before the panel slept, and the wake's full refresh 1581 to 1582 ms `[FW]`. How
+  the leaf reads on the ink is the open item in §7.
+  A full about to come clears it too: after standby, after a failed refresh, or the full after 150 scan
   frames. A pass still due holds off the standby `[FW]`. The pass counts toward neither the 20 partials nor the
   15 % ceiling, as scans do not (STICKY_DESIGN_TOKENS §5): it drives only the moved pixels, and the full after 150 scan
   frames bounds it `[FW]`. On a V1.0 it ran once, about 2.2 s after a test animation stopped, and never in its motion
@@ -495,3 +500,4 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
 | Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset: the benchmark's bar (`anim`), or a sweep and a bounce on a test screen built for it |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
+| Whether auto-sleep's leaf, drawn by scans and finished by the clean-up pass at once before `SleepPanel`'s standby and deep sleep (§3.3), reads clean on a V1.0 for the minutes before the chip sleeps, and whether the supply left on at deep sleep before this change had marked the glass | Open | The leaf photographed on a V1.0 after the panel sleeps, with the pass and without |

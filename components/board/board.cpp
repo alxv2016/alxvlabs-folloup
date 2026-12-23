@@ -15,6 +15,7 @@
 #include "esp_rom_sys.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -319,6 +320,202 @@ esp_err_t PowerOff()
     gpio_set_level(bc::kPwrLock, 1);
     ESP_LOGE(kTag, "Main power did not turn off");
     return ESP_ERR_TIMEOUT;
+}
+
+// --- Light sleep until OK (STICKY_HARDWARE_SPECS §6.4) ---------------------------------------------------------------
+
+namespace {
+
+// OK must read high this many samples running, this far apart, before the wake is armed on it, and for at most the
+// samples' count (5 s): arming it under a finger wakes the chip at once. The earlier firmware's numbers
+// (device_sleep_runtime.cpp: kPowerButtonReleaseStableSamples, kPowerButtonReleasePollDelay, kPowerButtonReleaseMaxSamples).
+constexpr int kReleaseStableSamples = 10;
+constexpr int kReleasePollMs = 20;
+constexpr int kReleaseMaxSamples = 250;
+// How long after the wake the function waits for OK to come up, so the input watcher sees the press (the earlier
+// firmware's kWakeGestureTimeoutUs).
+constexpr int64_t kWakeGestureTimeoutUs = 2 * 1000 * 1000;
+constexpr int kBusWaitMs = 2000;      // the most the shared bus's lock is waited for
+constexpr int kConsoleFlushMs = 50;   // the log lines before the sleep leave the UART first
+constexpr int kMaxGlitchWakes = 8;    // wakes with OK up — a glitch on GPIO4 — slept through before giving up
+
+// The latch's pins: driven high in sleep, which ESP-IDF's sleep GPIO handling otherwise lets go (STICKY_HARDWARE_SPECS §6.1).
+constexpr gpio_num_t kSleepLatch[] = {bc::kPwrHold, bc::kPwrLock};
+// The other outputs that keep their level: the rails' enables, the touch reset, the buzzer and charge enable, the panel's
+// and the card's chip selects and the panel's DC and reset, and the shared bus's clock and data out, so the card sees the
+// bus idle and not floating. The pins the sleep leaves isolated — UP, DOWN, TP_INT, BUSY — wake nothing.
+constexpr gpio_num_t kSleepKept[] = {bc::kEpPwrEn, bc::kTpPwrEn, bc::kTpRst, bc::kSdPwrEn, bc::kPdmEn,
+                                     bc::kBuzzerPwm, bc::kEnBatChg, bc::kEpCs, bc::kEpDc, bc::kEpRst,
+                                     bc::kSdD3, bc::kEpSck, bc::kEpSdi};
+
+void LogSleepPins(const char *phase)
+{
+    // The latch pins are output-only, so their level cannot be read back; only OK is a readable input.
+    ESP_LOGI(kTag, "light sleep %s: OK (GPIO%d)=%d; latch PWR_HOLD (GPIO%d) and PWR_LOCK (GPIO%d) driven high", phase,
+             static_cast<int>(bc::kPwrButton), gpio_get_level(bc::kPwrButton), static_cast<int>(bc::kPwrHold),
+             static_cast<int>(bc::kPwrLock));
+}
+
+esp_err_t ConfigureSleepPins()
+{
+    for (gpio_num_t pin : kSleepLatch) {
+        ESP_RETURN_ON_ERROR(gpio_set_level(pin, 1), kTag, "latch level GPIO%d", pin);
+        ESP_RETURN_ON_ERROR(gpio_sleep_set_direction(pin, GPIO_MODE_OUTPUT), kTag, "latch sleep direction GPIO%d", pin);
+        ESP_RETURN_ON_ERROR(gpio_sleep_set_pull_mode(pin, GPIO_FLOATING), kTag, "latch sleep pull GPIO%d", pin);
+        ESP_RETURN_ON_ERROR(gpio_sleep_sel_en(pin), kTag, "latch sleep config GPIO%d", pin);
+    }
+    for (gpio_num_t pin : kSleepKept) {
+        ESP_RETURN_ON_ERROR(gpio_sleep_sel_dis(pin), kTag, "keep GPIO%d", pin);
+    }
+    return ESP_OK;
+}
+
+// Back to what ESP-IDF sets every pin at start-up (sleep_gpio.c): the sleep configuration on, the direction disabled, no
+// pull. Safe on a pin that was never changed.
+void RestoreSleepPins()
+{
+    for (gpio_num_t pin : kSleepLatch) {
+        gpio_sleep_set_direction(pin, GPIO_MODE_DISABLE);
+        gpio_sleep_sel_en(pin);
+    }
+    for (gpio_num_t pin : kSleepKept) {
+        gpio_sleep_sel_en(pin);
+    }
+}
+
+esp_err_t WaitForOkReleased()
+{
+    int stable = 0;
+    for (int sample = 0; sample < kReleaseMaxSamples; ++sample) {
+        if (gpio_get_level(bc::kPwrButton) == 1) {
+            if (++stable >= kReleaseStableSamples) {
+                return ESP_OK;
+            }
+        } else {
+            stable = 0;
+        }
+        vTaskDelay(pdMS_TO_TICKS(kReleasePollMs));
+    }
+    ESP_LOGW(kTag, "OK stayed pressed for %d ms; light sleep not armed", kReleaseMaxSamples * kReleasePollMs);
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t ArmOkWake()
+{
+    ESP_RETURN_ON_ERROR(Input(bc::kPwrButton, true), kTag, "OK input");
+    ESP_RETURN_ON_ERROR(gpio_wakeup_enable(bc::kPwrButton, GPIO_INTR_LOW_LEVEL), kTag, "OK wake pin");
+    const esp_err_t err = esp_sleep_enable_gpio_wakeup();
+    if (err != ESP_OK) {
+        gpio_wakeup_disable(bc::kPwrButton);
+        ESP_LOGW(kTag, "GPIO wake source refused: %s", esp_err_to_name(err));
+    }
+    return err;
+}
+
+// GPIO4 a digital input with its pull-up and no interrupt, as the input watcher reads it.
+void DisarmOkWake()
+{
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+    gpio_wakeup_disable(bc::kPwrButton);
+    Input(bc::kPwrButton, true);
+}
+
+// The light sleep, armed: sleeps until a wake finds OK pressed, sleeping again after a wake with OK up — a glitch — up
+// to kMaxGlitchWakes times. `pressed` says whether OK was down at the wake.
+esp_err_t SleepUntilPressed(bool &pressed)
+{
+    esp_err_t sleep_err = ESP_OK;
+    pressed = false;
+    int glitches = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(kConsoleFlushMs));
+        const int64_t before_us = esp_timer_get_time();
+        sleep_err = esp_light_sleep_start();
+        // Read before the slow logging: GPIO4 is a digital input here, so it reads the button as it is.
+        pressed = gpio_get_level(bc::kPwrButton) == 0;
+        const uint32_t causes = esp_sleep_get_wakeup_causes();
+        const int64_t slept_ms = (esp_timer_get_time() - before_us) / 1000;  // esp_timer is advanced by the sleep
+        ESP_LOGI(kTag, "light sleep returned: err=%s, wake causes 0x%lX%s, OK %s, %lld ms", esp_err_to_name(sleep_err),
+                 static_cast<unsigned long>(causes), (causes & BIT(ESP_SLEEP_WAKEUP_GPIO)) != 0 ? " (gpio)" : "",
+                 pressed ? "pressed" : "up", static_cast<long long>(slept_ms));
+        if (sleep_err != ESP_OK || pressed) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(kReleasePollMs));  // a wake with OK up: a glitch, unless it is the press coming
+        pressed = gpio_get_level(bc::kPwrButton) == 0;
+        if (pressed) {
+            break;
+        }
+        if (++glitches > kMaxGlitchWakes) {
+            ESP_LOGW(kTag, "light sleep woken %d times with OK up: giving up", glitches);
+            sleep_err = ESP_ERR_INVALID_RESPONSE;
+            break;
+        }
+        ESP_LOGI(kTag, "light sleep: woken with OK up, sleeping again (%d)", glitches);
+    }
+    // A wake source already low when the sleep began refuses it (ESP_ERR_SLEEP_REJECT): that is OK pressed, a wake.
+    if (pressed && sleep_err == ESP_ERR_INVALID_STATE) {
+        sleep_err = ESP_OK;
+    }
+    return sleep_err;
+}
+
+// The press that woke the chip is still down: the input watcher reads it while the caller swallows it. Waits for OK up,
+// or kWakeGestureTimeoutUs.
+void WaitForWakePressUp()
+{
+    const int64_t until_us = esp_timer_get_time() + kWakeGestureTimeoutUs;
+    while (gpio_get_level(bc::kPwrButton) == 0 && esp_timer_get_time() < until_us) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (gpio_get_level(bc::kPwrButton) == 0) {
+        ESP_LOGI(kTag, "light sleep: OK still held %lld ms after the wake; returning",
+                 static_cast<long long>(kWakeGestureTimeoutUs / 1000));
+    }
+}
+
+// With the shared bus held: the sleep itself, then the wake's wait for OK to come up.
+esp_err_t SleepHoldingBus()
+{
+    LogSleepPins("entry");
+    esp_err_t err = ConfigureSleepPins();
+    if (err == ESP_OK) {
+        err = WaitForOkReleased();
+    }
+    if (err == ESP_OK) {
+        err = ArmOkWake();
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "light sleep not entered: %s", esp_err_to_name(err));
+        RestoreSleepPins();
+        return err;
+    }
+    ESP_LOGI(kTag, "light sleep: GPIO%d low wakes it, nothing else", static_cast<int>(bc::kPwrButton));
+    bool pressed = false;
+    err = SleepUntilPressed(pressed);
+    DisarmOkWake();
+    RestoreSleepPins();
+    LogSleepPins("after the wake");
+    if (err != ESP_OK) {
+        return err;
+    }
+    WaitForWakePressUp();
+    return ESP_OK;
+}
+
+}  // namespace
+
+esp_err_t LightSleepUntilOk()
+{
+    ESP_RETURN_ON_FALSE(s_shared_bus != nullptr, ESP_ERR_INVALID_STATE, kTag, "the board is not up");
+    // Nothing is on the shared bus as the chip stops, and a task that wants it waits for the wake.
+    if (xSemaphoreTakeRecursive(s_shared_bus, pdMS_TO_TICKS(kBusWaitMs)) != pdTRUE) {
+        ESP_LOGW(kTag, "light sleep not entered: the shared bus stayed busy for %d ms", kBusWaitMs);
+        return ESP_ERR_TIMEOUT;
+    }
+    const esp_err_t err = SleepHoldingBus();
+    xSemaphoreGiveRecursive(s_shared_bus);
+    return err;
 }
 
 }  // namespace board
