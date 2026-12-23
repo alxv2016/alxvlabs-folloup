@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "../../components/folloup/details.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/live_model.h"
 #include "../../components/folloup/mock_model.h"
@@ -38,6 +39,8 @@
 #include "recording_session_service.h"
 #include "storage_service.h"
 #include "timezone_service.h"
+#include "gemini_service.h"
+#include "transcription_service.h"
 
 namespace archive = recording_archive_service;
 using folloup::Banner;
@@ -609,9 +612,27 @@ session::Snapshot s_after_press_up = {};  // what the session holds once the rel
 session::Context s_session_context = {};  // the last context the model gave
 std::vector<std::string> s_session_calls;  // "down", "long", "up", "tag <n>"
 bool s_tag_saves = true;
+bool s_tag_transcribes = false;  // a save with Gemini ready: the session starts the clip's transcription with it
 int s_lands = 0;
 bool s_landed = false;
 bool s_recorder_has_clip = false;  // the recorder's own word: a clip held, as after the cap
+// Slice 5's transcription, as the live model reaches it: Gemini's link, the service's request in flight and its
+// handler, the session's archived starts and the events it handled, Details on the glass, Record's landing.
+bool s_gemini_ready = false;
+bool s_gemini_network = false;
+bool s_ts_in_flight = false;
+int s_ts_inits = 0;
+transcription_service::EventHandler s_ts_handler = nullptr;
+bool s_archived_ok = true;
+std::vector<std::string> s_archived;  // BeginArchivedTranscription's ids
+std::string s_transcribe_pending;     // the recording whose transcript the session writes
+bool s_transcript_ok = true;          // the card takes the transcript
+int s_ts_events = 0;                  // HandleTranscriptionEvent's calls
+lv_obj_t *s_details_root = nullptr;
+lv_obj_t *s_active_screen = nullptr;
+int s_details_applies = 0;
+std::string s_details_drawn_words;
+int s_record_transcription_lands = 0;
 }  // namespace
 
 namespace recording_service {
@@ -667,11 +688,91 @@ bool SubmitTagSelection(int selected_index)
         return true;
     }
     s_session.last_saved_recording_id = s_tag_saves ? "20261222-101500-ab12" : "";
+    if (s_tag_saves && s_tag_transcribes) {
+        s_session.phase = Phase::kTranscribing;
+        s_ts_in_flight = true;
+        s_transcribe_pending = s_session.last_saved_recording_id;
+    }
     return s_tag_saves;
 }
 void HandleRecordingEvent(const recording_service::Event &) {}
 const char *PhaseName(Phase) { return "phase"; }
+bool BeginArchivedTranscription(const std::string &recording_id)
+{
+    s_archived.push_back(recording_id);
+    if (!s_archived_ok || s_ts_in_flight) {
+        s_session.phase = Phase::kFailed;
+        s_session.last_error_code = "provider_not_ready";
+        return false;
+    }
+    s_session.phase = Phase::kTranscribing;
+    s_ts_in_flight = true;
+    s_transcribe_pending = recording_id;
+    return true;
+}
+// As the session's own: an end while Transcribing writes the transcript beside the recording, or keeps it without.
+void HandleTranscriptionEvent(const transcription_service::Event &event)
+{
+    ++s_ts_events;
+    if (s_session.phase != Phase::kTranscribing || event.snapshot.request_in_flight) {
+        return;
+    }
+    s_session.phase = Phase::kComplete;
+    s_session.request_in_flight = false;
+    s_session.last_error_code = event.snapshot.last_error_code;
+    s_session.transcript_saved = !event.snapshot.last_transcript.empty() && s_transcript_ok;
+    s_session.last_transcript = s_session.transcript_saved ? event.snapshot.last_transcript : "";
+    if (s_session.transcript_saved) {
+        (void)archive::SaveTranscript(s_transcribe_pending, event.snapshot.last_transcript);
+    }
+}
 }  // namespace recording_session_service
+
+namespace transcription_service {
+esp_err_t Init()
+{
+    ++s_ts_inits;
+    return ESP_OK;
+}
+void SetEventHandler(EventHandler handler, void *) { s_ts_handler = handler; }
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.request_in_flight = s_ts_in_flight;
+    return snapshot;
+}
+bool RequestInFlight() { return s_ts_in_flight; }
+}  // namespace transcription_service
+
+namespace gemini_service {
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.runtime.ready = s_gemini_ready;
+    snapshot.runtime.network_connected = s_gemini_network;
+    return snapshot;
+}
+}  // namespace gemini_service
+
+// Details on the glass: up while its root is set, on top while it is the active screen; it keeps what it was drawn with.
+namespace folloup::details {
+lv_obj_t *Root() { return s_details_root; }
+void Apply(const DetailsData &data, const widgets::DeviceStatus &)
+{
+    ++s_details_applies;
+    s_details_drawn_words = data.item.has_transcript ? data.item.words : "";
+}
+}  // namespace folloup::details
+extern "C" lv_obj_t *lv_screen_active(void) { return s_active_screen; }
+
+// Record's landing of a save's transcription, as record.cpp's does it for the model: nothing drawn.
+namespace folloup::record {
+bool LandTranscription(bool succeeded, TranscribeFailure failure)
+{
+    ++s_record_transcription_lands;
+    return folloup::FinishRecordTranscription(succeeded, failure);
+}
+}  // namespace folloup::record
 
 // Record's landing of a save, as record.cpp's does it for the model: the save finished, nothing drawn.
 namespace folloup::record {
@@ -2136,7 +2237,7 @@ void TestRecordLive()
     s_press_down_ok = s_long_press_ok = s_tag_saves = true;
     s_session = {};
     s_session_calls.clear();
-    Check(folloup::Record().card && !folloup::Record().gemini, "a mounted card records; Gemini is off until slice 5");
+    Check(folloup::Record().card && !folloup::Record().gemini, "a mounted card records; Gemini is off while not ready");
 
     Check(folloup::StartRecording() == RecordStart::kStarted && folloup::Record().phase == RecordPhase::kRecording,
           "the hold starts a recording");
@@ -2309,6 +2410,213 @@ void TestRecordRaces()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
+// --- Transcription (slice 5) ----------------------------------------------------------------------------------------
+
+using folloup::FollowupBody;
+using folloup::TranscribeFailure;
+using folloup::TranscribePhase;
+
+// The transcription's task ends it: the end is handed to LVGL, whose next pass lands it.
+void TranscriptionEnds(const char *transcript, const char *code = "", int http = 200)
+{
+    s_ts_in_flight = false;
+    transcription_service::Event event;
+    event.snapshot.initialized = true;
+    event.snapshot.request_in_flight = false;
+    event.snapshot.last_http_status = http;
+    event.snapshot.last_transcript = transcript;
+    event.snapshot.last_error_code = code;
+    s_ts_handler(event, nullptr);
+    Check(s_async != nullptr, "the transcription's end is handed to LVGL's pass");
+    Pass();
+}
+
+const folloup::IdeaItem *Idea(const char *id)
+{
+    const folloup::IdeasData &deck = folloup::Ideas();
+    for (int i = 0; i < deck.count; ++i) {
+        if (std::string(deck.items[i].recording_id) == id) {
+            return &deck.items[i];
+        }
+    }
+    return nullptr;
+}
+
+// Vibe check's Transcribe on the device: refused while Gemini is not ready, then the session's start, the rows saying
+// "Transcribing…" through a listing, and the transcript in place in every list, its own rescan costing no listing.
+void TestTranscribeIdea()
+{
+    using IW = folloup::IdeaWords;
+    Check(s_ts_inits == 1 && s_ts_handler != nullptr, "kReady starts the transcription service and hears its events");
+    CardWithIdeas();
+    static int screen;
+    s_vibe_screen = {reinterpret_cast<lv_obj_t *>(&screen), true, false, 0};
+    folloup::BeginIdeas();
+    const std::string shown = ShownIdea();
+    Check(!folloup::Ideas().wifi && !folloup::Ideas().gemini && !folloup::StartTranscribe(shown.c_str()) &&
+              s_archived.empty(),
+          "with no Wi-Fi and Gemini not ready, Transcribe starts nothing");
+    s_gemini_network = true;
+    Check(folloup::Ideas().wifi && !folloup::Ideas().gemini && !folloup::StartTranscribe(shown.c_str()),
+          "Wi-Fi joined, Gemini not ready: the box says which, and nothing starts");
+    s_gemini_ready = true;
+    Check(folloup::Ideas().gemini && Idea(shown.c_str())->words_state == IW::kNone, "both: the idea on show is audio only");
+
+    const int draws = s_vibe_screen.draws;
+    // The deck's own string, as the screen passes it: the start changes the lists under it.
+    Check(folloup::StartTranscribe(folloup::Ideas().items[folloup::Ideas().shown].recording_id) &&
+              s_archived.size() == 1 && s_archived.back() == shown,
+          "Transcribe starts the session's archived transcription of the idea on show");
+    Check(folloup::Ideas().transcribe.phase == TranscribePhase::kStarted &&
+              std::string(folloup::Ideas().transcribe.recording_id) == shown &&
+              Idea(shown.c_str())->words_state == IW::kPending,
+          "the request runs, and the idea says Transcribing…");
+    Check(Row(folloup::Notes().list, shown.c_str())->body == FollowupBody::kTranscribing && s_vibe_screen.draws > draws,
+          "Notes' row says so too, and Vibe check on top is drawn");
+    Check(folloup::TranscriptionRunning(), "a transcription runs, so a hold is refused");
+    const std::string other = folloup::Ideas().items[folloup::Ideas().shown == 0 ? 1 : 0].recording_id;
+    Check(!folloup::StartTranscribe(other.c_str()) && s_archived.size() == 1, "one at a time: another idea waits");
+
+    const int lists = s_lists;
+    Fire();  // another change on the card: listed again while it runs
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Notes().list, shown.c_str())->body == FollowupBody::kTranscribing,
+          "a listing while it runs keeps the row's mark");
+
+    TranscriptionEnds("Pick up the print from the market.");
+    Check(!s_transcribed.empty() && s_transcribed.back() == shown, "its end writes the transcript to the card");
+    Check(folloup::Ideas().transcribe.phase == TranscribePhase::kSucceeded && !folloup::Ideas().transcribe.told &&
+              Idea(shown.c_str())->words_state == IW::kTranscript &&
+              std::string(Idea(shown.c_str())->words) == "Pick up the print from the market.",
+          "Vibe check's request lands, the idea with its words");
+    const folloup::FollowupItem *row = Row(folloup::Notes().list, shown.c_str());
+    Check(row->body == FollowupBody::kTranscript && !row->audio_only &&
+              std::string(row->words) == "Pick up the print from the market.",
+          "Notes' row has the words in place, the audio glyph gone");
+    Check(!folloup::TranscriptionRunning(), "nothing runs now");
+    const int after = s_lists;
+    RunStatusTask(1);
+    Check(s_lists == after, "the transcript's own rescan costs no listing");
+    folloup::MarkTranscribeTold();
+}
+
+// Details' Transcribe on a Follow-ups recording: Google's limit lands as kLimit with the mark cleared and nothing
+// written; a second start lands the words, which Details takes from the live lists.
+void TestTranscribeDetails()
+{
+    CardWithFollowups();
+    Boot();
+    static int screen;
+    s_details_root = reinterpret_cast<lv_obj_t *>(&screen);
+    s_active_screen = s_details_root;
+    s_gemini_ready = false;
+    Check(folloup::OpenDetails("rec_a") && !folloup::Details().gemini && !folloup::StartDetailsTranscription(),
+          "Gemini not ready: Details' Transcribe starts nothing");
+    s_gemini_ready = s_gemini_network = true;
+    Check(folloup::Details().gemini && !folloup::Details().item.has_transcript, "Gemini ready: an audio-only recording");
+    const size_t started = s_archived.size();
+    Check(folloup::StartDetailsTranscription() && s_archived.size() == started + 1 && s_archived.back() == "rec_a",
+          "Transcribe starts the session's archived transcription");
+    Check(folloup::Details().transcribe.phase == TranscribePhase::kStarted &&
+              Row(folloup::Followups(), "rec_a")->body == FollowupBody::kTranscribing,
+          "Details' own request runs, and Follow-ups' row says Transcribing…");
+
+    const size_t written = s_transcribed.size();
+    const int applies = s_details_applies;
+    TranscriptionEnds("", "RESOURCE_EXHAUSTED", 429);
+    Check(folloup::Details().transcribe.phase == TranscribePhase::kFailed &&
+              folloup::Details().transcribe.failure == TranscribeFailure::kLimit,
+          "Google's RESOURCE_EXHAUSTED lands as Gemini's limit");
+    Check(s_transcribed.size() == written && Row(folloup::Followups(), "rec_a")->body == FollowupBody::kNone &&
+              s_details_applies > applies && !folloup::Details().item.has_transcript,
+          "nothing written, the row audio only again, Details on top drawn");
+    folloup::MarkDetailsTold();
+
+    Check(folloup::StartDetailsTranscription(), "Transcribe again");
+    TranscriptionEnds("Call the bank about the card limit.");
+    Check(folloup::Details().transcribe.phase == TranscribePhase::kSucceeded && folloup::Details().item.has_transcript &&
+              std::string(folloup::Details().item.words) == "Call the bank about the card limit." &&
+              s_details_drawn_words == "Call the bank about the card limit.",
+          "the words land in Details from the live lists, and it is drawn with them");
+    Check(std::string(Row(folloup::Followups(), "rec_a")->words) == "Call the bank about the card limit.",
+          "Follow-ups' row has them too");
+    folloup::MarkDetailsTold();
+    s_details_root = nullptr;
+    s_active_screen = nullptr;
+}
+
+// A note saved with Gemini ready: the session starts its transcription, the model's request is Notes', after the
+// save, the row joins at the next listing already marked, and the end lands through Record.
+void TestTranscribeAfterSave()
+{
+    CardWithNotes();
+    s_gemini_ready = s_gemini_network = true;
+    s_press_down_ok = s_long_press_ok = s_tag_saves = true;
+    s_tag_transcribes = true;
+    s_session = {};
+    Check(folloup::Record().gemini, "Record's Gemini is ready");
+    Check(HoldAndRelease(session::Phase::kAwaitingTagSelection) == RecordStop::kChoose &&
+              folloup::SaveRecording(RecordTag::kNote),
+          "a note recorded and saved");
+    DrawFrame();
+    const folloup::TranscribeRequest *req = folloup::RecordTranscription();
+    Check(req != nullptr && req->phase == TranscribePhase::kStarted && req->after_save &&
+              std::string(req->recording_id) == "20261222-101500-ab12",
+          "the save started its transcription: Notes' request, after the save");
+    Check(folloup::TranscriptionRunning(), "and a hold is refused while it runs");
+
+    archive::RecordingEntry saved = Recording("20261222-101500-ab12", 1795960000, "2026-11-29", false);
+    saved.metadata.tag = archive::RecordingTag::kNote;
+    saved.metadata.follow_up = false;
+    s_listing.push_back(saved);
+    RunStatusTask(1);
+    Check(Row(folloup::Notes().list, "20261222-101500-ab12") != nullptr &&
+              Row(folloup::Notes().list, "20261222-101500-ab12")->body == FollowupBody::kTranscribing,
+          "the saved row joins at the next listing, saying Transcribing…");
+
+    const int lands = s_record_transcription_lands;
+    TranscriptionEnds("Order the compost.");
+    Check(s_record_transcription_lands == lands + 1 && folloup::RecordTranscription()->phase == TranscribePhase::kSucceeded,
+          "the end lands through Record, which tells it on the screen on top");
+    Check(std::string(Row(folloup::Notes().list, "20261222-101500-ab12")->words) == "Order the compost.",
+          "the row has its words");
+    folloup::MarkRecordTold();
+    s_tag_transcribes = false;
+}
+
+// Events the session is not waiting on are dropped, and a start the session refuses changes nothing.
+void TestTranscribeStale()
+{
+    CardWithIdeas();
+    s_gemini_ready = s_gemini_network = true;
+    folloup::BeginIdeas();
+    s_session = {};
+    s_session.phase = session::Phase::kFailed;
+    const int events = s_ts_events;
+    TranscriptionEnds("Stray words.");
+    Check(s_ts_events == events, "an end with no transcription running is dropped before the session");
+
+    s_archived_ok = false;
+    const std::string shown = ShownIdea();
+    Check(!folloup::StartTranscribe(shown.c_str()) && folloup::Ideas().transcribe.phase != TranscribePhase::kStarted &&
+              Row(folloup::Notes().list, shown.c_str())->body == FollowupBody::kNone,
+          "a start the session refuses: no request, no mark");
+    s_archived_ok = true;
+
+    // An end that lands after another request began is that request's no longer.
+    Check(folloup::StartTranscribe(shown.c_str()), "a start");
+    s_ts_in_flight = false;
+    transcription_service::Event event;
+    s_ts_handler(event, nullptr);
+    s_ts_in_flight = true;  // a later request runs by the time the pass lands it
+    Pass();
+    Check(folloup::Ideas().transcribe.phase == TranscribePhase::kStarted && s_ts_events == events,
+          "an end that lands while the service runs a request is dropped");
+    TranscriptionEnds("The last words.");
+    folloup::MarkTranscribeTold();
+    s_gemini_ready = s_gemini_network = false;
+}
+
 int main()
 {
     host_stub::g_task_create = NoteTask;
@@ -2347,6 +2655,10 @@ int main()
     TestRecordLiveOutcomes();
     TestRecordLiveRefusals();
     TestRecordRaces();
+    TestTranscribeIdea();
+    TestTranscribeDetails();
+    TestTranscribeAfterSave();
+    TestTranscribeStale();
     std::printf("live model test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

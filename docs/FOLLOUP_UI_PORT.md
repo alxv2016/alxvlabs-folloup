@@ -1331,7 +1331,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
-| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2, Transcribe, and part 3, Summarize, not started |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | In progress, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3, Summarize, not started |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Not started |
 | 7. Removal | — | §6: the mock model, the `mock` word and the hardware test go | Not started |
 
@@ -1387,11 +1387,11 @@ reaches each screen the slice turned real by `key` words.
 other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
 - **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
-  Access point toggle reads the mock** until the setup page is ported (Wi-Fi), and Vibe check's Transcribe until slice 5's part 2. Details
-  opened from a live list shows the card's recording, found in whichever live list holds it (`FindInDecks` in
-  `mock_model.cpp`): a row's day, time, kind, words and pin are the same in each. Its pin is the card's `follow_up`,
-  as the old's Details drew it (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up`
-  cleared, opens with no pin. Its Transcribe is the mock's until slice 5's part 2.
+  Access point toggle reads the mock** until the setup page is ported (Wi-Fi). Details opened from a live list shows
+  the card's recording, found in whichever live list holds it (`FindInDecks` in `mock_model.cpp`): a row's day, time,
+  kind, words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
+  (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Vibe
+  check's and Details' Transcribe are live (Transcribe).
 - **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
   in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
@@ -1600,7 +1600,7 @@ listing on LVGL's task.**
 - **Each follow-up** is its row's: the day's header as its date, "Today" or "Sat 28 Nov", the time, the length, the
   kind, and the transcript, trimmed, or the audio glyph. With no transcript the card says the approved "No transcript";
   the old said "Audio only follow-up item." (`[R]`: the approved words, `[P]` 2026-12-21, "focus on the logic port").
-  A row still transcribing would say "Transcribing…", but no live row is one until slice 5's part 2.
+  A row being transcribed says "Transcribing…" (Transcribe).
 - **None open** shows the approved empty page, "No SD card" with no card; the old showed a toast in place of the card.
 - **Built as it opens**, on LVGL's task, from the list the screens read (`Sticky()` through `LiveSticky`): no card is
   read there (rule 3), every write already shows, and the old's listing at each opening is not needed. The Sticky's
@@ -1641,9 +1641,9 @@ writes go to the card as the other lists' do.**
 - **A deck changed by a listing** is drawn at once when Vibe check is on top. Under the Delete dialog or a sheet it is
   marked stale and drawn when the overlay closes (`vibe::DeckChanged`, `vibe::ShowIfStale`), as the lists' screens
   are (§19, the lists' listings).
-- **Transcribe stays disabled** on an idea with no transcript, with the approved "To transcribe it, connect to
-  Wi-Fi." under "No transcript" (§10). The live deck transcribes nothing until slice 5's part 2, so the line shows even with Wi-Fi joined, and
-  `StartTranscribe` refuses. An idea with its transcript has no Transcribe.
+- **Transcribe is enabled** on an idea with no transcript while Wi-Fi is joined and Gemini ready; otherwise the
+  approved line under "No transcript" names the one missing (§10). It goes through the session (§19, Transcribe). An
+  idea with its transcript has no Transcribe.
 
 ### Settings' storage and Format SD
 
@@ -1814,10 +1814,11 @@ Record drives them (Record's hold and save, below).**
     peaking 700 or more from their mean is no speech;
   - `SubmitTagSelection`, which saves through `recording_archive_service::SaveClip`.
 
-  **What changes:** the transcription in flight comes from the caller's `Context`, the model's
-  `TranscriptionRunning()`, until slice 5's part 2 ports `transcription_service`. A save starts no transcription, so a saved
-  clip ends Complete, "saved without transcription". The release reads the phase and moves Recording to Saving in one
-  step under the session's lock. **Left for slice 5's part 2:** `BeginArchivedTranscription` and `HandleTranscriptionEvent`.
+  **What changes:** a hold is refused while the caller's `Context` says a transcription runs (the model's
+  `TranscriptionRunning()`) as well as while `transcription_service` has one in flight, since the model's request
+  outlives the service's by the hop to LVGL's task. The release reads the phase and moves Recording to Saving in one
+  step under the session's lock. Slice 5's part 2 adds the old's transcription after a save,
+  `BeginArchivedTranscription` and `HandleTranscriptionEvent` (§19, Transcribe).
 - **The check takes a window's peak from its own mean** (the person's decision, 2026-12-22). The old took it from
   zero, and a capture's offset, 1400 to 1900 (The microphone's walk), passes 700 in every window, so silence opened
   the sheet. A 15 ms window's mean is the offset, and speech is what swings about it; the threshold and the three
@@ -1857,10 +1858,11 @@ approved ones.**
   refuses every hold.
 - **The save waits until "Saving…" is on the glass** (`lvgl_display::AfterNextFrame`, as Format SD's request
   does), then runs on LVGL's task. `SubmitTagSelection` writes the WAV and its metadata and rescans, and the outcome
-  lands at once through `record::LandSave`. A to-do is the session's Task. A save transcribes nothing until slice 5's part 2, so it
-  says "Recording saved". On a V1.0 the write took 260 to 278 ms for a 4 to 5 s clip and 465 ms for 10 s (`[MEAS]`,
-  Record's walk), holding LVGL's task that long. The wait for the frame is one slot, which Format SD's request uses
-  too, so a format confirmed while a save waits is refused as failed.
+  lands at once through `record::LandSave`. A to-do is the session's Task. With Gemini not ready the save says
+  "Recording saved"; with it ready the clip's transcription starts (§19, Transcribe). On a V1.0 the write took 260 to
+  278 ms for a 4 to 5 s clip and 465 ms for 10 s (`[MEAS]`, Record's walk), holding LVGL's task that long. The wait
+  for the frame is one slot, which Format SD's request uses too, so a format confirmed while a save waits is refused
+  as failed.
 - **The new row comes with the next listing.** A saved recording is a row only a listing builds, so the lists are
   listed again at the status task's next poll, within 2 s, and the list on top draws it then. Record's own redraw
   moves the focus down only past a row its deck already holds.
@@ -2040,8 +2042,8 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
 ### Gemini
 
 **`gemini_service` is the earlier firmware's key store and its check with Google, and `live_gemini.cpp` puts it
-behind the status bar's Gemini star; Transcribe and Summarize stay the mock's until parts 2 and 3** (`[P]` 2026-12-22,
-"Three parts").
+behind the status bar's Gemini star; Transcribe is part 2's (below), and Summarize stays the mock's until part 3**
+(`[P]` 2026-12-22, "Three parts").
 The key comes from the bench build's console until the setup page takes it (`[P]` 2026-12-22, "Bench build only").
 
 - **The key is the earlier firmware's NVS entry**, namespace `gemini`, key `api_key`, in plain NVS
@@ -2067,9 +2069,9 @@ The key comes from the bench build's console until the setup page takes it (`[P]
   - Text no key could be is refused before it is stored, and writes nothing.
   - The old's Kconfig key, its last four characters and the setup page's routes are gone; the portal waits.
   - A key Google refused (400, 401 or 403) is not sent again at every Wi-Fi event, where the earlier firmware sent it.
-    A rejoin, a new key or `gemini check` sends it again. Any other answer — 408, 429, a 5xx — or none is tried at the
-    first Wi-Fi event a minute or more later, so the scans and other events while joined do not repeat a check Google
-    turned away for its quota or its own fault. A rejoin, a new key or `gemini check` goes at once.
+    Any other answer — 408, 429, a 5xx — or none is tried at the first Wi-Fi event a minute or more later, so the scans
+    and other events while joined do not repeat a check Google turned away for its quota or its own fault. A rejoin, a
+    new key or `gemini check` sends the key again at once, after either.
   - The HTTP client and TLS log at warning, so no build prints the header.
 
 ### Gemini's key at the bench
@@ -2082,8 +2084,9 @@ it** (`[P]` 2026-12-22, "You run the script once"). The setup page replaces this
   `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` on, `gemini key <key>` stores a key and `gemini forget` erases it. Each answers
   only "key saved", "key refused", "key not saved" or the like. The switch is `default n`
   (`components/folloup/Kconfig`), on only in `sdkconfig.bench`, built in `build-bench/`; a shipped build answers
-  `gemini key …` as an unknown word, without echoing it. `make_dist.py` refuses a release built with any `CONFIG_FOLLOUP_BENCH_` switch on. After
-  `gemini key` the console logs its own stack's room never used, since the word runs on the console's task.
+  `gemini key …` as an unknown word, without echoing it. `make_dist.py` refuses a release built with any
+  `CONFIG_FOLLOUP_BENCH_` switch on. After `gemini key` the console logs its own stack's room never used, since the
+  word runs on the console's task.
 - **The console's line is 160 bytes and wiped after each command**, so a key a bench word took does not stay on its
   stack. By `console_line.h`'s rules, a longer line is dropped whole with "a line past 159 characters dropped", never
   cut, as BYTE-90's console does, so a cut key is never stored as another. An unknown command's warning names its
@@ -2127,3 +2130,61 @@ it** (`[P]` 2026-12-22, "You run the script once"). The setup page replaces this
   `gemini` reads `ready=1 star=1`, and the star stands beside the Wi-Fi mark on Home's bar. After a reset the key
   loads and Google accepts it 0.9 s after the check begins, on the bench build and on the shipping build. Not seen on
   a V2.0.
+
+### Transcribe
+
+**A recording is transcribed by the earlier firmware's three requests to Gemini, on its one-at-a-time
+`transcription_service`, and the recording session writes the transcript beside it on the card; the screens tell it
+through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
+
+- **Three things start one**: Vibe check's Transcribe and Details' Transcribe, through the session's
+  `BeginArchivedTranscription`, which reads the recording's WAV back from the card; and a save while Gemini is ready,
+  which hands the clip just recorded straight over (`SubmitTagSelection`). Gemini is ready by the star's rule: the key
+  accepted and Wi-Fi joined. Vibe check's box says which of the two is missing.
+- **`gemini_service::Transcribe` is the earlier firmware's**: a resumable upload's start, whose answer's
+  `x-goog-upload-url` header names the upload; the upload, the 44-byte WAV header and the clip's chunks streamed with
+  `upload, finalize`; then `generateContent` of `gemini-2.5-flash-lite` on the file's URI with the old's verbatim
+  prompt at temperature 0. The upload waits 30 s and the generation 60 s. The start and the generation carry the
+  key, copied for the call and wiped at its end; the upload carries none, and its address is its session, never
+  logged.
+- **One runs at a time** on a `transcription` task of 8192 bytes at priority 2, as the old's. A second start, a start
+  with Gemini not ready and an empty clip are refused with the old's codes and messages. A hold is refused while one
+  runs (`kTranscriptionInFlight`), whether the session or the model knows it first.
+- **The outcome lands on LVGL's task.** The service tells its end on its own task, with no lock held; `live_model`
+  hands it to LVGL's next pass, where the session writes the transcript (`SaveTranscript`), every live list takes the
+  words in place, and the model's request lands on its owner — Vibe check's, Notes' or To-dos' after a save (told by
+  Record on whatever screen is on top), or Details' own. The write's own rescan costs no listing.
+- **"Transcribing…" is a mark on the live lists**, never on the card: the row of the recording being transcribed says
+  it in every list, the Sticky and Vibe check's deck, and each listing while it runs marks it again. A save's row joins
+  at the next listing already marked.
+- **Google's limit** (`RESOURCE_EXHAUSTED`, 429) at the generation lands as `TranscribeFailure::kLimit`, the screens'
+  Gemini-limit sentence. Only the generation's answer is read for Google's status, as in the old: a limit at the
+  upload's start or finalize is `upload_start_failed` or `upload_finalize_failed`. Those, any other failure, and a
+  transcript the card refused land as the generic sentence. The recording stays, audio only.
+- **What the port changes from the old**: the handler is told with no lock held; the log names a transcript's
+  length, never its words; and the generation's answer is capped at 32 KB. An end the session is not waiting on is
+  dropped on LVGL's task: a refused start's, which the start already answered, and one that lands after another
+  request has begun.
+
+### Transcribe's host tests and walk
+
+- **`gemini_transcribe_test`** runs `Transcribe` on scripted stand-ins for the HTTP client, in 42 checks. It checks
+  the three requests, their headers and order, the WAV header and the samples across chunks, the prompt and the file's
+  URI, and a transcript joined and trimmed. It checks the key: one wipe a run, none on the upload, and neither it nor
+  the upload address in the log. It checks each failure: no key, an empty clip, 403 at the start, no upload address, a
+  write cut short, 500 at the upload, no file URI, 429 `RESOURCE_EXHAUSTED`, a blank transcript, no candidate, and an
+  answer over 32 KB.
+- **`transcription_service_test`** runs the worker on a stand-in Gemini, in 41 checks. It checks the refusals and their
+  codes, the task's name, and one request at a time. It checks that the clip is let go before the handler hears the
+  end, and that the handler reads the in-flight flag with no lock held. It checks Google's code kept on a failure, a
+  task that cannot start, and no words in the log.
+- **`recording_session_test`** adds the session's three paths — a save that transcribes or not, an archived start,
+  its refusals and a clip that does not load, the transcript written or kept out — 106 checks in all.
+- **`live_model_test`** adds the glue — 613 checks in all: Vibe check's Transcribe through a listing, Details'
+  through Google's limit and then its words, a save's transcription landing through Record, and stale ends dropped.
+- **The walk on a V1.0** (`[MEAS]`, 2026-12-22): a 5.8 s note held and saved with Gemini ready landed its transcript
+  6.3 s after the save, with Gemini's three requests at 6.0 s (the upload 2.0 s). The transcript and metadata write held
+  the card 150 ms, and the WAV's 379 ms. Its row and Details showed the words, and both kept them after a reset.
+  Transcribe on an older audio-only note loaded its 4.8 s clip in 111 ms and landed in 8.6 s. The worker kept 3868 of
+  its 8192 bytes unused. Not seen: "Transcribing…" on the glass, which the walk's port held through the wait, and a
+  fresh save of clear speech: the room drowned the Mac's voice, so Gemini answered timestamps. Not walked on a V2.0.

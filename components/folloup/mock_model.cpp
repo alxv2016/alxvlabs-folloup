@@ -215,10 +215,23 @@ const LiveFollowups *s_live_followups = nullptr;  // set by live_model on the de
 const LiveNotes *s_live_notes = nullptr;
 const LiveTodos *s_live_todos = nullptr;
 const LiveIdeas *s_live_ideas = nullptr;
+const LiveTranscribe *s_live_transcribe = nullptr;
 bool LiveFollowupsOn();
 bool LiveNotesOn();
 bool LiveTodosOn();
 bool LiveIdeasOn();
+bool LiveTranscribeOn();
+// The live transcription's link, both off while none is set or the mock is forced.
+void LiveLink(bool *wifi, bool *gemini);
+// Each owner's live request names its recording by its own copy: a row's string goes with the list's next change, and
+// a request outlives it (one for Vibe check's, Notes', To-dos' and Details' own, in that order).
+enum LiveOwner : uint8_t { kLiveIdeas, kLiveNotes, kLiveTodos, kLiveDetails, kLiveOwners };
+std::string s_live_request_ids[kLiveOwners];
+const char *KeepLiveId(LiveOwner owner, const char *recording_id)
+{
+    s_live_request_ids[owner] = recording_id;
+    return s_live_request_ids[owner].c_str();
+}
 FollowupWrite s_followup_delete = FollowupWrite::kDone, s_followup_complete = FollowupWrite::kDone;  // what the variant answers Delete and Mark complete
 
 // --- The Sticky -------------------------------------------------------------------------------------------------------------------------
@@ -826,7 +839,34 @@ bool LiveIdeasOn()
     return s_live_ideas != nullptr && !s_mock_forced;
 }
 
+bool LiveTranscribeOn()
+{
+    return s_live_transcribe != nullptr && !s_mock_forced;
+}
+
+void LiveLink(bool *wifi, bool *gemini)
+{
+    *wifi = false;
+    *gemini = false;
+    if (LiveTranscribeOn()) {
+        s_live_transcribe->link(wifi, gemini);
+    }
+}
+
+// Details' and Record's one flag: a transcription can be asked for, Wi-Fi joined and Gemini ready.
+bool LiveGeminiReady()
+{
+    bool wifi = false, gemini = false;
+    LiveLink(&wifi, &gemini);
+    return wifi && gemini;
+}
+
 }  // namespace
+
+void SetLiveTranscribe(const LiveTranscribe *live)
+{
+    s_live_transcribe = live;
+}
 
 void SetLiveFollowups(const LiveFollowups *live)
 {
@@ -1002,7 +1042,12 @@ void BeginIdeas()
 const IdeasData &Ideas()
 {
     if (LiveIdeasOn()) {
-        return s_live_ideas->read();
+        // The live deck with the live link, and Vibe check's request, which the model keeps as the mock's.
+        static IdeasData live;
+        live = s_live_ideas->read();
+        LiveLink(&live.wifi, &live.gemini);
+        live.transcribe = s_ideas.transcribe;
+        return live;
     }
     if (!s_ideas_loaded) {
         Use(IdeasVariant::kV1);  // V1 until a variant is chosen, as Home's is P1
@@ -1085,7 +1130,27 @@ IdeaWrite FollowUpIdea(const char *recording_id)
 bool StartTranscribe(const char *recording_id)
 {
     if (LiveIdeasOn()) {
-        return false;  // no Wi-Fi or Gemini until slices 4 and 5 (FOLLOUP_UI_PORT §19)
+        // The old's guard on the live deck, then the session's start; its rows say "Transcribing…" (FOLLOUP_UI_PORT
+        // §19, slice 5). The id is kept first: the start changes the lists, whose strings a caller may pass.
+        if (recording_id == nullptr || !LiveTranscribeOn() || TranscriptionRunning()) {
+            return false;
+        }
+        const IdeasData &deck = Ideas();
+        const IdeaItem *idea = nullptr;
+        for (int i = 0; i < deck.count && !deck.repeat; ++i) {
+            if (std::strcmp(deck.items[i].recording_id, recording_id) == 0) {
+                idea = &deck.items[i];
+            }
+        }
+        if (idea == nullptr || idea->words_state == IdeaWords::kTranscript || !deck.wifi || !deck.gemini) {
+            return false;
+        }
+        const char *id = KeepLiveId(kLiveIdeas, recording_id);
+        if (!s_live_transcribe->begin(id)) {
+            return false;
+        }
+        s_ideas.transcribe = {TranscribePhase::kStarted, id, TranscribeFailure::kGeneric, s_ideas.transcribe.generation + 1, false};
+        return true;
     }
     (void)Ideas();
     const int at = FindIdea(recording_id);
@@ -1148,8 +1213,8 @@ const NotesData &Notes()
     if (!s_notes_loaded) {
         Use(NotesVariant::kN1);  // N1 until a variant is chosen, as Home's is P1
     }
-    // A recording gone takes its day's count with it. On the device, the card's list; the transcription stays the
-    // mock's until slice 5 (FOLLOUP_UI_PORT §19).
+    // A recording gone takes its day's count with it. On the device, the card's list, and the request a save started
+    // (FOLLOUP_UI_PORT §19, slice 5).
     s_notes.list = LiveNotesOn() ? s_live_notes->read() : s_notes_deck.data;
     return s_notes;
 }
@@ -1341,10 +1406,14 @@ TranscribeRequest &RequestOfDetails()
     return s_details_own;
 }
 
-// The request that is running now, whichever owner holds it: Notes', To-dos' or Details' own. The archive has one request in flight (the earlier firmware's `request_in_flight`), so
-// a request started under one owner holds Transcribe back under the others. A deck never loaded holds no request.
+// The request that is running now, whichever owner holds it: Notes', To-dos' or Details' own, and on the device Vibe check's too, since the one transcription service runs them all.
+// The archive has one request in flight (the earlier firmware's `request_in_flight`), so a request started under one owner holds Transcribe back under the others. A deck never
+// loaded holds no request.
 const TranscribeRequest *RunningRequest()
 {
+    if (LiveTranscribeOn() && s_ideas.transcribe.phase == TranscribePhase::kStarted) {
+        return &s_ideas.transcribe;
+    }
     if (s_notes_loaded && s_notes.transcribe.phase == TranscribePhase::kStarted) {
         return &s_notes.transcribe;
     }
@@ -1360,6 +1429,14 @@ bool UntoldOutcome(const TranscribeRequest &req)
     return (req.phase == TranscribePhase::kSucceeded || req.phase == TranscribePhase::kFailed) && !req.told;
 }
 
+// Details opened on a live list's recording: its copy is its own (CopyLive), and no deck holds it.
+bool DetailsLive()
+{
+    return s_details_loaded && !s_details_variant && s_details_deck == nullptr;
+}
+
+void TakeLiveWords(const char *words);
+
 // The working copy as its owners have it: the recording from the deck it was opened from, and the request as this recording's. One request runs at a time, whichever recording and
 // owner it is for, so a request for another recording is no news here: it leaves the request idle and says only that Transcribe has to wait.
 void SyncDetails()
@@ -1369,7 +1446,16 @@ void SyncDetails()
             s_details.item.has_transcript = found->body == B::kTranscript;
             s_details.item.words = s_details.item.has_transcript ? found->words : "";
         }
+    } else if (DetailsLive() && !s_details.item.has_transcript) {
+        // A live recording's transcript arrives in the live lists, in place: Details takes its words from there.
+        Deck *deck = nullptr;
+        const char *day = nullptr;
+        const FollowupItem *found = FindInDecks(s_details.item.recording_id, deck, day);
+        if (found != nullptr && deck == nullptr && found->body == B::kTranscript) {
+            TakeLiveWords(found->words);
+        }
     }
+    s_details.gemini = DetailsLive() ? LiveGeminiReady() : s_details.gemini;
     const TranscribeRequest &owner = RequestOfDetails();
     const bool mine = owner.recording_id != nullptr && std::strcmp(owner.recording_id, s_details.item.recording_id) == 0;
     s_details.transcribe = mine ? owner : kNoRequest;
@@ -1429,6 +1515,15 @@ const FollowupItem *CopyLive(const FollowupItem &found, const char *&day)
     return &s_live_copy.item;
 }
 
+// A live recording's transcript, copied into Details' own copy.
+void TakeLiveWords(const char *words)
+{
+    s_live_copy.words = words;
+    s_live_copy.item.words = s_live_copy.words.c_str();
+    s_details.item.words = s_live_copy.words.c_str();
+    s_details.item.has_transcript = true;
+}
+
 }  // namespace
 
 bool OpenDetails(const char *recording_id)
@@ -1464,9 +1559,9 @@ bool OpenDetails(const char *recording_id)
     s_details = {{found->recording_id, day, found->time, found->duration, found->tag, transcript ? found->words : "", transcript, pinned}, true, kNoRequest, false};
     // A row that says it is being transcribed, with no request running anywhere, is a transcription Details has not been told of: it starts a request of its own, a new generation whose
     // wait is news. An outcome told before stays told: it belongs to the request that ended, and only a running request shows a wait. An outcome not yet told is never taken
-    // over: the screen that tells it comes first.
+    // over: the screen that tells it comes first. A live row says so only while the live request of its owner runs, so it starts none.
     TranscribeRequest &req = RequestOfDetails();
-    if (found->body == B::kTranscribing && RunningRequest() == nullptr && !UntoldOutcome(req)) {
+    if (!live && found->body == B::kTranscribing && RunningRequest() == nullptr && !UntoldOutcome(req)) {
         req = {TranscribePhase::kStarted, found->recording_id, TranscribeFailure::kGeneric, req.generation + 1, false};
     }
     SyncDetails();
@@ -1479,6 +1574,15 @@ bool StartDetailsTranscription()
     TranscribeRequest &req = RequestOfDetails();
     if (s_details.item.has_transcript || !s_details.gemini || RunningRequest() != nullptr) {
         return false;
+    }
+    if (DetailsLive()) {
+        // The session's start, on Details' own request; the live rows say "Transcribing…" (FOLLOUP_UI_PORT §19, slice 5).
+        if (TranscriptionRunning() || !s_live_transcribe->begin(s_details.item.recording_id)) {
+            return false;
+        }
+        req = {TranscribePhase::kStarted, KeepLiveId(kLiveDetails, s_details.item.recording_id), TranscribeFailure::kGeneric, req.generation + 1, false};
+        SyncDetails();
+        return true;
     }
     req = {TranscribePhase::kStarted, s_details.item.recording_id, TranscribeFailure::kGeneric, req.generation + 1, false};
     // The list the recording came from shows it transcribing.
@@ -1506,7 +1610,8 @@ bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure)
     if (s_details_deck != nullptr) {
         s_details_deck->LandTranscript(req.recording_id, succeeded, kDetailsShort);
     }
-    if (succeeded && std::strcmp(req.recording_id, s_details.item.recording_id) == 0) {
+    // A live recording's words come from the live lists, which have them before the outcome lands (SyncDetails).
+    if (succeeded && !DetailsLive() && std::strcmp(req.recording_id, s_details.item.recording_id) == 0) {
         s_details.item.has_transcript = true;
         s_details.item.words = kDetailsShort;
     }
@@ -1600,7 +1705,23 @@ TranscribeRequest &DeckRequest(RecordTag tag)
 
 bool TranscriptionRunning()
 {
-    return RunningRequest() != nullptr || (s_ideas_loaded && s_ideas.transcribe.phase == TranscribePhase::kStarted);
+    // On the device the service's own request counts too: it starts before the model's and ends a moment before its outcome lands.
+    return RunningRequest() != nullptr || (s_ideas_loaded && s_ideas.transcribe.phase == TranscribePhase::kStarted) ||
+           (LiveTranscribeOn() && s_live_transcribe->running());
+}
+
+TranscribeOwner RunningTranscription()
+{
+    if ((s_ideas_loaded || LiveTranscribeOn()) && s_ideas.transcribe.phase == TranscribePhase::kStarted) {
+        return TranscribeOwner::kIdeas;
+    }
+    if (s_notes_loaded && s_notes.transcribe.phase == TranscribePhase::kStarted) {
+        return TranscribeOwner::kNotes;
+    }
+    if (s_todos_loaded && s_todos.transcribe.phase == TranscribePhase::kStarted) {
+        return TranscribeOwner::kTodos;
+    }
+    return s_details_own.phase == TranscribePhase::kStarted ? TranscribeOwner::kDetails : TranscribeOwner::kNone;
 }
 
 const RecordData &Record()
@@ -1610,7 +1731,7 @@ const RecordData &Record()
     }
     if (LiveRecordOn()) {
         s_record.card = s_live_record->card();
-        s_record.gemini = false;  // slice 5's
+        s_record.gemini = LiveGeminiReady();
     }
     return s_record;
 }
@@ -1727,14 +1848,21 @@ RecordSaved FinishRecordSave(bool succeeded)
     s_record.phase = RecordPhase::kIdle;
     const RecordTag tag = s_record.tag;
     if (LiveRecordOn()) {
-        // The card holds the recording now; its row comes with the lists' next listing, and no transcription starts
-        // until slice 5.
+        // The card holds the recording now; its row comes with the lists' next listing. With Gemini ready the session
+        // started its transcription with the save: the deck's request, as the mock's, so its one-at-a-time guard sees it.
         if (!succeeded) {
             return RecordSaved::kFailed;
         }
         s_last_saved = s_live_record->saved_id();
         s_last_tag = tag;
-        return RecordSaved::kSaved;
+        if (s_last_saved == nullptr || !LiveTranscribeOn() || !s_live_transcribe->after_save()) {
+            return RecordSaved::kSaved;
+        }
+        LoadDeck(tag);
+        TranscribeRequest &req = DeckRequest(tag);
+        const char *id = KeepLiveId(IsTodo(tag) ? kLiveTodos : kLiveNotes, s_last_saved);
+        req = {TranscribePhase::kStarted, id, TranscribeFailure::kGeneric, req.generation + 1, false, true};
+        return RecordSaved::kTranscribing;
     }
     Deck &deck = IsTodo(tag) ? s_todos_deck : s_notes_deck;
     LoadDeck(tag);  // a deck no one built is the variant's first, as Home's is P1

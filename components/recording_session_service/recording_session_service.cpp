@@ -1,11 +1,11 @@
 // The recording session, ported from the earlier firmware's recording_session_service.cpp with its names and logic
-// kept (FOLLOUP_UI_PORT §19, slice 3).
+// kept (FOLLOUP_UI_PORT §19, slices 3 and 5).
 //
-// What changes from the old: the transcription in flight comes from the caller's Context until slice 5 ports
-// transcription_service; a save never starts a transcription, since Gemini is slice 5's, so a saved clip ends the
-// session Complete, "saved without transcription"; HandlePowerPressUp moves to Saving only while the phase is still
-// Recording, so the cap's clip, landing on the capture task between its read and its write, is never overwritten.
-// What is left out until slice 5: BeginArchivedTranscription and HandleTranscriptionEvent.
+// What changes from the old: a hold is refused while the caller's Context says a transcription runs as well as while
+// transcription_service has one in flight, since the model's request outlives the service's by the hop to LVGL's
+// task; HandlePowerPressUp moves to Saving only while the phase is still Recording, so the cap's clip, landing on the
+// capture task between its read and its write, is never overwritten; and the logs name a transcript's length, never
+// its words.
 
 #include "recording_session_service.h"
 
@@ -14,6 +14,7 @@
 #include <mutex>
 
 #include "esp_log.h"
+#include "gemini_service.h"
 #include "storage_service.h"
 
 namespace recording_session_service {
@@ -25,6 +26,7 @@ constexpr const char *kArmedStatus = "Keep holding to record";
 constexpr const char *kRecordingStatus = "Recording";
 constexpr const char *kChooseTagStatus = "Choose recording type";
 constexpr const char *kSavingStatus = "Saving recording";
+constexpr const char *kTranscribingStatus = "Transcribing recording";
 constexpr const char *kSavedWithoutTranscriptStatus = "Recording saved without transcription";
 constexpr const char *kDiscardedStatus = "Recording discarded";
 constexpr uint32_t kMinTranscriptionDurationMs = 500;
@@ -142,7 +144,7 @@ BlockedReason EvaluateBlockedReason(const Context &context)
     if (!recording_service::IsInitialized()) {
         return BlockedReason::kRecorderUnavailable;
     }
-    if (context.transcription_in_flight) {
+    if (context.transcription_in_flight || transcription_service::RequestInFlight()) {
         return BlockedReason::kTranscriptionInFlight;
     }
     return BlockedReason::kNone;
@@ -252,6 +254,64 @@ Snapshot GetSnapshot()
 const std::array<TagOption, 4> &TagOptions()
 {
     return kTagOptions;
+}
+
+bool BeginArchivedTranscription(const std::string &recording_id)
+{
+    if (Init() != ESP_OK || recording_id.empty()) {
+        return false;
+    }
+
+    // The recording->transcription pipeline reused for a clip already on the card: its WAV is read back into memory,
+    // handed to the same transcription service, and HandleTranscriptionEvent saves the transcript.
+    // Only the service's flag is read here: between the worker's end and HandleTranscriptionEvent the session still
+    // says Transcribing with nothing in flight, and the caller holds that gap (the model's TranscriptionRunning).
+    if (transcription_service::RequestInFlight()) {
+        return false;  // a recording's or another recording's transcription is already running
+    }
+
+    recording_service::RecordedClipPtr clip = recording_archive_service::LoadClip(recording_id);
+    if (!clip || clip->empty()) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_snapshot.phase = Phase::kFailed;
+        s_snapshot.request_in_flight = false;
+        s_snapshot.last_status_message = "Couldn't load recording audio";
+        s_snapshot.last_error_code = "clip_load_failed";
+        s_snapshot.last_error_message = "Failed to read WAV from SD";
+        NotifyLocked();
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_snapshot.clip_saved = true;  // the recording already lives on the card
+        s_snapshot.transcript_saved = false;
+        s_pending_recording_id = recording_id;
+    }
+
+    if (transcription_service::BeginTranscription(clip)) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_snapshot.phase = Phase::kTranscribing;
+        s_snapshot.request_in_flight = true;
+        s_snapshot.last_status_message = kTranscribingStatus;
+        s_snapshot.last_error_code.clear();
+        s_snapshot.last_error_message.clear();
+        NotifyLocked();
+        return true;
+    }
+
+    // It could not start (Gemini not ready, say): the transcription's refusal is the session's failure.
+    const transcription_service::Snapshot ts = transcription_service::GetSnapshot();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_snapshot.phase = Phase::kFailed;
+    s_snapshot.request_in_flight = false;
+    s_snapshot.last_status_message =
+        ts.last_status_message.empty() ? "Transcription unavailable" : ts.last_status_message;
+    s_snapshot.last_error_code = ts.last_error_code;
+    s_snapshot.last_error_message = ts.last_error_message;
+    s_pending_recording_id.clear();
+    NotifyLocked();
+    return false;
 }
 
 bool HandlePowerPressDown(const Context &context)
@@ -427,6 +487,53 @@ void LogSaveResult(const recording_archive_service::SaveResult &result)
              OrNone(result.error_code));
 }
 
+// The save ends with no transcription: "Recording saved" when the clip reached the card, the archive's failure if not.
+bool EndSaveWithoutTranscription(const recording_archive_service::SaveResult &save_result)
+{
+    recording_service::DiscardClip();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_snapshot.request_in_flight = false;
+    s_snapshot.phase = save_result.clip_saved ? Phase::kComplete : Phase::kFailed;
+    s_snapshot.last_status_message =
+        save_result.clip_saved ? kSavedWithoutTranscriptStatus
+                               : (save_result.status_message.empty() ? "Save failed" : save_result.status_message);
+    s_snapshot.last_error_code = save_result.error_code;
+    s_snapshot.last_error_message = save_result.error_message;
+    if (save_result.clip_saved && save_result.error_code.empty()) {
+        s_snapshot.last_error_message.clear();
+    }
+    NotifyLocked();
+    return save_result.clip_saved;
+}
+
+// A clip on the card with Gemini ready starts its transcription, and the session waits in Transcribing. The worker
+// holds its own reference to the clip, so the recorder lets its copy go. False leaves the save to end as it did.
+bool BeginTranscriptionAfterSave(const recording_service::RecordedClipPtr &clip,
+                                 const recording_archive_service::SaveResult &save_result)
+{
+    const bool gemini_ready = gemini_service::GetSnapshot().runtime.ready;
+    const bool should_transcribe = save_result.clip_saved && gemini_ready;
+    ESP_LOGI(kTag, "Transcription decision: clip_saved=%d gemini_ready=%d should_transcribe=%d",
+             save_result.clip_saved ? 1 : 0, gemini_ready ? 1 : 0, should_transcribe ? 1 : 0);
+    if (!should_transcribe) {
+        return false;
+    }
+    if (!transcription_service::BeginTranscription(clip)) {
+        ESP_LOGW(kTag, "Transcription did not start after save: id=%s", OrNone(save_result.recording_id));
+        return false;
+    }
+
+    recording_service::DiscardClip();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_snapshot.phase = Phase::kTranscribing;
+    s_snapshot.request_in_flight = true;
+    s_snapshot.last_status_message = kTranscribingStatus;
+    s_snapshot.last_error_code.clear();
+    s_snapshot.last_error_message.clear();
+    NotifyLocked();
+    return true;
+}
+
 // Note, Task or Idea: the clip is written to the card through the archive, its tag with it, and dropped after.
 bool SaveSelectedClip(size_t index)
 {
@@ -468,23 +575,43 @@ bool SaveSelectedClip(size_t index)
         s_pending_recording_id = save_result.recording_id;
     }
 
-    // The old started the transcription here when Gemini was ready; slice 5 brings it back.
-    recording_service::DiscardClip();
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_snapshot.request_in_flight = false;
-        s_snapshot.phase = save_result.clip_saved ? Phase::kComplete : Phase::kFailed;
-        s_snapshot.last_status_message =
-            save_result.clip_saved ? kSavedWithoutTranscriptStatus
-                                   : (save_result.status_message.empty() ? "Save failed" : save_result.status_message);
+    if (BeginTranscriptionAfterSave(clip, save_result)) {
+        return true;
+    }
+
+    return EndSaveWithoutTranscription(save_result);
+}
+
+// The transcript written beside its recording: "Transcript saved to SD", or the recording kept without it.
+void AttachTranscript(const std::string &recording_id, const std::string &transcript_text,
+                      const transcription_service::Event &event)
+{
+    ESP_LOGI(kTag, "Attaching transcript to saved recording: id=%s chars=%u", recording_id.c_str(),
+             static_cast<unsigned>(transcript_text.size()));
+    const recording_archive_service::SaveResult save_result =
+        recording_archive_service::SaveTranscript(recording_id, transcript_text);
+    ESP_LOGI(kTag,
+             "Transcript save result: success=%d transcript_saved=%d metadata_saved=%d transcript=%s metadata=%s "
+             "error=%s",
+             save_result.success ? 1 : 0, save_result.transcript_saved ? 1 : 0, save_result.metadata_saved ? 1 : 0,
+             OrNone(save_result.transcript_path), OrNone(save_result.metadata_path), OrNone(save_result.error_code));
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_snapshot.transcript_saved = save_result.transcript_saved;
+    s_snapshot.last_saved_transcript_path = save_result.transcript_path;
+    s_snapshot.last_transcript = transcript_text;
+    s_snapshot.phase = Phase::kComplete;
+    s_snapshot.request_in_flight = false;
+    s_snapshot.last_status_message =
+        save_result.transcript_saved ? "Transcript saved to SD" : kSavedWithoutTranscriptStatus;
+    if (save_result.transcript_saved) {
         s_snapshot.last_error_code = save_result.error_code;
         s_snapshot.last_error_message = save_result.error_message;
-        if (save_result.clip_saved && save_result.error_code.empty()) {
-            s_snapshot.last_error_message.clear();
-        }
-        NotifyLocked();
+    } else {
+        s_snapshot.last_error_code = event.snapshot.last_error_code;
+        s_snapshot.last_error_message = event.snapshot.last_error_message;
     }
-    return save_result.clip_saved;
+    s_pending_recording_id.clear();
+    NotifyLocked();
 }
 
 }  // namespace
@@ -511,6 +638,7 @@ void HandleRecordingEvent(const recording_service::Event &event)
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         SyncRecordingStateLocked(event.ui_state);
+        s_snapshot.request_in_flight = transcription_service::RequestInFlight();
 
         if (event.state == recording_service::State::kArmed && s_snapshot.phase == Phase::kIdle) {
             s_snapshot.phase = Phase::kArmed;
@@ -538,6 +666,42 @@ void HandleRecordingEvent(const recording_service::Event &event)
     if (discard_invalid_clip) {
         recording_service::DiscardClip();
     }
+}
+
+void HandleTranscriptionEvent(const transcription_service::Event &event)
+{
+    if (Init() != ESP_OK) {
+        return;
+    }
+
+    bool should_attach_transcript = false;
+    std::string pending_recording_id;
+    std::string transcript_text;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_snapshot.request_in_flight = event.snapshot.request_in_flight;
+        if (s_snapshot.phase == Phase::kTranscribing && !event.snapshot.request_in_flight &&
+            !event.snapshot.last_transcript.empty() && !s_pending_recording_id.empty()) {
+            should_attach_transcript = true;
+            pending_recording_id = s_pending_recording_id;
+            transcript_text = event.snapshot.last_transcript;
+        }
+    }
+
+    if (should_attach_transcript) {
+        AttachTranscript(pending_recording_id, transcript_text, event);
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_snapshot.phase == Phase::kTranscribing && !event.snapshot.request_in_flight) {
+        s_snapshot.phase = s_snapshot.clip_saved ? Phase::kComplete : Phase::kFailed;
+        s_snapshot.last_status_message = s_snapshot.clip_saved ? kSavedWithoutTranscriptStatus : "Transcription failed";
+        s_snapshot.last_error_code = event.snapshot.last_error_code;
+        s_snapshot.last_error_message = event.snapshot.last_error_message;
+        s_pending_recording_id.clear();
+    }
+    NotifyLocked();
 }
 
 const char *PhaseName(Phase phase)

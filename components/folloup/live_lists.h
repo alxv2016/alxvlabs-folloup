@@ -48,6 +48,12 @@ public:
     bool SetPinned(const char *id, bool pinned);
     // The recording `id` gone, and its day with it when it was the day's last. False when no row has the id.
     bool Remove(const char *id);
+    // The row of the recording `id` says "Transcribing…" while its transcription runs, and every other row does not;
+    // nullptr or "" clears them all (FOLLOUP_UI_PORT §19, slice 5). True when a row changed.
+    bool SetTranscribing(const char *id);
+    // The recording `id` has its transcript, in place: its words, no audio glyph, no "Transcribing…". False when no
+    // row has the id.
+    bool SetWords(const char *id, const std::string &words);
     // Whether two lists draw the same: a listing that changed nothing on the glass costs no refresh.
     bool SameAs(const List &other) const;
 
@@ -64,6 +70,7 @@ private:
         bool audio_only = false;
         bool checked = false;
         bool pinned = false;
+        bool transcribing = false;  // the live model's mark, never the card's: its transcription runs
     };
     struct Day {
         std::string key;  // "YYYY-MM-DD", or empty for the undated

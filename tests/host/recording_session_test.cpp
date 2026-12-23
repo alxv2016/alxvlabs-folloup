@@ -7,6 +7,11 @@
 // press and release over it, the clip's check (too short under 500 ms, no speech with fewer than three windows of 240
 // samples peaking at 700), the tag saving to the archive or Discard throwing it away, the blocked reasons, a release
 // after the cap's clip has landed, and a release while only armed (FOLLOUP_UI_PORT §19; STICKY_HARDWARE_SPECS §4.2).
+// Slice 5's paths, over a stand-in transcription service: a save with Gemini ready starts the clip's transcription,
+// one with Gemini not ready or a refused start ends "saved without transcription"; BeginArchivedTranscription loads
+// the recording from the card and starts it, refuses while one runs, and fails when the audio does not load or the
+// service refuses; the transcription's end writes the transcript beside the recording, or keeps the recording without
+// one when no transcript came or the card refused it; and a transcription in flight blocks the press.
 // host-sources: components/recording_service/capture.cpp components/recording_service/recording_service.cpp
 // host-sources: components/recording_session_service/recording_session_service.cpp
 // Build and run: bash tests/host/run.sh recording_session
@@ -17,11 +22,13 @@
 
 #include "board_config.h"
 #include "freertos/task.h"
+#include "gemini_service.h"
 #include "microphone_service.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
 #include "recording_session_service.h"
 #include "storage_service.h"
+#include "transcription_service.h"
 
 namespace rs = recording_service;
 namespace session = recording_session_service;
@@ -66,6 +73,20 @@ bool s_save_ok = true;
 int s_saves = 0;
 archive::RecordingTag s_saved_tag = archive::RecordingTag::kNote;
 size_t s_saved_samples = 0;
+// Slice 5: a recording read back (`LoadClip`), and a transcript written beside one (`SaveTranscript`).
+bool s_load_ok = true;
+std::string s_loaded_id;
+bool s_transcript_ok = true;
+int s_transcript_saves = 0;
+std::string s_transcript_id;
+std::string s_transcript_words;
+
+// Gemini and the transcription service: whether Gemini is ready, whether a start is taken, and what was handed over.
+bool s_gemini_ready = false;  // off until slice 5's tests, so slice 3's saves start no transcription
+bool s_begin_ok = true;
+bool s_in_flight = false;
+int s_begins = 0;
+size_t s_begun_samples = 0;
 
 int Silence(size_t) { return 0; }
 int Ramp(size_t i) { return static_cast<int>(i % 30000); }
@@ -191,7 +212,66 @@ const char *TagName(RecordingTag tag)
 {
     return tag == RecordingTag::kTask ? "task" : tag == RecordingTag::kIdea ? "idea" : "note";
 }
+recording_service::RecordedClipPtr LoadClip(const std::string &recording_id)
+{
+    s_loaded_id = recording_id;
+    if (!s_load_ok) {
+        return nullptr;
+    }
+    recording_service::RecordedClip::ChunkList chunks;
+    chunks.emplace_back(8000, static_cast<int16_t>(900));
+    return std::make_shared<recording_service::RecordedClip>(16000, 8000, std::move(chunks));
+}
+SaveResult SaveTranscript(const std::string &recording_id, const std::string &transcript)
+{
+    ++s_transcript_saves;
+    s_transcript_id = recording_id;
+    s_transcript_words = transcript;
+    SaveResult result;
+    result.success = s_transcript_ok;
+    result.transcript_saved = s_transcript_ok;
+    result.metadata_saved = s_transcript_ok;
+    result.transcript_path = s_transcript_ok ? "/sdcard/recordings/" + recording_id + ".txt" : "";
+    result.error_code = s_transcript_ok ? "" : "transcript_write_failed";
+    result.error_message = s_transcript_ok ? "" : "Failed to write transcript";
+    return result;
+}
 }  // namespace recording_archive_service
+
+namespace gemini_service {
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.settings.configured = true;
+    snapshot.runtime.ready = s_gemini_ready;
+    return snapshot;
+}
+}  // namespace gemini_service
+
+namespace transcription_service {
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.initialized = true;
+    snapshot.provider_ready = s_gemini_ready;
+    snapshot.request_in_flight = s_in_flight;
+    snapshot.last_status_message = s_begin_ok ? "" : "Transcription unavailable";
+    snapshot.last_error_code = s_begin_ok ? "" : "provider_not_ready";
+    snapshot.last_error_message = s_begin_ok ? "" : "Gemini is not ready yet";
+    return snapshot;
+}
+bool RequestInFlight() { return s_in_flight; }
+bool BeginTranscription(recording_service::RecordedClipPtr clip)
+{
+    ++s_begins;
+    if (!s_begin_ok || s_in_flight || !clip) {
+        return false;
+    }
+    s_begun_samples = clip->sample_count();
+    s_in_flight = true;
+    return true;
+}
+}  // namespace transcription_service
 
 namespace {
 
@@ -324,7 +404,8 @@ void TestSessionSaves()
     snap = session::GetSnapshot();
     Check(snap.phase == session::Phase::kComplete && snap.clip_saved && snap.last_saved_recording_id == "20261222-101500-ab12" &&
               !snap.request_in_flight,
-          "saved, with the archive's id, and no transcription (slice 5)");
+          "saved, with the archive's id, and no transcription while Gemini is not ready");
+    Check(snap.last_status_message == "Recording saved without transcription", "it says so, as the old's");
     Check(rs::GetRecordedClip() == nullptr, "the clip is dropped once saved");
     Check(!session::SubmitTagSelection(0) && s_saves == saves + 1, "with no clip waiting, a tag saves nothing");
 
@@ -456,6 +537,125 @@ void TestReleaseInsideCap()
     (void)session::HandlePowerPressUp(kNone);
 }
 
+// --- The transcription (slice 5) ------------------------------------------------------------------------------------
+
+// The transcription service's end, as its worker tells it: a transcript, or none with Google's error.
+void EndTranscription(const char *transcript, const char *error_code = "")
+{
+    s_in_flight = false;
+    transcription_service::Event event;
+    event.snapshot.initialized = true;
+    event.snapshot.request_in_flight = false;
+    event.snapshot.last_transcript = transcript;
+    event.snapshot.last_error_code = error_code;
+    event.snapshot.last_error_message = *error_code != '\0' ? "Google said no" : "";
+    session::HandleTranscriptionEvent(event);
+}
+
+void TestSaveTranscribes()
+{
+    s_gemini_ready = true;
+    const int begins = s_begins;
+    Check(Record(Loud, 40) && session::SubmitTagSelection(0), "a note saved with Gemini ready");
+    session::Snapshot snap = session::GetSnapshot();
+    Check(s_begins == begins + 1 && s_begun_samples == 40 * kRead - kSettle, "the saved clip is handed to the transcription");
+    Check(snap.phase == session::Phase::kTranscribing && snap.request_in_flight &&
+              snap.last_status_message == "Transcribing recording" && rs::GetRecordedClip() == nullptr,
+          "the session is Transcribing, the recorder's copy let go");
+    Check(!session::HandlePowerPressDown(kNone) && session::GetSnapshot().phase == session::Phase::kTranscribing,
+          "a press while it is transcribed does nothing");
+
+    const int saves = s_transcript_saves;
+    EndTranscription("Buy milk and eggs.");
+    snap = session::GetSnapshot();
+    Check(s_transcript_saves == saves + 1 && s_transcript_id == "20261222-101500-ab12" &&
+              s_transcript_words == "Buy milk and eggs.",
+          "its end writes the transcript beside the saved recording");
+    Check(snap.phase == session::Phase::kComplete && snap.transcript_saved && !snap.request_in_flight &&
+              snap.last_status_message == "Transcript saved to SD" && snap.last_transcript == "Buy milk and eggs.",
+          "Complete, the transcript saved");
+
+    // Google's no: the recording stays, with no transcript, and the error kept.
+    Check(Record(Loud, 40) && session::SubmitTagSelection(1), "a task saved with Gemini ready");
+    EndTranscription("", "RESOURCE_EXHAUSTED");
+    snap = session::GetSnapshot();
+    Check(s_transcript_saves == saves + 1 && snap.phase == session::Phase::kComplete && !snap.transcript_saved &&
+              snap.last_status_message == "Recording saved without transcription" &&
+              snap.last_error_code == "RESOURCE_EXHAUSTED",
+          "no transcript: saved without one, Google's code kept");
+
+    // The card refuses the transcript.
+    s_transcript_ok = false;
+    Check(Record(Loud, 40) && session::SubmitTagSelection(2), "an idea saved with Gemini ready");
+    EndTranscription("A shed for the bikes.");
+    snap = session::GetSnapshot();
+    Check(snap.phase == session::Phase::kComplete && !snap.transcript_saved &&
+              snap.last_status_message == "Recording saved without transcription",
+          "a transcript the card refused: saved without one");
+    s_transcript_ok = true;
+
+    // A start the service refuses.
+    s_begin_ok = false;
+    Check(Record(Loud, 40) && session::SubmitTagSelection(0), "a note saved, its transcription refused");
+    snap = session::GetSnapshot();
+    Check(snap.phase == session::Phase::kComplete && !snap.request_in_flight &&
+              snap.last_status_message == "Recording saved without transcription" && rs::GetRecordedClip() == nullptr,
+          "a refused start: saved without transcription, the clip let go");
+    s_begin_ok = true;
+}
+
+void TestArchivedTranscription()
+{
+    s_gemini_ready = true;
+    // The service's request in flight blocks a press, whatever the caller's Context says: Vibe check's, say.
+    s_in_flight = true;
+    Check(!session::HandlePowerPressDown(kNone) &&
+              session::GetSnapshot().blocked_reason == session::BlockedReason::kTranscriptionInFlight,
+          "the service's request in flight blocks the press");
+    s_in_flight = false;
+
+    Check(!session::BeginArchivedTranscription(""), "no id, no transcription");
+    const int begins = s_begins;
+    Check(session::BeginArchivedTranscription("20261201-080000-cd34") && s_loaded_id == "20261201-080000-cd34" &&
+              s_begins == begins + 1 && s_begun_samples == 8000,
+          "a recording on the card is read back and handed to the transcription");
+    session::Snapshot snap = session::GetSnapshot();
+    Check(snap.phase == session::Phase::kTranscribing && snap.clip_saved && snap.request_in_flight,
+          "Transcribing, the recording already saved");
+    s_loaded_id.clear();
+    Check(!session::BeginArchivedTranscription("20261201-090000-ef56") && s_loaded_id.empty() && s_begins == begins + 1,
+          "while one runs, another is refused before its audio is read");
+    Check(!session::HandlePowerPressDown(kNone) && session::GetSnapshot().phase == session::Phase::kTranscribing,
+          "a press while it is transcribed does nothing");
+    EndTranscription("Call the dentist on Friday.");
+    snap = session::GetSnapshot();
+    Check(s_transcript_id == "20261201-080000-cd34" && s_transcript_words == "Call the dentist on Friday." &&
+              snap.phase == session::Phase::kComplete && snap.transcript_saved,
+          "its end writes the transcript beside the archived recording");
+
+    s_load_ok = false;
+    Check(!session::BeginArchivedTranscription("20261201-100000-gh78"), "audio that does not load");
+    snap = session::GetSnapshot();
+    Check(snap.phase == session::Phase::kFailed && snap.last_error_code == "clip_load_failed" &&
+              snap.last_status_message == "Couldn't load recording audio",
+          "fails as the old's: Couldn't load recording audio");
+    s_load_ok = true;
+
+    s_begin_ok = false;
+    Check(!session::BeginArchivedTranscription("20261201-110000-ij90"), "a start the service refuses");
+    snap = session::GetSnapshot();
+    Check(snap.phase == session::Phase::kFailed && snap.last_error_code == "provider_not_ready" &&
+              snap.last_status_message == "Transcription unavailable" && !snap.request_in_flight,
+          "fails with the service's refusal");
+    s_begin_ok = true;
+
+    // An event while nothing is transcribed changes nothing.
+    const int saves = s_transcript_saves;
+    EndTranscription("Stray words.");
+    Check(s_transcript_saves == saves && session::GetSnapshot().phase == session::Phase::kFailed,
+          "an end with no transcription running writes nothing");
+}
+
 }  // namespace
 
 int main()
@@ -472,6 +672,8 @@ int main()
     TestSessionBlocked();
     TestReleaseAfterCap();
     TestReleaseInsideCap();
+    TestSaveTranscribes();
+    TestArchivedTranscription();
     std::printf("recording session test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

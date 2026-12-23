@@ -8,11 +8,14 @@
 #include "gemini_service.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <new>
+#include <strings.h>
 
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
@@ -23,6 +26,7 @@
 #include "freertos/task.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
+#include "recording_service.h"
 
 namespace gemini_service {
 namespace {
@@ -44,6 +48,20 @@ constexpr size_t kKeyBytes = kApiKeyMax + 1;
 constexpr size_t kMaxBodyBytes = 4096;
 constexpr size_t kMaxLoggedMessage = 96;
 
+// Audio transcription, the old's: a resumable upload of the clip as a WAV, then generateContent naming the uploaded
+// file. Google keeps the file 48 hours, as it did the old's.
+constexpr const char *kUploadUrl = "https://generativelanguage.googleapis.com/upload/v1beta/files";
+constexpr const char *kAudioMimeType = "audio/wav";
+constexpr const char *kTranscriptPrompt =
+    "Generate a verbatim transcript of the speech in this audio. Respond with transcript text only. Do not add "
+    "commentary or formatting.";
+constexpr int kTranscribeTimeoutMs = 30000;
+constexpr int kGenerateTimeoutMs = 60000;  // the old's: text generation can be slow
+constexpr size_t kHttpUploadChunkSamples = 2048;  // only counts the upload's chunks for the log, as the old's did
+// A 10 s clip's transcript is a few hundred characters, and Google's answer around it a few KB: a longer answer is
+// cut, so a wrong server cannot fill the heap.
+constexpr size_t kMaxTranscriptBodyBytes = 32768;
+
 struct AuthResult {
     bool success = false;
     int http_status = 0;
@@ -57,6 +75,8 @@ struct HttpResponse {
     std::string body;
     std::string error_code;
     std::string error_message;
+    std::string upload_url;              // the upload's start: where the clip goes, from `x-goog-upload-url`
+    size_t max_body = kMaxBodyBytes;     // the body is cut past this
 };
 
 struct AuthTaskContext {
@@ -283,9 +303,12 @@ esp_err_t HttpEventHandler(esp_http_client_event_t *event)
     auto *response = static_cast<HttpResponse *>(event->user_data);
     if (event->event_id == HTTP_EVENT_ON_DATA && response != nullptr && event->data != nullptr &&
         event->data_len > 0) {
-        const size_t room = kMaxBodyBytes - std::min(kMaxBodyBytes, response->body.size());
+        const size_t room = response->max_body - std::min(response->max_body, response->body.size());
         response->body.append(static_cast<const char *>(event->data),
                               std::min(room, static_cast<size_t>(event->data_len)));
+    } else if (event->event_id == HTTP_EVENT_ON_HEADER && response != nullptr && event->header_key != nullptr &&
+               event->header_value != nullptr && strcasecmp(event->header_key, "x-goog-upload-url") == 0) {
+        response->upload_url = event->header_value;
     }
     return ESP_OK;
 }
@@ -297,21 +320,21 @@ std::string JsonStringField(cJSON *root, const char *key)
 }
 
 // Google's error: its `status` and `message`, or the body's start when it sent no JSON.
-void PopulateHttpError(cJSON *root, const HttpResponse &response, AuthResult *result)
+void PopulateHttpError(cJSON *root, const HttpResponse &response, std::string *error_code, std::string *error_message)
 {
-    result->error_code = "http_error";
+    *error_code = "http_error";
     cJSON *error = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, "error") : nullptr;
     if (cJSON_IsObject(error)) {
         const std::string status = JsonStringField(error, "status");
         if (!status.empty()) {
-            result->error_code = status;
+            *error_code = status;
         }
-        result->error_message = JsonStringField(error, "message");
+        *error_message = JsonStringField(error, "message");
     }
-    if (result->error_message.empty()) {
-        result->error_message = response.body.empty() ? "Gemini request failed" : response.body;
+    if (error_message->empty()) {
+        *error_message = response.body.empty() ? "Gemini request failed" : response.body;
     }
-    result->error_message = TrimForLog(result->error_message);
+    *error_message = TrimForLog(*error_message);
 }
 
 // GET the model with the key in its header, the old's request: the key goes nowhere else, and neither the request nor
@@ -362,7 +385,7 @@ AuthResult Authenticate(const char *api_key)
         result.success = true;
         result.model_display_name = JsonStringField(root, "displayName");
     } else {
-        PopulateHttpError(root, http, &result);
+        PopulateHttpError(root, http, &result.error_code, &result.error_message);
     }
     cJSON_Delete(root);
     return result;
@@ -415,6 +438,320 @@ void AuthenticationTask(void *arg)
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     CompleteAuthentication(generation, result);
     vTaskDelete(nullptr);
+}
+
+// --- Audio transcription: the old's upload and request ---------------------------------------------------------------
+
+// The stored key, copied for one request; false with none. The caller wipes `out`.
+bool CopyApiKey(char (&out)[kKeyBytes])
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    std::memcpy(out, s_api_key, sizeof out);
+    return out[0] != '\0';
+}
+
+std::string TrimCopy(std::string value)
+{
+    const auto not_space = [](unsigned char c) { return !std::isspace(c); };
+    value.erase(value.begin(), std::find_if(value.begin(), value.end(), not_space));
+    value.erase(std::find_if(value.rbegin(), value.rend(), not_space).base(), value.end());
+    return value;
+}
+
+void PutLe(uint32_t value, int bytes, std::array<uint8_t, 44> &out, size_t &offset)
+{
+    for (int i = 0; i < bytes; ++i) {
+        out[offset++] = static_cast<uint8_t>((value >> (8 * i)) & 0xFF);
+    }
+}
+
+void PutTag(const char (&tag)[5], std::array<uint8_t, 44> &out, size_t &offset)
+{
+    std::memcpy(&out[offset], tag, 4);
+    offset += 4;
+}
+
+// The old's 44-byte header of a PCM WAV, 16-bit mono, before the clip's samples.
+std::array<uint8_t, 44> BuildWavHeaderPcm16Mono(size_t sample_count, uint32_t sample_rate_hz)
+{
+    constexpr uint16_t kBlockAlign = sizeof(int16_t);
+    const uint32_t data_bytes = static_cast<uint32_t>(sample_count * sizeof(int16_t));
+    std::array<uint8_t, 44> header = {};
+    size_t offset = 0;
+    PutTag("RIFF", header, offset);
+    PutLe(36U + data_bytes, 4, header, offset);
+    PutTag("WAVE", header, offset);
+    PutTag("fmt ", header, offset);
+    PutLe(16U, 4, header, offset);  // the format chunk's size
+    PutLe(1U, 2, header, offset);   // PCM
+    PutLe(1U, 2, header, offset);   // one channel
+    PutLe(sample_rate_hz, 4, header, offset);
+    PutLe(sample_rate_hz * kBlockAlign, 4, header, offset);
+    PutLe(kBlockAlign, 2, header, offset);
+    PutLe(16U, 2, header, offset);  // bits a sample
+    PutTag("data", header, offset);
+    PutLe(data_bytes, 4, header, offset);
+    return header;
+}
+
+bool ReadHttpResponseBody(esp_http_client_handle_t client, HttpResponse *response)
+{
+    char buffer[512];
+    for (;;) {
+        const int read = esp_http_client_read(client, buffer, sizeof buffer);
+        if (read < 0) {
+            response->error_code = "transport_error";
+            response->error_message = "Failed reading HTTP response body";
+            return false;
+        }
+        if (read == 0) {
+            return true;
+        }
+        const size_t room = response->max_body - std::min(response->max_body, response->body.size());
+        response->body.append(buffer, std::min(room, static_cast<size_t>(read)));
+    }
+}
+
+// The upload's start: the clip's size and type, and Google's answer names where it goes in `x-goog-upload-url`.
+HttpResponse PerformUploadStart(const char *api_key, size_t num_bytes)
+{
+    HttpResponse response;
+    esp_http_client_config_t config = {};
+    config.url = kUploadUrl;
+    config.method = HTTP_METHOD_POST;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.timeout_ms = kTranscribeTimeoutMs;
+    config.event_handler = &HttpEventHandler;
+    config.user_data = &response;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == nullptr) {
+        response.error_code = "http_client_init_failed";
+        response.error_message = "Failed to initialize Gemini upload client";
+        return response;
+    }
+    char content_length[24];
+    std::snprintf(content_length, sizeof content_length, "%u", static_cast<unsigned>(num_bytes));
+    static constexpr const char *kMetadata = "{\"file\":{\"display_name\":\"STICKY_NOTE\"}}";
+    // The HTTP client keeps its own copy of the header until cleanup.
+    esp_http_client_set_header(client, "x-goog-api-key", api_key);
+    esp_http_client_set_header(client, "X-Goog-Upload-Protocol", "resumable");
+    esp_http_client_set_header(client, "X-Goog-Upload-Command", "start");
+    esp_http_client_set_header(client, "X-Goog-Upload-Header-Content-Length", content_length);
+    esp_http_client_set_header(client, "X-Goog-Upload-Header-Content-Type", kAudioMimeType);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_post_field(client, kMetadata, static_cast<int>(std::strlen(kMetadata)));
+    const esp_err_t err = esp_http_client_perform(client);
+    response.status_code = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    if (err != ESP_OK) {
+        response.error_code = "transport_error";
+        response.error_message = esp_err_to_name(err);
+    }
+    return response;
+}
+
+// Writes `bytes` to the open request; false when the client took fewer.
+bool WriteAll(esp_http_client_handle_t client, const void *data, size_t bytes)
+{
+    return esp_http_client_write(client, static_cast<const char *>(data), static_cast<int>(bytes)) ==
+           static_cast<int>(bytes);
+}
+
+// The clip streamed to the upload's address, the header first and then its chunks as the capture kept them, with no
+// copy of the whole WAV; the upload is finalized and Google answers with the file's description.
+HttpResponse PerformUploadFinalizePcmWav(const std::string &upload_url, const recording_service::RecordedClip &clip)
+{
+    HttpResponse response;
+    esp_http_client_config_t config = {};
+    config.url = upload_url.c_str();
+    config.method = HTTP_METHOD_POST;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.timeout_ms = kTranscribeTimeoutMs;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == nullptr) {
+        response.error_code = "http_client_init_failed";
+        response.error_message = "Failed to initialize Gemini upload finalize client";
+        return response;
+    }
+    const size_t total_bytes = clip.wav_byte_count();
+    char content_length[24];
+    std::snprintf(content_length, sizeof content_length, "%u", static_cast<unsigned>(total_bytes));
+    esp_http_client_set_header(client, "Content-Length", content_length);
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "X-Goog-Upload-Offset", "0");
+    esp_http_client_set_header(client, "X-Goog-Upload-Command", "upload, finalize");
+    const esp_err_t err = esp_http_client_open(client, static_cast<int>(total_bytes));
+    if (err != ESP_OK) {
+        response.error_code = "transport_error";
+        response.error_message = esp_err_to_name(err);
+        esp_http_client_cleanup(client);
+        return response;
+    }
+    const std::array<uint8_t, 44> header = BuildWavHeaderPcm16Mono(clip.sample_count(), clip.sample_rate_hz());
+    bool written = WriteAll(client, header.data(), header.size());
+    clip.ForEachChunk([&](const int16_t *chunk, size_t samples) {
+        if (written && chunk != nullptr && samples > 0) {
+            written = WriteAll(client, chunk, samples * sizeof(int16_t));
+        }
+    });
+    if (!written) {
+        response.error_code = "transport_error";
+        response.error_message = "Failed streaming Gemini audio upload";
+    } else if (esp_http_client_fetch_headers(client) < 0 && esp_http_client_get_status_code(client) <= 0) {
+        response.error_code = "transport_error";
+        response.error_message = "Failed fetching Gemini upload response headers";
+    } else {
+        response.status_code = esp_http_client_get_status_code(client);
+        ReadHttpResponseBody(client, &response);
+    }
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    return response;
+}
+
+std::string PrintAndDelete(cJSON *root)
+{
+    char *raw = cJSON_PrintUnformatted(root);
+    std::string json = raw != nullptr ? raw : "";
+    cJSON_free(raw);
+    cJSON_Delete(root);
+    return json;
+}
+
+// The old's request: the prompt, the uploaded file by its URI, and temperature 0.
+std::string BuildTranscriptRequestJson(const std::string &file_uri)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON *contents = cJSON_AddArrayToObject(root, "contents");
+    cJSON *content = cJSON_CreateObject();
+    cJSON_AddItemToArray(contents, content);
+    cJSON *parts = cJSON_AddArrayToObject(content, "parts");
+    cJSON *prompt_part = cJSON_CreateObject();
+    cJSON_AddStringToObject(prompt_part, "text", kTranscriptPrompt);
+    cJSON_AddItemToArray(parts, prompt_part);
+    cJSON *audio_part = cJSON_CreateObject();
+    cJSON *file_data = cJSON_AddObjectToObject(audio_part, "fileData");
+    cJSON_AddStringToObject(file_data, "mimeType", kAudioMimeType);
+    cJSON_AddStringToObject(file_data, "fileUri", file_uri.c_str());
+    cJSON_AddItemToArray(parts, audio_part);
+    cJSON *generation_config = cJSON_AddObjectToObject(root, "generationConfig");
+    cJSON_AddNumberToObject(generation_config, "temperature", 0);
+    return PrintAndDelete(root);
+}
+
+HttpResponse PerformGenerateContent(const char *api_key, const std::string &body)
+{
+    HttpResponse response;
+    response.max_body = kMaxTranscriptBodyBytes;
+    const std::string url = std::string(kGeminiApiBaseUrl) + kDefaultModelName + ":generateContent";
+    esp_http_client_config_t config = {};
+    config.url = url.c_str();
+    config.method = HTTP_METHOD_POST;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.timeout_ms = kGenerateTimeoutMs;
+    config.event_handler = &HttpEventHandler;
+    config.user_data = &response;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == nullptr) {
+        response.error_code = "http_client_init_failed";
+        response.error_message = "Failed to initialize Gemini HTTP client";
+        return response;
+    }
+    // The HTTP client keeps its own copy of the header until cleanup.
+    esp_http_client_set_header(client, "x-goog-api-key", api_key);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "Accept", "application/json");
+    esp_http_client_set_header(client, "User-Agent", "folloup-sticky");
+    esp_http_client_set_post_field(client, body.c_str(), static_cast<int>(body.size()));
+    const esp_err_t err = esp_http_client_perform(client);
+    response.status_code = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    if (err != ESP_OK) {
+        response.error_code = "transport_error";
+        response.error_message = esp_err_to_name(err);
+    }
+    return response;
+}
+
+// The text of every part of the first candidate, joined, as the old's ExtractCandidateText.
+std::string ExtractCandidateText(cJSON *root)
+{
+    cJSON *candidates = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, "candidates") : nullptr;
+    cJSON *candidate = cJSON_IsArray(candidates) ? cJSON_GetArrayItem(candidates, 0) : nullptr;
+    cJSON *content = cJSON_IsObject(candidate) ? cJSON_GetObjectItemCaseSensitive(candidate, "content") : nullptr;
+    cJSON *parts = cJSON_IsObject(content) ? cJSON_GetObjectItemCaseSensitive(content, "parts") : nullptr;
+    std::string text;
+    if (cJSON_IsArray(parts)) {
+        cJSON *part = nullptr;
+        cJSON_ArrayForEach(part, parts)
+        {
+            text += JsonStringField(part, "text");
+        }
+    }
+    return text;
+}
+
+// A step that failed: its status, and the client's error or Google's, or `fallback` when neither says.
+void FailStep(const HttpResponse &http, const char *fallback_code, const char *fallback_message,
+              TranscriptionResult *result)
+{
+    result->http_status = http.status_code;
+    result->error_code = http.error_code.empty() ? fallback_code : http.error_code;
+    result->error_message = TrimForLog(TrimCopy(
+        !http.error_message.empty() ? http.error_message : !http.body.empty() ? http.body : fallback_message));
+}
+
+bool Answered2xx(const HttpResponse &http)
+{
+    return http.error_code.empty() && http.status_code >= 200 && http.status_code < 300;
+}
+
+// The old's three steps with the key copied for them: the upload's start, the clip streamed and finalized, and the
+// request naming the file. Fills `result`.
+void TranscribeWithKey(const char *api_key, const recording_service::RecordedClip &clip, TranscriptionResult *result)
+{
+    const int64_t started_us = esp_timer_get_time();
+    const HttpResponse start = PerformUploadStart(api_key, clip.wav_byte_count());
+    if (!Answered2xx(start) || start.upload_url.empty()) {
+        FailStep(start, "upload_start_failed", "Failed to start Gemini file upload", result);
+        return;
+    }
+    const int64_t upload_started_us = esp_timer_get_time();
+    const HttpResponse finalize = PerformUploadFinalizePcmWav(start.upload_url, clip);
+    result->upload_elapsed_ms = static_cast<uint64_t>((esp_timer_get_time() - upload_started_us) / 1000);
+    if (!Answered2xx(finalize)) {
+        FailStep(finalize, "upload_finalize_failed", "Failed to upload Gemini audio file", result);
+        return;
+    }
+    cJSON *file_root = cJSON_ParseWithLength(finalize.body.c_str(), finalize.body.size());
+    cJSON *file = file_root != nullptr ? cJSON_GetObjectItemCaseSensitive(file_root, "file") : nullptr;
+    const std::string file_uri = cJSON_IsObject(file) ? JsonStringField(file, "uri") : "";
+    cJSON_Delete(file_root);
+    if (file_uri.empty()) {
+        result->http_status = finalize.status_code;
+        result->error_code = "file_uri_missing";
+        result->error_message = "Gemini upload did not return a file URI";
+        return;
+    }
+    const HttpResponse http = PerformGenerateContent(api_key, BuildTranscriptRequestJson(file_uri));
+    result->http_status = http.status_code;
+    result->total_elapsed_ms = static_cast<uint64_t>((esp_timer_get_time() - started_us) / 1000);
+    if (!http.error_code.empty()) {
+        FailStep(http, "transport_error", "Gemini request failed", result);
+        return;
+    }
+    cJSON *root = cJSON_ParseWithLength(http.body.c_str(), http.body.size());
+    if (http.status_code >= 200 && http.status_code < 300) {
+        result->transcript = TrimCopy(ExtractCandidateText(root));
+        result->success = !result->transcript.empty();
+        if (!result->success) {
+            result->error_code = "empty_transcript";
+            result->error_message = "Gemini returned no transcript text";
+        }
+    } else {
+        PopulateHttpError(root, http, &result->error_code, &result->error_message);
+    }
+    cJSON_Delete(root);
 }
 
 void MaybeBeginAuthentication()
@@ -607,6 +944,27 @@ bool BeginAuthentication()
         return false;
     }
     return true;
+}
+
+TranscriptionResult Transcribe(const recording_service::RecordedClip &clip)
+{
+    TranscriptionResult result;
+    result.clip_duration_ms = clip.duration_ms();
+    result.wav_bytes = clip.wav_byte_count();
+    result.upload_chunk_count =
+        static_cast<uint32_t>((clip.sample_count() + kHttpUploadChunkSamples - 1) / kHttpUploadChunkSamples);
+    char api_key[kKeyBytes] = "";
+    if (!CopyApiKey(api_key)) {
+        result.error_code = "not_configured";
+        result.error_message = "No Gemini API key configured";
+    } else if (clip.empty()) {
+        result.error_code = "empty_audio";
+        result.error_message = "No recorded audio available";
+    } else {
+        TranscribeWithKey(api_key, clip, &result);
+    }
+    Wipe(api_key);
+    return result;
 }
 
 void SetNetworkState(bool connected)

@@ -351,7 +351,7 @@ void TestIdeaDeck()
     Check(view.card && view.count == 4 && view.initial == 4 && view.shown == 2 && !view.repeat,
           "a session begins: four of four, the one at random on show");
     Check(!view.wifi && !view.gemini && view.transcribe.phase == folloup::TranscribePhase::kIdle,
-          "no Wi-Fi or Gemini until slices 4 and 5: Transcribe stays off, none runs");
+          "the deck's own view has no Wi-Fi or Gemini and none runs: the model lays the live ones over it");
     const folloup::IdeaItem &shown = view.items[view.shown];
     // Newest first: rec_4, rec_3, rec_2, rec_1 — the third is rec_2, recorded at 2:00.
     Check(std::strcmp(shown.recording_id, "rec_2_000000") == 0 && std::strcmp(shown.date, "Today") == 0 &&

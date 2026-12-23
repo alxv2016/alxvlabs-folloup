@@ -1,8 +1,9 @@
 // The recording session, ported from the earlier firmware's with its names and logic kept (FOLLOUP_UI_PORT §19, slice
 // 3): a press arms the recorder, the long press starts the clip, the release ends it, the clip is checked
 // (ValidateClip: under 500 ms is too short, fewer than three loud windows is no speech), and the chosen tag saves it to
-// the archive or Discard throws it away. Record (components/folloup/record.cpp) drives it through the model; the
-// transcription after a save, BeginArchivedTranscription and HandleTranscriptionEvent come with slice 5.
+// the archive or Discard throws it away. With Gemini ready the saved clip is transcribed at once, a recording already
+// on the card is transcribed by BeginArchivedTranscription, and HandleTranscriptionEvent writes the transcript beside
+// it (slice 5). Record (components/folloup/record.cpp) drives it through the model.
 
 #ifndef RECORDING_SESSION_SERVICE_H_
 #define RECORDING_SESSION_SERVICE_H_
@@ -16,6 +17,7 @@
 #include "esp_err.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
+#include "transcription_service.h"
 
 namespace recording_session_service {
 
@@ -39,8 +41,8 @@ enum class BlockedReason : uint8_t {
     kTranscriptionInFlight,
 };
 
-// What the caller knows of the glass. `transcription_in_flight` is the port's stand-in for the old's
-// transcription_service snapshot until slice 5 ports it: the model's TranscriptionRunning().
+// What the caller knows of the glass. `transcription_in_flight` is the model's TranscriptionRunning(): its request
+// lasts until the outcome is on LVGL's task, a moment past transcription_service's, which the session reads too.
 struct Context {
     bool lock_screen_active = false;
     bool overlay_visible = false;
@@ -95,10 +97,19 @@ bool HandlePowerPressDown(const Context &context);
 bool HandlePowerLongPressStart(const Context &context);
 bool HandlePowerPressUp(const Context &context);
 // Saves the clip with the tag at `selected_index`, or throws it away for Discard, on the caller's task: the archive's
-// write and its rescan. False when no clip was waiting on a choice, or the clip was not saved.
+// write and its rescan. With Gemini ready the saved clip's transcription starts, and the phase is Transcribing. False
+// when no clip was waiting on a choice, or the clip was not saved.
 bool SubmitTagSelection(int selected_index);
+// The recording `recording_id`, already on the card, is read back and transcribed, on the caller's task: the phase is
+// Transcribing. False, with nothing started, while a transcription runs; false and Failed when its audio did not load
+// ("Couldn't load recording audio") or the transcription refused (its status, code and message).
+bool BeginArchivedTranscription(const std::string &recording_id);
 
 void HandleRecordingEvent(const recording_service::Event &event);
+// A transcription's event. Its end while Transcribing writes the transcript beside the recording on the card, on the
+// caller's task: Complete, "Transcript saved to SD", or "Recording saved without transcription" when no transcript
+// came or the card refused it.
+void HandleTranscriptionEvent(const transcription_service::Event &event);
 
 const char *PhaseName(Phase phase);
 

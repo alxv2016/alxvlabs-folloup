@@ -101,7 +101,7 @@ struct LiveFollowups {
 };
 void SetLiveFollowups(const LiveFollowups *live);
 // Notes' and To-dos' live lists, the same way: once live_model sets them, Notes() and Todos() read `read`'s list, with
-// the transcription still the mock's until slice 5, and their writes go to the card. Each answers as the mock's do.
+// the request a save started (LiveTranscribe), and their writes go to the card. Each answers as the mock's do.
 struct LiveNotes {
     const FollowupsData &(*read)();
     IdeaWrite (*set_follow_up)(const char *recording_id, bool pinned);
@@ -287,9 +287,9 @@ bool SetIdeaAudioOnly(const char *recording_id, bool audio_only);
 void BeginIdeas();
 // The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): once live_model sets it on the device, and while no
 // `mock` word forces the mock, Ideas() returns `read`'s deck, and Refresh, Delete and Follow up go to the card
-// through `another`, `remove` and `follow_up`, answering as the mock's do. Its Wi-Fi and Gemini are off until
-// slices 4 and 5, so Transcribe stays disabled and StartTranscribe refuses. On the host live_model_test sets the real
-// one through the live model, and vibe_lvgl_test a stand-in, which it takes off again.
+// through `another`, `remove` and `follow_up`, answering as the mock's do. Its Wi-Fi, Gemini and Transcribe are the
+// live transcription's (LiveTranscribe), off while none is set. On the host live_model_test sets the real one through
+// the live model, and vibe_lvgl_test a stand-in, which it takes off again.
 struct LiveIdeas {
     const IdeasData &(*read)();
     void (*begin)();
@@ -471,11 +471,11 @@ void MarkRecordTold();
 const char *LastSavedRecording();
 RecordTag LastSavedTag();
 // The live recorder (FOLLOUP_UI_PORT §19, slice 3): once live_model sets it on the device, and while no `mock` word
-// forces the mock, Record() takes the card from `card` and Gemini stays off until slice 5, and the steps go through the
-// ported recording session. `start` arms the capture and starts the clip; `stop` ends it and answers what the clip's
-// check found, with the clip's length in seconds; `discard` throws it away; `save` writes it once the wait is on the
-// glass and lands the outcome through record::LandSave. FinishRecordSave then takes the outcome, `saved_id` the
-// recording's id; the saved row reaches its deck with the lists' next listing, not here. The host never sets it.
+// forces the mock, Record() takes the card from `card` and Gemini from the live transcription (LiveTranscribe), and the
+// steps go through the ported recording session. `start` arms the capture and starts the clip; `stop` ends it and
+// answers what the clip's check found, with the clip's length in seconds; `discard` throws it away; `save` writes it
+// once the wait is on the glass and lands the outcome through record::LandSave. FinishRecordSave then takes the
+// outcome, `saved_id` the recording's id; the saved row reaches its deck with the lists' next listing, not here.
 struct LiveRecord {
     bool (*card)();
     RecordStart (*start)(bool transcription_running);
@@ -485,6 +485,25 @@ struct LiveRecord {
     const char *(*saved_id)();
 };
 void SetLiveRecord(const LiveRecord *live);
+
+// The live transcription (FOLLOUP_UI_PORT §19, slice 5): once live_model sets it on the device, and while no `mock`
+// word forces the mock, Vibe check's, Details' and Record's Wi-Fi and Gemini are `link`'s; Vibe check's and Details'
+// Transcribe start the ported session's BeginArchivedTranscription through `begin`, false when it did not start; a
+// save tells through `after_save` that its transcription started; and `running` is the transcription service's
+// request in flight. Each request keeps the owner the mock gives it — Vibe check's, Notes' or To-dos' after a save, or
+// Details' own — and its outcome lands through the owner's Finish*, as the bench's words land the mock's. Live
+// Details is told the transcript by the live lists, never the mock's words. The host never sets it but live_model_test.
+struct LiveTranscribe {
+    void (*link)(bool *wifi, bool *gemini);
+    bool (*begin)(const char *recording_id);
+    bool (*after_save)();
+    bool (*running)();
+};
+void SetLiveTranscribe(const LiveTranscribe *live);
+// Whose request runs: Vibe check's, Notes' or To-dos' (a save's, or one Details opened from those lists in the mock),
+// or Details' own. One at a time, so the first found is the one; kNone when none runs.
+enum class TranscribeOwner : uint8_t { kNone, kIdeas, kNotes, kTodos, kDetails };
+TranscribeOwner RunningTranscription();
 
 // --- Settings (FOLLOUP_UI_PORT §15) ------------------------------------------------------------------------------------------------------------
 //

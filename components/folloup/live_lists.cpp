@@ -194,10 +194,11 @@ void List::Link()
     for (const Day &day : days_) {
         const size_t first = view_items_.size();
         for (const Item &item : day.items) {
+            const FollowupBody body = item.transcribing ? FollowupBody::kTranscribing
+                                      : item.audio_only ? FollowupBody::kNone
+                                                        : FollowupBody::kTranscript;
             view_items_.push_back({item.id.c_str(), item.time.c_str(), item.duration.c_str(), item.tag,
-                                   item.words.c_str(), item.audio_only,
-                                   item.audio_only ? FollowupBody::kNone : FollowupBody::kTranscript, item.checked,
-                                   item.pinned});
+                                   item.words.c_str(), item.audio_only, body, item.checked, item.pinned});
         }
         view_days_.push_back({day.label.c_str(), view_items_.data() + first, static_cast<int>(day.items.size())});
     }
@@ -274,6 +275,39 @@ bool List::Remove(const char *id)
     return false;
 }
 
+bool List::SetTranscribing(const char *id)
+{
+    const bool none = id == nullptr || *id == '\0';
+    bool changed = false;
+    for (Day &day : days_) {
+        for (Item &item : day.items) {
+            const bool mark = !none && item.id == id;
+            changed = changed || item.transcribing != mark;
+            item.transcribing = mark;
+        }
+    }
+    if (changed) {
+        Link();
+    }
+    return changed;
+}
+
+bool List::SetWords(const char *id, const std::string &words)
+{
+    for (Day &day : days_) {
+        for (Item &item : day.items) {
+            if (item.id == id) {
+                item.words = words;
+                item.audio_only = false;
+                item.transcribing = false;
+                Link();
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool List::SameAs(const List &other) const
 {
     if (card_ != other.card_ || days_.size() != other.days_.size()) {
@@ -287,7 +321,8 @@ bool List::SameAs(const List &other) const
         for (size_t i = 0; i < a.items.size(); ++i) {
             const Item &x = a.items[i], &y = b.items[i];
             if (x.id != y.id || x.time != y.time || x.duration != y.duration || std::strcmp(x.tag, y.tag) != 0 ||
-                x.words != y.words || x.audio_only != y.audio_only || x.checked != y.checked || x.pinned != y.pinned) {
+                x.words != y.words || x.audio_only != y.audio_only || x.checked != y.checked || x.pinned != y.pinned ||
+                x.transcribing != y.transcribing) {
                 return false;
             }
         }
@@ -407,9 +442,9 @@ int IdeaDeck::IndexOfShown() const
 }
 
 // The old's `LoadIdeas`: the deck read again, the session's count set at its start or grown, the idea on show kept
-// while it is there, and an empty deck ending the session (`ResetSessionIfEmpty`). Wi-Fi and Gemini are off until
-// slices 4 and 5 (FOLLOUP_UI_PORT §19, Vibe check's deck), so Transcribe stays disabled with its reason, and no
-// transcription runs.
+// while it is there, and an empty deck ending the session (`ResetSessionIfEmpty`). The deck's own view keeps Wi-Fi
+// and Gemini off and no transcription running: the model's `Ideas()` lays the live link and request over it
+// (FOLLOUP_UI_PORT §19, Transcribe).
 void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
 {
     items_.clear();

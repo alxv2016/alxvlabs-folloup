@@ -10,9 +10,14 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "esp_err.h"
+
+namespace recording_service {
+class RecordedClip;  // recording_service.h: only Transcribe takes one, so no includer needs that header
+}
 
 namespace gemini_service {
 
@@ -79,5 +84,26 @@ void SetNetworkState(bool connected);
 // Whether `text`, trimmed of the spaces round it, could be a key: 1 to kApiKeyMax characters of printable ASCII with
 // no space. Anything else is a paste gone wrong. Never logs it.
 bool IsApiKeyText(const char *text);
+
+// What a transcription came to (the old's TranscriptionResult): the transcript, trimmed, or the error — the client's
+// (`transport_error` and the like), the step's own (`upload_start_failed`, `file_uri_missing`, `empty_transcript`), or
+// Google's status (`RESOURCE_EXHAUSTED` when its limit is reached) — with the last step's HTTP status.
+struct TranscriptionResult {
+    bool success = false;
+    int http_status = 0;
+    std::string transcript;
+    std::string error_code;
+    std::string error_message;
+    uint32_t clip_duration_ms = 0;
+    size_t wav_bytes = 0;
+    uint32_t upload_chunk_count = 0;
+    uint64_t upload_elapsed_ms = 0;
+    uint64_t total_elapsed_ms = 0;
+};
+
+// The old's Transcribe, blocking, on the caller's task: the clip uploaded as a WAV to Google's files by a resumable
+// upload, then a generateContent of the model naming the file and asking for a verbatim transcript. The key goes in
+// `x-goog-api-key` alone, in a copy wiped on every path. It does not ask whether Gemini is ready: the caller does.
+TranscriptionResult Transcribe(const recording_service::RecordedClip &clip);
 
 }  // namespace gemini_service

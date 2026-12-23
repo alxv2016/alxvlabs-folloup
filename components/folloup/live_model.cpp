@@ -12,9 +12,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <memory>
+#include <new>
 #include <string>
 
 #include "app_hooks.h"
+#include "details.h"
 #include "devices.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -22,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "followups.h"
+#include "gemini_service.h"
 #include "home.h"
 #include "live_gemini.h"
 #include "live_lists.h"
@@ -41,6 +45,7 @@
 #include "time_rules.h"
 #include "timezone_service.h"
 #include "todos.h"
+#include "transcription_service.h"
 #include "vibe.h"
 #include "widgets/status_bar.h"
 #include "words.h"
@@ -190,6 +195,9 @@ constexpr int kListTries = 3;
 int s_list_failures = 0;
 // Settings' reading of the card is due after the same changes the lists are: read on the status task (ReadStorage).
 std::atomic<bool> s_storage_due = false;
+// The recording whose transcription runs, under the display's lock: its rows say "Transcribing…" in every list, and
+// a listing marks it again (FOLLOUP_UI_PORT §19, slice 5). Empty while none runs.
+std::string s_transcribing_id;
 
 void MarkListsDue()
 {
@@ -265,8 +273,9 @@ bool Today(live_rules::CivilDay *today)
 }
 
 // Lists the card once and builds each list into its buffer `buffers[list]`, the headers for `today` (null while the
-// clock is not set); false, and the lists unchanged, when a mounted card did not list.
-bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today)
+// clock is not set), the recording `transcribing` marked; false, and the lists unchanged, when a mounted card did not
+// list.
+bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today, const std::string &transcribing)
 {
     const bool mounted = storage_service::IsMounted();
     std::vector<archive::RecordingEntry> entries;
@@ -278,8 +287,9 @@ bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today)
         }
     }
     for (int list = 0; list < kLists; ++list) {
-        s_lists[list].buffers[buffers[list]].Build(mounted, entries, static_cast<live_lists::Kind>(list), today,
-                                                   timezone_service::LocalTimeOf);
+        live_lists::List &built = s_lists[list].buffers[buffers[list]];
+        built.Build(mounted, entries, static_cast<live_lists::Kind>(list), today, timezone_service::LocalTimeOf);
+        (void)built.SetTranscribing(transcribing.c_str());
     }
     return true;
 }
@@ -292,6 +302,7 @@ struct Listing {
     live_rules::CivilDay day = {};
     bool dated = false;
     int64_t start_us = 0;
+    std::string transcribing;  // s_transcribing_id as the listing began
 };
 
 // On the status task, the lock held only to read the state: when the lists are due, or today is not the day their
@@ -309,6 +320,7 @@ Listing BuildLists()
     }
     listing.events = s_list_events;
     listing.writes = s_list_writes;
+    listing.transcribing = s_transcribing_id;
     for (int list = 0; list < kLists; ++list) {
         listing.back[list] = 1 - s_lists[list].front;
     }
@@ -319,7 +331,7 @@ Listing BuildLists()
         return listing;
     }
     listing.start_us = esp_timer_get_time();
-    if (ListCard(listing.back, listing.dated ? &listing.day : nullptr)) {
+    if (ListCard(listing.back, listing.dated ? &listing.day : nullptr, listing.transcribing)) {
         s_list_failures = 0;
         listing.built = true;
     } else if (++s_list_failures >= kListTries && lvgl_display::Lock()) {
@@ -1150,7 +1162,7 @@ void StartCard()
     for (int list = 0; list < kLists; ++list) {
         fronts[list] = s_lists[list].front;
     }
-    if (ListCard(fronts, dated ? &today : nullptr)) {
+    if (ListCard(fronts, dated ? &today : nullptr, s_transcribing_id)) {
         s_lists_seen = s_list_events;
     } else {
         MarkListsDue();
@@ -1300,6 +1312,163 @@ const char *SavedRecordingId()
 constexpr LiveRecord kLiveRecord = {RecordCard,          StartRecordingLive, StopRecordingLive,
                                     DiscardRecordingLive, SaveRecordingLive,  SavedRecordingId};
 
+// --- Transcription (slice 5) ----------------------------------------------------------------------------------------
+// Vibe check's and Details' Transcribe, and the save that starts one, through the ported session; the outcome comes
+// back on the transcription's task and lands on LVGL's, where the session writes the transcript to the card and the
+// model's request lands as the bench's words land the mock's (FOLLOUP_UI_PORT §19, slice 5).
+
+// Marks `id` in every list the screens read, or clears the mark with "": a bit for each list that changed.
+unsigned MarkTranscribing(const char *id)
+{
+    unsigned changed = 0;
+    for (int list = 0; list < kLists; ++list) {
+        if (Front(list).SetTranscribing(id)) {
+            changed |= 1u << list;
+        }
+    }
+    return changed;
+}
+
+void ShowLists(unsigned changed)
+{
+    for (int list = 0; list < kLists; ++list) {
+        if ((changed & (1u << list)) != 0) {
+            ShowChanged(list);
+        }
+    }
+}
+
+// Vibe check's two flags apart, as its box says which is missing; Details and Record take both.
+void TranscribeLink(bool *wifi, bool *gemini)
+{
+    const gemini_service::RuntimeSnapshot runtime = gemini_service::GetSnapshot().runtime;
+    *wifi = runtime.network_connected;
+    *gemini = runtime.ready;
+}
+
+// Transcribe, on LVGL's task: the recording is read back from the card and handed over; its rows say
+// "Transcribing…" at once, and a listing begun before is listed again, so it cannot swap the mark away.
+bool BeginTranscribe(const char *recording_id)
+{
+    const std::string id(recording_id != nullptr ? recording_id : "");
+    if (!session::BeginArchivedTranscription(id)) {
+        ESP_LOGW(kTag, "transcribe: not started: %s", session::GetSnapshot().last_error_code.c_str());
+        return false;
+    }
+    s_transcribing_id = id;
+    ++s_list_writes;
+    ShowLists(MarkTranscribing(id.c_str()));
+    return true;
+}
+
+// A save landed, on LVGL's task: whether the session started the clip's transcription with it. Its row joins the
+// lists at the next listing, which marks it.
+bool TranscribedAfterSave()
+{
+    if (session::GetSnapshot().phase != session::Phase::kTranscribing) {
+        return false;
+    }
+    s_transcribing_id = s_saved_id;
+    return true;
+}
+
+bool TranscriptionInFlight()
+{
+    return transcription_service::RequestInFlight();
+}
+
+constexpr LiveTranscribe kLiveTranscribe = {TranscribeLink, BeginTranscribe, TranscribedAfterSave,
+                                            TranscriptionInFlight};
+
+// The model's request lands on its owner, and the screen that tells it is drawn: Record's after a save (the toast on
+// whatever screen is on top), Vibe check's, Notes' or To-dos', or Details' own. Details on top follows either way.
+void LandOnScreens(bool succeeded, TranscribeFailure failure)
+{
+    const TranscribeRequest *saved = RecordTranscription();
+    if (saved != nullptr && saved->phase == TranscribePhase::kStarted) {
+        (void)record::LandTranscription(succeeded, failure);
+    } else {
+        switch (RunningTranscription()) {
+        case TranscribeOwner::kIdeas:
+            (void)FinishTranscribe(succeeded, failure);
+            (void)vibe::DeckChanged();
+            break;
+        case TranscribeOwner::kNotes:
+            (void)FinishNoteTranscription(succeeded, failure);
+            (void)notes::ListChanged();
+            break;
+        case TranscribeOwner::kTodos:
+            (void)FinishTodoTranscription(succeeded, failure);
+            (void)todos::ListChanged();
+            break;
+        case TranscribeOwner::kDetails:
+            (void)FinishDetailsTranscription(succeeded, failure);
+            break;
+        case TranscribeOwner::kNone:
+            break;
+        }
+    }
+    if (details::Root() != nullptr && details::Root() == lv_screen_active()) {
+        details::Apply(Details(), Status());
+    }
+}
+
+// The transcription's end, on LVGL's task under the display's lock. An event the session is not waiting on is
+// dropped: a refusal's, which the start already answered, or one that lands after another request began.
+void LandTranscription(void *raw)
+{
+    const std::unique_ptr<transcription_service::Event> event(static_cast<transcription_service::Event *>(raw));
+    if (session::GetSnapshot().phase != session::Phase::kTranscribing || TranscriptionInFlight()) {
+        return;
+    }
+    const uint32_t events = s_list_events;
+    session::HandleTranscriptionEvent(*event);  // writes the transcript beside the recording on the card
+    const session::Snapshot snap = session::GetSnapshot();
+    const std::string id = s_transcribing_id;
+    s_transcribing_id.clear();
+    unsigned changed = 0;
+    if (snap.transcript_saved) {
+        for (int list = 0; list < kLists; ++list) {
+            if (Front(list).SetWords(id.c_str(), snap.last_transcript)) {
+                changed |= 1u << list;
+            }
+        }
+    }
+    changed |= MarkTranscribing("");
+    Wrote(events);  // a listing begun before is listed again, and the write's own rescan costs none
+    const TranscribeFailure failure =
+        event->snapshot.last_error_code == "RESOURCE_EXHAUSTED" ? TranscribeFailure::kLimit : TranscribeFailure::kGeneric;
+    ESP_LOGI(kTag, "transcribe: %s, %u characters, http %d%s%s", snap.transcript_saved ? "saved" : "not saved",
+             static_cast<unsigned>(snap.last_transcript.size()), event->snapshot.last_http_status,
+             snap.last_error_code.empty() ? "" : ", ", snap.last_error_code.c_str());
+    LandOnScreens(snap.transcript_saved, failure);
+    ShowLists(changed);
+}
+
+// On the transcription's task (or the caller's, for a refusal): only an end is handed to LVGL's next pass. If it cannot
+// be handed over, the request stays on the glass until the next boot, and the log says so.
+void OnTranscription(const transcription_service::Event &event, void *)
+{
+    if (event.snapshot.request_in_flight) {
+        return;
+    }
+    auto *copy = new (std::nothrow) transcription_service::Event(event);
+    if (copy == nullptr) {
+        ESP_LOGE(kTag, "transcribe: the outcome not landed: no memory for it");
+        return;
+    }
+    if (!lvgl_display::Lock()) {
+        delete copy;
+        ESP_LOGE(kTag, "transcribe: the outcome not landed: LVGL's lock refused");
+        return;
+    }
+    if (lv_async_call(LandTranscription, copy) != LV_RESULT_OK) {
+        delete copy;
+        ESP_LOGE(kTag, "transcribe: the outcome not landed: LVGL refused the call");
+    }
+    lvgl_display::Unlock();
+}
+
 // The cap's clip lands on the capture task: the session checks it there, and Record reads the outcome at the cap's own
 // timer, on LVGL's task.
 void OnRecording(const recording_service::Event &event, void *)
@@ -1317,6 +1486,9 @@ void StartRecorder()
     recording_service::SetEventHandler(OnRecording, nullptr);
     (void)session::Init();
     SetLiveRecord(&kLiveRecord);
+    (void)transcription_service::Init();
+    transcription_service::SetEventHandler(OnTranscription, nullptr);
+    SetLiveTranscribe(&kLiveTranscribe);
 }
 
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here

@@ -87,6 +87,9 @@ convention is the repo's own, read from `git log`: no Conventional Commits, no t
   `git commit -F <file>`.
 - **A `§n` in the message drifts from the doc** → a heading was renumbered in the same change → cite the final
   numbers, after running the inbound-link grep (GUIDELINES §7).
+- **The commit carries an earlier commit's message** → the message file already existed, its write failed unread, and
+  `git commit -F` took the old text → write each message to a new file named for the commit, and read
+  `git log -1 --format=%s` after committing; a wrong one is amended before anything else, never pushed.
 
 ## Example
 

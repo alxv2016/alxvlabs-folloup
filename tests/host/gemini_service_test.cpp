@@ -12,6 +12,7 @@
 // check running and its key wiped; that forgetting erases NVS and memory, and NVS refusing keeps the key; and that
 // every change is told to the handler, Wi-Fi's included (FOLLOUP_UI_PORT §19, slice 5).
 // host-sources: components/gemini_service/gemini_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
+// host-sources: components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh gemini_service
 
 #include <algorithm>
@@ -181,6 +182,13 @@ esp_err_t esp_http_client_perform(esp_http_client_handle_t)
 
 int esp_http_client_get_status_code(esp_http_client_handle_t) { return s_perform_err != ESP_OK ? 0 : s_http_status; }
 esp_err_t esp_http_client_cleanup(esp_http_client_handle_t) { return ESP_OK; }
+// The transcription's calls, which this test never reaches: gemini_transcribe_test drives them.
+esp_err_t esp_http_client_set_post_field(esp_http_client_handle_t, const char *, int) { return ESP_OK; }
+esp_err_t esp_http_client_open(esp_http_client_handle_t, int) { return ESP_FAIL; }
+int esp_http_client_write(esp_http_client_handle_t, const char *, int) { return -1; }
+int64_t esp_http_client_fetch_headers(esp_http_client_handle_t) { return -1; }
+int esp_http_client_read(esp_http_client_handle_t, char *, int) { return -1; }
+esp_err_t esp_http_client_close(esp_http_client_handle_t) { return ESP_OK; }
 
 namespace {
 
