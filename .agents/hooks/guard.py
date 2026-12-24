@@ -17,7 +17,7 @@ decides:
           folders, the keychain, `.env` files, private keys, the project's SECRET_FILES) and the project's
           DENY_COMMANDS — those, and commands that change a device for good, such as burning an eFuse, and a board
           write while the build holds a setting or a call that burns one (BURNS_EFUSES); a script that writes a file
-          of the repo's own, and `sed -i` or `perl -i` on one;
+          of the repo's own, `sed -i` or `perl -i` on one, and a copy, move, link or install over one;
   deny until corrected — a call the agent mends itself, after asking the person: a new skill or agent written with
           no `scope:` of `portable` or `project` in its frontmatter (the corrected call is then asked), and a file
           the project's NEEDS_DOC holds until a doc exists — a new ESP-IDF project while docs/ has no hardware spec;
@@ -40,7 +40,7 @@ decides:
 For Codex an ask becomes a deny that says to ask the person: Codex parses "ask" but does not act on it.
 
 Files are judged when written through the edit tools, apply_patch, a shell redirect (`>`, `>>`, `tee`) or a
-`cp`/`mv`/`ln`/`install`/`rsync` destination, `sed` or `perl` in place on the file, or an inline script (any
+`cp`/`mv`/`ln`/`install`/`rsync`/`ditto` destination, `sed` or `perl` in place on the file, or an inline script (any
 interpreter by name, path or `$PY`) that names the file in quotes and makes a known write call — read as text. A
 script, inline or a file kept outside the repo that the command runs, that writes a file of the repo's own is
 refused, and so is `sed`/`perl` in place on one: repo files change through the edit tools (HARNESS §1 Do 6), and
@@ -97,7 +97,7 @@ READERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "cat",
            "tail", "wc", "vim", "nano", "open", "code", "less", "man", "which", "verify.py", "npm", "pnpm", "yarn",
            "bun"}
 DELETERS = {"rm", "unlink", "rmdir", "trash", "shred"}
-COPIERS = {"cp", "mv", "ln", "install", "rsync"}
+COPIERS = {"cp", "mv", "ln", "install", "rsync", "ditto"}
 PYTHON = re.compile(r"python[\d.]*|\$\{?PY\}?")
 # The kit agents load. Codex's sandbox will not write .agents/, even inside the repo.
 PROTECTED_TREES = (".agents/skills", ".agents/agents", ".claude")
@@ -927,6 +927,8 @@ def check_segment(words: list[str], cwd: str, lost: bool = False) -> tuple[str, 
     plain = [a for a in args if not a.startswith("-")]
     for t in plain if prog == "tee" else plain[-1:] if prog in COPIERS else []:
         results.append(check_write(t, cwd, lost))
+    if prog in COPIERS and not lost:  # lost: check_write already asks for a relative path
+        results.append(copy_over(prog, args, cwd))
     if prog == "git" and "mv" in args:
         moved = args[args.index("mv") + 1:]
     elif prog == "rsync" and any(a.startswith(("--remove-source-files", "--remove-sent-files")) for a in args):
@@ -1005,6 +1007,73 @@ def in_place_write(prog: str, path: str, cwd: str) -> tuple[str, str] | None:
     return ("deny", f"Blocked by the harness guard: `{prog} -i` rewrites {rel}, a file of the repo. Change it with "
                     "the Edit or Write tool, which the guard checks — never an in-place edit (AGENTS.md rule 12; "
                     "HARNESS §1 Do 6).")
+
+
+# A copier's flags that take the next word as their value, so it is not read as a source.
+COPIER_VALUE_FLAGS = {"install": {"-m", "-o", "-g", "-f", "-B"}, "rsync": {"-e", "-f"}}
+
+
+def overwritten(prog: str, args: list[str], cwd: str) -> list[str]:
+    """The repo's files a copy, move, link or install writes over: the existing file its target names or, for a
+    target folder, each existing file a source lands on; a recursive copy's folder is walked file by file. None when
+    the command keeps what is there — `cp -n`, `mv -n`, `rsync -n`, `--no-clobber`, `--ignore-existing`, `ln` without
+    `-f` — nor for GENERATED output. A path the shell builds is check_write's ask."""
+    flags = [a for a in args if a.startswith("-")]
+    shorts = "".join(a[1:] for a in flags if not a.startswith("--"))
+    if prog == "ln" and "f" not in shorts and "--force" not in flags:
+        return []
+    if (prog in ("cp", "mv", "rsync") and "n" in shorts) or any(
+            a in ("--no-clobber", "--ignore-existing", "--dry-run") for a in flags):
+        return []
+    plain, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in COPIER_VALUE_FLAGS.get(prog, ()):
+            skip = True
+        elif not a.startswith("-"):
+            plain.append(a)
+    if len(plain) < 2 or built_path(plain[-1]):
+        return []
+    target = os.path.join(cwd, os.path.expanduser(plain[-1]))
+    recursive = prog == "ditto" or (prog in ("cp", "rsync") and (set(shorts) & set("rRa") or any(
+        a in ("--recursive", "--archive") for a in flags)))
+    hits: list[str] = []
+
+    def over(dest: str) -> None:
+        if os.path.isfile(dest) or os.path.islink(dest):
+            rel = repo_path(dest, cwd)
+            if rel is not None and rel != "." and not project.matches(rel, project.GENERATED) and rel not in hits:
+                hits.append(rel)
+
+    for s in (s for s in plain[:-1] if not built_path(s)):
+        src = os.path.join(cwd, os.path.expanduser(s))
+        contents = os.path.isdir(src) and (prog == "ditto" or (s.endswith("/") and prog in ("cp", "rsync")))
+        land = target if contents or not os.path.isdir(target) else os.path.join(target, os.path.basename(
+            src.rstrip("/")))
+        if recursive and os.path.isdir(src):
+            for n, (folder, _, names) in enumerate(os.walk(src)):
+                if n > 2000:  # a folder this large is not walked further; what was found stands
+                    break
+                for name in names:
+                    over(os.path.join(land, os.path.relpath(os.path.join(folder, name), src)))
+        else:
+            over(land)
+    return hits
+
+
+def copy_over(prog: str, args: list[str], cwd: str) -> tuple[str, str] | None:
+    """A copy, move, link or install over a file of the repo's own is refused, as `sed -i` is: repo files change
+    through the Edit and Write tools (HARNESS §1 Do 6). A ui-designer restored a test file with `cp` from a saved
+    copy after a mutation test, 2026-12-23, and the guard neither refused nor logged it; the person's yes to this
+    rule, the same day. A new file — an image, a vendored file — still lands, judged by check_write."""
+    hits = overwritten(prog, args, cwd)
+    if not hits:
+        return None
+    more = f" and {len(hits) - 1} more" if len(hits) > 1 else ""
+    return ("deny", f"Blocked by the harness guard: `{prog}` writes over {hits[0]}{more}, a file of the repo. Change "
+                    "it with the Edit or Write tool, which the guard checks — never a copy or move over it (AGENTS.md "
+                    "rule 12; HARNESS §1 Do 6).")
 
 
 def quoted_paths(text: str) -> list[str]:
@@ -1420,7 +1489,7 @@ CASES = [
     ("mv /tmp/a /tmp/b &>/dev/null", None),
     ("mv /tmp/a /tmp/b < /dev/null", None),
     ("mv docs/a.md docs/b.md 2>/dev/null || true", None),
-    ("cp x .agents/project.py 2>&1", "ask"),
+    ("cp x .agents/project.py 2>&1", "deny"),  # over a file the repo holds
     ("rm -rf /tmp/x 2>/dev/null", None),
     ("echo x >& .agents/project.py", "ask"),  # `>& file` writes the file
     ("echo x <> .agents/project.py", "ask"),
@@ -1507,10 +1576,30 @@ CASES = [
     ("echo x > build/x.txt", "log"),
     ("echo x | tee out/x.txt", "log"),
     ("echo x > .cache/scratch.txt", None),
-    ("cp x.json dependencies.lock", None),
-    ("cp /private/tmp/x/SKILL.md .agents/skills/motion/SKILL.md", None),
+    ("cp x.json dependencies.lock", "deny"),  # a copy over a file the repo holds is refused, managed or not
+    ("cp /private/tmp/x/SKILL.md .agents/skills/motion/SKILL.md", "deny"),
+    ("cp /private/tmp/x/new.md .agents/skills/motion/references/zz-new.md", None),  # a new file in a skill lands
     ("echo x >> .agents/hooks/guard.py", "ask"),
-    ("cp settings.json .claude/settings.json", "ask"),
+    ("cp settings.json .claude/settings.json", "deny"),
+    # a copy, move, link or install over a file of the repo's own is refused, a new file is not (HARNESS §1 Do 6)
+    ("cp /private/tmp/x/screen_audit_lvgl_test.cpp tests/host/screen_audit_lvgl_test.cpp", "deny"),
+    (f"cd {_R} && cp /private/tmp/x/a.cpp components/ui/ui.cpp", "deny"),
+    ("cp /private/tmp/x/APP_ARCHITECTURE.md docs/", "deny"),  # lands on docs/APP_ARCHITECTURE.md
+    ("cp /private/tmp/x/zz-new.md docs/", None),
+    ("cp -n /private/tmp/x/README.md README.md", None),  # no clobber: what is there stays
+    ("mv /private/tmp/x AGENTS.md", "deny"),
+    ("mv -n /private/tmp/x AGENTS.md", None),
+    ("ln -sf /private/tmp/x AGENTS.md", "deny"),
+    ("ln -s /private/tmp/x AGENTS.md", None),  # without -f, ln refuses to replace it
+    ("install -m 644 /private/tmp/x main/CMakeLists.txt", "deny"),
+    ("ditto /private/tmp/x README.md", "deny"),
+    ("rsync -a /private/tmp/x/README.md README.md", "deny"),
+    ("rsync -a --ignore-existing /private/tmp/x/README.md README.md", None),
+    ("cp -R components/ui components/", "deny"),  # a recursive copy lands on the files already there
+    ("cp -R components/ui /private/tmp/x", None),
+    ("cp README.md /private/tmp/x/README.md", None),
+    ("cp /private/tmp/x/new.png docs/zz-new.png", None),
+    ("cp /private/tmp/x/a build/x.bin", "log"),  # generated output is logged, not refused
     ("echo x > .agents/skills/harness/scripts/verify.py", "ask"),
     ("echo '{}' > .cache/harness/task.json", "ask"),
     ("echo '{}' > .cache/harness/autonomy.json", "ask"),
@@ -1587,7 +1676,8 @@ CASES = [
     ("grep -n 'verify.py approve' docs/AGENT_HARNESS.md", None),
     # the evals, written from the shell
     ("echo '{}' >> .agents/evals/scores.jsonl", "ask"),
-    ("cp /tmp/w.json .agents/evals/weights.json", "ask"),
+    ("cp /tmp/w.json .agents/evals/weights.json", "deny"),  # over a file the repo holds
+    ("cp /tmp/w.json .agents/evals/zz-new.json", "ask"),
     ("python3 -c \"open('.agents/evals/judgements.jsonl','a').write('x')\"", "ask"),
     ("sed -i '' 's/a/b/' .agents/evals/anchors/ui-designer/spacing.md", "deny"),
     ("cat .agents/evals/scores.jsonl", None),

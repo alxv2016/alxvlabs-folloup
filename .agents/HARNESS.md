@@ -52,7 +52,8 @@ guard's self-test cases are its policy's examples. Steps: the [`harness`](skills
    an agent's own memory is one person's on one machine.
 6. **Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd`.** A
    script, inline or a scratchpad file run as `python3 <file>`, reads the repo and writes only the scratchpad and the
-   build's output; `sed -i` and `perl -i` count as a script. An `rm` names the absolute path. This is the rule's one
+   build's output; `sed -i` and `perl -i` count as a script, and so does a `cp`, `mv`, `ln -f`, `install`, `rsync`
+   or `ditto` over a file the repo holds. An `rm` names the absolute path. This is the rule's one
    home: AGENTS.md and every agent that edits link here. Why: the guard judges each edit tool's write but reads a
    script only as text. So a script's write to a file of the repo is refused (§2.1): an ask did not hold, because in
    auto mode a background agent's ask is approved for it, and two agents edited repo files by script on 2026-12-13.
@@ -102,8 +103,8 @@ accidents, not an agent set on getting round it; the pre-commit hook, CI and the
 #### Writes
 
 - **Files are judged when written** through the edit tools, Codex's `apply_patch`, a redirect (`>`, `>>`, `>|`, `&>`,
-  `&>>`, `<>`, and `>& file`), `tee`, or a `cp`, `mv`, `ln`, `install` or `rsync` destination, `sed` or `perl` in place on
-  the file (`-i`, `-Ei`, `-i.bak`, `-pi`, `--in-place`), `truncate`, or an inline script — Python, Node, Ruby, Perl,
+  `&>>`, `<>`, and `>& file`), `tee`, or a `cp`, `mv`, `ln`, `install`, `rsync` or `ditto` destination, `sed` or
+  `perl` in place on the file (`-i`, `-Ei`, `-i.bak`, `-pi`, `--in-place`), `truncate`, or an inline script — Python, Node, Ruby, Perl,
   PHP, Deno or Bun, by name, by path or as `$PY` — that names the file in quotes and makes a write call from the
   guard's list. A script that names a protected file and writes another asks too. A redirect is never read as a
   command's operand, so `mv a /tmp/x 2>&1` has `/tmp/x` as its target.
@@ -111,7 +112,11 @@ accidents, not an agent set on getting round it; the pre-commit hook, CI and the
   path. It counts a quoted path on a write call's line, or bound to a name that line uses
   (`p='…'` … `open(p,'w')`), resolved where a followed `cd` left the shell; after one it cannot follow (§2.5), a repo
   file from the call's folder is refused, any other path asks. A harness file asks. `sed -i` or `perl -i` on a file
-  of the repo's own is refused, a harness file's included.
+  of the repo's own is refused, a harness file's included. So is a copy, move, link or install over one: `cp`,
+  `mv`, `ln -f`, `install`, `rsync` or `ditto` whose target, or a file a source or a recursive copy lands on in a
+  target folder, the repo already holds. `-n`, `--no-clobber`, `--ignore-existing` and `--dry-run` keep what is
+  there and pass. A new file lands as any write does; GENERATED output is logged, not refused. Why: a ui-designer
+  restored a test file by `cp` and the guard saw only a write; the person's yes, 2026-12-23.
   GENERATED output such as `.cache/` passes. Not read:
   `bash fix.sh`, a shebang run, `uv run`, an unreadable file. Not followed: a path from a loop, a copy or parts, and
   a new root file named by a relative path.
