@@ -5,8 +5,10 @@
 // OK's waking press is swallowed while UP's and a touch's are not; a press awake starts the count again; an overlay, a recording, the card's
 // write and USB hold it off; USB wakes a sleeping panel; 30 min from the same start the chip sleeps and every press is swallowed until its
 // wake is told; a refused sleep wakes; a wake before the frame was whole leaves the panel awake; without the accelerometer the board
-// counts as settled; and `sleep now` lets USB be until the wake.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/folloup/mock_model.cpp components/folloup/auto_sleep.cpp
+// counts as settled; and `sleep now` lets USB be until the wake. The live model runs over the world's stand-ins
+// (FOLLOUP_UI_PORT §6, step 3b): a recording is OK held through Record's hook and the live recorder, the card's write
+// and USB are the world's, and the panel's sleep, the held glass and the press gate are the world's display calls.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh auto_sleep
 
 #include <cstdio>
@@ -15,7 +17,9 @@
 #include "app_hooks.h"
 #include "../../components/folloup/auto_sleep.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/sleep_rules.h"
+#include "stand_ins/world.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -34,12 +38,6 @@ namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
-bool (*s_gate)(Press) = nullptr;
-void (*s_after_frame)() = nullptr;
-int s_panel_sleeps = 0;
-bool s_panel_ok = true;  // false: SleepPanel fails, as a BUSY timeout would
-bool s_glass_held = false;
-int s_glass_releases = 0;
 }  // namespace
 
 namespace lvgl_display {
@@ -61,20 +59,6 @@ void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
 void PlayCue(Cue) {}
-bool Lock(uint32_t) { return true; }
-void Unlock() {}
-void SetPressGate(bool (*seen)(Press)) { s_gate = seen; }
-void AfterNextFrame(void (*run)()) { s_after_frame = run; }
-esp_err_t SleepPanel()
-{
-    ++s_panel_sleeps;
-    return s_panel_ok ? ESP_OK : ESP_ERR_TIMEOUT;
-}
-void HoldGlass(bool held)
-{
-    s_glass_releases += s_glass_held && !held;
-    s_glass_held = held;
-}
 }  // namespace lvgl_display
 
 namespace {
@@ -108,11 +92,10 @@ std::unique_ptr<router::Screen> Blank()
     return router::MakeScreen([](lv_obj_t *root, lv_group_t *, void *) { ui::StyleScreen(root); });
 }
 
-// The device's side, as live_sleep sets it.
+// The device's side, as live_sleep sets it: the accelerometer and the chip's sleep are this test's, USB and the card's
+// write the world's, as live_sleep reads them from the board and the storage service.
 float s_mg[3] = {0, 0, 1000};
 bool s_imu = true;
-bool s_usb = false;
-bool s_busy = false;
 bool s_chip_ok = true;
 int s_chip_sleeps = 0;
 bool s_swallowed_in_sleep = false;
@@ -123,12 +106,12 @@ bool ReadMg(float mg[3])
     }
     return s_imu;
 }
-bool Usb() { return s_usb; }
-bool Busy() { return s_busy; }
+bool Usb() { return world::usb; }
+bool Busy() { return world::write_busy; }
 bool SleepChip()
 {
     ++s_chip_sleeps;
-    s_swallowed_in_sleep = s_gate(Press::kUp) && s_gate(Press::kTouch);  // the waking press, told while the wake is
+    s_swallowed_in_sleep = world::press_gate(Press::kUp) && world::press_gate(Press::kTouch);  // the waking press, told while the wake is
     return s_chip_ok;
 }
 constexpr as::Device kDevice = {ReadMg, Usb, Busy, SleepChip};
@@ -150,14 +133,7 @@ void Run(int64_t for_us)
 }
 
 // The frame with the sleep mark is whole: what AfterNextFrame was given runs, once.
-void FrameDrawn()
-{
-    void (*run)() = s_after_frame;
-    s_after_frame = nullptr;
-    if (run != nullptr) {
-        run();
-    }
-}
+void FrameDrawn() { world::DrawFrame(); }
 
 bool Asleep() { return folloup::Status().asleep; }
 
@@ -165,7 +141,7 @@ bool Asleep() { return folloup::Status().asleep; }
 bool PressNow(Press press)
 {
     host_stub::g_now_us = s_now;
-    return s_gate(press);
+    return world::press_gate(press);
 }
 
 // Puts the panel to sleep from awake: settled, then the 3 min; the frame drawn.
@@ -179,36 +155,36 @@ void SleepThePanel()
 
 void TestPanelSleeps()
 {
-    Check(s_gate != nullptr, "kReady sets the press gate");
+    Check(world::press_gate != nullptr, "kReady sets the press gate");
     Run(rules::kStillWindowUs + kPollUs);
     Run(rules::kPanelSleepUs - 2 * kPollUs);
-    Check(!Asleep() && s_after_frame == nullptr, "not before 3 min settled");
+    Check(!Asleep() && !world::FrameWaiting(), "not before 3 min settled");
     Run(2 * kPollUs);
     Check(Asleep(), "3 min settled and untouched: the bar's status carries the sleep mark");
-    Check(s_panel_sleeps == 0 && !s_glass_held, "and the panel waits for that frame");
+    Check(world::panel_sleeps == 0 && !world::glass_held, "and the panel waits for that frame");
     FrameDrawn();
-    Check(s_panel_sleeps == 1 && s_glass_held, "once it is whole, the panel sleeps and the glass is held");
+    Check(world::panel_sleeps == 1 && world::glass_held, "once it is whole, the panel sleeps and the glass is held");
     Run(10 * kPollUs);
-    Check(s_panel_sleeps == 1 && Asleep(), "it sleeps once");
+    Check(world::panel_sleeps == 1 && Asleep(), "it sleeps once");
 }
 
 void TestOkWakes()
 {
-    const int releases = s_glass_releases;
+    const bool held = world::glass_held;
     Check(PressNow(Press::kOk), "OK's waking press is swallowed");
     Check(s_notified > 0, "and the poll is woken at once");
     Run(kPollUs);
-    Check(!Asleep() && !s_glass_held && s_glass_releases == releases + 1, "OK wakes it: the mark goes, the glass released");
+    Check(!Asleep() && held && !world::glass_held, "OK wakes it: the mark goes, the glass held until then released");
     Check(!PressNow(Press::kOk), "awake, OK presses as ever");
 }
 
 void TestUpAndTouchWake()
 {
     SleepThePanel();
-    Check(Asleep() && s_glass_held, "asleep again");
+    Check(Asleep() && world::glass_held, "asleep again");
     Check(!PressNow(Press::kUp), "UP's waking press acts, as the earlier firmware's");
     Run(kPollUs);
-    Check(!Asleep() && !s_glass_held, "and wakes it");
+    Check(!Asleep() && !world::glass_held, "and wakes it");
     SleepThePanel();
     Check(!PressNow(Press::kTouch), "a touch acts");
     Run(kPollUs);
@@ -221,7 +197,7 @@ void TestMotionWakes()
     Check(Asleep(), "asleep");
     s_mg[1] = 30;  // picked up: 30 mg on an axis
     Run(kPollUs);
-    Check(!Asleep() && !s_glass_held, "motion wakes it");
+    Check(!Asleep() && !world::glass_held, "motion wakes it");
     Run(rules::kPanelSleepUs);
     Check(!Asleep(), "moved, it does not count until it has settled again");
     Run(rules::kStillWindowUs + kPollUs);
@@ -267,38 +243,43 @@ void TestHeldOff()
     PressNow(Press::kOk);
     Run(kPollUs);
 
-    folloup::Use(folloup::RecordVariant::kR2);
+    // A recording, as a person makes one: OK held past the hold, through Record's hook and the live recorder.
+    world::ok_hold_start();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kRecording, "OK held records, through the live recorder");
     Run(rules::kPanelSleepUs * 2);
     Check(!Asleep(), "never during a recording");
-    folloup::Use(folloup::RecordVariant::kR1);
+    world::ok_hold_end();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kIdle, "OK let go ends it");  // too short: a toast, no overlay
 
-    s_busy = true;
+    world::write_busy =true;
     Run(rules::kPanelSleepUs * 2);
     Check(!Asleep(), "never while the card is written or the clock synced");
-    s_busy = false;
+    world::write_busy =false;
     Run(rules::kPanelSleepUs + kPollUs);
     FrameDrawn();
     Check(Asleep(), "then it sleeps");
-    s_busy = true;
+    world::write_busy =true;
     Run(rules::kChipSleepUs);
     Check(Asleep() && s_chip_sleeps == 0, "a write while the panel sleeps keeps the chip awake, the panel asleep");
-    s_busy = false;
+    world::write_busy =false;
     PressNow(Press::kOk);
     Run(kPollUs);
 }
 
 void TestUsb()
 {
-    s_usb = true;
+    world::usb =true;
     Run(rules::kChipSleepUs + rules::kPanelSleepUs);
     Check(!Asleep() && s_chip_sleeps == 0, "on USB it never sleeps");
-    s_usb = false;
+    world::usb =false;
     SleepThePanel();
     Check(Asleep(), "on battery it does");
-    s_usb = true;
+    world::usb =true;
     Run(kPollUs);
-    Check(!Asleep() && !s_glass_held, "plugged in, the sleeping panel wakes");
-    s_usb = false;
+    Check(!Asleep() && !world::glass_held, "plugged in, the sleeping panel wakes");
+    world::usb =false;
 }
 
 void TestChip()
@@ -310,38 +291,38 @@ void TestChip()
     Run(4 * kPollUs);
     Check(s_chip_sleeps == sleeps + 1, "30 min from the same start: the chip sleeps");
     Check(s_swallowed_in_sleep, "every press is swallowed until its wake is told");
-    Check(!Asleep() && !s_glass_held, "woken by OK: the mark goes and the glass is released");
+    Check(!Asleep() && !world::glass_held, "woken by OK: the mark goes and the glass is released");
     Check(!PressNow(Press::kUp), "and presses act again");
 
     SleepThePanel();
     s_chip_ok = false;
     Run(rules::kChipSleepUs);
-    Check(s_chip_sleeps == sleeps + 2 && !Asleep() && !s_glass_held, "a sleep the chip refused wakes the glass");
+    Check(s_chip_sleeps == sleeps + 2 && !Asleep() && !world::glass_held, "a sleep the chip refused wakes the glass");
     s_chip_ok = true;
 
-    s_panel_ok = false;
+    world::panel_sleep_answer = ESP_ERR_TIMEOUT;  // SleepPanel fails, as a BUSY timeout would
     SleepThePanel();
-    Check(Asleep() && s_glass_held, "a panel that did not sleep: the mark and the held glass all the same");
+    Check(Asleep() && world::glass_held, "a panel that did not sleep: the mark and the held glass all the same");
     const int64_t asleep_at = s_now;
     while (Asleep() && s_now - asleep_at < rules::kChipSleepUs) {
         Run(kPollUs);
     }
-    Check(s_chip_sleeps == sleeps + 2 && !Asleep() && !s_glass_held,
+    Check(s_chip_sleeps == sleeps + 2 && !Asleep() && !world::glass_held,
           "but at 30 min the chip stays awake, and the glass wakes");
     Run(rules::kPanelSleepUs - 2 * kPollUs);
     Check(!Asleep(), "the count starts again from then");
-    s_panel_ok = true;
+    world::panel_sleep_answer = ESP_OK;
 }
 
 void TestWokeBeforeFrame()
 {
     Run(rules::kPanelSleepUs + rules::kStillWindowUs + kPollUs);  // the chip's wake took the accelerometer's base afresh
-    Check(Asleep() && s_after_frame != nullptr, "the mark set, its frame not yet whole");
+    Check(Asleep() && world::FrameWaiting(), "the mark set, its frame not yet whole");
     PressNow(Press::kOk);
     Run(kPollUs);
-    const int sleeps = s_panel_sleeps;
+    const int sleeps = world::panel_sleeps;
     FrameDrawn();
-    Check(!Asleep() && s_panel_sleeps == sleeps && !s_glass_held, "woken before the frame: the panel never sleeps");
+    Check(!Asleep() && world::panel_sleeps == sleeps && !world::glass_held, "woken before the frame: the panel never sleeps");
 }
 
 void TestNoAccelerometer()
@@ -359,12 +340,12 @@ void TestNoAccelerometer()
 
 void TestBench()
 {
-    s_usb = true;
+    world::usb =true;
     Run(rules::kStillWindowUs + kPollUs);
     Check(app_hooks::RunConsoleWord("sleep now"), "`sleep now` is a word");
     Run(kPollUs);
     FrameDrawn();
-    Check(Asleep() && s_glass_held, "it sleeps at the next poll, USB let be");
+    Check(Asleep() && world::glass_held, "it sleeps at the next poll, USB let be");
     Run(10 * kPollUs);
     Check(Asleep(), "and stays asleep on USB");
     PressNow(Press::kOk);
@@ -391,7 +372,7 @@ void TestBench()
     Settle();
     Run(rules::kPanelSleepUs * 2);
     Check(!Asleep(), "and once it closes, USB keeps the Sticky awake: the forced sleep was dropped");
-    s_usb = false;
+    world::usb =false;
 }
 
 }  // namespace
@@ -424,18 +405,21 @@ int main()
         return 1;
     }
     static int task_token = 0;
-    host_stub::g_task_create = [](void (*)(void *), const char *, void *) -> BaseType_t { return pdPASS; };
     host_stub::g_task_handle = [](const char *) -> TaskHandle_t { return &task_token; };
     host_stub::g_task_notify = [](TaskHandle_t) { ++s_notified; };
     as::Install();
+    folloup::record::Install();  // OK's hold reaches Record, as folloup::Install wires it
     as::SetDevice(&kDevice);
+    // The world: a card in with nothing on it, off USB, nothing written. Boot() installs the live model and runs the
+    // boot's steps, kReady's among them, which set the press gate and Record's hold.
+    world::Reset();
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(Blank()) != ESP_OK) {
         std::printf("auto-sleep test: the root did not build\n");
         return 1;
     }
     Settle();
-    app_hooks::RunBoot(app_hooks::Phase::kReady);
     TestPanelSleeps();
     TestOkWakes();
     TestUpAndTouchWake();

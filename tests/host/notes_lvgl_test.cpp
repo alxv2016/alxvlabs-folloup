@@ -1,11 +1,13 @@
 // Host test of Notes (components/folloup/notes.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
-// board: every state the approved mock draws — the first page with the ring on a note, a pinned note, an audio-only note, the second and last pages, the actions sheet on
-// a note that is a follow-up and on one that is not, Delete asking first, the deleted toast, the wait toast, the empty state — each drawn as the glass draws it, partial
-// and full, to build/host/notes/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: eleven notes over four days on three pages, the rows with
-// no box and the record line at the row's inset, the pin only on a follow-up, the walk, the four actions and what each does to the mock model (Follow up and Remove
-// follow-up set and clear the pin and keep the kind, Make it a to-do is the one that moves a note out, Delete asks first and opens on Cancel), each outcome's toast with its
-// sound, each refusal, the transcription's wait and outcomes, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §11).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/mock_model.cpp
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge,
+// Wi-Fi and Gemini are set in the world, the live model boots over them, and the screen draws what the ported logic makes of them. Every state the approved mock draws —
+// the first page with the ring on a note, a pinned note, an audio-only note, the second and last pages, the actions sheet on a note that is a follow-up and on one that is
+// not, Delete asking first, the deleted toast, the wait toast, the empty state — each drawn as the glass draws it, partial and full, to build/host/notes/*.pgm for the gate-2
+// sheet beside the approved mock, and what must hold of them: eleven notes over four days on three pages, the rows with no box and the record line at the row's inset, the
+// pin only on a follow-up, the walk, the four actions and what each writes to the card (Follow up and Remove follow-up set and clear the pin and keep the kind, Make it a
+// to-do is the one that moves a note out, Delete asks first and opens on Cancel), each outcome's toast with its sound, each refusal the card gives, the transcription a
+// save starts and its outcomes, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §11).
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh notes_lvgl
 
 #include <cstdint>
@@ -19,23 +21,28 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/details.h"
+#include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/notes.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/words.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
 namespace fn = folloup::notes;
+namespace archive = recording_archive_service;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -234,16 +241,101 @@ void SaveFrame(const std::string &name)
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
 constexpr int kRow = 79, kPitch = 91;
-using folloup::NotesVariant;
-using folloup::NoteWrite;
 
-// Notes in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(NotesVariant variant)
+// --- The card the live model reads ----------------------------------------------------------------------------------------------------
+
+using archive::RecordingEntry;
+using archive::RecordingTag;
+using Card = std::vector<RecordingEntry>;
+constexpr RecordingTag kNote = RecordingTag::kNote, kIdea = RecordingTag::kIdea;
+
+// The clock reads Monday 30 Nov 2026, so Saturday 28 Nov is two days back and its header names the day.
+std::tm Nov(int day, int hour, int minute) { return world::At(2026, 11, day, hour, minute); }
+RecordingEntry Rec(const char *id, RecordingTag tag, const std::tm &at, uint32_t ms, const char *words, bool follow_up = false)
+{
+    return world::Recording(id, tag, at, ms, words, follow_up);
+}
+
+constexpr const char *kLongWords =
+    "Ideas for the garden: raised beds by the fence, a compost bin behind the shed, a bench under the apple tree, and a path of flat stones to the gate.";
+constexpr const char *kTranscribed = "Order the compost and the cedar boards before the weekend.";
+constexpr const char *kSavedId = "20261222-101500-ab12";  // the id the session's stand-in gives each save
+
+// Eleven notes and ideas over four days, two of them follow-ups and two audio only: the approved draw's list.
+Card Eleven()
+{
+    return {
+        Rec("20261130-093000-n001", kNote, Nov(30, 9, 30), 2000, "Ideas for the garden: raised beds by the fence"),
+        Rec("20261130-084000-n002", kIdea, Nov(30, 8, 40), 4000, "A shared list for the team offsite", true),
+        Rec("20261130-080200-n003", kNote, Nov(30, 8, 2), 3000, ""),
+        Rec("20261128-183000-n004", kNote, Nov(28, 18, 30), 1000, "Notes from the call with the landlord"),
+        Rec("20261128-161000-n005", kIdea, Nov(28, 16, 10), 3000, "A podcast about old maps"),
+        Rec("20261128-110500-n006", kNote, Nov(28, 11, 5), 9000, "Water the plants on the balcony", true),
+        Rec("20261128-092000-n007", kIdea, Nov(28, 9, 20), 4000, "Book the venue before the price goes up"),
+        Rec("20261126-174500-n008", kNote, Nov(26, 17, 45), 2000, "Renew the parking permit online"),
+        Rec("20261126-131500-n009", kNote, Nov(26, 13, 15), 8000, ""),
+        Rec("20261124-195000-n010", kIdea, Nov(24, 19, 50), 1000, "A reading corner by the window"),
+        Rec("20261124-153000-n011", kNote, Nov(24, 15, 30), 3000, "Send the signed lease back to Priya"),
+    };
+}
+
+// Two audio-only notes first, the second a follow-up. The approved draw put a 9:30 AM note last, under 8:02 and 7:15; the live list is newest first, so it is 7:00 AM here.
+Card AudioFirst()
+{
+    return {
+        Rec("20261130-080200-n003", kNote, Nov(30, 8, 2), 3000, ""),
+        Rec("20261130-071500-n012", kNote, Nov(30, 7, 15), 5000, "", true),
+        Rec("20261130-070000-n001", kNote, Nov(30, 7, 0), 2000, "Ideas for the garden: raised beds by the fence"),
+    };
+}
+
+// The widest header line first (an 8-character time, "10 s", the pin and "Note"), an audio-only note, and a day of another year; the bar's clock at 12:00 PM. The approved
+// draw had 12:00 PM and 11:30 AM under 10:42 AM; the live list is newest first, so they are 10:30 and 10:15 AM here.
+Card Extremes()
+{
+    return {
+        Rec("20261130-104200-n041", kNote, Nov(30, 10, 42), 10000, "Ideas for the garden: raised beds by the fence", true),
+        Rec("20261130-103000-n042", kIdea, Nov(30, 10, 30), 10000, "A shared list for the team offsite", true),
+        Rec("20261130-101500-n043", kNote, Nov(30, 10, 15), 10000, ""),
+        Rec("20251126-113000-n044", kIdea, world::At(2025, 11, 26, 11, 30), 7000, "A reading corner by the window"),
+    };
+}
+
+// The world as the bar shows it — the clock at `now`, the gauge at `percent`, Wi-Fi joined and Gemini ready — with `card` on the card, and the live model booted over it.
+void World(const Card &card, std::tm now = Nov(30, 10, 42), int percent = 82, bool mounted = true)
+{
+    world::Reset();
+    world::clock_valid = true;
+    world::now = now;
+    world::percent = percent;
+    world::listing = card;
+    world::mounted = mounted;
+    world::gemini_ready = true;
+    world::gemini_network = true;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.saved_ssid = "Home";
+    world::wifi.has_saved_credentials = true;
+    world::Boot();
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
+    Settle();
+}
+
+// The card changed under the screen, as another task's write does: the archive rescans and the status task lists it.
+void CardChanged()
+{
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// Notes built afresh through the router over the world as it stands: Home under it, the screen on top, no ring.
+void Open()
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
     if (widgets::DialogOpen()) widgets::CloseDialog();
     folloup::sticky::Close();
-    folloup::Use(variant);
     router::PopToRoot();
     Settle();
     router::PushRoute("notes");
@@ -308,8 +400,9 @@ void Choose(int index, uint32_t option)
 // Eleven notes over four days: three pages, each row 414 by 79 on a 91 pitch with no box, the record line at the row's inset, the pin only on a follow-up.
 void TestPages()
 {
-    Open(NotesVariant::kN1);
-    Check(Rows() == 11 && widgets::TimelinePages(Tl()) == 3, "N1 holds eleven notes on three pages (" + N(Rows()) + ", " + N(widgets::TimelinePages(Tl())) + ")");
+    World(Eleven());
+    Open();
+    Check(Rows() == 11 && widgets::TimelinePages(Tl()) == 3, "eleven notes on the card make three pages (" + N(Rows()) + ", " + N(widgets::TimelinePages(Tl())) + ")");
     const int want_y[4] = {182, 273, 364, 511};
     for (int i = 0; i < 4; ++i) {
         const Box b = Coords(RowOf(i));
@@ -345,7 +438,8 @@ void TestPages()
 // The walk: every note across every day, then the footer's five tiles, and nothing else is a stop; a screen opens ringless on its first note.
 void TestWalk()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     Check(lv_group_get_obj_count(G()) == 16, "sixteen stops: eleven notes and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
     for (uint32_t i = 0; i < lv_group_get_obj_count(G()) && i < 16; ++i) {
         lv_obj_t *want = i < 11 ? RowOf(static_cast<int>(i)) : Tile(i - 11);
@@ -365,7 +459,8 @@ void TestWalk()
 // The actions sheet: its title the day and the time, four options and Cancel; the second says what the pin does now.
 void TestSheet()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     Click(RowOf(0));
     Check(widgets::SelectSheetOpen() && lv_group_get_obj_count(G()) == 5, "OK on a note opens the actions sheet: four options and Cancel");
     Check(OptionWords(0) == "Open" && OptionWords(1) == "Follow up" && OptionWords(2) == "Make it a to-do" && OptionWords(3) == "Delete",
@@ -379,16 +474,23 @@ void TestSheet()
     Click(RowOf(1));
     Check(OptionWords(1) == "Remove follow-up", "on a follow-up the second option reads Remove follow-up (" + OptionWords(1) + ")");
     Click(lv_group_get_obj_by_index(G(), 0));
-    Check(!widgets::SelectSheetOpen() && router::Depth() == 2 && !widgets::ToastShowing(), "Open does nothing and tells nothing while the details screen is not built");
+    Check(!widgets::SelectSheetOpen() && router::Depth() == 3 && folloup::details::Root() == lv_screen_active() && !widgets::ToastShowing(),
+          "Open closes the sheet and opens the note's Details over Notes, with no news");
+    router::Pop();
+    Settle();
+    Check(router::Depth() == 2 && fn::Root() == lv_screen_active() && Rows() == 11, "Back from Details is Notes as it was");
 }
 
 // Follow up and Remove follow-up set and clear the pin and keep the kind, the place and the count; each tells its outcome.
 void TestPin()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     const int ok0 = s_success;
     Choose(0, 1);  // Follow up
     Check(folloup::Notes().list.days[0].items[0].pinned && Pinned(0), "Follow up sets the pin and the row shows it");
+    Check(world::listing[0].metadata.follow_up && !world::listing[0].metadata.follow_up_completed && world::listing[0].metadata.tag == kNote,
+          "the card's recording is a follow-up now, still a Note");
     Check(std::string(folloup::Notes().list.days[0].items[0].tag) == "Note", "the note keeps its kind");
     Check(Rows() == 11 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 11", "nothing moved and the list still counts eleven");
     Check(widgets::ToastShowing() && ToastWords() == "Added to follow-ups" && s_success == ok0 + 1, "the toast says Added to follow-ups, with the success sound (" + ToastWords() + ")");
@@ -399,7 +501,8 @@ void TestPin()
     Click(RowOf(0));
     Check(OptionWords(1) == "Remove follow-up", "now the second option reads Remove follow-up");
     Click(lv_group_get_obj_by_index(G(), 1));
-    Check(!folloup::Notes().list.days[0].items[0].pinned && !Pinned(0) && Rows() == 11, "Remove follow-up clears the pin and the note stays in Notes");
+    Check(!folloup::Notes().list.days[0].items[0].pinned && !Pinned(0) && Rows() == 11 && !world::listing[0].metadata.follow_up,
+          "Remove follow-up clears the pin on the card and the row, and the note stays in Notes");
     Check(widgets::ToastShowing() && ToastWords() == "Removed from follow-ups" && s_success == ok0 + 2, "the toast says Removed from follow-ups (" + ToastWords() + ")");
     SaveFrame("n1_removed");
 }
@@ -407,16 +510,19 @@ void TestPin()
 // Make it a to-do is the one action that changes a kind: the note leaves Notes, the focus lands on the next, the toast says where it went.
 void TestMakeTodo()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     const int ok0 = s_success;
     Choose(1, 2);
     Check(Rows() == 10 && folloup::Notes().list.days[0].count == 2, "Make it a to-do takes the note out of Notes (" + N(Rows()) + " left)");
+    Check(world::listing[1].metadata.tag == RecordingTag::kTask, "the card's recording is a To-do now");
     Check(lv_group_get_focused(G()) == RowOf(1) && TextOf(BodyOf(RowOf(1))) == "No transcript", "the focus lands on the note that took its place");
     Check(CounterWords() == "2 of 10", "the counter counts ten (" + CounterWords() + ")");
     Check(widgets::ToastShowing() && ToastWords() == "Moved to to-dos" && s_success == ok0 + 1, "the toast says Moved to to-dos (" + ToastWords() + ")");
     SaveFrame("n1_moved");
     // The last of a day takes the day with it, and the last of the list leaves the empty state.
-    Open(NotesVariant::kN2);
+    World({Eleven()[0]});
+    Open();
     Choose(0, 2);
     Check(Rows() == 0 && !Hidden(fn::EmptyState()) && Hidden(Tl().frame), "the only note moved: the empty state shows");
     Check(lv_group_get_focused(G()) == Tile(0) && lv_group_get_obj_count(G()) == 5, "and the focus lands on the footer's first tile, the only stops left");
@@ -425,7 +531,8 @@ void TestMakeTodo()
 // Delete asks first, opens on Cancel; Cancel changes nothing; accepted, the note goes and the toast says so.
 void TestDelete()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     Ring(5);
     Click(RowOf(5));
     Click(lv_group_get_obj_by_index(G(), 3));
@@ -443,19 +550,21 @@ void TestDelete()
     Check(lv_group_get_focused(G()) == RowOf(5) && CounterWords() == "6 of 10", "the focus lands on the note that took its place: 6 of 10 (" + CounterWords() + ")");
     Check(ToastWords() == "Note deleted" && s_success == ok0 + 1, "the toast says Note deleted, with the success sound (" + ToastWords() + ")");
     SaveFrame("n1_deleted");
+    Check(world::listing.size() == 10, "the recording is gone from the card");
     // Deleting down to nothing: the last note, its day, then the list.
-    Open(NotesVariant::kN8);
+    World(Extremes(), Nov(30, 12, 0), 100);
+    Open();
     Choose(3, 3);
     Click(lv_group_get_obj_by_index(G(), 1));
     Check(Rows() == 3 && folloup::Notes().list.day_count == 1, "the other year's only note goes with its day (" + N(Rows()) + " left)");
     Check(lv_group_get_focused(G()) == RowOf(2), "the focus lands on the new last note");
 }
 
-// Each refusal: an error toast in the words that say why, the error sound once, the screen as it was.
+// Each refusal: an error toast in the words that say why, the error sound once, the screen as it was. The card refuses the write, or is taken out once the list is drawn.
 void TestRefusals()
 {
     struct Row {
-        NotesVariant variant;
+        bool card_out;  // false: the card is in and refuses the write
         int index;
         uint32_t option;
         bool dialog;
@@ -463,17 +572,24 @@ void TestRefusals()
         const char *frame;
     };
     const Row rows[] = {
-        {NotesVariant::kN9, 0, 3, true, "Couldn\xE2\x80\x99t delete the note. Try again.", "n9_delete_failed"},
-        {NotesVariant::kN10, 0, 1, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "n10_follow_failed"},
-        {NotesVariant::kN10, 1, 1, false, "Couldn\xE2\x80\x99t remove it from follow-ups. Try again.", "n10_remove_failed"},
-        {NotesVariant::kN11, 0, 2, false, "Couldn\xE2\x80\x99t make it a to-do. Try again.", "n11_todo_failed"},
-        {NotesVariant::kN12, 0, 3, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "n12_delete_nocard"},
-        {NotesVariant::kN12, 0, 1, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "n12_follow_nocard"},
-        {NotesVariant::kN12, 1, 1, false, "No SD card, so nothing changed. Insert one and try again.", "n12_remove_nocard"},
-        {NotesVariant::kN12, 0, 2, false, "No SD card, so nothing changed. Insert one and try again.", "n12_todo_nocard"},
+        {false, 0, 3, true, "Couldn\xE2\x80\x99t delete the note. Try again.", "n9_delete_failed"},
+        {false, 0, 1, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "n10_follow_failed"},
+        {false, 1, 1, false, "Couldn\xE2\x80\x99t remove it from follow-ups. Try again.", "n10_remove_failed"},
+        {false, 0, 2, false, "Couldn\xE2\x80\x99t make it a to-do. Try again.", "n11_todo_failed"},
+        {true, 0, 3, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "n12_delete_nocard"},
+        {true, 0, 1, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "n12_follow_nocard"},
+        {true, 1, 1, false, "No SD card, so nothing changed. Insert one and try again.", "n12_remove_nocard"},
+        {true, 0, 2, false, "No SD card, so nothing changed. Insert one and try again.", "n12_todo_nocard"},
     };
     for (const Row &row : rows) {
-        Open(row.variant);
+        World(Eleven());
+        Open();
+        if (row.card_out) {
+            world::mounted = false;  // the card taken out, with the list still drawn
+        } else {
+            world::write_ok = false;  // the card in, refusing the write
+        }
+        const Card before = world::listing;
         const int bad0 = s_error, ok0 = s_success;
         const bool pinned = Pinned(row.index);
         Choose(row.index, row.option);
@@ -481,34 +597,94 @@ void TestRefusals()
             Click(lv_group_get_obj_by_index(G(), 1));
         }
         Check(ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0, std::string(row.frame) + ": the error toast says \"" + row.words + "\" (" + ToastWords() + ")");
-        Check(Rows() == 11 && Pinned(row.index) == pinned && folloup::Notes().list.days[0].count == 3, std::string(row.frame) + ": the screen and the model are as they were");
+        bool same = world::listing.size() == before.size();
+        for (size_t i = 0; same && i < before.size(); ++i) {
+            same = world::listing[i].metadata.follow_up == before[i].metadata.follow_up && world::listing[i].metadata.tag == before[i].metadata.tag;
+        }
+        Check(Rows() == 11 && Pinned(row.index) == pinned && folloup::Notes().list.days[0].count == 3 && same,
+              std::string(row.frame) + ": the screen and the card are as they were");
         SaveFrame(row.frame);
     }
 }
 
-// A note that has gone from the model while its sheet is open: Follow up is answered as a refusal in its own words, never with silence, and the screen is as it was. The
-// card is in, so the no-card sentence would be untrue.
+// A note deleted from the card by another task while its sheet is open: nothing is drawn under the sheet, Follow up is answered as a refusal in its own words, never with
+// silence, and nothing is written. The card is in, so the no-card sentence would be untrue.
 void TestGoneWhileOpen()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     const int bad0 = s_error, ok0 = s_success;
     Ring(0);
     Click(RowOf(0));
-    const std::string id = folloup::Notes().list.days[0].items[0].recording_id;
-    folloup::DeleteNote(id.c_str());  // behind the screen's back: its rows still show it
+    world::listing.erase(world::listing.begin());  // behind the screen's back
+    CardChanged();
+    Check(widgets::SelectSheetOpen() && Rows() == 11, "the list read again under the sheet: nothing drawn, the sheet stands");
     Click(lv_group_get_obj_by_index(G(), 1));
     Check(widgets::ToastShowing() && ToastWords() == "Couldn’t add it to follow-ups. Try again." && s_error == bad0 + 1 && s_success == ok0,
-          "Follow up on a note the model no longer has: Follow up's own error (" + ToastWords() + ")");
-    Check(Rows() == 11 && !Pinned(0), "the screen is as it was");
+          "Follow up on a note the card no longer has: Follow up's own error (" + ToastWords() + ")");
+    int follow_ups = 0;
+    for (const RecordingEntry &entry : world::listing) {
+        follow_ups += entry.metadata.follow_up ? 1 : 0;
+    }
+    Check(world::listing.size() == 10 && follow_ups == 2, "nothing was written to the card: its two follow-ups as they were");
+    Check(Rows() == 10 && TextOf(TimeOf(RowOf(0))) == "8:40 AM", "with the sheet gone the screen shows the card as it is: ten notes, 8:40 AM first (" + N(Rows()) + ")");
 }
 
-// The transcription of an audio-only note: the wait toast and the row saying Transcribing…, then each outcome once.
+// The ten notes N1 keeps besides its audio-only 8:02 AM one, whose place the note just recorded takes.
+Card TenAndASave()
+{
+    Card card = Eleven();
+    card.erase(card.begin() + 2);
+    return card;
+}
+
+// A note recorded over Notes, as a person does it: OK held, the clip ended, Note chosen on the sheet. With Gemini ready the session starts its transcription with the save,
+// and the card holds the recording, which the next listing shows at the top, its line saying Transcribing…, under the wait toast. The ring on it.
+void RecordANote()
+{
+    world::ok_hold_start();
+    Settle();
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;  // the clip is whole and waits for its kind
+    world::session.duration_ms = 3000;
+    world::ok_hold_end();
+    Settle();
+    Check(widgets::SelectSheetOpen(), "the hold's release opens the sheet that asks the kind");
+    world::listing.push_back(Rec(kSavedId, kNote, world::now, 3000, ""));  // the clip the save writes
+    world::session.phase = recording_session_service::Phase::kTranscribing;  // the session starts its transcription with the save
+    world::transcription_in_flight = true;
+    world::transcribing_id = kSavedId;
+    Click(lv_group_get_obj_by_index(G(), 0));  // Note
+    world::DrawFrame();  // "Saving…" is whole on the glass: the write runs
+    Settle();
+    CardChanged();
+    Ring(0);
+}
+
+// Row `index`'s transcription asked for as a person does: Open on its sheet, Transcribe on its Details, then Back. Opened from Notes, the request is Notes' own (FOLLOUP_UI_PORT §13).
+void TranscribeFromDetails(int index)
+{
+    Choose(index, 0);
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(details.root == lv_screen_active() && details.transcribe != nullptr && !lv_obj_has_state(details.transcribe, LV_STATE_DISABLED), "Open shows the note's Details, Transcribe enabled");
+    if (details.transcribe == nullptr) {
+        return;
+    }
+    Click(details.transcribe);
+    Click(details.back_half);
+    Check(fn::Root() == lv_screen_active(), "Back returns to Notes");
+}
+
+// The transcription of the audio-only note asked for from its Details: back on Notes, the wait toast and the row saying Transcribing…, then each outcome once, in Notes' own words.
 void TestTranscribing()
 {
-    Open(NotesVariant::kN5);
+    World(Eleven());
+    Open();
     const int ok0 = s_success, bad0 = s_error;
-    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "N5 opens on the wait toast, with no sound");
-    Check(TextOf(BodyOf(RowOf(2))) == "Transcribing\xE2\x80\xA6", "the note's line says Transcribing\xE2\x80\xA6");
+    TranscribeFromDetails(2);
+    Check(world::transcription_in_flight && world::transcribing_id == "20261130-080200-n003" && folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes,
+          "Transcribe handed the 8:02 AM note to the transcription, as Notes' request");
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "back on Notes, the wait toast, with no sound (" + ToastWords() + ")");
+    Check(Rows() == 11 && TextOf(BodyOf(RowOf(2))) == "Transcribing\xE2\x80\xA6", "the note's line says Transcribing\xE2\x80\xA6 (" + TextOf(BodyOf(RowOf(2))) + ")");
     Ring(2);
     SaveFrame("n5_wait");
     const Box toast = Coords(widgets::ToastNow().box);
@@ -517,91 +693,199 @@ void TestTranscribing()
     Check(widgets::ToastShowing() && lv_obj_has_state(RowOf(2), LV_STATE_FOCUS_KEY), "a press does not take a wait away and the ring over it stays");
     KeyDown();
     Check(widgets::ToastShowing(), "a press leaves the wait up");
-    // The outcome lands: the note has its words, the toast replaces the wait.
-    folloup::FinishNoteTranscription(true);
-    fn::Apply(folloup::Notes(), folloup::Status());
+    // The outcome lands: the note has its words on the card and the row, the toast replaces the wait.
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(2))) == "Order the compost and..." && lv_group_get_focused(G()) == RowOf(2), "the note shows its words and the focus stays on it (" + TextOf(BodyOf(RowOf(2))) + ")");
+    Check(world::listing[2].transcript_text == kTranscribed, "the transcript is on the card beside the recording");
     Check(Rows() == 11 && Coords(RowOf(2)).y1 == 364, "nothing moved");
     SaveFrame("n5_saved");
-    // Built again after the outcome: nothing shown, nothing sounded.
-    Open(NotesVariant::kN5);
-    folloup::FinishNoteTranscription(false);
-    fn::Apply(folloup::Notes(), folloup::Status());
+    // A failure, told by Notes built again while the request runs (Home, then Notes): Notes' own words, never a save's.
+    World(Eleven());
+    Open();
+    TranscribeFromDetails(2);
+    Open();
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "Notes built again while its request runs opens on the wait");
+    world::TranscriptionEnds("");
+    Settle();
     Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && s_error == bad0 + 1, "a failure's toast says Couldn\xE2\x80\x99t transcribe. Try again. (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(2))) == "No transcript", "the note says No transcript again");
     SaveFrame("n5_failed");
-    Open(NotesVariant::kN5);
-    folloup::FinishNoteTranscription(false, folloup::TranscribeFailure::kLimit);
-    fn::Apply(folloup::Notes(), folloup::Status());
-    Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128, "Gemini\xE2\x80\x99s limit takes three lines, 128 px");
+    World(Eleven());
+    Open();
+    TranscribeFromDetails(2);
+    Open();
+    world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
+    Settle();
+    Check(ToastWords() == folloup::words::kTranscribeLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+          "Gemini\xE2\x80\x99s limit is said in three lines, 128 px (" + ToastWords() + ")");
     SaveFrame("n5_limit");
     router::PopToRoot();
     Settle();
     router::PushRoute("notes");
     Settle();
     Check(!widgets::ToastShowing() && s_error == bad0 + 2, "a screen built again after the outcome shows no toast and sounds nothing");
-    Check(!folloup::FinishNoteTranscription(true), "no transcription is in flight once it ended");
+    Check(folloup::Notes().transcribe.phase != folloup::TranscribePhase::kStarted && !world::transcription_in_flight, "no transcription is in flight once it ended");
+}
+
+// The transcription of a note just recorded: the wait toast and the row saying Transcribing…; its Details opened from the list follows that request, its wait shown and Transcribe
+// disabled; each outcome once, a failure as "Saved, no transcript" (FOLLOUP_UI_PORT §14).
+void TestSaveTranscribing()
+{
+    World(TenAndASave());
+    Open();
+    const int ok0 = s_success, bad0 = s_error;
+    RecordANote();
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the save shows the wait toast, with no sound (" + ToastWords() + ")");
+    Check(Rows() == 11 && TextOf(TimeOf(RowOf(0))) == "10:42 AM" && TextOf(BodyOf(RowOf(0))) == "Transcribing\xE2\x80\xA6",
+          "the note stands first at 10:42 AM, its line saying Transcribing\xE2\x80\xA6 (" + TextOf(BodyOf(RowOf(0))) + ")");
+    Choose(0, 0);  // Open on the note being transcribed
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(details.root == lv_screen_active() && widgets::ToastShowing() && lv_obj_get_screen(widgets::ToastNow().box) == details.root && ToastWords() == "Transcribing\xE2\x80\xA6",
+          "its Details shows the save's transcription as a wait");
+    Check(details.transcribe != nullptr && lv_obj_has_state(details.transcribe, LV_STATE_DISABLED) && !folloup::Details().other_busy && !folloup::StartDetailsTranscription(),
+          "Transcribe is disabled, with no busy line, and a second request is refused");
+    Click(details.back_half);
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
+    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
+    Check(TextOf(BodyOf(RowOf(0))) == "Order the compost and..." && world::listing.back().transcript_text == kTranscribed, "the note and the card have its words");
+    World(TenAndASave());
+    Open();
+    RecordANote();
+    world::TranscriptionEnds("");
+    Settle();
+    Check(ToastWords() == folloup::words::kSavedNoTranscript && s_error == bad0 + 1, "a failure's toast says the note is saved with no transcript (" + ToastWords() + ")");
+    Check(TextOf(BodyOf(RowOf(0))) == "No transcript", "the note says No transcript");
+    World(TenAndASave());
+    Open();
+    RecordANote();
+    world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
+    Settle();
+    Check(ToastWords() == folloup::words::kSavedNoTranscriptLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+          "Gemini\xE2\x80\x99s limit is said in three lines, 128 px (" + ToastWords() + ")");
 }
 
 // An outcome that replaced the wait goes at the next press, and the wait shows again while the transcription runs.
 void TestWaitAgain()
 {
-    Open(NotesVariant::kN5);
-    Choose(0, 1);  // Follow up on the first note: its news replaces the wait
+    World(TenAndASave());
+    Open();
+    RecordANote();
+    Choose(1, 1);  // Follow up on the note under it: its news replaces the wait
     Check(ToastWords() == "Added to follow-ups", "the outcome replaces the wait");
     KeyDown();
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "at the next press the wait shows again while the transcription runs");
+    world::TranscriptionEnds(kTranscribed);  // it ends, so no other state starts with one running
+    Settle();
 }
 
 // The empty and no-card states: the bulb and one line, no header, no rail, no counter; the mic slashed with no card.
 void TestEmpty()
 {
-    Open(NotesVariant::kN6);
+    World({});
+    Open();
     lv_obj_t *empty = fn::EmptyState();
     Check(!Hidden(empty) && Hidden(Tl().frame) && TextOf(Child(empty, 1)) == "No notes yet", "no notes: the empty state shows and says No notes yet (" + TextOf(Child(empty, 1)) + ")");
     const Box icon = Coords(Child(empty, 0));
     Check(icon.W() == 38 && icon.H() == 56 && icon.y1 == 347, "the bulb is 38 by 56 in the 64 px art box, centred on the band (" + N(icon.W()) + " by " + N(icon.H()) + " at y " + N(icon.y1) + ")");
     Check(lv_group_get_obj_count(G()) == 5 && !widgets::ToastShowing(), "only the five tiles are stops, and there is no news");
     SaveFrame("n6_empty");
-    Open(NotesVariant::kN7);
+    World(Eleven(), Nov(30, 10, 42), 82, false);  // the card out: what it held is not read
+    Open();
     Check(TextOf(Child(fn::EmptyState(), 1)) == "No SD card", "no card: the words are No SD card");
     lv_obj_t *mic = Child(fn::Footer(), 0);
     Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(Child(mic, 0)))->header.w == 37, "no card: the mic is the slashed one");
     SaveFrame("n7_nocard");
 }
 
-// The other variants: one left, long words, an audio-only note first, the extremes.
-void TestVariants()
+// One note left, long words, and an audio-only note first.
+void TestOneLongAndAudio()
 {
-    Open(NotesVariant::kN2);
-    Check(Rows() == 1 && CounterWords() == "1 of 1", "N2: one note, 1 of 1");
+    World({Eleven()[0]});
+    Open();
+    Check(Rows() == 1 && CounterWords() == "1 of 1", "one note on the card: 1 of 1");
     SaveFrame("n2_one");
-    Open(NotesVariant::kN3);
-    Check(TextOf(BodyOf(RowOf(0))) == "Ideas for the garden:..." && Coords(BodyOf(RowOf(0))).W() == 414 - 16, "N3: long words are cut to one line with the dots (" + TextOf(BodyOf(RowOf(0))) + ")");
+    Card long_first = Eleven();
+    long_first[0].transcript_text = kLongWords;
+    World(long_first);
+    Open();
+    Check(TextOf(BodyOf(RowOf(0))) == "Ideas for the garden:..." && Coords(BodyOf(RowOf(0))).W() == 414 - 16, "long words are cut to one line with the dots (" + TextOf(BodyOf(RowOf(0))) + ")");
     Ring(0);
     SaveFrame("n3_long");
-    Open(NotesVariant::kN4);
-    Check(Rows() == 3 && TextOf(BodyOf(RowOf(0))) == "No transcript" && TextOf(BodyOf(RowOf(1))) == "No transcript" && Pinned(1), "N4: two audio-only notes first, the second a follow-up");
+    World(AudioFirst());
+    Open();
+    Check(Rows() == 3 && TextOf(BodyOf(RowOf(0))) == "No transcript" && TextOf(BodyOf(RowOf(1))) == "No transcript" && Pinned(1), "two audio-only notes first, the second a follow-up");
     Ring(1);
     SaveFrame("n4_audio");
-    Open(NotesVariant::kN8);
-    Check(Rows() == 4, "N8: four notes");
-    Check(TextOf(TimeOf(RowOf(0))) == "10:42 AM" && Pinned(0) && TagWords(RowOf(0)) == "Note", "N8's first note is the widest header line: 10:42 AM, the pin, Note");
+}
+
+// The extremes: the widest header line, an audio-only note transcribing under Details' own request, another year's day.
+void TestExtremes()
+{
+    World(Extremes(), Nov(30, 12, 0), 100);
+    Open();
+    Check(Rows() == 4 && folloup::Notes().list.day_count == 2 && std::string(folloup::Notes().list.days[1].label) == "Wed 26 Nov 2025",
+          "four notes, the last under another year's day (" + std::string(folloup::Notes().list.days[folloup::Notes().list.day_count - 1].label) + ")");
+    Check(TextOf(TimeOf(RowOf(0))) == "10:42 AM" && Pinned(0) && TagWords(RowOf(0)) == "Note", "the first note is the widest header line: 10:42 AM, the pin, Note");
     const Box line = Coords(Line(RowOf(0))), tag = Coords(TagOf(RowOf(0))), dur = Coords(Child(Line(RowOf(0)), 3)), pin = Coords(PinOf(RowOf(0)));
     Check(dur.x2 < pin.x1 && pin.x2 < tag.x1 && tag.x2 <= line.x2, "the widest line fits: the length, the pin and the tag clear each other (" + N(pin.x1 - dur.x2) + " px to the pin)");
-    Check(TextOf(BodyOf(RowOf(2))) == "Transcribing\xE2\x80\xA6", "N8's audio-only note says Transcribing\xE2\x80\xA6");
+    // The audio-only note transcribing under a request that is not Notes', as the approved draw has it: made a follow-up, its transcription asked for from Follow-ups' Details
+    // (Details' own request, FOLLOUP_UI_PORT §13), and the follow-up removed again, as a person can.
+    Choose(2, 1);  // Follow up
+    Check(Pinned(2) && world::listing[2].metadata.follow_up, "Follow up makes the note a follow-up on the card");
+    router::PopToRoot();
+    Settle();
+    CardChanged();  // the archive's rescan after the write lists it
+    router::PushRoute("followups");
+    Settle();
+    const folloup::FollowupsData &follow_ups = folloup::Followups();
+    int at = -1;
+    for (int d = 0, across = 0; d < follow_ups.day_count; ++d) {
+        for (int i = 0; i < follow_ups.days[d].count; ++i, ++across) {
+            at = std::strcmp(follow_ups.days[d].items[i].recording_id, "20261130-101500-n043") == 0 ? across : at;
+        }
+    }
+    Check(at >= 0, "the note is a follow-up now");
+    if (at >= 0) {
+        lv_obj_t *row = widgets::TimelineRow(*folloup::followups::TimelineParts(), at);
+        lv_group_focus_obj(row);
+        Click(row);
+        Click(lv_group_get_obj_by_index(G(), 0));  // Open
+    }
+    Check(folloup::details::Root() == lv_screen_active() && folloup::details::PartsNow().transcribe != nullptr, "Open shows the audio-only note's Details, with Transcribe");
+    Click(folloup::details::PartsNow().transcribe);
+    Check(world::transcription_in_flight && world::transcribing_id == "20261130-101500-n043" && folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails,
+          "Transcribe hands the recording to the transcription, as Details' own request: Follow-ups has none");
+    Open();
+    Choose(2, 1);  // Remove follow-up
+    Open();
+    Check(Rows() == 4 && !Pinned(2) && TextOf(BodyOf(RowOf(2))) == "Transcribing\xE2\x80\xA6" && !widgets::ToastShowing(),
+          "back on Notes, the note no follow-up again, its line says Transcribing\xE2\x80\xA6, with no toast: the request is not Notes'");
     Ring(0);
     SaveFrame("n8_extremes");
     Ring(3);
     SaveFrame("n8_old");
+    world::TranscriptionEnds("");  // it ends, so no other state starts with one running
+    Settle();
+    Check(TextOf(BodyOf(RowOf(2))) == "No transcript", "it ends with no words: the line says No transcript again");
+}
+
+// The other states: one left, long words, an audio-only note first, the extremes.
+void TestVariants()
+{
+    TestOneLongAndAudio();
+    TestExtremes();
 }
 
 // A toast that covers the focused note takes its ring off, and the next press shows it again and presses nothing. A one-line toast stands under page 1's last
 // note; the card-gone refusal takes three lines and reaches it.
 void TestRingUnderToast()
 {
-    Open(NotesVariant::kN12);
+    World(Eleven());
+    Open();
+    world::mounted = false;  // the card taken out, with the list still drawn
     Choose(3, 1);  // Follow up on the page's last note
     const Box row = Coords(RowOf(3)), toast = Coords(widgets::ToastNow().box);
     Check(toast.H() == 128 && row.y2 + 8 >= toast.y1, "the three-line toast reaches the last note's ring (" + N(row.y2) + ", " + N(toast.y1) + ")");
@@ -611,7 +895,8 @@ void TestRingUnderToast()
     Check(!widgets::ToastShowing() && lv_obj_has_state(RowOf(3), LV_STATE_FOCUS_KEY) && !Pinned(3), "the next press takes the toast away and shows the ring, and does nothing more");
     Check(!widgets::SelectSheetOpen(), "that press opened no sheet");
     // A one-line toast clears the note, and the ring stays.
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     Choose(3, 1);
     Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 64 && lv_obj_has_state(RowOf(3), LV_STATE_FOCUS_KEY),
           "a one-line toast stands clear of the note, and its ring stays");
@@ -620,7 +905,8 @@ void TestRingUnderToast()
 // The Sticky tile opens the overlay over Notes, and Close gives the buttons back.
 void TestStickyTile()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     lv_group_focus_obj(Tile(3));
     Click(Tile(3));
     Check(folloup::sticky::IsOpen() && router::Depth() == 2, "the footer's Sticky tile opens the overlay over Notes");
@@ -631,7 +917,8 @@ void TestStickyTile()
 // Every state the draft draws that no check above saved, to build/host/notes for the gate-2 sheet.
 void SaveStates()
 {
-    Open(NotesVariant::kN1);
+    World(Eleven());
+    Open();
     Ring(0);
     SaveFrame("n1_p1");
     Ring(1);
@@ -661,66 +948,83 @@ void SaveStates()
     Settle();
 }
 
-// --- The live list (FOLLOUP_UI_PORT §19, the lists): a stand-in for live_model's hook ---
+// --- The list read again (FOLLOUP_UI_PORT §19, the lists) ---
 
-using FB = folloup::FollowupBody;
-constexpr folloup::FollowupItem kLiveA = {"live-a", "9:15 AM", "8 s", "Note", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveB = {"live-b", "8:00 AM", "5 s", "Idea", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveNew = {"live-new", "10:00 AM", "3 s", "Note", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveTwo[] = {kLiveA, kLiveB};
-constexpr folloup::FollowupItem kLiveThree[] = {kLiveNew, kLiveA, kLiveB};
-constexpr folloup::FollowupDay kLiveDayTwo[] = {{"Today", kLiveTwo, 2}};
-constexpr folloup::FollowupDay kLiveDayThree[] = {{"Today", kLiveThree, 3}};
-const folloup::FollowupsData kLiveBefore = {true, kLiveDayTwo, 1};
-const folloup::FollowupsData kLiveAfter = {true, kLiveDayThree, 1};
-constexpr folloup::FollowupDay kLiveDayB[] = {{"Today", &kLiveB, 1}};
-const folloup::FollowupsData kLiveOnlyB = {true, kLiveDayB, 1};
-const folloup::FollowupsData *s_live = &kLiveBefore;
-folloup::NoteWrite s_live_answer = folloup::NoteWrite::kDone;
-
-const folloup::FollowupsData &LiveRead() { return *s_live; }
-folloup::NoteWrite LiveFollowUp(const char *, bool) { return s_live_answer; }
-folloup::NoteWrite LiveAct(const char *) { return s_live_answer; }
-constexpr folloup::LiveNotes kLiveHook = {LiveRead, LiveFollowUp, LiveAct, LiveAct};
-
-// The hook's rows, not the variant's. The list read again under the screen keeps the focus on its recording; changed
-// under the actions sheet, nothing is drawn while the sheet stands, and Cancel draws the new list at once; the focused
-// recording gone, the focus lands on the row in its place. A write the card refused for no card says so.
+// The card changed by another task while Notes stands: the list read again keeps the focus on its recording; changed under the actions sheet, nothing is drawn while the
+// sheet stands, and Cancel draws the new list at once; the focused recording gone, the focus lands on the row in its place. A write with the card gone says so.
 void TestLive()
 {
-    folloup::SetLiveNotes(&kLiveHook);
-    s_live = &kLiveBefore;
-    Open(NotesVariant::kN1);
-    Check(Rows() == 2, "live: the hook's two rows, not N1's");
-    Ring(1);  // live-b
-    s_live = &kLiveAfter;
-    folloup::notes::Reload();
-    Check(Rows() == 3 && lv_group_get_focused(G()) == RowOf(2), "live: a row added above, the focus stays on live-b");
+    const RecordingEntry a = Rec("20261130-091500-la01", kNote, Nov(30, 9, 15), 8000, "");
+    const RecordingEntry b = Rec("20261130-080000-lb01", kIdea, Nov(30, 8, 0), 5000, "");
+    const RecordingEntry fresh = Rec("20261130-100000-ln01", kNote, Nov(30, 10, 0), 3000, "");
+    World({a, b});
+    Open();
+    Check(Rows() == 2, "live: the card's two rows");
+    Ring(1);  // b
+    world::listing.insert(world::listing.begin(), fresh);
+    CardChanged();
+    Check(Rows() == 3 && lv_group_get_focused(G()) == RowOf(2), "live: a row added above, the focus stays on b");
 
-    Ring(1);  // live-a
+    Ring(1);  // a
     Click(RowOf(1));
-    Check(widgets::SelectSheetOpen(), "live: the sheet opens on live-a");
-    s_live = &kLiveBefore;
-    Check(!folloup::notes::ListChanged() && Rows() == 3,
-          "live: changed under the sheet: nothing drawn, three rows stand");
+    Check(widgets::SelectSheetOpen(), "live: the sheet opens on a");
+    world::listing.erase(world::listing.begin());  // the fresh one gone
+    CardChanged();
+    Check(widgets::SelectSheetOpen() && Rows() == 3, "live: changed under the sheet: nothing drawn, three rows stand");
     Click(lv_group_get_obj_by_index(G(), 4));  // Cancel
     Check(!widgets::SelectSheetOpen() && Rows() == 2 && !folloup::notes::ShowIfStale(),
           "live: Cancel closes it and the two rows are drawn at once, once");
 
-    Ring(0);  // live-a
-    s_live = &kLiveOnlyB;
-    folloup::notes::Reload();
-    Check(Rows() == 1 && lv_group_get_focused(G()) == RowOf(0),
-          "live: the focused recording gone, the focus on live-b");
+    Ring(0);  // a
+    world::listing.erase(world::listing.begin());
+    CardChanged();
+    Check(Rows() == 1 && lv_group_get_focused(G()) == RowOf(0), "live: the focused recording gone, the focus on b");
 
-    s_live_answer = folloup::NoteWrite::kNoCard;
+    world::mounted = false;
     const int bad0 = s_error;
     Choose(0, 1);  // Follow up
     Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1,
           "live: Follow up with no card says so (" + ToastWords() + ")");
-    s_live_answer = folloup::NoteWrite::kDone;
-    folloup::SetLiveNotes(nullptr);
-    Open(NotesVariant::kN1);
+}
+
+// The `details` route as the firmware registers it, folloup::details::Make, except that while s_refuse_details is set it
+// refuses every push without building, as a builder that cannot open the recording does: the router's refusal reaches
+// the list before any Details runs.
+bool s_refuse_details = false;
+int s_details_refused = 0;
+std::unique_ptr<router::Screen> MakeDetails(const char *param)
+{
+    if (s_refuse_details) {
+        ++s_details_refused;
+        return nullptr;
+    }
+    return folloup::details::Make(param);
+}
+
+// Open refused by the router (FOLLOUP_UI_PORT §13): Notes' claim on the next Details goes with the refusal, so a later
+// push that names no list — another screen's — opens Details with its own request, never Notes'.
+void TestRefusedOpen()
+{
+    World(Eleven());
+    Open();
+    s_refuse_details = true;
+    const int refused0 = s_details_refused;
+    Choose(2, 0);  // Open on the audio-only 8:02 AM note
+    s_refuse_details = false;
+    Check(s_details_refused == refused0 + 1 && fn::Root() == lv_screen_active() && router::Depth() == 2, "a refused Open leaves Notes on top");
+    router::PushRoute("details", "20261130-080200-n003");  // a push that names no list
+    Settle();
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(details.root == lv_screen_active() && details.transcribe != nullptr, "the next push opens the note's Details, with Transcribe");
+    if (details.transcribe != nullptr) {
+        Click(details.transcribe);
+    }
+    Check(world::transcription_in_flight && folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails,
+          "its Transcribe asks as Details' own request, not as Notes' (the refused Open left no claim)");
+    world::TranscriptionEnds("");  // it ends, so nothing after starts with one running
+    Settle();
+    router::PopToRoot();
+    Settle();
 }
 
 void RunChecks()
@@ -734,6 +1038,7 @@ void RunChecks()
     TestRefusals();
     TestGoneWhileOpen();
     TestTranscribing();
+    TestSaveTranscribing();
     TestWaitAgain();
     TestEmpty();
     TestVariants();
@@ -741,6 +1046,7 @@ void RunChecks()
     TestStickyTile();
     TestLive();
     SaveStates();
+    TestRefusedOpen();
 }
 
 }  // namespace
@@ -774,13 +1080,17 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    folloup::record::Install();  // OK's hold reaches Record, as folloup::Install wires it
+    world::Reset();
+    world::Boot();  // the live model installs its steps before the shell seals the table
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("notes test: home did not build\n");
         return 1;
     }
-    static const router::Route kRoutes[] = {{"notes", router::NoParam<folloup::notes::Make>}};
-    router::AddRoutes({kRoutes, 1});
+    static const router::Route kRoutes[] = {
+        {"notes", router::NoParam<folloup::notes::Make>}, {"details", MakeDetails}, {"followups", router::NoParam<folloup::followups::Make>}};
+    router::AddRoutes({kRoutes, 3});
     Settle();
     mkdir("build/host/notes", 0755);
     s_geo = std::fopen("build/host/notes/geometry.jsonl", "w");

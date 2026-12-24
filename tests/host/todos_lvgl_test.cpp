@@ -1,11 +1,13 @@
 // Host test of To-dos (components/folloup/todos.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
-// board: every state the approved mock draws — the first page with the ring on a to-do, a done to-do, a pinned to-do, an audio-only to-do, the second page with its continued
-// day, the actions sheet on a to-do that is open and on one that is done, Delete asking first, the done toast, the wait toast, the empty state — each drawn as the glass
-// draws it, partial and full, to build/host/todos/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: nine to-dos over three days, the rows with
-// their 24 px box (done ticked, in place, never greyed), the pin only on a follow-up, the walk, the four actions and what each does to the mock model (Follow up and Remove
-// follow-up set and clear the pin, Mark complete and Mark incomplete set and clear the done flag, each keeps the kind and the place; Delete asks first and opens on
-// Cancel), each outcome's toast with its sound, each refusal, the transcription's wait and outcomes, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §12).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/mock_model.cpp
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge, Wi-Fi and
+// Gemini are set in the world, the live model lists them, and every state the approved mock draws is what the ported logic makes of them — the first page with the ring on a to-do,
+// a done to-do, a pinned to-do, an audio-only to-do, the second page with its continued day, the actions sheet on a to-do that is open and on one that is done, Delete asking first,
+// the done toast, the wait toast of a to-do saved with Gemini ready, the empty state — each drawn as the glass draws it, partial and full, to build/host/todos/*.pgm for the gate-2
+// sheet beside the approved mock, and what must hold of them: nine to-dos over three days, the rows with their 24 px box (done ticked, in place, never greyed), the pin only on a
+// follow-up, the walk, the four actions and what each writes to the card (Follow up and Remove follow-up set and clear the pin, Mark complete and Mark incomplete set and clear the
+// done flag, each keeps the kind and the place; Delete asks first and opens on Cancel), each outcome's toast with its sound, each refusal (the card refusing the write, or taken
+// out), the transcription's wait and outcomes, the list read again under the screen, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §12).
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh todos_lvgl
 
 #include <cstdint>
@@ -19,10 +21,13 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/details.h"
+#include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/news.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
@@ -30,14 +35,18 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
 namespace fn = folloup::todos;
+namespace archive = recording_archive_service;
+using archive::RecordingEntry;
+using archive::RecordingTag;
 
-// --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+// --- The stand-ins for lvgl_display's side the world leaves to the test -----------------------------------------------------------
 
 namespace {
 lv_indev_t *s_keys = nullptr;
@@ -232,23 +241,119 @@ void SaveFrame(const std::string &name)
     SaveBoxes(name);
 }
 
+// --- The world To-dos is drawn from ------------------------------------------------------------------------------------------------
+
+// A to-do on the card: its id, its start in local time, its length, its words ("" audio only), and its follow-up and done marks.
+RecordingEntry Todo(const char *id, int year, int month, int day, int hour, int minute, uint32_t ms, const char *words, bool follow_up = false,
+                    bool done = false)
+{
+    return world::Recording(id, RecordingTag::kTask, world::At(year, month, day, hour, minute), ms, words, follow_up, done);
+}
+
+constexpr const char *kLong =
+    "Send Maya the revised budget by Friday, with the cost of the new boards, the delivery date and the two quotes she asked for last week.";
+constexpr const char *kTranscribed = "Order the compost and the cedar boards before the weekend.";
+
+// Nine to-dos over three days, the clock on Monday 30 November 2026: today's three (a follow-up, a done one), Saturday 28's four (an audio-only one, a done one, a follow-up) and
+// Thursday 26's two (a done one). `first_words` replaces the first to-do's words (the long ones); `audio` false leaves the audio-only one off the card.
+constexpr const char *kFirst = "Send Maya the revised budget by Friday";
+std::vector<RecordingEntry> Nine(const char *first_words = kFirst, bool audio = true)
+{
+    std::vector<RecordingEntry> card = {
+        Todo("20261130-091500-t001", 2026, 11, 30, 9, 15, 8000, first_words),
+        Todo("20261130-084000-t002", 2026, 11, 30, 8, 40, 4000, "Call the bank about the card limit", true),
+        Todo("20261130-080200-t003", 2026, 11, 30, 8, 2, 10000, "Ask Sam for the design files", false, true),
+        Todo("20261128-163000-t004", 2026, 11, 28, 18, 30, 6000, ""),
+        Todo("20261128-161000-t005", 2026, 11, 28, 16, 10, 2000, "Renew the parking permit online", false, true),
+        Todo("20261128-110500-t006", 2026, 11, 28, 11, 5, 9000, "Water the plants on the balcony"),
+        Todo("20261128-092000-t007", 2026, 11, 28, 9, 20, 4000, "Book the venue before the price goes up", true),
+        Todo("20261126-174500-t008", 2026, 11, 26, 17, 45, 2000, "Pick up the dry cleaning on Thursday"),
+        Todo("20261126-131500-t009", 2026, 11, 26, 13, 15, 8000, "Send the signed lease back to Priya", false, true),
+    };
+    if (!audio) {
+        card.erase(card.begin() + 3);
+    }
+    return card;
+}
+
+// The one to-do left: today's first.
+std::vector<RecordingEntry> One() { return {Nine()[0]}; }
+
+// Three today, newest first: two audio-only to-dos, the second a follow-up, then one with its words. The approved draw put the one with words at 9:15 AM, after the 7:15 AM follow-up;
+// the live list is newest first, so here it is 7:05 AM, before it.
+std::vector<RecordingEntry> AudioFirst()
+{
+    return {
+        Todo("20261130-183000-t004", 2026, 11, 30, 18, 30, 6000, ""),
+        Todo("20261130-071500-t010", 2026, 11, 30, 7, 15, 5000, "", true),
+        Todo("20261130-070500-t001", 2026, 11, 30, 7, 5, 8000, "Send Maya the revised budget by Friday"),
+    };
+}
+
+// The extremes, the clock at 12:00 PM: today a done follow-up at 12:00 PM, an audio-only one at 11:30 AM, the widest header line at 10:42 AM (an 8-character time, "10 s", the pin
+// and "To-do"); and a done one on a day of another year. The live list is newest first, so 12:00 PM leads where the approved draw put 10:42 AM.
+std::vector<RecordingEntry> Extremes()
+{
+    return {
+        Todo("20261130-104200-t041", 2026, 11, 30, 10, 42, 10000, "Send Maya the revised budget by Friday", true),
+        Todo("20261130-120000-t042", 2026, 11, 30, 12, 0, 10000, "Call the bank about the card limit", true, true),
+        Todo("20261130-113000-t043", 2026, 11, 30, 11, 30, 10000, ""),
+        Todo("20251126-113000-t044", 2025, 11, 26, 11, 30, 7000, "Pick up the dry cleaning on Thursday", false, true),
+    };
+}
+
+// The world: `card` on a mounted card (or none), Monday 30 November 2026 at `hour`:`minute`, the gauge at `percent` off USB, Wi-Fi joined and Gemini's key accepted. The live model
+// boots over it and lists the card; the services tell the join and the key, as they do once the screens are up.
+void SetWorld(const std::vector<RecordingEntry> &card, bool mounted = true, int hour = 10, int minute = 42, int percent = 82)
+{
+    world::Reset();
+    world::mounted = mounted;
+    world::listing = card;
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 30, hour, minute);
+    world::percent = percent;
+    world::usb = false;
+    world::gemini_ready = true;
+    world::gemini_network = true;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.saved_ssid = "Home";
+    world::wifi.has_saved_credentials = true;
+    world::Boot();
+    world::ArchiveChanged();
+    world::Poll();
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
+    Settle();
+}
+
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
 constexpr int kRow = 79, kPitch = 91;
-using folloup::TodosVariant;
-using folloup::TodoWrite;
 
-// To-dos in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(TodosVariant variant)
+// Home on top, with nothing over it.
+void Home()
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
     if (widgets::DialogOpen()) widgets::CloseDialog();
     folloup::sticky::Close();
-    folloup::Use(variant);
     router::PopToRoot();
     Settle();
+}
+
+// To-dos built afresh through the router, over Home, no ring.
+void PushTodos()
+{
     router::PushRoute("todos");
     Settle();
+}
+
+// To-dos over `card`, in the world SetWorld makes.
+void Open(const std::vector<RecordingEntry> &card, bool mounted = true, int hour = 10, int minute = 42, int percent = 82)
+{
+    Home();
+    SetWorld(card, mounted, hour, minute, percent);
+    PushTodos();
 }
 
 const widgets::Timeline &Tl() { return *fn::TimelineParts(); }
@@ -297,6 +402,17 @@ std::string CounterWords() { return TextOf(Child(Tl().counter, 1)); }
 std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
 std::string OptionWords(uint32_t i) { return TextOf(Child(Child(lv_group_get_obj_by_index(G(), i), 0), 0)); }
 
+// What the card holds of a recording, after a write: nullptr when it is gone.
+const archive::RecordingMetadata *OnCard(const char *id)
+{
+    for (const RecordingEntry &entry : world::listing) {
+        if (entry.recording_id == id) {
+            return &entry.metadata;
+        }
+    }
+    return nullptr;
+}
+
 // Whether a label under `from` says `words`, for a dialog's title.
 bool Says(lv_obj_t *from, const std::string &words)
 {
@@ -319,14 +435,53 @@ void Choose(int index, uint32_t option)
     Click(lv_group_get_obj_by_index(G(), option));
 }
 
+// The id the session's stand-in gives the clip it saves.
+constexpr const char *kSavedId = "20261222-101500-ab12";
+
+// A to-do recorded and saved over Home with Gemini ready, so the session starts its transcription with the save, then To-dos opened on the nine with it: the wait toast, its row
+// saying Transcribing…. The clock had stood at Saturday 28 November, 6:30 PM, when the clip was saved, and the network's time sets it to Monday 30, 10:42 AM, before To-dos opens;
+// so the to-do stands first under Sat 28 Nov, where the approved draw put the audio-only to-do it is transcribing.
+void OpenWaiting()
+{
+    Home();
+    SetWorld(Nine(kFirst, false));
+    world::now = world::At(2026, 11, 28, 18, 30);
+    world::Poll();
+    Settle();
+    // OK held, then let go: the session holds a 6 s clip awaiting its kind.
+    world::ok_hold_start();
+    Settle();
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    world::session.duration_ms = 6000;
+    world::ok_hold_end();
+    Settle();
+    // "Save recording as": Note, To-do, Idea, Discard. To-do.
+    Click(lv_group_get_obj_by_index(G(), 1));
+    // Once "Saving…" is drawn the session writes the clip beside the others and, Gemini ready, starts its transcription.
+    world::listing.push_back(Todo(kSavedId, 2026, 11, 28, 18, 30, 6000, ""));
+    world::session.phase = recording_session_service::Phase::kTranscribing;
+    world::transcription_in_flight = true;
+    world::transcribing_id = kSavedId;
+    world::DrawFrame();
+    Settle();
+    // The network's time lands.
+    world::now = world::At(2026, 11, 30, 10, 42);
+    world::SyncEnds(true, false);
+    world::Poll();
+    Settle();
+    router::PopToRoot();
+    Settle();
+    PushTodos();
+}
+
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
 // Nine to-dos over three days: each row 414 by 79 on a 91 pitch with its 24 px box, the pin only on a follow-up, the done ticked, and the pages' count.
 void TestPages()
 {
-    Open(TodosVariant::kD1);
-    Check(Rows() == 9, "D1 holds nine to-dos (" + N(Rows()) + ")");
-    Check(widgets::TimelinePages(Tl()) == 3, "D1 runs to three pages (" + N(widgets::TimelinePages(Tl())) + ")");
+    Open(Nine());
+    Check(Rows() == 9, "the card's nine to-dos (" + N(Rows()) + ")");
+    Check(widgets::TimelinePages(Tl()) == 3, "nine to-dos run to three pages (" + N(widgets::TimelinePages(Tl())) + ")");
     const int want_y[4] = {182, 273, 364, 511};
     for (int i = 0; i < 4; ++i) {
         const Box b = Coords(RowOf(i));
@@ -336,6 +491,9 @@ void TestPages()
     Check(CounterWords() == "1 of 9", "the counter says 1 of 9, no word after it (" + CounterWords() + ")");
     // The shared steps (timeline_page.h): the rows the days hold, and where a to-do stands across every day, the walk's index.
     const folloup::FollowupsData &list = folloup::Todos().list;
+    Check(list.day_count == 3 && std::strcmp(list.days[0].label, "Today") == 0 && std::strcmp(list.days[1].label, "Sat 28 Nov") == 0 &&
+              std::strcmp(list.days[2].label, "Thu 26 Nov") == 0,
+          "the live list's days: Today, Sat 28 Nov, Thu 26 Nov");
     Check(folloup::TotalRows(list) == 9 && folloup::AcrossDays(list, 1, 2) == 5 && folloup::AcrossDays(list, 2, 1) == 8, "the shared steps count nine rows and place the third of Sat 28 Nov at 5");
     const Box counter = Coords(Tl().counter);
     Check(counter.x1 == 42 && counter.y1 == 674 && counter.W() == 414 && counter.H() == 32, "the counter band stands at (42, 674), 414 by 32");
@@ -364,12 +522,17 @@ void TestPages()
     Check(widgets::TimelinePage(Tl()) == 2 && CounterWords() == "9 of 9" && Coords(RowOf(8)).y1 == 182, "focus on row 8 turns to page 3 and says 9 of 9");
     Ring(0);
     Check(widgets::TimelinePage(Tl()) == 0, "focus back on row 0 turns back to page 1");
+    // The bar is the world's.
+    const widgets::DeviceStatus &bar = folloup::Status();
+    Check(bar.clock != nullptr && std::strcmp(bar.clock, "10:42 AM") == 0 && bar.battery_percent == 82 && !bar.charging && bar.wifi == widgets::WifiState::kConnected &&
+              bar.gemini_ready,
+          "the bar is the world's: 10:42 AM, 82 %, joined, Gemini's star");
 }
 
 // The walk: every to-do across every day, then the footer's five tiles, and nothing else is a stop; a screen opens ringless on its first to-do.
 void TestWalk()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Check(lv_group_get_obj_count(G()) == 14, "fourteen stops: nine to-dos and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
     for (uint32_t i = 0; i < lv_group_get_obj_count(G()) && i < 14; ++i) {
         lv_obj_t *want = i < 9 ? RowOf(static_cast<int>(i)) : Tile(i - 9);
@@ -389,7 +552,7 @@ void TestWalk()
 // The actions sheet: its title the day and the time, four options and Cancel; the second says what the pin does now and the third what the box does now.
 void TestSheet()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Click(RowOf(0));
     Check(widgets::SelectSheetOpen() && lv_group_get_obj_count(G()) == 5, "OK on a to-do opens the actions sheet: four options and Cancel");
     Check(OptionWords(0) == "Open" && OptionWords(1) == "Follow up" && OptionWords(2) == "Mark complete" && OptionWords(3) == "Delete",
@@ -400,6 +563,7 @@ void TestSheet()
     Click(lv_group_get_obj_by_index(G(), 4));
     Check(!widgets::SelectSheetOpen() && !folloup::Todos().list.days[0].items[0].pinned && !folloup::Todos().list.days[0].items[0].checked && Rows() == 9,
           "Cancel closes the sheet with nothing changed");
+    Check(!OnCard("20261130-091500-t001")->follow_up && !OnCard("20261130-091500-t001")->completed, "and nothing was written to the card");
     Check(lv_group_get_focused(G()) == RowOf(0), "and focus is back on the to-do");
     Click(RowOf(1));
     Check(OptionWords(1) == "Remove follow-up" && OptionWords(2) == "Mark complete", "on a follow-up the second option reads Remove follow-up (" + OptionWords(1) + ")");
@@ -407,16 +571,17 @@ void TestSheet()
     Click(RowOf(2));
     Check(OptionWords(1) == "Follow up" && OptionWords(2) == "Mark incomplete", "on a done to-do the third option reads Mark incomplete (" + OptionWords(2) + ")");
     Click(lv_group_get_obj_by_index(G(), 0));
-    Check(!widgets::SelectSheetOpen() && router::Depth() == 2 && !widgets::ToastShowing(), "Open does nothing and tells nothing while the details screen is not built");
+    Check(!widgets::SelectSheetOpen() && router::Depth() == 2 && !widgets::ToastShowing(), "Open does nothing and tells nothing while no details route is listed");
 }
 
 // Follow up and Remove follow-up set and clear the pin and keep the kind, the place, the count and the done flag; each tells its outcome.
 void TestPin()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     const int ok0 = s_success;
     Choose(0, 1);  // Follow up
     Check(folloup::Todos().list.days[0].items[0].pinned && Pinned(0), "Follow up sets the pin and the row shows it");
+    Check(OnCard("20261130-091500-t001")->follow_up && OnCard("20261130-091500-t001")->tag == RecordingTag::kTask, "the card's recording is a follow-up now, and still a to-do");
     Check(std::string(folloup::Todos().list.days[0].items[0].tag) == "To-do" && !Ticked(0), "the to-do keeps its kind and its done flag");
     Check(Rows() == 9 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 9", "nothing moved and the list still counts nine");
     Check(widgets::ToastShowing() && ToastWords() == "Added to follow-ups" && s_success == ok0 + 1, "the toast says Added to follow-ups, with the success sound (" + ToastWords() + ")");
@@ -428,23 +593,25 @@ void TestPin()
     Check(OptionWords(1) == "Remove follow-up", "now the second option reads Remove follow-up");
     Click(lv_group_get_obj_by_index(G(), 1));
     Check(!folloup::Todos().list.days[0].items[0].pinned && !Pinned(0) && Rows() == 9, "Remove follow-up clears the pin and the to-do stays in To-dos");
+    Check(!OnCard("20261130-091500-t001")->follow_up, "the card's recording is no follow-up again");
     Check(widgets::ToastShowing() && ToastWords() == "Removed from follow-ups" && s_success == ok0 + 2, "the toast says Removed from follow-ups (" + ToastWords() + ")");
     SaveFrame("d1_removed");
     // A done to-do that is followed up stays done: the two flags are each their own.
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Choose(2, 1);
-    Check(Pinned(2) && Ticked(2) && folloup::Todos().list.days[0].items[2].checked, "a done to-do followed up is still done");
+    Check(Pinned(2) && Ticked(2) && folloup::Todos().list.days[0].items[2].checked && OnCard("20261130-080200-t003")->completed, "a done to-do followed up is still done");
 }
 
 // Mark complete and Mark incomplete set and clear the done flag in place: the same row, its box ticked or not, nothing else moving; each tells its outcome.
 void TestComplete()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     const int ok0 = s_success;
     lv_obj_t *row_before = RowOf(0);
     Choose(0, 2);  // Mark complete
     Check(RowOf(0) == row_before, "the row is the same object after Mark complete: it changed in place, nothing was rebuilt");
     Check(folloup::Todos().list.days[0].items[0].checked && Ticked(0), "Mark complete sets the to-do's done flag and ticks its box");
+    Check(OnCard("20261130-091500-t001")->completed && !OnCard("20261130-091500-t001")->follow_up_completed, "the card's to-do is done, its own flag and not Follow-ups'");
     Check(!folloup::Todos().list.days[0].items[0].pinned && !Pinned(0) && std::string(folloup::Todos().list.days[0].items[0].tag) == "To-do", "the pin and the kind are as they were");
     Check(Rows() == 9 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 9" && lv_obj_get_style_opa(RowOf(0), LV_PART_MAIN) == LV_OPA_COVER,
           "a done to-do keeps its place and its count, and is never greyed");
@@ -460,10 +627,15 @@ void TestComplete()
     Check(OptionWords(2) == "Mark incomplete", "now the third option reads Mark incomplete (" + OptionWords(2) + ")");
     Click(lv_group_get_obj_by_index(G(), 2));
     Check(!folloup::Todos().list.days[0].items[0].checked && !Ticked(0) && RowOf(0) == row_before, "Mark incomplete clears the flag and unticks the box, in place");
+    Check(!OnCard("20261130-091500-t001")->completed, "the card's to-do is not done again");
     Check(ToastWords() == "Marked incomplete" && s_success == ok0 + 2, "the toast says Marked incomplete (" + ToastWords() + ")");
     SaveFrame("d1_incompleted");
+    // The card's next listing draws the same: the writes cost no change on the glass.
+    world::Poll();
+    Settle();
+    Check(Rows() == 9 && RowOf(0) == row_before && !Ticked(0), "the next listing finds the card as the screen shows it");
     // A pinned to-do marked complete keeps its pin.
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Choose(1, 2);
     Check(Ticked(1) && Pinned(1) && folloup::Todos().list.days[0].items[1].pinned, "a follow-up marked complete keeps its pin");
 }
@@ -471,7 +643,7 @@ void TestComplete()
 // Delete asks first, opens on Cancel; Cancel changes nothing; accepted, the to-do goes and the toast says so.
 void TestDelete()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Ring(5);
     Click(RowOf(5));
     Click(lv_group_get_obj_by_index(G(), 3));
@@ -480,34 +652,36 @@ void TestDelete()
     Check(lv_group_get_obj_count(G()) == 2 && lv_group_get_focused(G()) == lv_group_get_obj_by_index(G(), 0), "the dialog's stops are Cancel and Delete, and it opens on Cancel");
     SaveFrame("d1_dialog");
     Click(lv_group_get_obj_by_index(G(), 0));
-    Check(!widgets::DialogOpen() && Rows() == 9 && !widgets::ToastShowing(), "Cancel closes it and the to-do stays, with no news");
+    Check(!widgets::DialogOpen() && Rows() == 9 && !widgets::ToastShowing() && OnCard("20261128-110500-t006") != nullptr, "Cancel closes it and the to-do stays, with no news");
     Check(lv_group_get_focused(G()) == RowOf(5), "focus is back on the to-do");
     const int ok0 = s_success;
     Click(RowOf(5));
     Click(lv_group_get_obj_by_index(G(), 3));
     Click(lv_group_get_obj_by_index(G(), 1));
     Check(!widgets::DialogOpen() && Rows() == 8 && folloup::Todos().list.days[1].count == 3, "Delete takes the to-do out of its day (" + N(Rows()) + " left)");
+    Check(OnCard("20261128-110500-t006") == nullptr && world::listing.size() == 8, "and off the card");
     Check(lv_group_get_focused(G()) == RowOf(5) && CounterWords() == "6 of 8", "the focus lands on the to-do that took its place: 6 of 8 (" + CounterWords() + ")");
     Check(ToastWords() == "To-do deleted" && s_success == ok0 + 1, "the toast says To-do deleted, with the success sound (" + ToastWords() + ")");
     SaveFrame("d1_deleted");
     // Deleting down to nothing: the last to-do, its day, then the list.
-    Open(TodosVariant::kD8);
+    Open(Extremes(), true, 12, 0, 100);
     Choose(3, 3);
     Click(lv_group_get_obj_by_index(G(), 1));
     Check(Rows() == 3 && folloup::Todos().list.day_count == 1, "the other year's only to-do goes with its day (" + N(Rows()) + " left)");
     Check(lv_group_get_focused(G()) == RowOf(2), "the focus lands on the new last to-do");
-    Open(TodosVariant::kD2);
+    Open(One());
     Choose(0, 3);
     Click(lv_group_get_obj_by_index(G(), 1));
-    Check(Rows() == 0 && !Hidden(fn::EmptyState()) && Hidden(Tl().frame), "the only to-do deleted: the empty state shows");
+    Check(Rows() == 0 && !Hidden(fn::EmptyState()) && Hidden(Tl().frame) && world::listing.empty(), "the only to-do deleted: the empty state shows");
     Check(lv_group_get_focused(G()) == Tile(0) && lv_group_get_obj_count(G()) == 5, "and the focus lands on the footer's first tile, the only stops left");
 }
 
-// Each refusal: an error toast in the words that say why, the error sound once, the screen as it was.
+// Each refusal: an error toast in the words that say why, the error sound once, the screen and the card as they were. The card refuses the write (world::write_ok), or it was taken
+// out after the screen listed it, before the status task's next look (world::mounted).
 void TestRefusals()
 {
     struct Row {
-        TodosVariant variant;
+        bool card_out;
         int index;
         uint32_t option;
         bool dialog;
@@ -516,19 +690,25 @@ void TestRefusals()
     };
     const char *kNothing = "No SD card, so nothing changed. Insert one and try again.";
     const Row rows[] = {
-        {TodosVariant::kD9, 0, 3, true, "Couldn\xE2\x80\x99t delete the to-do. Try again.", "d9_delete_failed"},
-        {TodosVariant::kD10, 0, 1, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "d10_follow_failed"},
-        {TodosVariant::kD10, 1, 1, false, "Couldn\xE2\x80\x99t remove it from follow-ups. Try again.", "d10_remove_failed"},
-        {TodosVariant::kD11, 0, 2, false, "Couldn\xE2\x80\x99t mark complete. Try again.", "d11_complete_failed"},
-        {TodosVariant::kD11, 2, 2, false, "Couldn\xE2\x80\x99t mark incomplete. Try again.", "d11_incomplete_failed"},
-        {TodosVariant::kD12, 0, 3, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "d12_delete_nocard"},
-        {TodosVariant::kD12, 0, 1, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "d12_follow_nocard"},
-        {TodosVariant::kD12, 1, 1, false, kNothing, "d12_remove_nocard"},
-        {TodosVariant::kD12, 0, 2, false, kNothing, "d12_complete_nocard"},
-        {TodosVariant::kD12, 2, 2, false, kNothing, "d12_incomplete_nocard"},
+        {false, 0, 3, true, "Couldn\xE2\x80\x99t delete the to-do. Try again.", "d9_delete_failed"},
+        {false, 0, 1, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "d10_follow_failed"},
+        {false, 1, 1, false, "Couldn\xE2\x80\x99t remove it from follow-ups. Try again.", "d10_remove_failed"},
+        {false, 0, 2, false, "Couldn\xE2\x80\x99t mark complete. Try again.", "d11_complete_failed"},
+        {false, 2, 2, false, "Couldn\xE2\x80\x99t mark incomplete. Try again.", "d11_incomplete_failed"},
+        {true, 0, 3, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "d12_delete_nocard"},
+        {true, 0, 1, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "d12_follow_nocard"},
+        {true, 1, 1, false, kNothing, "d12_remove_nocard"},
+        {true, 0, 2, false, kNothing, "d12_complete_nocard"},
+        {true, 2, 2, false, kNothing, "d12_incomplete_nocard"},
     };
     for (const Row &row : rows) {
-        Open(row.variant);
+        Open(Nine());
+        if (row.card_out) {
+            world::mounted = false;
+        } else {
+            world::write_ok = false;
+        }
+        const std::vector<RecordingEntry> before = world::listing;
         const int bad0 = s_error, ok0 = s_success;
         const bool pinned = Pinned(row.index), ticked = Ticked(row.index);
         Choose(row.index, row.option);
@@ -537,7 +717,12 @@ void TestRefusals()
         }
         Check(ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0, std::string(row.frame) + ": the error toast says \"" + row.words + "\" (" + ToastWords() + ")");
         Check(Rows() == 9 && Pinned(row.index) == pinned && Ticked(row.index) == ticked && folloup::Todos().list.days[0].count == 3,
-              std::string(row.frame) + ": the screen and the model are as they were");
+              std::string(row.frame) + ": the screen and the list are as they were");
+        bool same = world::listing.size() == before.size();
+        for (size_t i = 0; same && i < before.size(); ++i) {
+            same = world::listing[i].metadata.follow_up == before[i].metadata.follow_up && world::listing[i].metadata.completed == before[i].metadata.completed;
+        }
+        Check(same, std::string(row.frame) + ": the card is as it was");
         SaveFrame(row.frame);
     }
     // No refusal's sentence runs past the 60 characters a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
@@ -550,32 +735,93 @@ void TestRefusals()
     }
 }
 
-// A to-do that has gone from the model while its sheet is open: Follow up and Mark complete are each answered as a refusal in the picked option's own words, never with
-// silence, and the screen is as it was. The card is in, so the no-card sentence would be untrue.
+// A to-do that has gone from the card while its sheet is open — the status task listed the card again under the sheet: Follow up and Mark complete are each answered as a refusal
+// in the picked option's own words, never with silence, and nothing is written. The card is in, so the no-card sentence would be untrue. The list drawn once the sheet closes is the
+// card's, without the gone to-do.
 void TestGoneWhileOpen()
 {
     for (uint32_t option = 1; option <= 2; ++option) {
         const std::string want = option == 1 ? "Couldn’t add it to follow-ups. Try again." : "Couldn’t mark complete. Try again.";
-        Open(TodosVariant::kD1);
+        Open(Nine());
         const int bad0 = s_error, ok0 = s_success;
         Ring(0);
         Click(RowOf(0));
-        const std::string id = folloup::Todos().list.days[0].items[0].recording_id;
-        folloup::DeleteTodo(id.c_str());  // behind the screen's back: its rows still show it
+        world::listing.erase(world::listing.begin());  // gone from the card behind the screen's back
+        world::ArchiveChanged();
+        world::Poll();
+        Settle();
+        Check(widgets::SelectSheetOpen() && Rows() == 9, "the list read again under the sheet draws nothing while the sheet stands");
         Click(lv_group_get_obj_by_index(G(), option));
         Check(widgets::ToastShowing() && ToastWords() == want && s_error == bad0 + 1 && s_success == ok0,
-              std::string(option == 1 ? "Follow up" : "Mark complete") + " on a to-do the model no longer has: the option's error (" + ToastWords() + ")");
-        Check(Rows() == 9 && !Pinned(0) && !Ticked(0), "the screen is as it was");
+              std::string(option == 1 ? "Follow up" : "Mark complete") + " on a to-do the card no longer has: the option's error (" + ToastWords() + ")");
+        Check(Rows() == 8 && TextOf(TimeOf(RowOf(0))) == "8:40 AM" && Pinned(0) && !Ticked(0) && Ticked(1) && !Ticked(2),
+              "the screen shows the card's list, the gone to-do not in it, the rest as the card holds them (" + N(Rows()) + " rows, " + TextOf(TimeOf(RowOf(0))) + ")");
+        Check(world::listing.size() == 8 && !world::listing[0].metadata.completed && world::listing[0].metadata.follow_up, "nothing was written to the card");
     }
 }
 
-// The transcription of an audio-only to-do: the wait toast and the row saying Transcribing…, then each outcome once.
+// The transcription of a to-do saved with Gemini ready: the wait toast and the row saying Transcribing…, then each outcome once, a failure as "Saved, no transcript"
+// (FOLLOUP_UI_PORT §14). The approved frames of a transcription are the list's own request's (TestTranscribing).
+void TestSaveTranscribing()
+{
+    const int ok0 = s_success, bad0 = s_error;
+    OpenWaiting();
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "a to-do saved with Gemini ready: To-dos opens on the wait toast, with no sound");
+    Check(Rows() == 9 && TextOf(TimeOf(RowOf(3))) == "6:30 PM" && TextOf(BodyOf(RowOf(3))) == "Transcribing\xE2\x80\xA6", "the to-do's line says Transcribing\xE2\x80\xA6");
+    // The outcome lands: the to-do has its words, the toast replaces the wait.
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
+    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
+    Check(TextOf(BodyOf(RowOf(3))) == "Order the compost a..." && OnCard(kSavedId) != nullptr && OnCard(kSavedId)->has_transcript, "the to-do and the card have its words");
+    // Another saved to-do whose transcription fails: no words come.
+    OpenWaiting();
+    world::TranscriptionEnds("");
+    Settle();
+    // The to-do was saved a moment ago, so the news says it is kept without its words (the save's own failure, news.cpp's TellTranscription).
+    Check(ToastWords() == folloup::words::kSavedNoTranscript && s_error == bad0 + 1, "a failure's toast says the to-do is saved with no transcript (" + ToastWords() + ")");
+    Check(TextOf(BodyOf(RowOf(3))) == "No transcript", "the to-do says No transcript again");
+    // And one that Gemini's limit refuses.
+    OpenWaiting();
+    world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
+    Settle();
+    Check(ToastWords() == folloup::words::kSavedNoTranscriptLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+          "Gemini\xE2\x80\x99s limit: saved with no transcript, in three lines, 128 px (" + ToastWords() + ")");
+    router::PopToRoot();
+    Settle();
+    PushTodos();
+    Check(!widgets::ToastShowing() && s_error == bad0 + 2, "a screen built again after the outcome shows no toast and sounds nothing");
+    // An end that comes once the transcription is over lands nothing.
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
+    Check(!widgets::ToastShowing() && s_success == ok0 + 1 && TextOf(BodyOf(RowOf(3))) == "No transcript", "no transcription is in flight once it ended: a late end lands nothing");
+}
+
+// Row `index`'s transcription asked for as a person does: Open on its sheet, Transcribe on its Details, then Back. Opened from To-dos, the request is To-dos' own
+// (FOLLOUP_UI_PORT §13).
+void TranscribeFromDetails(int index)
+{
+    Choose(index, 0);
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(details.root == lv_screen_active() && details.transcribe != nullptr && !lv_obj_has_state(details.transcribe, LV_STATE_DISABLED), "Open shows the to-do's Details, Transcribe enabled");
+    if (details.transcribe == nullptr) {
+        return;
+    }
+    Click(details.transcribe);
+    Click(details.back_half);
+    Check(fn::Root() == lv_screen_active(), "Back returns to To-dos");
+}
+
+// The transcription of the audio-only to-do asked for from its Details: back on To-dos, the wait toast and the row saying Transcribing…, then each outcome once, in To-dos' own
+// words.
 void TestTranscribing()
 {
-    Open(TodosVariant::kD5);
     const int ok0 = s_success, bad0 = s_error;
-    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "D5 opens on the wait toast, with no sound");
-    Check(TextOf(BodyOf(RowOf(3))) == "Transcribing\xE2\x80\xA6", "the to-do's line says Transcribing\xE2\x80\xA6");
+    Open(Nine());
+    TranscribeFromDetails(3);
+    Check(world::transcription_in_flight && world::transcribing_id == "20261128-163000-t004" && folloup::RunningTranscription() == folloup::TranscribeOwner::kTodos,
+          "Transcribe handed the 6:30 PM to-do to the transcription, as To-dos' request");
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "back on To-dos, the wait toast, with no sound");
+    Check(Rows() == 9 && TextOf(TimeOf(RowOf(3))) == "6:30 PM" && TextOf(BodyOf(RowOf(3))) == "Transcribing\xE2\x80\xA6", "the to-do's line says Transcribing\xE2\x80\xA6");
     Ring(3);
     SaveFrame("d5_wait");
     const Box toast = Coords(widgets::ToastNow().box);
@@ -585,36 +831,44 @@ void TestTranscribing()
     KeyDown();
     Check(widgets::ToastShowing(), "a press leaves the wait up");
     // The outcome lands: the to-do has its words, the toast replaces the wait.
-    folloup::FinishTodoTranscription(true);
-    fn::Apply(folloup::Todos(), folloup::Status());
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(3))) == "Order the compost a..." && lv_group_get_focused(G()) == RowOf(3), "the to-do shows its words and the focus stays on it (" + TextOf(BodyOf(RowOf(3))) + ")");
+    Check(OnCard("20261128-163000-t004") != nullptr && OnCard("20261128-163000-t004")->has_transcript, "the card holds the transcript beside the recording");
     Check(Rows() == 9 && Coords(RowOf(3)).y1 == 511, "nothing moved");
     SaveFrame("d5_saved");
-    // Built again after the outcome: nothing shown, nothing sounded.
-    Open(TodosVariant::kD5);
-    folloup::FinishTodoTranscription(false);
-    fn::Apply(folloup::Todos(), folloup::Status());
+    // A failure, told by To-dos built again while the request runs (Home, then To-dos): To-dos' own words, never a save's.
+    Open(Nine());
+    TranscribeFromDetails(3);
+    Home();
+    PushTodos();
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "To-dos built again while its request runs opens on the wait");
+    world::TranscriptionEnds("");
+    Settle();
     Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && s_error == bad0 + 1, "a failure's toast says Couldn\xE2\x80\x99t transcribe. Try again. (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(3))) == "No transcript", "the to-do says No transcript again");
     SaveFrame("d5_failed");
-    Open(TodosVariant::kD5);
-    folloup::FinishTodoTranscription(false, folloup::TranscribeFailure::kLimit);
-    fn::Apply(folloup::Todos(), folloup::Status());
-    Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128, "Gemini\xE2\x80\x99s limit takes three lines, 128 px");
+    // And one that Gemini's limit refuses.
+    Open(Nine());
+    TranscribeFromDetails(3);
+    Home();
+    PushTodos();
+    world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
+    Settle();
+    Check(ToastWords() == folloup::words::kTranscribeLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+          "Gemini\xE2\x80\x99s limit, in three lines, 128 px (" + ToastWords() + ")");
     SaveFrame("d5_limit");
-    router::PopToRoot();
-    Settle();
-    router::PushRoute("todos");
-    Settle();
+    Home();
+    PushTodos();
     Check(!widgets::ToastShowing() && s_error == bad0 + 2, "a screen built again after the outcome shows no toast and sounds nothing");
-    Check(!folloup::FinishTodoTranscription(true), "no transcription is in flight once it ended");
+    Check(folloup::Todos().transcribe.phase != folloup::TranscribePhase::kStarted && !world::transcription_in_flight, "no transcription is in flight once it ended");
 }
 
 // An outcome that replaced the wait goes at the next press, and the wait shows again while the transcription runs.
 void TestWaitAgain()
 {
-    Open(TodosVariant::kD5);
+    OpenWaiting();
     Choose(0, 1);  // Follow up on the first to-do: its news replaces the wait
     Check(ToastWords() == "Added to follow-ups", "the outcome replaces the wait");
     KeyDown();
@@ -624,12 +878,16 @@ void TestWaitAgain()
     Check(ToastWords() == "Marked complete", "Mark complete's outcome replaces the wait");
     KeyDown();
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "at the next press the wait shows again");
+    // The transcription ends, so no later screen opens on its wait.
+    world::TranscriptionEnds("");
+    Settle();
+    Check(ToastWords() == folloup::words::kSavedNoTranscript, "the end replaces the wait");
 }
 
 // The empty and no-card states: the task mark and one line, no header, no rail, no counter, no instruction; the mic slashed with no card.
 void TestEmpty()
 {
-    Open(TodosVariant::kD6);
+    Open({});
     lv_obj_t *empty = fn::EmptyState();
     Check(!Hidden(empty) && Hidden(Tl().frame) && TextOf(Child(empty, 1)) == "No to-dos yet", "no to-dos: the empty state shows and says No to-dos yet, and nothing after it (" + TextOf(Child(empty, 1)) + ")");
     const Box icon = Coords(Child(empty, 0));
@@ -637,48 +895,107 @@ void TestEmpty()
     Check(lv_obj_get_child_count(empty) == 2, "the empty page is the mark and one line");
     Check(lv_group_get_obj_count(G()) == 5 && !widgets::ToastShowing(), "only the five tiles are stops, and there is no news");
     SaveFrame("d6_empty");
-    Open(TodosVariant::kD7);
+    Open(Nine(), false);
     Check(TextOf(Child(fn::EmptyState(), 1)) == "No SD card", "no card: the words are No SD card");
     lv_obj_t *mic = Child(fn::Footer(), 0);
     Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(Child(mic, 0)))->header.w == 37, "no card: the mic is the slashed one");
     SaveFrame("d7_nocard");
 }
 
-// The other variants: one left, long words, an audio-only to-do first, the extremes.
-void TestVariants()
+// The extremes' audio-only to-do, a follow-up now, opened from Follow-ups and transcribed from its Details: Details' own request
+// (FOLLOUP_UI_PORT §13), not To-dos'.
+void TranscribeFromFollowups()
 {
-    Open(TodosVariant::kD2);
-    Check(Rows() == 1 && CounterWords() == "1 of 1", "D2: one to-do, 1 of 1");
-    SaveFrame("d2_one");
-    Open(TodosVariant::kD3);
-    Check(Coords(BodyOf(RowOf(0))).W() == 414 - 16 - 32, "D3: the words stand in the line's width, after the box");
-    Check(TextOf(BodyOf(RowOf(0))) == "Send Maya the revis...", "D3: long words are cut to one line with the dots (" + TextOf(BodyOf(RowOf(0))) + ")");
-    Ring(0);
-    SaveFrame("d3_long");
-    Open(TodosVariant::kD4);
-    Check(Rows() == 3 && TextOf(BodyOf(RowOf(0))) == "No transcript" && TextOf(BodyOf(RowOf(1))) == "No transcript" && Pinned(1), "D4: two audio-only to-dos first, the second a follow-up");
-    Ring(1);
-    SaveFrame("d4_audio");
-    Open(TodosVariant::kD8);
-    Check(Rows() == 4, "D8: four to-dos");
-    Check(TextOf(TimeOf(RowOf(0))) == "10:42 AM" && Pinned(0) && TagWords(RowOf(0)) == "To-do" && !Ticked(0), "D8's first to-do is the widest header line: 10:42 AM, the pin, To-do");
-    const Box line = Coords(Line(RowOf(0))), tag = Coords(TagOf(RowOf(0))), dur = Coords(Child(Line(RowOf(0)), 3)), pin = Coords(PinOf(RowOf(0)));
+    Home();
+    world::ArchiveChanged();  // the archive's rescan after the write lists it
+    world::Poll();
+    Settle();
+    router::PushRoute("followups");
+    Settle();
+    const folloup::FollowupsData &follow_ups = folloup::Followups();
+    int at = -1;
+    for (int d = 0, across = 0; d < follow_ups.day_count; ++d) {
+        for (int i = 0; i < follow_ups.days[d].count; ++i, ++across) {
+            at = std::strcmp(follow_ups.days[d].items[i].recording_id, "20261130-113000-t043") == 0 ? across : at;
+        }
+    }
+    Check(at >= 0, "the to-do is a follow-up now");
+    if (at >= 0) {
+        lv_obj_t *row = widgets::TimelineRow(*folloup::followups::TimelineParts(), at);
+        lv_group_focus_obj(row);
+        Click(row);
+        Click(lv_group_get_obj_by_index(G(), 0));  // Open
+    }
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(details.root != nullptr && details.transcribe != nullptr && !lv_obj_has_state(details.transcribe, LV_STATE_DISABLED), "Open shows Details, with Transcribe");
+    if (details.transcribe != nullptr) {
+        Click(details.transcribe);
+    }
+    Check(world::transcribing_id == "20261130-113000-t043" && folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails,
+          "Transcribe began the to-do's transcription, as Details' own request: Follow-ups has none");
+}
+
+// The extremes. The audio-only to-do is being transcribed under a request that is not To-dos', as the approved draw has it: made a follow-up, its transcription asked for from
+// Follow-ups' Details (Details' own request, FOLLOUP_UI_PORT §13), and the follow-up removed again, as a person can. Its row says Transcribing… in every list, and To-dos,
+// not the owner, shows no wait.
+void TestExtremes()
+{
+    Open(Extremes(), true, 12, 0, 100);
+    Check(Rows() == 4, "the extremes: four to-dos");
+    Choose(1, 1);  // the audio-only one: Follow up
+    Check(Pinned(1), "Follow up makes it a follow-up");
+    TranscribeFromFollowups();
+    Home();
+    PushTodos();
+    Choose(1, 1);  // Remove follow-up
+    Home();
+    PushTodos();
+    Check(fn::Root() == lv_screen_active() && !Pinned(1) && !widgets::ToastShowing(), "back on To-dos, the to-do no follow-up again, with no wait: the request is not To-dos'");
+    const int widest = 2;
+    Check(TextOf(TimeOf(RowOf(widest))) == "10:42 AM" && Pinned(widest) && TagWords(RowOf(widest)) == "To-do" && !Ticked(widest), "the widest header line: 10:42 AM, the pin, To-do");
+    const Box line = Coords(Line(RowOf(widest))), tag = Coords(TagOf(RowOf(widest))), dur = Coords(Child(Line(RowOf(widest)), 3)), pin = Coords(PinOf(RowOf(widest)));
     Check(dur.x2 < pin.x1 && pin.x2 < tag.x1 && tag.x2 <= line.x2, "the widest line fits: the length, the pin and the tag clear each other (" + N(pin.x1 - dur.x2) + " px to the pin)");
-    Check(Pinned(1) && Ticked(1) && Ticked(3), "D8: a done follow-up shows its pin and its tick, and the other year's to-do is done");
-    Check(TextOf(BodyOf(RowOf(2))) == "Transcribing\xE2\x80\xA6", "D8's audio-only to-do says Transcribing\xE2\x80\xA6");
-    Ring(0);
+    Check(Pinned(0) && Ticked(0) && Ticked(3), "a done follow-up shows its pin and its tick, and the other year's to-do is done");
+    Check(TextOf(BodyOf(RowOf(1))) == "Transcribing\xE2\x80\xA6", "the audio-only to-do says Transcribing\xE2\x80\xA6");
+    Check(std::strcmp(folloup::Todos().list.days[1].label, "Wed 26 Nov 2025") == 0, "the other year's day says its year");
+    const widgets::DeviceStatus &bar = folloup::Status();
+    Check(bar.clock != nullptr && std::strcmp(bar.clock, "12:00 PM") == 0 && bar.battery_percent == 100, "the bar: 12:00 PM, 100 %");
+    Ring(widest);
     SaveFrame("d8_extremes");
-    Ring(1);
+    Ring(0);
     SaveFrame("d8_done_pinned");
     Ring(3);
     SaveFrame("d8_old");
+    // The transcription ends, so no later screen shows it.
+    world::TranscriptionEnds("");
+    Settle();
+    Check(TextOf(BodyOf(RowOf(1))) == "No transcript", "its end: the to-do says No transcript");
+}
+
+// The other lists: one left, long words, audio-only to-dos first, then the extremes.
+void TestOtherLists()
+{
+    Open(One());
+    Check(Rows() == 1 && CounterWords() == "1 of 1", "one to-do: 1 of 1");
+    SaveFrame("d2_one");
+    Open(Nine(kLong));
+    Check(Coords(BodyOf(RowOf(0))).W() == 414 - 16 - 32, "long words: the words stand in the line's width, after the box");
+    Check(TextOf(BodyOf(RowOf(0))) == "Send Maya the revis...", "long words are cut to one line with the dots (" + TextOf(BodyOf(RowOf(0))) + ")");
+    Ring(0);
+    SaveFrame("d3_long");
+    Open(AudioFirst());
+    Check(Rows() == 3 && TextOf(BodyOf(RowOf(0))) == "No transcript" && TextOf(BodyOf(RowOf(1))) == "No transcript" && Pinned(1), "two audio-only to-dos first, the second a follow-up");
+    Ring(1);
+    SaveFrame("d4_audio");
+    TestExtremes();
 }
 
 // A toast that covers the focused to-do takes its ring off, and the next press shows it again and presses nothing. A one-line toast stands under page 1's last
 // to-do; the card-gone refusal takes three lines and reaches it.
 void TestRingUnderToast()
 {
-    Open(TodosVariant::kD12);
+    Open(Nine());
+    world::mounted = false;  // taken out after the listing
     Choose(3, 1);  // Follow up on the page's last to-do
     const Box row = Coords(RowOf(3)), toast = Coords(widgets::ToastNow().box);
     Check(toast.H() == 128 && row.y2 + 8 >= toast.y1, "the three-line toast reaches the last to-do's ring (" + N(row.y2) + ", " + N(toast.y1) + ")");
@@ -688,7 +1005,7 @@ void TestRingUnderToast()
     Check(!widgets::ToastShowing() && lv_obj_has_state(RowOf(3), LV_STATE_FOCUS_KEY) && !Pinned(3), "the next press takes the toast away and shows the ring, and does nothing more");
     Check(!widgets::SelectSheetOpen(), "that press opened no sheet");
     // A one-line toast clears the to-do, and the ring stays.
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Choose(3, 1);
     Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 64 && lv_obj_has_state(RowOf(3), LV_STATE_FOCUS_KEY),
           "a one-line toast stands clear of the to-do, and its ring stays");
@@ -697,7 +1014,7 @@ void TestRingUnderToast()
 // The Sticky tile opens the overlay over To-dos, and Close gives the buttons back.
 void TestStickyTile()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     lv_group_focus_obj(Tile(3));
     Click(Tile(3));
     Check(folloup::sticky::IsOpen() && router::Depth() == 2, "the footer's Sticky tile opens the overlay over To-dos");
@@ -708,7 +1025,7 @@ void TestStickyTile()
 // Every state the draft draws that no check above saved, to build/host/todos for the gate-2 sheet.
 void SaveStates()
 {
-    Open(TodosVariant::kD1);
+    Open(Nine());
     Ring(0);
     SaveFrame("d1_p1");
     Ring(2);
@@ -745,66 +1062,43 @@ void SaveStates()
     Settle();
 }
 
-// --- The live list (FOLLOUP_UI_PORT §19, the lists): a stand-in for live_model's hook ---
+// --- The list read again under the screen (FOLLOUP_UI_PORT §19, the lists) ---
 
-using FB = folloup::FollowupBody;
-constexpr folloup::FollowupItem kLiveA = {"live-a", "9:15 AM", "8 s", "To-do", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveB = {"live-b", "8:00 AM", "5 s", "To-do", "", true, FB::kNone, true};
-constexpr folloup::FollowupItem kLiveNew = {"live-new", "10:00 AM", "3 s", "To-do", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveTwo[] = {kLiveA, kLiveB};
-constexpr folloup::FollowupItem kLiveThree[] = {kLiveNew, kLiveA, kLiveB};
-constexpr folloup::FollowupDay kLiveDayTwo[] = {{"Today", kLiveTwo, 2}};
-constexpr folloup::FollowupDay kLiveDayThree[] = {{"Today", kLiveThree, 3}};
-const folloup::FollowupsData kLiveBefore = {true, kLiveDayTwo, 1};
-const folloup::FollowupsData kLiveAfter = {true, kLiveDayThree, 1};
-constexpr folloup::FollowupDay kLiveDayB[] = {{"Today", &kLiveB, 1}};
-const folloup::FollowupsData kLiveOnlyB = {true, kLiveDayB, 1};
-const folloup::FollowupsData *s_live = &kLiveBefore;
-folloup::TodoWrite s_live_answer = folloup::TodoWrite::kDone;
-
-const folloup::FollowupsData &LiveRead() { return *s_live; }
-folloup::TodoWrite LiveSet(const char *, bool) { return s_live_answer; }
-folloup::TodoWrite LiveRemove(const char *) { return s_live_answer; }
-constexpr folloup::LiveTodos kLiveHook = {LiveRead, LiveSet, LiveSet, LiveRemove};
-
-// The hook's rows, not the variant's. The list read again under the screen keeps the focus on its recording; changed
-// under the actions sheet, nothing is drawn while the sheet stands, and Cancel draws the new list at once; the focused
-// recording gone, the focus lands on the row in its place. A write the card refused for no card says so.
+// The card listed again by the status task while To-dos shows it. A row added above keeps the focus on its recording; changed under the actions sheet, nothing is drawn while
+// the sheet stands, and Cancel draws the new list at once; the focused recording gone, the focus lands on the row in its place. A write with the card gone says so.
 void TestLive()
 {
-    folloup::SetLiveTodos(&kLiveHook);
-    s_live = &kLiveBefore;
-    Open(TodosVariant::kD1);
-    Check(Rows() == 2, "live: the hook's two rows, not D1's");
-    Ring(1);  // live-b
-    s_live = &kLiveAfter;
-    folloup::todos::Reload();
-    Check(Rows() == 3 && lv_group_get_focused(G()) == RowOf(2), "live: a row added above, the focus stays on live-b");
+    const RecordingEntry a = Todo("20261130-091500-la01", 2026, 11, 30, 9, 15, 8000, "");
+    const RecordingEntry b = Todo("20261130-080000-lb02", 2026, 11, 30, 8, 0, 5000, "", false, true);
+    const RecordingEntry added = Todo("20261130-100000-ln03", 2026, 11, 30, 10, 0, 3000, "");
+    const auto relist = [](const std::vector<RecordingEntry> &card) {
+        world::listing = card;
+        world::ArchiveChanged();
+        world::Poll();
+        Settle();
+    };
+    Open({a, b});
+    Check(Rows() == 2, "live: the card's two rows");
+    Ring(1);  // b
+    relist({added, a, b});
+    Check(Rows() == 3 && lv_group_get_focused(G()) == RowOf(2), "live: a row added above, the focus stays on b");
 
-    Ring(1);  // live-a
+    Ring(1);  // a
     Click(RowOf(1));
-    Check(widgets::SelectSheetOpen(), "live: the sheet opens on live-a");
-    s_live = &kLiveBefore;
-    Check(!folloup::todos::ListChanged() && Rows() == 3,
-          "live: changed under the sheet: nothing drawn, three rows stand");
+    Check(widgets::SelectSheetOpen(), "live: the sheet opens on a");
+    relist({a, b});
+    Check(widgets::SelectSheetOpen() && Rows() == 3, "live: changed under the sheet: nothing drawn, three rows stand");
     Click(lv_group_get_obj_by_index(G(), 4));  // Cancel
-    Check(!widgets::SelectSheetOpen() && Rows() == 2 && !folloup::todos::ShowIfStale(),
-          "live: Cancel closes it and the two rows are drawn at once, once");
+    Check(!widgets::SelectSheetOpen() && Rows() == 2 && !folloup::todos::ShowIfStale(), "live: Cancel closes it and the two rows are drawn at once, once");
 
-    Ring(0);  // live-a
-    s_live = &kLiveOnlyB;
-    folloup::todos::Reload();
-    Check(Rows() == 1 && lv_group_get_focused(G()) == RowOf(0),
-          "live: the focused recording gone, the focus on live-b");
+    Ring(0);  // a
+    relist({b});
+    Check(Rows() == 1 && lv_group_get_focused(G()) == RowOf(0), "live: the focused recording gone, the focus on b");
 
-    s_live_answer = folloup::TodoWrite::kNoCard;
+    world::mounted = false;
     const int bad0 = s_error;
     Choose(0, 1);  // Follow up
-    Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1,
-          "live: Follow up with no card says so (" + ToastWords() + ")");
-    s_live_answer = folloup::TodoWrite::kDone;
-    folloup::SetLiveTodos(nullptr);
-    Open(TodosVariant::kD1);
+    Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1, "live: Follow up with no card says so (" + ToastWords() + ")");
 }
 
 void RunChecks()
@@ -817,10 +1111,14 @@ void RunChecks()
     TestDelete();
     TestRefusals();
     TestGoneWhileOpen();
-    TestTranscribing();
+    TestSaveTranscribing();
     TestWaitAgain();
     TestEmpty();
-    TestVariants();
+    // Details and Follow-ups are listed from here on: a to-do's Open reaches Details' Transcribe, and the extremes reach it through Follow-ups.
+    static const router::Route kDetails[] = {{"details", folloup::details::Make}, {"followups", router::NoParam<folloup::followups::Make>}};
+    router::AddRoutes({kDetails, 2});
+    TestTranscribing();
+    TestOtherLists();
     TestRingUnderToast();
     TestStickyTile();
     TestLive();
@@ -858,6 +1156,8 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    folloup::record::Install();  // the hold of OK, handed to the display at kReady
+    SetWorld(Nine());
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("todos test: home did not build\n");

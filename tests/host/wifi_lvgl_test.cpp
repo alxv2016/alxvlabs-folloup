@@ -3,14 +3,19 @@
 // the wait, the joined and the refused toasts, Disconnect, and each empty state with its Connect disabled — drawn as the glass draws it, partial and full, to build/host/wifi/*.pgm for the
 // gate-2 sheet beside the approved mock, and what must hold of them: the column and its gaps, the rows' marks, the walk and where it opens, five a page, the keyboard's one step (Cancel
 // discards, Connect joins at once), an open network, each toast with its sound, Connect's disabled reason, the long name's pass, news that lands under a covering screen, the shared radio,
-// the footer's tile and the model's writes (FOLLOUP_UI_PORT §16).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// the footer's tile and the live model's Wi-Fi (FOLLOUP_UI_PORT §16).
+// Every state is drawn from the live model (live_wifi.cpp) over the services' stand-ins (tests/host/stand_ins/world.h,
+// FOLLOUP_UI_PORT §6, step 3b): the scan the service hears, the network it joined, the one it keeps, and its events — a
+// scan landing, a join starting and landing or refused, a drop — told as its handlers' task tells them; the person's
+// presses go through the screens, and the radio through Settings' toggle.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh wifi_lvgl
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <string>
 #include <sys/stat.h>
 #include <vector>
@@ -23,11 +28,13 @@
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/news.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/wifi.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -35,6 +42,7 @@
 namespace dt = design_tokens;
 namespace fw = folloup::wifi;
 namespace nd = folloup::network_details;
+namespace ws = wifi_service;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -218,22 +226,6 @@ void SaveFrame(const std::string &name)
 using folloup::ConnectFailure;
 using folloup::ConnectPhase;
 using folloup::ScanPhase;
-using folloup::ScanResult;
-using folloup::WifiVariant;
-
-// Wi-Fi in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(WifiVariant variant)
-{
-    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
-    if (widgets::DialogOpen()) widgets::CloseDialog();
-    router::DismissOverlays();
-    folloup::sticky::Close();
-    folloup::Use(variant);
-    router::PopToRoot();
-    Settle();
-    router::PushRoute("settings.wifi");
-    Settle();
-}
 
 // The control focused and ringed as a press of UP or DOWN shows it.
 void Ring(lv_obj_t *obj)
@@ -282,6 +274,32 @@ void KeyDown()
         lv_indev_data_t data{};
         data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         s_key_hook(s_keys, &data);
+    }
+    Settle();
+}
+
+// The keypad's read: what KeyOk queued, through the router's hook as lvgl_display's read feeds it; with nothing queued, up.
+std::deque<bool> s_ok_reads;  // OK down (true) or up, one a read
+void ReadKeys(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->key = LV_KEY_ENTER;
+    data->state = LV_INDEV_STATE_RELEASED;
+    if (s_ok_reads.empty()) {
+        return;
+    }
+    data->state = s_ok_reads.front() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    s_ok_reads.pop_front();
+    if (s_key_hook != nullptr) {
+        s_key_hook(indev, data);
+    }
+}
+
+// OK pressed and let go through LVGL's keypad, each a read of its own: LVGL acts inside the read, as on the board.
+void KeyOk()
+{
+    for (const bool down : {true, false}) {
+        s_ok_reads.push_back(down);
+        lv_indev_read(s_keys);
     }
     Settle();
 }
@@ -405,12 +423,279 @@ std::string Sentence(const std::string &before, const std::string &ssid, const s
     return widgets::ToastLinesFor(full.c_str()) > widgets::kToastMaxLines ? before + "the network" + after : full;
 }
 
+// --- The world the live Wi-Fi reads (tests/host/stand_ins/world.h) --------------------------------------------------------------------
+
+// The networks the approved draft lists: the first six are W1's, 0 to 7 W2's, and 8 is W7's name too long for its row.
+// The draft's long name, "Library Free WiFi Guest Network 5", is 33 bytes, one past the 32 an SSID holds, so the live
+// logic keeps 32: the name here is the longest a network can have, with the draft's words to its last page.
+constexpr const char *kLongName = "Library Free WiFi Guest Network5";
+static_assert(sizeof("Library Free WiFi Guest Network5") - 1 == 32, "the longest SSID");
+struct Net {
+    const char *ssid;
+    bool secured;
+    int bars;
+};
+const Net kNets[] = {
+    {"Home Studio", true, 3},  {"Maple Cafe Guest", false, 3}, {"Office-5G", true, 3},   {"NETGEAR42", true, 2},
+    {"Pixel_7731", true, 1},   {"Library Free WiFi", false, 3}, {"Apt 3B", true, 2},      {"xfinitywifi", false, 1},
+    {kLongName, true, 2},
+};
+constexpr const char *kHome = "Home Studio";
+constexpr const char *kOffice = "Office-5G";
+constexpr const char *kAddress = "192.168.1.42";  // a private address and mask, as a home network gives them
+constexpr const char *kMask = "255.255.255.0";
+
+std::vector<Net> Nets(std::initializer_list<int> picks)
+{
+    std::vector<Net> out;
+    for (const int i : picks) out.push_back(kNets[i]);
+    return out;
+}
+
+// The signal the service reads for `bars`, by live_rules' SignalBars: -50 dBm and up three, -60 two, -70 one.
+int Rssi(int bars) { return bars >= 3 ? -45 : bars == 2 ? -55 : bars == 1 ? -65 : -75; }
+
+// What the service's next scan hears, strongest first as the driver lists it (the list keeps the order given).
+void Hear(const std::vector<Net> &nets)
+{
+    world::scan = {};
+    world::scan.state = ws::ScanState::kComplete;
+    for (const Net &n : nets) {
+        ws::ScannedNetwork heard;
+        heard.ssid = n.ssid;
+        heard.rssi = Rssi(n.bars);
+        heard.auth_mode = n.secured ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+        world::scan.networks.push_back(heard);
+    }
+}
+
+// The service joined to `ssid`, with its address; or joined to none.
+void JoinedTo(const char *ssid, int bars)
+{
+    world::wifi.joining = false;
+    world::wifi.connected = true;
+    world::wifi.ssid = ssid;
+    world::wifi.ip_address = kAddress;
+    world::wifi.netmask = kMask;
+    world::wifi.rssi = Rssi(bars);
+}
+void Unjoined()
+{
+    world::wifi.joining = false;
+    world::wifi.connected = false;
+    world::wifi.ssid.clear();
+    world::wifi.ip_address.clear();
+    world::wifi.netmask.clear();
+    world::wifi.rssi = 0;
+}
+
+// The service tells a change, as its handlers' task does, and Gemini's service tells the network it heard with it, so
+// the bar's star follows the join; LVGL's next pass draws it.
+void Tell(ws::State state, const char *detail = "")
+{
+    world::WifiEvent(state, detail);
+    world::GeminiEvent();
+    Settle();
+}
+
+// A join the person started is running: the service has left the network it was on and joins.
+void TellJoining(const char *ssid)
+{
+    world::wifi.connected = false;
+    world::wifi.ip_address.clear();
+    world::wifi.netmask.clear();
+    Tell(ws::State::kConnecting, ssid);
+}
+
+// The service's join lands: joined, and the network kept, as ConnectToNetwork saves it on success.
+void TellJoined(const char *ssid, int bars = 3)
+{
+    JoinedTo(ssid, bars);
+    world::wifi.saved_ssid = ssid;
+    Tell(ws::State::kConnected, kAddress);
+}
+
+// The service's join fails, with the reason its disconnect gives.
+const char *DetailOf(ConnectFailure failure)
+{
+    return failure == ConnectFailure::kPassword ? "AUTH FAILED" : failure == ConnectFailure::kNotFound ? "AP NOT FOUND" : "CONNECT TIMEOUT";
+}
+void TellRefused(ConnectFailure failure)
+{
+    Unjoined();
+    Tell(ws::State::kDisconnected, DetailOf(failure));
+}
+
+// The service has left the network: after a Disconnect or a Forget, or the network dropped.
+void TellLeft()
+{
+    Unjoined();
+    Tell(ws::State::kDisconnected, "ASSOC LEAVE");
+}
+
+// Whatever stands over Home goes: sheets, dialogs, overlays, a sticky, the screens.
+void Leave()
+{
+    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
+    if (widgets::DialogOpen()) widgets::CloseDialog();
+    router::DismissOverlays();
+    folloup::sticky::Close();
+    router::PopToRoot();
+    Settle();
+}
+
+int RowNamed(const char *ssid)
+{
+    const fw::Parts p = P();
+    for (int i = 0; i < p.row_count; ++i) {
+        if (NameOf(p.rows[i]) == ssid) return i;
+    }
+    return -1;
+}
+
+// Settings' Wi-Fi toggle, by a tap, from the screen on top; Back again. Off, the service stops the station and says the
+// network is gone.
+void Radio(bool on)
+{
+    if (folloup::Settings().wifi == on) return;
+    router::PushRoute("settings");
+    Settle();
+    Tap(Coords(folloup::settings::PartsNow().wifi.toggle));
+    if (!on) TellLeft();
+    router::Pop();
+    Settle();
+}
+
+// The live join's news stands as at a boot: no join running, the last one Home Studio's and told, no Disconnect untold.
+// A join lasts in the live model, which a screen built later picks its network by, so a test that joined another leaves
+// it for this.
+bool Settled()
+{
+    const folloup::WifiData &d = D();
+    const bool join = d.connect.phase == ConnectPhase::kIdle ||
+                      (d.connect.phase == ConnectPhase::kSucceeded && d.connect.told && d.connect.ssid != nullptr && std::strcmp(d.connect.ssid, kHome) == 0);
+    return join && (d.disconnect.generation == 0 || d.disconnect.told);
+}
+
+// Brings it back as a person would: Wi-Fi opened, whatever runs ends and is told, Home Studio chosen, its password typed
+// and joined, the toast taken away.
+void SettleJoin()
+{
+    if (Settled()) return;
+    Leave();
+    Radio(true);
+    world::wifi.saved_ssid = kHome;
+    Hear(Nets({0, 1, 2, 3, 4, 5}));
+    router::PushRoute("settings.wifi");
+    Settle();
+    TellRefused(ConnectFailure::kGeneric);  // a join still running gives up: the screen on top tells it
+    if (widgets::ToastShowing()) KeyDown();
+    if (D().scan != ScanPhase::kRunning) Click(P().scan);
+    Tell(ws::State::kScanCompleted);
+    if (widgets::ToastShowing()) KeyDown();
+    Click(P().rows[RowNamed(kHome)]);
+    Type("test-pass");
+    Click(KeyAction());
+    TellJoined(kHome);
+    if (widgets::ToastShowing()) KeyDown();
+    Leave();
+}
+
+// One state of the list: what the scan hears, which of them the service joined (-1 none) and keeps, the radio, and how
+// the scan Wi-Fi starts as it opens lands — with the networks, a failure, or not yet.
+struct Scene {
+    std::vector<Net> heard;
+    int joined = 0;
+    bool radio = true;
+    bool landed = true;
+    bool scan_fails = false;
+    const char *saved = kHome;
+};
+const Scene kW1{Nets({0, 1, 2, 3, 4, 5})};
+const Scene kW2{Nets({0, 1, 2, 3, 4, 5, 6, 7})};
+const Scene kW3{{}, -1, true, false};
+const Scene kW4{{}, -1};
+const Scene kW5{{}, -1, true, true, true};
+const Scene kW6{Nets({0, 1, 2, 3, 4, 5}), -1, false};
+const Scene kW7{Nets({0, 1, 2, 8, 3, 4})};
+
+bool s_opening_scanned = false;  // the last opening of Wi-Fi started a scan
+
+// The world before Wi-Fi opens: the join settled, the radio, the network kept and joined, what the next scan hears.
+void Ready(const Scene &scene)
+{
+    SettleJoin();
+    Radio(scene.radio);
+    world::wifi.saved_ssid = scene.saved != nullptr ? scene.saved : "";
+    Hear(scene.heard);
+    if (scene.radio && scene.joined >= 0) {
+        const Net &n = scene.heard[static_cast<size_t>(scene.joined)];
+        JoinedTo(n.ssid, n.bars);
+        Tell(ws::State::kConnected, kAddress);
+    } else {
+        TellLeft();
+    }
+}
+
+// The scan Wi-Fi started as it opened lands, as the scene says.
+void Land(const Scene &scene)
+{
+    s_opening_scanned = D().scan == ScanPhase::kRunning;
+    if (s_opening_scanned && scene.landed) {
+        Tell(scene.scan_fails ? ws::State::kScanFailed : ws::State::kScanCompleted);
+    }
+}
+
+// Wi-Fi in `scene`, built afresh through the router: Home under it, the screen on top, no ring.
+void Open(const Scene &scene)
+{
+    Leave();
+    Ready(scene);
+    router::PushRoute("settings.wifi");
+    Settle();
+    Land(scene);
+}
+
+// The person chose Office-5G, typed its password and pressed Connect on W1: the join runs.
+void StartOfficeJoin()
+{
+    Open(kW1);
+    Click(P().rows[RowNamed(kOffice)]);
+    Type("hunter22");
+    Click(KeyAction());
+    TellJoining(kOffice);
+}
+
+// W8: Wi-Fi built again while that join runs (its wait told again).
+void OpenJoining()
+{
+    StartOfficeJoin();
+    Leave();
+    router::PushRoute("settings.wifi");
+    Settle();
+}
+
+// W9 and W10: the join landed, or was refused, while Wi-Fi was not up; then Wi-Fi opened (its outcome told once).
+void OpenAfterJoin(bool joined)
+{
+    StartOfficeJoin();
+    Leave();
+    if (joined) {
+        TellJoined(kOffice);
+    } else {
+        TellRefused(ConnectFailure::kPassword);
+    }
+    router::PushRoute("settings.wifi");
+    Settle();
+    Land(kW1);
+}
+
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
 // The column at rest: the title under the bar at the column's x, five rows from y 148 each 64 apart by 80, the count under the band, Scan and Connect over the tiles; the walk and where it opens.
 void TestLayout()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     const fw::Parts p = P();
     Check(router::Depth() == 2 && p.root != nullptr, "Wi-Fi is on top of Home");
     const Box title = Coords(p.title);
@@ -453,7 +738,7 @@ void TestLayout()
 // A row's right end: the check, the padlock and the signal, each in its box, `sm` apart, `md` in from the edge, centred on the row's height; no word beside them.
 void TestRowMarks()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     const fw::Parts p = P();
     lv_obj_t *home = p.rows[0];  // in use, locked, three bars
     Check(lv_obj_get_child_count(home) == 4, "Home Studio holds its name and three marks: signal, padlock, check (" + N(static_cast<int>(lv_obj_get_child_count(home))) + " children)");
@@ -490,7 +775,7 @@ void TestRowMarks()
 // Eight networks are two pages: DOWN from the fifth row turns to the second, whose first row stands where the first page's did; the count says eight.
 void TestPaging()
 {
-    Open(WifiVariant::kW2);
+    Open(kW2);
     const fw::Parts p = P();
     Check(p.row_count == 8 && TextOf(p.count) == "8 networks found" && widgets::ListViewPages(p.list) == 2, "W2 lists eight: two pages and the count says so");
     Ring(p.rows[4]);
@@ -503,7 +788,7 @@ void TestPaging()
     Check(lv_group_get_focused(G()) == p.rows[4] && widgets::ListViewPage(p.list) == 0, "UP from the sixth row returns to page 1");
     Ring(p.rows[6]);
     SaveFrame("w2_page2_ring");
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Check(widgets::ListViewPages(P().list) == 2, "six are two pages");
     SaveFrame("w1_pages");
 }
@@ -511,7 +796,7 @@ void TestPaging()
 // The walk, one pass: the rows, Scan, Connect, the five tiles, and round; UP wraps the other way.
 void TestWalk()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     const std::vector<lv_obj_t *> walk = WalkOf(true);
     for (size_t i = 1; i < walk.size(); ++i) {
         Down();
@@ -526,7 +811,7 @@ void TestWalk()
 // A secured network chosen opens the kit's keyboard with the password input: the field is off the page, the title is the name, and it is one step: Cancel discards, Connect joins at once.
 void TestKeyboardFlow()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     const int bad0 = s_error;
     lv_obj_t *office = P().rows[2];  // Office-5G: locked, not in use
     Ring(office);
@@ -538,8 +823,10 @@ void TestKeyboardFlow()
     SaveFrame("kb_typed");
     Check(std::string(widgets::InputText(*fw::Input())) == "maple2024", "what is typed is in the password input");
     // Cancel discards.
+    const uint32_t joins0 = D().connect.generation;
     Click(KeyCancel());
-    Check(!router::OverlayOpen() && fw::Input() == nullptr && D().connect.phase == ConnectPhase::kIdle && !widgets::ToastShowing(), "Cancel closes the keyboard and joins nothing");
+    Check(!router::OverlayOpen() && fw::Input() == nullptr && D().connect.generation == joins0 && D().connect.phase != ConnectPhase::kStarted && !widgets::ToastShowing(),
+          "Cancel closes the keyboard and joins nothing");
     Check(fw::Chosen() == 2 && lv_group_get_focused(G()) == office, "Office-5G stays chosen and the focus is back on its row");
     SaveFrame("kb_back");
     Ring(P().connect);
@@ -552,6 +839,7 @@ void TestKeyboardFlow()
     // Connect joins at once.
     const int ok0 = s_success;
     Click(KeyAction());
+    TellJoining(kOffice);
     Check(!router::OverlayOpen() && fw::Input() == nullptr, "Connect closes the keyboard");
     Check(D().connect.phase == ConnectPhase::kStarted && std::string(D().connect.ssid) == "Office-5G" && D().in_use == -1, "and joins Office-5G at once: the join is started and the network in use is let go");
     Check(widgets::ToastShowing() && ToastWords() == "Connecting to Office-5G\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait toast reads Connecting to Office-5G\xE2\x80\xA6, with no sound (" + ToastWords() + ")");
@@ -564,8 +852,7 @@ void TestKeyboardFlow()
     Click(P().connect);
     Check(D().connect.generation == generation, "a press on Connect while a join runs starts no second one");
     // The join lands.
-    folloup::FinishConnect(true);
-    fw::Apply(D(), folloup::Status());
+    TellJoined(kOffice);
     Check(ToastWords() == "Connected to Office-5G" && s_success == ok0 + 1 && D().connect.told, "the toast reads Connected to Office-5G, with the success sound, told once (" + ToastWords() + ")");
     Check(D().in_use == 2 && Label(P().connect) == "Disconnect" && lv_obj_get_child_count(P().rows[2]) == 4, "Office-5G is the network in use: its check shows and the button reads Disconnect");
     Check(folloup::Status().wifi == widgets::WifiState::kConnected, "the bar says connected");
@@ -590,17 +877,16 @@ void TestFailures()
                           {ConnectFailure::kNotFound, "Couldn\xE2\x80\x99t find ", ". Scan again.", "toast_notfound"},
                           {ConnectFailure::kGeneric, "Couldn\xE2\x80\x99t connect to ", ". Try again.", "toast_failed_generic"}};
     for (const Case &c : cases) {
-        Open(WifiVariant::kW8);
+        OpenJoining();
         const int bad0 = s_error;
-        folloup::FinishConnect(false, c.failure);
-        fw::Apply(D(), folloup::Status());
+        TellRefused(c.failure);
         const std::string want = std::string(c.before) + "Office-5G" + c.after;
         Check(ToastWords() == want && s_error == bad0 + 1 && D().connect.told, "the failure reads " + want + ", with the error sound (" + ToastWords() + ")");
         Check(D().in_use == -1 && Label(P().connect) == "Connect", "no network is in use after it, and Connect reads Connect");
         SaveFrame(c.frame);
         CheckCoversFoot(std::string("the failed join, ") + c.frame);
     }
-    Open(WifiVariant::kW10);
+    OpenAfterJoin(false);
     Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t connect to Office-5G. Check the password.", "W10 opens on the refused password's toast (" + ToastWords() + ")");
     Check(fw::Chosen() == 2 && Chosen(P().rows[2]), "a screen built after a join keeps the network it was for chosen");
     // The refusal is three lines: its box reaches up into the count's band, and with the count hidden no letter of it shows sliced above the toast.
@@ -609,13 +895,22 @@ void TestFailures()
     Check(!HasInk(0, Coords(P().rows[4]).y2 + 1, kW - 1, toast.y1 - 1), "no ink shows between the list and the toast: no letter of the count is sliced");
     SaveFrame("w10_refused");
     CheckCoversFoot("the three-line refusal");
+    // A later visit, the refusal told and the station back on the network it keeps: the network in use leads again, not the refused join's.
+    Leave();
+    TellJoined(kHome);
+    router::PushRoute("settings.wifi");
+    Settle();
+    Land(kW1);
+    Check(D().connect.phase == ConnectPhase::kFailed && D().connect.told && D().in_use >= 0, "the refused join stays told and a network is in use again");
+    Check(fw::Chosen() == D().in_use && Chosen(P().rows[D().in_use]) && !Chosen(P().rows[RowNamed(kOffice)]),
+          "a later visit chooses the network in use, not the refused join's (" + N(fw::Chosen()) + ")");
     router::PopToRoot();
     Settle();
     const int bad1 = s_error;
     router::PushRoute("settings.wifi");
     Settle();
     Check(!widgets::ToastShowing() && s_error == bad1, "a screen built again after the outcome shows nothing and sounds nothing");
-    Open(WifiVariant::kW8);
+    OpenJoining();
     Check(widgets::ToastShowing() && ToastWords() == "Connecting to Office-5G\xE2\x80\xA6" && fw::Chosen() == 2, "W8 opens on the wait, Office-5G chosen");
     SaveFrame("w8_joining");
     CheckCoversFoot("the one-line wait");
@@ -624,7 +919,7 @@ void TestFailures()
     router::PushRoute("settings.wifi");
     Settle();
     Check(widgets::ToastShowing() && ToastWords() == "Connecting to Office-5G\xE2\x80\xA6", "a wait that still runs is told again whenever the screen is built");
-    Open(WifiVariant::kW9);
+    OpenAfterJoin(true);
     Check(ToastWords() == "Connected to Office-5G" && D().connect.told && fw::Chosen() == 2 && Label(P().connect) == "Disconnect", "W9 opens on the joined toast, Office-5G chosen and in use");
     SaveFrame("w9_joined");
 }
@@ -632,7 +927,7 @@ void TestFailures()
 // An open network is chosen with no keyboard, and Connect joins it.
 void TestOpenNetwork()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     lv_obj_t *maple = P().rows[1];
     Ring(maple);
     Click(maple);
@@ -642,16 +937,16 @@ void TestOpenNetwork()
     Check(Label(P().connect) == "Connect", "Connect reads Connect on a network that is not in use");
     SaveFrame("w1_open_chosen");
     Click(P().connect);
+    TellJoining("Maple Cafe Guest");
     Check(D().connect.phase == ConnectPhase::kStarted && std::string(D().connect.ssid) == "Maple Cafe Guest" && ToastWords() == "Connecting to Maple Cafe Guest\xE2\x80\xA6",
           "Connect joins it at once: the wait toast reads Connecting to Maple Cafe Guest\xE2\x80\xA6 (" + ToastWords() + ")");
-    folloup::FinishConnect(true);
-    fw::Apply(D(), folloup::Status());
+    TellJoined("Maple Cafe Guest");
     Check(ToastWords() == "Connected to Maple Cafe Guest" && D().in_use == 1, "and the join lands");
     Check(widgets::NetworkLineRoom(P().rows[1]) == 320,
           "an open network in use has the room of 320: open 356 less the check and its gap ("
               + N(widgets::NetworkLineRoom(P().rows[1])) + ")");
     // A tap chooses too.
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Tap(Coords(P().rows[1]));
     Check(fw::Chosen() == 1 && !router::OverlayOpen(), "a tap on an open network chooses it with no keyboard");
     Tap(Coords(P().rows[2]));
@@ -661,7 +956,7 @@ void TestOpenNetwork()
 // The network in use: choosing it opens no keyboard, Connect reads Disconnect, and a press leaves it with a toast.
 void TestDisconnect()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     lv_obj_t *home = P().rows[0];
     Ring(home);
     Click(home);
@@ -671,10 +966,12 @@ void TestDisconnect()
     Settle();
     Check(lv_screen_active() == fw::Root(), "and Back is the list again");
     const int ok0 = s_success;
+    const uint32_t left0 = D().disconnect.generation;
     Check(Label(P().connect) == "Disconnect", "the button reads Disconnect");
     Ring(P().connect);
     Click(P().connect);
-    Check(D().in_use == -1 && D().disconnect.generation == 1 && D().disconnect.told, "Disconnect leaves the network, and its news is told");
+    TellLeft();
+    Check(D().in_use == -1 && D().disconnect.generation == left0 + 1 && D().disconnect.told && !D().disconnect.forgot, "Disconnect leaves the network, and its news, a leave, is told");
     Check(ToastWords() == "Disconnected from Home Studio" && s_success == ok0 + 1, "the toast reads Disconnected from Home Studio, with the success sound (" + ToastWords() + ")");
     Check(Label(P().connect) == "Connect" && lv_obj_get_child_count(P().rows[0]) == 3 && fw::Chosen() == 0 && Chosen(P().rows[0]),
           "the check is gone, the network stays chosen and the button reads Connect again");
@@ -696,15 +993,16 @@ void TestDisconnect()
 // password and no keyboard; any other asks for its password again, and joins nothing.
 void TestConnectWithoutPassword()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     lv_obj_t *office = P().rows[2];  // Office-5G: secured, never joined
     Ring(office);
     Click(office);
     Click(KeyCancel());
     Check(!router::OverlayOpen() && fw::Chosen() == 2 && !folloup::WifiSaved("Office-5G"), "Office-5G chosen, the keyboard cancelled");
     Ring(P().connect);
+    const uint32_t joins0 = D().connect.generation;
     Click(P().connect);
-    Check(KeyboardUp() && D().connect.phase == ConnectPhase::kIdle,
+    Check(KeyboardUp() && D().connect.generation == joins0 && D().connect.phase != ConnectPhase::kStarted,
           "Connect on a secured network that is not the saved one opens the keyboard and joins nothing");
     Click(KeyCancel());
     // Home Studio is the saved network: left, then joined again with no keyboard.
@@ -713,21 +1011,20 @@ void TestConnectWithoutPassword()
     Click(home);
     Ring(P().connect);
     Click(P().connect);  // Disconnect
+    TellLeft();
     Check(D().in_use == -1 && folloup::WifiSaved("Home Studio"), "Disconnect leaves Home Studio and keeps it saved");
     Click(P().connect);
     Check(!router::OverlayOpen() && D().connect.phase == ConnectPhase::kStarted &&
               std::string(D().connect.ssid) == "Home Studio",
           "Connect on the saved network joins it with no keyboard");
-    folloup::FinishConnect(true);
-    fw::Apply(D(), folloup::Status());
+    TellJoined(kHome);
     Check(D().in_use == 0 && Label(P().connect) == "Disconnect", "and the join lands");
     // Its saved password refused (the router's changed): Connect asks for one again (the person, 2026-12-22,
     // "Keyboard after refusal").
     Click(P().connect);  // Disconnect
+    TellLeft();
     Click(P().connect);
-    folloup::FinishConnect(false, ConnectFailure::kPassword);
-    fw::Apply(D(), folloup::Status());
-    folloup::MarkConnectTold();
+    TellRefused(ConnectFailure::kPassword);
     Check(!folloup::WifiSaved("Home Studio"), "a refused saved password is not used again");
     Ring(P().connect);
     Click(P().connect);
@@ -737,9 +1034,9 @@ void TestConnectWithoutPassword()
 }
 
 // Each empty state: the glyph over its line where the list stood, the count gone, Connect disabled with the line as its reason, Scan live and the focus on it; the walk without Connect.
-void CheckEmpty(WifiVariant variant, const char *words, const char *frame)
+void CheckEmpty(const Scene &scene, const char *words, const char *frame)
 {
-    Open(variant);
+    Open(scene);
     const fw::Parts p = P();
     Check(p.row_count == 0 && Hidden(p.host) && !Hidden(p.empty) && Hidden(p.count), std::string(frame) + ": the list and the count give way to the empty block");
     Check(TextOf(widgets::EmptyBlockWords(p.empty)) == words, std::string(frame) + ": the line reads " + words + " (" + TextOf(widgets::EmptyBlockWords(p.empty)) + ")");
@@ -757,48 +1054,54 @@ void CheckEmpty(WifiVariant variant, const char *words, const char *frame)
 
 void TestEmptyStates()
 {
-    CheckEmpty(WifiVariant::kW3, "Scanning for networks\xE2\x80\xA6", "w3_scanning");
-    CheckEmpty(WifiVariant::kW4, "No networks found", "w4_none");
-    CheckEmpty(WifiVariant::kW5, "Couldn\xE2\x80\x99t scan for networks. Try again.", "w5_scan_failed");
-    CheckEmpty(WifiVariant::kW6, "Wi-Fi is off. Turn it on in Settings.", "w6_wifi_off");
+    // W3 after a visit whose scan heard nothing: opened over rows from an earlier scan, the opening's scan deletes them
+    // with the focus on one, and the screen hands the focus to Scan.
+    Open(kW1);
+    Open(kW3);
+    Check(P().row_count == 0 && lv_group_get_focused(G()) == P().scan && !Ringed(P().scan),
+          "opened over an earlier scan's rows, the opening scan deletes them and the focus goes to Scan with no ring, not to a footer tile");
+    Open(kW4);
+    CheckEmpty(kW3, "Scanning for networks\xE2\x80\xA6", "w3_scanning");
+    CheckEmpty(kW4, "No networks found", "w4_none");
+    CheckEmpty(kW5, "Couldn\xE2\x80\x99t scan for networks. Try again.", "w5_scan_failed");
+    CheckEmpty(kW6, "Wi-Fi is off. Turn it on in Settings.", "w6_wifi_off");
     Check(folloup::Status().wifi == widgets::WifiState::kOff, "with Wi-Fi off the bar says so");
     // A press on a disabled Connect joins nothing.
-    Open(WifiVariant::kW4);
+    Open(kW4);
+    const uint32_t joins0 = D().connect.generation;
     Click(P().connect);
-    Check(D().connect.phase == ConnectPhase::kIdle && !widgets::ToastShowing(), "a press on the disabled Connect does nothing");
+    Check(D().connect.generation == joins0 && D().connect.phase != ConnectPhase::kStarted && !widgets::ToastShowing(), "a press on the disabled Connect does nothing");
 }
 
 // Scan: the list empties, "Scanning for networks…" stands, and the scan lands as networks, none or a failure; Connect enables when rows come back.
 void TestScan()
 {
-    Open(WifiVariant::kW4);
+    Open(kW4);
     Ring(P().scan);
     Click(P().scan);
     Check(D().scan == ScanPhase::kRunning && TextOf(widgets::EmptyBlockWords(P().empty)) == "Scanning for networks\xE2\x80\xA6" && Disabled(P().connect), "a press on Scan starts the scan: the empty line says Scanning for networks\xE2\x80\xA6");
     Check(lv_group_get_focused(G()) == P().scan && Ringed(P().scan), "the ring stays on Scan");
     Click(P().scan);
     Check(D().scan == ScanPhase::kRunning, "a second press while it runs starts no second scan");
-    folloup::FinishScan(ScanResult::kFound);
-    fw::Apply(D(), folloup::Status());
+    Hear(kW1.heard);
+    Tell(ws::State::kScanCompleted);
     const fw::Parts p = P();
     Check(p.row_count == 6 && !Hidden(p.host) && Hidden(p.empty) && TextOf(p.count) == "6 networks found" && !Disabled(p.connect), "the networks found fill the list, the count returns and Connect enables");
     Check(fw::Chosen() == 0 && Chosen(p.rows[0]) && Label(p.connect) == "Connect", "the first is chosen when none is in use");
     Check(Same(Stops(), WalkOf(true)) && lv_group_get_focused(G()) == p.scan, "the walk is rows, Scan, Connect, tiles again, and the focus stays on Scan");
     // Scan from a list: it empties but for the network in use.
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Click(P().scan);
     Check(P().row_count == 1 && NameOf(P().rows[0]) == "Home Studio" && Hidden(P().empty), "a scan with a network in use keeps that one in the list while it runs");
     Check(D().scan == ScanPhase::kRunning && Hidden(P().count), "the count is blank while the scan runs, as the earlier page's status line was");
-    folloup::FinishScan(ScanResult::kFailed);
-    fw::Apply(D(), folloup::Status());
+    Tell(ws::State::kScanFailed);
     Check(D().scan == ScanPhase::kFailed, "a failed scan is recorded");
     Check(!Hidden(P().count) && TextOf(P().count) == "1 network found", "and when it lands the count reads 1 network found");
-    Open(WifiVariant::kW3);
-    folloup::FinishScan(ScanResult::kNone);
-    fw::Apply(D(), folloup::Status());
+    Open(kW3);
+    Tell(ws::State::kScanCompleted);
     Check(TextOf(widgets::EmptyBlockWords(P().empty)) == "No networks found", "a scan that finds none says No networks found");
-    Check(!folloup::FinishScan(ScanResult::kFound), "no scan runs once it landed");
-    Open(WifiVariant::kW6);
+    Check(D().scan == ScanPhase::kDone, "no scan runs once it landed");
+    Open(kW6);
     Click(P().scan);
     Check(D().scan == ScanPhase::kDone && TextOf(widgets::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings.", "with Wi-Fi off a press on Scan starts nothing, as the earlier firmware's returns false");
 }
@@ -806,10 +1109,10 @@ void TestScan()
 // A name too long for its row: a plain cut at rest, no mark; ringed, it pages by whole words with "…", a step each 5 s, one pass, and stays on its first page.
 void TestLongName()
 {
-    Open(WifiVariant::kW7);
+    Open(kW7);
     const fw::Parts p = P();
     lv_obj_t *row = p.rows[3];
-    const std::string full = "Library Free WiFi Guest Network 5";
+    const std::string full = kLongName;
     const std::string rest = NameOf(row);
     Check(widgets::NetworkLinePages(row) > 1 && widgets::NetworkLinePage(row) == -1, "the long name takes more than one page and shows none at rest");
     Check(rest.size() < full.size() && full.compare(0, rest.size(), rest) == 0 && rest.find("\xE2\x80\xA6") == std::string::npos, "at rest it is a plain cut, whole characters, no mark (" + rest + ")");
@@ -861,7 +1164,7 @@ void TestLongName()
 // The count follows the toast's box, not a press: a toast cleared by the kit's `ClearToast` (the hold of OK does it) leaves no callback, and the count must still come back.
 void TestCountFollowsToast()
 {
-    Open(WifiVariant::kW10);
+    OpenAfterJoin(false);
     Check(widgets::ToastShowing() && Hidden(P().count), "an outcome toast stands and the count is hidden");
     widgets::ClearToast();
     Settle();
@@ -869,10 +1172,9 @@ void TestCountFollowsToast()
     fw::Apply(D(), folloup::Status());
     Check(!Hidden(P().count), "and an Apply leaves it showing");
     // A toast that replaces another keeps the count hidden; the same news again too.
-    Open(WifiVariant::kW8);
+    OpenJoining();
     Check(Hidden(P().count), "the wait toast hides the count");
-    folloup::FinishConnect(true);
-    fw::Apply(D(), folloup::Status());
+    TellJoined(kOffice);
     Check(widgets::ToastShowing() && Hidden(P().count), "the outcome replacing the wait keeps the count hidden");
     fw::Apply(D(), folloup::Status());
     Check(widgets::ToastShowing() && Hidden(P().count), "an Apply under the standing toast keeps it hidden");
@@ -884,7 +1186,7 @@ void TestCountFollowsToast()
 // A long name's pass is one timer, and it goes with its row: a list built again while the ringed long name pages leaves no timer, and nothing steps a deleted row.
 void TestPassTimerDies()
 {
-    Open(WifiVariant::kW7);
+    Open(kW7);
     const int idle = Timers();
     Ring(P().rows[3]);
     Check(widgets::NetworkLinePage(P().rows[3]) == 0 && Timers() == idle + 1, "the ringed long name's pass is one timer (" + N(Timers() - idle) + ")");
@@ -899,17 +1201,17 @@ void TestPassTimerDies()
 // The keyboard's title is the name, or "Wi-Fi password" for a name too long for it; the toasts say the name or "the network" by what three lines hold.
 void TestLongNameNews()
 {
-    Open(WifiVariant::kW7);
+    Open(kW7);
     lv_obj_t *row = P().rows[3];
     Ring(row);
     Click(row);
     Check(KeyboardUp(), "the long name opens the keyboard");
     Type("guest2024");  // a secured network that is not the saved one joins only with a password typed
     Click(KeyAction());
-    const std::string ssid = "Library Free WiFi Guest Network 5";
+    const std::string ssid = kLongName;
+    TellJoining(ssid.c_str());
     Check(ToastWords() == Sentence("Connecting to ", ssid, "\xE2\x80\xA6"), "the wait toast says the name or the network by its three lines (" + ToastWords() + ")");
-    folloup::FinishConnect(false, ConnectFailure::kPassword);
-    fw::Apply(D(), folloup::Status());
+    TellRefused(ConnectFailure::kPassword);
     const std::string want = Sentence("Couldn\xE2\x80\x99t connect to ", ssid, ". Check the password.");
     Check(ToastWords() == want && widgets::ToastLinesFor(ToastWords().c_str()) <= widgets::kToastMaxLines, "the error toast stays within three lines (" + ToastWords() + ")");
     Check(want.find("the network") != std::string::npos, "the long name does not fit three lines in the password's error, so it says the network");
@@ -920,14 +1222,12 @@ void TestLongNameNews()
 // News that lands while a screen covers Wi-Fi is not told on the hidden screen: it waits, untold, and Wi-Fi tells it once when it is back on top.
 void TestUnderCover()
 {
-    Open(WifiVariant::kW8);
+    OpenJoining();
     router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Wi-Fi");
     const int ok0 = s_success;
-    folloup::FinishConnect(true);
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    TellJoined(kOffice);
     Check(ToastWords() != "Connected to Office-5G" && !D().connect.told && s_success == ok0, "a join landing under the cover draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
     router::Pop();
     Settle();
@@ -940,87 +1240,68 @@ void TestUnderCover()
     Check(!widgets::ToastShowing() && s_success == ok0 + 1, "a second return tells nothing");
 }
 
-// The radio is Settings' toggle: Wi-Fi off empties the page with its line, the connection is remembered, and on again brings the list and the check back; Settings' variants stand W1.
+// The radio is Settings' toggle: Wi-Fi off empties the page with its line and lists nothing, and on again the service
+// joins the saved network and the list and the check come back.
 void TestSharedRadio()
 {
-    Open(WifiVariant::kW1);
-    folloup::SetWifi(false);
-    fw::Apply(D(), folloup::Status());
+    Open(kW1);
+    Radio(false);  // Settings over Wi-Fi, its toggle tapped, Back
     Check(P().row_count == 0 && TextOf(widgets::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings." && Disabled(P().connect) && Hidden(P().host),
           "Settings' toggle off empties the page and says Wi-Fi is off");
     Check(folloup::Status().wifi == widgets::WifiState::kOff, "and the bar says off");
-    folloup::SetWifi(true);
-    fw::Apply(D(), folloup::Status());
-    Check(P().row_count == 6 && !Hidden(P().host) && !Disabled(P().connect) && D().in_use == 0 && lv_obj_get_child_count(P().rows[0]) == 4, "on again the list returns with Home Studio still joined");
+    Check(!world::wifi.wifi_enabled && !D().wifi && D().count == 0 && D().in_use == -1, "the service heard the radio go off, and the model lists nothing");
+    Click(P().scan);
+    Check(D().scan != ScanPhase::kRunning, "with the radio off a press on Scan starts no scan");
+    router::PushRoute("settings");
+    Settle();
+    Tap(Coords(folloup::settings::PartsNow().wifi.toggle));
+    Check(world::wifi.wifi_enabled && folloup::Settings().wifi, "on again, the service heard it");
+    JoinedTo(kHome, 3);  // the service joins the saved network again
+    Tell(ws::State::kConnected, kAddress);
+    router::Pop();
+    Settle();
+    Land(kW1);
+    Check(P().row_count == 6 && !Hidden(P().host) && !Disabled(P().connect) && D().in_use == 0 && lv_obj_get_child_count(P().rows[0]) == 4, "on again the list returns with Home Studio joined");
     Check(folloup::Status().wifi == widgets::WifiState::kConnected, "and the bar says connected");
-    folloup::Use(folloup::SettingsVariant::kG1);
-    Check(D().wifi && D().count == 6 && D().in_use == 0, "Settings' variants stand the connection as W1 has it");
-    folloup::SetWifi(false);
-    Check(!D().wifi && D().count == 0 && D().in_use == -1 && !folloup::StartScan(), "with the radio off the model lists nothing and starts no scan");
-    folloup::SetWifi(true);
-    Check(folloup::Status().wifi == widgets::WifiState::kConnected, "the connection is remembered");
 }
 
 // The footer: from Home the Wi-Fi tile opens this screen and replaces what is above Home; on Wi-Fi it only ticks; Settings replaces it.
 void TestFooterTile()
 {
-    router::PopToRoot();
-    Settle();
-    folloup::Use(WifiVariant::kW1);
+    Leave();
+    Ready(kW1);
     lv_obj_send_event(widgets::NavFooterTile(folloup::home::Footer(), 1), LV_EVENT_CLICKED, nullptr);
     Settle();
+    Land(kW1);
     Check(router::Depth() == 2 && P().root != nullptr, "the Wi-Fi tile on Home opens Wi-Fi over it");
     lv_obj_t *root = P().root;
     Click(Tile(1));
     Check(router::Depth() == 2 && P().root == root, "the Wi-Fi tile on Wi-Fi only ticks: nothing is rebuilt");
     Click(Tile(0));
-    Check(router::Depth() == 2 && P().root == nullptr, "the Settings tile replaces Wi-Fi with Settings' stand-in");
+    Check(router::Depth() == 2 && P().root == nullptr && folloup::settings::Root() != nullptr, "the Settings tile replaces Wi-Fi with Settings");
     router::PopToRoot();
     Settle();
 }
 
-// The model: W1 first, a join and a Disconnect write, every variant is the same state each time.
+// The live model's Wi-Fi as the screens read it: the scan's networks with their marks, the one joined with its address,
+// the one kept; with the radio off, nothing listed and no address. Its joins, Disconnect and Forget are walked by the
+// screens above; live_wifi_test checks the logic's own edges.
 void TestModel()
 {
-    folloup::Use(WifiVariant::kW1);
+    Open(kW1);
     const folloup::WifiData &d = folloup::Wifi();
-    Check(d.wifi && d.count == 6 && d.in_use == 0 && std::string(d.networks[0].ssid) == "Home Studio" && d.networks[0].secured && d.networks[0].signal == 3, "W1 is six networks, Home Studio in use");
-    Check(!folloup::StartConnect("Nowhere", "") && !folloup::FinishConnect(true), "no join starts for a network not listed, and none lands with none running");
-    Check(folloup::Disconnect() && folloup::Wifi().in_use == -1 && !folloup::Disconnect(), "Disconnect leaves the network in use, once");
-    folloup::Use(WifiVariant::kW1);
-    Check(folloup::StartConnect("Office-5G", "pw") && folloup::Wifi().connect.generation == 1 && !folloup::StartConnect("Apt 3B", ""), "a join starts once");
-    Check(folloup::FinishConnect(false, ConnectFailure::kNotFound) && folloup::Wifi().connect.failure == ConnectFailure::kNotFound && folloup::Wifi().connect.generation == 2 && !folloup::Wifi().connect.told,
-          "its outcome lands: the generation up, untold");
-    folloup::MarkConnectTold();
-    Check(folloup::Wifi().connect.told, "told");
-    folloup::Use(WifiVariant::kW2);
-    Check(folloup::Wifi().count == 8, "W2 is eight");
-    folloup::Use(WifiVariant::kW7);
-    Check(std::string(folloup::Wifi().networks[3].ssid) == "Library Free WiFi Guest Network 5", "W7's fourth network has the long name");
-    folloup::Use(WifiVariant::kW6);
-    Check(!folloup::Wifi().wifi && folloup::Wifi().count == 0, "W6 is Wi-Fi off");
-
-    // The network in use's addressing, and Forget (the network details page's, FOLLOUP_UI_PORT §16).
-    folloup::Use(WifiVariant::kW1);
-    Check(std::string(folloup::Wifi().ip_address) == "192.168.1.42" && std::string(folloup::Wifi().netmask) == "255.255.255.0", "W1's network in use has an address and a mask");
-    Check(folloup::WifiSaved("Home Studio") && !folloup::Wifi().disconnect.forgot, "Home Studio is saved and nothing is forgotten");
-    Check(folloup::Forget("Home Studio") && folloup::Wifi().in_use == -1 && !folloup::WifiSaved("Home Studio"), "Forget leaves the network in use and clears its saved password");
-    Check(folloup::Wifi().disconnect.generation == 1 && folloup::Wifi().disconnect.forgot && !folloup::Wifi().disconnect.told && std::string(folloup::Wifi().disconnect.ssid) == "Home Studio",
-          "it raises one news, a forget, untold, naming the network");
-    Check(std::string(folloup::Wifi().ip_address).empty() && std::string(folloup::Wifi().netmask).empty(), "with none in use there is no address and no mask");
-    Check(folloup::Forget("Home Studio") && folloup::Wifi().disconnect.generation == 2 && !folloup::WifiSaved("Home Studio"),
-          "a network neither in use nor saved has nothing kept: told as forgotten");
-    Check(!folloup::Forget("No Such Network") && !folloup::Forget(nullptr) && folloup::Wifi().disconnect.generation == 2, "a name the list never had is no Forget");
-    folloup::Use(WifiVariant::kW1);
-    folloup::RefuseForgets(true);
-    Check(!folloup::Forget("Home Studio") && folloup::Wifi().in_use == 0 && folloup::WifiSaved("Home Studio") && folloup::Wifi().disconnect.generation == 0, "a refused Forget changes nothing");
-    Check(folloup::Disconnect() && !folloup::Wifi().disconnect.forgot && folloup::WifiSaved("Home Studio"), "a Disconnect is no forget: the password stays");
-    Check(folloup::Forget("Home Studio") && !folloup::WifiSaved("Home Studio") && folloup::Wifi().disconnect.forgot,
-          "a network that dropped is still forgotten, and the refusal was for one Forget only");
-    folloup::Use(WifiVariant::kW6);
-    Check(std::string(folloup::Wifi().ip_address).empty() && folloup::Forget("Home Studio") && !folloup::WifiSaved("Home Studio"),
-          "with Wi-Fi off there is no address, and Forget still clears the saved password");
-    folloup::Use(WifiVariant::kW1);
+    Check(d.wifi && d.count == 6 && d.in_use == 0 && std::string(d.networks[0].ssid) == "Home Studio" && d.networks[0].secured && d.networks[0].signal == 3,
+          "the scan's six networks, Home Studio in use, secured, three bars");
+    Check(!d.networks[1].secured && d.networks[3].signal == 2 && d.networks[4].signal == 1, "open, fair and weak as the scan heard them");
+    Check(std::string(d.ip_address) == "192.168.1.42" && std::string(d.netmask) == "255.255.255.0", "the network in use has an address and a mask");
+    Check(folloup::WifiSaved("Home Studio") && !folloup::WifiSaved("Office-5G"), "Home Studio is the network kept");
+    Open(kW2);
+    Check(folloup::Wifi().count == 8, "eight heard, eight listed");
+    Open(kW7);
+    Check(std::string(folloup::Wifi().networks[3].ssid) == kLongName, "the long name stands fourth, as heard");
+    Open(kW6);
+    Check(!folloup::Wifi().wifi && folloup::Wifi().count == 0 && std::string(folloup::Wifi().ip_address).empty(), "with the radio off nothing is listed and there is no address");
+    Open(kW1);
 }
 
 // --- The network details page (network_details_mock2) --------------------------------------------------------------------------------------
@@ -1065,64 +1346,20 @@ void SavePageFrame(const std::string &name)
 // The page over Wi-Fi in W1, opened by OK on the network in use (the row ringed, as a key leaves it), no ring on the page.
 void OpenNetworkPage()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Ring(P().rows[0]);
     Click(P().rows[0]);
 }
 
-// The live Wi-Fi's stand-in, for what the mock cannot give: a signal of no bars, the longest name, a Forget the service refuses, and the scans the list asks for.
-struct StandInWifi {
-    folloup::WifiNetwork nets[2] = {{"Johnson-Family-Network-5GHz-Fast", true, 2}, {"Maple Cafe Guest", false, 0}};
-    folloup::WifiData data{};
-    int scans = 0, forgets = 0;
-    bool take_forget = true;
-};
-StandInWifi s_stand;
+// What the draft's other networks give: the longest name a network has (32 bytes), and one heard with no bars.
+std::vector<Net> s_far = {{"Johnson-Family-Network-5GHz-Fast", true, 2}, {"Maple Cafe Guest", false, 0}};
 
-void SetStandIn()
+// Wi-Fi's list with the service joined to `row` of those, and keeping it; the page over it by OK on that row.
+void OpenFarPage(int row)
 {
-    s_stand.data = {true, ScanPhase::kDone, s_stand.nets, 2, 0, 2, {ConnectPhase::kIdle, ConnectFailure::kGeneric, nullptr, 0, true}, {}, "192.168.1.42", "255.255.255.0"};
-}
-
-void UseStandIn(bool on)
-{
-    static const folloup::LiveWifi kLive = {
-        []() -> const folloup::WifiData & { return s_stand.data; },
-        []() { return true; },
-        [](bool) {},
-        []() { ++s_stand.scans; return true; },
-        [](const char *, const char *) { return false; },
-        []() { return false; },
-        [](const char *) {
-            ++s_stand.forgets;
-            if (s_stand.take_forget) {
-                s_stand.data.disconnect = {s_stand.nets[s_stand.data.in_use].ssid, s_stand.data.disconnect.generation + 1, false, true};
-                s_stand.data.in_use = -1;
-                s_stand.data.ip_address = "";
-                s_stand.data.netmask = "";
-                ++s_stand.data.revision;
-            }
-            return s_stand.take_forget;
-        },
-        []() {},
-        []() { s_stand.data.disconnect.told = true; },
-        [](const char *) { return false; },
-    };
-    folloup::SetLiveWifi(on ? &kLive : nullptr);
-}
-
-// Wi-Fi's list on the stand-in, the page over it by OK on `row`, which the stand-in has in use.
-void OpenStandInPage(int row)
-{
-    s_stand.data.in_use = row;
-    s_stand.data.ip_address = "192.168.1.42";
-    s_stand.data.netmask = "255.255.255.0";
-    ++s_stand.data.revision;
-    router::DismissOverlays();
-    router::PopToRoot();
-    Settle();
-    router::PushRoute("settings.wifi");
-    Settle();
+    Scene scene{s_far, row};
+    scene.saved = s_far[static_cast<size_t>(row)].ssid;
+    Open(scene);
     Ring(P().rows[row]);
     Click(P().rows[row]);
 }
@@ -1130,7 +1367,7 @@ void OpenStandInPage(int row)
 // The rows OK or a tap opens it from: the network in use, and no other.
 void TestNetworkEntry()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Check(nd::Root() == nullptr, "no page stands until the network in use is chosen");
     Ring(P().rows[1]);
     Click(P().rows[1]);
@@ -1151,7 +1388,7 @@ void TestNetworkEntry()
     router::Pop();
     Settle();
 
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Tap(Coords(P().rows[0]));
     Check(PageUp() && router::Depth() == 3 && fw::Chosen() == 0, "a tap on the network in use opens the page, and the row is chosen");
     Check(lv_group_get_focused(G()) == NP().back && !Ringed(NP().back), "the touch leaves no ring either");
@@ -1161,7 +1398,7 @@ void TestNetworkEntry()
 
     // Nothing in use, no page: the route refuses.
     router::Pop();
-    Open(WifiVariant::kW4);
+    Open(kW4);
     Check(router::PushRoute("settings.wifi.network") != ESP_OK && ListUp() && nd::Root() == nullptr, "no network in use, the route is refused and the glass is as it was");
 }
 
@@ -1203,39 +1440,33 @@ void TestNetworkFacts()
 // Back, the footer, and the list under it: no rescan on the way back, a scan on a fresh opening.
 void TestNetworkBack()
 {
-    UseStandIn(true);
-    SetStandIn();
-    s_stand.scans = 0;
-    OpenStandInPage(0);
-    Check(PageUp() && s_stand.scans == 1, "the list scanned once as it opened, and the page opened with no scan (scans " + N(s_stand.scans) + ")");
+    OpenNetworkPage();
+    Check(PageUp() && s_opening_scanned && D().scan == ScanPhase::kDone, "the list scanned as it opened, the scan landed, and the page opened with no scan");
     Ring(NP().back);
     Click(NP().back);
-    Check(ListUp() && fw::Chosen() == 0 && s_stand.scans == 1, "Back pops to the list with no rescan (scans " + N(s_stand.scans) + ")");
+    Check(ListUp() && fw::Chosen() == 0 && D().scan == ScanPhase::kDone, "Back pops to the list with no rescan");
     Check(lv_group_get_focused(G()) == P().rows[0] && Ringed(P().rows[0]), "and the list has the row that opened the page in focus, ringed as the key left it");
     Ring(P().rows[0]);
     Click(P().rows[0]);
     Check(PageUp(), "OK on the row opens the page again");
     Tap(Coords(NP().back));
-    Check(ListUp() && s_stand.scans == 1, "a tap on Back pops too, with no rescan");
+    Check(ListUp() && D().scan == ScanPhase::kDone, "a tap on Back pops too, with no rescan");
     router::PopToRoot();
     Settle();
     router::PushRoute("settings.wifi");
     Settle();
-    Check(s_stand.scans == 2, "a fresh opening of the list scans (scans " + N(s_stand.scans) + ")");
-    UseStandIn(false);
+    Check(D().scan == ScanPhase::kRunning, "a fresh opening of the list scans");
+    Land(kW1);
 }
 
-// The mock's drop and Wi-Fi off, in place: the name and the status stay, the other three go, and nothing is told.
+// A drop and Wi-Fi off, in place: the name and the status stay, the other three go, and nothing is told.
 void TestNetworkDrop()
 {
     OpenNetworkPage();
     Ring(NP().back);
     const int ok = s_success, bad = s_error, draws = widgets::ToastDraws();
     lv_obj_t *root = nd::Root();
-    folloup::Disconnect();
-    folloup::MarkDisconnectTold();
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    TellLeft();  // the network drops: the service says so
     Check(nd::Root() == root && PageUp(), "a drop changes the page in place: the same screen, still on top");
     Check(FactValue(nd::kNetwork) == "Home Studio" && FactValue(nd::kStatus) == "Not connected" && FactShown(nd::kNetwork) && FactShown(nd::kStatus),
           "after the drop Network keeps Home Studio and Status reads Not connected (" + FactValue(nd::kStatus) + ")");
@@ -1255,36 +1486,36 @@ void TestNetworkDrop()
     Check(ListUp() && !widgets::ToastShowing() && lv_group_get_focused(G()) == P().rows[fw::Chosen()] && fw::Chosen() == 0,
           "Back after a drop: the list shows the network as an ordinary row, no toast, the focus on the chosen row");
     // Rejoin: the rows return.
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Click(P().rows[0]);
-    folloup::Disconnect();
-    folloup::MarkDisconnectTold();
-    fw::Apply(D(), folloup::Status());
-    Check(folloup::StartConnect("Home Studio", "") && folloup::FinishConnect(true), "the saved network joins again");
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    TellLeft();
+    Check(PageUp() && FactValue(nd::kStatus) == "Not connected", "dropped under the page");
+    JoinedTo(kHome, 3);  // the service joins the saved network again on its own
+    Tell(ws::State::kConnected, kAddress);
     Check(FactShown(nd::kSignal) && FactShown(nd::kIpAddress) && FactShown(nd::kSubnetMask) && FactValue(nd::kStatus) == "Connected" && FactValue(nd::kIpAddress) == "192.168.1.42",
           "a rejoin brings the three rows back");
 
-    // Wi-Fi off.
+    // Wi-Fi off: Settings' toggle, reached over the page (no route on the glass leads there from it, but the page must
+    // follow a radio turned off under it), and Back to the page.
     Ring(NP().back);
-    folloup::SetWifi(false);
-    fw::Apply(D(), folloup::Status());
+    router::PushRoute("settings");
     Settle();
-    Check(FactValue(nd::kNetwork) == "Home Studio" && FactValue(nd::kStatus) == "Wi-Fi is off" && !FactShown(nd::kSignal) && !FactShown(nd::kIpAddress) && !FactShown(nd::kSubnetMask),
+    Tap(Coords(folloup::settings::PartsNow().wifi.toggle));
+    TellLeft();
+    router::Pop();
+    Settle();
+    Ring(NP().back);
+    Check(PageUp() && FactValue(nd::kNetwork) == "Home Studio" && FactValue(nd::kStatus) == "Wi-Fi is off" && !FactShown(nd::kSignal) && !FactShown(nd::kIpAddress) && !FactShown(nd::kSubnetMask),
           "Wi-Fi off reads Wi-Fi is off, the name stays and the other three go (" + FactValue(nd::kStatus) + ")");
     Check(folloup::Status().wifi == widgets::WifiState::kOff, "the bar says off");
     SavePageFrame("net_wifi_off");
-    folloup::SetWifi(true);
-    folloup::Use(WifiVariant::kW1);
-    router::PopToRoot();
-    Settle();
+    Leave();
 }
 
 // Forget: the dialog opens on Cancel; Cancel keeps all; Forget leaves the network, pops to the list and the list tells it once.
 void TestNetworkForget()
 {
-    Open(WifiVariant::kW1);
+    Open(kW1);
     Tap(Coords(P().rows[0]));  // by touch, so the list leaves no ring on its row and comes back with none
     Check(PageUp(), "the page is open for the Forget walk");
     Ring(NP().back);
@@ -1297,9 +1528,10 @@ void TestNetworkForget()
     Check(lv_group_get_focused(G()) == DialogCancel() && Ringed(DialogCancel()) && Label(DialogCancel()) == "Cancel" && Label(DialogAction()) == "Forget",
           "it opens on Cancel, ringed, with Forget last (" + Label(DialogCancel()) + ", " + Label(DialogAction()) + ")");
     SavePageFrame("net_dialog");
+    const uint32_t left0 = D().disconnect.generation;
     Check(D().in_use == 0 && folloup::WifiSaved("Home Studio"), "nothing is forgotten yet");
     Click(DialogCancel());
-    Check(!widgets::DialogOpen() && PageUp() && D().in_use == 0 && folloup::WifiSaved("Home Studio") && D().disconnect.generation == 0,
+    Check(!widgets::DialogOpen() && PageUp() && D().in_use == 0 && folloup::WifiSaved("Home Studio") && D().disconnect.generation == left0,
           "Cancel closes the dialog and keeps the network, its password and the page");
     Check(lv_group_get_focused(G()) == NP().forget, "focus is back on Forget");
     // A touch outside the dialog is eaten with the tick.
@@ -1312,8 +1544,9 @@ void TestNetworkForget()
     Check(widgets::DialogOpen() && lv_group_get_focused(G()) == DialogCancel() && !Ringed(DialogCancel()), "a touch on Forget opens the dialog on Cancel with no ring");
     const int ok = s_success, bad = s_error, draws = widgets::ToastDraws();
     Click(DialogAction());
+    TellLeft();
     Check(!widgets::DialogOpen() && ListUp() && nd::Root() == nullptr && router::Depth() == 2, "Forget in the dialog pops the page to the list");
-    Check(D().in_use == -1 && !folloup::WifiSaved("Home Studio") && D().disconnect.forgot && D().disconnect.generation == 1 && D().disconnect.told,
+    Check(D().in_use == -1 && !folloup::WifiSaved("Home Studio") && world::wifi.saved_ssid.empty() && D().disconnect.forgot && D().disconnect.generation == left0 + 1 && D().disconnect.told,
           "the network is forgotten: not in use, its password gone, one news, a forget, told");
     Check(ToastWords() == "Forgot Home Studio" && s_success == ok + 1 && s_error == bad && widgets::ToastDraws() == draws + 1,
           "the list tells it once: Forgot Home Studio, with the success sound (" + ToastWords() + ")");
@@ -1335,17 +1568,14 @@ void TestNetworkForget()
 void TestNetworkForgetDropped()
 {
     OpenNetworkPage();
-    Check(folloup::StartConnect("Office-5G", "secret12") && folloup::FinishConnect(true), "another network joins under the page");
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    JoinedTo(kOffice, 3);  // the service is on another network now
+    Tell(ws::State::kConnected, kAddress);
+    Check(PageUp() && D().in_use == RowNamed(kOffice), "another network joins under the page");
     Check(FactValue(nd::kNetwork) == "Home Studio" && FactValue(nd::kStatus) == "Not connected" && !FactShown(nd::kSignal) &&
               !FactShown(nd::kIpAddress) && !FactShown(nd::kSubnetMask),
           "Office-5G in use: the Home Studio page shows no signal or address of Office-5G (" + FactValue(nd::kStatus) + ")");
     OpenNetworkPage();
-    folloup::Disconnect();
-    folloup::MarkDisconnectTold();
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    TellLeft();  // the network drops
     Check(FactValue(nd::kStatus) == "Not connected" && folloup::WifiSaved("Home Studio"), "dropped, and still saved");
     const int ok = s_success, bad = s_error;
     Ring(NP().forget);
@@ -1359,34 +1589,34 @@ void TestNetworkForgetDropped()
 void TestNetworkRefused()
 {
     OpenNetworkPage();
-    folloup::RefuseForgets(true);
+    world::wifi_erase_ok = false;  // the saved password's erase fails
     Ring(NP().forget);
     Click(NP().forget);
     const int ok = s_success, bad = s_error;
+    const uint32_t left0 = D().disconnect.generation;
     Click(DialogAction());
     Check(!widgets::DialogOpen() && PageUp(), "a refused Forget closes the dialog and the page stays");
     Check(ToastWords() == "Couldn\xE2\x80\x99t forget Home Studio. Try again." && s_error == bad + 1 && s_success == ok,
           "the error toast reads Couldn\xE2\x80\x99t forget Home Studio. Try again., with the error sound (" + ToastWords() + ")");
-    Check(D().in_use == 0 && folloup::WifiSaved("Home Studio") && D().disconnect.generation == 0, "the network is still in use and saved");
+    Check(D().in_use == 0 && folloup::WifiSaved("Home Studio") && world::wifi.saved_ssid == kHome && D().disconnect.generation == left0, "the network is still in use and saved");
     Check(lv_group_get_focused(G()) == NP().forget && !Ringed(NP().forget), "focus stays on Forget, its ring off while the toast covers it");
     const Box toast = Coords(widgets::ToastNow().box), back = Coords(NP().back), forget = Coords(NP().forget);
     Check(toast.y2 == back.y2 && toast.x1 <= back.x1 && toast.x2 >= forget.x2 && toast.y1 <= back.y1, "the toast stands on the buttons' foot and covers Back and Forget whole");
     SavePageFrame("net_error");
     KeyDown();
     Check(!widgets::ToastShowing() && PageUp() && Ringed(NP().forget) && !widgets::DialogOpen(), "the next press takes the toast away, shows the ring and presses nothing");
-    folloup::RefuseForgets(false);
-    Check(folloup::Forget("Home Studio") == true && D().in_use == -1, "the next Forget goes through once refusing is off");
-    router::PopToRoot();
-    Settle();
+    world::wifi_erase_ok = true;
+    Click(NP().forget);
+    Click(DialogAction());
+    TellLeft();
+    Check(ListUp() && D().in_use == -1 && !folloup::WifiSaved("Home Studio"), "the next Forget goes through once the erase lands");
+    Leave();
 }
 
 // What only the live data gives: the longest name over two lines, no bars, a Forget the service refuses, and one it takes.
 void TestNetworkLive()
 {
-    folloup::Use(WifiVariant::kW1);  // the bar's glyph is the mock's connection: connected, as the draft's frames have it
-    UseStandIn(true);
-    SetStandIn();
-    OpenStandInPage(0);
+    OpenFarPage(0);
     Check(PageUp() && FactValue(nd::kNetwork) == "Johnson-Family-Network-5GHz-Fast" && FactValue(nd::kSignal) == "Fair" && FactValue(nd::kIpAddress) == "192.168.1.42" && FactValue(nd::kSubnetMask) == "255.255.255.0",
           "the page shows the live network: name, Fair, address and mask");
     const Box last = Coords(NP().rows[4]), first = Coords(NP().rows[0]), back = Coords(NP().back);
@@ -1394,43 +1624,41 @@ void TestNetworkLive()
     Ring(NP().back);
     SavePageFrame("net_longname");
     // The service refuses: the sentence falls back to "the network".
-    s_stand.take_forget = false;
+    world::wifi_erase_ok = false;
     Ring(NP().forget);
     Click(NP().forget);
     const int bad = s_error;
     Click(DialogAction());
-    Check(PageUp() && s_stand.forgets == 1 && ToastWords() == "Couldn\xE2\x80\x99t forget the network. Try again." && s_error == bad + 1,
+    Check(PageUp() && folloup::WifiSaved(s_far[0].ssid) && ToastWords() == "Couldn\xE2\x80\x99t forget the network. Try again." && s_error == bad + 1,
           "a refusal with the longest name says the network, two lines, as the draft draws it (" + ToastWords() + ")");
     Check(widgets::ToastLinesFor("Couldn\xE2\x80\x99t forget Johnson-Family-Network-5GHz-Fast. Try again.") == 3, "the sentence with that name would take three");
     SavePageFrame("net_error_long");
     KeyDown();
     // The service takes it: one forget, a pop, the one toast. The long name is told as the network too if it passes three lines.
-    s_stand.take_forget = true;
+    world::wifi_erase_ok = true;
     Click(NP().forget);
     const int ok = s_success;
     Click(DialogAction());
-    Check(ListUp() && s_stand.forgets == 2 && s_stand.data.disconnect.forgot && s_success == ok + 1 && ToastWords().rfind("Forgot ", 0) == 0,
+    TellLeft();
+    Check(ListUp() && !folloup::WifiSaved(s_far[0].ssid) && D().disconnect.forgot && s_success == ok + 1 && ToastWords().rfind("Forgot ", 0) == 0,
           "an accepted Forget pops to the list and the list tells it once (" + ToastWords() + ")");
-    // A name with spaces, and no bars.
-    s_stand.nets[0] = {"The Johnson Family Network 5G", true, 1};
-    OpenStandInPage(0);
+    // A name with spaces, and one bar.
+    s_far[0] = {"The Johnson Family Network 5G", true, 1};
+    OpenFarPage(0);
     Check(FactValue(nd::kSignal) == "Weak", "one bar reads Weak");
     SavePageFrame("net_spaces");
     router::Pop();
     Settle();
-    s_stand.nets[0] = {"Johnson-Family-Network-5GHz-Fast", true, 2};
-    OpenStandInPage(1);
+    s_far[0] = {"Johnson-Family-Network-5GHz-Fast", true, 2};
+    OpenFarPage(1);
     Check(PageUp() && FactValue(nd::kNetwork) == "Maple Cafe Guest" && FactValue(nd::kSignal) == "Very weak", "no bars reads Very weak (" + FactValue(nd::kSignal) + ")");
     SavePageFrame("net_vweak");
-    // The page keeps the name it opened with when the list under it changes.
-    s_stand.nets[1] = {"Another", false, 3};
-    ++s_stand.data.revision;
-    fw::Apply(D(), folloup::Status());
-    Settle();
+    // The page keeps the name it opened with when the list under it changes: the service's next scan hears another
+    // network where Maple Cafe Guest was.
+    Hear({s_far[0], {"Another", false, 3}});
+    Tell(ws::State::kScanCompleted);
     Check(FactValue(nd::kNetwork) == "Maple Cafe Guest", "the page keeps the name it opened with");
-    UseStandIn(false);
-    router::PopToRoot();
-    Settle();
+    Leave();
 }
 
 void TestNetworkPage()
@@ -1443,6 +1671,114 @@ void TestNetworkPage()
     TestNetworkForgetDropped();
     TestNetworkRefused();
     TestNetworkLive();
+}
+
+// --- The focus through a rebuild, and the network chosen through a join ---------------------------------------------------------------
+// RebuildRows makes every row anew: the focus that was on one lands on the chosen network's, or on Scan with none chosen, with the ring
+// it had — on top by the router's Ring, covered by waiting on the control until the screen is back — and with none if it had none.
+
+lv_group_t *WifiGroup() { return lv_obj_get_group(P().scan); }
+
+// Wi-Fi in `scene`, built afresh, with the scan its opening started still running: only the network in use is listed.
+void OpenScanning(const Scene &scene)
+{
+    Leave();
+    Ready(scene);
+    router::PushRoute("settings.wifi");
+    Settle();
+}
+
+// No ring, on top: Wi-Fi opened from Home's footer by OK over the rows an earlier visit's scan left. The router takes the key's ring off
+// the new screen; the opening's scan then deletes the row it focused inside the key's read, where a focus LVGL moves takes the ring.
+void TestRebuildUnringedOnTop()
+{
+    Open(kW1);
+    Leave();
+    Ready(kW1);
+    Ring(widgets::NavFooterTile(folloup::home::Footer(), 1));
+    KeyOk();
+    Check(ListUp() && D().scan == ScanPhase::kRunning && P().row_count == 1 && lv_group_get_focused(G()) == P().rows[0] && !Ringed(P().rows[0]),
+          "opened by OK, the opening's scan deletes the focused row and the focus lands on the network in use with no ring");
+    Land(kW1);
+    Check(lv_group_get_focused(G()) == P().rows[D().in_use] && !Ringed(P().rows[D().in_use]), "and the scan landing leaves it so");
+}
+
+// The ring, on top: the network in use drops while a row is ringed. With the earlier scan's rows still listed, the ring goes to the chosen
+// network's new row; with the opening's scan still running, none is left and the ring goes to Scan.
+void TestRebuildRingedOnTop()
+{
+    Open(kW1);
+    Ring(P().rows[2]);
+    TellLeft();
+    Check(P().row_count == 6 && fw::Chosen() == 0 && lv_group_get_focused(G()) == P().rows[0] && Ringed(P().rows[0]),
+          "a drop with a row ringed: the rows made anew, the ring on the chosen network's");
+    OpenScanning(kW1);
+    Ring(P().rows[0]);
+    TellLeft();
+    Check(P().row_count == 0 && lv_group_get_focused(G()) == P().scan && Ringed(P().scan),
+          "a drop that leaves no row, the network in use ringed: the ring goes to Scan");
+    Land(kW1);
+}
+
+// Under the network's page, opened from the network in use while the opening's scan runs, the network drops: its row goes, none is left
+// chosen, and the focus waits on Scan in Wi-Fi's own group — with no ring after a tap, with the ring after OK, shown when Back returns.
+void TestRebuildCovered()
+{
+    OpenScanning(kW1);
+    Tap(Coords(P().rows[0]));
+    Check(PageUp() && lv_group_get_focused(WifiGroup()) == P().rows[0] && !Ringed(P().rows[0]), "a tap on the network in use opens its page, the row focused with no ring");
+    TellLeft();
+    Check(P().row_count == 0 && lv_group_get_focused(WifiGroup()) == P().scan && !Ringed(P().scan),
+          "under the page the drop deletes the row and the focus waits on Scan with no ring");
+    Click(NP().back);
+    Check(ListUp() && lv_group_get_focused(G()) == P().scan && !Ringed(P().scan), "back on the list, Scan has the focus with no ring");
+    Land(kW1);
+    OpenScanning(kW1);
+    Ring(P().rows[0]);
+    Click(P().rows[0]);
+    Check(PageUp() && Ringed(P().rows[0]), "OK on the network in use opens its page, the row ringed under it");
+    TellLeft();
+    Check(P().row_count == 0 && lv_group_get_focused(WifiGroup()) == P().scan && Ringed(P().scan), "under the page the drop deletes the row and the ring waits on Scan");
+    Click(NP().back);
+    Check(ListUp() && lv_group_get_focused(G()) == P().scan && Ringed(P().scan), "back on the list, the ring shows on Scan");
+    Land(kW1);
+}
+
+// A join refused while Wi-Fi was not up, and the station back on the network it keeps: the visit that tells the refusal keeps Office-5G
+// chosen by name while the opening's scan lists only the network in use, and chooses it when the scan lists it. A later visit, the
+// refusal told, chooses as at rest: the network in use, with the earlier scan's rows standing as it is built.
+void TestJoinChoice()
+{
+    StartOfficeJoin();
+    Leave();
+    TellRefused(ConnectFailure::kPassword);
+    JoinedTo(kHome, 3);  // the station joins the network it keeps again
+    Tell(ws::State::kConnected, kAddress);
+    router::PushRoute("settings.wifi");
+    Settle();
+    Check(D().connect.phase == ConnectPhase::kFailed && D().connect.told && ToastWords() == "Couldn\xE2\x80\x99t connect to Office-5G. Check the password.",
+          "the visit tells the refused join");
+    Check(P().row_count == 1 && fw::Chosen() == -1 && !Chosen(P().rows[0]),
+          "the refused join's network, not listed while the scan runs, stays chosen by name: the network in use is not chosen");
+    Land(kW1);
+    Check(fw::Chosen() == RowNamed(kOffice) && Chosen(P().rows[RowNamed(kOffice)]) && !Chosen(P().rows[D().in_use]),
+          "the scan lists it and it is the one chosen (" + N(fw::Chosen()) + ")");
+    Leave();
+    world::wifi_accept = false;  // the service refuses the opening's scan: the earlier scan's rows stand, Office-5G among them
+    router::PushRoute("settings.wifi");
+    Settle();
+    world::wifi_accept = true;
+    Check(D().scan == ScanPhase::kDone && P().row_count == 6 && fw::Chosen() == D().in_use && !Chosen(P().rows[RowNamed(kOffice)]),
+          "a later visit, the refusal told, chooses the network in use, not the refused join's (" + N(fw::Chosen()) + ")");
+    // No network in use: the first listed, as at rest, once the opening's scan lands.
+    Leave();
+    TellLeft();
+    router::PushRoute("settings.wifi");
+    Settle();
+    Land(kW1);
+    Check(D().in_use == -1 && fw::Chosen() == 0 && !Chosen(P().rows[RowNamed(kOffice)]),
+          "with none in use, a later visit chooses the first listed, not the refused join's (" + N(fw::Chosen()) + ")");
+    Leave();
 }
 
 void RunChecks()
@@ -1467,11 +1803,14 @@ void RunChecks()
     TestSharedRadio();
     TestFooterTile();
     TestModel();
+    TestRebuildUnringedOnTop();
+    TestRebuildRingedOnTop();
+    TestRebuildCovered();
+    TestJoinChoice();
 }
 
-}  // namespace
-
-int main()
+// LVGL, its display, the keypad, the touch and the group, ui and the router; false, having said why, when one does not start.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -1479,7 +1818,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("wifi test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -1490,7 +1829,7 @@ int main()
     lv_display_set_theme(display, nullptr);
     s_keys = lv_indev_create();
     lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
-    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    lv_indev_set_read_cb(s_keys, ReadKeys);
     s_touch = lv_indev_create();
     lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_touch, ReadTouch);
@@ -1500,20 +1839,45 @@ int main()
     lv_indev_set_group(s_keys, s_bound);
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("wifi test: ui or the router did not start\n");
-        return 1;
+        return false;
     }
+    return true;
+}
+
+// Home over the booted world, and Wi-Fi's routes; false, having said why, when Home does not build.
+bool BuildHome()
+{
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    // The world at the boot: the clock at 10:42 AM, the gauge at 82 %, Gemini's key good, and the service keeping Home
+    // Studio, which it joins once the first scene tells it.
+    world::Reset();
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::gemini_ready = true;
+    world::wifi.saved_ssid = kHome;
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("wifi test: home did not build\n");
-        return 1;
+        return false;
     }
-    // Wi-Fi's route, and an empty screen standing in for another screen over Wi-Fi (`cover`) and for Settings.
+    // Wi-Fi's routes, Settings for its Wi-Fi toggle, and an empty screen standing in for another screen over Wi-Fi.
     static const router::Route kRoutes[] = {{"settings.wifi", router::NoParam<fw::Make>}, {"settings.wifi.network", router::NoParam<nd::Make>}, {"cover", router::NoParam<StandIn>},
-                                            {"settings", router::NoParam<StandIn>}};
+                                            {"settings", router::NoParam<folloup::settings::Make>}};
     router::AddRoutes({kRoutes, 4});
     Settle();
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl() || !BuildHome()) {
+        return 1;
+    }
     mkdir("build/host/wifi", 0755);
     s_geo = std::fopen("build/host/wifi/geometry.jsonl", "w");
 

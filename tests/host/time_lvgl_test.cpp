@@ -3,8 +3,11 @@
 // as the glass draws it, partial and full, to build/host/time/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the column, each box at its y and x, the
 // walk and where it opens, each roller's open, step and keep, the circular wrap and the stop at an end, the Day roller's length by month and year with leap years, the zone's sheet, Save
 // with and without Wi-Fi, the sync's wait with Save disabled and its reason, news that lands under a covering screen, the rollers following the network's time and leaving an edited or an open
-// roller, the clock never set, the footer's tile and the model's writes (FOLLOUP_UI_PORT §17).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/time_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// roller, the clock never set, the footer's tile and the model's writes (FOLLOUP_UI_PORT §17). Every state is drawn
+// from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the
+// clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save, a refused clock write and the network's
+// answer go through the live clock, and Wi-Fi is turned off and on by Settings' own toggle.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh time_lvgl
 
 #include <cstdint>
@@ -23,12 +26,14 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/news.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/time_page.h"
 #include "../../components/folloup/time_rules.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -221,23 +226,7 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-using folloup::TimeClock;
 using folloup::TimePhase;
-using folloup::TimeVariant;
-
-// Time in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(TimeVariant variant)
-{
-    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
-    router::DismissOverlays();
-    folloup::sticky::Close();
-    widgets::ClearToast();
-    folloup::Use(variant);
-    router::PopToRoot();
-    Settle();
-    router::PushRoute("settings.time");
-    Settle();
-}
 
 // The control focused and ringed as a press of UP or DOWN shows it.
 void Ring(lv_obj_t *obj)
@@ -250,6 +239,150 @@ void Ring(lv_obj_t *obj)
 void Click(lv_obj_t *obj)
 {
     lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
+    Settle();
+}
+
+void Ok();
+void Tap(int32_t x, int32_t y);
+
+// --- The world each state is drawn from ------------------------------------------------------------------------------
+
+constexpr int kPacific = 3, kEasternEurope = 9;  // indexes into the service's zones, as Time lists them
+
+// What the services hold for one state: the clock (set or never), the zone, and Wi-Fi joined or turned off. The gauge
+// reads 82 % off USB and Gemini's key is accepted, so the bar is the approved one: its star shows while Wi-Fi is joined.
+struct Setup {
+    bool clock_set;
+    std::tm now;
+    int zone;
+    bool joined;
+};
+// At rest: 10:42 AM on 11/29/2026, Pacific Time, Wi-Fi joined.
+Setup Rest() { return {true, world::At(2026, 11, 29, 10, 42), kPacific, true}; }
+// The same with Wi-Fi turned off in Settings.
+Setup WifiOff()
+{
+    Setup setup = Rest();
+    setup.joined = false;
+    return setup;
+}
+// The clock never set (no RTC time, no sync yet), Wi-Fi off.
+Setup NeverSet() { return {false, std::tm{}, kPacific, false}; }
+// The last day of February in a leap year, 9:15 PM, Wi-Fi off.
+Setup Leap() { return {true, world::At(2028, 2, 29, 21, 15), kPacific, false}; }
+// The widest zone and digits and the Year roller's last year: Eastern Europe Time, 12:59 PM on 12/31/2079, joined.
+Setup Extremes() { return {true, world::At(2079, 12, 31, 12, 59), kEasternEurope, true}; }
+// What the network gives: every roller differs from the rest clock, so a roller that follows shows it.
+std::tm NetworkClock() { return world::At(2026, 12, 1, 15, 7); }
+
+// Settings' Wi-Fi toggle, flipped by the person: Settings over what is on top, OK on the toggle when it is not `on`
+// already, then back.
+void FlipRadio(bool on)
+{
+    router::PushRoute("settings");
+    Settle();
+    lv_obj_t *toggle = folloup::settings::PartsNow().wifi.toggle;
+    if (toggle != nullptr && lv_obj_has_state(toggle, LV_STATE_CHECKED) != on) {
+        Ring(toggle);
+        Ok();
+    }
+    router::Pop();
+    Settle();
+}
+
+// The Wi-Fi service tells a join, and Gemini's service the network it now has, as each does on the device.
+void Join()
+{
+    world::wifi.wifi_enabled = true;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.ip_address = "192.168.1.20";
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
+    Settle();
+}
+
+// The Wi-Fi service tells the network left, and Gemini's service that it has none.
+void Leave()
+{
+    world::wifi.connected = false;
+    world::wifi.ssid.clear();
+    world::wifi.ip_address.clear();
+    world::WifiEvent(wifi_service::State::kDisconnected, "ASSOC LEAVE");
+    world::GeminiEvent();
+    Settle();
+}
+
+// The world set to `setup` and the live model booted over it, as a boot reads it; Wi-Fi then joined, or turned off in
+// Settings and left.
+void SetWorld(const Setup &setup)
+{
+    world::Reset();
+    world::clock_valid = setup.clock_set;
+    world::now = setup.now;
+    world::zone = setup.zone;
+    world::percent = 82;
+    world::gemini_ready = true;
+    world::Boot();
+    Settle();
+    if (setup.joined) {
+        if (folloup::Status().wifi == widgets::WifiState::kOff) {
+            FlipRadio(true);
+        }
+        Join();
+    } else {
+        if (folloup::Status().wifi != widgets::WifiState::kOff) {
+            FlipRadio(false);
+        }
+        Leave();
+    }
+}
+
+// Time over the world `setup`, built afresh through the router: Home under it, the screen on top, no ring.
+void Open(const Setup &setup)
+{
+    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
+    router::DismissOverlays();
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+    SetWorld(setup);
+    widgets::ClearToast();
+    router::PushRoute("settings.time");
+    Settle();
+}
+
+// The network answers the sync: on success the service has set the clock to the network's time first. `asked` when
+// Save's request started it, not a join's. The outcome lands on LVGL's next pass.
+void NetworkAnswers(bool succeeded, bool asked)
+{
+    if (succeeded) {
+        world::now = NetworkClock();
+    }
+    world::SyncEnds(succeeded, asked);
+    Settle();
+}
+
+// Save pressed with OK, as the person does.
+void SaveByKey();
+
+// Where the sync Save started stands when Time is built afresh.
+enum class SyncEnd : uint8_t { kRunning, kSucceeded, kFailed };
+
+// Time at rest with Wi-Fi joined, Save pressed so a sync starts, then Time built afresh while the sync runs, or after
+// its outcome landed while Home covered Time: the screen opens on the wait, or on the outcome, with no ring.
+void OpenAfterSync(SyncEnd end)
+{
+    Open(Rest());
+    SaveByKey();
+    router::PopToRoot();
+    Settle();
+    if (end != SyncEnd::kRunning) {
+        NetworkAnswers(end == SyncEnd::kSucceeded, true);
+    }
+    widgets::ClearToast();
+    router::PushRoute("settings.time");
     Settle();
 }
 
@@ -405,12 +538,25 @@ void SetBy(const widgets::Roller &roller, int value)
     Ok();
 }
 
+void SaveByKey()
+{
+    Ring(P().save);
+    Ok();
+}
+
+// Save tapped, as the person does: a touch leaves no ring.
+void TapSave()
+{
+    const Box save = Coords(P().save);
+    Tap((save.x1 + save.x2) / 2, (save.y1 + save.y2) / 2);
+}
+
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
 // The column at rest: every box at the y and x the draft's values give on the 26 px scale, the walk and where it opens, and nothing beyond the page.
 void TestLayout()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Check(router::Depth() == 2 && p.root != nullptr, "Time is on top of Home");
     const Box title = Coords(p.title);
@@ -447,7 +593,7 @@ void TestLayout()
     Check(Stops() == Walk(),"the walk is the zone, the six rollers in reading order, Save, then the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + " stops)");
     Check(lv_group_get_focused(G()) == p.zone->field && !Ringed(p.zone->field), "Time opens on the zone with no ring");
     Check(lv_obj_get_scroll_bottom(p.root) <= 0 && lv_obj_get_scroll_top(p.root) <= 0, "nothing scrolls: one page");
-    Check(ShownClock() == "10:42 AM 11/29/2026", "T1's rollers read 10:42 AM 11/29/2026 (" + ShownClock() + ")");
+    Check(ShownClock() == "10:42 AM 11/29/2026", "the rollers read the clock, 10:42 AM 11/29/2026 (" + ShownClock() + ")");
     Check(Rows(p.hour) == "09,10,11" && Rows(p.minute) == "41,42,43" && Rows(p.meridiem) == ",AM,PM" && Rows(p.month) == "10,11,12" && Rows(p.day) == "28,29,30" && Rows(p.year) == "2025,2026,2027",
           "the rollers show their neighbours: 09 10 11, 41 42 43, blank AM PM, 10 11 12, 28 29 30, 2025 2026 2027");
     SaveFrame("t1_rest");
@@ -472,7 +618,7 @@ void TestRules()
 // The walk, one pass: the zone, the rollers, Save, the five tiles, and round; UP wraps the other way.
 void TestWalk()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const std::vector<lv_obj_t *> walk = Walk();
     for (size_t i = 1; i < walk.size(); ++i) {
         Next();
@@ -487,7 +633,7 @@ void TestWalk()
 // The ring on the Month roller and on Save at rest, drawn as the draft draws them, and what a ring changes: nothing outside the control it stands on.
 void TestFocusFrames()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Ring(p.month.root);
     Check(Ringed(p.month.root) && lv_group_get_focused(G()) == p.month.root, "the ring stands on Month");
@@ -500,7 +646,7 @@ void TestFocusFrames()
 // Each roller opens on OK, steps with UP and DOWN, keeps on OK and reports one change; the footer is the same while one is open and carries no Cancel.
 void TestRollerKeys()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     const size_t footer_children = lv_obj_get_child_count(p.footer);
     Ring(p.hour.root);
@@ -549,7 +695,7 @@ void TestRollerKeys()
 // AM/PM has two values and stops at both; the Year stops at 2020 and at 2079, each step into an end sounding at-end; the Day stops at the month's last day.
 void TestEnds()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Ring(p.meridiem.root);
     SaveFrame("t1_meridiem_focus");
@@ -587,7 +733,7 @@ void TestEnds()
 // The Day roller is as long as the month, leap years counted, and a month or a year that shortens it brings the day in to the last (the person's ruling).
 void TestDayClamp()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Check(widgets::RollerCount(p.day) == 30 && DayV() == 29, "November's Day roller has 30 values, at 29");
     SetBy(p.month, 2);
@@ -616,15 +762,15 @@ void TestDayClamp()
         }
     }
     Check(ok, "each month of 2027 and 2028 gives its own Day roller length");
-    Open(TimeVariant::kT9);
-    Check(ShownClock() == "09:15 PM 02/29/2028" && widgets::RollerCount(P().day) == 29, "T9 opens on February 29, 2028 with a Day roller of 29");
+    Open(Leap());
+    Check(ShownClock() == "09:15 PM 02/29/2028" && widgets::RollerCount(P().day) == 29, "a clock on February 29, 2028 opens with a Day roller of 29");
     SaveFrame("t9_leap");
 }
 
 // The zone: OK opens the select sheet titled with the field's name, the chosen zone is checked, a choice changes the field and one change is reported, Cancel changes nothing.
 void TestZoneSheet()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Ring(p.zone->field);
     SaveFrame("t1_zone_focus");
@@ -656,9 +802,9 @@ void TestZoneSheet()
 // Every zone's name fits the field beside the chevron; the widest are the two Europes at 19 characters.
 void TestExtremes()
 {
-    Open(TimeVariant::kT10);
+    Open(Extremes());
     const tp::Parts p = P();
-    Check(TextOf(p.zone->value) == "Eastern Europe Time" && ShownClock() == "12:59 PM 12/31/2079" && Rows(p.year) == "2078,2079,", "T10 opens on Eastern Europe Time, 12:59 PM, 12/31/2079");
+    Check(TextOf(p.zone->value) == "Eastern Europe Time" && ShownClock() == "12:59 PM 12/31/2079" && Rows(p.year) == "2078,2079,", "the extremes open on Eastern Europe Time, 12:59 PM, 12/31/2079");
     const int room = lv_obj_get_content_width(p.zone->value);
     int widest = 0;
     bool fits = true;
@@ -674,12 +820,12 @@ void TestExtremes()
     SaveFrame("t10_central_europe");
 }
 
-// Save with no Wi-Fi keeps the zone and the rollers' time and tells "Time saved"; a failed write tells so and keeps nothing.
-void TestSaveNoWifi()
+// Save with no Wi-Fi keeps the zone and the rollers' time and tells "Time saved"; the page's parts, for what follows.
+tp::Parts SaveNoWifiKept()
 {
-    Open(TimeVariant::kT2);
+    Open(WifiOff());
     tp::Parts p = P();
-    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kOff, "T2 has Wi-Fi off");
+    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off here");
     SetBy(p.hour, 3);
     SetBy(p.minute, 30);
     Ring(p.meridiem.root);
@@ -702,19 +848,26 @@ void TestSaveNoWifi()
     SaveFrame("t2_saved");
     AnyPress();
     Check(!widgets::ToastShowing(), "the next press takes the outcome away");
-    // A failed write: told, and nothing kept.
-    folloup::SetNextSaveFails(true);
+    return p;
+}
+
+// On the same page, `p`: a failed write tells so and keeps nothing, the next save writes, and a zone-only save writes no clock.
+void SaveNoWifiRefused(const tp::Parts &p)
+{
+    // A failed write: the clock refuses it, told, and no time kept.
+    world::clock_write_ok = false;
     SetBy(p.hour, 5);
     const int bad1 = s_error;
     Ring(p.save);
     Ok();
-    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 3 && D().zone == 0, "a failed save keeps neither the zone nor the time");
+    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 3 && D().zone == 0, "a save the clock refuses keeps no time: the clock stays at 3:30, the zone Eastern");
     Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t save the time. Try again." && s_error == bad1 + 1, "the toast reads Couldn\xE2\x80\x99t save the time. Try again., with the error sound (" + ToastWords() + ")");
     Check(ShownClock() == "05:30 PM 11/29/2026", "the rollers keep what the person chose");
     Check(TextOf(Child(p.bar, 0)) == "3:30 PM", "the bar's clock is the one kept");
     SaveFrame("t2_save_failed");
     AnyPress();
-    // The next save succeeds: the arm served one.
+    // The next save succeeds: the clock takes writes again.
+    world::clock_write_ok = true;
     Ring(p.save);
     Ok();
     Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5, "the failure left the rollers' time edited, so the next Save writes it");
@@ -729,29 +882,49 @@ void TestSaveNoWifi()
     Ok();
     Check(D().save.phase == TimePhase::kSucceeded && D().zone == 7 && D().clock.hour == 5 && D().clock.minute == 30,
           "a zone-only Save keeps the zone and leaves the clock at 5:30");
-    // T7 and T8 are those two outcomes, told on opening.
-    Open(TimeVariant::kT7);
-    Check(widgets::ToastShowing() && ToastWords() == "Time saved" && D().save.told, "T7 opens on the Time saved toast");
+}
+
+// Those two outcomes on a page at rest, Save tapped: kept, and refused by the clock after a roller was changed and
+// changed back, an edit Save must write.
+void SaveNoWifiTapped()
+{
+    Open(WifiOff());
+    TapSave();
+    Check(widgets::ToastShowing() && ToastWords() == "Time saved" && D().save.told, "Save tapped at rest tells Time saved");
     SaveFrame("t7_saved");
-    Open(TimeVariant::kT8);
-    Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t save the time. Try again.", "T8 opens on the failed save's toast");
+    Open(WifiOff());
+    SetBy(P().hour, 11);
+    SetBy(P().hour, 10);
+    world::clock_write_ok = false;
+    TapSave();
+    Check(widgets::ToastShowing() && ToastWords() == "Couldn\xE2\x80\x99t save the time. Try again." && ShownClock() == "10:42 AM 11/29/2026", "a refused save tapped at 10:42 tells the failed save's toast");
     Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 96, "the two-line error toast is 96 px");
     SaveFrame("t8_save_failed");
+    world::clock_write_ok = true;
+}
+
+// Save with no Wi-Fi keeps the zone and the rollers' time and tells "Time saved"; a failed write tells so and keeps nothing.
+void TestSaveNoWifi()
+{
+    const tp::Parts p = SaveNoWifiKept();
+    SaveNoWifiRefused(p);
+    SaveNoWifiTapped();
 }
 
 // Save with Wi-Fi connected keeps the zone and asks the network: the wait stands with Save disabled and the wait its reason, then "Time synced", or the failure alone.
 void SaveWifiSynced()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
-    Check(D().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "T1 has Wi-Fi connected");
+    Check(D().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "a network joined is connected here");
     Ring(p.zone->field);
     Ok();
     Click(lv_group_get_obj_by_index(G(), 7));  // UK Time
     const int ok0 = s_success, bad0 = s_error;
+    const uint32_t saves = D().save.generation;
     Ring(p.save);
     Ok();
-    Check(D().sync.phase == TimePhase::kStarted && D().zone == 7 && D().save.phase == TimePhase::kIdle, "Save with Wi-Fi keeps the zone and starts the sync, with no save of the rollers' time");
+    Check(D().sync.phase == TimePhase::kStarted && D().zone == 7 && world::zone == 7 && D().save.generation == saves, "Save with Wi-Fi keeps the zone and starts the sync, with no save of the rollers' time");
     Check(widgets::ToastShowing() && widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait toast reads Syncing time\xE2\x80\xA6, with no sound (" + ToastWords() + ")");
     Check(Disabled(p.save) && Label(p.save) == "Save", "Save is disabled and still reads Save");
     Check(widgets::DisabledReason(p.save) == widgets::ToastNow().words, "its reason is the wait toast's words");
@@ -766,9 +939,7 @@ void SaveWifiSynced()
     Click(p.save);
     Check(D().sync.generation == generation, "a press on a disabled Save starts no second sync");
     // The network answers.
-    folloup::FinishTimeSync(true);
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, true);
     Check(ToastWords() == "Time synced" && !widgets::ToastWaiting() && s_success == ok0 + 1 && D().sync.told, "the toast reads Time synced, with the success sound, told once (" + ToastWords() + ")");
     Check(!Disabled(p.save) && widgets::DisabledReason(p.save) == nullptr, "Save is enabled again and has no reason");
     Check(lv_group_get_focused(G()) == p.save && Ringed(p.save) == false, "the ring goes back to Save, where a toast covers it, so it shows at the next press");
@@ -781,34 +952,34 @@ void SaveWifiSynced()
 // The network does not answer: the failure alone, the zone kept.
 void SaveWifiFailed()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     Ring(p.zone->field);
     Ok();
     Click(lv_group_get_obj_by_index(G(), 8));  // Central Europe Time
+    const uint32_t saves = D().save.generation;
+    const int done0 = s_success;
     Ring(p.save);
     Ok();
     const int bad1 = s_error;
-    folloup::FinishTimeSync(false);
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(false, true);
     Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && s_error == bad1 + 1 && D().sync.phase == TimePhase::kFailed, "a sync that is not answered tells Couldn\xE2\x80\x99t sync the time. Try again., with the error sound (" + ToastWords() + ")");
-    Check(D().zone == 8 && !D().save.told && D().save.phase == TimePhase::kIdle, "the zone is kept and the failure stands alone: no \"Time saved\"");
+    Check(D().zone == 8 && D().save.generation == saves && s_success == done0, "the zone is kept and the failure stands alone: no \"Time saved\"");
     Check(ShownClock() == "10:42 AM 11/29/2026" && !Disabled(P().save), "the rollers are as they were and Save is enabled");
     SaveFrame("t1_sync_failed");
 }
 
-// T4, T5 and T6 are those three states, opened on.
-void SaveWifiVariants()
+// Those three states, Time built afresh over them: the sync running, and its two outcomes landed while Home covered it.
+void SaveWifiReopened()
 {
-    Open(TimeVariant::kT4);
-    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save), "T4 opens on the wait with Save disabled");
+    OpenAfterSync(SyncEnd::kRunning);
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save), "built while the sync runs, Time opens on the wait with Save disabled");
     SaveFrame("t4_syncing");
-    Open(TimeVariant::kT5);
-    Check(ToastWords() == "Time synced" && ShownClock() == "03:07 PM 12/01/2026", "T5 opens on Time synced, the rollers on the network's time");
+    OpenAfterSync(SyncEnd::kSucceeded);
+    Check(ToastWords() == "Time synced" && ShownClock() == "03:07 PM 12/01/2026", "built after the sync landed, Time opens on Time synced, the rollers on the network's time");
     SaveFrame("t5_synced");
-    Open(TimeVariant::kT6);
-    Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && Coords(widgets::ToastNow().box).H() == 96, "T6 opens on the failed sync's two-line toast");
+    OpenAfterSync(SyncEnd::kFailed);
+    Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && Coords(widgets::ToastNow().box).H() == 96, "built after the sync failed, Time opens on the failed sync's two-line toast");
     Check(Coords(widgets::ToastNow().box).y2 == Coords(P().save).y2 && CoversWhole(Coords(widgets::ToastNow().box), Coords(P().save)) && NoButtonShows(Coords(widgets::ToastNow().box), Coords(P().save)),
           "the two-line toast grows up from Save's foot and covers it whole");
     SaveFrame("t6_sync_failed");
@@ -818,7 +989,7 @@ void TestSaveWifi()
 {
     SaveWifiSynced();
     SaveWifiFailed();
-    SaveWifiVariants();
+    SaveWifiReopened();
 }
 
 // A failed save leaves the rollers' edit pending only for a Save that wrote it: a Save with Wi-Fi after it asks the
@@ -826,26 +997,25 @@ void TestSaveWifi()
 // Wi-Fi and no roller kept then writes no clock.
 void TestSaveAfterFailThenSync()
 {
-    Open(TimeVariant::kT2);
+    Open(WifiOff());
     tp::Parts p = P();
     SetBy(p.hour, 5);
-    folloup::SetNextSaveFails(true);
+    world::clock_write_ok = false;
     Ring(p.save);
     Ok();
     Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 10, "the edited Save fails, the clock at 10:42");
     AnyPress();
-    folloup::SetWifi(true);
-    Settle();
+    world::clock_write_ok = true;
+    FlipRadio(true);  // Settings over Time, its toggle on, and back
+    Join();
     Ring(p.save);
     Ok();
     Check(D().sync.phase == TimePhase::kStarted && D().save.phase == TimePhase::kFailed,
           "Save with Wi-Fi asks the network; the failed save's phase still stands");
-    folloup::FinishTimeSync(false);
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(false, true);
     AnyPress();
-    folloup::SetWifi(false);
-    Settle();
+    FlipRadio(false);
+    Leave();
     widgets::SetRollerValue(p.hour, 9);  // moved with no event: a time the person did not keep
     Check(!Disabled(p.save), "the sync's outcome told, Save is enabled again");
     Ring(p.save);
@@ -857,14 +1027,13 @@ void TestSaveAfterFailThenSync()
 // The wait and the outcome are told once, only while Time is on top: an outcome that lands under a covering screen is told when Time is on top again, and a screen built after it tells nothing.
 void TestUnderCover()
 {
-    Open(TimeVariant::kT4);
+    Open(Rest());
+    SaveByKey();  // the sync starts
     router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Time");
     const int ok0 = s_success;
-    folloup::FinishTimeSync(true);
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, true);
     Check(ToastWords() != "Time synced" && !D().sync.told && s_success == ok0, "a sync landing under the cover draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
     router::Pop();
     Settle();
@@ -877,15 +1046,16 @@ void TestUnderCover()
     Settle();
     Check(!widgets::ToastShowing() && s_success == ok0 + 1, "a second return tells nothing");
     // A save's outcome the same way, and a wait shows whenever the screen is built while it lasts.
-    Open(TimeVariant::kT4);
+    Open(Rest());
+    SaveByKey();
     router::PopToRoot();
     Settle();
     router::PushRoute("settings.time");
     Settle();
     Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save) && widgets::DisabledReason(P().save) == widgets::ToastNow().words, "a screen built while the sync lasts tells the wait again, and Save is disabled with it as its reason");
-    folloup::FinishTimeSync(false);
     router::PopToRoot();
     Settle();
+    NetworkAnswers(false, true);  // lands while Home covers Time
     widgets::ClearToast();
     router::PushRoute("settings.time");
     Settle();
@@ -901,14 +1071,14 @@ void TestUnderCover()
 // A recording's outcome can replace the sync's wait; at the next press the wait comes back as Save's reason while the sync still runs, and not after it ends.
 void TestWaitComesBack()
 {
-    Open(TimeVariant::kT4);
+    Open(Rest());
+    SaveByKey();
     const tp::Parts p = P();
     widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
     Check(!widgets::ToastWaiting() && Disabled(p.save), "a recording's outcome replaces the wait");
     AnyPress();
     Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && widgets::DisabledReason(p.save) == widgets::ToastNow().words, "the next press takes it away and the wait comes back as Save's reason (" + ToastWords() + ")");
-    folloup::FinishTimeSync(true);
-    tp::Apply(D(), folloup::Status());
+    NetworkAnswers(true, true);
     widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
     AnyPress();
     Check(!widgets::ToastShowing(), "once the sync has ended nothing comes back");
@@ -917,12 +1087,12 @@ void TestWaitComesBack()
 // The network's time arrives with no press: the rollers and the bar follow it, and nothing is told.
 void FollowShown()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     tp::Parts p = P();
     const int ok0 = s_success;
-    Check(folloup::NetworkTime(), "the network's time arrives");
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    const uint32_t generation = D().sync.generation;
+    NetworkAnswers(true, false);  // a join's sync, which no Save asked for
+    Check(D().sync.generation == generation && D().clock.hour == 3, "the network's time arrives, with no sync of Save's landing");
     Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM", "the rollers and the bar follow it: 03:07 PM 12/01/2026 (" + ShownClock() + ")");
     Check(Rows(p.day) == ",01,02", "the Day roller follows too: 01 with a blank row above it (" + Rows(p.day) + ")");
     Check(!widgets::ToastShowing() && s_success == ok0, "a time that arrives with no press shows no toast");
@@ -932,25 +1102,22 @@ void FollowShown()
 // The Hour roller open for editing is never overwritten, and what waited for it shows when it closes unchanged.
 void FollowOpenHour()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     tp::Parts p = P();
     Ring(p.hour.root);
     Ok();
     StepDown();  // 11, not kept yet
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, false);
     Check(widgets::RollerOpen(p.hour) && HourV() == 11, "an open Hour roller keeps what the person is on, 11");
     Check(MinuteV() == 7 && PmV() && MonthV() == 12 && DayV() == 1, "and every other roller follows the network (" + ShownClock() + ")");
     Ok();  // keeps 11: a change, so the page is edited
     Check(HourV() == 11 && ShownClock() == "11:07 PM 12/01/2026", "keeping 11 leaves the rest on the network's time (" + ShownClock() + ")");
     // An unchanged roller that was open: the network's time shows when it closes.
-    Open(TimeVariant::kT1);
+    Open(Rest());
     p = P();
     Ring(p.hour.root);
     Ok();
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
+    NetworkAnswers(true, false);
     Check(HourV() == 10 && MinuteV() == 7, "the Hour roller is open and stays on 10 while the others follow");
     Ok();
     Check(!widgets::RollerOpen(p.hour) && HourV() == 3 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, it shows the network's time too (" + ShownClock() + ")");
@@ -968,15 +1135,13 @@ void FollowOpenOthers()
     } open_cases[] = {{"Minute", &tp::Parts::minute, "03:42 PM 12/01/2026", "03:07 PM 12/01/2026"},
                       {"AM/PM", &tp::Parts::meridiem, "03:07 AM 12/01/2026", "03:07 PM 12/01/2026"},
                       {"Day", &tp::Parts::day, "03:07 PM 12/29/2026", "03:07 PM 12/01/2026"},
-                      {"Year", &tp::Parts::year, "03:07 PM 12/01/2079", "03:07 PM 12/01/2026"}};  // the Year case opens on T10's 2079, so the network's 2026 differs
+                      {"Year", &tp::Parts::year, "03:07 PM 12/01/2079", "03:07 PM 12/01/2026"}};  // the Year case opens on the extremes' 2079, so the network's 2026 differs
     for (const auto &c : open_cases) {
-        Open(std::string(c.name) == "Year" ? TimeVariant::kT10 : TimeVariant::kT1);
+        Open(std::string(c.name) == "Year" ? Extremes() : Rest());
         p = P();
         Ring((p.*c.roller).root);
         Ok();
-        folloup::NetworkTime();
-        tp::Apply(D(), folloup::Status());
-        Settle();
+        NetworkAnswers(true, false);
         Check(widgets::RollerOpen(p.*c.roller) && ShownClock() == c.own, std::string("an open ") + c.name + " roller keeps its value and the rest follow (" + ShownClock() + ")");
         Ok();
         Check(!widgets::RollerOpen(p.*c.roller) && ShownClock() == c.closed, std::string("closed with no change, ") + c.name + " shows the network's time (" + ShownClock() + ")");
@@ -987,25 +1152,21 @@ void FollowOpenOthers()
 void FollowOpenMonth()
 {
     // Month open on November's value: the Day roller keeps November's 30 while it is open, and holds December's 31 once it closes unchanged.
-    Open(TimeVariant::kT1);
+    Open(Rest());
     tp::Parts p = P();
     Ring(p.month.root);
     Ok();
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, false);
     Check(widgets::RollerOpen(p.month) && MonthV() == 11 && widgets::RollerCount(p.day) == 30 && DayV() == 1, "an open Month roller keeps 11 and the Day roller stays a November's 30 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
     Ok();
     Check(MonthV() == 12 && widgets::RollerCount(p.day) == 31 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, the pending month shows and the Day roller holds December's 31 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
     // Month open and stepped to February: the person's choice stands, the rest follow, and the Day roller is February's 28 once it is kept.
-    Open(TimeVariant::kT1);
+    Open(Rest());
     p = P();
     Ring(p.month.root);
     Ok();
     for (int i = 0; i < 9; ++i) StepUp();  // 11 up to 02
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, false);
     Check(widgets::RollerOpen(p.month) && MonthV() == 2 && DayV() == 1, "an open Month roller stepped to 02 keeps it while the rest follow (" + ShownClock() + ")");
     Ok();
     Check(MonthV() == 2 && DayV() == 1 && widgets::RollerCount(p.day) == 28, "kept, February's Day roller holds 28 and the day stays 01 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
@@ -1014,35 +1175,31 @@ void FollowOpenMonth()
 // An edited, unsaved page is not overwritten, a chosen zone counts as an edit, and Save lets the rollers follow again.
 void FollowEdited()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     tp::Parts p = P();
     SetBy(p.minute, 50);
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, false);
     Check(ShownClock() == "10:50 AM 11/29/2026", "a roller the person changed and did not save is not overwritten, nor are the others (" + ShownClock() + ")");
     // A chosen zone marks the page edited as the earlier firmware's does.
-    Open(TimeVariant::kT1);
+    Open(Rest());
     p = P();
     Ring(p.zone->field);
     Ok();
     Click(lv_group_get_obj_by_index(G(), 1));
-    folloup::NetworkTime();
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, false);
     Check(ShownClock() == "10:42 AM 11/29/2026" && TextOf(p.zone->value) == "Central Time", "a zone chosen and not saved keeps the rollers where they are, as the earlier firmware's page does");
     // Save keeps the edit: the rollers follow again, and the sync's answer is the network's time.
     Ring(p.save);
     Ok();
-    folloup::FinishTimeSync(true);
-    tp::Apply(D(), folloup::Status());
-    Settle();
+    NetworkAnswers(true, true);
     Check(ShownClock() == "03:07 PM 12/01/2026", "after Save the rollers follow the network again (" + ShownClock() + ")");
-    // No Wi-Fi, no network's time.
-    Open(TimeVariant::kT2);
-    Check(!folloup::NetworkTime(), "with Wi-Fi off no network time arrives");
-    // A variant's clock is shown by a screen that is up.
-    Open(TimeVariant::kT1);
+    // A join's sync that fails moves nothing and tells nothing.
+    Open(Rest());
+    const int told = s_error;
+    NetworkAnswers(false, false);
+    Check(ShownClock() == "10:42 AM 11/29/2026" && !widgets::ToastShowing() && s_error == told, "a join's sync that fails leaves the rollers and tells nothing");
+    // The clock is shown by a screen that is up.
+    Open(Rest());
     tp::Apply(D(), folloup::Status());
     Check(ShownClock() == "10:42 AM 11/29/2026", "a screen applied again with no change leaves the rollers");
 }
@@ -1060,7 +1217,7 @@ void TestFollowNetwork()
 // The clock never set: --:-- with the accessible name "Time not set"; the rollers start on 12:00 AM, 01/01/2020; Save keeps what the person set.
 void TestNeverSet()
 {
-    Open(TimeVariant::kT3);
+    Open(NeverSet());
     const tp::Parts p = P();
     Check(TextOf(Child(p.bar, 0)) == "--:--" && std::string(widgets::StatusBarClockName(p.bar)) == "Time not set", "the bar reads --:-- and its name is Time not set");
     Check(ShownClock() == "12:00 AM 01/01/2020" && !D().clock_set, "the rollers start on 12:00 AM, 01/01/2020");
@@ -1073,14 +1230,14 @@ void TestNeverSet()
     Ok();
     Check(D().clock_set && TextOf(Child(p.bar, 0)) == "12:00 AM" && std::string(widgets::StatusBarClockName(p.bar)) == "12:00 AM", "Save keeps 12:00 AM, and the bar says so, with its own words for a name");
     // A clock that is set has no such name.
-    Open(TimeVariant::kT1);
+    Open(Rest());
     Check(std::string(widgets::StatusBarClockName(P().bar)) == "10:42 AM", "a clock that is set is its own name");
 }
 
 // The accessible names, kept for a tool and never drawn.
 void TestAccessibleNames()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     char buf[64];
     const struct {
@@ -1092,14 +1249,14 @@ void TestAccessibleNames()
         Check(std::string(tp::AccessibleName(n.control, buf, sizeof buf)) == n.name, std::string("the accessible name is \"") + n.name + "\" (" + tp::AccessibleName(n.control, buf, sizeof buf) + ")");
     }
     Check(std::string(tp::AccessibleName(p.title, buf, sizeof buf)).empty(), "an object that is no control has none");
-    Open(TimeVariant::kT3);
+    Open(NeverSet());
     Check(std::string(tp::AccessibleName(P().hour.root, buf, sizeof buf)) == "Hour, 12" && std::string(tp::AccessibleName(P().day.root, buf, sizeof buf)) == "Day, 1", "the names speak the value without its zero: Hour, 12 and Day, 1");
 }
 
 // A tap opens a closed roller; no word of instruction is drawn anywhere on the page.
 void TestTouchAndWords()
 {
-    Open(TimeVariant::kT1);
+    Open(Rest());
     const tp::Parts p = P();
     const Box hour = Coords(p.hour.root);
     Tap((hour.x1 + hour.x2) / 2, (hour.y1 + hour.y2) / 2);
@@ -1130,7 +1287,7 @@ void TestFooterTile()
 {
     router::PopToRoot();
     Settle();
-    folloup::Use(TimeVariant::kT1);
+    SetWorld(Rest());
     lv_obj_send_event(widgets::NavFooterTile(folloup::home::Footer(), 2), LV_EVENT_CLICKED, nullptr);
     Settle();
     Check(router::Depth() == 2 && P().root != nullptr, "the Time tile on Home opens Time over it");
@@ -1138,7 +1295,7 @@ void TestFooterTile()
     Click(Tile(2));
     Check(router::Depth() == 2 && P().root == root, "the Time tile on Time only ticks: nothing is rebuilt");
     Click(Tile(0));
-    Check(router::Depth() == 2 && P().root == nullptr, "the Settings tile replaces Time with Settings' stand-in");
+    Check(router::Depth() == 2 && P().root == nullptr && folloup::settings::Root() != nullptr, "the Settings tile replaces Time with Settings");
     router::PopToRoot();
     Settle();
     Check(router::FindRoute("cover") != nullptr, "a stand-in route, `cover`, is registered, and no tile opens it");
@@ -1149,44 +1306,87 @@ void TestFooterTile()
     Settle();
 }
 
-// The model: T1 first, a Save and a sync write, every variant is the same state each time.
+// The world at rest, and a Save with Wi-Fi: the zone kept and a sync started, whose outcome lands.
+void ModelSaveWithWifi()
+{
+    Open(Rest());
+    const folloup::TimeData &d = folloup::Time();
+    Check(d.zone == 3 && d.clock_set && d.clock.hour == 10 && d.clock.minute == 42 && !d.clock.pm && d.clock.year == 2026 && d.clock.month == 11 && d.clock.day == 29 && d.connected,
+          "the world at rest reads 10:42 AM, 11/29/2026, Pacific Time, Wi-Fi joined");
+    const uint32_t idle = folloup::Time().sync.generation;
+    NetworkAnswers(false, true);
+    Check(folloup::Time().sync.generation == idle && folloup::Time().sync.phase != TimePhase::kStarted, "no sync of Save's lands with none running");
+    // Save with Wi-Fi: Eastern Europe Time chosen, then Save.
+    Ring(P().zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), kEasternEurope));
+    SaveByKey();
+    Check(folloup::Time().sync.phase == TimePhase::kStarted && world::zone == 9 && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone in the service and starts a sync, leaving the clock");
+    const uint32_t started = folloup::Time().sync.generation;
+    Click(P().save);
+    Check(folloup::Time().sync.generation == started && world::zone == 9, "a second Save while a sync runs does nothing");
+    NetworkAnswers(true, true);
+    Check(folloup::Time().sync.phase == TimePhase::kSucceeded && folloup::Time().sync.generation == started + 1 && folloup::Time().clock.hour == 3, "the sync's outcome lands: the generation up, the clock the network's");
+    Check(folloup::Time().sync.told, "told by Time on top");
+    AnyPress();
+}
+
+// Save with no Wi-Fi: the zone alone, then the zone and a roller.
+void ModelSaveNoWifi()
+{
+    Open(WifiOff());
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off in the model");
+    Ring(P().zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 4));  // Alaska Time
+    SaveByKey();
+    Check(folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2026 && folloup::Time().clock.hour == 10 && world::zone == 4,
+          "a Save of the zone alone keeps the zone and leaves the clock (the person, 2026-12-21: \"Write only if edited\")");
+    AnyPress();
+    const uint32_t syncs = folloup::Time().sync.generation;
+    SetBy(P().year, 2027);
+    Ring(P().zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 2));  // Mountain Time
+    SaveByKey();
+    Check(folloup::Time().save.phase == TimePhase::kSucceeded && world::now.tm_year + 1900 == 2027 && folloup::Time().clock.year == 2027 && world::zone == 2 && folloup::Time().sync.generation == syncs,
+          "Save with no Wi-Fi keeps the zone and the rollers' time in the services at once, and asks no sync");
+    Check(folloup::Time().save.told, "told");
+    AnyPress();
+}
+
+// The clock never set, the extremes, a leap day, and the connection Settings' toggle and the Wi-Fi service keep.
+void ModelWorlds()
+{
+    SetWorld(NeverSet());
+    Check(!folloup::Time().clock_set && folloup::Time().clock.hour == 12 && folloup::Time().clock.year == 2020 && std::string(folloup::Status().clock == nullptr ? "(none)" : folloup::Status().clock) == "(none)",
+          "a clock never set: the rollers start on 12:00 AM, 01/01/2020, and the bar has none");
+    SetWorld(Extremes());
+    Check(folloup::Time().zone == 9 && folloup::Time().clock.year == 2079 && folloup::Time().connected, "the extremes: Eastern Europe Time, 2079, joined");
+    SetWorld(Leap());
+    Check(folloup::Time().clock.month == 2 && folloup::Time().clock.day == 29 && folloup::Time().clock.year == 2028, "a clock on February 29, 2028");
+    // The shared connection: Settings' toggle is the radio, and the service's join and leave the network.
+    SetWorld(Rest());
+    FlipRadio(false);
+    Leave();
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off here");
+    FlipRadio(true);
+    Join();
+    Check(folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "and on again, joined, connected");
+    Leave();
+    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kNotConnected, "a network the service left is not connected here");
+    router::PopToRoot();
+    Settle();
+}
+
+// The model as the live clock fills it from the world: the clock and the zone the services hold, a Save and a sync
+// through the screen landing in the services, the clock never set, and the connection Settings' toggle and the Wi-Fi
+// service keep.
 void TestModel()
 {
-    folloup::Use(TimeVariant::kT1);
-    const folloup::TimeData &d = folloup::Time();
-    Check(d.zone == 3 && d.clock_set && d.clock.hour == 10 && d.clock.minute == 42 && !d.clock.pm && d.clock.year == 2026 && d.clock.month == 11 && d.clock.day == 29 && d.connected, "T1 is 10:42 AM, 11/29/2026, Pacific Time, Wi-Fi connected");
-    Check(!folloup::FinishTimeSync(true), "no sync lands with none running");
-    const TimeClock rollers = {2027, 3, 4, 5, 6, true};
-    Check(folloup::SaveTime(9, rollers, true) && folloup::Time().sync.phase == TimePhase::kStarted && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone and starts a sync, leaving the clock");
-    Check(!folloup::SaveTime(2, rollers, true) && folloup::Time().zone == 9, "a second Save while a sync runs does nothing");
-    Check(folloup::FinishTimeSync(true) && folloup::Time().sync.phase == TimePhase::kSucceeded && folloup::Time().sync.generation == 2 && !folloup::Time().sync.told && folloup::Time().clock.hour == 3, "the sync's outcome lands: the generation up, untold, the clock the network's");
-    folloup::MarkTimeSyncTold();
-    Check(folloup::Time().sync.told, "told");
-    folloup::Use(TimeVariant::kT2);
-    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "T2 is Wi-Fi off");
-    Check(folloup::SaveTime(4, rollers, false) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2026 && folloup::Time().clock.hour == 10 && folloup::Time().zone == 4,
-          "a Save of the zone alone keeps the zone and leaves the clock (the person, 2026-12-21: \"Write only if edited\")");
-    Check(folloup::SaveTime(2, rollers, true) && folloup::Time().save.phase == TimePhase::kSucceeded && folloup::Time().clock.year == 2027 && folloup::Time().zone == 2 && folloup::Time().sync.phase == TimePhase::kIdle,
-          "Save with no Wi-Fi keeps the zone and the rollers' time at once");
-    folloup::MarkTimeSaveTold();
-    Check(folloup::Time().save.told, "told");
-    folloup::Use(TimeVariant::kT3);
-    Check(!folloup::Time().clock_set && folloup::Time().clock.hour == 12 && folloup::Time().clock.year == 2020 && std::string(folloup::Status().clock == nullptr ? "(none)" : folloup::Status().clock) == "(none)", "T3's clock is never set: the bar has none");
-    folloup::Use(TimeVariant::kT10);
-    Check(folloup::Time().zone == 9 && folloup::Time().clock.year == 2079 && folloup::Time().connected, "T10 is the extremes");
-    folloup::Use(TimeVariant::kT9);
-    Check(folloup::Time().clock.month == 2 && folloup::Time().clock.day == 29 && folloup::Time().clock.year == 2028, "T9 is February 29, 2028");
-    const folloup::TimeData &after = folloup::Time();
-    Check(after.save.phase == TimePhase::kIdle && after.sync.phase == TimePhase::kIdle, "a variant starts with no request");
-    // The shared connection: Settings' toggle is the radio.
-    folloup::Use(TimeVariant::kT1);
-    folloup::SetWifi(false);
-    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off here");
-    folloup::SetWifi(true);
-    Check(folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kConnected, "and on again, connected");
-    folloup::Disconnect();
-    Check(!folloup::Time().connected && folloup::Status().wifi == widgets::WifiState::kNotConnected, "a network left on the Wi-Fi screen is not connected here");
-    folloup::Use(TimeVariant::kT1);
+    ModelSaveWithWifi();
+    ModelSaveNoWifi();
+    ModelWorlds();
 }
 
 void RunChecks()
@@ -1249,13 +1449,16 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    // The live model installs its boot steps before the shell seals the tables, and boots over the world at rest.
+    SetWorld(Rest());
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("time test: home did not build\n");
         return 1;
     }
-    // Time's route, and an empty screen standing in for another screen over Time (`cover`), for Settings and for Wi-Fi.
-    static const router::Route kRoutes[] = {{"settings.time", router::NoParam<tp::Make>}, {"cover", router::NoParam<StandIn>}, {"settings", router::NoParam<StandIn>}, {"settings.wifi", router::NoParam<StandIn>}};
+    // Time's and Settings' routes, whose toggle turns Wi-Fi off and on, and an empty screen standing in for another
+    // screen over Time (`cover`) and for Wi-Fi.
+    static const router::Route kRoutes[] = {{"settings.time", router::NoParam<tp::Make>}, {"cover", router::NoParam<StandIn>}, {"settings", router::NoParam<folloup::settings::Make>}, {"settings.wifi", router::NoParam<StandIn>}};
     router::AddRoutes({kRoutes, 4});
     Settle();
     mkdir("build/host/time", 0755);

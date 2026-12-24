@@ -5,7 +5,10 @@
 // the card's box and its one inset all round, the words' nine whole lines of `title` and the 20 px over the foot, the pages they page into and the last page's
 // scroll, the walk and the ring, each action and the outcome toast it tells, the audio-only foot's order, the empty panel and the card's absence, the approved toast
 // strings' lines and the Toast's life (FOLLOUP_UI_PORT §10).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/vibe.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// Every state is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b): the test sets the card's recordings, the clock, the gauge, Wi-Fi and Gemini in the
+// world (tests/host/stand_ins/world.h), boots the live model over them, and the screen draws what the ported logic makes of it; a press goes through the screen to
+// the card's stand-in, and a transcription ends through the transcription service's.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh vibe_lvgl
 
 #include <cstdint>
@@ -18,22 +21,26 @@
 
 #include "app_hooks.h"
 #include "design_tokens.h"
+#include "esp_random.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/card.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
 #include "../../components/folloup/request_button.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/vibe.h"
 #include "../../components/widgets/include/widgets/toast.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+using recording_archive_service::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -212,27 +219,214 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-// Vibe check in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(folloup::IdeasVariant variant)
-{
-    if (widgets::DialogOpen()) {
-        widgets::CloseDialog();
-    }
-    folloup::sticky::Close();
-    folloup::SeedIdeas(7);
-    folloup::Use(variant);
-    router::PopToRoot();
-    Settle();
-    router::PushRoute("vibe-check");
-    Settle();
-}
-
 lv_obj_t *Tile(size_t k) { return widgets::NavFooterTile(P().footer, k); }
 
 void Click(lv_obj_t *obj)
 {
     lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
     Settle();
+}
+
+// --- The world each state is drawn from ----------------------------------------------------------------------------------------------
+
+// The approved draw's words for the first two ideas; the rest are placeholders of the right length. The first is the draw's long idea in V3, which pages.
+constexpr const char *kIdeaReading = "A reading corner by the window, with the old armchair and a lamp on a timer.";
+constexpr const char *kIdeaReadingLong =
+    "A reading corner by the window, with the old armchair, a lamp on a timer and a shelf for the books we keep meaning to read. Paint the wall behind it a "
+    "dark green, hang the print from the market above the shelf, and put a small rug under the chair so the floor stays warm in winter. Ask Sam whether the "
+    "spare side table still fits.";
+constexpr const char *kIdeaTranscribed = "Pick up the print from the market, and ask Sam whether the spare side table still fits.";
+
+// The six ideas on the card, newest first, with the clock at 10:42 AM on Sunday 29 Nov 2026: Today 4:20 PM and 9:05 AM, Yesterday 6:40 PM (audio only) and
+// 11:12 AM, Thu 26 Nov and Wed 25 Nov.
+struct IdeaRow {
+    const char *id;
+    int month, day, hour, minute;
+    uint32_t ms;
+    const char *words;  // "" audio only
+};
+constexpr IdeaRow kSix[6] = {
+    {"20261129-162000-1d01", 11, 29, 16, 20, 4000, kIdeaReading},
+    {"20261129-090500-1d02", 11, 29, 9, 5, 7000, "A shared list for the team offsite, so everyone can add what they want to bring."},
+    {"20261128-184000-1d03", 11, 28, 18, 40, 3000, ""},
+    {"20261128-111200-1d04", 11, 28, 11, 12, 9000, "Ask the neighbours about a shared herb garden on the roof."},
+    {"20261126-083000-1d05", 11, 26, 8, 30, 5000, "A monthly walk with the team, somewhere without screens."},
+    {"20261125-141500-1d06", 11, 25, 14, 15, 2000, "Name tags with a small drawing instead of a job title."}};
+
+// The approved bars: B1 10:42 AM, Wi-Fi joined, the Gemini star, 82 %; B2 9:05 AM, Wi-Fi off, 15 %; B5 12:00 PM, joined, the star, 100 %; B6 B1 with no star.
+enum class Bar : uint8_t { kB1, kB2, kB5, kB6 };
+
+// What the world holds for a state. The session begins as the screen opens with `begun` ideas on the card; those past `ideas` are deleted on another task
+// while it is open, so the counter reads `ideas` of `begun`.
+struct Scene {
+    Bar bar = Bar::kB1;
+    bool card = true;
+    int ideas = 6;               // the first `ideas` of the six; 0 none
+    int shown = 0;               // the one on show, of the six
+    int begun = 9;
+    bool long_first = false;     // the first is the draw's long idea (V3)
+    bool audio_only = false;     // every idea without its transcript
+    bool transcribing = false;   // the one on show is being transcribed, and the screen is built again while it runs (V5)
+    bool extremes = false;       // 99 ideas, each the widest (V8)
+};
+
+constexpr Scene kV1{};
+constexpr Scene kV2{.ideas = 1};
+constexpr Scene kV3{.long_first = true};
+constexpr Scene kV4{.shown = 2};
+constexpr Scene kV5{.shown = 2, .transcribing = true};
+constexpr Scene kV6{.ideas = 0, .begun = 0};
+constexpr Scene kV7{.card = false, .ideas = 0, .begun = 0};
+constexpr Scene kV8{.bar = Bar::kB5, .extremes = true};
+constexpr Scene kV12{.bar = Bar::kB6, .shown = 2};
+constexpr Scene kV13{.bar = Bar::kB2, .shown = 2};
+constexpr Scene kV5AllAudio{.shown = 2, .audio_only = true, .transcribing = true};  // V5 with no idea transcribed
+
+recording_archive_service::RecordingEntry IdeaOnCard(int i, const Scene &scene)
+{
+    const IdeaRow &r = kSix[i];
+    const char *words = scene.audio_only ? "" : (i == 0 && scene.long_first ? kIdeaReadingLong : r.words);
+    return world::Recording(r.id, RecordingTag::kIdea, world::At(2026, r.month, r.day, r.hour, r.minute), r.ms, words);
+}
+
+// An older idea, deleted on another task while the screen is open.
+recording_archive_service::RecordingEntry Extra(int k)
+{
+    char id[24];
+    std::snprintf(id, sizeof id, "20261120-10%02d00-e%03d", k, k);
+    return world::Recording(id, RecordingTag::kIdea, world::At(2026, 11, 20, 10, k), 3000, "An idea for later");
+}
+
+// The card listed again after a change on another task: the archive tells it, the status task lists it, the screen on top draws it.
+void Relist()
+{
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// Settings' Wi-Fi toggle flipped, as a person does, when the radio is not `on` already.
+void Radio(bool on)
+{
+    if ((folloup::Status().wifi != widgets::WifiState::kOff) == on) {
+        return;
+    }
+    router::PushRoute("settings");
+    Settle();
+    lv_obj_t *toggle = folloup::settings::PartsNow().wifi.toggle;
+    if (on) {
+        lv_obj_add_state(toggle, LV_STATE_CHECKED);
+    } else {
+        lv_obj_remove_state(toggle, LV_STATE_CHECKED);
+    }
+    lv_obj_send_event(toggle, LV_EVENT_VALUE_CHANGED, nullptr);
+    Settle();
+    router::PopToRoot();
+    Settle();
+}
+
+// Wi-Fi and Gemini as the bar shows them: joined with the key ready (B1, B5), joined with no key ready (B6), the radio off (B2).
+void Link(Bar bar)
+{
+    const bool radio = bar != Bar::kB2;
+    Radio(radio);
+    world::wifi.wifi_enabled = radio;
+    world::wifi.connected = radio;
+    world::wifi.ssid = radio ? "Home" : "";
+    world::gemini_ready = bar != Bar::kB6;
+    world::WifiEvent(radio ? wifi_service::State::kConnected : wifi_service::State::kDisconnected);
+    world::GeminiEvent();
+    Settle();
+}
+
+// The idea on show's recording, "" with none.
+std::string ShownId()
+{
+    const folloup::IdeasData &deck = folloup::Ideas();
+    return deck.shown >= 0 && deck.shown < deck.count ? std::string(deck.items[deck.shown].recording_id) : std::string();
+}
+
+// A transcription left running ends, failed, on the screen that asked for it, which tells it: the next screen built opens on no news.
+void LandRequest()
+{
+    if (folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted) {
+        world::TranscriptionEnds("");
+        Settle();
+    }
+}
+
+// The world for `scene`, booted, with Home on top: the clock, the gauge, the card, Wi-Fi and Gemini. `whole`: every idea on the card; otherwise only the one on
+// show, so the session opens on it.
+void Prepare(const Scene &scene, bool whole)
+{
+    LandRequest();
+    if (widgets::DialogOpen()) {
+        widgets::CloseDialog();
+    }
+    folloup::sticky::Close();
+    router::PopToRoot();
+    Settle();
+    world::Reset();
+    world::clock_valid = true;
+    world::now = scene.bar == Bar::kB5 ? world::At(2026, 11, 29, 12, 0) : scene.bar == Bar::kB2 ? world::At(2026, 11, 29, 9, 5) : world::At(2026, 11, 29, 10, 42);
+    world::percent = scene.bar == Bar::kB5 ? 100 : scene.bar == Bar::kB2 ? 15 : 82;
+    world::mounted = scene.card;
+    if (scene.extremes) {
+        for (int i = 0; i < 99; ++i) {
+            char id[24];
+            std::snprintf(id, sizeof id, "20251126-104200-x%03d", i);
+            world::listing.push_back(world::Recording(id, RecordingTag::kIdea, world::At(2025, 11, 26, 10, 42), 10000, kIdeaReading));
+        }
+    } else if (whole) {
+        for (int i = 0; i < scene.ideas; ++i) {
+            world::listing.push_back(IdeaOnCard(i, scene));
+        }
+    } else if (scene.ideas > 0) {
+        world::listing.push_back(IdeaOnCard(scene.shown, scene));
+    }
+    world::Boot();
+    Link(scene.bar);
+}
+
+// Vibe check over `scene`, built afresh through the router: Home under it, the screen on top, no ring. The session opens on the idea on show alone; with a
+// request in `scene` it is started there and the screen built again while it runs; then the card's other ideas are listed under the screen, and the ones past
+// `ideas` are deleted on another task, so the counter reads `ideas` of `begun`.
+void Open(const Scene &scene)
+{
+    Prepare(scene, false);
+    router::PushRoute("vibe-check");
+    Settle();
+    if (scene.extremes || scene.ideas == 0) {
+        return;
+    }
+    if (scene.transcribing) {
+        Click(P().transcribe);
+        router::PopToRoot();
+        Settle();
+        router::PushRoute("vibe-check");
+        Settle();
+    }
+    world::listing.clear();
+    for (int i = 0; i < scene.ideas; ++i) {
+        world::listing.push_back(IdeaOnCard(i, scene));
+    }
+    const int extras = scene.begun - scene.ideas;
+    for (int k = 0; k < extras; ++k) {
+        world::listing.push_back(Extra(k));
+    }
+    Relist();
+    if (extras > 0) {
+        world::listing.resize(static_cast<size_t>(scene.ideas));
+        Relist();
+    }
+}
+
+// The board's random source is a counter on the host (tests/host/stubs/esp_random.h), so the number it gives next is known: the live deck's next pick among
+// `size` ideas, newest first, lands on `index`, as a seed would set it. The approved frames after an idea leaves show the idea the draft's deck picked.
+void NextPick(uint32_t index, uint32_t size)
+{
+    while ((esp_random() + 1) % size != index) {
+    }
 }
 
 // The focus and the ring as a press of UP or DOWN shows them.
@@ -353,7 +547,7 @@ void TestCard()
     Check(card::kW == 448 && card::kInset == 20 && card::kInnerW == 408 && card::kFootH == 64, "the card is 448 wide, 20 in, 408 inside, its foot 64 high");
     Check(card::FootY(kCardH) == 488, "a 572 high card's foot stands at 488, the 20 inset and the 64 of the buttons from its bottom (" + N(card::FootY(kCardH)) + ")");
     Check(folloup::kGlassH == kH, "the glass's height the screens are measured from is the display's, 800");
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     lv_obj_t *plain = widgets::MakePlain(P().card);
     Check(!lv_obj_has_flag(plain, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_has_flag(plain, LV_OBJ_FLAG_SCROLLABLE), "Plain takes no touch and does not scroll");
     lv_obj_delete(plain);
@@ -364,7 +558,7 @@ void TestCard()
 // 20 left, right and bottom, 20 between the words' box and the foot, the corner concentric with the foot's buttons, the edge the light dither at 2 px, no offset.
 void TestLayout()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     const folloup::vibe::Parts p = P();
     Check(p.root != nullptr, "the route `vibe-check` builds the screen");
     const Box title = Coords(p.title);
@@ -425,10 +619,10 @@ void TestLayout()
 // The pages: whole pages of nine whole lines, the last line of one the first of the next, the lane inside the ring, the last page's scroll.
 void TestPages()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     Check(widgets::TextViewPages(P().words) == 1 && Hidden(P().words.indicator.lane), "a short idea is one page and shows no lane");
     Check(SpareBlank(), "the 20 px under the last whole line are blank");
-    Open(folloup::IdeasVariant::kV3);
+    Open(kV3);
     const int pages = widgets::TextViewPages(P().words);
     std::printf("vibe test: V3's long idea runs to %d pages (nine lines of `title`, 396 px wide with the lane's room)\n", pages);
     Check(pages >= 2, "a long idea pages (" + N(pages) + " pages)");
@@ -475,7 +669,7 @@ void TestPages()
 // The walk: the words, Delete, Refresh, Follow up and the footer's five; an audio-only idea's Follow up is the grey one and Transcribe follows it.
 void TestWalk()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     folloup::vibe::Parts p = P();
     lv_group_t *g = lvgl_display::Group();
     Check(lv_group_get_obj_count(g) == 11, "eleven stops are made: the words, the five foot controls (two of them away) and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(g))) + ")");
@@ -488,7 +682,7 @@ void TestWalk()
     Check(Same(idea_walk, {p.words.root, p.delete_button, p.refresh, p.follow_up, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4)}),
           "a transcript idea's walk: the words, Delete, Refresh, Follow up, then the footer's five (" + N(static_cast<int>(idea_walk.size())) + " stops)");
     // An audio-only idea.
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     p = P();
     g = lvgl_display::Group();
     Check(lv_group_get_focused(g) == p.transcribe && !lv_obj_has_state(p.transcribe, LV_STATE_FOCUS_KEY), "an audio-only idea opens on Transcribe with no ring, as the draft shows");
@@ -499,7 +693,7 @@ void TestWalk()
     lv_group_focus_next(g);
     Check(lv_group_get_focused(g) == p.words.root, "past the last tile it wraps to the words");
     // No idea: only the footer.
-    Open(folloup::IdeasVariant::kV6);
+    Open(kV6);
     p = P();
     const std::vector<lv_obj_t *> empty_walk = Walk(Tile(0));
     Check(Same(empty_walk, {Tile(0), Tile(1), Tile(2), Tile(3), Tile(4)}), "with no idea the walk is the footer's five (" + N(static_cast<int>(empty_walk.size())) + ")");
@@ -509,7 +703,7 @@ void TestWalk()
 // The audio-only foot: Delete at the left, Refresh, a grey Follow up and a black Transcribe last, 12 apart; and the foot turns back when the transcript is in.
 void TestAudioFoot()
 {
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     const folloup::vibe::Parts p = P();
     const Box del = Coords(p.delete_button), refresh = Coords(p.refresh), tonal = Coords(p.follow_up_tonal), trans = Coords(p.transcribe), card = Coords(p.card);
     Check(!Hidden(p.follow_up_tonal) && !Hidden(p.transcribe) && Hidden(p.follow_up), "an audio-only idea shows the grey Follow up and Transcribe, not the black Follow up");
@@ -531,7 +725,7 @@ void TestAudioFoot()
 // Refresh: another idea at random from the rest, never the same, the counter unchanged, no toast. With one idea it changes nothing.
 void TestRefresh()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     std::string last = Words();
     int different = 0, rounds = 12;
     for (int i = 0; i < rounds; ++i) {
@@ -542,13 +736,13 @@ void TestRefresh()
     }
     Check(different == rounds, "Refresh shows a different idea every time (" + N(different) + " of " + N(rounds) + ")");
     Check(Counter() == "6 of 9" && !widgets::ToastShowing(), "Refresh leaves the counter and tells nothing");
-    Open(folloup::IdeasVariant::kV2);
+    Open(kV2);
     Check(Hidden(P().header.counter), "with one idea the counter is hidden, as on the Sticky");
     const std::string only = Words();
     Click(P().refresh);
     Check(Words() == only && folloup::Ideas().count == 1, "Refresh with one idea changes nothing");
     // The ring follows the audio-only foot: Refresh moves a step left with Transcribe in the foot, and keeps its place in the walk.
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     Ring(P().refresh);
     bool saw_audio = false;
     for (int i = 0; i < 20 && !saw_audio; ++i) {
@@ -569,13 +763,19 @@ void TestRefresh()
 // Follow up: the idea leaves the deck with its kind kept and the toast says so; the last one leaves the empty panel.
 void TestFollowUp()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     int ok0 = s_success, bad0 = s_error;
     const std::string was = Words();
     Ring(P().follow_up);
+    NextPick(2, 5);  // the draft's deck picks the third of the five left: Yesterday 11:12 AM
     Click(P().follow_up);
     Check(folloup::Ideas().count == 5 && Counter() == "5 of 9", "Follow up takes the idea out of the deck: 5 of 9 (" + Counter() + ")");
-    Check(Words() != was, "another idea stands in its place");
+    Check(Words() != was && ShownId() == kSix[3].id, "another idea stands in its place, picked at random (" + ShownId() + ")");
+    bool flagged = false;
+    for (const auto &entry : world::listing) {
+        flagged = flagged || (entry.recording_id == kSix[0].id && entry.metadata.follow_up && entry.metadata.tag == RecordingTag::kIdea);
+    }
+    Check(flagged, "the card's recording is flagged a follow-up and keeps its kind, Idea");
     Check(widgets::ToastShowing() && ToastWords() == "Added to follow-ups", "the toast says Added to follow-ups (" + ToastWords() + ")");
     Check(s_success == ok0 + 1 && s_error == bad0, "a done sounds `sound.success` once");
     const Box toast = Coords(widgets::ToastNow().box), card = Coords(P().card);
@@ -592,7 +792,7 @@ void TestFollowUp()
           "and shows the ring again on the same button");
     Check(folloup::Ideas().count == 5, "the press that shows the ring follows up nothing more");
     // The last idea: the empty panel, the toast kept.
-    Open(folloup::IdeasVariant::kV2);
+    Open(kV2);
     Ring(P().follow_up);
     Click(P().follow_up);
     Check(folloup::Ideas().count == 0 && !Hidden(P().empty) && Hidden(P().header.date) && Hidden(P().words.frame), "the last idea out leaves the empty panel and nothing of the idea");
@@ -606,7 +806,7 @@ void TestFollowUp()
 // Delete asks first, opens on Cancel; Cancel changes nothing; accepted, the idea goes with the toast.
 void TestDelete()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     Ring(P().delete_button);
     Click(P().delete_button);
     lv_group_t *g = lvgl_display::Group();
@@ -618,8 +818,15 @@ void TestDelete()
     Check(lv_group_get_focused(lvgl_display::Group()) == P().delete_button, "focus is back on Delete");
     Click(P().delete_button);
     int ok0 = s_success;
+    NextPick(2, 5);  // the draft's deck picks the third of the five left: Yesterday 11:12 AM
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     Check(!widgets::DialogOpen() && folloup::Ideas().count == 5 && Counter() == "5 of 9", "Delete takes the idea out of the deck: 5 of 9 (" + Counter() + ")");
+    Check(ShownId() == kSix[3].id, "another idea stands in its place, picked at random (" + ShownId() + ")");
+    bool on_card = false;
+    for (const auto &entry : world::listing) {
+        on_card = on_card || entry.recording_id == kSix[0].id;
+    }
+    Check(!on_card && world::listing.size() == 5, "the recording leaves the card");
     Check(widgets::ToastShowing() && ToastWords() == "Idea deleted" && s_success == ok0 + 1, "the toast says Idea deleted, with the success sound (" + ToastWords() + ")");
     SaveFrame("v1_deleted");
     Check(lv_group_get_focused(lvgl_display::Group()) == P().delete_button, "focus is on Delete still");
@@ -628,110 +835,98 @@ void TestDelete()
     Settle();
     Check(!widgets::ToastShowing() && lv_obj_has_state(P().delete_button, LV_STATE_FOCUS_KEY) && folloup::Ideas().count == 5,
           "the next press takes the toast away and shows the ring on Delete, and deletes nothing more");
-    // It deletes the idea it asked about, by id: another idea on show when the answer comes does not change which one goes.
-    Open(folloup::IdeasVariant::kV1);
-    const std::string asked = folloup::IdeaAt(folloup::Ideas(), folloup::Ideas().shown).recording_id;
-    Click(P().delete_button);
-    Check(folloup::ShowAnotherIdea(), "the model puts another idea on show while the dialog is up");
-    const std::string now = folloup::IdeaAt(folloup::Ideas(), folloup::Ideas().shown).recording_id;
-    Check(now != asked, "another idea is on show now (" + now + ", asked about " + asked + ")");
-    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
-    bool asked_left = true, now_left = false;
-    for (int i = 0; i < folloup::Ideas().count; ++i) {
-        asked_left = asked_left && asked != folloup::IdeaAt(folloup::Ideas(), i).recording_id;
-        now_left = now_left || now == folloup::IdeaAt(folloup::Ideas(), i).recording_id;
-    }
-    Check(folloup::Ideas().count == 5 && asked_left && now_left, "Delete takes " + asked + ", the idea the dialog asked about, and leaves " + now + ", the one on show");
     // The last one by Delete.
-    Open(folloup::IdeasVariant::kV2);
+    Open(kV2);
     Click(P().delete_button);
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     Check(!Hidden(P().empty) && ToastWords() == "Idea deleted", "the last idea deleted leaves the empty panel with the toast");
     Check(lv_group_get_focused(lvgl_display::Group()) != nullptr && !Hidden(lv_group_get_focused(lvgl_display::Group())), "focus is on something that shows");
 }
 
-// The live deck's stand-in (FOLLOUP_UI_PORT §19, Vibe check's deck): its ids are in a buffer a listing writes over, as
-// live_model's are, so a pointer into it kept across the dialog would name another recording.
-char s_live_ids[3][16];
-folloup::IdeaItem s_live_items[3];
-folloup::IdeasData s_live_deck;
-int s_live_begins = 0;
-std::string s_live_removed;
-
-const folloup::IdeasData &LiveRead() { return s_live_deck; }
-void LiveBegin() { ++s_live_begins; }
-bool LiveAnother() { return false; }
-folloup::IdeaWrite LiveRemove(const char *id)
+// Whether the card holds the recording `id`.
+bool OnCard(const std::string &id)
 {
-    s_live_removed = id;
-    return folloup::IdeaWrite::kFailed;  // the deck stays as the test set it; the toast is the refusal's
-}
-folloup::IdeaWrite LiveFollowUp(const char *) { return folloup::IdeaWrite::kFailed; }
-
-// The live deck as a listing builds it: `count` ideas, ids "rec_<prefix>1" on, the first on show, of `initial`.
-void ListLive(char prefix, int count, int initial)
-{
-    for (int i = 0; i < count; ++i) {
-        std::snprintf(s_live_ids[i], sizeof s_live_ids[i], "rec_%c%d", prefix, i + 1);
-        s_live_items[i] = {s_live_ids[i], "Today", "9:00 AM", "4 s", folloup::IdeaWords::kTranscript, "An idea"};
+    for (const auto &entry : world::listing) {
+        if (entry.recording_id == id) {
+            return true;
+        }
     }
-    s_live_deck = {true, s_live_items, count, count > 0 ? 0 : -1, initial, false, false, false, {}};
+    return false;
 }
 
-// The live deck: a session begins as the screen opens; Delete names the idea it asked about even after a listing
-// rebuilt the deck under the dialog; a deck that changes is drawn on top, and left stale under an overlay.
+// Takes off the card, as a delete on another task does, an idea that is not the one on show.
+void DeleteElsewhere()
+{
+    const std::string shown = ShownId();
+    for (auto it = world::listing.begin(); it != world::listing.end(); ++it) {
+        if (it->recording_id != shown) {
+            world::listing.erase(it);
+            break;
+        }
+    }
+    Relist();
+}
+
+// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): a session begins as the screen opens; Delete names the idea it asked about even after a listing
+// rebuilt the deck's strings under the dialog; a deck that changes is drawn on top, and left stale under an overlay until it closes.
 void TestLiveDeck()
 {
-    static const folloup::LiveIdeas kLive = {LiveRead, LiveBegin, LiveAnother, LiveRemove, LiveFollowUp};
-    ListLive('a', 3, 3);
-    folloup::SetLiveIdeas(&kLive);
-    s_live_begins = 0;
-    Open(folloup::IdeasVariant::kV1);
-    Check(s_live_begins == 1 && Counter() == "3 of 3",
-          "opening Vibe check begins a session: 3 of 3 (" + Counter() + ")");
+    constexpr Scene kThree{.ideas = 3, .begun = 3};
+    Open(kThree);
+    Check(Counter() == "3 of 3", "opening Vibe check begins a session over the card's three ideas: 3 of 3 (" + Counter() + ")");
 
+    const std::string asked = ShownId();
     Click(P().delete_button);
-    ListLive('z', 3, 3);  // a listing lands while the dialog is up, and writes over the ids
-    Check(!folloup::vibe::DeckChanged(), "the deck changed under the dialog: not drawn");
+    world::listing.push_back(IdeaOnCard(3, kThree));  // a listing lands while the dialog is up: another idea, and the ideas' strings built anew
+    Relist();
+    Check(widgets::DialogOpen() && Counter() == "3 of 3", "the deck changed under the dialog: not drawn (" + Counter() + ")");
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
-    Check(s_live_removed == "rec_a1",
-          "Delete names the idea it asked about, not what the buffer now holds (" + s_live_removed + ")");
+    Check(!OnCard(asked) && world::listing.size() == 3 && OnCard(kSix[3].id),
+          "Delete takes " + asked + ", the idea it asked about, and leaves the rest, the one listed under the dialog among them");
+    Check(ToastWords() == "Idea deleted", "the toast says Idea deleted (" + ToastWords() + ")");
+    Check(Counter() == "3 of 4", "the idea listed under the dialog grew the session's count, as the old's deck did: 3 of 4 (" + Counter() + ")");
 
-    KeyDown();  // the refusal's toast away
+    KeyDown();  // the toast away
     Settle();
-    Check(!widgets::ToastShowing(), "the refusal's toast is gone");
-    ListLive('a', 2, 3);
-    Check(folloup::vibe::DeckChanged() && Counter() == "2 of 3", "on top: drawn at once, 2 of 3 (" + Counter() + ")");
-    ListLive('a', 1, 3);
-    Check(folloup::vibe::DeckChanged() && Hidden(P().header.counter), "one left: the counter hidden");
+    Check(!widgets::ToastShowing(), "the toast is gone");
+    DeleteElsewhere();
+    Check(Counter() == "2 of 4", "on top: drawn at once, 2 of 4 (" + Counter() + ")");
+    DeleteElsewhere();
+    Check(Hidden(P().header.counter) && folloup::Ideas().count == 1, "one left: the counter hidden");
 
     Click(P().delete_button);
-    ListLive('a', 2, 4);
-    Check(!folloup::vibe::DeckChanged(), "under the dialog: left stale");
+    world::listing.push_back(IdeaOnCard(4, kThree));
+    Relist();
+    Check(widgets::DialogOpen() && Hidden(P().header.counter), "under the dialog: left stale");
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 0));
-    Check(!widgets::DialogOpen() && Counter() == "2 of 4",
+    Check(!widgets::DialogOpen() && !Hidden(P().header.counter) && Counter() == "2 of 4",
           "Cancel closes the dialog and the stale deck shows: 2 of 4 (" + Counter() + ")");
     Check(!folloup::vibe::ShowIfStale(), "drawn once: nothing stale after");
-    folloup::SetLiveIdeas(nullptr);
 }
 
-// What a refused write says: the idea stays and the toast says why, with the error sound.
+// What a refused write says: the idea stays and the toast says why, with the error sound. The card refuses the write (V9, V10), or it was taken out after the screen
+// opened and before the press (V11).
 void TestRefused()
 {
     struct Row {
-        folloup::IdeasVariant variant;
+        bool card_out;
         bool delete_it;
         const char *words;
         const char *frame;
     };
     const Row rows[] = {
-        {folloup::IdeasVariant::kV9, true, "Couldn\xE2\x80\x99t delete the idea. Try again.", "v9_delete_refused"},
-        {folloup::IdeasVariant::kV10, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "v10_follow_refused"},
-        {folloup::IdeasVariant::kV11, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "v11_delete_no_card"},
-        {folloup::IdeasVariant::kV11, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "v11_follow_no_card"},
+        {false, true, "Couldn\xE2\x80\x99t delete the idea. Try again.", "v9_delete_refused"},
+        {false, false, "Couldn\xE2\x80\x99t add it to follow-ups. Try again.", "v10_follow_refused"},
+        {true, true, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "v11_delete_no_card"},
+        {true, false, "Couldn\xE2\x80\x99t add it: no SD card. Insert one and try again.", "v11_follow_no_card"},
     };
     for (const Row &row : rows) {
-        Open(row.variant);
+        Open(kV1);
+        if (row.card_out) {
+            world::mounted = false;
+        } else {
+            world::write_ok = false;
+        }
         const int bad0 = s_error;
         const std::string was = Words();
         if (row.delete_it) {
@@ -743,6 +938,7 @@ void TestRefused()
         Check(folloup::Ideas().count == 6 && Counter() == "6 of 9" && Words() == was, std::string(row.frame) + ": the idea stays, 6 of 9");
         Check(ToastWords() == row.words, std::string(row.frame) + ": the toast says \"" + row.words + "\" (" + ToastWords() + ")");
         Check(s_error == bad0 + 1, std::string(row.frame) + ": the error sounds once");
+        Check(world::listing.size() == 6 && OnCard(kSix[0].id) && !world::listing[0].metadata.follow_up, std::string(row.frame) + ": the card is as it was");
         SaveFrame(row.frame);
     }
 }
@@ -751,11 +947,12 @@ void TestRefused()
 // Follow up, and a second press does nothing.
 void TestTranscribePark()
 {
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     int ok0 = s_success, bad0 = s_error;
     Ring(P().transcribe);
     Click(P().transcribe);
     Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted, "Transcribe starts the request");
+    Check(world::transcription_in_flight && world::transcribing_id == kSix[2].id, "the session transcribes the idea on show, read back from the card");
     Check(Words() == "Transcribing\xE2\x80\xA6", "the box says Transcribing\xE2\x80\xA6 (" + Words() + ")");
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "the wait shows as a toast");
     Check(s_success == ok0 && s_error == bad0, "a wait is silent");
@@ -769,7 +966,8 @@ void TestTranscribePark()
     const uint32_t generation = folloup::Ideas().transcribe.generation;
     Click(P().transcribe);
     Check(folloup::Ideas().transcribe.generation == generation && Words() == "Transcribing\xE2\x80\xA6", "a second press while it runs does nothing visible");
-    Check(!folloup::StartTranscribe("idea-3"), "the model refuses a second request while one runs, the earlier firmware's guard");
+    Check(world::session.phase == recording_session_service::Phase::kTranscribing,
+          "the model refuses a second request while one runs, the earlier firmware's guard: the session is never asked again");
     Check(!FaceBlack(P().transcribe), "the disabled Transcribe is in the disabled face, not the action's black");
     SaveFrame("v4_transcribing");
     // A press shows the ring on the parked button, and the wait stays; the outcome gives the focus back to Transcribe, ringed, and its toast covers the foot again.
@@ -782,16 +980,16 @@ void TestTranscribePark()
 // a transcript idea's, and a screen built again after the outcome tells it quietly.
 void TestTranscribeReturn()
 {
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     int ok0 = s_success;
     Ring(P().transcribe);
     Click(P().transcribe);
     const uint32_t generation = folloup::Ideas().transcribe.generation;
     KeyDown();  // the ring shows on the parked Follow up
     Settle();
-    Check(folloup::FinishTranscribe(false), "the first transcription ends in failure");
-    folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+    world::TranscriptionEnds("");  // Gemini gave no words
     Settle();
+    Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kFailed, "the first transcription ends in failure");
     Check(!lv_obj_has_state(P().transcribe, LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == P().transcribe,
           "when the request ends Transcribe is enabled again and the focus goes back to it from where it waited");
     Check(!lv_obj_has_state(P().transcribe, LV_STATE_FOCUS_KEY) && widgets::DisabledReason(P().transcribe) == nullptr, "no ring under the outcome's toast, and no reason now");
@@ -799,10 +997,11 @@ void TestTranscribeReturn()
     Check(lv_obj_has_state(P().transcribe, LV_STATE_DISABLED) && folloup::Ideas().transcribe.generation > generation, "a second try starts a request and disables Transcribe again");
     ok0 = s_success;
     // Success: the transcript is in, Transcribe goes and the focus goes to the black Follow up.
-    Check(folloup::FinishTranscribe(true), "the transcription finishes");
-    folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+    world::TranscriptionEnds(kIdeaTranscribed);
     Settle();
+    Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kSucceeded, "the transcription finishes");
     Check(Words().rfind("Pick up the print", 0) == 0, "the transcript is in the box (" + Words() + ")");
+    Check(world::listing[2].transcript_text == kIdeaTranscribed && world::listing[2].metadata.has_transcript, "the session wrote the transcript beside the recording");
     Check(lv_obj_get_style_text_font(P().words.label, LV_PART_MAIN) == ui::Font(ui::Type::kTitle), "a transcript is `title` again");
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound");
     Check(Hidden(P().transcribe) && Hidden(P().follow_up_tonal) && !Hidden(P().follow_up), "the foot turns back to a transcript idea's: the black Follow up, no Transcribe");
@@ -831,12 +1030,14 @@ void TestTranscribeOutcome()
     const Row rows[] = {{false, "Couldn\xE2\x80\x99t transcribe. Try again.", "v4_failed"},
                         {true, "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later.", "v4_limit"}};
     for (const Row &row : rows) {
-        Open(folloup::IdeasVariant::kV4);
+        Open(kV4);
         Click(P().transcribe);
         const int bad1 = s_error;
-        Check(folloup::FinishTranscribe(false, row.limit ? folloup::TranscribeFailure::kLimit : folloup::TranscribeFailure::kGeneric), "the transcription ends in failure");
-        folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+        world::TranscriptionEnds("", row.limit ? "RESOURCE_EXHAUSTED" : "");
         Settle();
+        Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kFailed &&
+                  folloup::Ideas().transcribe.failure == (row.limit ? folloup::TranscribeFailure::kLimit : folloup::TranscribeFailure::kGeneric),
+              std::string(row.frame) + ": the transcription ends in failure");
         Check(ToastWords() == row.words && s_error == bad1 + 1, std::string(row.frame) + ": the toast says \"" + row.words + "\" (" + ToastWords() + ")");
         Check(Words() == "No transcript" && !Hidden(P().transcribe) && !lv_obj_has_state(P().transcribe, LV_STATE_DISABLED),
               std::string(row.frame) + ": the box says No transcript and Transcribe stays, enabled, to try again");
@@ -844,7 +1045,7 @@ void TestTranscribeOutcome()
         SaveFrame(row.frame);
     }
     // Built while one runs: the wait is there from the start.
-    Open(folloup::IdeasVariant::kV5);
+    Open(kV5);
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && Words() == "Transcribing\xE2\x80\xA6", "V5 opens on the wait, the box saying Transcribing\xE2\x80\xA6");
     Check(lv_obj_has_state(P().transcribe, LV_STATE_DISABLED) && widgets::DisabledReason(P().transcribe) == widgets::ToastNow().words,
           "V5's Transcribe is disabled, the wait toast its linked reason");
@@ -862,10 +1063,8 @@ void TestReasonAfterToast()
 {
     for (const bool by_delete : {false, true}) {
         const std::string what = by_delete ? "Delete" : "Follow up";
-        Open(folloup::IdeasVariant::kV5);
-        for (const char *id : {"idea-1", "idea-2", "idea-4", "idea-5", "idea-6"}) {
-            Check(folloup::SetIdeaAudioOnly(id, true), what + ": " + id + " has no transcript");
-        }
+        Open(kV5AllAudio);
+        Check(folloup::Ideas().count == 6, what + ": six ideas, none with a transcript");
         Check(widgets::DisabledReason(P().transcribe) == widgets::ToastNow().words && ToastWords() == "Transcribing\xE2\x80\xA6", what + ": the wait is the reason first");
         if (by_delete) {
             Click(P().delete_button);
@@ -888,10 +1087,9 @@ void TestWaitAgain()
 {
     for (const bool by_delete : {false, true}) {
         const std::string what = by_delete ? "Delete" : "Follow up";
-        Open(folloup::IdeasVariant::kV5);
-        for (const char *id : {"idea-1", "idea-2", "idea-4", "idea-5", "idea-6"}) {
-            Check(folloup::SetIdeaAudioOnly(id, true), what + ": " + id + " has no transcript");
-        }
+        Open(kV5AllAudio);
+        Check(folloup::Ideas().count == 6, what + ": six ideas, none with a transcript");
+        NextPick(2, 5);  // the draft's deck picks the third of the five left: Yesterday 11:12 AM
         if (by_delete) {
             Click(P().delete_button);
             Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
@@ -900,6 +1098,7 @@ void TestWaitAgain()
         }
         const std::string want = by_delete ? "Idea deleted" : "Added to follow-ups";
         Check(ToastWords() == want && folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted, what + ": the outcome toast replaces the wait, the request runs on");
+        Check(ShownId() == kSix[3].id, what + ": another idea stands in its place, picked at random (" + ShownId() + ")");
         KeyDown();
         Settle();
         Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", what + ": at the next press the wait shows again (" + ToastWords() + ")");
@@ -913,9 +1112,9 @@ void TestWaitAgain()
         KeyDown();
         Settle();
         Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", what + ": a press does not take the wait away again");
-        Check(folloup::FinishTranscribe(true), what + ": the transcription finishes");
-        folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+        world::TranscriptionEnds(kIdeaTranscribed);
         Settle();
+        Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kSucceeded, what + ": the transcription finishes");
         Check(ToastWords() == "Transcript saved", what + ": the outcome of the request replaces the wait (" + ToastWords() + ")");
         KeyDown();
         Settle();
@@ -927,13 +1126,11 @@ void TestWaitAgain()
 // the request's end after it changes nothing there.
 void TestEmptyWhileBusy()
 {
-    Open(folloup::IdeasVariant::kV5);
-    while (folloup::Ideas().count > 0) {
-        const folloup::IdeasData &data = folloup::Ideas();
-        Check(folloup::FollowUpIdea(folloup::IdeaAt(data, data.shown).recording_id) == folloup::IdeaWrite::kDone, "an idea follows up and leaves the deck");
+    Open(kV5);
+    for (int left = folloup::Ideas().count; left > 0; --left) {
+        Click(Hidden(P().follow_up) ? P().follow_up_tonal : P().follow_up);  // the one Follow up the idea on show has
+        Check(folloup::Ideas().count == left - 1 && ToastWords() == "Added to follow-ups", "an idea follows up and leaves the deck (" + N(folloup::Ideas().count) + " left)");
     }
-    folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
-    Settle();
     const auto clean = [](const std::string &when) {
         const folloup::vibe::Parts p = P();
         Check(!Hidden(p.empty) && Hidden(p.transcribe) && !lv_obj_has_state(p.transcribe, LV_STATE_DISABLED), when + ": the empty panel shows, Transcribe hidden and not disabled");
@@ -943,9 +1140,9 @@ void TestEmptyWhileBusy()
     };
     Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted, "the request runs on with no idea left");
     clean("while it runs");
-    Check(folloup::FinishTranscribe(false), "the request ends with its idea gone");
-    folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+    world::TranscriptionEnds("");
     Settle();
+    Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kFailed, "the request ends with its idea gone");
     clean("after it ends");
 }
 
@@ -958,11 +1155,18 @@ void TestBlockedEnding()
         const char *cause;
     } rows[] = {{false, true, "To transcribe it, connect to Wi-Fi."}, {true, false, "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page."}};
     for (const auto &row : rows) {
-        Open(folloup::IdeasVariant::kV5);
-        folloup::SetIdeasLink(row.wifi, row.gemini);
-        Check(folloup::FinishTranscribe(false), "the request ends in failure");
-        folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+        Open(kV5);
+        // Wi-Fi drops, or Google refuses the key, while the request runs.
+        world::wifi.connected = row.wifi;
+        world::gemini_ready = row.gemini;
+        if (!row.wifi) {
+            world::WifiEvent(wifi_service::State::kDisconnected);
+        }
+        world::GeminiEvent();
         Settle();
+        world::TranscriptionEnds("");
+        Settle();
+        Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kFailed, "the request ends in failure");
         const folloup::vibe::Parts p = P();
         const std::string who = row.wifi ? "no Gemini" : "no Wi-Fi";
         Check(Words() == "No transcript" && TextOf(p.reason) == row.cause && !Hidden(p.reason), who + ": the box says No transcript and the cause under it (" + Words() + " / " + TextOf(p.reason) + ")");
@@ -972,17 +1176,33 @@ void TestBlockedEnding()
     }
 }
 
+// Gemini's readiness changing while Vibe check is on top draws it again with no other news: Transcribe and its reason follow the link.
+void TestGeminiChangeRedraws()
+{
+    Open(kV4);
+    Check(!lv_obj_has_state(P().transcribe, LV_STATE_DISABLED), "with Gemini ready, Transcribe is enabled");
+    world::gemini_ready = false;
+    world::GeminiEvent();
+    Settle();
+    Check(lv_obj_has_state(P().transcribe, LV_STATE_DISABLED) && widgets::DisabledReason(P().transcribe) == P().reason && !Hidden(P().reason),
+          "Gemini gone: Transcribe is disabled and the cause shows, with no other redraw (" + TextOf(P().reason) + ")");
+    world::gemini_ready = true;
+    world::GeminiEvent();
+    Settle();
+    Check(!lv_obj_has_state(P().transcribe, LV_STATE_DISABLED) && widgets::DisabledReason(P().transcribe) == nullptr, "Gemini back: Transcribe is enabled again");
+}
+
 // Transcribe with no Gemini or no Wi-Fi: it stays in place, disabled, and the box says why under "No transcript", the words linked as its reason.
 void TestNoTranscribe()
 {
     const struct {
-        folloup::IdeasVariant variant;
+        Scene scene;
         const char *cause;
         const char *frame;
-    } rows[] = {{folloup::IdeasVariant::kV12, "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.", "v12_no_gemini"},
-                {folloup::IdeasVariant::kV13, "To transcribe it, connect to Wi-Fi.", "v13_no_wifi"}};
+    } rows[] = {{kV12, "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.", "v12_no_gemini"},
+                {kV13, "To transcribe it, connect to Wi-Fi.", "v13_no_wifi"}};
     for (const auto &row : rows) {
-        Open(row.variant);
+        Open(row.scene);
         const folloup::vibe::Parts p = P();
         Check(Words() == "No transcript" && !Hidden(p.reason) && TextOf(p.reason) == row.cause,
               std::string(row.frame) + ": the box says No transcript, and under it \"" + row.cause + "\" (" + Words() + " / " + TextOf(p.reason) + ")");
@@ -1000,14 +1220,16 @@ void TestNoTranscribe()
               std::string(row.frame) + ": the words and the cause are both `body`");
         Check(widgets::TextViewPages(p.words) == 1, std::string(row.frame) + ": the words fit the one page (" + N(widgets::TextViewPages(p.words)) + ")");
         Check(Coords(p.reason).y2 < Coords(p.words.root).y1 + 9 * kLine, std::string(row.frame) + ": and the cause ends above the strip over the spare (" + N(Coords(p.reason).y2) + ")");
-        Check(!folloup::StartTranscribe("idea-3"), std::string(row.frame) + ": the model refuses to start a transcription");
         SaveFrame(row.frame);
+        Click(p.transcribe);  // a press that reaches it anyway
+        Check(!world::transcription_in_flight && world::session.phase == recording_session_service::Phase::kIdle,
+              std::string(row.frame) + ": the model refuses to start a transcription: the session is never asked");
         const std::vector<lv_obj_t *> walk = Walk(p.words.root);
         Check(Same(walk, {p.words.root, p.delete_button, p.refresh, p.follow_up_tonal, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4)}),
               std::string(row.frame) + ": the walk skips the disabled Transcribe (" + N(static_cast<int>(walk.size())) + " stops)");
     }
     // A transcript idea has no cause line: Transcribe is not in its foot.
-    Open(folloup::IdeasVariant::kV12);
+    Open(kV12);
     for (int i = 0; i < 20 && Hidden(P().follow_up); ++i) {
         Click(P().refresh);
     }
@@ -1019,13 +1241,13 @@ void TestNoTranscribe()
 void TestEmpty()
 {
     const struct {
-        folloup::IdeasVariant variant;
+        Scene scene;
         const char *words;
         const char *frame;
         bool slashed;
-    } rows[] = {{folloup::IdeasVariant::kV6, "No ideas to check", "v6_empty", false}, {folloup::IdeasVariant::kV7, "No SD card", "v7_no_card", true}};
+    } rows[] = {{kV6, "No ideas to check", "v6_empty", false}, {kV7, "No SD card", "v7_no_card", true}};
     for (const auto &row : rows) {
-        Open(row.variant);
+        Open(row.scene);
         const folloup::vibe::Parts p = P();
         Check(!Hidden(p.empty) && Hidden(p.header.date) && Hidden(p.header.counter) && Hidden(p.header.line.root) && Hidden(p.words.frame), std::string(row.frame) + ": the empty panel shows and the idea does not");
         Check(TextOf(Child(p.empty, 1)) == row.words, std::string(row.frame) + ": the line reads \"" + row.words + "\" (" + TextOf(Child(p.empty, 1)) + ")");
@@ -1047,14 +1269,13 @@ void TestEmpty()
 // The extremes: 99 of 99, the widest date, time and length.
 void TestExtremes()
 {
-    Open(folloup::IdeasVariant::kV8);
+    Open(kV8);
     const Box card = Coords(P().card), counter = Coords(P().header.counter), date = Coords(P().header.date), line = Coords(P().header.line.root);
     Check(Counter() == "99 of 99" && counter.x2 <= card.x2 - kInset + 1, "the counter reads 99 of 99 and stays in the card (" + Counter() + ")");
     Check(counter.x1 > date.x2 + 16, "the widest day, Wed 26 Nov 2025, leaves the counter 16 px clear (" + N(counter.x1 - date.x2 - 1) + ")");
     Check(TextOf(P().header.line.time) == "10:42 AM" && TextOf(P().header.line.duration) == "10 s", "the widest line reads 10:42 AM and 10 s");
     Check(Coords(P().header.line.duration).x2 < Coords(P().header.line.tag).x1, "the length leaves the tag clear (" + N(Coords(P().header.line.tag).x1 - Coords(P().header.line.duration).x2 - 1) + ")");
     Check(line.W() == 408, "the line is the card's inner width");
-    // 99 ideas, each deleted in turn: the count steps down, the repeat never runs out of the one it holds.
     Click(P().refresh);
     Check(folloup::Ideas().count == 99, "Refresh with 99 changes nothing in the count");
     SaveFrame("v8_extremes");
@@ -1063,10 +1284,7 @@ void TestExtremes()
 // Home's third row opens the route, and the footer's Home pops back.
 void TestRoute()
 {
-    folloup::sticky::Close();
-    router::PopToRoot();
-    Settle();
-    folloup::Use(folloup::IdeasVariant::kV1);
+    Prepare(kV1, true);
     Check(P().root == nullptr, "Vibe check is not up before it is opened");
     lv_obj_t *row = folloup::home::Row(2);
     lv_obj_send_event(row, LV_EVENT_CLICKED, nullptr);
@@ -1081,7 +1299,7 @@ void TestRoute()
 // The sentences the approved table gives as toasts, as the toast sets them at 26 px: how many lines each takes of the three. None is cut, none needs a fourth.
 void TestWordsFit()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     const char *toasts[] = {"Idea deleted",
                             "Couldn\xE2\x80\x99t delete the idea. Try again.",
                             "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.",
@@ -1111,7 +1329,7 @@ void TestWordsFit()
 // The remaining frames the draft draws: the ring on each foot button, the idea at rest.
 void SaveRest()
 {
-    Open(folloup::IdeasVariant::kV1);
+    Open(kV1);
     SaveFrame("v1_rest");
     Ring(P().refresh);
     SaveFrame("v1_ring_refresh");
@@ -1125,13 +1343,13 @@ void SaveRest()
     Ring(P().words.root);
     SaveFrame("v1_ring_words");
     UnringAll();
-    Open(folloup::IdeasVariant::kV2);
+    Open(kV2);
     SaveFrame("v2_one");
-    Open(folloup::IdeasVariant::kV3);
+    Open(kV3);
     Read(0);
     SaveFrame("v3_read1");
     CloseReading();
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     Ring(P().transcribe);
     SaveFrame("v4_ring_transcribe");
     Unring(P().transcribe);
@@ -1144,7 +1362,7 @@ void SaveRest()
     Ring(P().delete_button);
     SaveFrame("v4_ring_delete");
     UnringAll();
-    Open(folloup::IdeasVariant::kV4);
+    Open(kV4);
     SaveFrame("v4_rest");
 }
 
@@ -1166,6 +1384,7 @@ void RunChecks()
     TestWaitAgain();
     TestEmptyWhileBusy();
     TestBlockedEnding();
+    TestGeminiChangeRedraws();
     TestNoTranscribe();
     TestEmpty();
     TestExtremes();
@@ -1206,13 +1425,16 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    world::Reset();
+    world::Boot();  // the live model installs its boot steps before the shell seals the hooks, as on the device
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("vibe test: home did not build\n");
         return 1;
     }
-    static const router::Route kRoutes[] = {{"vibe-check", router::NoParam<folloup::vibe::Make>}};
-    router::AddRoutes({kRoutes, 1});
+    static const router::Route kRoutes[] = {{"vibe-check", router::NoParam<folloup::vibe::Make>},
+                                            {"settings", router::NoParam<folloup::settings::Make>}};
+    router::AddRoutes({kRoutes, 2});
     Settle();
     mkdir("build/host/vibe", 0755);
     s_geo = std::fopen("build/host/vibe/geometry.jsonl", "w");

@@ -2,7 +2,13 @@
 // computer with no board: Install() registers Home's two steps, the routes' boot step and auto-sleep's console word `sleep` with app_hooks, and the
 // shell's Seal(), root and first entry then work as on the board — the first run leaves Welcome on top of Home. A screen's late delete, as the router
 // frees a screen it replaced, leaves the toast callback of the screen that replaced it.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp
+// With the services' headers folloup.cpp installs the live model, auto-sleep's board side (live_sleep) and the bench's
+// `mic` word too; the live model runs over the world's stand-ins (tests/host/stand_ins/world.h), and each screen's wait
+// is a request the person starts: Transcribe on Vibe check and Details, a recording saved as a note or a to-do with
+// Gemini ready for Notes and To-dos, Save with Wi-Fi joined for Time (FOLLOUP_UI_PORT §6, step 3b). The microphone, the
+// IMU, the chip's light sleep and the display's touch and tick calls live_sleep and mic_bench reach are stood in below.
+// host-sources: @tests/host/stand_ins/live.sources
+// host-sources: components/folloup/folloup.cpp components/folloup/live_sleep.cpp components/folloup/mic_bench.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
@@ -23,7 +29,11 @@
 #include "../../components/folloup/welcome.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
+#include "board.h"
+#include "devices.h"
+#include "microphone_service.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -31,6 +41,40 @@
 namespace folloup {
 void Install();  // folloup.cpp's, which main's generated list calls
 }
+
+using recording_archive_service::RecordingTag;
+
+// --- What live_sleep and mic_bench reach on the board, which no screen here drives -------------------------------------------------
+namespace board {
+esp_err_t LightSleepUntilOk() { return ESP_OK; }
+}  // namespace board
+namespace devices {
+esp_err_t ReadMotion(Motion *) { return ESP_ERR_NOT_FOUND; }
+}  // namespace devices
+namespace microphone_service {
+esp_err_t Init() { return ESP_OK; }
+bool IsInitialized() { return true; }
+esp_err_t Enable() { return ESP_ERR_NOT_SUPPORTED; }
+esp_err_t Disable() { return ESP_OK; }
+esp_err_t ReadSamples(int16_t *, size_t, size_t *samples_read, uint32_t)
+{
+    *samples_read = 0;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+uint8_t CalculateLevelPercent(const int16_t *, size_t) { return 0; }
+uint8_t LastInputLevelPercent() { return 0; }
+void LogDebugStatus() {}
+bool IsEnabled() { return false; }
+esp_err_t DiscardMs(uint32_t) { return ESP_OK; }
+}  // namespace microphone_service
+namespace recording_service {
+void LogDebugStatus() {}
+void RecordedClip::ForEachChunk(const std::function<void(const int16_t *, size_t)> &) const {}
+}  // namespace recording_service
+namespace recording_archive_service {
+recording_service::RecordedClipPtr LoadClip(const std::string &) { return nullptr; }
+}  // namespace recording_archive_service
+uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *, uint32_t) { return crc; }  // the bench's `mic dump` is not run here
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -56,19 +100,14 @@ void ClearGroup()
 }
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-void SetOkHoldHandlers(void (*)(), void (*)()) {}
-void SetUpOkChordHandler(void (*)()) {}
-void AfterNextFrame(void (*)()) {}
-void HoldInput(bool) {}
-void SetPressGate(bool (*)(Press)) {}
-esp_err_t SleepPanel() { return ESP_OK; }
-void HoldGlass(bool) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
 void PlayCue(Cue) {}
-bool Lock(uint32_t) { return true; }
-void Unlock() {}
+esp_err_t SuspendTick(bool) { return ESP_OK; }
+esp_err_t RestartTouch() { return ESP_OK; }
+void HoldTouch(bool) {}
+void PressButton(Button, bool, uint32_t) {}
 }  // namespace lvgl_display
 
 namespace {
@@ -120,37 +159,131 @@ void Open(const char *route, const char *param = nullptr)
     Check(router::PushRoute(route, param) == ESP_OK, std::string(route) + " opens");
     Settle();
 }
+// The world the screens are drawn from: Sunday 29 November 2026 at 10:42 AM, a card holding an idea and a note with no
+// transcript yet and a to-do and a note with theirs, and the session saving a clip to the card and starting its
+// transcription with the save, as it does with Gemini ready. Wi-Fi joins and Gemini's key is accepted once the screens
+// are up (JoinNetwork).
+constexpr const char *kAudioIdea = "20261129-091500-ab01";
+constexpr const char *kAudioNote = "20261129-081000-ab02";
+void SetWorld()
+{
+    world::Reset();
+    world::onboarded_stored = false;  // the first run: Welcome was never finished
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::listing = {
+        world::Recording(kAudioIdea, RecordingTag::kIdea, world::At(2026, 11, 29, 9, 15), 4000, ""),
+        world::Recording(kAudioNote, RecordingTag::kNote, world::At(2026, 11, 29, 8, 10), 3000, ""),
+        world::Recording("20261128-180000-ab03", RecordingTag::kTask, world::At(2026, 11, 28, 18, 0), 6000,
+                         "Send Maya the revised budget"),
+        world::Recording("20261128-170000-ab04", RecordingTag::kNote, world::At(2026, 11, 28, 17, 0), 5000,
+                         "Water the plants"),
+    };
+    world::gemini_ready = true;
+    world::tag_writes_card = true;
+    world::tag_transcribes = true;
+}
+
+void JoinNetwork()
+{
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.saved_ssid = "Home";
+    world::wifi.has_saved_credentials = true;
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
+    Settle();
+}
+
+// The transcription running ends with no words, as a failed one does: the recording stays audio only, and the next
+// screen's request may start (one runs at a time).
+void EndTranscription()
+{
+    if (world::transcription_in_flight) {
+        world::TranscriptionEnds("", "UNAVAILABLE");
+        Settle();
+    }
+}
+
+// A control is chosen, as a tap on it is.
+void Tap(lv_obj_t *control)
+{
+    Check(control != nullptr, "the control is there to tap");
+    if (control != nullptr) {
+        lv_obj_send_event(control, LV_EVENT_CLICKED, nullptr);
+        Settle();
+    }
+}
+
+// A recording made over the screen on top and saved as `option` (0 Note, 1 To-do) on the "Save recording as" sheet:
+// OK held, the session holding a clip to tag at the release, the sheet's row chosen, the wait's frame drawn and the
+// write landing — the session starts its transcription with the save, the deck's own request.
+void RecordAndSave(int option)
+{
+    world::ok_hold_start();
+    Settle();
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;  // a clip long enough to keep
+    world::ok_hold_end();
+    Settle();
+    Check(widgets::SelectSheetOpen(), "the release opens \"Save recording as\"");
+    lv_group_t *g = lvgl_display::Group();
+    for (int i = 0; i < option; ++i) {
+        lv_group_focus_next(g);
+    }
+    Tap(lv_group_get_focused(g));
+    world::DrawFrame();  // "Saving…" is whole on the glass: the clip is written
+    Settle();
+}
+
+constexpr folloup::TranscribePhase kStarted = folloup::TranscribePhase::kStarted;
+
 void OpenIdeas()
 {
-    folloup::Use(folloup::IdeasVariant::kV5);
+    EndTranscription();
     Open("vibe-check");
+    Tap(folloup::vibe::PartsNow().transcribe);  // Transcribe on the idea with no transcript
+    Check(folloup::Ideas().transcribe.phase == kStarted && world::transcribing_id == kAudioIdea,
+          "Vibe check's Transcribe began the idea's transcription through the session");
 }
 void OpenNotes()
 {
-    folloup::Use(folloup::NotesVariant::kN5);
+    EndTranscription();
     Open("notes");
+    RecordAndSave(0);
+    Check(folloup::Notes().transcribe.phase == kStarted && world::transcription_in_flight,
+          "a recording saved as a note: Notes' request runs, as the session began it with the save");
 }
 void OpenTodos()
 {
-    folloup::Use(folloup::TodosVariant::kD5);
+    EndTranscription();
     Open("todos");
+    RecordAndSave(1);
+    Check(folloup::Todos().transcribe.phase == kStarted && world::transcription_in_flight,
+          "a recording saved as a to-do: To-dos' request runs, as the session began it with the save");
 }
 void OpenDetails()
 {
-    folloup::Use(folloup::DetailsVariant::kI4);
-    Open("details", folloup::Details().item.recording_id);
+    EndTranscription();
+    Open("details", kAudioNote);
+    Tap(folloup::details::PartsNow().transcribe);  // Transcribe on the note with no transcript
+    Check(folloup::Details().transcribe.phase == kStarted && world::transcribing_id == kAudioNote,
+          "Details' Transcribe began the note's transcription through the session");
 }
+// Save with Wi-Fi joined asks the network for the time; a sync that still runs is shown by a Time built afresh.
 void OpenTime()
 {
-    folloup::Use(folloup::TimeVariant::kT4);
     Open("settings.time");
+    if (folloup::Time().sync.phase != folloup::TimePhase::kStarted) {
+        Tap(folloup::time_page::PartsNow().save);
+    }
 }
 
 // The first run, as the shell starts it and with no step registered by hand: after `Install()` and `Seal()`, SetRoot with the flag unset makes Home's first entry, which leaves Welcome on top
 // of Home at depth 2 before any refresh (FOLLOUP_UI_PORT §18). Deleting `OnHomeEntered(welcome::OpenAtFirstEntry)` from `Install()` fails it. Welcome is left, the flag set, as the other tests expect.
 void TestFirstRunWiring()
 {
-    folloup::Use(folloup::WelcomeVariant::kO1);
+    Check(!folloup::Welcome().seen, "NVS holds no onboarded flag: the live model reads the first run");
     const int flushes = s_flushes;
     Check(router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) == ESP_OK, "the root builds with Home's registered content");
     Check(router::Depth() == 2 && folloup::welcome::Root() != nullptr && lv_screen_active() == folloup::welcome::Root(), "at the first run Install()'s Home-entered step leaves Welcome on top of Home");
@@ -159,20 +292,32 @@ void TestFirstRunWiring()
     Check(s_flushes == flushes, "SetRoot draws nothing itself");
     Check(folloup::welcome::Root() != nullptr && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opens on card 1");
     router::PopToRoot();
-    folloup::MarkWelcomeSeen();
+    folloup::MarkWelcomeSeen();  // Welcome finished, as its Done or Skip marks it
+    Check(world::onboarded_stored && world::onboarded_value == 1 && folloup::Welcome().seen,
+          "Welcome finished: the flag is kept in NVS, and the live model reads it seen");
 }
 
 void TestInstall()
 {
     std::printf("Install registers Home's steps and the word\n");
     folloup::Install();
-    Check(app_hooks::ConsoleWordCount() == 1 && std::strcmp(app_hooks::ConsoleWord(0), "sleep") == 0, "the one console word is auto-sleep's `sleep`");
+    // Auto-sleep's `sleep` first, then the live model's words and the bench's `mic`, which folloup.cpp installs with the services' headers.
+    const char *const kWords[] = {"sleep", "clock", "welcome", "gemini", "wifi", "mic"};
+    const size_t words = app_hooks::ConsoleWordCount();
+    bool all = words == sizeof kWords / sizeof kWords[0];
+    for (size_t i = 0; all && i < words; ++i) {
+        all = std::strcmp(app_hooks::ConsoleWord(i), kWords[i]) == 0;
+    }
+    Check(all, "the console words are auto-sleep's `sleep`, the live model's clock, welcome, gemini and wifi, and the bench's mic (" + std::to_string(words) + ")");
     app_hooks::Seal();
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
     folloup::Install();
-    Check(app_hooks::ConsoleWordCount() == 1, "an Install() after Seal() adds no word");
-    // The boot's routes, as the shell's `kBoardUp` step adds them: Welcome's push needs its route, and Install() alone must have wired the step that pushes it.
-    app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+    Check(app_hooks::ConsoleWordCount() == words, "an Install() after Seal() adds no word");
+    // The boot's steps over the world, as the shell runs them: the routes at `kBoardUp` (Welcome's push needs its route, and Install() alone must have wired the step that pushes it),
+    // the clock, the card and the first-run flag read, then `kReady`'s.
+    SetWorld();
+    world::LiveInstalled();
+    world::Boot();
     TestFirstRunWiring();
     Settle();
     Check(folloup::home::Row(0) != nullptr, "Home's rows are there: OnHomeBuilt ran Build");
@@ -313,6 +458,9 @@ int main()
         return 1;
     }
     TestInstall();
+    JoinNetwork();  // Transcribe and the time's sync need Wi-Fi joined and Gemini's key accepted
+    Check(folloup::Status().wifi == widgets::WifiState::kConnected && folloup::Status().gemini_ready,
+          "Wi-Fi joined and Gemini ready, as the services told the live model");
     TestToastGoneAcrossScreens();
     TestToastGoneDetails();
     TestToastGoneTime();

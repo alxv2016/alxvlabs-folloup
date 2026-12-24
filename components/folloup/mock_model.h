@@ -410,6 +410,11 @@ void Use(DetailsVariant variant);
 // ready, and a recording that is being transcribed there is being transcribed here. The recording of the variant on show stays as the variant has it. False, and nothing changes, when no
 // deck holds the id.
 bool OpenDetails(const char *recording_id);
+// The list a live recording is opened from, which a recording in more than one list cannot tell: Notes and To-dos say so just before they push `details`, and the next OpenDetails
+// takes it, so a transcription Details starts there is that list's request, its wait and its outcome told on the list in the list's words (FOLLOUP_UI_PORT §13). Any other push —
+// Follow-ups', a test's — leaves it kNone: Details' own request. A request already running for the recording is the one Details follows, whichever owner holds it.
+enum class DetailsFrom : uint8_t { kNone, kNotes, kTodos };
+void OpenDetailsFrom(DetailsFrom from);
 // Transcribe: the request starts (the generation up one) and the deck it was opened from shows the recording transcribing; false for a recording with its transcript, no Gemini, or a
 // request already in flight (the earlier firmware's guard, `BeginArchivedTranscription` and `transcription_service` `request_in_flight`). The request is the list's own where the list has
 // one (Notes', To-dos'), so a transcription that runs survives Back and a new Open, and the list follows it. FinishDetailsTranscription: the outcome lands — on success the recording and
@@ -750,8 +755,8 @@ void MarkTimeSyncTold();
 // --- Welcome (FOLLOUP_UI_PORT §18) -------------------------------------------------------------------------------------------------------------
 //
 // Welcome is the earlier firmware's onboarding carousel on the kit: six cards, shown at the first run until they were finished or skipped (the flag the old keeps in NVS, `app_state/onboarded`,
-// read by `OnboardingViewed` and written by `MarkOnboardingViewed`) and again from Settings' Setup guide, which leaves the flag alone (`s_onboarding_from_settings`). The mock holds the flag,
-// how Welcome was opened and the card it starts on.
+// read by `OnboardingViewed` and written by `MarkOnboardingViewed`) and again from Settings' Setup guide, which leaves the flag alone (`s_onboarding_from_settings`). The model holds the flag
+// as the live model read it from NVS (`LiveWelcome`), how Welcome was opened and the card it starts on.
 
 struct WelcomeData {
     bool seen;           // the first-run flag: onboarding was finished or skipped at the first run. True in every boot but the first-run variants'

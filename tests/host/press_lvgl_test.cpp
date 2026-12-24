@@ -6,7 +6,8 @@
 // and writes the event order of a tap — touch, pressed frame, act — to build/host/press/order.txt.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// Home is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b).
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh press
 
 #include <algorithm>
@@ -30,10 +31,12 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+namespace archive = recording_archive_service;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------
 
@@ -944,10 +947,45 @@ void TestHomePresses(lv_obj_t *list, lv_obj_t *footer)
     }
 }
 
-// Home, as the glass has it, with the mocked model's first variant: rendered, then pressed.
+// P1's card, as home_lvgl_test draws it: 5 To-dos, the first 2 done, then 12 Notes, the first 3 of all marked for follow-up, each a
+// minute apart on Nov 28, 2026; and B1's bar from the boot — 10:42 AM on Sunday Nov 29, 2026, the gauge at 82 %, no USB. The live model
+// is booted over it before the seal, as the shell boots it.
+void BootP1()
+{
+    world::Reset();
+    constexpr int kTodos = 5, kDone = 2, kNotes = 12, kFollowups = 3;
+    for (int i = 0; i < kTodos + kNotes; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20261128-00%02d00-%04x", i, i);
+        const bool todo = i < kTodos;
+        world::listing.push_back(world::Recording(id, todo ? archive::RecordingTag::kTask : archive::RecordingTag::kNote,
+                                                  world::At(2026, 11, 28, 0, i), 3000, "", i < kFollowups, todo && i < kDone));
+    }
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::Boot();
+}
+
+// The rest of B1's bar, as the services tell it after the boot: Wi-Fi joined to "Home", and Gemini's key checked, so the star shows.
+void JoinB1()
+{
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.ip_address = "192.168.1.20";
+    world::WifiEvent(wifi_service::State::kConnected);
+    world::gemini_ready = true;
+    world::GeminiEvent();
+}
+
+// Home, as the glass has it, drawn from the live model over P1's card under B1's bar: rendered, then pressed.
 void TestHome()
 {
-    folloup::Use(folloup::Variant::kP1);
+    const widgets::DeviceStatus &bar = folloup::Status();
+    Check(folloup::Home().todos_total == 5 && folloup::Home().todos_done == 2 && folloup::Home().notes == 12 &&
+              folloup::Home().followups == 3 && bar.clock != nullptr && std::strcmp(bar.clock, "10:42 AM") == 0 &&
+              bar.wifi == widgets::WifiState::kConnected && bar.gemini_ready && bar.battery_percent == 82 && !bar.charging,
+          "Home is drawn over P1's card under B1's bar, from the live model");
     router::PopToRoot();
     folloup::home::Apply(folloup::Home(), folloup::Status());
     folloup::home::SetGreeting(1);
@@ -1014,7 +1052,9 @@ bool Start()
     router::AddRoutes({kBuilt, 1});
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    BootP1();
     app_hooks::Seal();
+    JoinB1();  // the services' news lands on LVGL's next pass, below
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("press test: home did not build\n");
         return false;

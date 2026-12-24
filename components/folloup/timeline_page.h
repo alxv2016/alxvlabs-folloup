@@ -90,8 +90,9 @@ void PageNews(const RecordingsPage &page, widgets::ToastKind kind, const char *w
 const FollowupItem *BeginActing(RecordingsPage &page, const FollowupsData &data, int day, int item);
 // The actions sheet, titled "<the day's label>, <the time>", with the four `options`; `picked` is told the index.
 void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem &item, const char *const *options, void (*picked)(int index, void *user));
-// Open: the recording's details, the route `details` with its id (FOLLOUP_UI_PORT §13). A build that registered no such route, a host test of one list alone, ticks and opens nothing.
-void OpenActingDetails(const RecordingsPage &page);
+// Open: the recording's details, the route `details` with its id, the model told first which list it is `from`, so a transcription Details starts is that list's (FOLLOUP_UI_PORT §13).
+// A build that registered no such route, a host test of one list alone, ticks and opens nothing.
+void OpenActingDetails(const RecordingsPage &page, DetailsFrom from);
 // The acting recording in `data`. Gone from the list, it answers as a refusal for no reason the logic knows, in the picked option's `failed` words, and returns nullptr, so
 // every write is answered.
 const FollowupItem *ActingItem(const RecordingsPage &page, const FollowupsData &data, const char *failed);

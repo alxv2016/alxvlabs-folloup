@@ -1228,3 +1228,111 @@
 {"at": "2026-12-23T22:24:56", "kind": "kit", "task": "the guard refuses cp, mv, install and ditto writing onto a file of the repo's own, as it refuses a script's write and sed -i; repo files change through the Edit and Write tools", "base": "225b1ea", "files": [".agents/agents/ui-designer.md"], "text": "agents/ui-designer.md: its boundary says the guard also refuses a copy or move over a repo file"}
 {"at": "2026-12-23T22:28:15", "kind": "kit", "task": "the guard refuses cp, mv, install and ditto writing onto a file of the repo's own, as it refuses a script's write and sed -i; repo files change through the Edit and Write tools", "base": "225b1ea", "files": [".agents/agents/ui-designer.md"], "text": "agents/ui-designer.md: its boundary says the guard also refuses a copy, move, link or install over a repo file"}
 {"at": "2026-12-23T22:28:32", "kind": "kit", "task": "the guard refuses cp, mv, install and ditto writing onto a file of the repo's own, as it refuses a script's write and sed -i; repo files change through the Edit and Write tools", "base": "225b1ea", "files": [".agents/agents/ui-designer.md", ".agents/skills/ui-designer/SKILL.md"], "text": "agents/ui-designer.md: its boundary says the guard also refuses a copy, move, link or install over a repo file; skills/ui-designer/SKILL.md: the sed-and-snippet trap names the same refusal"}
+{"at": "2026-12-23T23:16:05", "kind": "kit", "task": "Slice 7 part 3b: the host's screen tests and the screen audit draw their states from the live model over shared stand-ins of the services, not the mock's variants; no approved screen's pixels move", "base": "d3f9e84", "files": [".agents/skills/build-run-test/SKILL.md"], "text": ".agents/skills/build-run-test/SKILL.md: rule 10 names the shared world of stand-ins (tests/host/stand_ins/world.cpp), the @live.sources word and booting the world before app_hooks::Seal()"}
+{"at": "2026-12-23T23:56:19", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-23T23:57:00", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-23T23:57:18", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-23T23:57:18", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "help"}
+{"at": "2026-12-23T23:57:37", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-23T23:57:53", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-23T23:58:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-23T23:58:30", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-23T23:58:30", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-23T23:58:55", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-23T23:59:16", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-23T23:59:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-23T23:59:58", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:00:14", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:00:15", "kind": "kit", "task": "Slice 7 part 3b: the host's screen tests and the screen audit draw their states from the live model over shared stand-ins of the services, not the mock's variants; no approved screen's pixels move", "base": "d3f9e84", "files": [".agents/skills/build-run-test/SKILL.md", ".agents/skills/harness/scripts/code_proxies.py"], "text": ".agents/skills/harness/scripts/code_proxies.py: the tests proxy expands a sources line's @<file> word into the files it lists, as tests/host/run.sh does, so a live-model screen test counts the screens it builds (the person's yes); .agents/skills/build-run-test/SKILL.md: rule 10 names the shared world of stand-ins, the @live.sources word and booting the world before app_hooks::Seal()"}
+{"at": "2026-12-24T00:00:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:00:45", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:01:04", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:01:04", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:01:43", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:01:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:01:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:02:18", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:02:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:02:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:03:02", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:03:18", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:03:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:03:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:03:52", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:04:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-24T00:04:23", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:04:23", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:04:37", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-24T00:05:10", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key up"}
+{"at": "2026-12-24T00:05:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-24T00:30:40", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-24T00:31:20", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-24T00:31:40", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-24T00:31:47", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-24T00:32:04", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561 key down"}
+{"at": "2026-12-24T00:32:26", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:32:52", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:33:14", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:33:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:34:07", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:34:25", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:34:45", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:35:25", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:35:44", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P pages"}
+{"at": "2026-12-24T00:35:44", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P"}
+{"at": "2026-12-24T00:36:58", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P stop"}
+{"at": "2026-12-24T00:37:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P help"}
+{"at": "2026-12-24T00:39:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:39:25", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:39:44", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:40:00", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:40:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:40:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:40:53", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:41:09", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:41:31", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:41:53", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:42:13", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:42:35", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:42:52", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:43:07", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:43:26", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:43:49", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:43:49", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:44:17", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:44:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:45:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:45:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:50:07", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port $P"}
+{"at": "2026-12-24T00:50:07", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port $P"}
+{"at": "2026-12-24T00:51:03", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P"}
+{"at": "2026-12-24T00:51:21", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:51:43", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:52:08", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-24T00:52:16", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:52:39", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:52:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:52:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:53:29", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:53:45", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:54:05", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:54:05", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:54:36", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:54:55", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:54:55", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:55:22", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:55:22", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:55:46", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:56:12", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:56:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:56:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:56:59", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:57:15", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:57:15", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:57:42", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:58:07", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key down"}
+{"at": "2026-12-24T00:58:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:58:28", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
+{"at": "2026-12-24T00:58:58", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:59:14", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
+{"at": "2026-12-24T00:59:30", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}

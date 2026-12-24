@@ -2,10 +2,14 @@
 // actions sheet, on the computer with no board: the chord opens "Shut down device?" with the earlier firmware's words, Cancel and Ok, the ring on
 // Cancel; Cancel leaves nothing behind; Ok puts the power mark into the bar's status and leaves once its frame is on the glass, once; and the chord
 // does nothing while the card is being written, a dialog or the keyboard is open, and opens over an actions sheet (FOLLOUP_UI_PORT §19).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/folloup/mock_model.cpp components/folloup/power_off.cpp
+// The device's side is the live model's over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the
+// card's writing, the bar it draws, and the leaving — the panel put to sleep, then a board whose rail does not fall here, which falls
+// through to power_off::Failed as on a board where it did not.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh power_off
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "app_hooks.h"
@@ -14,20 +18,20 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace po = folloup::power_off;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
+// The chord's handler, the input hold and the wait for the next frame are world.cpp's (world::up_ok_chord, world::input_held,
+// world::FrameWaiting and world::DrawFrame).
 
 namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
-void (*s_chord)() = nullptr;
-void (*s_after_frame)() = nullptr;
-int s_after_frame_calls = 0;
 }  // namespace
 
 namespace lvgl_display {
@@ -49,14 +53,6 @@ void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
 void PlayCue(Cue) {}
-void SetUpOkChordHandler(void (*chord)()) { s_chord = chord; }
-bool s_held = false;
-void HoldInput(bool held) { s_held = held; }
-void AfterNextFrame(void (*run)())
-{
-    s_after_frame = run;
-    ++s_after_frame_calls;
-}
 }  // namespace lvgl_display
 
 namespace {
@@ -85,12 +81,12 @@ void Settle()
     }
 }
 
-// The device's side, as the live model sets it: the card's writing, and how many times the board left.
-bool s_busy = false;
-int s_left = 0;
-bool Busy() { return s_busy; }
-void Left() { ++s_left; }
-constexpr po::Leaving kLeaving = {Busy, Left};
+// One pass of LVGL's task, 20 ms on: what the services told lands, and the live model's leave timer (50 ms) does not yet fire.
+void Pass()
+{
+    s_ms += 20;
+    lv_timer_handler();
+}
 
 lv_obj_t *Stop(uint32_t k) { return lv_group_get_obj_by_index(s_bound, k); }
 
@@ -135,8 +131,8 @@ std::unique_ptr<router::Screen> Blank()
 
 void TestChordOpens()
 {
-    Check(s_chord != nullptr, "kReady registers the chord's handler");
-    s_chord();
+    Check(world::up_ok_chord != nullptr, "kReady registers the chord's handler");
+    world::up_ok_chord();
     Check(!widgets::DialogOpen(), "the chord builds nothing in the read: it is deferred");
     Settle();
     Check(widgets::DialogOpen(), "the chord opens the dialog on LVGL's next pass");
@@ -157,16 +153,21 @@ void TestChordOpens()
 void TestCancel()
 {
     Click(Stop(0));
-    Check(!widgets::DialogOpen() && s_after_frame_calls == 0 && s_left == 0, "Cancel closes it and leaves nothing behind");
+    Check(!widgets::DialogOpen() && !world::FrameWaiting() && !world::input_held && world::panel_sleeps == 0,
+          "Cancel closes it and leaves nothing behind");
     Check(!folloup::Status().powering_off, "and the bar has no power mark");
 }
 
 void TestBlocked()
 {
-    s_busy = true;
+    world::write_busy = true;
     po::Open();
     Check(!widgets::DialogOpen(), "the chord does nothing while the card is being written");
-    s_busy = false;
+    world::write_busy = false;
+    world::formatting = true;
+    po::Open();
+    Check(!widgets::DialogOpen(), "nor while the card is being formatted");
+    world::formatting = false;
     widgets::DialogConfig other{};
     other.title = "Other";
     other.message = "Another dialog.";
@@ -241,23 +242,45 @@ void TestOk()
     Settle();
     Click(Stop(1));
     Check(!widgets::DialogOpen(), "Ok closes the dialog");
-    Check(lvgl_display::s_held, "and every press is dropped from Ok, before the frame");
+    Check(world::input_held, "and every press is dropped from Ok, before the frame");
     Check(folloup::Status().powering_off, "and the bar's status carries the power mark");
-    Check(s_after_frame_calls == 1 && s_left == 0, "the board leaves only once that frame is on the glass");
+    Check(world::FrameWaiting() && world::panel_sleeps == 0, "the board leaves only once that frame is on the glass");
     po::Open();
     Settle();
-    Check(!widgets::DialogOpen() && s_after_frame_calls == 1, "the chord opens nothing once Ok was chosen");
-    s_after_frame();
-    Check(s_left == 1, "then it leaves, once");
-    folloup::UseStatus(folloup::Bar::kB2);
-    Check(folloup::Status().powering_off, "the mark stays whatever the bar is drawn from next");
+    Check(!widgets::DialogOpen() && world::FrameWaiting() && world::panel_sleeps == 0, "the chord opens nothing once Ok was chosen");
+    world::DrawFrame();
+    Check(!world::FrameWaiting() && world::panel_sleeps == 0, "the frame on the glass starts the leaving, which waits for no write");
+    // The bar drawn from the world's next state, B2's (9:05 AM, Wi-Fi off, no star, 15 %): the radio goes off as Settings' toggle
+    // turns it, the station drops and Gemini's service hears the network go; and the status task reads the clock with the gauge. Its poll
+    // ticks the bar as the minute turns, which a fresh run of the task (world::Poll) never sees, or at once when USB comes or goes: the
+    // cable plugged in and pulled out, a poll each.
+    folloup::SetWifi(false);
+    world::wifi.connected = false;
+    world::wifi.ssid.clear();
+    world::WifiEvent(wifi_service::State::kDisconnected);
+    world::GeminiEvent();
+    world::now = world::At(2026, 11, 29, 9, 5);
+    world::percent = 15;
+    world::usb = true;
+    world::Poll();
+    world::usb = false;
+    world::Poll();
+    Pass();
+    const widgets::DeviceStatus &bar = folloup::Status();
+    Check(bar.clock != nullptr && std::strcmp(bar.clock, "9:05 AM") == 0 && bar.wifi == widgets::WifiState::kOff &&
+              !bar.gemini_ready && bar.battery_percent == 15 && !bar.charging,
+          "the bar is drawn from B2's state next");
+    Check(bar.powering_off, "the mark stays whatever the bar is drawn from next");
+    Settle();
+    Check(world::panel_sleeps == 1, "then it leaves, once: the panel put to sleep");
 }
 
-// A leaving that fell through, the board still running: the earlier firmware's ShutdownTask gave the keys back and cleared its mark.
+// A leaving that fell through, the board still running: the earlier firmware's ShutdownTask gave the keys back and cleared its mark. The
+// world's board returns from PowerOff and from deep sleep, as a board where the rail did not fall, so the live model's leaving ends in
+// power_off::Failed.
 void TestFailed()
 {
-    po::Failed();
-    Check(!lvgl_display::s_held && !folloup::Status().powering_off, "a leaving that fell through gives the keys back and clears the mark");
+    Check(!world::input_held && !folloup::Status().powering_off, "a leaving that fell through gives the keys back and clears the mark");
     po::Open();
     Settle();
     Check(widgets::DialogOpen() && Words(Stop(1)) == "Ok", "and the chord asks again");
@@ -293,15 +316,29 @@ int main()
         std::printf("power-off test: ui or the router did not start\n");
         return 1;
     }
+    // The feature registers power-off's chord, and the live model its boot steps and the leaving (world::Boot's Install); the board
+    // comes up under B1's bar — 10:42 AM, the gauge at 82 % — joined, with Gemini's key checked.
     po::Install();
-    po::SetLeaving(&kLeaving);
+    world::Reset();
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::Boot();
     app_hooks::Seal();
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::WifiEvent(wifi_service::State::kConnected);
+    world::gemini_ready = true;
+    world::GeminiEvent();
     if (router::SetRoot(Blank()) != ESP_OK) {
         std::printf("power-off test: the root did not build\n");
         return 1;
     }
     Settle();
-    app_hooks::RunBoot(app_hooks::Phase::kReady);
+    const widgets::DeviceStatus &bar = folloup::Status();
+    Check(bar.clock != nullptr && std::strcmp(bar.clock, "10:42 AM") == 0 && bar.wifi == widgets::WifiState::kConnected &&
+              bar.gemini_ready && bar.battery_percent == 82 && !bar.powering_off,
+          "the bar is B1's, from the live model");
     TestChordOpens();
     TestCancel();
     TestBlocked();

@@ -1,0 +1,20 @@
+# The sources every screen test drawn from the live model links (FOLLOUP_UI_PORT §6, step 3b): the kit, the router,
+# every FolloUp screen, the live model and its lists, summaries, Wi-Fi and Gemini, and the services' stand-ins in
+# world.cpp. A test names it with `// host-sources: @tests/host/stand_ins/live.sources` and adds only what is its own.
+# folloup.cpp is not here: it installs the board's sleep and the microphone's bench word besides, which folloup_lvgl_test
+# stands in for itself.
+components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c
+components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp
+components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp
+components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
+components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp
+components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp
+components/folloup/followups.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp
+components/folloup/request_button.cpp components/folloup/notes.cpp components/folloup/todos.cpp
+components/folloup/details.cpp components/folloup/record.cpp components/folloup/summary.cpp components/folloup/vibe.cpp
+components/folloup/settings.cpp components/folloup/network_details.cpp components/folloup/wifi.cpp
+components/folloup/time_page.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp
+components/folloup/auto_sleep.cpp
+components/folloup/mock_model.cpp components/folloup/live_model.cpp components/folloup/live_lists.cpp
+components/folloup/live_summary.cpp components/folloup/live_wifi.cpp components/folloup/live_gemini.cpp
+tests/host/stand_ins/world.cpp

@@ -4,7 +4,8 @@
 // of them: the column (the date as the title, the header line with the tag at its right end, twelve whole lines of `title`, Back and Transcribe), the walk and where it opens, Open
 // from Follow-ups, Notes and To-dos and Back to the list with its rows following the model, Transcribe and its outcomes, the request that outlives Back, the reasons Transcribe is
 // disabled and where the focus waits, each toast with its sound, and the model's writes (FOLLOUP_UI_PORT §13).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// Every state is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini, and every outcome the transcription service's end (FOLLOUP_UI_PORT §6, step 3b).
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh details_lvgl
 
 #include <cstdint>
@@ -36,9 +37,12 @@
 #include "widgets/tag.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
+#include "stand_ins/world.h"
 
 namespace dt = design_tokens;
 namespace fd = folloup::details;
+namespace archive = recording_archive_service;
+using archive::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -210,20 +214,154 @@ void SaveFrame(const std::string &name)
     SaveBoxes(name);
 }
 
+// --- The world ----------------------------------------------------------------------------------------------------------------------
+// Today is Monday 30 Nov 2026, so the approved draw's days read Today, Sat 28 Nov, Thu 26 Nov and Tue 24 Nov (the day before today would read Yesterday); the bar reads
+// 10:42 AM, Wi-Fi joined, Gemini ready and 82 % off USB, as the approved draw's B1.
+
+// The approved draw's words: the short transcript, the long one, which pages, and the words a transcription brings a list's recording.
+constexpr const char *kShort = "Send Maya the revised budget by Friday, with the finance team copied in before the review.";
+constexpr const char *kLong =
+    "A shared list for the team offsite, so everyone can add what they want to bring and we stop doubling up on snacks. Ask Priya whether the "
+    "venue has a fridge we can use, and whether we can get in the night before to set up the tables. Remind everyone about the parking: the lot "
+    "by the lake fills by nine, so car pools from the office leave at eight. Bring the spare extension leads from the cupboard, the speaker, and "
+    "the printed maps for the walk in the afternoon. Last year the walk ran long, so plan the lunch for one and keep the talks short.";
+constexpr const char *kCompost = "Order the compost and the cedar boards before the weekend.";
+constexpr const char *kMaya = "Send Maya the revised budget by Friday";
+constexpr const char *kLimit = "RESOURCE_EXHAUSTED";  // Gemini's code for its limit
+
+std::tm Nov(int day, int hour, int minute) { return world::At(2026, 11, day, hour, minute); }
+
+archive::RecordingEntry Rec(const char *id, RecordingTag tag, const std::tm &at, uint32_t ms, const char *words, bool follow_up = false, bool completed = false)
+{
+    return world::Recording(id, tag, at, ms, words, follow_up, completed);
+}
+
+// A recording saved while the clock was never set: no date to group it under and no time.
+archive::RecordingEntry Undated(const char *id, RecordingTag tag, uint32_t ms, const char *words)
+{
+    archive::RecordingEntry entry = world::Recording(id, tag, world::At(1970, 1, 1, 0, 0), ms, words);
+    entry.metadata.created_local_date.clear();
+    return entry;
+}
+
+// The approved draw's eleven notes over four days (Notes' list), a follow-up among them pinned.
+void AddNotes(std::vector<archive::RecordingEntry> &card)
+{
+    const RecordingTag note = RecordingTag::kNote, idea = RecordingTag::kIdea;
+    card.push_back(Rec("note-01", note, Nov(30, 9, 30), 2000, "Ideas for the garden: raised beds by the fence"));
+    card.push_back(Rec("note-02", idea, Nov(30, 8, 40), 4000, "A shared list for the team offsite", true));
+    card.push_back(Rec("note-03", note, Nov(30, 8, 2), 3000, ""));
+    card.push_back(Rec("note-04", note, Nov(28, 18, 30), 1000, "Notes from the call with the landlord"));
+    card.push_back(Rec("note-05", idea, Nov(28, 16, 10), 3000, "A podcast about old maps"));
+    card.push_back(Rec("note-06", note, Nov(28, 11, 5), 9000, "Water the plants on the balcony", true));
+    card.push_back(Rec("note-07", idea, Nov(28, 9, 20), 4000, "Book the venue before the price goes up"));
+    card.push_back(Rec("note-08", note, Nov(26, 17, 45), 2000, "Renew the parking permit online"));
+    card.push_back(Rec("note-09", note, Nov(26, 13, 15), 8000, ""));
+    card.push_back(Rec("note-10", idea, Nov(24, 19, 50), 1000, "A reading corner by the window"));
+    card.push_back(Rec("note-11", note, Nov(24, 15, 30), 3000, "Send the signed lease back to Priya"));
+}
+
+enum class Card : uint8_t {
+    kDetails,         // the six recordings the approved Details draw shows
+    kNotesTodos,      // the eleven notes and the approved draw's nine to-dos over three days (To-dos' list)
+    kNotesFollowups,  // the eleven notes and six to-dos flagged follow-up, the fifth follow-up (rec-05) audio only
+};
+
+std::vector<archive::RecordingEntry> Listing(Card card)
+{
+    std::vector<archive::RecordingEntry> c;
+    const RecordingTag task = RecordingTag::kTask;
+    switch (card) {
+    case Card::kDetails:
+        c.push_back(Rec("detail-01", RecordingTag::kIdea, Nov(30, 16, 20), 4000, kShort));
+        c.push_back(Rec("detail-02", RecordingTag::kIdea, Nov(30, 16, 20), 9000, kLong));
+        c.push_back(Rec("detail-03", RecordingTag::kIdea, Nov(30, 16, 20), 8000, ""));
+        c.push_back(Rec("detail-04", RecordingTag::kIdea, Nov(30, 16, 20), 4000, kShort, true));
+        c.push_back(Undated("detail-05", RecordingTag::kNote, 6000, kShort));
+        // The widest title ("Wed 26 Nov 2025"), the widest line (an 8-character time, "10 s", the pin) and the widest tag, "To-do".
+        c.push_back(Rec("detail-06", task, world::At(2025, 11, 26, 10, 42), 10000, kShort, true));
+        break;
+    case Card::kNotesTodos:
+        AddNotes(c);
+        c.push_back(Rec("todo-01", task, Nov(30, 9, 15), 8000, kMaya));
+        c.push_back(Rec("todo-02", task, Nov(30, 8, 40), 4000, "Call the bank about the card limit", true));
+        c.push_back(Rec("todo-03", task, Nov(30, 8, 2), 10000, "Ask Sam for the design files", false, true));
+        c.push_back(Rec("todo-04", task, Nov(28, 18, 30), 6000, ""));
+        c.push_back(Rec("todo-05", task, Nov(28, 16, 10), 2000, "Renew the parking permit online", false, true));
+        c.push_back(Rec("todo-06", task, Nov(28, 11, 5), 9000, "Water the plants on the balcony"));
+        c.push_back(Rec("todo-07", task, Nov(28, 9, 20), 4000, "Book the venue before the price goes up", true));
+        c.push_back(Rec("todo-08", task, Nov(26, 17, 45), 2000, "Pick up the dry cleaning on Thursday"));
+        c.push_back(Rec("todo-09", task, Nov(26, 13, 15), 8000, "Send the signed lease back to Priya", false, true));
+        break;
+    case Card::kNotesFollowups:
+        // Follow-ups: rec-01, note-02, rec-03 today; rec-04, rec-05 (audio only), note-06 on Saturday; rec-08, rec-09 (audio only) on Thursday.
+        AddNotes(c);
+        c.push_back(Rec("rec-01", task, Nov(30, 9, 15), 8000, kMaya, true));
+        c.push_back(Rec("rec-03", task, Nov(30, 8, 2), 10000, "Call the bank about the card limit", true));
+        c.push_back(Rec("rec-04", task, Nov(28, 18, 30), 6000, "Ask Sam for the design files", true));
+        c.push_back(Rec("rec-05", task, Nov(28, 16, 10), 2000, "", true));
+        c.push_back(Rec("rec-08", task, Nov(26, 17, 45), 7000, "Renew the parking permit online", true));
+        c.push_back(Rec("rec-09", task, Nov(26, 13, 15), 3000, "", true));
+        break;
+    }
+    return c;
+}
+
+// The card holds `card` afresh: the archive tells the change and the status task lists it again.
+void SetCard(Card card)
+{
+    world::listing = Listing(card);
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// The bar's world: the clock, the gauge off USB, Wi-Fi joined and Gemini ready.
+void SetBar()
+{
+    world::clock_valid = true;
+    world::now = Nov(30, 10, 42);
+    world::percent = 82;
+    world::usb = false;
+    world::wifi.wifi_enabled = true;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Studio";
+    world::gemini_ready = true;
+    world::gemini_network = true;
+}
+
+// Gemini's key checks good, or stops being: the service tells it, and the bar's star follows on LVGL's next pass.
+void SetGemini(bool ready)
+{
+    world::gemini_ready = ready;
+    world::GeminiEvent();
+    Settle();
+}
+
+// The transcription service ends the request running: `words` its transcript ("" none), `code` Gemini's. The live model lands it on LVGL's next pass.
+void TranscriptionEnds(const char *words, const char *code = "")
+{
+    world::TranscriptionEnds(words, code);
+    Settle();
+}
+
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-using folloup::DetailsVariant;
-
-// Details in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(DetailsVariant variant)
+void CloseOverlays()
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
     if (widgets::DialogOpen()) widgets::CloseDialog();
     folloup::sticky::Close();
-    folloup::Use(variant);
+}
+
+// Details on the recording `id` of `card`, built afresh through the router: Home under it, the screen on top, no ring.
+void Open(const char *id, Card card = Card::kDetails)
+{
+    CloseOverlays();
     router::PopToRoot();
     Settle();
-    router::PushRoute("details", folloup::Details().item.recording_id);
+    SetCard(card);
+    router::PushRoute("details", id);
     Settle();
 }
 
@@ -297,13 +435,65 @@ Box Ink(int x1, int y1, int x2, int y2)
     return ink;
 }
 
+// A list `route` built over Home, then Open on its `index`th recording across every day: Details is on top of the list.
+void OpenIn(const char *route, const widgets::Timeline &(*timeline)(), int index)
+{
+    CloseOverlays();
+    router::PopToRoot();
+    Settle();
+    router::PushRoute(route);
+    Settle();
+    lv_obj_t *row = widgets::TimelineRow(timeline(), index);
+    lv_group_focus_obj(row);
+    Click(row);
+    Click(lv_group_get_obj_by_index(G(), 0));
+}
+const widgets::Timeline &NotesTimeline() { return *folloup::notes::TimelineParts(); }
+const widgets::Timeline &TodosTimeline() { return *folloup::todos::TimelineParts(); }
+const widgets::Timeline &FollowupsTimeline() { return *folloup::followups::TimelineParts(); }
+
+// The notes and follow-ups on the card afresh, then Open on Notes' `index`th note: the third (note-03) and the ninth (note-09) are audio only.
+void OpenNote(int index)
+{
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenIn("notes", NotesTimeline, index);
+}
+
+// Open on Follow-ups' `index`th recording, the card as it stands: the fifth (rec-05) is audio only.
+void OpenFollowup(int index) { OpenIn("followups", FollowupsTimeline, index); }
+
+// Open on the `index`th recording of the list on top, as a person does from it: OK on the row, then Open on its sheet.
+void OpenAgain(const widgets::Timeline &(*timeline)(), int index)
+{
+    lv_obj_t *row = widgets::TimelineRow(timeline(), index);
+    lv_group_focus_obj(row);
+    Click(row);
+    Click(lv_group_get_obj_by_index(G(), 0));
+}
+
+// A toast on Notes' or To-dos' own screen.
+bool ToastOn(lv_obj_t *screen) { return screen != nullptr && widgets::ToastShowing() && lv_obj_get_screen(widgets::ToastNow().box) == screen; }
+
+// A toast on Details' own screen: the one toast of the glass is the covered list's when it was up as Details opened, and is not on show.
+bool ToastOnDetails() { return widgets::ToastShowing() && lv_obj_get_screen(widgets::ToastNow().box) == P().root; }
+
+// The words a list row shows (a transcript cut with dots, "Transcribing…", "No transcript"): the row's last child, after its box where it has one (Notes' rows have none).
+std::string RowWords(const widgets::Timeline &list, int index)
+{
+    lv_obj_t *row = widgets::TimelineRow(list, index);
+    return TextOf(Child(row, lv_obj_get_child_count(row) - 1));
+}
+bool StartsWith(const std::string &text, const char *head) { return text.rfind(head, 0) == 0; }
+
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
 // The column of a recording with its transcript: the date as the title, the header line `md` under it with the kind's tag at the line's right end, the words `step-gap` under it
 // in twelve whole lines, Back `lg` under the words and standing on the footer; no outline round the words, no card.
 void TestLayout()
 {
-    Open(DetailsVariant::kI1);
+    Open("detail-01");
     const fd::Parts p = P();
     Check(router::Depth() == 2 && p.root != nullptr, "Details is on top of Home");
     const Box title = Coords(p.title), tag = Coords(p.line.tag), line = Coords(p.line.root), words = Coords(p.words.frame), back = Coords(p.back);
@@ -344,14 +534,14 @@ void TestLayout()
     SaveFrame("i1_ring_words");
 }
 
-// The model refuses an id no deck holds and a route with no id, and nothing changes on the glass.
+// The model refuses an id the card does not hold and a route with no id, and nothing changes on the glass.
 void TestRefused()
 {
-    Open(DetailsVariant::kI1);
+    Open("detail-01");
     const size_t depth = router::Depth();
     Check(router::PushRoute("details", nullptr) == ESP_ERR_INVALID_ARG && router::Depth() == depth, "the route refuses a push with no id");
     Check(router::PushRoute("details", "") == ESP_ERR_INVALID_ARG && router::Depth() == depth, "and an empty id");
-    Check(router::PushRoute("details", "no-such-recording") == ESP_ERR_INVALID_ARG && router::Depth() == depth, "and an id no deck holds");
+    Check(router::PushRoute("details", "no-such-recording") == ESP_ERR_INVALID_ARG && router::Depth() == depth, "and an id the card does not hold");
     Check(!folloup::OpenDetails("no-such-recording") && !folloup::OpenDetails(nullptr), "OpenDetails answers false for both and changes nothing");
     Check(std::string(folloup::Details().item.recording_id) == "detail-01", "the recording on show is as it was");
 }
@@ -359,10 +549,10 @@ void TestRefused()
 // A long transcript pages: whole pages of twelve lines, the last line of one the first of the next, the lane inside the ring, OK to open it for reading and UP and DOWN to turn.
 void TestReading()
 {
-    Open(DetailsVariant::kI2);
+    Open("detail-02");
     const int pages = widgets::TextViewPages(P().words);
-    std::printf("details test: I2's transcript runs to %d pages (twelve lines, 23 characters a line)\n", pages);
-    Check(pages >= 2, "a long transcript pages: I2 runs to " + N(pages) + " pages");
+    std::printf("details test: the long transcript runs to %d pages (twelve lines, 23 characters a line)\n", pages);
+    Check(pages >= 2, "a long transcript pages: it runs to " + N(pages) + " pages");
     Check(widgets::TextViewPage(P().words) == 0, "it opens on page 1");
     Check(P().words.indicator.lane != nullptr && !Hidden(P().words.indicator.lane), "a transcript of more than a page shows its lane");
     const Box lane = Coords(P().words.indicator.lane), frame = Coords(P().words.frame);
@@ -394,7 +584,7 @@ void TestReading()
 // Audio only: the star over "No transcript yet" in the words' place, Back beside Transcribe, the walk and where it opens.
 void TestAudioOnly()
 {
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     const fd::Parts p = P();
     Check(Hidden(p.words.frame) && !Hidden(p.empty) && TextOf(p.empty_words) == "No transcript yet", "audio only: the words give way to the empty block, \"No transcript yet\" (" + TextOf(p.empty_words) + ")");
     const Box empty = Coords(p.empty), star = Coords(Child(p.empty, 0)), words = Coords(p.empty_words);
@@ -431,10 +621,10 @@ void TestAudioOnly()
 // Back pops to the list; the recording keeps nothing.
 void TestBack()
 {
-    Open(DetailsVariant::kI1);
+    Open("detail-01");
     Click(P().back);
     Check(router::Depth() == 1, "Back goes to the screen under Details");
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     Click(P().back_half);
     Check(router::Depth() == 1, "Back beside Transcribe does the same");
 }
@@ -442,11 +632,12 @@ void TestBack()
 // Transcribe: the wait toast with Transcribe disabled and the focus waiting on Back, then each outcome once.
 void TestTranscribe()
 {
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     const int ok0 = s_success, bad0 = s_error;
     Ring(P().transcribe);
     Click(P().transcribe);
     Check(folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted, "Transcribe starts the request");
+    Check(world::transcription_in_flight && world::transcribing_id == "detail-03", "the session began the recording's transcription");
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait toast says Transcribing\xE2\x80\xA6, with no sound");
     Check(Disabled(P().transcribe), "Transcribe is disabled while the transcription runs");
     Check(widgets::DisabledReason(P().transcribe) == widgets::ToastNow().words, "its reason is the wait toast's words");
@@ -460,12 +651,10 @@ void TestTranscribe()
     Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "a press leaves the wait up");
     Check(!folloup::StartDetailsTranscription(), "a second request is refused while one runs");
     // The outcome lands: the transcript, Back alone, the focus on Back.
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
-    Settle();
+    TranscriptionEnds(kShort);
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
-    Check(!Hidden(P().words.frame) && Hidden(P().empty) && TextOf(P().words.label) == "Send Maya the revised budget by Friday, with the finance team copied in before the review.",
-          "the transcript is in the words' place");
+    Check(!Hidden(P().words.frame) && Hidden(P().empty) && TextOf(P().words.label) == kShort, "the transcript is in the words' place");
+    Check(world::listing[2].transcript_text == kShort, "and beside the recording on the card");
     Check(!Hidden(P().back) && Hidden(P().back_half) && Hidden(P().transcribe) && Coords(P().back).W() == 448, "Back stands alone, full width");
     Check(lv_group_get_focused(G()) == P().words.root && Ringed(P().words.root), "the focus moves to the words, with the ring on them, as the approved draw has it");
     Check(!Ringed(P().back), "and not on Back");
@@ -474,11 +663,10 @@ void TestTranscribe()
     KeyDown();
     Check(!widgets::ToastShowing(), "the next press takes the outcome away");
     // A failure: Transcribe enabled again, the focus back on it.
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     Ring(P().transcribe);
     Click(P().transcribe);
-    folloup::FinishDetailsTranscription(false);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds("");
     Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && s_error == bad0 + 1, "a failure's toast says Couldn\xE2\x80\x99t transcribe. Try again., with the error sound (" + ToastWords() + ")");
     Check(!Disabled(P().transcribe) && !Hidden(P().empty) && TextOf(P().empty_words) == "No transcript yet", "Transcribe is enabled again and the page still says No transcript yet");
     Check(lv_group_get_focused(G()) == P().transcribe, "the focus is back on Transcribe, where it was");
@@ -488,16 +676,16 @@ void TestTranscribe()
     Check(!widgets::ToastShowing(), "the next press takes the error away");
     Click(P().transcribe);
     Check(ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe), "Try again: Transcribe asks once more, and the wait toast replaces the error");
+    TranscriptionEnds("");  // the second try fails too, told here: no request runs into the next test
 }
 
 // Gemini's limit takes three lines, and an outcome is told once: a screen built again after it shows nothing.
 void TestTranscribeLimit()
 {
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     const int bad0 = s_error;
     Click(P().transcribe);
-    folloup::FinishDetailsTranscription(false, folloup::TranscribeFailure::kLimit);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds("", kLimit);
     Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128 && s_error == bad0 + 1, "Gemini\xE2\x80\x99s limit takes three lines, 128 px, with the error sound");
     Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later.", "and says so (" + ToastWords() + ")");
     SaveFrame("i3_limit");
@@ -507,135 +695,154 @@ void TestTranscribeLimit()
     router::PushRoute("details", "detail-03");
     Settle();
     Check(!widgets::ToastShowing() && s_error == bad0 + 1, "a screen built again after the outcome shows no toast and sounds nothing");
-    Check(!folloup::FinishDetailsTranscription(true), "no transcription is in flight once it ended");
+    // An end the session is not waiting on lands nothing: no request is in flight once it ended.
+    TranscriptionEnds(kShort);
+    Check(!widgets::ToastShowing() && Hidden(P().words.frame) && world::listing[2].transcript_text.empty(), "no transcription is in flight once it ended: a stray end lands nothing");
 }
 
-// A list `route` built over Home in the state `use` loads, then Open on its `index`th recording across every day: Details is on top of the list.
-void OpenIn(const char *route, const widgets::Timeline &(*timeline)(), int index)
-{
-    router::PopToRoot();
-    Settle();
-    router::PushRoute(route);
-    Settle();
-    lv_obj_t *row = widgets::TimelineRow(timeline(), index);
-    lv_group_focus_obj(row);
-    Click(row);
-    Click(lv_group_get_obj_by_index(G(), 0));
-}
-const widgets::Timeline &NotesTimeline() { return *folloup::notes::TimelineParts(); }
-const widgets::Timeline &TodosTimeline() { return *folloup::todos::TimelineParts(); }
-const widgets::Timeline &FollowupsTimeline() { return *folloup::followups::TimelineParts(); }
-
-// Notes N5 over Home, then Open on its `index`th note (the third, index 2, is the one being transcribed).
-void OpenNote(int index)
-{
-    folloup::Use(folloup::NotesVariant::kN5);
-    OpenIn("notes", NotesTimeline, index);
-}
-
-// A toast on Details' own screen: the one toast of the glass is the covered list's when it was up as Details opened, and is not on show.
-bool ToastOnDetails() { return widgets::ToastShowing() && lv_obj_get_screen(widgets::ToastNow().box) == P().root; }
-
-// The words a list row shows (a transcript cut with dots, "Transcribing…", "No transcript"): the row's last child, after its box where it has one (Notes' rows have none).
-std::string RowWords(const widgets::Timeline &list, int index)
-{
-    lv_obj_t *row = widgets::TimelineRow(list, index);
-    return TextOf(Child(row, lv_obj_get_child_count(row) - 1));
-}
-bool StartsWith(const std::string &text, const char *head) { return text.rfind(head, 0) == 0; }
-
-// The request is the recording's, not the Open's: Back and Open again find the transcription still running, its wait on screen, a second press refused; an outcome that lands while
-// Details is away is told once by the next screen built, and the list's row follows.
+// The request is the list's, not the Open's (FOLLOUP_UI_PORT §13): Transcribe on a recording opened from Notes starts Notes' request, so Back shows its wait on the list; Open again
+// finds it still running, its wait on screen, a second press refused; an outcome that lands while Notes is on top is told there, once, and Details opened after tells nothing.
 void TestRequestSurvivesBack()
 {
     OpenNote(2);
-    Check(router::Depth() == 3 && P().root != nullptr && widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "Open on N5's transcribing note shows Details with the wait toast");
+    Click(P().transcribe);
+    Check(router::Depth() == 3 && P().root != nullptr && widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "Transcribe on Notes' audio-only note-03 shows Details with the wait toast");
     Check(Disabled(P().transcribe) && lv_group_get_focused(G()) == P().back_half, "Transcribe is disabled and the focus waits on Back");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kStarted && !folloup::Notes().transcribe.after_save &&
+              folloup::Details().transcribe.generation == folloup::Notes().transcribe.generation && folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes,
+          "Details has the list's request: Notes' own, no save's");
     const std::string id = folloup::Details().item.recording_id;
+    const uint32_t generation = folloup::Details().transcribe.generation;
     Click(P().back);
-    Check(router::Depth() == 2, "Back returns to Notes");
-    router::PushRoute("details", id.c_str());
-    Settle();
-    Check(P().root != nullptr && widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe),
+    Check(router::Depth() == 2 && ToastOn(folloup::notes::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6" && RowWords(NotesTimeline(), 2) == "Transcribing\xE2\x80\xA6",
+          "Back returns to Notes, which shows the wait on the list, the row saying Transcribing\xE2\x80\xA6");
+    OpenAgain(NotesTimeline, 2);
+    Check(P().root != nullptr && ToastOnDetails() && ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe),
           "Open again while the request lasts: the wait is back and Transcribe is disabled");
-    Check(!folloup::StartDetailsTranscription() && folloup::Details().transcribe.generation == 1, "a second Transcribe is refused: one request at a time");
-    // The outcome lands while Details is away.
+    Check(!folloup::StartDetailsTranscription() && folloup::Details().transcribe.generation == generation, "a second Transcribe is refused: one request at a time");
+    // The outcome lands while Notes is on top: Notes tells it.
     Click(P().back);
     const int ok0 = s_success;
-    Check(folloup::FinishNoteTranscription(true), "the transcription lands while Details is away");
-    router::PushRoute("details", id.c_str());
-    Settle();
-    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1 && !Hidden(P().words.frame) && Hidden(P().empty), "Details tells it, once, and shows the transcript");
+    TranscriptionEnds(kCompost);
+    Check(!world::transcription_in_flight && s_success == ok0 + 1 && ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" &&
+              StartsWith(RowWords(NotesTimeline(), 2), "Order the compost"),
+          "the transcription lands while Notes is on top: told there, once, and the row has the transcript");
+    OpenAgain(NotesTimeline, 2);
+    Check(!ToastOnDetails() && s_success == ok0 + 1 && !Hidden(P().words.frame) && Hidden(P().empty), "Details opened after shows the transcript and tells nothing: the list told it");
     Click(P().back);
-    router::PushRoute("details", id.c_str());
-    Settle();
-    Check(!widgets::ToastShowing() && s_success == ok0 + 1, "built again after the outcome, Details tells nothing");
+    Check(ToastWords() != "Transcribing\xE2\x80\xA6" && s_success == ok0 + 1, "back on Notes, nothing is told again and no wait shows");
     const folloup::FollowupItem &row = folloup::Notes().list.days[0].items[2];
     Check(std::string(row.recording_id) == id && !row.audio_only && row.body == folloup::FollowupBody::kTranscript, "the list's row follows: it has the transcript");
+}
+
+// The list's request is told in the list's words (FOLLOUP_UI_PORT §11, §12): a failure says "Couldn't transcribe. Try again." — never a save's "Saved, no transcript" — and
+// Gemini's limit says so; Details opened from elsewhere on a recording whose transcription runs follows it, its wait shown and Transcribe disabled.
+void TestListTellsOutcome()
+{
+    OpenNote(2);
+    Click(P().transcribe);
+    Click(P().back);
+    const int bad0 = s_error;
+    TranscriptionEnds("");
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && s_error == bad0 + 1 && RowWords(NotesTimeline(), 2) == "No transcript",
+          "Notes: a failure of its request is told on the list as Couldn\xE2\x80\x99t transcribe. Try again. (" + ToastWords() + ")");
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesTodos);
+    OpenIn("todos", TodosTimeline, 3);
+    Click(P().transcribe);
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kTodos, "To-dos: Transcribe on todo-04 starts To-dos' request");
+    Click(P().back);
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6", "Back: the wait on To-dos");
+    TranscriptionEnds("", kLimit);
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == "Couldn\xE2\x80\x99t transcribe: Gemini\xE2\x80\x99s at its limit. Try later." && s_error == bad0 + 2,
+          "To-dos: Gemini\xE2\x80\x99s limit is told on the list in the list\xE2\x80\x99s words (" + ToastWords() + ")");
+    // Details pushed with no list (a bench word's push) on a note whose list request runs: it follows that request, its wait shown, Transcribe disabled with no busy line.
+    OpenNote(2);
+    Click(P().transcribe);
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("details", "note-03");
+    Settle();
+    Check(ToastOnDetails() && ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe) && !folloup::Details().other_busy &&
+              folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted,
+          "Details opened from no list on a note whose list request runs: the wait, Transcribe disabled, no busy line");
+    const int ok0 = s_success;
+    TranscriptionEnds(kCompost);
+    Check(ToastOnDetails() && ToastWords() == "Transcript saved" && s_success == ok0 + 1 && !Hidden(P().words.frame), "its outcome is told on Details, and the transcript shows");
 }
 
 // Details owns the toast callback while it is on top: an outcome told on Details, then a press, leaves the covered Notes alone and the ring and the focus on Details.
 void TestNotesCallbackStaysAway()
 {
     OpenNote(2);
-    Check(P().root != nullptr && ToastWords() == "Transcribing\xE2\x80\xA6", "N5's transcribing note opens with the wait");
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    Click(P().transcribe);
+    Check(P().root != nullptr && ToastWords() == "Transcribing\xE2\x80\xA6", "note-03 transcribing shows the wait");
+    TranscriptionEnds(kCompost);
     Check(ToastWords() == "Transcript saved", "the outcome lands on Details");
     KeyDown();
     Check(!widgets::ToastShowing(), "the next press takes it away, and the covered Notes tells nothing on Details' screen");
     Check(folloup::notes::Root() != nullptr && lv_obj_get_screen(lv_group_get_focused(G())) == P().root, "the focus stays on Details");
 }
 
-// Back from Details: the list's rows follow the model at once, so a transcript made on Details shows in its row with no other change, in To-dos (the list's request) and in
-// Follow-ups (Details' own), the focus staying on the recording's row.
+// Back from Details: the list's rows follow the model at once, so a transcript made on Details shows in its row with no other change, in To-dos and in Follow-ups, the focus
+// staying on the recording's row.
 void TestRowsFollowOnBack()
 {
-    folloup::Use(folloup::TodosVariant::kD1);
     router::PopToRoot();
     Settle();
+    SetCard(Card::kNotesTodos);
     router::PushRoute("todos");
     Settle();
     lv_group_focus_obj(widgets::TimelineRow(TodosTimeline(), 3));
     SaveFrame("list_todos_before");  // the list as it stands before Open, for the gate-2 sheet of the row refreshed
     OpenIn("todos", TodosTimeline, 3);
     Click(P().transcribe);
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kCompost);
     Click(P().back);
     Check(router::Depth() == 2 && StartsWith(RowWords(TodosTimeline(), 3), "Order the compost"), "To-dos: Back shows the new transcript in the row (" + RowWords(TodosTimeline(), 3) + ")");
     Check(lv_group_get_focused(G()) == widgets::TimelineRow(TodosTimeline(), 3) && !widgets::ToastShowing(), "the focus is on that row, and the outcome Details told is not told again");
     SaveFrame("list_todos_after_back");
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    OpenIn("followups", FollowupsTimeline, 4);
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenFollowup(4);
     Check(router::Depth() == 3 && TextOf(P().words.label).empty() && RowWords(FollowupsTimeline(), 4) == "No transcript", "Follow-ups: the audio-only rec-05 opens with no transcript, its row saying so");
     Click(P().transcribe);
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kShort);
     Click(P().back);
     Check(StartsWith(RowWords(FollowupsTimeline(), 4), "Send Maya the") && lv_group_get_focused(G()) == widgets::TimelineRow(FollowupsTimeline(), 4),
           "Follow-ups: Back shows the transcript in the row, the focus on it (" + RowWords(FollowupsTimeline(), 4) + ")");
 }
 
-// A running wait comes back on the list after Back, with the row saying Transcribing…; the request is the list's own, so Details and the list tell one request.
+// A running wait comes back on the list after Back, with the row saying Transcribing…; the request is the list's own, so Details and the list tell one request, and an outcome
+// told on Details is not told again by the list.
 void TestWaitComesBack()
 {
     OpenNote(2);
+    Click(P().transcribe);
     Click(P().back);
-    Check(router::Depth() == 2 && widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "Notes: Back with the request running shows the wait on the list");
+    Check(router::Depth() == 2 && ToastOn(folloup::notes::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6", "Notes: Back with the request running shows the wait on the list");
     Check(RowWords(NotesTimeline(), 2) == "Transcribing\xE2\x80\xA6", "and the row says Transcribing\xE2\x80\xA6");
     SaveFrame("list_n5_wait_after_back");
-    folloup::Use(folloup::TodosVariant::kD5);
-    OpenIn("todos", TodosTimeline, 3);
-    Check(folloup::Details().transcribe.generation == folloup::Todos().transcribe.generation && ToastWords() == "Transcribing\xE2\x80\xA6", "To-dos: Details has the list's request");
-    Click(P().back);
-    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && RowWords(TodosTimeline(), 3) == "Transcribing\xE2\x80\xA6", "Back: the wait and the row come back");
-    // The outcome told on Details is the list's too: it lands in the list's deck and the list says nothing more.
-    router::PushRoute("details", "todo-04");
+    TranscriptionEnds(kCompost);
+    Check(StartsWith(RowWords(NotesTimeline(), 2), "Order the compost") && ToastWords() == "Transcript saved", "the outcome lands in Notes' row while Notes is on top, and Notes tells it");
+    router::PopToRoot();
     Settle();
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
-    Check(folloup::Todos().transcribe.phase == folloup::TranscribePhase::kSucceeded && folloup::Todos().transcribe.told, "the outcome landed on the list's request, told");
+    SetCard(Card::kNotesTodos);
+    OpenIn("todos", TodosTimeline, 3);
+    Click(P().transcribe);
+    Check(folloup::Details().transcribe.generation == folloup::Todos().transcribe.generation && folloup::Todos().transcribe.phase == folloup::TranscribePhase::kStarted &&
+              ToastWords() == "Transcribing\xE2\x80\xA6",
+          "To-dos: Details has the list's request");
+    Click(P().back);
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6" && RowWords(TodosTimeline(), 3) == "Transcribing\xE2\x80\xA6", "Back: the wait and the row come back");
+    // The outcome told on Details is the list's too: the list says nothing more.
+    OpenAgain(TodosTimeline, 3);
+    Check(ToastWords() == "Transcribing\xE2\x80\xA6", "Open again: the wait is back");
+    TranscriptionEnds(kCompost);
+    Check(ToastWords() == "Transcript saved" && folloup::Details().transcribe.phase == folloup::TranscribePhase::kSucceeded && folloup::Details().transcribe.told,
+          "the outcome lands on Details, told");
     Click(P().back);
     Check(!widgets::ToastShowing() && StartsWith(RowWords(TodosTimeline(), 3), "Order the compost"), "Back: no toast, the row has the transcript");
 }
@@ -643,91 +850,102 @@ void TestWaitComesBack()
 // Follow-ups' recordings keep Details' own request: Back and Open find it running, a failure lands once and returns the row, and a told outcome never shows the wait again.
 void TestFollowupsOwnRequest()
 {
-    folloup::Use(folloup::NotesVariant::kN1);  // no request running in Notes or To-dos: one request runs at a time across them
-    folloup::Use(folloup::TodosVariant::kD1);
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    OpenIn("followups", FollowupsTimeline, 4);
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenFollowup(4);
     Click(P().transcribe);
     const uint32_t generation = folloup::Details().transcribe.generation;
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails && folloup::Todos().transcribe.phase != folloup::TranscribePhase::kStarted,
+          "rec-05, a to-do opened from Follow-ups: Details' own request, not To-dos' though To-dos lists it too");
     Click(P().back);
     Check(RowWords(FollowupsTimeline(), 4) == "Transcribing\xE2\x80\xA6", "Follow-ups: Back shows the row Transcribing\xE2\x80\xA6");
-    router::PushRoute("details", "rec-05");
-    Settle();
+    OpenAgain(FollowupsTimeline, 4);
     Check(ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe) && folloup::Details().transcribe.generation == generation && !folloup::StartDetailsTranscription(),
           "Open again: the wait is back, Transcribe disabled and a second request refused");
-    folloup::FinishDetailsTranscription(false);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds("");
     Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && !Disabled(P().transcribe), "a failure lands: told, and Transcribe is enabled again");
     Click(P().back);
     Check(RowWords(FollowupsTimeline(), 4) == "No transcript", "Back: the row says No transcript again");
-    router::PushRoute("details", "rec-05");
-    Settle();
-    Check(!widgets::ToastShowing() && !Disabled(P().transcribe), "Open after the failure was told: no wait, no news");
-    // The deck's own row at Transcribing… with that request over (F1's rec-09 after a reload): a new request starts, its outcome not yet told.
+    OpenAgain(FollowupsTimeline, 4);
+    Check(!widgets::ToastShowing() && !Disabled(P().transcribe) && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle,
+          "Open after the failure was told: no wait, no news, and no request: the told outcome is over");
+    // Another audio-only follow-up with no request running opens quiet: a live row says Transcribing… only while its request runs.
     Click(P().back);
-    folloup::Use(folloup::FollowupsVariant::kF1);
     router::PushRoute("details", "rec-09");
     Settle();
-    Check(ToastWords() == "Transcribing\xE2\x80\xA6" && Disabled(P().transcribe) && folloup::Details().transcribe.generation > generation && !folloup::Details().transcribe.told,
-          "rec-09 reads Transcribing\xE2\x80\xA6 in its deck: a new request, its wait shown");
+    Check(!widgets::ToastShowing() && !Disabled(P().transcribe) && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle && RowWords(FollowupsTimeline(), 7) == "No transcript",
+          "rec-09, no request running: no wait, Transcribe enabled");
 }
 
 // One request runs at a time: Transcribe on another recording waits, says why and shows no wait of its own; the news is for the recording on show; its end gives Transcribe back.
 void TestOtherRecordingBusy()
 {
-    Open(DetailsVariant::kI1);  // Details' own request is idle: the one running is the note's
-    OpenNote(8);  // N5: note-03 is being transcribed; note-09 is audio only
+    OpenNote(2);  // note-03's transcription runs
+    Click(P().transcribe);
+    Click(P().back);
+    OpenIn("notes", NotesTimeline, 8);  // note-09 is audio only
+    Check(std::string(folloup::Details().item.recording_id) == "note-09", "Open on Notes' ninth note shows note-09");
     Check(!ToastOnDetails() && Disabled(P().transcribe) && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle, "another recording's request: no wait on Details, Transcribe disabled");
     Check(folloup::Details().other_busy && TextOf(P().empty_words) == "Another recording is being transcribed. Try again when it\xE2\x80\x99s done." && widgets::DisabledReason(P().transcribe) == P().empty_words,
           "the line says why, as Transcribe's reason");
     Check(!folloup::StartDetailsTranscription(), "the guard is global: a second request is refused");
-    folloup::FinishNoteTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kCompost);
     Check(!ToastOnDetails() && !Disabled(P().transcribe) && TextOf(P().empty_words) == "No transcript yet", "its end is no news here: Transcribe is back, and Details says nothing");
-    OpenNote(0);  // a recording with its transcript, the request of note-03 running again: nothing of it on Details
+    // note-09's own request, then a recording with its transcript opened: nothing of the request on Details.
+    Click(P().transcribe);
+    Click(P().back);
+    OpenIn("notes", NotesTimeline, 0);
     Check(!Hidden(P().words.frame) && !ToastOnDetails(), "a recording with a transcript shows no wait for another's request");
-    Check(folloup::FinishDetailsTranscription(true) && !folloup::FinishDetailsTranscription(true), "Finish lands the list's request once, whichever recording is on show");
-    Open(DetailsVariant::kI1);  // a variant's own request goes with it, so a Follow-ups recording opened next has none
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    OpenIn("followups", FollowupsTimeline, 0);
-    Check(!folloup::FinishDetailsTranscription(false) && TextOf(P().words.label) == "Send Maya the revised budget by Friday", "Finish with no request running on a Follow-ups recording lands nothing");
+    const int ok0 = s_success;
+    Check(folloup::TranscriptionRunning(), "the request runs while another recording is on show");
+    TranscriptionEnds(kCompost);
+    Check(!folloup::TranscriptionRunning() && !ToastOnDetails() && s_success == ok0, "its end lands once, and nothing of it on Details");
+    TranscriptionEnds(kCompost);
+    Check(!ToastOnDetails() && s_success == ok0, "a second end lands nothing");
+    // A Follow-ups recording opened next has no request running.
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenFollowup(0);
+    Check(!folloup::TranscriptionRunning() && TextOf(P().words.label) == kMaya, "a Follow-ups recording opened with no request running lands nothing and shows its words");
 }
 
-// One request runs at a time across the owners: Follow-ups' own request holds a note's Transcribe back with the busy line, and a note's request holds a Follow-ups recording's.
+// One request runs at a time across the lists: a Follow-ups recording's request holds a note's Transcribe back with the busy line, and a note's request holds a Follow-ups recording's.
 void TestOneRequestAcrossOwners()
 {
     const char *busy = "Another recording is being transcribed. Try again when it\xE2\x80\x99s done.";
-    folloup::Use(folloup::TodosVariant::kD1);  // no request running in To-dos
-    folloup::Use(folloup::NotesVariant::kN1);  // nor in Notes
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    OpenIn("followups", FollowupsTimeline, 4);
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenFollowup(4);
     Click(P().transcribe);
     Click(P().back);
     OpenIn("notes", NotesTimeline, 2);  // note-03: audio only, nothing under way for it
     Check(Disabled(P().transcribe) && folloup::Details().other_busy && TextOf(P().empty_words) == busy && !ToastOnDetails() && !folloup::StartDetailsTranscription(),
-          "Follow-ups' request running: a note's Transcribe is disabled with the busy line, and a request is refused");
+          "a Follow-ups request running: a note's Transcribe is disabled with the busy line, and a request is refused");
     Check(Coords(P().empty_words).H() == 3 * 32 && lv_group_get_focused(G()) == P().back_half && !Ringed(P().back_half), "the busy line takes three lines of `caption`, and Details opens on Back with no ring");
     SaveFrame("o4_other_busy");
-    Open(DetailsVariant::kI1);  // a variant's own request goes with it
-    folloup::Use(folloup::NotesVariant::kN5);  // note-03 transcribing in Notes
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    OpenIn("followups", FollowupsTimeline, 4);
+    TranscriptionEnds("");  // rec-05's ends while note-03 is on show
+    OpenNote(2);  // note-03 transcribing
+    Click(P().transcribe);
+    Click(P().back);
+    OpenFollowup(4);
     Check(Disabled(P().transcribe) && folloup::Details().other_busy && TextOf(P().empty_words) == busy && !folloup::StartDetailsTranscription(),
           "a note's request running: a Follow-ups recording's Transcribe is disabled with the busy line, and a request is refused");
-    folloup::FinishNoteTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kCompost);
     Check(!Disabled(P().transcribe) && TextOf(P().empty_words) == "No transcript yet", "when the note's request ends, Transcribe is enabled again");
 }
 
-// A request ended and not yet told is never taken over by an Open on a row that says Transcribing…: its outcome is still there to tell.
+// A request ended and not yet told is kept for the screen that tells it: an Open on another recording starts none of its own and leaves it.
 void TestUntoldOutcomeKept()
 {
-    folloup::Use(folloup::TodosVariant::kD1);
-    folloup::Use(folloup::NotesVariant::kN1);
-    folloup::Use(DetailsVariant::kI1);  // Details' own request is idle
-    folloup::Use(folloup::FollowupsVariant::kF1);
-    Check(folloup::OpenDetails("rec-05") && folloup::StartDetailsTranscription() && folloup::FinishDetailsTranscription(false), "rec-05's request starts and fails with nobody to tell it");
-    folloup::Use(folloup::FollowupsVariant::kF1);  // the deck loaded again: rec-09 reads Transcribing…, rec-05 none
+    router::PopToRoot();  // no Details on the glass: nobody to tell the outcome
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    Check(folloup::OpenDetails("rec-05") && folloup::StartDetailsTranscription(), "rec-05's request starts");
+    TranscriptionEnds("");
+    Check(!folloup::TranscriptionRunning(), "and fails with nobody to tell it");
     Check(folloup::OpenDetails("rec-09") && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle, "rec-09 starts no request while an outcome waits to be told");
     Check(folloup::OpenDetails("rec-05") && folloup::Details().transcribe.phase == folloup::TranscribePhase::kFailed && !folloup::Details().transcribe.told, "and rec-05's outcome is still there, untold");
 }
@@ -735,45 +953,49 @@ void TestUntoldOutcomeKept()
 // A transcript that lands while the focus is on a footer tile leaves it there: the ring goes to the words only from Details' own controls.
 void TestRingStaysOnTile()
 {
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     Click(P().transcribe);
     lv_group_focus_obj(Tile(1));
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kShort);
     Check(!Hidden(P().words.frame) && lv_group_get_focused(G()) == Tile(1) && !Ringed(P().words.root), "the transcript lands with the focus on a footer tile: it stays there");
-    Open(DetailsVariant::kI3);
+    Open("detail-03");
     Ring(P().transcribe);
     Click(P().transcribe);
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kShort);
     Check(lv_group_get_focused(G()) == P().words.root && Ringed(P().words.root), "with the focus on Back (where it waits), it goes to the words, ringed");
 }
 
 // A transcription already running when Details opens: the wait toast, Transcribe disabled with the toast as its reason, the focus on Back; the outcome replaces the wait.
 void TestRunningAtOpen()
 {
+    Open("detail-03");
+    Click(P().transcribe);  // the request starts, and Details goes
+    router::PopToRoot();
+    Settle();
     const int ok0 = s_success, bad0 = s_error;
-    Open(DetailsVariant::kI4);
-    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "I4 opens on the wait toast with no sound");
+    router::PushRoute("details", "detail-03");
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "Details opens on the running request's wait toast with no sound");
     Check(Disabled(P().transcribe) && widgets::DisabledReason(P().transcribe) == widgets::ToastNow().words, "Transcribe is disabled, the toast its reason");
     Check(lv_group_get_focused(G()) == P().back_half && !Ringed(P().back_half), "Details opens on Back, with no ring, Transcribe being unavailable");
     Check(TextOf(P().empty_words) == "No transcript yet", "the page says No transcript yet while the transcription runs");
     Check(!Ringed(P().back_half), "the ring is off Back while the toast covers it");
     SaveFrame("i4_wait");
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kShort);
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the outcome replaces the wait");
-    // A recording whose transcription runs for a recording of another deck is none of Details'.
-    Open(DetailsVariant::kI3);
+    // A recording no transcription runs for opens quiet.
+    Open("detail-03");
     Check(!widgets::ToastShowing() && !Disabled(P().transcribe), "a recording no transcription is made for opens quiet, Transcribe enabled");
 }
 
 // No Gemini: Transcribe disabled, the line says why in three lines and is its linked reason, the focus never on it; the cause clearing gives no focus back.
 void TestNoGemini()
 {
-    Open(DetailsVariant::kI5);
+    SetGemini(false);
+    Open("detail-03");
     const fd::Parts p = P();
     const char *cause = "Transcribing needs Gemini. Check its key on the FolloUp setup page.";
+    Check(!folloup::Status().gemini_ready, "the bar's star is off");
     Check(TextOf(p.empty_words) == cause, "the block's line is the cause: \"" + std::string(cause) + "\" (" + TextOf(p.empty_words) + ")");
     Check(Coords(p.empty_words).H() == 3 * 32 && Coords(p.empty_words).W() == 416, "it takes three lines of `caption` in 416 px");
     Check(Disabled(p.transcribe) && widgets::DisabledReason(p.transcribe) == p.empty_words, "Transcribe is disabled and the line is its linked reason");
@@ -787,52 +1009,66 @@ void TestNoGemini()
     SaveFrame("i5_nogemini");
     const int ok0 = s_success, bad0 = s_error;
     Click(p.transcribe);
-    Check(folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle && !widgets::ToastShowing() && s_success == ok0 && s_error == bad0,
-          "a press that reaches it asks the model nothing, and tells nothing");
-    // Gemini comes back: the line is "No transcript yet", Transcribe enabled, and the focus stays where it was.
-    folloup::SetDetailsGemini(true);
-    fd::Apply(folloup::Details(), folloup::Status());
-    Check(TextOf(p.empty_words) == "No transcript yet" && !Disabled(p.transcribe) && widgets::DisabledReason(p.transcribe) == nullptr, "when Gemini is ready again the line and the button are as for I3");
+    Check(folloup::Details().transcribe.phase != folloup::TranscribePhase::kStarted && !world::transcription_in_flight && !widgets::ToastShowing() && s_success == ok0 && s_error == bad0,
+          "a press that reaches it asks the session nothing, and tells nothing");
+    // Gemini comes back while Details is on top: the live model draws it again with the star, so the line is "No transcript yet", Transcribe enabled, and the focus stays where it
+    // was — no Apply by hand.
+    SetGemini(true);
+    Check(folloup::Status().gemini_ready && TextOf(p.empty_words) == "No transcript yet" && !Disabled(p.transcribe) && widgets::DisabledReason(p.transcribe) == nullptr,
+          "when Gemini is ready again, Details on top is drawn again: the line and the button are as for audio only");
     Check(lv_group_get_focused(G()) == p.back_half, "a cause that clears gives the focus no way back to Transcribe");
     // And goes while Details is up.
-    folloup::SetDetailsGemini(false);
-    fd::Apply(folloup::Details(), folloup::Status());
-    Check(TextOf(p.empty_words) == cause && Disabled(p.transcribe), "Gemini lost: the cause stands again");
+    SetGemini(false);
+    Check(!folloup::Status().gemini_ready && TextOf(p.empty_words) == cause && Disabled(p.transcribe), "Gemini lost while Details is on top: drawn again, the cause stands again");
+    SetGemini(true);
 }
 
 // A follow-up shows its pin before the tag; no date and no time say so; the extremes fit the header line's 448 px.
 void TestHeaderLine()
 {
-    Open(DetailsVariant::kI6);
+    Open("detail-04");
     fd::Parts p = P();
     const Box line = Coords(p.line.root), tag6 = Coords(p.line.tag), pin6 = Coords(p.line.pin);
-    Check(!Hidden(p.line.pin) && !Hidden(p.line.tag), "I6: a follow-up shows the pin and the tag in the header line");
+    Check(!Hidden(p.line.pin) && !Hidden(p.line.tag), "a follow-up shows the pin and the tag in the header line");
     Check(tag6.x2 == 463 && tag6.y1 == 124 && pin6.x2 < tag6.x1 && tag6.x1 - (pin6.x2 + 1) <= dt::kSpacingXs + 4, "the tag is flush with the column and the pin stands just before it (" + N(pin6.x2) + " to " + N(tag6.x1) + ")");
     Check(Coords(p.line.duration).x2 < pin6.x1 && line.x1 == 16, "and the pin stands clear of the length");
     Ring(p.back);  // the approved draw's pinned idea has the ring on Back
     SaveFrame("i6_pinned");
-    Open(DetailsVariant::kI7);
+    Open("detail-05");
     p = P();
-    Check(TextOf(p.title) == "Details" && TextOf(p.line.time) == "Time not set", "I7: no date reads Details and no time Time not set");
+    Check(TextOf(p.title) == "Details" && TextOf(p.line.time) == "Time not set", "a recording saved with no clock: no date reads Details and no time Time not set");
     Check(!Hidden(p.line.tag) && TextOf(Child(p.line.tag, 0)) == "Note" && Coords(p.line.tag).x2 == 463, "the tag, Note, stands at the header line's right end");
     SaveFrame("i7_nodate");
-    Open(DetailsVariant::kI8);
+    // The extremes, under the approved draw's B5 bar: 12:00 PM and a full battery. A poll runs the status task afresh, which takes the minute it starts in as its own and so
+    // ticks no bar, so the clock and the gauge are read as a boot reads them.
+    router::PopToRoot();
+    Settle();
+    world::now = Nov(30, 12, 0);
+    world::percent = 100;
+    world::Boot();
+    Open("detail-06");
     p = P();
     const Box tag = Coords(p.line.tag), pin = Coords(p.line.pin), dur = Coords(p.line.duration);
-    Check(TextOf(p.title) == "Wed 26 Nov 2025" && TextOf(p.line.time) == "10:42 AM" && TextOf(p.line.duration) == "10 s", "I8: the widest title, time and length");
+    Check(TextOf(p.title) == "Wed 26 Nov 2025" && TextOf(p.line.time) == "10:42 AM" && TextOf(p.line.duration) == "10 s", "another year's recording: the widest title, time and length");
     Check(!Hidden(p.line.tag) && TextOf(Child(p.line.tag, 0)) == "To-do" && tag.x2 == 463 && tag.y1 == 124 && tag.H() == 32, "the widest tag, To-do, stands flush with the column, in the line's row");
     Check(!Hidden(p.line.pin) && pin.x2 < tag.x1 && dur.x2 < pin.x1, "the length, the pin and the tag clear each other (" + N(pin.x1 - dur.x2) + " px to the pin, " + N(tag.x1 - pin.x2) + " to the tag)");
     Check(Coords(p.line.time).x2 < Coords(p.line.dot).x1, "the widest line fits in 448");
     SaveFrame("i8_extremes");
+    router::PopToRoot();
+    Settle();
+    world::now = Nov(30, 10, 42);
+    world::percent = 82;
+    world::Boot();
+    Settle();
 }
 
 // Open from each list pushes Details on the recording's id; the title is the day it stands in; Back returns to the row.
 void TestOpenFromLists()
 {
-    // Follow-ups: F1's first recording, rec-01.
-    folloup::Use(folloup::FollowupsVariant::kF1);
+    // Follow-ups: the first follow-up, rec-01.
     router::PopToRoot();
     Settle();
+    SetCard(Card::kNotesFollowups);
     router::PushRoute("followups");
     Settle();
     lv_obj_t *row = widgets::TimelineRow(*folloup::followups::TimelineParts(), 0);
@@ -842,15 +1078,14 @@ void TestOpenFromLists()
     Click(lv_group_get_obj_by_index(G(), 0));
     Check(router::Depth() == 3 && P().root != nullptr, "Open on a follow-up pushes Details over Follow-ups");
     Check(TextOf(P().title) == "Today" && TextOf(P().line.time) == "9:15 AM" && TextOf(P().line.duration) == "8 s" && TextOf(Child(P().line.tag, 0)) == "To-do" &&
-              TextOf(P().words.label) == "Send Maya the revised budget by Friday",
+              TextOf(P().words.label) == kMaya,
           "it shows rec-01 as Follow-ups holds it: Today, 9:15 AM, 8 s, To-do and its words");
     Check(!Hidden(P().line.pin), "every recording in Follow-ups is a follow-up, so its pin shows");
     Click(P().back);
     Check(router::Depth() == 2 && folloup::followups::Root() != nullptr, "Back returns to Follow-ups");
     // The list is applied again on return, so its rows are the model's, built again: the focus is on the same recording's row.
     Check(lv_group_get_focused(G()) == widgets::TimelineRow(*folloup::followups::TimelineParts(), 0), "with the focus on the recording it was opened from");
-    // Notes: N1's second note, a follow-up (note-02, Idea, 8:40 AM).
-    folloup::Use(folloup::NotesVariant::kN1);
+    // Notes: the second note, a follow-up (note-02, Idea, 8:40 AM).
     router::PopToRoot();
     Settle();
     router::PushRoute("notes");
@@ -867,14 +1102,14 @@ void TestOpenFromLists()
           "Back returns to Notes, on the note");
 }
 
-// Open on an audio-only to-do: Transcribe there writes the transcript through to the to-do's deck.
+// Open on an audio-only to-do: Transcribe there writes the transcript beside the recording, so To-dos has it too.
 void TestOpenFromTodos()
 {
     lv_obj_t *row = nullptr;
-    // To-dos: D1's fourth, audio only (todo-04, Sat 28 Nov, 6:30 PM).
-    folloup::Use(folloup::TodosVariant::kD1);
+    // To-dos: the fourth, audio only (todo-04, Sat 28 Nov, 6:30 PM).
     router::PopToRoot();
     Settle();
+    SetCard(Card::kNotesTodos);
     router::PushRoute("todos");
     Settle();
     row = widgets::TimelineRow(*folloup::todos::TimelineParts(), 3);
@@ -886,14 +1121,13 @@ void TestOpenFromTodos()
     Check(!Hidden(P().empty) && !Hidden(P().transcribe) && !Disabled(P().transcribe) && lv_group_get_focused(G()) == P().transcribe,
           "it is audio only: Transcribe, enabled, and the screen opens on it");
     SaveFrame("o3_audio_from_todos");
-    // Transcribe here puts the transcript in the to-do's deck too, so the list built again shows it.
+    // Transcribe here puts the transcript beside the recording, so the list built again shows it.
     Click(P().transcribe);
     Check(ToastWords() == "Transcribing\xE2\x80\xA6", "Transcribe from a to-do's Open asks for the transcription");
-    folloup::FinishDetailsTranscription(true);
-    fd::Apply(folloup::Details(), folloup::Status());
+    TranscriptionEnds(kCompost);
     Check(ToastWords() == "Transcript saved", "and the outcome is told");
     const folloup::FollowupItem &saved = folloup::Todos().list.days[1].items[0];
-    Check(std::string(saved.recording_id) == "todo-04" && !saved.audio_only && saved.body == folloup::FollowupBody::kTranscript, "the to-do's deck has the transcript (the archive is shared)");
+    Check(std::string(saved.recording_id) == "todo-04" && !saved.audio_only && saved.body == folloup::FollowupBody::kTranscript, "To-dos' list has the transcript (the card is shared)");
     Click(P().back);
     Check(router::Depth() == 2, "Back returns to To-dos");
     // Opened again, the recording has its transcript.
@@ -902,7 +1136,6 @@ void TestOpenFromTodos()
     Click(row);
     Click(lv_group_get_obj_by_index(G(), 0));
     Check(!Hidden(P().words.frame) && Hidden(P().transcribe), "opened again, todo-04 shows its transcript and no Transcribe");
-    // A deck never built was never opened from: Details does not load it, nor change the bar.
     router::PopToRoot();
     Settle();
 }
@@ -910,7 +1143,7 @@ void TestOpenFromTodos()
 // The Sticky tile opens the overlay over Details, and Close gives the buttons back.
 void TestStickyTile()
 {
-    Open(DetailsVariant::kI1);
+    Open("detail-01");
     lv_group_focus_obj(Tile(3));
     Click(Tile(3));
     Check(folloup::sticky::IsOpen() && router::Depth() == 2, "the footer's Sticky tile opens the overlay over Details");
@@ -918,26 +1151,46 @@ void TestStickyTile()
     Check(!folloup::sticky::IsOpen() && lv_group_get_focused(G()) == Tile(3), "Close closes it and the focus goes back to the tile");
 }
 
-// The model: the variants, the open by id, the guard and the outcomes.
+// The model over the live lists: the open by id, the guard and the outcomes.
 void TestModel()
 {
-    folloup::Use(DetailsVariant::kI3);
-    Check(!folloup::Details().item.has_transcript && folloup::Details().gemini && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle, "I3: audio only, Gemini ready, no request");
-    Check(folloup::StartDetailsTranscription() && folloup::Details().transcribe.generation == 1 && !folloup::StartDetailsTranscription(), "a request starts once at a time");
-    Check(folloup::FinishDetailsTranscription(true) && folloup::Details().item.has_transcript && !folloup::FinishDetailsTranscription(true), "its outcome lands once and gives the recording its transcript");
+    router::PopToRoot();  // no Details on the glass: the model alone
+    Settle();
+    SetCard(Card::kDetails);
+    Check(folloup::OpenDetails("detail-03"), "the audio-only recording opens");
+    Check(!folloup::Details().item.has_transcript && folloup::Details().gemini && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle, "audio only, Gemini ready, no request");
+    Check(folloup::StartDetailsTranscription() && folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted, "a request starts");
+    const uint32_t generation = folloup::Details().transcribe.generation;
+    Check(!folloup::StartDetailsTranscription() && folloup::Details().transcribe.generation == generation, "once at a time");
+    TranscriptionEnds(kShort);
+    Check(folloup::Details().item.has_transcript && folloup::Details().transcribe.phase == folloup::TranscribePhase::kSucceeded, "its outcome lands and gives the recording its transcript");
+    const uint32_t landed = folloup::Details().transcribe.generation;
+    TranscriptionEnds(kShort);
+    Check(folloup::Details().transcribe.generation == landed, "and lands once");
     Check(!folloup::StartDetailsTranscription(), "a recording with its transcript is never transcribed");
-    folloup::Use(DetailsVariant::kI5);
-    Check(!folloup::StartDetailsTranscription() && folloup::Details().transcribe.phase == folloup::TranscribePhase::kIdle, "with no Gemini a request is refused");
-    folloup::Use(DetailsVariant::kI4);
-    Check(folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted && !folloup::StartDetailsTranscription(), "I4 holds a request in flight, and a second is refused");
-    folloup::Use(DetailsVariant::kI1);
-    Check(std::string(folloup::Details().item.recording_id) == "detail-01" && folloup::OpenDetails("detail-01"), "a variant's own recording is opened as the variant has it");
-    // The deck's own states carry over: a recording being transcribed in To-dos is being transcribed here.
-    folloup::Use(folloup::TodosVariant::kD5);
-    Check(folloup::OpenDetails("todo-04") && folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted, "a recording being transcribed in its deck is being transcribed in Details");
-    folloup::Use(folloup::FollowupsVariant::kF4);
-    Check(folloup::OpenDetails("rec-41") && std::string(folloup::Details().item.date) == "Today" && std::string(folloup::Details().item.time) == "10:42 AM", "Follow-ups' F4 opens rec-41 on its day");
-    Check(folloup::OpenDetails("rec-44") && std::string(folloup::Details().item.date) == "Wed 26 Nov 2025", "and the other year's recording on its own day");
+    SetCard(Card::kDetails);  // the card afresh: detail-03 audio only again
+    world::gemini_ready = false;
+    Check(folloup::OpenDetails("detail-03") && !folloup::StartDetailsTranscription() && !world::transcription_in_flight, "with no Gemini a request is refused");
+    world::gemini_ready = true;
+    Check(folloup::StartDetailsTranscription() && folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted && !folloup::StartDetailsTranscription(),
+          "a request in flight, and a second is refused");
+    TranscriptionEnds("");
+    Check(folloup::OpenDetails("detail-01") && std::string(folloup::Details().item.recording_id) == "detail-01" && folloup::Details().item.has_transcript,
+          "a recording is opened as the card has it");
+    // A recording being transcribed is being transcribed whenever Details opens it.
+    SetCard(Card::kNotesTodos);
+    Check(folloup::OpenDetails("todo-04") && folloup::StartDetailsTranscription() && folloup::OpenDetails("note-01") && folloup::OpenDetails("todo-04") &&
+              folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted,
+          "a recording being transcribed is being transcribed in Details");
+    TranscriptionEnds("");
+    // Each recording on its day: today's and another year's.
+    world::listing = {Rec("rec-41", RecordingTag::kTask, Nov(30, 10, 42), 10000, kMaya, true),
+                      Rec("rec-44", RecordingTag::kIdea, world::At(2025, 11, 26, 11, 30), 7000, "A reading corner by the window", true)};
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+    Check(folloup::OpenDetails("rec-41") && std::string(folloup::Details().item.date) == "Today" && std::string(folloup::Details().item.time) == "10:42 AM", "a follow-up of today opens on its day");
+    Check(folloup::OpenDetails("rec-44") && std::string(folloup::Details().item.date) == "Wed 26 Nov 2025", "and another year's recording on its own day");
 }
 
 void RunChecks()
@@ -950,6 +1203,7 @@ void RunChecks()
     TestTranscribe();
     TestTranscribeLimit();
     TestRequestSurvivesBack();
+    TestListTellsOutcome();
     TestNotesCallbackStaysAway();
     TestRowsFollowOnBack();
     TestWaitComesBack();
@@ -996,6 +1250,14 @@ int main()
         std::printf("details test: ui or the router did not start\n");
         return 1;
     }
+    // The live model installs and boots before the hooks are sealed, as a feature's Install() runs before the shell seals them; then Wi-Fi joins and Gemini's key checks good,
+    // so the bar shows both.
+    world::Reset();
+    SetBar();
+    world::listing = Listing(Card::kDetails);
+    world::Boot();
+    world::WifiEvent(wifi_service::State::kConnected);
+    world::GeminiEvent();
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
     app_hooks::Seal();

@@ -7,7 +7,9 @@
 // disabled, the wait toast its reason and the ring leaving and returning, a summary showing with Wi-Fi or Gemini gone (U12, U13: Summarize enabled, a
 // press shows the cause as an error toast), the approved toast strings' lines (three at most), the Toast's
 // life (a wait stays, an outcome leaves on the next press or touch, a screen change takes it, the same news told once) and its sounds (FOLLOUP_UI_PORT §9).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_UI_PORT §6, step 3b): the card's recordings and its summaries, the clock,
+// the gauge, Wi-Fi and Gemini set in tests/host/stand_ins/world.h, a request started by a press on Summarize and its outcome told by the summary service.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh summary_lvgl
 
 #include <cstdint>
@@ -30,10 +32,13 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+namespace archive = recording_archive_service;
+using archive::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -205,18 +210,223 @@ void SaveFrame(const std::string &name)
     SaveBoxes(name);
 }
 
-// --- Helpers ---------------------------------------------------------------------------------------------------------------------------
+// --- The world each state is drawn from ----------------------------------------------------------------------------------------------
 
-// Summary in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(folloup::SummaryVariant variant)
+// Gemini's words about the person's notes and to-dos, as the summary service keeps them on the card: of the lengths the approved drafts were drawn with.
+constexpr const char *kNotesShort =
+    "You planned the team offsite: a shared list for what to bring, a fridge at the venue, car pools at eight, and maps for the afternoon walk. Maya needs "
+    "the revised budget by Friday.";
+constexpr const char *kNotesNew =
+    "You planned the team offsite and the budget: a shared list for what to bring, car pools at eight, maps for the walk. Maya needs the revised budget by "
+    "Friday, with finance copied in.";
+constexpr const char *kTodosShort =
+    "Send Maya the revised budget by Friday. Call the bank about the card limit. Ask Sam for the design files. Renew the parking permit online.";
+constexpr const char *kTodosNew =
+    "Five things are open: the budget for Maya by Friday, the call to the bank, the design files from Sam, the parking permit and the lease for Priya.";
+constexpr const char *kNotesLong =
+    "You planned the team offsite: a shared list for what to bring, so nobody doubles up on snacks; a fridge at the venue, and getting in the night before to "
+    "set up the tables; car pools from the office at eight, because the lot by the lake fills by nine; the spare extension leads, the speaker and printed "
+    "maps for the afternoon walk. Last year the walk ran long, so lunch is at one and the talks stay short. Maya needs the revised budget by Friday, with the "
+    "finance team copied in before the review. Sam still has the design files, and the bank wants a call about the card limit. The parking permit runs out at "
+    "the end of the month, and the dry cleaning is ready on Thursday. Ask Priya about the fridge, and book the minibus for the walk.";
+constexpr const char *kTodosLong =
+    "Five things are open and two are done. The budget for Maya is due Friday, and the finance team is copied in before the review. The bank wants a call "
+    "about the card limit, and Sam still has the design files. The parking permit runs out at the end of the month, so renew it online this week. The signed "
+    "lease goes back to Priya once the dry cleaning is picked up on Thursday. Done: the minibus is booked and the venue's fridge is confirmed.";
+// The longest: eight pages for the notes' and four for the to-dos' at 26 px.
+constexpr const char *kNotesExtreme =
+    "You planned the team offsite: a shared list for what to bring, so nobody doubles up on snacks; a fridge at the venue, and getting in the night before to "
+    "set up the tables; car pools from the office at eight, because the lot by the lake fills by nine; the spare extension leads, the speaker and printed "
+    "maps for the afternoon walk. Last year the walk ran long, so lunch is at one and the talks stay short. Maya needs the revised budget by Friday, with the "
+    "finance team copied in before the review. Sam still has the design files, and the bank wants a call about the card limit. The parking permit runs out at "
+    "the end of the month, and the dry cleaning is ready on Thursday. Ask Priya about the fridge, and book the minibus for the walk. You also thought about "
+    "the welcome sign for the door, the name tags and the pens, and whether the speaker needs a longer lead. The schedule runs from nine to four: arrivals "
+    "and coffee, the budget review, a walk by the lake, lunch at one, two short talks, and the wrap-up with next steps. Priya will take notes, Sam will "
+    "handle the files, and Maya will present the budget. A few ideas came up for later: a shared photo album, a reading corner in the office, a monthly "
+    "walk, and a list of what worked this year. You wanted to check the minibus times, confirm the venue's key pickup, and send the schedule on Wednesday so "
+    "everyone has it before Thursday. Remember the dry cleaning, the parking permit, the lease for Priya and the card limit call.";
+constexpr const char *kTodosExtreme =
+    "Five things are open and two are done. The budget for Maya is due Friday, and the finance team is copied in before the review. The bank wants a call "
+    "about the card limit, and Sam still has the design files. The parking permit runs out at the end of the month, so renew it online this week. The signed "
+    "lease goes back to Priya once the dry cleaning is picked up on Thursday. Done: the minibus is booked and the venue's fridge is confirmed. Next week: "
+    "the photo album, the welcome sign, the name tags and a longer lead for the speaker. Later this month: the monthly walk, the reading corner by the "
+    "window, and the list of what worked this year, which Priya will keep on the shared page for everyone to add to.";
+
+// Where a state's request stands when the screen is built: none, a press's wait still running, or its outcome told by the service while Home was up.
+enum class Asked : uint8_t { kNone, kWaiting, kDone, kFailed, kLimit };
+
+// One state of the world: the card's summaries (nullptr none), the card, the network joined, Gemini's key accepted, Wi-Fi's radio as Settings' toggle
+// leaves it, whether the card's recordings are transcribed (so each summary has notes and to-dos to feed it), the clock and the gauge, and the request.
+struct Scene {
+    const char *notes = kNotesLong, *todos = kTodosLong;
+    bool card = true, wifi = true, gemini = true, radio = true, transcribed = true;
+    int hour = 10, minute = 42, percent = 82;
+    Asked asked = Asked::kNone;
+    folloup::SummaryKind asked_kind = folloup::SummaryKind::kNotes;
+};
+
+// The approved drafts' states, U1 to U14, as the world holds them. The bar: 10:42 AM, joined, Gemini's star, 82 % (U4 and U13 with no star, Gemini's key
+// not accepted); U10 and U12 at 9:05 AM, Wi-Fi off and 15 %; U9 at 12:00 PM and 100 %.
+constexpr Scene kU1 = {};
+constexpr Scene kU2 = {.notes = kNotesShort, .todos = kTodosShort};
+constexpr Scene kU3 = {.notes = nullptr, .todos = nullptr};
+constexpr Scene kU4 = {.notes = nullptr, .todos = nullptr, .gemini = false};
+constexpr Scene kU5 = {.notes = nullptr, .todos = nullptr, .card = false};
+constexpr Scene kU6 = {.asked = Asked::kWaiting};
+constexpr Scene kU7 = {.asked = Asked::kDone};
+constexpr Scene kU8 = {.asked = Asked::kFailed};
+constexpr Scene kU9 = {.notes = kNotesExtreme, .todos = kTodosExtreme, .hour = 12, .minute = 0, .percent = 100, .asked = Asked::kLimit,
+                       .asked_kind = folloup::SummaryKind::kTodos};
+constexpr Scene kU10 = {.notes = nullptr, .todos = nullptr, .wifi = false, .radio = false, .hour = 9, .minute = 5, .percent = 15};
+constexpr Scene kU11 = {.notes = nullptr, .todos = nullptr, .transcribed = false};
+constexpr Scene kU12 = {.wifi = false, .radio = false, .hour = 9, .minute = 5, .percent = 15};
+constexpr Scene kU13 = {.gemini = false};
+constexpr Scene kU14 = {.transcribed = false};
+
+// The card's recordings: two notes and two to-dos, transcribed or not.
+std::vector<archive::RecordingEntry> Recordings(bool transcribed)
+{
+    const auto words = [&](const char *w) { return transcribed ? w : ""; };
+    return {
+        world::Recording("20261129-091500-aa01", RecordingTag::kTask, world::At(2026, 11, 29, 9, 15), 8000, words("Send Maya the revised budget by Friday")),
+        world::Recording("20261129-084000-aa02", RecordingTag::kIdea, world::At(2026, 11, 29, 8, 40), 4000, words("A shared list for the team offsite")),
+        world::Recording("20261128-183000-aa03", RecordingTag::kTask, world::At(2026, 11, 28, 18, 30), 6000, words("Ask Sam for the design files")),
+        world::Recording("20261128-110500-aa04", RecordingTag::kNote, world::At(2026, 11, 28, 11, 5), 9000, words("Water the plants on the balcony")),
+    };
+}
+
+// What the summary service holds and has told: the summaries' words, its count of events and of its request's starts and outcomes.
+const char *s_notes = nullptr;
+const char *s_todos = nullptr;
+uint32_t s_sequence = 0, s_generation = 0;
+bool s_radio = true;  // Wi-Fi's radio as Settings' toggle last left it
+
+summary_service::SummaryKind ServiceKind(folloup::SummaryKind kind)
+{
+    return kind == folloup::SummaryKind::kTodos ? summary_service::SummaryKind::kTodos : summary_service::SummaryKind::kNotes;
+}
+
+// The summary service tells its snapshot, as its worker does: the summaries kept, and the request's phase. Lands at LVGL's next pass.
+void Tell(summary_service::RequestPhase phase = summary_service::RequestPhase::kIdle, folloup::SummaryKind kind = folloup::SummaryKind::kNotes,
+          const char *error = "")
+{
+    summary_service::Event event;
+    event.sequence = ++s_sequence;
+    event.snapshot.initialized = true;
+    event.snapshot.storage_available = true;
+    event.snapshot.notes.available = s_notes != nullptr;
+    event.snapshot.notes.text = s_notes != nullptr ? s_notes : "";
+    event.snapshot.todos.available = s_todos != nullptr;
+    event.snapshot.todos.text = s_todos != nullptr ? s_todos : "";
+    event.snapshot.request.kind = ServiceKind(kind);
+    event.snapshot.request.phase = phase;
+    event.snapshot.request.error_code = error;
+    const bool outcome = phase == summary_service::RequestPhase::kSucceeded || phase == summary_service::RequestPhase::kFailed;
+    event.snapshot.request_generation = outcome ? (s_generation += 2) : s_generation;
+    world::SummaryEvent(event);
+}
+
+// The request in flight ends, as the service tells it: on success the kind's summary is Gemini's new one; a failure carries Google's status or none.
+void Outcome(bool succeeded, folloup::SummaryKind kind = folloup::SummaryKind::kNotes, const char *error = "")
+{
+    if (succeeded) {
+        (kind == folloup::SummaryKind::kTodos ? s_todos : s_notes) = kind == folloup::SummaryKind::kTodos ? kTodosNew : kNotesNew;
+    }
+    Tell(succeeded ? summary_service::RequestPhase::kSucceeded : summary_service::RequestPhase::kFailed, kind, error);
+    Settle();
+}
+
+bool Busy() { return folloup::Summary().request.phase == folloup::SummaryPhase::kStarted; }
+
+// The request in flight ends as Outcome tells it, and the model has landed it: true when it did.
+bool Ends(bool succeeded, folloup::SummaryKind kind = folloup::SummaryKind::kNotes)
+{
+    const bool was_busy = Busy();
+    Outcome(succeeded, kind);
+    return was_busy && folloup::Summary().request.phase == (succeeded ? folloup::SummaryPhase::kSucceeded : folloup::SummaryPhase::kFailed);
+}
+
+bool Untold()
+{
+    const folloup::SummaryRequest &r = folloup::Summary().request;
+    return (r.phase == folloup::SummaryPhase::kSucceeded || r.phase == folloup::SummaryPhase::kFailed) && !r.told;
+}
+
+// Nothing left over from the last state: a request still running ends, and an outcome not yet shown is shown once, so the next state opens on its own news.
+void Quiet()
+{
+    if (Busy()) {
+        Outcome(false);
+    }
+    if (Untold()) {
+        router::PushRoute("summary");
+        Settle();
+        router::PopToRoot();
+        Settle();
+    }
+}
+
+// The world set to `scene` and the live model booted over it: the card and its recordings, the clock and the gauge, Wi-Fi's radio and the network, Gemini,
+// and the summaries the service holds.
+void SetWorld(const Scene &scene)
+{
+    world::Reset();
+    world::mounted = scene.card;
+    world::listing = Recordings(scene.transcribed);
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, scene.hour, scene.minute);
+    world::percent = scene.percent;
+    world::gemini_ready = scene.gemini;
+    world::wifi.wifi_enabled = scene.radio;
+    world::wifi.connected = scene.radio && scene.wifi;
+    world::wifi.ssid = world::wifi.connected ? "Home" : "";
+    world::wifi.saved_ssid = "Home";
+    if (scene.radio && !s_radio) {
+        folloup::SetWifi(true);  // Settings' toggle
+        s_radio = true;
+    }
+    world::WifiEvent(world::wifi.connected ? wifi_service::State::kConnected : wifi_service::State::kDisconnected);
+    if (!scene.radio && s_radio) {
+        folloup::SetWifi(false);
+        s_radio = false;
+    }
+    world::GeminiEvent();
+    s_notes = scene.notes;
+    s_todos = scene.todos;
+    Tell();
+    world::Boot();
+    Settle();
+}
+
+// Summary in `scene`, built afresh through the router: Home under it, the screen on top, no ring. A state with a request has it asked by a press on Summarize
+// (on To-dos for a to-dos' request), Home brought back, and the outcome, if any, told while Home is up, so the screen built after shows the news.
+void Open(const Scene &scene)
 {
     folloup::sticky::Close();
-    folloup::Use(variant);
     router::PopToRoot();
     Settle();
+    Quiet();
+    SetWorld(scene);
+    if (scene.asked != Asked::kNone) {
+        router::PushRoute("summary");
+        Settle();
+        if (scene.asked_kind == folloup::SummaryKind::kTodos) {
+            lv_obj_send_event(lv_obj_get_child(folloup::summary::Segment(), 1), LV_EVENT_CLICKED, nullptr);
+            Settle();
+        }
+        lv_obj_send_event(folloup::summary::Button(), LV_EVENT_CLICKED, nullptr);
+        Settle();
+        router::PopToRoot();
+        Settle();
+        if (scene.asked != Asked::kWaiting) {
+            Outcome(scene.asked == Asked::kDone, scene.asked_kind, scene.asked == Asked::kLimit ? "RESOURCE_EXHAUSTED" : "");
+        }
+    }
     router::PushRoute("summary");
     Settle();
 }
+
+// --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
 lv_obj_t *Item(int i) { return Child(folloup::summary::Segment(), static_cast<uint32_t>(i)); }
 lv_obj_t *Tile(size_t k) { return widgets::NavFooterTile(folloup::summary::Footer(), k); }
@@ -301,7 +511,7 @@ constexpr int kViewY = 220, kViewH = 404, kButtonY = 640;  // the view ends `md`
 // The column and the blocks: the title 16 under the bar, the segment 24 under it, the view 24 under that, the button on the footer's room.
 void TestLayout()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     lv_obj_t *root = folloup::summary::Root();
     Check(root != nullptr, "the route `summary` builds the screen");
     const Box title = Coords(Child(root, 1));
@@ -350,7 +560,7 @@ void CheckLastPage(const std::string &name, const std::string &frame);
 // The summary pages: whole pages of nine whole lines, the last line of one the first of the next, the lane inside the ring.
 void TestPages()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     Check(SpareBlank(), "the spare under the first page's last line is blank");
     const int pages = widgets::TextViewPages(View());
     std::printf("summary test: U1's notes run to %d pages at 26 px (nine lines, 26 characters a line)\n", pages);
@@ -366,10 +576,10 @@ void TestPages()
     Check(lv_obj_has_state(View().root, LV_STATE_EDITED), "the view is open for reading");
     CheckLastPage("U1's notes", "u1_lastpage");
     Close();
-    Open(folloup::SummaryVariant::kU2);
+    Open(kU2);
     Check(widgets::TextViewPages(View()) == 1, "a short summary is one page (" + N(widgets::TextViewPages(View())) + ")");
     Check(Hidden(View().indicator.lane), "and shows no lane");
-    Open(folloup::SummaryVariant::kU9);
+    Open(kU9);
     std::printf("summary test: U9's notes run to %d pages and its to-dos to ", widgets::TextViewPages(View()));
     Click(Item(1));
     std::printf("%d\n", widgets::TextViewPages(View()));
@@ -412,7 +622,7 @@ void CheckLastPage(const std::string &name, const std::string &frame)
 // The walk: the segment's two choices, the view only while it holds a summary, Summarize, the footer's five.
 void TestWalk()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     lv_group_t *g = lvgl_display::Group();
     Check(lv_group_get_obj_count(g) == 9, "nine stops: two choices, the view, Summarize and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(g))) + ")");
     lv_obj_t *want[9] = {Item(0), Item(1), View().root, Button(), Tile(0), Tile(1), Tile(2), Tile(3), Tile(4)};
@@ -421,7 +631,7 @@ void TestWalk()
     }
     Check(lv_group_get_focused(g) == Item(0) && !lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY), "it opens on Notes with no ring");
     // With no summary the view is no stop: DOWN from To-dos lands on Summarize.
-    Open(folloup::SummaryVariant::kU3);
+    Open(kU3);
     g = lvgl_display::Group();
     lv_group_focus_obj(Item(1));
     lv_group_focus_next(g);
@@ -429,7 +639,7 @@ void TestWalk()
     lv_group_focus_next(g);
     Check(lv_group_get_focused(g) == Tile(0), "then to the footer's first tile");
     // A disabled Summarize is never reached.
-    Open(folloup::SummaryVariant::kU4);
+    Open(kU4);
     g = lvgl_display::Group();
     lv_group_focus_obj(Item(1));
     lv_group_focus_next(g);
@@ -440,18 +650,18 @@ void TestWalk()
 void TestEmpty()
 {
     struct Row {
-        folloup::SummaryVariant variant;
+        Scene variant;
         const char *notes;
         const char *todos;
         bool disabled;
         const char *name;
     };
     const Row rows[] = {
-        {folloup::SummaryVariant::kU3, "No summary of your notes yet", "No summary of your to-dos yet", false, "u3 empty"},
-        {folloup::SummaryVariant::kU4, "Summaries need Gemini. Check its key on the FolloUp setup page.", nullptr, true, "u4 no Gemini"},
-        {folloup::SummaryVariant::kU5, "No SD card", nullptr, false, "u5 no card"},
-        {folloup::SummaryVariant::kU10, "Summaries need Wi-Fi. Connect to a network to get one.", nullptr, true, "u10 no Wi-Fi"},
-        {folloup::SummaryVariant::kU11, "No notes to summarize yet", "No to-dos to summarize yet", true, "u11 nothing to summarize"},
+        {kU3, "No summary of your notes yet", "No summary of your to-dos yet", false, "u3 empty"},
+        {kU4, "Summaries need Gemini. Check its key on the FolloUp setup page.", nullptr, true, "u4 no Gemini"},
+        {kU5, "No SD card", nullptr, false, "u5 no card"},
+        {kU10, "Summaries need Wi-Fi. Connect to a network to get one.", nullptr, true, "u10 no Wi-Fi"},
+        {kU11, "No notes to summarize yet", "No to-dos to summarize yet", true, "u11 nothing to summarize"},
     };
     for (const Row &row : rows) {
         Open(row.variant);
@@ -477,14 +687,14 @@ void TestEmpty()
               std::string(row.name) + ": the line is `caption-loose`, in whole 40 px lines, as the word table says (" + N(words.H()) + ")");
     }
     // The mic is slashed with no card, and the bar says Gemini is not ready with no star.
-    Open(folloup::SummaryVariant::kU5);
+    Open(kU5);
     Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(Child(Child(folloup::summary::Footer(), 0), 0)))->header.w == 37, "no card: the mic is the slashed one");
 }
 
 // Notes and To-dos: the other kind's summary stands in the view, in place.
 void TestSegment()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     const std::string notes = ViewWords();
     Check(notes.rfind("You planned the team offsite", 0) == 0, "Notes' summary stands first");
     Click(Item(1));
@@ -498,7 +708,7 @@ void TestSegment()
 // A press starts the request: the wait toast, the busy label; the outcome replaces the wait; the next press leaves it.
 void TestRequest()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     int ok0, bad0;
     CueCounts(ok0, bad0);
     Ring(Button());
@@ -530,9 +740,8 @@ void TestRequest()
     Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr && !lv_obj_has_flag(widgets::ToastNow().box, LV_OBJ_FLAG_CLICKABLE), "the toast is no stop and takes no touch");
     SaveFrame("u1_wait");
     // The outcome replaces the wait, and sounds as its words are drawn.
-    Check(folloup::FinishSummary(true), "the request finishes");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Outcome(true);
+    Check(folloup::Summary().request.phase == folloup::SummaryPhase::kSucceeded, "the request finishes");
     Check(TextOf(widgets::ToastNow().words) == "Notes summarized", "the done says Notes summarized");
     Check(ButtonWords() == "Summarize", "the button says Summarize again");
     Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && widgets::DisabledReason(Button()) == nullptr, "the request ended: Summarize is enabled again, with no reason linked");
@@ -555,12 +764,14 @@ void TestRequestFailure()
 {
     int ok2, bad2;
     CueCounts(ok2, bad2);
-    Check(folloup::RequestSummary(folloup::SummaryKind::kTodos), "a request for the to-dos starts");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    // To-dos chosen and Summarize pressed, then Notes chosen again while it is busy.
+    Click(Item(1));
+    Click(Button());
+    Check(Busy() && folloup::Summary().request.kind == folloup::SummaryKind::kTodos, "a request for the to-dos starts");
     Check(TextOf(widgets::ToastNow().words) == "Summarizing your to-dos\xE2\x80\xA6", "the wait names the to-dos");
-    Check(folloup::FinishSummary(false), "it fails");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Click(Item(0));
+    Outcome(false, folloup::SummaryKind::kTodos);
+    Check(folloup::Summary().request.phase == folloup::SummaryPhase::kFailed, "it fails");
     Check(TextOf(widgets::ToastNow().words) == "Couldn\xE2\x80\x99t summarize your to-dos. Try again.", "the failure says Couldn\xE2\x80\x99t summarize your to-dos. Try again.");
     int ok3, bad3;
     CueCounts(ok3, bad3);
@@ -579,48 +790,40 @@ void TestBusyRing()
 {
     // The ring was on Summarize when the press started: it goes to the segment's half, and when the request ends, in success or failure, it comes back.
     for (const bool succeeded : {true, false}) {
-        Open(folloup::SummaryVariant::kU1);
+        Open(kU1);
         Ring(Button());
         Click(Button());
         Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
               std::string("the ring waits on Notes while it is busy (") + (succeeded ? "success" : "failure") + ")");
-        Check(folloup::FinishSummary(succeeded), "the request finishes");
-        folloup::summary::Apply(folloup::Summary(), folloup::Status());
-        Settle();
+        Check(Ends(succeeded), "the request finishes");
         Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Button() &&
                   lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY) && !lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
               std::string("the ring returns to Summarize when the request ends (") + (succeeded ? "success" : "failure") + ")");
     }
     // A touch drops the ring: with none showing when the request ends, none is put back.
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     Ring(Button());
     Click(Button());
     TouchDown();
     Check(!lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY), "a touch drops the ring");
-    Check(folloup::FinishSummary(true), "the request finishes");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Check(Ends(true), "the request finishes");
     Check(lv_group_get_focused(lvgl_display::Group()) == Item(0) && !lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY), "a ring a touch dropped is not put back");
     // The person moved the ring on while it was busy: it stays where they put it.
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     Ring(Button());
     Click(Button());
     lv_group_focus_obj(Tile(0));
     lv_obj_add_state(Tile(0), LV_STATE_FOCUS_KEY);
-    Check(folloup::FinishSummary(true), "the request finishes");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Check(Ends(true), "the request finishes");
     Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED), "Summarize is enabled again");
     Check(lv_group_get_focused(lvgl_display::Group()) == Tile(0), "the person moved the ring to the footer: it stays there");
     // A press by touch had no ring on Summarize: the place moves off the disabled button and nothing comes back.
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     lv_group_focus_obj(Button());
     Unring(Button());
     Click(Button());
     Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0), "a press with no ring parks the place on the segment");
-    Check(folloup::FinishSummary(false), "it fails");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Check(Ends(false), "it fails");
     Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0),
           "the failure enables Summarize and, with no ring on it at the start, leaves the place on the segment");
     SaveFrame("u1_failed_after_busy");
@@ -630,19 +833,27 @@ void TestBusyRing()
 // enabled again, no ring returns to it, since only a request's end brings the ring back.
 void TestBusyThenCause()
 {
-    Open(folloup::SummaryVariant::kU3);
+    Open(kU3);
     Ring(Button());
     Click(Button());
     Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && lv_obj_has_state(Item(0), LV_STATE_FOCUS_KEY),
           "no summary yet: busy, the ring waits on Notes");
-    folloup::SetSummaryLink(false, true);
-    Check(folloup::FinishSummary(false), "the request fails and Wi-Fi is lost");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    // The network drops, as Wi-Fi's service tells it, and the request fails.
+    world::wifi.connected = false;
+    world::wifi.ssid = "";
+    world::WifiEvent(wifi_service::State::kDisconnected);
+    world::GeminiEvent();
     Settle();
+    Check(!folloup::Summary().wifi, "Wi-Fi is lost");
+    Check(Ends(false), "the request fails");
     Check(lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0), "Summarize stays disabled for the cause, the ring on Notes");
-    folloup::SetSummaryLink(true, true);
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
+    // The network joined again.
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::WifiEvent(wifi_service::State::kConnected);
+    world::GeminiEvent();
     Settle();
+    Check(folloup::Summary().wifi, "Wi-Fi is back");
     Check(!lv_obj_has_state(Button(), LV_STATE_DISABLED) && lv_group_get_focused(lvgl_display::Group()) == Item(0) && !lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY),
           "Wi-Fi back enables Summarize and gives the ring nothing: it returns only when a request ends");
 }
@@ -652,18 +863,18 @@ void TestBusyThenCause()
 void TestCauseToast()
 {
     struct Row {
-        folloup::SummaryVariant variant;
+        Scene variant;
         const char *words;  // on Notes
         const char *todos;  // on To-dos
         const char *name;
         const char *frame;
     };
     const Row rows[] = {
-        {folloup::SummaryVariant::kU12, "Summaries need Wi-Fi. Connect to a network to get one.", "Summaries need Wi-Fi. Connect to a network to get one.",
+        {kU12, "Summaries need Wi-Fi. Connect to a network to get one.", "Summaries need Wi-Fi. Connect to a network to get one.",
          "u12 summary showing, Wi-Fi lost", "u12_press"},
-        {folloup::SummaryVariant::kU13, "Summaries need Gemini. Check its key on the FolloUp setup page.", "Summaries need Gemini. Check its key on the FolloUp setup page.",
+        {kU13, "Summaries need Gemini. Check its key on the FolloUp setup page.", "Summaries need Gemini. Check its key on the FolloUp setup page.",
          "u13 summary showing, Gemini lost", "u13_press"},
-        {folloup::SummaryVariant::kU14, "No notes to summarize yet", "No to-dos to summarize yet", "u14 summary showing, nothing to feed it", "u14_press"},
+        {kU14, "No notes to summarize yet", "No to-dos to summarize yet", "u14 summary showing, nothing to feed it", "u14_press"},
     };
     for (const Row &row : rows) {
         Open(row.variant);
@@ -675,6 +886,7 @@ void TestCauseToast()
         int ok0, bad0;
         CueCounts(ok0, bad0);
         const uint32_t generation = folloup::Summary().request.generation;
+        const folloup::SummaryPhase phase = folloup::Summary().request.phase;
         Ring(Button());
         Click(Button());
         Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == row.words, name + ": a press shows the view's own line for the cause as a toast (" +
@@ -682,8 +894,7 @@ void TestCauseToast()
         int ok1, bad1;
         CueCounts(ok1, bad1);
         Check(bad1 == bad0 + 1 && ok1 == ok0, name + ": it is an error, so it sounds `sound.error` once");
-        Check(folloup::Summary().request.generation == generation && folloup::Summary().request.phase == folloup::SummaryPhase::kIdle,
-              name + ": no request is made");
+        Check(folloup::Summary().request.generation == generation && folloup::Summary().request.phase == phase && !Busy(), name + ": no request is made");
         Check(lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY) && !lv_obj_has_state(Button(), LV_STATE_DISABLED), name + ": the ring stays on Summarize");
         const widgets::ToastParts t = widgets::ToastNow();
         std::printf("summary test: %s: the toast takes %d line(s), %d px high\n", row.name, widgets::ToastLinesFor(row.words), Coords(t.box).H());
@@ -701,7 +912,7 @@ void TestCauseToast()
 // is drawn — no refresh, no blink; the toast leaves when the focus moves off Summarize or a finger lands.
 void TestPressAgain()
 {
-    Open(folloup::SummaryVariant::kU12);
+    Open(kU12);
     Ring(Button());
     Click(Button());
     Settle();
@@ -739,27 +950,29 @@ void TestPressAgain()
 // The wait stays while the segment changes; a screen change takes any toast with it.
 void TestToastLife()
 {
-    Open(folloup::SummaryVariant::kU6);
+    Open(kU6);
     Check(widgets::ToastShowing(), "U6 opens with its wait showing");
     Check(ButtonWords() == "Summarizing\xE2\x80\xA6", "and the button busy");
     Click(Item(1));
     Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == "Summarizing your notes\xE2\x80\xA6", "the wait stays when the segment changes: the request is for the notes");
+    const uint32_t generation = folloup::Summary().request.generation;
     Click(Button());
-    Check(folloup::Summary().request.generation == 1, "Summarize while busy does nothing on To-dos either");
+    Check(folloup::Summary().request.generation == generation && Busy() && folloup::Summary().request.kind == folloup::SummaryKind::kNotes,
+          "Summarize while busy does nothing on To-dos either");
     router::PopToRoot();
     Settle();
     Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "the screen changing takes the toast with it");
+    Quiet();  // the request ends and its outcome is shown, so the next test opens on its own news
 }
 
 // An outcome is told once: the screen built again, after Home, shows it quietly with no toast and no sound; a wait shows whenever the screen is built while it
 // lasts; the outcome of a new request is told once again (FOLLOUP_UI_PORT §9).
 void TestToldOnce()
 {
-    for (const auto variant : {folloup::SummaryVariant::kU7, folloup::SummaryVariant::kU8}) {
-        const bool done = variant == folloup::SummaryVariant::kU7;
+    for (const bool done : {true, false}) {
         const std::string name = done ? "the done" : "the failure";
         int ok0 = s_success, bad0 = s_error;
-        Open(variant);
+        Open(done ? kU7 : kU8);
         Check(widgets::ToastShowing() && folloup::Summary().request.told, name + " shows the first time the screen is built, and the model says it was told");
         Check(s_success - ok0 == (done ? 1 : 0) && s_error - bad0 == (done ? 0 : 1), name + " sounds once");
         ok0 = s_success, bad0 = s_error;
@@ -772,7 +985,7 @@ void TestToldOnce()
         Check(ViewWords().rfind(done ? "You planned the team offsite and the budget" : "You planned the team offsite", 0) == 0, name + ": the screen itself shows what it holds");
     }
     // A wait shows whenever the screen is built while it lasts, and is silent.
-    Open(folloup::SummaryVariant::kU6);
+    Open(kU6);
     router::PopToRoot();
     Settle();
     router::PushRoute("summary");
@@ -781,7 +994,7 @@ void TestToldOnce()
     // Its outcome lands while Home is up: untold, it is told once when the screen is next built, and not again.
     router::PopToRoot();
     Settle();
-    Check(folloup::FinishSummary(false), "the request fails while Home is showing");
+    Check(Ends(false), "the request fails while Home is showing");
     int bad0 = s_error;
     router::PushRoute("summary");
     Settle();
@@ -792,9 +1005,8 @@ void TestToldOnce()
     Settle();
     Check(!widgets::ToastShowing() && s_error == bad0 + 1, "and not again");
     // A new request is a new generation: its outcome is told.
-    Check(folloup::RequestSummary(folloup::SummaryKind::kNotes) && folloup::FinishSummary(true), "a new request starts and ends");
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Click(Button());
+    Check(Busy() && Ends(true), "a new request starts and ends");
     Check(widgets::ToastShowing() && TextOf(widgets::ToastNow().words) == "Notes summarized", "the new outcome is told");
 }
 
@@ -803,7 +1015,7 @@ void TestToldOnce()
 // Notes and To-dos, Vibe check and Time tables). One that needs a fourth line is listed, never cut.
 void TestWordsFit()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     const char *summary[] = {"Summarizing your notes\xE2\x80\xA6",
                              "Summarizing your to-dos\xE2\x80\xA6",
                              "Notes summarized",
@@ -861,7 +1073,7 @@ void TestWordsFit()
 // the causes, and the errors' words.
 void SaveReading()
 {
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     Ring(Item(0));
     SaveFrame("u1_notes");
     Unring(Item(0));
@@ -879,20 +1091,20 @@ void SaveReading()
     Read(1);
     SaveFrame("u1_read2");
     Close();
-    Open(folloup::SummaryVariant::kU2);
+    Open(kU2);
     Ring(Item(0));
     SaveFrame("u2_notes");
 }
 
 void SaveEmpty()
 {
-    Open(folloup::SummaryVariant::kU3);
+    Open(kU3);
     Ring(Button());
     SaveFrame("u3_empty");
-    Open(folloup::SummaryVariant::kU4);
+    Open(kU4);
     Ring(Item(0));
     SaveFrame("u4_nogemini");
-    Open(folloup::SummaryVariant::kU5);
+    Open(kU5);
     Ring(Button());
     SaveFrame("u5_nocard");
 }
@@ -900,20 +1112,20 @@ void SaveEmpty()
 void SaveRequest()
 {
     // Busy, Summarize is disabled and never ringed: the ring waits on the segment's chosen half.
-    Open(folloup::SummaryVariant::kU6);
+    Open(kU6);
     Ring(Item(0));
     SaveFrame("u6_wait");
-    Open(folloup::SummaryVariant::kU7);
+    Open(kU7);
     Ring(Button());
     SaveFrame("u7_done");
-    Open(folloup::SummaryVariant::kU8);
+    Open(kU8);
     Ring(Button());
     SaveFrame("u8_failed");
 }
 
 void SaveExtremes()
 {
-    Open(folloup::SummaryVariant::kU9);
+    Open(kU9);
     Ring(Button());
     SaveFrame("u9_extremes");
     Click(Item(1));
@@ -921,20 +1133,20 @@ void SaveExtremes()
     Read(0);
     SaveFrame("u9_read");
     Close();
-    Open(folloup::SummaryVariant::kU10);
+    Open(kU10);
     Ring(Item(0));
     SaveFrame("u10_nowifi");
-    Open(folloup::SummaryVariant::kU11);
+    Open(kU11);
     Ring(Item(0));
     SaveFrame("u11_nothing");
     // A summary showing, and the cause gone: Summarize stays enabled, ringed (the press's toast is TestCauseToast's frame).
-    Open(folloup::SummaryVariant::kU12);
+    Open(kU12);
     Ring(Button());
     SaveFrame("u12_nowifi_summary");
-    Open(folloup::SummaryVariant::kU13);
+    Open(kU13);
     Ring(Button());
     SaveFrame("u13_nogemini_summary");
-    Open(folloup::SummaryVariant::kU14);
+    Open(kU14);
     Ring(Button());
     SaveFrame("u14_nosource_summary");
 }
@@ -942,21 +1154,21 @@ void SaveExtremes()
 void SaveErrors()
 {
     // The two other errors' words, over the same screen; the limit's takes three lines.
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
     Ring(Button());
     Click(Button());
-    folloup::FinishSummary(false, folloup::SummaryFailure::kLimit);
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Outcome(false, folloup::SummaryKind::kNotes, "RESOURCE_EXHAUSTED");  // Google's status at its limit
+    Check(folloup::Summary().request.failure == folloup::SummaryFailure::kLimit, "Google's limit lands as the limit's failure");
     SaveFrame("u1_limit");
-    Open(folloup::SummaryVariant::kU1);
+    // The service cannot start the request's task: it refuses, and the model ends the request there.
+    Open(kU1);
+    world::summary_request_ok = false;
     Ring(Button());
     Click(Button());
-    folloup::FinishSummary(false, folloup::SummaryFailure::kNotStarted);
-    folloup::summary::Apply(folloup::Summary(), folloup::Status());
-    Settle();
+    Check(folloup::Summary().request.phase == folloup::SummaryPhase::kFailed && folloup::Summary().request.failure == folloup::SummaryFailure::kNotStarted,
+          "a request the service refuses ends as never started");
     SaveFrame("u1_notstarted");
-    Open(folloup::SummaryVariant::kU1);
+    Open(kU1);
 }
 
 void SaveStates()
@@ -971,9 +1183,10 @@ void SaveStates()
 // Home's second row opens the screen.
 void TestHomeRow()
 {
-    folloup::Use(folloup::Variant::kP1);
+    folloup::sticky::Close();
     router::PopToRoot();
     Settle();
+    SetWorld(kU1);
     Check(router::FindRoute("summary") != nullptr, "the route `summary` is registered");
     Click(folloup::home::Row(1));
     Check(router::Depth() == 2 && folloup::summary::Root() != nullptr, "Home's Summaries row opens Summary");
@@ -1032,6 +1245,9 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    // The live model installed and booted before the shell seals the hooks, as main's feature list does; each state sets its world and boots it again.
+    world::Reset();
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("summary test: home did not build\n");

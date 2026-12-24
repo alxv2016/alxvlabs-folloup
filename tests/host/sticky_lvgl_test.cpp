@@ -7,8 +7,11 @@
 // the words as 13 whole lines of `title` and three pages for a long note, the lane's place, focus back on the footer's Sticky tile, and the page
 // behind out of the walk (FOLLOUP_UI_PORT §8). The foot's glyphs are checked too: Close is the one 30 x 30 cross
 // that the text field's clear draws as well, and Previous and Next are the 19 x 32 chevrons (TestFootGlyphs).
-// A live Sticky() is read once, as the card opens, and never while it is up (TestLiveReadOnce).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// The live Sticky is read once, as the card opens, and never while it is up (TestLiveReadOnce).
+// Every state is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge,
+// Wi-Fi and Gemini are set in the world (tests/host/stand_ins/world.h), the live model boots over them, and the card
+// shows Follow-ups' open rows as the ported logic lists them — never a mock's variant.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh sticky_lvgl
 
 #include <algorithm>
@@ -34,8 +37,11 @@
 #include "ui.h"
 #include "widgets/widgets.h"
 #include "../../components/widgets/src/internal/marks.h"
+#include "stand_ins/world.h"
 
 namespace dt = design_tokens;
+namespace archive = recording_archive_service;
+using archive::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -181,15 +187,102 @@ void SaveFrame(const std::string &name)
     SaveBoxes(name);
 }
 
-// --- The data the frames use ----------------------------------------------------------------------------------------------------------
+// --- The worlds the frames are drawn from ----------------------------------------------------------------------------------------------
+//
+// Today is Sunday 6 Dec 2026, so the 28th is "Sat 28 Nov" and not "Yesterday", and Home's weekday behind the card's
+// rounded corner is still the approved "Sunday"; the bar reads 10:42 AM, Wi-Fi joined, the Gemini star and 82 %. Every recording below is a follow-up (its pin set), so the card lists them all.
 
-using folloup::StickyData;
-using folloup::StickyItem;
-using folloup::StickyTag;
-using folloup::StickyWords;
+constexpr const char *kMaya = "Send Maya the revised budget by Friday";
+constexpr const char *kOffsite =
+    "A shared list for the team offsite, so everyone can add what they want to bring and we stop doubling up on snacks";
+constexpr const char *kOffsiteLong =
+    "A shared list for the team offsite, so everyone can add what they want to bring and we stop doubling up on snacks. Ask Priya whether the "
+    "venue has a fridge we can use, and whether we can get in the night before to set up the tables. Remind everyone about the parking: the lot "
+    "by the lake fills by nine, so car pools from the office leave at eight. Bring the spare extension leads from the cupboard, the speaker, and "
+    "the printed maps for the walk in the afternoon. Last year the walk ran long, so plan the lunch for one and keep the talks short.";
+constexpr const char *kPendingId = "20261206-091500-pend";
 
-constexpr StickyItem kPending = {"Today", "9:15 AM", "3 s", StickyTag::kTodo, false, StickyWords::kPending, ""};
-StickyItem g_with_pending[5];
+archive::RecordingEntry Pinned(const char *id, RecordingTag tag, const std::tm &at, uint32_t ms, const char *words)
+{
+    return world::Recording(id, tag, at, ms, words, true);
+}
+
+// The bar's world, after each Reset: the clock, the gauge off USB, Wi-Fi joined and Gemini ready.
+void SetBar()
+{
+    world::clock_valid = true;
+    world::now = world::At(2026, 12, 6, 10, 42);
+    world::percent = 82;
+    world::usb = false;
+    world::wifi.wifi_enabled = true;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Studio";
+    world::gemini_ready = true;
+    world::gemini_network = true;
+}
+
+// Five follow-ups, newest first: two to-dos, an idea and an audio-only note today, and two to-dos on Saturday. `second`
+// is the idea's transcript.
+void Five(const char *second)
+{
+    world::listing = {
+        Pinned("20261206-091500-s101", RecordingTag::kTask, world::At(2026, 12, 6, 9, 15), 8000, kMaya),
+        Pinned("20261206-084000-s102", RecordingTag::kIdea, world::At(2026, 12, 6, 8, 40), 6000, second),
+        Pinned("20261206-080200-s103", RecordingTag::kNote, world::At(2026, 12, 6, 8, 2), 2000, ""),
+        Pinned("20261128-183000-s104", RecordingTag::kTask, world::At(2026, 11, 28, 18, 30), 1000,
+               "Call the bank about the card limit"),
+        Pinned("20261128-161000-s105", RecordingTag::kTask, world::At(2026, 11, 28, 16, 10), 5000,
+               "Ask Sam for the design files"),
+    };
+}
+
+void FiveFollowups() { Five(kOffsite); }
+void LongNote() { Five(kOffsiteLong); }  // the idea's transcript runs to three pages
+
+void OneFollowup() { world::listing = {Pinned("20261206-091500-s101", RecordingTag::kTask, world::At(2026, 12, 6, 9, 15), 8000, kMaya)}; }
+
+// None: the card holds recordings, and none is a follow-up.
+void NoFollowups()
+{
+    world::listing = {world::Recording("20261206-091500-s101", RecordingTag::kTask, world::At(2026, 12, 6, 9, 15), 8000, kMaya)};
+}
+
+void NoCard() { world::mounted = false; }
+
+// Ninety-nine follow-ups, every one the widest: another year's Wednesday, 10:42 AM, 10 s, a To-do.
+void Widest()
+{
+    world::listing.clear();
+    for (int i = 0; i < 99; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20251126-104200-w%03d", i);
+        world::listing.push_back(Pinned(id, RecordingTag::kTask, world::At(2025, 11, 26, 10, 42), 10000, kMaya));
+    }
+}
+
+// Five, the third an audio-only to-do of 3 s at 9:15 AM, which Details' Transcribe sets transcribing.
+void WithPending()
+{
+    world::listing = {
+        Pinned("20261206-103000-p101", RecordingTag::kTask, world::At(2026, 12, 6, 10, 30), 8000, kMaya),
+        Pinned("20261206-094000-p102", RecordingTag::kIdea, world::At(2026, 12, 6, 9, 40), 6000, kOffsite),
+        Pinned(kPendingId, RecordingTag::kTask, world::At(2026, 12, 6, 9, 15), 3000, ""),
+        Pinned("20261128-183000-p104", RecordingTag::kTask, world::At(2026, 11, 28, 18, 30), 1000,
+               "Call the bank about the card limit"),
+        Pinned("20261128-161000-p105", RecordingTag::kTask, world::At(2026, 11, 28, 16, 10), 5000,
+               "Ask Sam for the design files"),
+    };
+}
+
+// The world `setup` makes, booted: the live model lists the card again, as at a boot.
+void BootInto(void (*setup)())
+{
+    world::Reset();
+    SetBar();
+    setup();
+    world::Boot();
+    Settle();
+}
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
@@ -204,13 +297,12 @@ void Clear(lv_obj_t *o)
     }
 }
 
-// The card in `variant`, opened as the footer's Sticky tile opens it; the page behind is Home. `step` presses Next that many times (-1: Previous once,
-// wrapping to the last).
-void Open(folloup::StickyVariant variant, int step = 0)
+// The card over the world `setup` makes, opened as the footer's Sticky tile opens it; the page behind is Home. `step` presses Next that many
+// times (-1: Previous once, wrapping to the last).
+void Open(void (*setup)(), int step = 0)
 {
     folloup::sticky::Close();
-    folloup::Use(variant);
-    Settle();
+    BootInto(setup);
     folloup::sticky::Open();
     Settle();
     for (int i = 0; i < step; ++i) {
@@ -296,7 +388,7 @@ std::unique_ptr<router::Screen> MakeOther(const char *)
 // A touch outside the card is eaten by the catcher: it lands on nothing behind, and a tap there clicks nothing of Home's.
 void TestCatcher()
 {
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     for (size_t i = 0; i < 5; ++i) {
         lv_obj_add_event_cb(folloup::home::Row(i), CountClick, LV_EVENT_CLICKED, nullptr);
         lv_obj_add_event_cb(HomeTile(i), CountClick, LV_EVENT_CLICKED, nullptr);
@@ -326,7 +418,7 @@ void TestScreenChange()
     folloup::sticky::Close();
     Settle();
     lv_group_t *home_group = lvgl_display::Group();
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     Check(lvgl_display::Group() != home_group, "while the card is open the buttons are its own group's");
     router::PushRoute("other");
     Settle();
@@ -335,7 +427,7 @@ void TestScreenChange()
     router::PopToRoot();
     Settle();
     Check(lvgl_display::Group() == home_group, "back at Home the buttons are Home's group again");
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     router::PopToRoot();  // at the root: nothing to pop, but the card goes with the call all the same
     Settle();
     Check(!folloup::sticky::IsOpen() && !router::OverlayOpen(), "PopToRoot at the root closes the card");
@@ -348,7 +440,7 @@ void TestScreenChange()
 // Next shows the next follow-up's words from their first page: what was read stays behind.
 void TestStepResetsWords()
 {
-    Open(folloup::StickyVariant::kS5, 1);
+    Open(LongNote, 1);
     const folloup::sticky::Parts p = P();
     const std::string before = TextOf(p.words.label);
     lv_group_focus_obj(p.words.root);
@@ -364,51 +456,38 @@ void TestStepResetsWords()
     Check(TextOf(P().date) == "Today" && TextOf(P().counter) == "2 of 5", "the day and the counter follow");
 }
 
-// The live model's Sticky() builds anew at each read, as live_model's ReadSticky does: a stand-in that counts its
-// reads and writes new words into the same buffers each time (FOLLOUP_UI_PORT §19, the Sticky's follow-ups).
-int g_live_reads = 0;
-std::string g_live_words[2];
-StickyItem g_live_items[2];
-StickyData g_live_data;
-
-const StickyData &CountingRead()
-{
-    ++g_live_reads;
-    for (int i = 0; i < 2; ++i) {
-        g_live_words[i] = "Read " + std::to_string(g_live_reads) + ", follow-up " + std::to_string(i + 1);
-        g_live_items[i] = {"Today", "9:15 AM", "8 s", StickyTag::kNote, true, StickyWords::kTranscript,
-                           g_live_words[i].c_str()};
-    }
-    g_live_data = {g_live_items, 2, false, false};
-    return g_live_data;
-}
-
-// A second Open() while the card is up reads nothing: the card's data is the first read's, unchanged.
+// The live Sticky is built anew at each read from Follow-ups' list as it stands (live_model's ReadSticky). A second
+// Open() while the card is up reads nothing: after a transcript lands on the card and the list is listed again, the
+// card still shows the words it opened with, and only a card opened afresh shows the new ones.
 void TestLiveReadOnce()
 {
-    static constexpr folloup::LiveSticky kCounting = {CountingRead};
-    folloup::sticky::Close();
-    folloup::SetLiveSticky(&kCounting);
-    g_live_reads = 0;
-    folloup::sticky::Open();
-    Check(g_live_reads == 1 && TextOf(P().words.label) == "Read 1, follow-up 1", "the card opens on the live read");
+    Open(FiveFollowups);
+    Check(TextOf(P().words.label) == kMaya, "the card opens on the live list's newest follow-up");
+    world::listing[0].transcript_text = "Send Maya the final budget today";
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+    const folloup::FollowupsData &list = folloup::Followups();
+    Check(list.day_count > 0 && std::strcmp(list.days[0].items[0].words, "Send Maya the final budget today") == 0,
+          "the new transcript reaches Follow-ups' list under the card");
     folloup::sticky::Open();
     folloup::sticky::Step(1);
     folloup::sticky::Step(-1);
-    Check(g_live_reads == 1, "a second Open() with the card up reads the live Sticky no more");
-    Check(TextOf(P().words.label) == "Read 1, follow-up 1",
-          "the card keeps its data (" + TextOf(P().words.label) + ")");
+    Settle();
+    Check(folloup::sticky::IsOpen() && TextOf(P().words.label) == kMaya,
+          "a second Open() with the card up reads the live Sticky no more: the card keeps its data (" + TextOf(P().words.label) + ")");
     folloup::sticky::Close();
     folloup::sticky::Open();
-    Check(g_live_reads == 2 && TextOf(P().words.label) == "Read 2, follow-up 1", "closed and opened again: read anew");
+    Settle();
+    Check(TextOf(P().words.label) == "Send Maya the final budget today", "closed and opened again: read anew (" + TextOf(P().words.label) + ")");
     folloup::sticky::Close();
-    folloup::SetLiveSticky(nullptr);
+    Settle();
 }
 
 // The card and its parts where the approved mock puts them: 2 of 5, the second follow-up.
 void TestGeometry()
 {
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     const folloup::sticky::Parts p = P();
     const Box card = Coords(p.card);
     Check(card.x1 == 16 && card.y1 == 60 && card.x2 == 463 && card.y2 == 783, "the card stands (16, 60) to (463, 783): 16 from the glass's sides and foot, 16 under the bar");
@@ -447,7 +526,7 @@ const lv_image_dsc_t *GlyphOf(lv_obj_t *button)
 // the text field's clear draws the same cross (FOLLOUP_UI_PORT §8).
 void TestFootGlyphs()
 {
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     const folloup::sticky::Parts p = P();
     const lv_image_dsc_t *close = GlyphOf(p.close), *previous = GlyphOf(p.previous), *next = GlyphOf(p.next);
     Check(close == &widgets_mark_glyph_close, "Close draws the one cross, glyph_close");
@@ -468,7 +547,7 @@ void TestFootGlyphs()
 // The walk: the words, Close, Previous, Next; one follow-up has the words and Close; none and no card, Close alone.
 void TestWalk()
 {
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     lv_group_t *g = lvgl_display::Group();
     folloup::sticky::Parts p = P();
     Check(lv_group_get_obj_count(g) == 4, "five follow-ups: four stops");
@@ -493,14 +572,14 @@ void TestWalk()
     Click(P().previous);
     Check(folloup::sticky::Index() == 4, "a press on Previous steps back");
 
-    Open(folloup::StickyVariant::kS2);
+    Open(OneFollowup);
     g = lvgl_display::Group();
     p = P();
     Check(lv_group_get_obj_count(g) == 2 && p.previous == nullptr && p.next == nullptr && p.counter == nullptr,
           "one follow-up: the words and Close, no Previous or Next, no counter");
     Check(Coords(p.line.tag).x2 == 443 && Coords(p.line.tag).x1 == 348, "its tag still stands at the right edge");
 
-    Open(folloup::StickyVariant::kS3);
+    Open(NoFollowups);
     g = lvgl_display::Group();
     p = P();
     Check(lv_group_get_obj_count(g) == 1 && lv_group_get_obj_by_index(g, 0) == p.close && p.words.root == nullptr, "none: Close alone");
@@ -508,13 +587,13 @@ void TestWalk()
     Check(TextOf(Child(p.empty, 1)) == "No follow-ups yet", "the empty words are 'No follow-ups yet'");
     const Box pin = Coords(Child(p.empty, 0));
     Check(pin.W() == 42 && pin.H() == 56 && pin.x1 == 219 && pin.y1 == 330, "the pin is 42 by 56 at (219, 330): 64 px art box, centred between the card's inset and the foot");
-    Open(folloup::StickyVariant::kS4);
+    Open(NoCard);
     Check(TextOf(Child(P().empty, 1)) == "No SD card", "no card: 'No SD card'");
 
     // Close gives the buttons back to the footer's Sticky tile.
     lv_group_focus_obj(HomeTile(3));
     folloup::sticky::Close();
-    Open(folloup::StickyVariant::kS1);
+    Open(FiveFollowups);
     Click(P().close);
     Check(!folloup::sticky::IsOpen() && !router::OverlayOpen(), "Close closes the card");
     Check(lv_group_get_focused(lvgl_display::Group()) == HomeTile(3), "focus goes back to the footer's Sticky tile");
@@ -523,7 +602,7 @@ void TestWalk()
 // A long note: 28 lines at 380 px, three pages of 13 whole lines, the last line of one page the first of the next, the lane inside the ring.
 void TestReading()
 {
-    Open(folloup::StickyVariant::kS5, 1);
+    Open(LongNote, 1);
     const folloup::sticky::Parts p = P();
     Check(widgets::TextViewPages(p.words) == 3, "a long note is three pages (" + N(widgets::TextViewPages(p.words)) + ")");
     Check(!lv_obj_has_flag(p.words.indicator.lane, LV_OBJ_FLAG_HIDDEN), "the lane shows with more than one page");
@@ -541,14 +620,14 @@ void TestReading()
     Check(widgets::TextViewPage(p.words) == 1, "UP turns back");
     lv_group_set_editing(lvgl_display::Group(), false);
     // A page that fits has no lane.
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     Check(widgets::TextViewPages(P().words) == 1 && lv_obj_has_flag(P().words.indicator.lane, LV_OBJ_FLAG_HIDDEN), "a short note is one page and shows no lane");
 }
 
 // The widest: the date, the counter 99 of 99 and the header line at their widest all fit.
 void TestWidest()
 {
-    Open(folloup::StickyVariant::kS6, -1);
+    Open(Widest, -1);
     const folloup::sticky::Parts p = P();
     Check(TextOf(p.counter) == "99 of 99", "the counter says 99 of 99 (" + TextOf(p.counter) + ")");
     Check(Coords(p.date).x2 < Coords(p.counter).x1, "the widest date and the widest counter clear each other (" + N(Coords(p.counter).x1 - Coords(p.date).x2 - 1) + " px)");
@@ -565,7 +644,7 @@ void TestPageBehind()
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(nullptr);
     std::vector<uint8_t> before(s_l8, s_l8 + kW * kH);
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(nullptr);
     // The status bar and the margin outside the card, left of x 16 and above y 60, are Home's own.
@@ -588,7 +667,7 @@ void TestPageBehind()
 // 2 of 5, the second: the ring on each stop, none, and a finger holding each button.
 void SaveRingStates()
 {
-    Open(folloup::StickyVariant::kS1, 1);
+    Open(FiveFollowups, 1);
     RingOn(P().words.root);
     SaveFrame("s10_body");
     RingOn(P().close);
@@ -612,13 +691,13 @@ void SaveRingStates()
 // The ends of the five, and the second kind of words.
 void SaveStepStates()
 {
-    Open(folloup::StickyVariant::kS1, 4);  // 5 of 5, the ring on Next
+    Open(FiveFollowups, 4);  // 5 of 5, the ring on Next
     RingOn(P().next);
     SaveFrame("s10_last");
-    Open(folloup::StickyVariant::kS1, 0);  // 1 of 5
+    Open(FiveFollowups, 0);  // 1 of 5
     RingOn(P().next);
     SaveFrame("s10_wrap");
-    Open(folloup::StickyVariant::kS1, 2);  // audio only, "No transcript"
+    Open(FiveFollowups, 2);  // audio only, "No transcript"
     RingOn(P().words.root);
     SaveFrame("s10_audio");
 }
@@ -626,7 +705,7 @@ void SaveStepStates()
 // A long note, read: the ring 6 px, three pages.
 void SaveLongNote()
 {
-    Open(folloup::StickyVariant::kS5, 1);
+    Open(LongNote, 1);
     RingOn(P().words.root);
     SaveFrame("s10_longfocus");
     lv_group_set_editing(lvgl_display::Group(), true);
@@ -642,15 +721,15 @@ void SaveLongNote()
 // One, none, no card.
 void SaveFewStates()
 {
-    Open(folloup::StickyVariant::kS2);
+    Open(OneFollowup);
     RingOn(P().words.root);
     SaveFrame("s10_single_body");
     RingOn(P().close);
     SaveFrame("s10_single_close");
-    Open(folloup::StickyVariant::kS3);
+    Open(NoFollowups);
     RingOn(P().close);
     SaveFrame("s10_empty");
-    Open(folloup::StickyVariant::kS4);
+    Open(NoCard);
     RingOn(P().close);
     SaveFrame("s10_nocard");
 }
@@ -658,24 +737,26 @@ void SaveFewStates()
 // "Transcribing…" at 3 of 5, and the widest.
 void SaveWidestStates()
 {
+    // The third follow-up, audio only, is opened in Details from Follow-ups and Transcribe pressed: its row says
+    // "Transcribing…" while the request runs, and the card opened then shows it so.
     folloup::sticky::Close();
-    folloup::Use(folloup::StickyVariant::kS1);
-    for (int i = 0; i < 5; ++i) {
-        g_with_pending[i] = i == 2 ? kPending : folloup::Sticky().items[i];
-    }
+    BootInto(WithPending);
+    (void)folloup::Followups();
+    Check(folloup::OpenDetails(kPendingId), "Details opens the audio-only follow-up");
+    Check(folloup::StartDetailsTranscription(), "and Transcribe starts its transcription");
     Settle();
-    const StickyData pending = {g_with_pending, 5, false, false};
-    folloup::sticky::Open(pending);
+    folloup::sticky::Open();
     folloup::sticky::Step(1);
     folloup::sticky::Step(1);
     Settle();
+    Check(TextOf(P().words.label) == "Transcribing…", "the card's third follow-up reads Transcribing… (" + TextOf(P().words.label) + ")");
     RingOn(P().words.root);
     SaveFrame("s10_pending");
-    Open(folloup::StickyVariant::kS6, -1);
+    Open(Widest, -1);
     RingOn(P().words.root);
     SaveFrame("s10_longest");
     folloup::sticky::Close();
-    Open(folloup::StickyVariant::kS1);
+    Open(FiveFollowups);
 }
 
 void SaveStates()
@@ -687,9 +768,8 @@ void SaveStates()
     SaveWidestStates();
 }
 
-}  // namespace
-
-int main()
+// LVGL, its display, the keypad and its group, ui and the router; false, having said why, when one does not start.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -697,7 +777,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("sticky test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -714,19 +794,44 @@ int main()
     lv_indev_set_group(s_keys, s_bound);
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("sticky test: ui or the router did not start\n");
-        return 1;
+        return false;
     }
+    return true;
+}
+
+// The finger, the live model booted on five follow-ups with Wi-Fi and Gemini good, and Home as the root; false, having
+// said why, when Home does not build.
+bool BuildHome()
+{
     lv_indev_t *finger = lv_indev_create();
     lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(finger, ReadPointer);
+    // The live model installs and boots before the hooks are sealed, as a feature's Install() runs before the shell
+    // seals them; then Wi-Fi joins and Gemini's key checks good, so the bar shows both.
+    world::Reset();
+    SetBar();
+    FiveFollowups();
+    world::Boot();
+    world::WifiEvent(wifi_service::State::kConnected);
+    world::GeminiEvent();
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("sticky test: home did not build\n");
-        return 1;
+        return false;
     }
     Settle();
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl() || !BuildHome()) {
+        return 1;
+    }
     mkdir("build/host/sticky", 0755);
     s_geo = std::fopen("build/host/sticky/geometry.jsonl", "w");
 

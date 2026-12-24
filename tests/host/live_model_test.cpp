@@ -807,7 +807,10 @@ const char *PhaseName(Phase) { return "phase"; }
 bool BeginArchivedTranscription(const std::string &recording_id)
 {
     s_archived.push_back(recording_id);
-    if (!s_archived_ok || s_ts_in_flight) {
+    if (s_ts_in_flight) {
+        return false;  // as the session's own: a transcription already running refuses, and the snapshot is left alone
+    }
+    if (!s_archived_ok) {  // a start the transcription refuses (Gemini not ready): the session's failure
         s_session.phase = Phase::kFailed;
         s_session.last_error_code = "provider_not_ready";
         return false;
@@ -2657,6 +2660,53 @@ void TestTranscribeDetails()
     s_active_screen = nullptr;
 }
 
+// Details opened from Notes on a live note: its Transcribe is Notes' request, landed as Notes' with the list due to
+// draw it (FOLLOUP_UI_PORT §13); the next Open, from no list, is Details' own; and the Gemini star changing draws
+// Details on top again, so Transcribe follows it.
+void TestTranscribeDetailsFromNotes()
+{
+    CardWithNotes();
+    static int screen;
+    s_details_root = reinterpret_cast<lv_obj_t *>(&screen);
+    s_active_screen = s_details_root;
+    s_gemini_ready = s_gemini_network = true;
+    folloup::OpenDetailsFrom(folloup::DetailsFrom::kNotes);
+    Check(folloup::OpenDetails("rec_n") && !folloup::Details().item.has_transcript, "Details opens from Notes on an audio-only note");
+    Check(folloup::StartDetailsTranscription() && folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes &&
+              folloup::Notes().transcribe.phase == TranscribePhase::kStarted && !folloup::Notes().transcribe.after_save &&
+              folloup::Details().transcribe.generation == folloup::Notes().transcribe.generation,
+          "Transcribe starts Notes' request, no save's, and Details shows it");
+    s_notes_screen.on_top = false;  // Details covers it
+    s_notes_screen.stale = false;
+    const int applies = s_details_applies;
+    TranscriptionEnds("");
+    Check(folloup::Notes().transcribe.phase == TranscribePhase::kFailed && folloup::Notes().transcribe.failure == TranscribeFailure::kGeneric &&
+              s_notes_screen.stale && s_details_applies > applies && folloup::Details().transcribe.phase == TranscribePhase::kFailed,
+          "its end lands as Notes': the list due to draw it, and Details on top drawn with it");
+    folloup::MarkDetailsTold();
+    Check(folloup::Notes().transcribe.told, "told on Details, it is told for Notes too");
+    Check(folloup::OpenDetails("rec_n") && folloup::StartDetailsTranscription() && folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails,
+          "opened again from no list: Details' own request");
+    TranscriptionEnds("Order the compost.");
+    folloup::MarkDetailsTold();
+    const int before = s_details_applies;
+    if (s_gemini_bar != nullptr) {
+        s_gemini_ready = false;
+        s_gemini_bar(false);
+        Check(s_details_applies == before + 1 && !folloup::Details().gemini, "the star going off draws Details on top again, Gemini not ready");
+        s_gemini_ready = true;
+        s_gemini_bar(true);
+        Check(s_details_applies == before + 2 && folloup::Details().gemini, "and coming back draws it again");
+    }
+    s_active_screen = nullptr;
+    if (s_gemini_bar != nullptr) {
+        s_gemini_bar(false);
+        Check(s_details_applies == before + 2, "Details not on top is not drawn");
+        s_gemini_bar(true);
+    }
+    s_details_root = nullptr;
+}
+
 // A note saved with Gemini ready: the session starts its transcription, the model's request is Notes', after the
 // save, the row joins at the next listing already marked, and the end lands through Record.
 void TestTranscribeAfterSave()
@@ -2967,6 +3017,7 @@ int main()
     TestRecordRaces();
     TestTranscribeIdea();
     TestTranscribeDetails();
+    TestTranscribeDetailsFromNotes();
     TestTranscribeAfterSave();
     TestTranscribeStale();
     TestSummaryRead();

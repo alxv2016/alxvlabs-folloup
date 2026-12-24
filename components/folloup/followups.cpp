@@ -88,8 +88,9 @@ void OnPicked(int index, void *)
     }
     if (index == 0) {
         // Open: the recording's details, the route `details` with the recording's id (FOLLOUP_UI_PORT §13). A build that registered no such route, a host test of this
-        // screen alone, ticks and opens nothing.
+        // screen alone, ticks and opens nothing. It names no list: Follow-ups has no request, so Details keeps its own.
         if (router::FindRoute("details") != nullptr) {
+            OpenDetailsFrom(DetailsFrom::kNone);
             router::PushRoute("details", s.acting.c_str());
         }
     } else if (index == 1) {

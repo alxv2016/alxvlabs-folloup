@@ -51,7 +51,9 @@ win if this skill and a doc disagree — fix the skill.
    (STICKY_HARDWARE_SPECS §4.5).
 10. **Test the UI as it is built, never through mocked data** — a host screen test builds the real screens on the live
     model, with stand-ins only for the hardware and the outside services (the card, the archive, Gemini, Wi-Fi, the
-    clock), as `tests/host/live_model_test.cpp` drives it; the person's rule, 2026-12-23 (FOLLOUP_UI_PORT §1).
+    clock), kept in one shared world, `tests/host/stand_ins/world.cpp`; a screen test lists its sources as
+    `@tests/host/stand_ins/live.sources`, sets the world, then calls `world::Boot()` before `app_hooks::Seal()`;
+    the person's rule, 2026-12-23 (FOLLOUP_UI_PORT §1, §6).
 
 ### Never
 

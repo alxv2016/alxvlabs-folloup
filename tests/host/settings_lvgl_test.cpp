@@ -4,10 +4,11 @@
 // must hold of them: the column and its gaps, the walk (exactly the old Settings' controls, then the footer) and where it opens, the two toggles and their coupling, the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
 // Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
-// and Format SD through the live hook, a change drawn on top, held under the dialog, shown on return
-// (FOLLOUP_UI_PORT §19).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/settings.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp
-// host-sources: components/folloup/timeline_page.cpp
+// and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19).
+// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_UI_PORT §6, step 3b): the card's space
+// and a format's steps from the storage stand-in, Wi-Fi's join and the Gemini star from their services' events, the clock
+// and the gauge for the bar; the toggles and Format SD are pressed as a person presses them, and never a mock's variant.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh settings_lvgl
 
 #include <cstdint>
@@ -31,6 +32,7 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -225,27 +227,143 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-using folloup::FormatFailure;
-using folloup::SettingsVariant;
-
-// The wait's words for the mock's card, about 25 s (FOLLOUP_UI_PORT §19).
+// The wait's words for the world's card, 30421 MiB, about 25 s (FOLLOUP_UI_PORT §19).
 const std::string kWait25 = "Formatting SD card\xE2\x80\xA6 About 25 seconds. Nothing responds.";
 
-// Settings in `variant`, built afresh through the router: Home under it, the screen on top, no ring; the dialog where the variant says so.
-void Open(SettingsVariant variant)
+constexpr uint64_t kGiB = 1ULL << 30;
+constexpr uint64_t kMiB = 1ULL << 20;
+
+void Click(lv_obj_t *obj);
+
+// Wi-Fi's service does what the toggles asked of it and tells it, as its handlers' task does: on, it joins the saved
+// network; off, it leaves it. Gemini's service then hears the network (SetNetworkState) and tells its change, so the
+// bar's star follows the join.
+void ServiceAnswers()
+{
+    if (world::wifi.wifi_enabled && !world::wifi.connected) {
+        world::wifi.connected = true;
+        world::wifi.ssid = "Home Studio";
+        world::wifi.saved_ssid = "Home Studio";
+        world::wifi.has_saved_credentials = true;
+        world::wifi.ip_address = "192.168.1.42";
+        world::wifi.netmask = "255.255.255.0";
+        world::wifi.rssi = -45;
+        world::WifiEvent(wifi_service::State::kConnected, "192.168.1.42");
+    } else if (!world::wifi.wifi_enabled && world::wifi.connected) {
+        world::wifi.connected = false;
+        world::wifi.ssid.clear();
+        world::wifi.ip_address.clear();
+        world::wifi.netmask.clear();
+        world::WifiEvent(wifi_service::State::kDisconnected, "WIFI OFF");
+    }
+    world::GeminiEvent();
+    Settle();
+}
+
+// Settings built afresh through the router: Home under it, the screen on top, no ring.
+void Open()
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
     if (widgets::DialogOpen()) widgets::CloseDialog();
     folloup::sticky::Close();
-    folloup::Use(variant);
     router::PopToRoot();
     Settle();
     router::PushRoute("settings");
     Settle();
-    if (variant == SettingsVariant::kG6) {
-        fs::OpenFormatDialog();
-    }
+}
+
+// The world at rest, as the approved draft's G1 stands: a 32 GB card with 28.4 GB free at 12 % used, the clock at 10:42
+// AM, the gauge at 82 %, Wi-Fi joined to Home Studio and the Gemini key accepted, so the bar shows the star; the
+// toggles Wi-Fi on and the access point off, set back on the screen as a person sets them where a test left them else.
+void Ready()
+{
+    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
+    if (widgets::DialogOpen()) widgets::CloseDialog();
+    folloup::sticky::Close();
+    router::PopToRoot();
     Settle();
+    world::Reset();
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::gemini_ready = true;
+    world::Boot();
+    Settle();
+    if (!folloup::Settings().wifi || folloup::Settings().access_point) {
+        Open();
+        if (folloup::Settings().access_point) {
+            Click(fs::PartsNow().access_point.root);
+        }
+        if (!folloup::Settings().wifi) {
+            Click(fs::PartsNow().wifi.root);
+        }
+        router::PopToRoot();
+        Settle();
+    }
+    ServiceAnswers();
+}
+
+// The card's space read again after it changed, as the archive's rescan after a write makes it due.
+void CardRead()
+{
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// The card taken out, or put back: the status task's next poll finds the change.
+void CardIn(bool in)
+{
+    world::mounted = in;
+    world::card_changed = true;
+    world::Poll();
+    world::card_changed = false;
+    Settle();
+}
+
+// The access point's toggle, as a tap on its row turns it, then Settings built afresh.
+void AccessPointByTap(bool on)
+{
+    Open();
+    if (folloup::Settings().access_point != on) {
+        Click(fs::PartsNow().access_point.root);
+        ServiceAnswers();
+    }
+    Open();
+}
+
+// Format SD pressed and its dialog's Format, as touch presses them (no ring), and the wait's frame drawn, so the card is
+// asked: a format runs.
+void StartFormatByTouch()
+{
+    Click(fs::PartsNow().format);
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
+    world::DrawFrame();
+    Settle();
+}
+
+// The card's worker ends the format: it lets the card go and tells the outcome, which the status task's next poll lands.
+void FormatEnds(storage_service::OperationPhase phase, esp_err_t error = ESP_OK)
+{
+    world::formatting = false;
+    world::FormatStep(phase, error);
+    world::Poll();
+    Settle();
+}
+
+// A format that succeeds leaves the card all free: 32.0 GB at 1 % used.
+void FormatSucceeds()
+{
+    world::free_bytes = 32 * kGiB;
+    world::used_percent = 1;
+    FormatEnds(storage_service::OperationPhase::kSucceeded);
+}
+
+// The card taken out after the person confirmed: the worker tells the card not found.
+void FormatLosesCard()
+{
+    world::mounted = false;
+    FormatEnds(storage_service::OperationPhase::kFailed, ESP_ERR_NOT_FOUND);
 }
 
 // The control focused and ringed as a press of UP or DOWN shows it.
@@ -362,7 +480,8 @@ std::unique_ptr<router::Screen> StandIn()
 // gap; the walk and where it opens.
 void TestLayout()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
     const fs::Parts p = P();
     Check(router::Depth() == 2 && p.root != nullptr, "Settings is on top of Home");
     const Box title = Coords(p.title), band = Coords(p.page);
@@ -420,7 +539,8 @@ void TestLayout()
 // The ring of a toggle or a button on the page's right is whole, 8 px out, inside the glass (the draft's 24 px margins, the person's ruling).
 void TestRings()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
     Ring(P().wifi.toggle);
     const Box toggle = Coords(P().wifi.toggle);
     constexpr int kGlassRight = kW - 1;
@@ -440,7 +560,8 @@ void TestRings()
 // 64 tall and the ring stays round the toggle.
 void TestAccessPoint()
 {
-    Open(SettingsVariant::kG3);
+    Ready();
+    AccessPointByTap(true);
     const fs::Parts p = P();
     const Box ap = Coords(p.access_point.root), desc = Coords(p.description), hs = Coords(p.h_storage), fmt = Coords(p.format), setup = Coords(p.setup_guide);
     Check(!Hidden(p.description) && TextOf(p.description) == "Join Followup-A1B2C3,\nthen open 192.168.4.1", "the description reads the network and the address on two lines (" + TextOf(p.description) + ")");
@@ -463,13 +584,16 @@ void TestAccessPoint()
 // The toggles follow the earlier firmware's logic: the access point on turns Wi-Fi on, Wi-Fi off turns the access point off, and the bar follows.
 void TestToggles()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
     Ring(P().access_point.toggle);
     Flip(P().access_point.toggle);
     Check(On(P().access_point) && folloup::Settings().access_point && folloup::Settings().wifi, "OK on the Access point toggle turns it on");
     Check(!Hidden(P().description) && TextOf(P().access_point.state) == "On", "its description appears and the row reads On");
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup, "the bar says phone setup");
     Flip(P().wifi.toggle);
+    Check(!world::wifi.wifi_enabled, "turning Wi-Fi off asks the service to turn the radio off");
+    ServiceAnswers();  // the station leaves the network, and Gemini hears the network go
     Check(!On(P().wifi) && !folloup::Settings().wifi && !folloup::Settings().access_point, "turning Wi-Fi off turns the access point off with it");
     Check(!On(P().access_point) && TextOf(P().access_point.state) == "Off" && TextOf(P().wifi.state) == "Off" && Hidden(P().description), "both rows read Off and the description goes");
     Check(folloup::Status().wifi == widgets::WifiState::kOff && !folloup::Status().gemini_ready, "the bar says Wi-Fi off and shows no star");
@@ -477,14 +601,16 @@ void TestToggles()
     SaveFrame("g2_wifi_off");
     Ring(P().access_point.toggle);
     Flip(P().access_point.toggle);
-    Check(On(P().wifi) && On(P().access_point), "turning the access point on turns Wi-Fi on");
+    Check(On(P().wifi) && On(P().access_point) && world::wifi.wifi_enabled, "turning the access point on turns Wi-Fi on");
+    ServiceAnswers();  // the station joins the saved network again, and Gemini hears it
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup && folloup::Status().gemini_ready, "the bar says phone setup with the star");
     // A tap anywhere on the row flips the toggle: the whole row acts.
     Click(P().wifi.root);
     Check(!On(P().wifi) && !On(P().access_point), "a tap on the Wi-Fi row flips it, and the access point goes with it");
-    // G2 shows Wi-Fi off from the start.
-    Open(SettingsVariant::kG2);
-    Check(!On(P().wifi) && TextOf(P().wifi.state) == "Off" && folloup::Status().wifi == widgets::WifiState::kOff, "G2 is Wi-Fi off, the bar too");
+    ServiceAnswers();
+    // Settings built again with Wi-Fi off shows it off from the start.
+    Open();
+    Check(!On(P().wifi) && TextOf(P().wifi.state) == "Off" && folloup::Status().wifi == widgets::WifiState::kOff, "built with Wi-Fi off, it reads Off, the bar too");
     SaveFrame("g2_rest");
     Ring(P().wifi.toggle);
     SaveFrame("g2_ring_wifi");
@@ -493,7 +619,9 @@ void TestToggles()
 // The storage status: with a card the bar's fill and "28.4 GB free", with none an empty bar and "No card"; the glyph, the bar and the words are one block.
 void TestStorage()
 {
-    Open(SettingsVariant::kG4);
+    Ready();
+    CardIn(false);
+    Open();
     const fs::Parts p = P();
     Check(TextOf(p.sd_label) == "SD card" && TextOf(p.sd_free) == "No card", "with no card the row reads SD card and No card (" + TextOf(p.sd_free) + ")");
     Check(Hidden(Child(p.sd_bar.root, 1)) || Coords(Child(p.sd_bar.root, 1)).W() <= 1, "the bar is empty with no card");
@@ -503,8 +631,13 @@ void TestStorage()
     SaveFrame("g4_nocard");
     Ring(p.format);
     SaveFrame("g4_ring_format");
-    Open(SettingsVariant::kG7);
-    Check(TextOf(P().sd_free) == "512.0 MB free", "G7's card reads 512.0 MB free");
+    // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
+    Ready();
+    world::free_bytes = 512 * kMiB;
+    world::used_percent = 96;
+    CardRead();
+    AccessPointByTap(true);
+    Check(TextOf(P().sd_free) == "512.0 MB free", "a nearly full card reads 512.0 MB free");
     const Box free = Coords(P().sd_free), label = Coords(P().sd_label);
     Check(free.x2 == 455 && free.x1 > label.x2 + 16, "the widest free words stand clear of the label (" + N(free.x1) + " against " + N(label.x2) + ")");
     SaveFrame("g7_extremes");
@@ -513,7 +646,8 @@ void TestStorage()
 // The walk, one page: DOWN goes Wi-Fi, Access point, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. Nothing else takes the focus, and nothing scrolls.
 void TestWalk()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
     const fs::Parts p = P();
     lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
     Check(lv_group_get_focused(G()) == order[0], "Settings opens on the Wi-Fi toggle");
@@ -529,7 +663,8 @@ void TestWalk()
 // Setup guide opens Welcome over Settings, on its first card, and Skip comes back; the controls take touch.
 void TestRows()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
     Tap(Coords(P().format));
     Check(widgets::DialogOpen(), "a tap on Format SD opens its dialog");
     Click(DialogStop(0));
@@ -545,7 +680,9 @@ void TestRows()
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
 void TestFormatNoCard()
 {
-    Open(SettingsVariant::kG4);
+    Ready();
+    CardIn(false);
+    Open();
     const int bad0 = s_error;
     Ring(P().format);
     Click(P().format);
@@ -562,7 +699,9 @@ void TestFormatNoCard()
 // With a card Format SD asks first, on Cancel, and Cancel changes nothing. The dialog is opened by a key, so Cancel carries the ring in the frame.
 void TestFormatConfirm()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    Open();
+    const folloup::FormatRequest before = folloup::Settings().format;
     Ring(P().format);
     Click(P().format);
     Check(widgets::DialogOpen() && lv_group_get_obj_count(G()) == 2 && lv_group_get_focused(G()) == DialogStop(0), "Format SD asks first: the dialog's stops are Cancel and Format, and it opens on Cancel");
@@ -570,14 +709,22 @@ void TestFormatConfirm()
     Ring(DialogStop(0));
     SaveFrame("g6_confirm");
     Click(DialogStop(0));
-    Check(!widgets::DialogOpen() && folloup::Settings().format.phase == folloup::FormatPhase::kIdle && !widgets::ToastShowing(), "Cancel closes it and nothing changes");
+    world::DrawFrame();
+    Check(!widgets::DialogOpen() && folloup::Settings().format.phase == before.phase && folloup::Settings().format.generation == before.generation && !world::formatting &&
+              !widgets::ToastShowing(),
+          "Cancel closes it and nothing changes: the card is never asked");
     Check(lv_group_get_focused(G()) == P().format, "the focus is back on Format SD");
 }
 
 // Format starts the request: the button reads Formatting\xE2\x80\xA6 disabled with the wait toast as its reason, and the ring waits on Setup guide.
 void TestFormatWait()
 {
-    Open(SettingsVariant::kG1);
+    Ready();
+    // A to-do on the card, which the format wipes (TestFormatDone).
+    world::listing = {world::Recording("20261129-091500-aa01", recording_archive_service::RecordingTag::kTask, world::At(2026, 11, 29, 9, 15), 4000, "Buy milk")};
+    CardRead();
+    Check(folloup::Home().todos == 1, "the card holds a to-do before the format");
+    Open();
     Ring(P().format);
     Click(P().format);
     const int ok0 = s_success;
@@ -593,6 +740,9 @@ void TestFormatWait()
     const Box toast = Coords(widgets::ToastNow().box);
     Check(toast.x1 == 16 && toast.W() == 448 && toast.y2 + 1 + dt::kSpacingLg == 720, "the toast stands over the footer's tiles, its foot `lg` over them (" + N(toast.y1) + ".." + N(toast.y2) + ")");
     SaveFrame("g5_formatting");
+    Check(world::input_held && !world::formatting, "from the yes every press is dropped, and the card is not asked before the wait is on the glass");
+    world::DrawFrame();
+    Check(world::formatting, "once the wait's frame is whole, the card is asked to format");
     Click(P().format);
     Check(!widgets::DialogOpen(), "a press on the disabled Format SD opens nothing");
 }
@@ -601,12 +751,11 @@ void TestFormatWait()
 void TestFormatDone()
 {
     const int ok0 = s_success;
-    folloup::FinishFormat(true);
-    fs::Apply(folloup::Settings(), folloup::Status());
-    Settle();
+    FormatSucceeds();
     Check(ToastWords() == "SD card formatted" && s_success == ok0 + 1, "the toast says SD card formatted, with the success sound (" + ToastWords() + ")");
     Check(!Disabled(P().format) && Label(P().format) == "Format SD" && TextOf(P().sd_free) == "32.0 GB free", "Format SD is enabled again and the card reads 32.0 GB free");
-    Check(widgets::DisabledReason(P().format) == nullptr, "and it has no reason");
+    Check(widgets::DisabledReason(P().format) == nullptr && !world::input_held, "and it has no reason, and presses act again");
+    Check(world::listing.empty() && folloup::Home().todos_total == 0 && folloup::Home().banner == folloup::Banner::kFirstCapture, "the card is empty again: Home asks for a first capture");
     SaveFrame("g5_done");
     KeyDown();
     Check(!widgets::ToastShowing(), "the next press takes the outcome away");
@@ -615,11 +764,12 @@ void TestFormatDone()
 // A failure for no reason the logic knows leaves the card as it was; a screen built after it tells nothing.
 void TestFormatFailed()
 {
-    Open(SettingsVariant::kG5);
+    Ready();
+    Open();
+    StartFormatByTouch();
     const int bad1 = s_error;
-    Check(widgets::ToastShowing() && ToastWords() == kWait25 && Disabled(P().format), "G5 opens formatting: the wait toast and Format SD disabled");
-    folloup::FinishFormat(false);
-    fs::Apply(folloup::Settings(), folloup::Status());
+    Check(widgets::ToastShowing() && ToastWords() == kWait25 && Disabled(P().format), "a format running: the wait toast and Format SD disabled");
+    FormatEnds(storage_service::OperationPhase::kFailed, ESP_FAIL);
     Check(ToastWords() == "Couldn\xE2\x80\x99t format the SD card. Try again." && s_error == bad1 + 1 && !Disabled(P().format), "a failure tells Couldn\xE2\x80\x99t format the SD card. Try again., with the error sound (" + ToastWords() + ")");
     Check(folloup::Settings().card && TextOf(P().sd_free) == "28.4 GB free", "the card is as it was");
     SaveFrame("g5_failed");
@@ -629,36 +779,50 @@ void TestFormatFailed()
     router::PushRoute("settings");
     Settle();
     Check(!widgets::ToastShowing() && s_error == bad1 + 1, "a screen built again after the outcome shows no toast and sounds nothing");
-    Check(!folloup::FinishFormat(true), "no format is in flight once it ended");
+    const folloup::FormatRequest ended = folloup::Settings().format;
+    const int ok1 = s_success;
+    FormatEnds(storage_service::OperationPhase::kSucceeded);
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kFailed && folloup::Settings().format.generation == ended.generation && !widgets::ToastShowing() && s_success == ok1,
+          "no format is in flight once it ended: a late outcome is dropped");
 }
 
 // The card taken out after the person confirmed: the status says so, and no format starts with no card or while one runs.
 void TestFormatCardGone()
 {
-    Open(SettingsVariant::kG5);
+    Ready();
+    Open();
+    StartFormatByTouch();
     const int bad2 = s_error;
-    folloup::FinishFormat(false, FormatFailure::kNoCard);
-    fs::Apply(folloup::Settings(), folloup::Status());
+    FormatLosesCard();
     Check(ToastWords() == "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again." && s_error == bad2 + 1, "a card taken out tells Couldn\xE2\x80\x99t format: no SD card. Insert one and try again. (" + ToastWords() + ")");
     Check(!folloup::Settings().card && TextOf(P().sd_free) == "No card" && std::string(widgets::NavFooterMicName(P().footer)) == "Can\xE2\x80\x99t record: no SD card", "the status says No card and the mic is slashed");
     Check(widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() <= 128, "the toast is three lines at most (" + N(Coords(widgets::ToastNow().box).H()) + " px)");
     SaveFrame("g5_gone");
     // A second format cannot start with no card or while one runs.
-    Check(!folloup::StartFormat(), "no format starts with no card");
-    Open(SettingsVariant::kG5);
-    Check(!folloup::StartFormat(), "no second format starts while one runs");
+    const uint32_t gone = folloup::Settings().format.generation;
+    Click(P().format);
+    Check(!widgets::DialogOpen() && ToastWords() == "No SD card. Insert one to format it." && folloup::Settings().format.generation == gone, "no format starts with no card");
+    Ready();
+    Open();
+    StartFormatByTouch();
+    const uint32_t running = folloup::Settings().format.generation;
+    Click(P().format);
+    Check(!widgets::DialogOpen() && folloup::Settings().format.generation == running, "no second format starts while one runs");
+    FormatSucceeds();
 }
 
 // The toast covers Setup guide when three lines stand over it, and the ring then comes off it as Summary's does; a press takes the toast away and shows the ring again.
 void TestRingUnderToast()
 {
-    Open(SettingsVariant::kG3);
+    Ready();
+    AccessPointByTap(true);
     Ring(P().setup_guide);
-    folloup::StartFormat();
-    fs::Apply(folloup::Settings(), folloup::Status());
+    fs::OpenFormatDialog();
+    Settle();
+    Click(DialogStop(1));
+    world::DrawFrame();
     Check(lv_group_get_focused(G()) == P().setup_guide, "Setup guide keeps the focus while the format runs");
-    folloup::FinishFormat(false, FormatFailure::kNoCard);
-    fs::Apply(folloup::Settings(), folloup::Status());
+    FormatLosesCard();
     const Box toast = Coords(widgets::ToastNow().box), setup = Coords(P().setup_guide);
     const bool covers = toast.y1 <= setup.y2 + 8;
     Check(covers == !Ringed(P().setup_guide), "the ring is off Setup guide exactly while the toast reaches its ring (toast y " + N(toast.y1) + ", Setup guide ends " + N(setup.y2) + ")");
@@ -671,8 +835,10 @@ void TestRingUnderToast()
 // is back on top. A wait that still runs shows again.
 void TestOutcomeUnderCover()
 {
-    Open(SettingsVariant::kG5);
-    Check(widgets::ToastShowing() && ToastWords() == kWait25, "G5 tells the wait");
+    Ready();
+    Open();
+    StartFormatByTouch();
+    Check(widgets::ToastShowing() && ToastWords() == kWait25, "a format running tells the wait");
     router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Settings");
@@ -683,9 +849,7 @@ void TestOutcomeUnderCover()
     router::PushRoute("cover");
     Settle();
     const int ok0 = s_success;
-    folloup::FinishFormat(true);
-    fs::Apply(folloup::Settings(), folloup::Status());
-    Settle();
+    FormatSucceeds();
     Check(ToastWords() != "SD card formatted" && !folloup::Settings().format.told && s_success == ok0, "an outcome landing under the cover draws no toast, sounds nothing and stays untold (" + ToastWords() + ")");
     router::Pop();
     Settle();
@@ -703,8 +867,7 @@ void TestOutcomeUnderCover()
 // The footer's Settings tile: from Home it goes to Settings and replaces what is above Home; on Settings it only ticks; Wi-Fi opens its own screen.
 void TestFooterTile()
 {
-    router::PopToRoot();
-    Settle();
+    Ready();
     Check(router::Depth() == 1, "Home is the root");
     router::PushRoute("settings");
     Settle();
@@ -718,80 +881,82 @@ void TestFooterTile()
     Settle();
 }
 
-// The model: Settings loads G1 first; every write answers; a variant is the same state each time.
+// The model the screen reads, from the world: the card's space, the toggles' coupling, no card, and a format's request —
+// its start once, its outcome landing untold under a cover, told on return.
 void TestModel()
 {
-    folloup::Use(SettingsVariant::kG1);
-    const folloup::SettingsData &d = folloup::Settings();
+    Ready();
+    const folloup::SettingsData d = folloup::Settings();
     Check(d.wifi && !d.access_point && d.card && std::string(d.free_words) == "28.4 GB free" && d.used_percent == 12 && std::string(d.ap_name) == "Followup-A1B2C3" && std::string(d.ap_address) == "192.168.4.1",
-          "G1 is Wi-Fi on, the access point off, a card with 28.4 GB free");
-    folloup::SetAccessPoint(true);
-    Check(d.wifi && d.access_point, "the access point on sets Wi-Fi");
-    folloup::SetWifi(false);
-    Check(!d.wifi && !d.access_point, "Wi-Fi off clears the access point");
-    folloup::Use(SettingsVariant::kG4);
-    Check(!folloup::Settings().card && folloup::Settings().free_words == nullptr && folloup::Settings().used_percent == 0, "G4 has no card and no free words");
-    Check(!folloup::StartFormat() && !folloup::FinishFormat(true), "with no card a format neither starts nor lands");
-    folloup::Use(SettingsVariant::kG1);
-    Check(folloup::StartFormat() && folloup::Settings().format.generation == 1 && !folloup::StartFormat(), "a format starts once");
-    Check(folloup::FinishFormat(true) && folloup::Settings().format.generation == 2 && !folloup::Settings().format.told && std::string(folloup::Settings().free_words) == "32.0 GB free", "its outcome lands: the generation up, untold");
-    folloup::MarkFormatTold();
-    Check(folloup::Settings().format.told, "told");
+          "at rest: Wi-Fi on, the access point off, a card with 28.4 GB free at 12 %");
+    Open();
+    Click(P().access_point.root);
+    Check(folloup::Settings().wifi && folloup::Settings().access_point, "the access point on sets Wi-Fi");
+    Click(P().wifi.root);
+    Check(!folloup::Settings().wifi && !folloup::Settings().access_point && !world::wifi.wifi_enabled, "Wi-Fi off clears the access point, and the service's radio is off");
+    CardIn(false);
+    Check(!folloup::Settings().card && folloup::Settings().free_words == nullptr && folloup::Settings().used_percent == 0, "with the card out: no card and no free words");
+    const uint32_t before = folloup::Settings().format.generation;
+    Click(P().format);
+    world::DrawFrame();
+    Check(!widgets::DialogOpen() && folloup::Settings().format.generation == before && !world::formatting, "with no card a format never starts");
+    Ready();
+    Open();
+    StartFormatByTouch();
+    const uint32_t started = folloup::Settings().format.generation;
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kStarted && started == before + 1 && world::formatting, "a format starts: the generation up one, the card asked");
+    Click(P().format);
+    Check(!widgets::DialogOpen() && folloup::Settings().format.generation == started, "it starts once");
+    router::PushRoute("cover");
+    Settle();
+    FormatSucceeds();
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded && folloup::Settings().format.generation == started + 1 && !folloup::Settings().format.told && std::string(folloup::Settings().free_words) == "32.0 GB free",
+          "its outcome lands: the generation up, untold, the card all free");
+    router::Pop();
+    Settle();
+    Check(folloup::Settings().format.told, "told once Settings is back on top");
 }
 
-// The live card (FOLLOUP_UI_PORT §19): Settings reads the card through the live hook, Format SD asks it, and a change
-// the status task tells is drawn at once on top, held under the dialog until it closes, and shown on return from a
-// screen pushed over Settings.
-folloup::SettingsData s_live = {};
-int s_live_starts = 0;
-void LiveStorage(folloup::SettingsData *data)
-{
-    data->card = s_live.card;
-    data->free_words = s_live.free_words;
-    data->used_percent = s_live.used_percent;
-    data->format = s_live.format;
-}
-bool LiveStart()
-{
-    ++s_live_starts;
-    s_live.format = {folloup::FormatPhase::kStarted, FormatFailure::kGeneric, s_live.format.generation + 1, false, 40};
-    return true;
-}
-void LiveTold() { s_live.format.told = true; }
-constexpr folloup::LiveSettings kLive = {LiveStorage, LiveStart, LiveTold};
+// The live card (FOLLOUP_UI_PORT §19): Settings reads the card the status task read, Format SD asks it, and a change
+// the status task reads is drawn at once on top, held under the dialog until it closes, and shown on return from a
+// screen pushed over Settings. A 50 GiB card waits about 40 s.
+uint64_t Tenths(int tenths_of_gib) { return static_cast<uint64_t>(tenths_of_gib) * kGiB / 10; }
 
 void TestLiveCard()
 {
-    s_live = {};
-    s_live.card = true;
-    s_live.free_words = "7.5 GB free";
-    s_live.used_percent = 40;
-    folloup::SetLiveSettings(&kLive);
-    Open(SettingsVariant::kG1);
-    Check(TextOf(P().sd_free) == "7.5 GB free", "the live card's words, not the variant's");
-    s_live.free_words = "7.4 GB free";
-    Check(fs::StorageChanged() && TextOf(P().sd_free) == "7.4 GB free", "a change on top is drawn at once");
+    Ready();
+    world::total_bytes = 50 * kGiB;
+    world::free_bytes = Tenths(75);
+    world::used_percent = 40;
+    CardRead();
+    Open();
+    Check(TextOf(P().sd_free) == "7.5 GB free", "the card's words, as the status task read them");
+    world::free_bytes = Tenths(74);
+    CardRead();
+    Check(TextOf(P().sd_free) == "7.4 GB free", "a change on top is drawn at once");
     Click(P().format);
-    s_live.free_words = "7.3 GB free";
-    Check(!fs::StorageChanged() && TextOf(P().sd_free) == "7.4 GB free", "held while the dialog covers it");
+    world::free_bytes = Tenths(73);
+    CardRead();
+    Check(widgets::DialogOpen() && TextOf(P().sd_free) == "7.4 GB free", "held while the dialog covers it");
     Click(DialogStop(0));
     Check(TextOf(P().sd_free) == "7.3 GB free", "drawn when the dialog closes");
+    const uint32_t before = folloup::Settings().format.generation;
     Click(P().format);
     Click(DialogStop(1));
-    Check(s_live_starts == 1 && Disabled(P().format), "Format asks the live card once, and the button waits");
+    world::DrawFrame();
+    Check(folloup::Settings().format.generation == before + 1 && world::formatting && Disabled(P().format), "Format asks the card once, and the button waits");
     Check(ToastWords() == "Formatting SD card\xE2\x80\xA6 About 40 seconds. Nothing responds.",
-          "the wait says the live card's estimate (" + ToastWords() + ")");
+          "the wait says the card's estimate (" + ToastWords() + ")");
     router::PushRoute("cover");
     Settle();
-    s_live.format = {folloup::FormatPhase::kSucceeded, FormatFailure::kGeneric, s_live.format.generation + 1, false};
-    s_live.free_words = "30.0 GB free";
-    Check(!fs::StorageChanged(), "not drawn under the cover");
+    world::free_bytes = 30 * kGiB;
+    FormatEnds(storage_service::OperationPhase::kSucceeded);
+    Check(lv_screen_active() != P().root && TextOf(P().sd_free) == "7.3 GB free", "not drawn under the cover");
     router::Pop();
     Settle();
-    Check(TextOf(P().sd_free) == "30.0 GB free" && ToastWords() == "SD card formatted" && s_live.format.told,
-          "back on top: the card's words and the outcome, told through the live hook");
+    Check(TextOf(P().sd_free) == "30.0 GB free" && ToastWords() == "SD card formatted" && folloup::Settings().format.told,
+          "back on top: the card's words and the outcome, told");
     Check(!fs::ShowIfStale(), "nothing left to draw");
-    folloup::SetLiveSettings(nullptr);
     router::PopToRoot();
     Settle();
 }
@@ -853,6 +1018,10 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    // The live model installs its boot steps before the hooks are sealed, as the firmware's features do; each test then
+    // boots it again over its own world (Ready).
+    world::Reset();
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("settings test: home did not build\n");

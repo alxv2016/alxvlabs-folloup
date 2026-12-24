@@ -1,7 +1,8 @@
 // Host test of the live Gemini (components/folloup/live_gemini.cpp), slice 5, on the computer with no network:
 // gemini_service is a stand-in the test sets and whose events it sends, as the service's tasks do; the display's lock
 // and LVGL's async call are stand-ins too, and nothing of LVGL is linked (FOLLOUP_UI_PORT §19, slice 5). It checks that
-// Start hands the bar no star and hears the service before starting it; that the star shows only while Gemini is ready
+// Start hands the bar no star and hears the service before starting it, and shows the star at once over a service already
+// ready and joined, with no event; that the star shows only while Gemini is ready
 // and Wi-Fi joined, the old's rule; that an event draws nothing on its own task, only asks LVGL's next pass, once per
 // pass however many events come, and the bar hears only a change; that a lock refused changes nothing; that `gemini`
 // reads the state and `gemini check` asks for a check. The host builds as a shipped image does, without
@@ -201,6 +202,23 @@ void TestInitRefused()
     Check(s_bar.size() == bars + 1 && !s_bar.back(), "a service that does not start leaves the star off");
 }
 
+void TestStartReady()
+{
+    // A Start over a service that is ready and joined already, as after a key checked on an earlier join: Start reads its state
+    // after Init, so the star shows at once, with no event sent and no pass asked of LVGL.
+    s_init_err = ESP_OK;
+    s_snapshot.runtime.ready = true;
+    s_snapshot.runtime.network_connected = true;
+    s_async = nullptr;
+    const int calls = s_async_calls;
+    const size_t bars = s_bar.size();
+    folloup::live_gemini::Start(OnBar);
+    Check(s_bar.size() == bars + 2 && !s_bar[bars] && s_bar.back(),
+          "a service already ready and joined: Start hands the bar no star, then the star, with no event");
+    Check(s_async_calls == calls && s_async == nullptr, "and asks nothing of LVGL for it");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 }  // namespace
 
 int main()
@@ -209,6 +227,7 @@ int main()
     TestStar();
     TestWords();
     TestInitRefused();
+    TestStartReady();
     std::printf("live_gemini: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

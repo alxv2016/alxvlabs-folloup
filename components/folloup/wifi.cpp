@@ -121,12 +121,18 @@ int ChosenIn(const WifiData &data)
 }
 
 // The chosen network, as the earlier firmware's coordinator picks it: the one kept, else the one in use, else the first. A screen built while a join is in flight or has just landed
-// (the bench's W8 to W10) keeps the network the join is for, which a person had chosen.
+// (the bench's W8 to W10) keeps the network the join is for, which a person had chosen, by name until a scan lists it, for the rest of that visit. A screen built once
+// the outcome was told, in a later visit, chooses as at rest.
 void PickChosen(const WifiData &data)
 {
     int pick = ChosenIn(data);
-    if (pick < 0 && data.connect.phase != ConnectPhase::kIdle) {
+    const bool join_news = data.connect.phase == ConnectPhase::kStarted || (data.connect.phase != ConnectPhase::kIdle && !data.connect.told);
+    if (pick < 0 && join_news && data.connect.ssid != nullptr) {
         pick = IndexOfNetwork(data, data.connect.ssid);
+        if (pick < 0) {
+            std::snprintf(s.chosen, sizeof s.chosen, "%s", data.connect.ssid);  // not listed yet: kept by name, so the scan that lists it finds it chosen
+            return;
+        }
     }
     if (pick < 0) {
         pick = data.in_use >= 0 ? data.in_use : data.count > 0 ? 0 : -1;
@@ -379,15 +385,20 @@ void RebuildRows(const WifiData &data)
     PlaceRows();
     s.built = true;
     s.revision = data.revision;
+    // With no row chosen (a scan that heard nothing), the focus goes to Scan, where the screen opens with none listed, not to whichever control LVGL picks next.
     const int chosen = ChosenIn(data);
-    if (was_row && chosen >= 0) {
+    lv_obj_t *land = chosen >= 0 ? s.p.rows[chosen] : s.p.scan;
+    if (was_row && land != nullptr) {
         if (ringed && group == lvgl_display::Group()) {
-            router::Ring(s.p.rows[chosen]);
-        } else if (ringed) {
-            lv_group_focus_obj(s.p.rows[chosen]);  // covered: the ring waits on the row, which shows it when the screen is back
-            lv_obj_add_state(s.p.rows[chosen], LV_STATE_FOCUS_KEY);
+            router::Ring(land);
         } else {
-            lv_group_focus_obj(s.p.rows[chosen]);
+            lv_group_focus_obj(land);  // covered, or no ring shown: the focus waits on the control
+            // Focusing a control can add the ring when the keys were last read; a focus that had none keeps none.
+            if (ringed) {
+                lv_obj_add_state(land, LV_STATE_FOCUS_KEY);
+            } else {
+                lv_obj_remove_state(land, LV_STATE_FOCUS_KEY);
+            }
         }
     }
 }

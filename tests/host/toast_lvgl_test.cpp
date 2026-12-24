@@ -4,7 +4,8 @@
 // `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop and no touch of its own,
 // a new one replacing the one showing, the same news again drawing nothing and sounding again, an outcome leaving on the next button or touch and a wait
 // staying, a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_UI_PORT §6, step 3b).
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh toast_lvgl
 
 #include <cstdint>
@@ -25,10 +26,12 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+using recording_archive_service::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -175,10 +178,50 @@ void TouchDown()
     s_touch_hook(s_keys, &up);
 }
 
+// The world Home is drawn from: Sunday 29 November 2026 at 10:42 AM, the gauge at 82 % off USB, and a card holding
+// five to-dos (two done) and twelve notes and ideas, three of them marked to follow up — five to-dos, two done, three
+// follow-ups and twelve notes on Home. Wi-Fi joined and Gemini's key accepted are told once Home is up.
+void SetHomeWorld()
+{
+    world::Reset();
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    world::usb = false;
+    const auto at = [](int day, int hour) { return world::At(2026, 11, day, hour, 0); };
+    world::listing = {
+        world::Recording("20261129-090000-t001", RecordingTag::kTask, at(29, 9), 4000, "Send the budget", true),
+        world::Recording("20261129-080000-t002", RecordingTag::kTask, at(29, 8), 4000, "Call the bank", false, true),
+        world::Recording("20261128-180000-t003", RecordingTag::kTask, at(28, 18), 4000, "Ask Sam", false, true),
+        world::Recording("20261128-170000-t004", RecordingTag::kTask, at(28, 17), 4000, "Renew the permit"),
+        world::Recording("20261127-160000-t005", RecordingTag::kTask, at(27, 16), 4000, "Pick up the cleaning"),
+        world::Recording("20261129-070000-n001", RecordingTag::kIdea, at(29, 7), 4000, "A shared list", true),
+        world::Recording("20261128-160000-n002", RecordingTag::kNote, at(28, 16), 4000, "Water the plants", true),
+    };
+    for (int i = 3; i <= 12; ++i) {
+        const std::string id = "20261126-1" + std::to_string(i / 10) + std::to_string(i % 10) + "000-n0" +
+                               std::to_string(i / 10) + std::to_string(i % 10);
+        world::listing.push_back(world::Recording(id.c_str(), i % 2 == 0 ? RecordingTag::kNote : RecordingTag::kIdea,
+                                                  at(26, i), 4000, "A note"));
+    }
+    world::gemini_ready = true;
+}
+
+// Wi-Fi joins and Gemini's key is accepted, as the services tell them once the screens are up: the bar's glyph and star.
+void JoinNetwork()
+{
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.saved_ssid = "Home";
+    world::wifi.has_saved_credentials = true;
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
+    Settle();
+}
+
 // Home, built afresh; the toast's foot is the tiles' top, as a screen with a footer gives it.
 int HomeFoot()
 {
-    folloup::Use(folloup::Variant::kP1);
     router::PopToRoot();
     Settle();
     return Coords(widgets::NavFooterTile(folloup::home::Footer(), 0)).y1;
@@ -395,12 +438,25 @@ int main()
     }
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    SetHomeWorld();
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("toast test: home did not build\n");
         return 1;
     }
     Settle();
+    JoinNetwork();
+    {
+        const folloup::HomeData &home = folloup::Home();
+        const widgets::DeviceStatus &bar = folloup::Status();
+        Check(home.todos == 5 && home.todos_done == 2 && home.followups == 3 && home.notes == 12 &&
+                  home.banner == folloup::Banner::kNone && home.date_set,
+              "Home under the toast is the card's: five to-dos, two done, three follow-ups, twelve notes");
+        Check(bar.clock != nullptr && std::strcmp(bar.clock, "10:42 AM") == 0 && bar.battery_percent == 82 && !bar.charging &&
+                  bar.wifi == widgets::WifiState::kConnected && bar.gemini_ready,
+              "the bar is the world's: 10:42 AM, 82 %, joined, Gemini's star");
+    }
     mkdir("build/host/toast", 0755);
     s_geo = std::fopen("build/host/toast/geometry.jsonl", "w");
 

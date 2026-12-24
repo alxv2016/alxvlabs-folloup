@@ -68,7 +68,7 @@ void OnPicked(int index, void *)
         return;
     }
     if (index == 0) {
-        OpenActingDetails(s);
+        OpenActingDetails(s, DetailsFrom::kNotes);
     } else if (index == 1) {
         TogglePin();
     } else if (index == 2) {

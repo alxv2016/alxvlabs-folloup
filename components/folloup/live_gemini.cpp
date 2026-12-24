@@ -32,11 +32,9 @@ bool Star(const gemini_service::RuntimeSnapshot &runtime)
     return runtime.ready && runtime.network_connected;
 }
 
-// On LVGL's task, under the display's lock. The flag is cleared before the read, so an event after the read asks for
-// another pass.
-void Draw(void *)
+// Under the display's lock: the service's state read as it is now, and the star handed to the bar when it changed.
+void ShowStar()
 {
-    s_draw_due = false;
     const bool star = Star(gemini_service::GetSnapshot().runtime);
     if (star != s_star) {
         s_star = star;
@@ -44,6 +42,14 @@ void Draw(void *)
             s_bar(star);
         }
     }
+}
+
+// On LVGL's task, under the display's lock. The flag is cleared before the read, so an event after the read asks for
+// another pass.
+void Draw(void *)
+{
+    s_draw_due = false;
+    ShowStar();
 }
 
 // If LVGL refuses the call, the star waits for the service's next event.
@@ -127,6 +133,13 @@ void Start(void (*bar)(bool star))
     gemini_service::SetEventHandler(OnEvent, nullptr);  // before Init, so its first event is heard
     if (const esp_err_t err = gemini_service::Init(); err != ESP_OK) {
         ESP_LOGE(kTag, "the Gemini service did not start: %s; the star stays off", esp_err_to_name(err));
+        return;
+    }
+    // The state as it stands after Init, so a service already ready and joined shows the star without waiting for an
+    // event; one sent meanwhile asks its own pass, which reads the same state. Its pending flag is left as it is.
+    if (lvgl_display::Lock()) {
+        ShowStar();
+        lvgl_display::Unlock();
     }
 }
 

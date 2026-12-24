@@ -4,9 +4,11 @@
 // drawn as the glass draws it, partial and full, to build/host/followups/*.pgm for the gate-2 sheet beside the approved mock, and what must
 // hold of them: four rows a page and three pages for twelve recordings, the rows 414 by 79 on a 91 pitch, the counter across every day, the
 // walk (every recording across every day, then the footer's five tiles), a page turned by the focus, the three actions and what each does
-// to the mock model (a completed follow-up stays in the list, ticked; Delete asks first and opens on Cancel), the empty and no-card words
+// to the card (a completed follow-up stays in the list, ticked; Delete asks first and opens on Cancel), the empty and no-card words
 // and the slashed mic, the Sticky tile opening the overlay, and the counter's widest, 999 of 999 (FOLLOUP_UI_PORT §8).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/followups.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/mock_model.cpp
+// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the
+// card's recordings, the clock, the gauge, Wi-Fi and Gemini are set in the world, and the screen draws what the ported logic makes of them.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh followups_lvgl
 
 #include <algorithm>
@@ -21,6 +23,7 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/details.h"
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
@@ -30,11 +33,15 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+namespace archive = recording_archive_service;
+using archive::RecordingEntry;
+using archive::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -208,17 +215,112 @@ void SaveFrame(const std::string &name)
 
 constexpr int kRow = 79, kPitch = 91;
 
-// Follow-ups in `variant`, built afresh through the router: Home under it, the screen on top, no ring.
-void Open(folloup::FollowupsVariant variant)
+// --- The world the screen is drawn from ------------------------------------------------------------------------------------------------
+
+// The recording whose transcription runs, so its rows say "Transcribing…": the populated card's Thu 26 Nov note and the extremes' third
+// (StartTranscription). One id for both: a transcription the stand-ins never land runs for the rest of the test.
+constexpr const char *kTranscribingId = "rec-09";
+
+// The bar the approved mock draws, B1: 10:42 AM, Wi-Fi joined, Gemini ready, 82 %, no USB. Today is Mon 30 Nov 2026, so the populated
+// card's other days are headed by their dates, never "Yesterday"; the bar shows no date.
+void SetBarWorld()
+{
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 30, 10, 42);
+    world::percent = 82;
+    world::usb = false;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Studio";
+    world::wifi.saved_ssid = "Studio";
+    world::wifi.ip_address = "192.168.1.20";
+    world::gemini_ready = true;
+    world::gemini_network = true;
+}
+
+// A follow-up on the card: `done` is its box, `follow_up_completed`.
+RecordingEntry Followup(const char *id, RecordingTag tag, const std::tm &at, uint32_t ms, const char *words, bool done = false)
+{
+    return world::Recording(id, tag, at, ms, words, true, false, done);
+}
+
+std::tm Nov(int day, int hour, int minute) { return world::At(2026, 11, day, hour, minute); }
+
+// The populated card: twelve follow-ups over four days, two completed, one audio only and one being transcribed, as the approved mock draws them.
+std::vector<RecordingEntry> PopulatedCard()
+{
+    using T = RecordingTag;
+    return {
+        Followup("rec-01", T::kTask, Nov(30, 9, 15), 8000, "Send Maya the revised budget by Friday"),
+        Followup("rec-02", T::kIdea, Nov(30, 8, 40), 4000, "A shared list for the team offsite"),
+        Followup("rec-03", T::kTask, Nov(30, 8, 2), 10000, "Call the bank about the card limit", true),
+        Followup("rec-04", T::kTask, Nov(28, 18, 30), 6000, "Ask Sam for the design files"),
+        Followup("rec-05", T::kNote, Nov(28, 16, 10), 2000, ""),
+        Followup("rec-06", T::kNote, Nov(28, 11, 5), 9000, "Water the plants on the balcony"),
+        Followup("rec-07", T::kIdea, Nov(28, 9, 20), 5000, "Book the venue before the price goes up"),
+        Followup("rec-08", T::kTask, Nov(26, 17, 45), 7000, "Renew the parking permit online"),
+        Followup(kTranscribingId, T::kNote, Nov(26, 13, 15), 3000, ""),
+        Followup("rec-10", T::kIdea, Nov(24, 19, 50), 1000, "A reading corner by the window"),
+        Followup("rec-11", T::kTask, Nov(24, 15, 30), 6000, "Send the signed lease back to Priya"),
+        Followup("rec-12", T::kTask, Nov(24, 10, 0), 10000, "Pick up the dry cleaning on Thursday", true),
+    };
+}
+
+// The extremes: an 8-character time, "10 s" and "To-do" on the widest header line, a completed row, "Transcribing…", and a day of another
+// year. The approved mock's Today ran 10:42 AM, 12:00 PM, 11:30 AM, an order no clock gives newest first; here the same rows stand in the
+// same order at 10:42, 10:30 and 10:15 AM, so those two times differ from its frames.
+std::vector<RecordingEntry> ExtremesCard()
+{
+    using T = RecordingTag;
+    return {
+        Followup("rec-41", T::kTask, Nov(30, 10, 42), 10000, "Send Maya the revised budget by Friday"),
+        Followup("rec-42", T::kTask, Nov(30, 10, 30), 10000, "Call the bank about the card limit", true),
+        Followup(kTranscribingId, T::kNote, Nov(30, 10, 15), 10000, ""),
+        Followup("rec-44", T::kIdea, world::At(2025, 11, 26, 11, 30), 7000, "A reading corner by the window"),
+    };
+}
+
+enum class Card : uint8_t {
+    kPopulated,  // PopulatedCard
+    kEmpty,      // a card with no follow-up on it
+    kNone,       // no card in
+    kExtremes,   // ExtremesCard
+};
+
+// Follow-ups over `listing` on a card in (or none), built afresh through the router: the live model booted over the world, Home under the
+// screen, the screen on top, no ring.
+void OpenOver(const std::vector<RecordingEntry> &listing, bool mounted = true)
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
     if (widgets::DialogOpen()) widgets::CloseDialog();
     folloup::sticky::Close();
-    folloup::Use(variant);
     router::PopToRoot();
+    Settle();
+    world::Reset();
+    SetBarWorld();
+    world::mounted = mounted;
+    world::listing = listing;
+    world::Boot();
     Settle();
     router::PushRoute("followups");
     Settle();
+}
+
+void Open(Card card)
+{
+    switch (card) {
+        case Card::kPopulated:
+            OpenOver(PopulatedCard());
+            break;
+        case Card::kEmpty:
+            OpenOver({});
+            break;
+        case Card::kNone:
+            OpenOver(PopulatedCard(), false);
+            break;
+        case Card::kExtremes:
+            OpenOver(ExtremesCard());
+            break;
+    }
 }
 
 const widgets::Timeline &Tl() { return *folloup::followups::TimelineParts(); }
@@ -257,6 +359,36 @@ lv_obj_t *TagOf(lv_obj_t *row) { return Child(Line(row), 5); }
 lv_obj_t *BodyOf(lv_obj_t *row) { return Child(row, 2); }
 
 std::string CounterWords() { return TextOf(Child(Tl().counter, 1)); }
+
+// The row, across every day, of the recording `id`; -1 when the list has none.
+int IndexOf(const char *id)
+{
+    const folloup::FollowupsData &data = folloup::Followups();
+    int at = 0;
+    for (int d = 0; d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i, ++at) {
+            if (std::strcmp(data.days[d].items[i].recording_id, id) == 0) {
+                return at;
+            }
+        }
+    }
+    return -1;
+}
+
+// The recording `id` gone from the card behind the screen's back, as another task's write would: the archive rescans and tells the live
+// model, and the status task's next poll lists the card again.
+void DeletedElsewhere(const std::string &id)
+{
+    for (auto it = world::listing.begin(); it != world::listing.end(); ++it) {
+        if (it->recording_id == id) {
+            world::listing.erase(it);
+            break;
+        }
+    }
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
 
 // --- A finger the test moves ---------------------------------------------------------------------------------------------------------
 
@@ -302,9 +434,12 @@ void Drag(int x, int from_y, int to_y, int each)
 // Twelve recordings over four days: three pages of four, each row 414 by 79 on a 91 pitch, the days as the mock draws them.
 void TestPages()
 {
-    Open(folloup::FollowupsVariant::kF1);
-    Check(widgets::TimelineRows(Tl()) == 12, "F1 holds twelve recordings");
-    Check(widgets::TimelinePages(Tl()) == 3, "F1 runs to three pages (" + N(widgets::TimelinePages(Tl())) + ")");
+    Open(Card::kPopulated);
+    Check(widgets::TimelineRows(Tl()) == 12, "the card's twelve follow-ups are listed");
+    Check(widgets::TimelinePages(Tl()) == 3, "they run to three pages (" + N(widgets::TimelinePages(Tl())) + ")");
+    Check(folloup::Followups().day_count == 4 && std::strcmp(folloup::Followups().days[0].label, "Today") == 0 &&
+              std::strcmp(folloup::Followups().days[1].label, "Sat 28 Nov") == 0,
+          "four days, newest first: Today, then the others by their dates");
     // Page 1: Today's three and the first of Sat 28 Nov.
     const int want_y[4] = {182, 273, 364, 511};
     for (int i = 0; i < 4; ++i) {
@@ -350,7 +485,7 @@ void TestPages()
 void TestSwipe()
 {
     constexpr int kScrollLimit = 9;  // LVGL's own, a drag is this much short of the finger's travel (swipe_lvgl_test.cpp)
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     Check(widgets::TimelinePage(Tl()) == 0 && lv_group_get_focused(lvgl_display::Group()) == RowOf(0), "page 1, the focus on the first recording");
     Drag(240, 540, 540 - (kScrollLimit + dt::kTouchSwipeDistance), 1);
     Check(widgets::TimelinePage(Tl()) == 1, "a swipe up turns to page 2 (" + N(widgets::TimelinePage(Tl())) + ")");
@@ -370,7 +505,7 @@ void TestSwipe()
 // The walk: every recording across every day, then the footer's five tiles, and nothing else is a stop.
 void TestWalk()
 {
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     lv_group_t *g = lvgl_display::Group();
     Check(lv_group_get_obj_count(g) == 17, "seventeen stops: twelve recordings and five tiles (" + N(static_cast<int>(lv_group_get_obj_count(g))) + ")");
     for (uint32_t i = 0; i < lv_group_get_obj_count(g) && i < 17; ++i) {
@@ -401,7 +536,7 @@ void TestWalk()
 // A recording's hit area: the drawn 414 by 79 and over `spacing.target` each way.
 void TestHit()
 {
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     const Box b = Coords(RowOf(0));
     const lv_point_t inside = {(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2};
     Check(lv_obj_hit_test(RowOf(0), &inside), "a tap in the middle of a row is its own");
@@ -445,7 +580,7 @@ void TestDelete()
 // The actions: Open, Mark complete or Mark incomplete, Delete.
 void TestActions()
 {
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     // OK on an open recording: the sheet, its title the day and the time, and three options with Cancel alone.
     Click(RowOf(0));
     Check(widgets::SelectSheetOpen(), "OK on a recording opens the actions sheet");
@@ -483,7 +618,7 @@ void TestActions()
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 0));
     Check(router::Depth() == 2 && !widgets::SelectSheetOpen(), "Open does nothing while the details screen is not built");
     TestDelete();
-    Open(folloup::FollowupsVariant::kF1);  // F1 again
+    Open(Card::kPopulated);  // the populated card again
 }
 
 std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
@@ -492,8 +627,11 @@ std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(
 // back on the recording, in the pattern of Notes' and To-dos' (FOLLOUP_UI_PORT §5, the person's yes of 2026-12-21).
 void TestRefusedWrites()
 {
+    // How the write is refused: the card refuses it (the archive's write fails), or the card was taken out after the page was drawn and
+    // before the status task's next poll saw it.
+    enum class Refusal : uint8_t { kCardRefuses, kCardGone };
     struct Row {
-        folloup::FollowupsVariant variant;
+        Refusal refusal;
         int index;
         uint32_t option;  // 1 Mark complete or Mark incomplete, 2 Delete
         const char *words;
@@ -501,16 +639,21 @@ void TestRefusedWrites()
     };
     const char *kNothing = "No SD card, so nothing changed. Insert one and try again.";
     const Row rows[] = {
-        {folloup::FollowupsVariant::kF5, 4, 2, "Couldn\xE2\x80\x99t delete the follow-up. Try again.", "f5_delete_failed"},
-        {folloup::FollowupsVariant::kF6, 4, 1, "Couldn\xE2\x80\x99t mark complete. Try again.", "f6_complete_failed"},
-        {folloup::FollowupsVariant::kF6, 2, 1, "Couldn\xE2\x80\x99t mark incomplete. Try again.", "f6_incomplete_failed"},
-        {folloup::FollowupsVariant::kF7, 4, 2, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "f7_delete_nocard"},
-        {folloup::FollowupsVariant::kF7, 4, 1, kNothing, "f7_complete_nocard"},
-        {folloup::FollowupsVariant::kF7, 2, 1, kNothing, "f7_incomplete_nocard"},
+        {Refusal::kCardRefuses, 4, 2, "Couldn\xE2\x80\x99t delete the follow-up. Try again.", "f5_delete_failed"},
+        {Refusal::kCardRefuses, 4, 1, "Couldn\xE2\x80\x99t mark complete. Try again.", "f6_complete_failed"},
+        {Refusal::kCardRefuses, 2, 1, "Couldn\xE2\x80\x99t mark incomplete. Try again.", "f6_incomplete_failed"},
+        {Refusal::kCardGone, 4, 2, "Couldn\xE2\x80\x99t delete: no SD card. Insert one and try again.", "f7_delete_nocard"},
+        {Refusal::kCardGone, 4, 1, kNothing, "f7_complete_nocard"},
+        {Refusal::kCardGone, 2, 1, kNothing, "f7_incomplete_nocard"},
     };
     for (const Row &row : rows) {
-        Open(row.variant);
-        Check(widgets::TimelineRows(Tl()) == 12, std::string(row.frame) + ": the page opens on F1's twelve recordings");
+        Open(Card::kPopulated);
+        Check(widgets::TimelineRows(Tl()) == 12, std::string(row.frame) + ": the page opens on the card's twelve recordings");
+        if (row.refusal == Refusal::kCardRefuses) {
+            world::write_ok = false;
+        } else {
+            world::mounted = false;
+        }
         const int bad0 = s_error, ok0 = s_success;
         const bool ticked = lv_obj_has_state(Mark(RowOf(row.index)), LV_STATE_CHECKED);
         const std::string id = folloup::Followups().days[row.index < 4 ? 0 : 1].items[row.index < 4 ? row.index : row.index - 3].recording_id;
@@ -539,35 +682,40 @@ void TestRefusedWrites()
     }
 }
 
-// A recording gone from the model while its sheet is open: Mark complete is answered in the picked option's words, never with silence; the card is in, so no-card would be untrue.
+// A recording gone from the card while its sheet is open — deleted by another task, and the card listed again under the sheet: Mark
+// complete is answered in the picked option's words, never with silence; the card is in, so no-card would be untrue.
 void TestRefusedGone()
 {
     for (const bool done : {false, true}) {
-        Open(folloup::FollowupsVariant::kF1);
+        Open(Card::kPopulated);
         const int bad0 = s_error, ok0 = s_success;
-        const int index = done ? 2 : 0;  // F1's third is completed
+        const int index = done ? 2 : 0;  // the card's third is completed
         Ring(index);
         Click(RowOf(index));
         const std::string id = folloup::Followups().days[0].items[index].recording_id;
-        folloup::DeleteFollowup(id.c_str());  // behind the screen's back: its rows still show it
+        DeletedElsewhere(id);
+        Check(widgets::SelectSheetOpen() && widgets::TimelineRows(Tl()) == 12,
+              "the card listed again under the sheet: nothing drawn, the rows it was opened on stand");
         Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
         const std::string want = done ? "Couldn\xE2\x80\x99t mark incomplete. Try again." : "Couldn\xE2\x80\x99t mark complete. Try again.";
         Check(widgets::ToastShowing() && ToastWords() == want && s_error == bad0 + 1 && s_success == ok0,
-              std::string(done ? "Mark incomplete" : "Mark complete") + " on a recording the model no longer has: the option's error (" + ToastWords() + ")");
-        Check(widgets::TimelineRows(Tl()) == 12 && lv_obj_has_state(Mark(RowOf(index)), LV_STATE_CHECKED) == done, "the page is as it was");
+              std::string(done ? "Mark incomplete" : "Mark complete") + " on a recording the card no longer has: the option's error (" + ToastWords() + ")");
+        Check(widgets::TimelineRows(Tl()) == 11 && IndexOf(id.c_str()) < 0 && folloup::Followups().days[0].count == 2,
+              "the sheet closed, the page shows the list as the card has it: eleven rows, the recording gone (" +
+                  N(widgets::TimelineRows(Tl())) + ")");
     }
 }
 
 // A write that goes through tells nothing: the toast stays out and no sound plays (the page's own change is the answer).
 void TestTakenWriteTellsNothing()
 {
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     const int bad0 = s_error, ok0 = s_success;
     Ring(0);
     Click(RowOf(0));
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     Check(!widgets::ToastShowing() && s_error == bad0 && s_success == ok0, "a Mark complete the model takes tells no news and sounds nothing");
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
 void TestRefusals()
@@ -580,7 +728,10 @@ void TestRefusals()
 // Deleting down to nothing: the last recording of the list, then each that is left, and where the focus lands.
 void TestDeleteLast()
 {
-    Open(folloup::FollowupsVariant::kF4);  // four recordings over two days
+    Open(Card::kExtremes);  // four recordings over two days
+    Check(widgets::TimelineRows(Tl()) == 4 && folloup::Followups().day_count == 2 &&
+              std::strcmp(folloup::Followups().days[1].label, "Wed 26 Nov 2025") == 0,
+          "the extremes: four recordings, the last on a day of another year, headed with its year");
     const auto delete_row = [](int index) {
         Ring(index);
         Click(RowOf(index));
@@ -603,13 +754,13 @@ void TestDeleteLast()
     }
     Check(focused == Tile(0), "and the focus lands on the footer's first tile, the only stops left (" + N(which) + ")");
     Check(lv_group_get_obj_count(lvgl_display::Group()) == 5, "five stops");
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
 // The empty and no-card states: the pin and one line, no header, no rail, no counter; the mic slashed with no card.
 void TestEmpty()
 {
-    Open(folloup::FollowupsVariant::kF2);
+    Open(Card::kEmpty);
     lv_obj_t *empty = folloup::followups::EmptyState();
     Check(!lv_obj_has_flag(empty, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(Tl().frame, LV_OBJ_FLAG_HIDDEN), "no follow-ups: the empty state shows and the timeline does not");
     Check(TextOf(Child(empty, 1)) == "No follow-ups yet", "the empty words are 'No follow-ups yet'");
@@ -622,18 +773,19 @@ void TestEmpty()
     Check(words.y1 == 415, "the line stands step-gap under the pin (" + N(words.y1) + ")");
     Check(lv_group_get_obj_count(lvgl_display::Group()) == 5, "only the five tiles are stops");
     SaveFrame("empty");
-    Open(folloup::FollowupsVariant::kF3);
+    Open(Card::kNone);
+    Check(!folloup::Followups().card && lv_obj_has_flag(Tl().frame, LV_OBJ_FLAG_HIDDEN), "no card: the recordings on it are not listed");
     Check(TextOf(Child(folloup::followups::EmptyState(), 1)) == "No SD card", "no card: the words are 'No SD card'");
     lv_obj_t *mic = Child(folloup::followups::Footer(), 0);
     Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(Child(mic, 0)))->header.w == 37, "no card: the mic is the slashed one (37 wide)");
     SaveFrame("nocard");
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
 // The Sticky tile opens the overlay over Follow-ups and Close gives the buttons back to it.
 void TestStickyTile()
 {
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     lv_group_focus_obj(Tile(3));
     Click(Tile(3));
     Check(folloup::sticky::IsOpen() && router::OverlayOpen(), "the footer's Sticky tile opens the overlay");
@@ -670,11 +822,38 @@ void TestWidestCounter()
     Settle();
 }
 
-// Every state the draft draws, to build/host/followups for the gate-2 sheet.
-void SaveStates()
+// The recording `id`'s transcription started as a person starts it: OK on its row, Open, Transcribe on its details, then Back. The
+// `details` route is registered once, here, after TestActions has seen Open do nothing without it; the transcription is never landed, so
+// its rows say "Transcribing…" in every listing from now on.
+void StartTranscription(const char *id)
 {
+    static const router::Route kDetails[] = {{"details", folloup::details::Make}};
+    if (router::FindRoute("details") == nullptr) {
+        router::AddRoutes({kDetails, 1});
+    }
+    const int index = IndexOf(id);
+    Ring(index);
+    Click(RowOf(index));
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 0));  // Open
+    const folloup::details::Parts details = folloup::details::PartsNow();
+    Check(router::Depth() == 3 && details.root != nullptr && !lv_obj_has_state(details.transcribe, LV_STATE_DISABLED),
+          "Open opens the recording's details, Transcribe on: Wi-Fi joined and Gemini ready");
+    Click(details.transcribe);
+    Click(details.back_half);
+    Check(router::Depth() == 2, "Back returns to Follow-ups");
+}
+
+// The populated card's states the draft draws: its pages, the actions sheet on an open and a completed recording, and
+// the delete dialog.
+void SavePopulatedStates()
+{
+    // The note on Thu 26 Nov is being transcribed, as the draft draws it.
+    Open(Card::kPopulated);
+    StartTranscription(kTranscribingId);
+    Check(folloup::Followups().days[2].items[1].body == folloup::FollowupBody::kTranscribing,
+          "the note whose transcription runs says Transcribing\xE2\x80\xA6");
     // Pages 1, 2 and 3, the ring on a recording.
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
     Ring(0);
     SaveFrame("p1");
     Ring(2);
@@ -709,8 +888,13 @@ void SaveStates()
     SaveFrame("dialog");
     widgets::CloseDialog();
     Settle();
-    // The extremes.
-    Open(folloup::FollowupsVariant::kF4);
+}
+
+// The extremes' states, then the populated card back for what follows.
+void SaveExtremeStates()
+{
+    Open(Card::kExtremes);
+    Check(folloup::Followups().days[0].items[2].body == folloup::FollowupBody::kTranscribing, "the extremes' third says Transcribing\xE2\x80\xA6");
     Ring(0);
     SaveFrame("f4");
     Ring(1);
@@ -727,90 +911,84 @@ void SaveStates()
     SaveFrame("f4_last_sheet");
     widgets::CloseSelectSheet();
     Settle();
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
-// --- The live list (FOLLOUP_UI_PORT §19, the lists): a stand-in for live_model's hook ---
+// Every state the draft draws, to build/host/followups for the gate-2 sheet.
+void SaveStates()
+{
+    SavePopulatedStates();
+    SaveExtremeStates();
+}
 
-using FB = folloup::FollowupBody;
-constexpr folloup::FollowupItem kLiveA = {"live-a", "9:15 AM", "8 s", "To-do", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveB = {"live-b", "8:00 AM", "5 s", "Note", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveNew = {"live-new", "10:00 AM", "3 s", "Idea", "", true, FB::kNone, false};
-constexpr folloup::FollowupItem kLiveTwo[] = {kLiveA, kLiveB};
-constexpr folloup::FollowupItem kLiveThree[] = {kLiveNew, kLiveA, kLiveB};
-constexpr folloup::FollowupDay kLiveDayTwo[] = {{"Today", kLiveTwo, 2}};
-constexpr folloup::FollowupDay kLiveDayThree[] = {{"Today", kLiveThree, 3}};
-const folloup::FollowupsData kLiveBefore = {true, kLiveDayTwo, 1};
-const folloup::FollowupsData kLiveAfter = {true, kLiveDayThree, 1};
-const folloup::FollowupsData kLiveNoCard = {false, nullptr, 0};
-constexpr folloup::FollowupDay kLiveDayB[] = {{"Today", &kLiveB, 1}};
-const folloup::FollowupsData kLiveOnlyB = {true, kLiveDayB, 1};
-const folloup::FollowupsData *s_live = &kLiveBefore;
-folloup::FollowupWrite s_live_answer = folloup::FollowupWrite::kDone;
+// --- The card changing under the screen (FOLLOUP_UI_PORT §19, the lists): the archive tells the live model, the status task lists again ---
 
-const folloup::FollowupsData &LiveRead() { return *s_live; }
-folloup::FollowupWrite LiveComplete(const char *, bool) { return s_live_answer; }
-folloup::FollowupWrite LiveRemove(const char *) { return s_live_answer; }
-constexpr folloup::LiveFollowups kLiveHook = {LiveRead, LiveComplete, LiveRemove};
+RecordingEntry LiveA() { return Followup("live-a", RecordingTag::kTask, Nov(30, 9, 15), 8000, ""); }
+RecordingEntry LiveB() { return Followup("live-b", RecordingTag::kNote, Nov(30, 8, 0), 5000, ""); }
+RecordingEntry LiveNew() { return Followup("live-new", RecordingTag::kIdea, Nov(30, 10, 0), 3000, ""); }
 
-// The list read again under the screen — a new recording above the focused one — keeps the focus on its recording,
-// not on its old place. Then the card goes while a recording's sheet is open: the list is read again with no card, and
-// Mark complete on the recording gone from it says no card, as the model answers, never "Try again".
+// The card listed again as the archive tells a change: the status task's next poll swaps the new list in and draws it.
+void Relisted(const std::vector<RecordingEntry> &listing)
+{
+    world::listing = listing;
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// The card listed again under the screen — a new recording above the focused one — keeps the focus on its recording,
+// not on its old place. Then the card goes while a recording's sheet is open: the status task sees it and lists no card,
+// and Mark complete on the recording gone from the list says no card, as the model answers, never "Try again".
 void TestLive()
 {
-    folloup::SetLiveFollowups(&kLiveHook);
-    s_live = &kLiveBefore;
-    Open(folloup::FollowupsVariant::kF1);
-    Check(widgets::TimelineRows(Tl()) == 2, "live: the hook's two rows, not F1's");
+    OpenOver({LiveA(), LiveB()});
+    Check(widgets::TimelineRows(Tl()) == 2, "live: the card's two rows");
     Ring(1);  // live-b
-    s_live = &kLiveAfter;
-    folloup::followups::Reload();
+    Relisted({LiveNew(), LiveA(), LiveB()});
     Check(widgets::TimelineRows(Tl()) == 3 && lv_group_get_focused(lvgl_display::Group()) == RowOf(2),
           "live: a row added above, the focus stays on live-b, now the third");
 
     Ring(1);  // live-a
     Click(RowOf(1));
-    s_live = &kLiveNoCard;
-    s_live_answer = folloup::FollowupWrite::kNoCard;
-    folloup::followups::Reload();
+    world::mounted = false;  // the card taken out, and the status task's next poll sees it
+    world::card_changed = true;
+    world::Poll();
+    world::card_changed = false;
+    Settle();
+    Check(widgets::SelectSheetOpen() && widgets::TimelineRows(Tl()) == 3 && !folloup::Followups().card,
+          "live: the card gone under the sheet: no card listed, nothing drawn, its three rows stand");
     const int bad0 = s_error;
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     Check(widgets::ToastShowing() && ToastWords() == "No SD card, so nothing changed. Insert one and try again." &&
               s_error == bad0 + 1,
           "live: Mark complete after the card went says no card (" + ToastWords() + ")");
-    s_live_answer = folloup::FollowupWrite::kDone;
-    folloup::SetLiveFollowups(nullptr);
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
-// The list changed under the actions sheet: nothing is drawn while it stands, so the rows stay the ones it was opened
-// on; Cancel closes it and the new list is drawn at once, on LVGL's task. Then the focused recording goes from the
-// list: the focus lands on the row in its place.
+// The card listed again under the actions sheet: nothing is drawn while it stands, so the rows stay the ones it was
+// opened on; Cancel closes it and the new list is drawn at once, on LVGL's task. Then the focused recording goes from
+// the card: the focus lands on the row in its place.
 void TestLiveCovered()
 {
-    folloup::SetLiveFollowups(&kLiveHook);
-    s_live = &kLiveAfter;
-    Open(folloup::FollowupsVariant::kF1);
+    OpenOver({LiveNew(), LiveA(), LiveB()});
     Ring(1);  // live-a
     Click(RowOf(1));
     Check(widgets::SelectSheetOpen(), "live: the sheet opens on live-a");
-    s_live = &kLiveBefore;
-    Check(!folloup::followups::ListChanged() && widgets::TimelineRows(Tl()) == 3,
-          "live: the list changed under the sheet: nothing drawn, its three rows stand");
+    Relisted({LiveA(), LiveB()});
+    Check(widgets::SelectSheetOpen() && widgets::TimelineRows(Tl()) == 3 && folloup::Followups().days[0].count == 2,
+          "live: the card listed again under the sheet: nothing drawn, its three rows stand");
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 3));  // Cancel
     Check(!widgets::SelectSheetOpen() && widgets::TimelineRows(Tl()) == 2 && !folloup::followups::ShowIfStale(),
           "live: Cancel closes it and the two rows are drawn at once, once");
 
     Ring(0);  // live-a, now the first
-    s_live = &kLiveAfter;
-    folloup::followups::Reload();
+    Relisted({LiveNew(), LiveA(), LiveB()});
+    Check(lv_group_get_focused(lvgl_display::Group()) == RowOf(1), "live: a row added above, the focus stays on live-a");
     Ring(1);  // live-a again
-    s_live = &kLiveOnlyB;
-    folloup::followups::Reload();
+    Relisted({LiveB()});
     Check(widgets::TimelineRows(Tl()) == 1 && lv_group_get_focused(lvgl_display::Group()) == RowOf(0),
           "live: the focused recording gone, the focus on the last row left");
-    folloup::SetLiveFollowups(nullptr);
-    Open(folloup::FollowupsVariant::kF1);
+    Open(Card::kPopulated);
 }
 
 // LVGL, the keys, a finger, the router and Home as the shell builds them, and the feature's route; false when any
@@ -845,10 +1023,16 @@ bool Start()
         std::printf("followups test: ui or the router did not start\n");
         return false;
     }
-    // Home as the shell builds it, and the feature's one route, as its boot step registers it.
+    // Home as the shell builds it, the live model booted over the world (its Install registers before the seal), Wi-Fi joined and Gemini's
+    // key checked, as their services tell it, and the feature's one route, as its boot step registers it.
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    world::Reset();
+    SetBarWorld();
+    world::Boot();
     app_hooks::Seal();
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::GeminiEvent();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("followups test: home did not build\n");
         return false;

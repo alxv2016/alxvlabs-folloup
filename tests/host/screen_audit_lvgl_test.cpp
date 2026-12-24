@@ -1,6 +1,6 @@
 // The screen audit: FolloUp's screens — Home and every route folloup.cpp registers — its overlays (the Sticky, Record, the power-off
 // dialog), the status line, the UI kit page (a view per glass-full as it scrolls) and the kit's overlays, built by the firmware's
-// own code (components/folloup, on the mock model) and the kit's host fixture (tests/host/kit_page.cpp) on LVGL's real renderer with the
+// own code (components/folloup, on the live model) and the kit's host fixture (tests/host/kit_page.cpp) on LVGL's real renderer with the
 // real Bitcount fonts and widgets, 480 x 800, each pixel read as the glass reads it (`OneBitWhite`). It walks each view's object
 // tree and measures what a reviewer otherwise judges by eye — the ui-designer judge's measured proxies (plan: a proxy outside
 // its range caps its quality dimension):
@@ -41,7 +41,10 @@
 // Its measures report and never fail: it exits non-zero when it cannot run, when the fixture misreads, or when the frames gate does — every view's
 // PNG hashed and held against tests/host/approved_frames.sha, the frames the person approved; a UI layer that drifts moves a pixel and stops here (DESIGN →
 // Components → The kit is the one source). The wrapper builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp tests/host/kit_page.cpp
+// Every FolloUp view is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b) over the services' stand-ins
+// (tests/host/stand_ins/world.h): each screen's state is set up in the world — the card's recordings, the clock, the gauge,
+// Wi-Fi, Gemini, the summaries — and the live model booted over it, so the frames are what the ported logic draws.
+// host-sources: @tests/host/stand_ins/live.sources tests/host/kit_page.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -73,9 +76,11 @@
 
 // FolloUp, as main's feature list installs it, with the screens it opens by route and the overlays it opens over them.
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/auto_sleep.h"
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/followups.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/home.h"
+#include "../../components/folloup/mock_model.h"  // the model's data types and accessors the screens read; no variant
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/power_off.h"
@@ -88,10 +93,7 @@
 #include "../../components/folloup/vibe.h"
 #include "../../components/folloup/welcome.h"
 #include "../../components/folloup/wifi.h"
-
-namespace folloup {
-void Install();  // folloup.cpp's, which main's generated list calls
-}
+#include "stand_ins/world.h"
 
 namespace dt = design_tokens;
 
@@ -118,20 +120,13 @@ void SetGroup(lv_group_t *group)
     lv_indev_set_group(s_keys, group);
     lv_group_set_default(group);
 }
-bool Lock(uint32_t) { return true; }
-void Unlock() {}
+// Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers, SetUpOkChordHandler, SetPressGate and HoldGlass are
+// the world's (tests/host/stand_ins/world.cpp), which keeps what the live model and the screens' hooks hand them.
 void RequestFull() {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-void SetOkHoldHandlers(void (*)(), void (*)()) {}
-void SetUpOkChordHandler(void (*)()) {}
-void AfterNextFrame(void (*)()) {}
-void HoldInput(bool) {}
-void SetPressGate(bool (*)(Press)) {}
-esp_err_t SleepPanel() { return ESP_OK; }
-void HoldGlass(bool) {}
 void PlayCue(Cue) {}
 }  // namespace lvgl_display
 
@@ -1600,25 +1595,373 @@ void WriteJson(const char *path, const char *judge, const std::vector<Metric> &m
     std::fclose(f);
 }
 
+// --- The world each view is drawn over (FOLLOUP_UI_PORT §6, step 3b) ----------------------------------------------------------
+//
+// Each view's state is set up in the services' stand-ins and the live model booted over it again, as a boot reads a card: the
+// recordings, the clock, the gauge, Wi-Fi joined, Gemini ready, the summaries. Every view stands on the bar the approved frames
+// show — 10:42 AM, Wi-Fi joined, the Gemini star, 82 % on battery. The views do not share one card: each screen's approved
+// frame was drawn on its own, and their counts differ (Home's three follow-ups beside Follow-ups' twelve), so each screen has
+// the card that gives its frame.
+
+namespace archive = recording_archive_service;
+using archive::RecordingTag;
+
+// One recording on a world's card: its day of the month and its start in 24-hour time, its length in whole seconds, its
+// transcript ("" none) and its marks.
+struct Rec {
+    const char *id;
+    RecordingTag tag;
+    int day, hour, minute, seconds;
+    const char *words;
+    bool follow_up = false, completed = false, follow_up_completed = false;
+};
+
+// The clock, the gauge, Wi-Fi and Gemini as the bar shows them, and the card's recordings, all in November 2026 with today
+// the `today`th: the world before a boot. Wi-Fi joined and Gemini ready are the services' answers; the live model hears them
+// as their events (JoinAndCheck).
+void World(int today, std::initializer_list<Rec> recordings)
+{
+    world::Reset();
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, today, 10, 42);
+    world::percent = 82;
+    world::usb = false;
+    world::gemini_ready = true;
+    world::gemini_network = true;
+    world::wifi.wifi_enabled = true;
+    world::wifi.connected = true;
+    world::wifi.has_saved_credentials = true;
+    world::wifi.ssid = "Home Studio";
+    world::wifi.saved_ssid = "Home Studio";
+    world::wifi.ip_address = "192.168.1.42";
+    world::wifi.netmask = "255.255.255.0";
+    world::wifi.rssi = -45;
+    // What a scan finds, in the order Wi-Fi's approved list shows: three bars from -50 dBm, two from -60, one from -70.
+    world::scan.state = wifi_service::ScanState::kComplete;
+    world::scan.networks = {{"Home Studio", -45, WIFI_AUTH_WPA2_PSK},  {"Maple Cafe Guest", -46, WIFI_AUTH_OPEN},
+                            {"Office-5G", -48, WIFI_AUTH_WPA2_PSK},    {"NETGEAR42", -55, WIFI_AUTH_WPA2_PSK},
+                            {"Pixel_7731", -65, WIFI_AUTH_WPA2_PSK},   {"Library Free WiFi", -49, WIFI_AUTH_OPEN}};
+    for (const Rec &r : recordings) {
+        world::listing.push_back(world::Recording(r.id, r.tag, world::At(2026, 11, r.day, r.hour, r.minute),
+                                                  static_cast<uint32_t>(r.seconds) * 1000, r.words, r.follow_up,
+                                                  r.completed, r.follow_up_completed));
+    }
+}
+
+// The live model reads the world afresh, as a boot does, and LVGL lands what it handed its next pass.
+void BootWorld()
+{
+    world::Boot();
+    Settle();
+}
+
+// Wi-Fi's service tells the join to Home Studio, and Gemini's that its key was checked: the bar's glyph and star follow.
+void JoinAndCheck()
+{
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.42");
+    world::GeminiEvent();
+    Settle();
+}
+
+// The scan Wi-Fi's page asked for as it opened ends, as the service tells it.
+void ScanEnds()
+{
+    world::WifiEvent(wifi_service::State::kScanCompleted);
+    Settle();
+}
+
+constexpr auto kTask = RecordingTag::kTask;
+constexpr auto kNote = RecordingTag::kNote;
+constexpr auto kIdea = RecordingTag::kIdea;
+
+// Home, Sunday 29 November: five to-dos, two of them done, twelve notes and ideas, three follow-ups among them.
+void HomeWorld()
+{
+    World(29, {
+        {"rec-01", kTask, 29, 9, 15, 8, "Send Maya the revised budget by Friday", true},
+        {"rec-02", kIdea, 29, 8, 40, 4, "A shared list for the team offsite", true},
+        {"rec-03", kTask, 29, 8, 2, 10, "Call the bank about the card limit", false, true},
+        {"rec-04", kTask, 28, 18, 30, 6, "Ask Sam for the design files", true},
+        {"rec-05", kNote, 28, 16, 10, 2, ""},
+        {"rec-06", kNote, 28, 11, 5, 9, "Water the plants on the balcony"},
+        {"rec-07", kIdea, 28, 9, 20, 5, "Book the venue before the price goes up"},
+        {"rec-08", kTask, 26, 17, 45, 7, "Renew the parking permit online"},
+        {"rec-09", kNote, 26, 13, 15, 3, ""},
+        {"rec-10", kIdea, 24, 19, 50, 1, "A reading corner by the window"},
+        {"rec-11", kTask, 24, 15, 30, 6, "Send the signed lease back to Priya", false, true},
+        {"rec-12", kNote, 24, 10, 0, 10, "Pick up the dry cleaning on Thursday"},
+        {"rec-13", kNote, 23, 18, 0, 4, "Notes from the call with the landlord"},
+        {"rec-14", kIdea, 23, 16, 10, 3, "A podcast about old maps"},
+        {"rec-15", kNote, 22, 9, 30, 2, "Ideas for the garden: raised beds by the fence"},
+        {"rec-16", kIdea, 21, 12, 0, 5, "A monthly walk with the team, somewhere without screens"},
+        {"rec-17", kNote, 20, 8, 30, 6, "Name tags with a small drawing instead of a job title"},
+    });
+}
+
+// The lists' frames stand Today over "Sat 28 Nov", which the live lists name only when the 28th is two days back or more —
+// on the 29th it is "Yesterday" — so their card's today is Monday the 30th; the bar shows the time and no date.
+
+// Follow-ups: twelve over four days, the third of today and the last of Tue 24 Nov done (their box), each still a follow-up.
+void FollowupsWorld()
+{
+    World(30, {
+        {"rec-01", kTask, 30, 9, 15, 8, "Send Maya the revised budget by Friday", true},
+        {"rec-02", kIdea, 30, 8, 40, 4, "A shared list for the team offsite", true},
+        {"rec-03", kTask, 30, 8, 2, 10, "Call the bank about the card limit", true, false, true},
+        {"rec-04", kTask, 28, 18, 30, 6, "Ask Sam for the design files", true},
+        {"rec-05", kNote, 28, 16, 10, 2, "", true},
+        {"rec-06", kNote, 28, 11, 5, 9, "Water the plants on the balcony", true},
+        {"rec-07", kIdea, 28, 9, 20, 5, "Book the venue before the price goes up", true},
+        {"rec-08", kTask, 26, 17, 45, 7, "Renew the parking permit online", true},
+        {"rec-09", kNote, 26, 13, 15, 3, "", true},
+        {"rec-10", kIdea, 24, 19, 50, 1, "A reading corner by the window", true},
+        {"rec-11", kTask, 24, 15, 30, 6, "Send the signed lease back to Priya", true},
+        {"rec-12", kTask, 24, 10, 0, 10, "Pick up the dry cleaning on Thursday", true, false, true},
+    });
+}
+
+// Notes: eleven notes and ideas over four days, two of them follow-ups (their pin), two with no transcript.
+void NotesWorld()
+{
+    World(30, {
+        {"note-01", kNote, 30, 9, 30, 2, "Ideas for the garden: raised beds by the fence"},
+        {"note-02", kIdea, 30, 8, 40, 4, "A shared list for the team offsite", true},
+        {"note-03", kNote, 30, 8, 2, 3, ""},
+        {"note-04", kNote, 28, 18, 30, 1, "Notes from the call with the landlord"},
+        {"note-05", kIdea, 28, 16, 10, 3, "A podcast about old maps"},
+        {"note-06", kNote, 28, 11, 5, 9, "Water the plants on the balcony", true},
+        {"note-07", kIdea, 28, 9, 20, 4, "Book the venue before the price goes up"},
+        {"note-08", kNote, 26, 17, 45, 2, "Renew the parking permit online"},
+        {"note-09", kNote, 26, 13, 15, 8, ""},
+        {"note-10", kIdea, 24, 19, 50, 1, "A reading corner by the window"},
+        {"note-11", kNote, 24, 15, 30, 3, "Send the signed lease back to Priya"},
+    });
+}
+
+// To-dos: nine over three days, three done (their box), two follow-ups (their pin), one with no transcript.
+void TodosWorld()
+{
+    World(30, {
+        {"todo-01", kTask, 30, 9, 15, 8, "Send Maya the revised budget by Friday"},
+        {"todo-02", kTask, 30, 8, 40, 4, "Call the bank about the card limit", true},
+        {"todo-03", kTask, 30, 8, 2, 10, "Ask Sam for the design files", false, true},
+        {"todo-04", kTask, 28, 18, 30, 6, ""},
+        {"todo-05", kTask, 28, 16, 10, 2, "Renew the parking permit online", false, true},
+        {"todo-06", kTask, 28, 11, 5, 9, "Water the plants on the balcony"},
+        {"todo-07", kTask, 28, 9, 20, 4, "Book the venue before the price goes up", true},
+        {"todo-08", kTask, 26, 17, 45, 2, "Pick up the dry cleaning on Thursday"},
+        {"todo-09", kTask, 26, 13, 15, 8, "Send the signed lease back to Priya", false, true},
+    });
+}
+
+// The Sticky: five open follow-ups, three today and two the day before, one with no transcript. Home stands under the card
+// and its date line shows at the card's corner, so today is Sunday the 29th, as Home's; the two of the 28th, on the card's
+// fourth and fifth pages, are "Yesterday" where the approved Sticky's are "Sat 28 Nov".
+void StickyWorld()
+{
+    World(29, {
+        {"rec-01", kTask, 29, 9, 15, 8, "Send Maya the revised budget by Friday", true},
+        {"rec-02", kIdea, 29, 8, 40, 6,
+         "A shared list for the team offsite, so everyone can add what they want to bring and we stop doubling up on snacks", true},
+        {"rec-03", kNote, 29, 8, 2, 2, "", true},
+        {"rec-04", kTask, 28, 18, 30, 1, "Call the bank about the card limit", true},
+        {"rec-05", kTask, 28, 16, 10, 5, "Ask Sam for the design files", true},
+    });
+}
+
+// Vibe check: nine ideas when the session begins; three are followed up on the screen (VibeAfterThree), and six of nine
+// stand, the reading corner on show. The deck picks the idea on show at random (esp_random, a counter on the host), so the
+// order below puts the reading corner where the picks leave it.
+void VibeWorld()
+{
+    World(29, {
+        {"idea-a", kIdea, 29, 23, 0, 6, "Ask the neighbours about a shared herb garden on the roof."},
+        {"idea-b", kIdea, 29, 22, 10, 5, "A monthly walk with the team, somewhere without screens."},
+        {"idea-c", kIdea, 29, 21, 0, 2, "Name tags with a small drawing instead of a job title."},
+        {"idea-d", kIdea, 29, 19, 30, 7, "A shared list for the team offsite, so everyone can add what they want to bring."},
+        {"idea-e", kIdea, 29, 17, 45, 3, ""},
+        {"idea-f", kIdea, 29, 16, 20, 4, "A reading corner by the window, with the old armchair and a lamp on a timer."},
+        {"idea-g", kIdea, 28, 11, 12, 9, "Pick up the print from the market, and ask Sam whether the spare side table still fits."},
+        {"idea-h", kIdea, 26, 8, 30, 5, "A podcast about old maps."},
+        {"idea-i", kIdea, 25, 14, 15, 2, "Book the venue before the price goes up."},
+    });
+}
+
+// The card's summaries, as the summary service read them from `summaries/` and tells them.
+void SummariesKept()
+{
+    summary_service::Event event;
+    event.sequence = 1;
+    event.snapshot.notes.available = true;
+    event.snapshot.notes.text =
+        "You planned the team offsite: a shared list for what to bring, so nobody doubles up on snacks; a fridge at the venue, and getting in the night before to "
+        "set up the tables; car pools from the office at eight, because the lot by the lake fills by nine; the spare extension leads, the speaker and printed "
+        "maps for the afternoon walk. Last year the walk ran long, so lunch is at one and the talks stay short. Maya needs the revised budget by Friday, with the "
+        "finance team copied in before the review. Sam still has the design files, and the bank wants a call about the card limit. The parking permit runs out at "
+        "the end of the month, and the dry cleaning is ready on Thursday. Ask Priya about the fridge, and book the minibus for the walk.";
+    event.snapshot.todos.available = true;
+    event.snapshot.todos.text =
+        "Five things are open and two are done. The budget for Maya is due Friday, and the finance team is copied in before the review. The bank wants a call "
+        "about the card limit, and Sam still has the design files. The parking permit runs out at the end of the month, so renew it online this week. The signed "
+        "lease goes back to Priya once the dry cleaning is picked up on Thursday. Done: the minibus is booked and the venue's fridge is confirmed.";
+    world::SummaryEvent(event);
+    Settle();
+}
+
+// folloup.cpp's Install, its screens' part: the routes it adds at kBoardUp (added here at once, so a boot of another world adds
+// none twice), Home's build and entry, Welcome at a first entry, and Record's, the power-off dialog's and auto-sleep's hooks.
+esp_err_t InstallFolloup()
+{
+    namespace f = folloup;
+    static constexpr router::Route kRoutes[] = {{"followups", router::NoParam<f::followups::Make>},
+                                                {"summary", router::NoParam<f::summary::Make>},
+                                                {"vibe-check", router::NoParam<f::vibe::Make>},
+                                                {"notes", router::NoParam<f::notes::Make>},
+                                                {"todos", router::NoParam<f::todos::Make>},
+                                                {"details", f::details::Make},
+                                                {"settings", router::NoParam<f::settings::Make>},
+                                                {"settings.wifi", router::NoParam<f::wifi::Make>},
+                                                {"settings.wifi.network", router::NoParam<f::network_details::Make>},
+                                                {"settings.time", router::NoParam<f::time_page::Make>},
+                                                {"welcome", router::NoParam<f::welcome::Make>}};
+    app_hooks::OnHomeBuilt(f::home::Build);
+    app_hooks::OnHomeEntered(f::home::Enter);
+    app_hooks::OnHomeEntered(f::welcome::OpenAtFirstEntry);
+    f::record::Install();
+    f::power_off::Install();
+    f::auto_sleep::Install();
+    return router::AddRoutes({kRoutes, sizeof(kRoutes) / sizeof(kRoutes[0])});
+}
+
+// Each screen's world, booted before it opens.
+void HomeBoot() { HomeWorld(); BootWorld(); }
+void FollowupsBoot() { FollowupsWorld(); BootWorld(); }
+void NotesBoot() { NotesWorld(); BootWorld(); }
+void TodosBoot() { TodosWorld(); BootWorld(); }
+void StickyBoot() { StickyWorld(); BootWorld(); }
+void VibeBoot() { VibeWorld(); BootWorld(); }
+void SummaryBoot() { HomeWorld(); BootWorld(); SummariesKept(); }
+void TimeBoot()
+{
+    HomeWorld();
+    world::zone = 3;  // Pacific Time, as the service holds it
+    BootWorld();
+}
+
+// An icon button on Vibe check by the action words it was made with (widgets::IconButtonWords: every button there is an icon
+// button — the card's foot and the footer's tiles), pressed as OK on it would: false when none is there.
+bool PressVibeButton(const char *words)
+{
+    for (lv_obj_t *o : Focusables()) {
+        if (!lv_obj_check_type(o, &lv_button_class)) continue;
+        const char *made = widgets::IconButtonWords(o);
+        if (made != nullptr && std::strcmp(made, words) == 0) {
+            lv_obj_send_event(o, LV_EVENT_CLICKED, nullptr);
+            Settle();
+            return true;
+        }
+    }
+    return false;
+}
+
+// Vibe check after three of its nine ideas were followed up on the screen and Refresh pressed three times, the toast the last
+// follow-up said gone. Each pick of the idea on show draws one random number (the session's start, each follow-up, each
+// Refresh), as each Home entry's greeting does, and Home picks among its seven greetings by it: seven picks here leave Home's
+// later greetings as approved, and the reading corner on show.
+void VibeAfterThree()
+{
+    for (int i = 0; i < 3; ++i) {
+        if (!PressVibeButton("Follow up")) {
+            std::printf("screen audit: Vibe check's Follow up was not there\n");
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!PressVibeButton("Another idea")) {
+            std::printf("screen audit: Vibe check's Refresh was not there\n");
+        }
+    }
+    widgets::ClearToast();
+    Settle();
+}
+
+// rec-09's Details opened as Follow-ups' Open opens it (OpenDetailsFrom kNone, then `details` with its id), pressed as OK on
+// it would press it, and false when the screen or the control is not there.
+bool OpenRec09Details()
+{
+    folloup::OpenDetailsFrom(folloup::DetailsFrom::kNone);
+    if (router::PushRoute("details", "rec-09") != ESP_OK) {
+        std::printf("screen audit: rec-09's Details did not open from Follow-ups\n");
+        return false;
+    }
+    Settle();
+    return true;
+}
+
+// One of a screen's parts pressed as OK on it would; the audit's log says so when it is not on show.
+void PressPart(lv_obj_t *control, const char *what)
+{
+    if (control == nullptr || lv_obj_has_flag(control, LV_OBJ_FLAG_HIDDEN)) {
+        std::printf("screen audit: %s was not there\n", what);
+        return;
+    }
+    lv_obj_send_event(control, LV_EVENT_CLICKED, nullptr);
+    Settle();
+}
+
+// Follow-ups while the 1:15 PM Note of Thu 26 Nov (rec-09, page 3) is being transcribed, as a person gets there: its Details
+// opened from Follow-ups, Transcribe pressed (the session's transcription starts, and the live lists mark the row
+// Transcribing…), and Back. The transcription still runs as Follow-ups' frame is drawn; Follow-ups has no request of its
+// own, so it tells nothing.
+void FollowupsTranscribing()
+{
+    if (!OpenRec09Details()) return;
+    PressPart(folloup::details::PartsNow().transcribe, "rec-09's Transcribe");
+    if (!world::transcription_in_flight || world::transcribing_id != "rec-09") {
+        std::printf("screen audit: rec-09's Transcribe started no transcription\n");
+    }
+    PressPart(folloup::details::PartsNow().back_half, "rec-09's Back");
+    // Back tapped, not pressed by a key: the touch leaves no ring on the row Follow-ups keeps its focus on (router.h's
+    // ClearRing, which the touch hook calls as a contact begins), as the approved frame has none.
+    router::ClearRing();
+    Settle();
+}
+
+// The transcription FollowupsTranscribing started ends where it was started, so no later view inherits it: rec-09's Details
+// opened again, the end told there (Details tells its own outcome once, so no later Details tells it), the toast taken away,
+// and Home again.
+void FollowupsTranscriptionEnds()
+{
+    if (OpenRec09Details()) {
+        world::TranscriptionEnds("");
+        Settle();
+    }
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+}
+
 // --- The screens, by route -------------------------------------------------------------------------------------------------
 
 // Every routed screen the audit opens, by its route and the param it takes, and the name its views and metrics carry — the
 // names screen_audit.py maps to the sources that build each screen. `root` gives the screen's LVGL screen while it is built,
 // which is how the route walk knows the screen a press opened; the kit's pages are the audit's own, and no control opens them.
-struct Route { const char *id, *param, *name; lv_obj_t *(*root)(); };
+// `boot` sets up the world the screen's frame is drawn over and boots the live model on it; `opened`, when there is one, is
+// what happens on the screen once it is open, before its frame; `closed`, when there is one, undoes after the frame what
+// `opened` started and a later view must not inherit.
+struct Route { const char *id, *param, *name; lv_obj_t *(*root)(); void (*boot)(); void (*opened)(); void (*closed)() = nullptr; };
 const Route kScreens[] = {
-    {"followups", nullptr, "follow-ups", folloup::followups::Root},
-    {"summary", nullptr, "summary", folloup::summary::Root},
-    {"vibe-check", nullptr, "vibe check", folloup::vibe::Root},
-    {"notes", nullptr, "notes", folloup::notes::Root},
-    {"todos", nullptr, "to-dos", folloup::todos::Root},
-    {"details", "rec-01", "details", folloup::details::Root},
-    {"settings", nullptr, "settings", folloup::settings::Root},
-    {"settings.wifi", nullptr, "wi-fi", folloup::wifi::Root},
-    {"settings.wifi.network", nullptr, "network details", folloup::network_details::Root},
-    {"settings.time", nullptr, "time", folloup::time_page::Root},
-    {"welcome", nullptr, "welcome", folloup::welcome::Root},
-    {"kit", nullptr, "kit", nullptr},
+    {"followups", nullptr, "follow-ups", folloup::followups::Root, FollowupsBoot, FollowupsTranscribing, FollowupsTranscriptionEnds},
+    {"summary", nullptr, "summary", folloup::summary::Root, SummaryBoot, nullptr},
+    {"vibe-check", nullptr, "vibe check", folloup::vibe::Root, VibeBoot, VibeAfterThree},
+    {"notes", nullptr, "notes", folloup::notes::Root, NotesBoot, nullptr},
+    {"todos", nullptr, "to-dos", folloup::todos::Root, TodosBoot, nullptr},
+    {"details", "rec-01", "details", folloup::details::Root, FollowupsBoot, nullptr},
+    {"settings", nullptr, "settings", folloup::settings::Root, HomeBoot, nullptr},
+    {"settings.wifi", nullptr, "wi-fi", folloup::wifi::Root, HomeBoot, ScanEnds},
+    {"settings.wifi.network", nullptr, "network details", folloup::network_details::Root, HomeBoot, nullptr},
+    {"settings.time", nullptr, "time", folloup::time_page::Root, TimeBoot, nullptr},
+    {"welcome", nullptr, "welcome", folloup::welcome::Root, HomeBoot, nullptr},
+    {"kit", nullptr, "kit", nullptr, HomeBoot, nullptr},
 };
 
 // --- The ux-designer's proxy: the presses from Home to each screen, pressing each control in turn -----------------------------
@@ -1736,11 +2079,19 @@ void AuditScreens()
     for (const Route &r : kScreens) {
         router::PopToRoot();
         Settle();
+        r.boot();
         if (router::PushRoute(r.id, r.param) != ESP_OK) {
             std::printf("screen audit: %s did not open\n", r.id);
             continue;
         }
+        if (r.opened != nullptr) {
+            Settle();
+            r.opened();
+        }
         Screen(r.name);
+        if (r.closed != nullptr) {
+            r.closed();
+        }
     }
 }
 
@@ -1764,21 +2115,48 @@ void AuditStatusLine()
 
 // FolloUp's overlays over Home: the Sticky, Home while Record listens (the mic on the bar), the sheet that saves what it heard,
 // and the dialog the UP and OK chord asks with. Each is opened as its own code opens it, and closed unanswered.
-void OpenSticky() { folloup::sticky::Open(); }
+// The Sticky over Home: its card's five open follow-ups (StickyWorld), opened as the footer's Sticky tile opens it.
+void OpenSticky()
+{
+    StickyBoot();
+    folloup::sticky::Open();
+}
+// Record listening over Home: OK held past the hold, as the display's watcher tells record.cpp's hook (world::ok_hold_start).
+void OpenRecord()
+{
+    HomeBoot();
+    if (world::ok_hold_start != nullptr) {
+        world::ok_hold_start();
+    }
+}
+// The sheet that saves what Record heard: the hold, about 2.4 s heard, and its end, the session holding a clip that waits for
+// its kind (recording_session_service's kAwaitingTagSelection), as the release leaves a clip long enough to keep.
 void OpenSaveAs()
 {
-    folloup::record::Begin();
+    OpenRecord();
     for (int i = 0; i < 20; ++i) Settle();  // about 2.4 s heard: a clip long enough to keep
-    folloup::record::End();
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    world::session.duration_ms = 2400;
+    if (world::ok_hold_end != nullptr) {
+        world::ok_hold_end();
+    }
+}
+// "Shut down device?" over Home: OK pressed while UP is held, as the display's watcher tells power_off.cpp's hook.
+void OpenPowerOff()
+{
+    HomeBoot();
+    if (world::up_ok_chord != nullptr) {
+        world::up_ok_chord();
+    }
 }
 
 void AuditFolloupOverlays()
 {
     struct Overlay { const char *name; void (*open)(); bool sheet; };
     static const Overlay kOverlays[] = {{"sticky", OpenSticky, true},
-                                        {"record", folloup::record::Begin, false},
+                                        {"record", OpenRecord, false},
                                         {"save as", OpenSaveAs, true},
-                                        {"power off", folloup::power_off::Open, true}};
+                                        {"power off", OpenPowerOff, true}};
     for (const Overlay &o : kOverlays) {
         router::DismissOverlays();
         router::PopToRoot();
@@ -2569,37 +2947,48 @@ void PrepareOutput()
     mkdir(".cache/harness/proxies", 0755);
 }
 
-}  // namespace
-
-int main()
+// LVGL, ui and the router started, the measures proven on their fixtures and the output folders emptied; false when one fails.
+bool StartAndCheckMeasures()
 {
-    if (!StartLvgl()) return 1;
+    if (!StartLvgl()) return false;
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("screen audit: ui or the router did not start\n");
-        return 1;
+        return false;
     }
     MapFaces();
     FindOffsetCb();
     // A measure that misreads a known layout would misread every screen.
     if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckLeftEdgeFixture() != 0 || CheckInstructionFixture() != 0 || CheckFramesFixture() != 0 ||
         CheckExemptionFixture() != 0) {
-        return 1;
+        return false;
     }
     PrepareOutput();
+    return true;
+}
 
-    // FolloUp as main's feature list and app_shell start it — Install, Seal, its routes at kBoardUp, Home the root — and the kit's
-    // pages beside it. Welcome was seen, so Home's first entry leaves Home on the glass (FOLLOUP_UI_PORT §18).
-    folloup::Install();
+// FolloUp booted with Home as the root, Home audited, and the router's four-deep stack proven; false, having said why, when
+// a step is refused.
+bool BootFolloup()
+{
+    // FolloUp as main's feature list and app_shell start it — its Install, its routes, Home the root — over the live model booted
+    // on Home's world, and the kit's pages beside it. folloup.cpp's Install also installs the board's sleep and the microphone's
+    // bench word, which need the board: its screens' part is stood in for here, and the live model's own Install is the world's
+    // (world::Boot). NVS holds Welcome seen, so Home's first entry leaves Home on the glass (FOLLOUP_UI_PORT §18).
+    if (InstallFolloup() != ESP_OK) {
+        std::printf("screen audit: FolloUp's routes were refused\n");
+        return false;
+    }
+    HomeWorld();
+    world::Boot();
     app_hooks::Seal();
-    app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+    JoinAndCheck();
     if (kit_page::AddRoutes() != ESP_OK) {
         std::printf("screen audit: the kit's routes were refused\n");
-        return 1;
+        return false;
     }
-    folloup::MarkWelcomeSeen();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK || router::Depth() != 1) {
         std::printf("screen audit: home did not build\n");
-        return 1;
+        return false;
     }
     Screen("home");
     // The deepest FolloUp goes: Home, then Settings, Wi-Fi and Network details is the router's limit of four.
@@ -2608,8 +2997,19 @@ int main()
     if (router::PushRoute("settings") != ESP_OK || router::PushRoute("settings.wifi") != ESP_OK ||
         router::PushRoute("settings.wifi.network") != ESP_OK || router::Depth() != router::kMaxDepth) {
         std::printf("screen audit: Home > Settings > Wi-Fi > Network details did not stand four deep (%zu)\n", router::Depth());
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartAndCheckMeasures() || !BootFolloup()) {
         return 1;
     }
+    ScanEnds();  // the scan Wi-Fi's page asked for as it opened
     router::PopToRoot();
     Settle();
     AuditScreens();
@@ -2618,6 +3018,7 @@ int main()
     AuditOverlays();
     router::PopToRoot();
     Settle();
+    HomeBoot();  // the route walk presses through Home's world
 
     CheckAcross();
     WriteJson(".cache/harness/proxies/ui-designer.json", "ui-designer", s_metrics);

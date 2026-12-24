@@ -719,6 +719,8 @@ EXT_RAM_BSS_ATTR TranscribeRequest s_details_own;  // the request of a recording
 bool s_details_loaded = false;
 bool s_details_variant = false;      // the recording on show is a variant's own, which no deck holds
 Deck *s_details_deck = nullptr;      // the deck an Open found the recording in, to give it its transcript too
+DetailsFrom s_details_from = DetailsFrom::kNone;  // the list the next Open is from (OpenDetailsFrom), taken by it
+LiveOwner s_details_owner = kLiveDetails;         // whose request a live recording on show follows, chosen at its Open
 
 // The recording `id` in a live list or a deck that was built, and the day it stands in; nullptr when none holds it.
 // A deck never built was never opened from, and loading it would change the bar.
@@ -1414,17 +1416,27 @@ void MarkTodosTold()
 
 namespace {
 
+// Details opened on a live list's recording: its copy is its own (CopyLive), and no deck holds it.
+bool DetailsLive()
+{
+    return s_details_loaded && !s_details_variant && s_details_deck == nullptr;
+}
+
 // The request the recording on show belongs to: the request of the deck it was opened from, which Notes and To-dos keep, so the list and Details tell and follow one request;
-// Follow-ups' deck and a variant's own recording have no list request, and Details keeps its own.
+// Follow-ups' deck and a variant's own recording have no list request, and Details keeps its own. A live recording's is the owner its Open chose (s_details_owner).
 TranscribeRequest &RequestOfDetails()
 {
-    if (s_details_deck == &s_notes_deck) {
+    const bool live = DetailsLive();
+    if (s_details_deck == &s_notes_deck || (live && s_details_owner == kLiveNotes)) {
         (void)Notes();  // loads Notes' working copy if it is not (a deck is only found once built, so this changes nothing), so `s_notes` is the one the list reads
         return s_notes.transcribe;
     }
-    if (s_details_deck == &s_todos_deck) {
+    if (s_details_deck == &s_todos_deck || (live && s_details_owner == kLiveTodos)) {
         (void)Todos();  // as above for To-dos
         return s_todos.transcribe;
+    }
+    if (live && s_details_owner == kLiveIdeas) {
+        return s_ideas.transcribe;
     }
     return s_details_own;
 }
@@ -1452,16 +1464,17 @@ bool UntoldOutcome(const TranscribeRequest &req)
     return (req.phase == TranscribePhase::kSucceeded || req.phase == TranscribePhase::kFailed) && !req.told;
 }
 
-// Details opened on a live list's recording: its copy is its own (CopyLive), and no deck holds it.
-bool DetailsLive()
+// The owner whose request `req` is, of those RunningRequest names.
+LiveOwner OwnerOf(const TranscribeRequest *req)
 {
-    return s_details_loaded && !s_details_variant && s_details_deck == nullptr;
+    return req == &s_ideas.transcribe ? kLiveIdeas : req == &s_notes.transcribe ? kLiveNotes : req == &s_todos.transcribe ? kLiveTodos : kLiveDetails;
 }
 
 void TakeLiveWords(const char *words);
 
 // The working copy as its owners have it: the recording from the deck it was opened from, and the request as this recording's. One request runs at a time, whichever recording and
-// owner it is for, so a request for another recording is no news here: it leaves the request idle and says only that Transcribe has to wait.
+// owner it is for, so a request for another recording is no news here: it leaves the request idle and says only that Transcribe has to wait. So does one for this recording that
+// another owner holds, which an Open follows (OpenDetails) and so is met only if it began after.
 void SyncDetails()
 {
     if (s_details_deck != nullptr) {
@@ -1483,7 +1496,7 @@ void SyncDetails()
     const bool mine = owner.recording_id != nullptr && std::strcmp(owner.recording_id, s_details.item.recording_id) == 0;
     s_details.transcribe = mine ? owner : kNoRequest;
     const TranscribeRequest *running = RunningRequest();
-    s_details.other_busy = running != nullptr && std::strcmp(running->recording_id, s_details.item.recording_id) != 0;
+    s_details.other_busy = running != nullptr && (running != &owner || !mine);
 }
 
 }  // namespace
@@ -1549,8 +1562,15 @@ void TakeLiveWords(const char *words)
 
 }  // namespace
 
+void OpenDetailsFrom(DetailsFrom from)
+{
+    s_details_from = from;
+}
+
 bool OpenDetails(const char *recording_id)
 {
+    const DetailsFrom from = s_details_from;  // this Open's alone: the next push says its own, or nothing
+    s_details_from = DetailsFrom::kNone;
     if (recording_id == nullptr) {
         return false;
     }
@@ -1576,6 +1596,16 @@ bool OpenDetails(const char *recording_id)
     if (s_details_variant) {
         s_details_own = kNoRequest;
     }
+    // An outcome of Details' own that was told is over: no Open shows it again. Its generation stays, so the next request's is new.
+    if ((s_details_own.phase == TranscribePhase::kSucceeded || s_details_own.phase == TranscribePhase::kFailed) && s_details_own.told) {
+        s_details_own = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, s_details_own.generation, false};
+    }
+    // A live recording's request is the list's it was opened from, Details' own with none; one that runs for it already is followed, whoever holds it — a save's, Vibe check's, or
+    // a list's when opened from elsewhere — so its wait shows here and Transcribe waits (FOLLOUP_UI_PORT §13).
+    s_details_owner = from == DetailsFrom::kNotes ? kLiveNotes : from == DetailsFrom::kTodos ? kLiveTodos : kLiveDetails;
+    if (const TranscribeRequest *running = live ? RunningRequest() : nullptr; running != nullptr && std::strcmp(running->recording_id, found->recording_id) == 0) {
+        s_details_owner = OwnerOf(running);
+    }
     s_details_loaded = true;
     s_details_variant = false;
     s_details_deck = deck;
@@ -1599,11 +1629,11 @@ bool StartDetailsTranscription()
         return false;
     }
     if (DetailsLive()) {
-        // The session's start, on Details' own request; the live rows say "Transcribing…" (FOLLOUP_UI_PORT §19, slice 5).
+        // The session's start, on the request of the list the recording was opened from, or Details' own; the live rows say "Transcribing…" (FOLLOUP_UI_PORT §19, slice 5).
         if (TranscriptionRunning() || !s_live_transcribe->begin(s_details.item.recording_id)) {
             return false;
         }
-        req = {TranscribePhase::kStarted, KeepLiveId(kLiveDetails, s_details.item.recording_id), TranscribeFailure::kGeneric, req.generation + 1, false};
+        req = {TranscribePhase::kStarted, KeepLiveId(s_details_owner, s_details.item.recording_id), TranscribeFailure::kGeneric, req.generation + 1, false};
         SyncDetails();
         return true;
     }
@@ -1619,12 +1649,18 @@ bool StartDetailsTranscription()
 bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure)
 {
     (void)Details();
-    // A list's request lands as the list lands it, with the transcript in its deck; Follow-ups' deck and a variant have Details' own.
-    if (s_details_deck == &s_notes_deck) {
+    // A list's request lands as the list lands it, with the transcript in its deck, and Vibe check's as Vibe check lands it; Follow-ups' deck and a variant have Details' own,
+    // which also lands here while it runs under a recording another owner's request is shown for.
+    const TranscribeRequest &owner = RequestOfDetails();
+    const bool runs = owner.phase == TranscribePhase::kStarted;
+    if (&owner == &s_notes.transcribe && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
         return FinishNoteTranscription(succeeded, failure);
     }
-    if (s_details_deck == &s_todos_deck) {
+    if (&owner == &s_todos.transcribe && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
         return FinishTodoTranscription(succeeded, failure);
+    }
+    if (&owner == &s_ideas.transcribe && runs) {
+        return FinishTranscribe(succeeded, failure);
     }
     TranscribeRequest &req = s_details_own;
     if (req.phase != TranscribePhase::kStarted) {

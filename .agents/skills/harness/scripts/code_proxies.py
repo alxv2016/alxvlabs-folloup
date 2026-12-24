@@ -333,10 +333,23 @@ def host_tested() -> set:
                 found.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / "components/*/src" / inc)))
         return found
 
+    def words(line: str) -> list:
+        """A sources line's words, a word `@<file>` standing for the words that file lists, `#` comments left out —
+        as tests/host/run.sh reads them."""
+        out: list = []
+        for word in line.split():
+            listed = ROOT / word[1:]
+            if word.startswith("@") and listed.is_file():
+                for row in listed.read_text(errors="replace").splitlines():
+                    out.extend(row.split("#", 1)[0].split())
+            else:
+                out.append(word)
+        return out
+
     for test in glob.glob(str(ROOT / "tests/host/*_test.cpp")):
         text = Path(test).read_text(errors="replace")
         for m in re.finditer(r"^// host-sources:(.*)$", text, re.M):
-            for pattern in m.group(1).split():
+            for pattern in words(m.group(1)):
                 touched.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / pattern)))
         touched |= includes(text, "tests/host")
     todo = [f for f in touched if f.endswith((".h", ".hpp"))]

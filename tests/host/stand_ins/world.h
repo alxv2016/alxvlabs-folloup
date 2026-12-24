@@ -1,0 +1,150 @@
+// The services the live model reads, stood in for on the computer: the card, the archive, the clock, the gauge and USB,
+// NVS, the recorder and the session, the transcription and summary services, Gemini and Wi-Fi. A screen test drawn from
+// the live model (FOLLOUP_UI_PORT §6, step 3b) sets the world here, boots the live model over it with Boot(), and the
+// screens draw what the ported logic makes of it — never a mock's variant. The behaviour of each stand-in is the
+// service's own as live_model_test scripts it; that test keeps its own copies, which also count what the model asked.
+// Every screen test that draws from the live model links tests/host/stand_ins/live.sources, which names this file.
+
+#pragma once
+
+#include <cstdint>
+#include <ctime>
+#include <string>
+#include <vector>
+
+#include "gemini_service.h"
+#include "lvgl_display.h"
+#include "recording_archive_service.h"
+#include "recording_session_service.h"
+#include "storage_service.h"
+#include "summary_service.h"
+#include "wifi_service.h"
+
+namespace world {
+
+namespace archive = recording_archive_service;
+
+// --- The card and the archive ----------------------------------------------------------------------------------------
+extern bool mounted;                          // a card in and mounted
+extern bool card_changed;                     // what the next ReconcileCard answers
+extern bool refresh_ok;                       // the archive's scan reads the card
+extern std::vector<archive::RecordingEntry> listing;  // the card's recordings, as ListRecordings gives them
+extern esp_err_t list_status;                 // what ListRecordings answers
+extern bool write_ok;                         // a write to a recording (delete, mark, retag) lands
+extern int save_fails_at;                     // the save (1 on) that fails; 0 never
+extern bool write_busy;                       // a write holds the card
+extern bool formatting;                       // a format holds the card
+extern bool stats_ok;                         // the card's space can be read
+extern uint64_t free_bytes, total_bytes;
+extern int used_percent;
+extern esp_err_t format_answer;               // what the next RequestFormatSdCard answers
+
+// The archive's counts, worked out from `listing` as the archive's scan does: recordings, notes, to-dos and the done
+// ones, follow-ups. Boot() and every write set them; a test may set them by hand after.
+extern archive::Snapshot counts;
+void Count();
+
+// One recording on the card: its id ("20261129-091500-ab12" style, which the lists sort by), its tag, its start in
+// local time, its length in ms, its transcript ("" none), and its follow-up and completed marks.
+archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, const std::tm &started, uint32_t ms,
+                                  const char *transcript, bool follow_up = false, bool completed = false,
+                                  bool follow_up_completed = false);
+
+// --- The clock, the gauge, USB and NVS -------------------------------------------------------------------------------
+extern bool clock_valid;
+extern std::tm now;                           // the local time ReadLocalTime answers
+extern bool clock_write_ok;
+extern int zone;
+extern bool sync_ok;
+extern bool gauge;                            // the fuel gauge found
+extern esp_err_t battery_err;
+extern int percent, current_ma;
+extern bool usb;                              // USB plugged in
+extern bool onboarded_stored;                 // NVS's app_state/onboarded
+extern uint8_t onboarded_value;
+
+// A local time: year, month 1–12, day, hour, minute.
+std::tm At(int year, int month, int day, int hour, int minute);
+
+// --- Recording, transcription, summaries and Gemini ------------------------------------------------------------------
+extern recording_session_service::Snapshot session;  // what the session's GetSnapshot answers
+extern bool press_down_ok, long_press_ok, tag_saves;
+// A save the session takes (SubmitTagSelection of Note, To-do or Idea), as its own does — both off by default:
+// `tag_writes_card` writes the clip to the card as the archive's SaveClip does (the listing gains "rec_<n>" at `now`,
+// the clip's session.duration_ms long, 3 s with none, and the archive tells the change; save_fails_at refuses one),
+// its id the session's last saved; `tag_transcribes` starts the clip's transcription with the save, as the session
+// does with Gemini ready (phase Transcribing, the request in flight, transcribing_id the clip's).
+extern bool tag_writes_card, tag_transcribes;
+extern bool transcription_in_flight;
+extern std::string transcribing_id;           // the recording BeginArchivedTranscription last began
+extern bool gemini_ready, gemini_network;
+extern bool summary_request_ok;
+extern summary_service::Snapshot summaries;  // the card's summaries, as the service holds them
+
+// --- Wi-Fi -----------------------------------------------------------------------------------------------------------
+extern wifi_service::UiState wifi;           // what GetUiState answers
+extern wifi_service::ScanSnapshot scan;      // what GetScanSnapshot answers
+extern bool wifi_accept;                     // the service takes a request
+extern bool wifi_erase_ok;                   // a saved network's erase lands
+
+// --- Driving the live model ------------------------------------------------------------------------------------------
+// Every field above back to its default: a card in with nothing on it, the clock unset, the gauge at 50 %, no USB,
+// Welcome seen, Wi-Fi on and not joined, Gemini not ready.
+void Reset();
+
+// Boots the live model over the world: Install() once, then app_hooks' kBoardUp and kReady steps and one pass of the
+// status task, so every accessor the screens read returns the live data. Again after the world changes, it reads it
+// afresh, as a boot does. Call it with the display's lock free; it takes it as the device does.
+void Boot();
+
+// The live model was installed already, by folloup::Install() (folloup.cpp with the services' headers): Boot() runs
+// the boot's steps over it and installs it no more. Call it before the first Boot().
+void LiveInstalled();
+
+// The status task's next poll, once: the card, the gauge and the clock read again, the archive listed again after a
+// change, and each screen on top drawn again where its data changed.
+void Poll();
+
+// The archive tells the live model it changed, as its rescan does after a write on another task.
+void ArchiveChanged();
+
+// The storage service tells a format's step, as its worker does.
+void FormatStep(storage_service::OperationPhase phase, esp_err_t error = ESP_OK);
+
+// The summary service tells its outcome, as its worker does (summary_service::Event).
+void SummaryEvent(const summary_service::Event &event);
+
+// Wi-Fi's service tells a change, as its handlers' task does.
+void WifiEvent(wifi_service::State state, const char *detail = "");
+
+// Gemini's service tells a change (its key's check, the network), as its worker does: live_gemini reads
+// gemini_ready and gemini_network afresh on LVGL's next pass, and the bar's star follows.
+void GeminiEvent();
+
+// The clock's sync ends, as timezone_service's sync task tells it (SetSyncHandler): `asked` when Save's RequestSync
+// started it, not a join's. A sync that succeeded has set the clock first: set `now` to the network's time before.
+void SyncEnds(bool succeeded, bool asked);
+
+// The transcription service tells its end, as its task does: the request no longer in flight, `transcript` its words
+// ("" none) and `error_code` Gemini's ("RESOURCE_EXHAUSTED" its limit). The live model lands it on LVGL's next pass,
+// where the session writes the words beside the recording it began.
+void TranscriptionEnds(const char *transcript, const char *error_code = "");
+
+// The frame LVGL draws next ends: what waited for it (lvgl_display::AfterNextFrame) runs.
+void DrawFrame();
+
+// --- The display's calls the screens' hooks and the live model make --------------------------------------------------
+// world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers,
+// SetUpOkChordHandler, SetPressGate and HoldGlass, keeping what each was handed here; a screen test defines the rest
+// (Group, SetGroup, ClearGroup, the read hooks, PlayCue and the like) as before.
+extern void (*ok_hold_start)();  // OK held past the hold, as record.cpp's hook asked
+extern void (*ok_hold_end)();
+extern void (*up_ok_chord)();    // OK pressed while UP is held, as power_off.cpp's hook asked
+extern bool (*press_gate)(lvgl_display::Press);  // auto_sleep.cpp's gate on every press
+extern bool glass_held;          // HoldGlass's last word
+extern bool input_held;          // HoldInput's last word
+extern int panel_sleeps;               // SleepPanel's calls since Reset()
+extern esp_err_t panel_sleep_answer;   // what SleepPanel answers: ESP_OK, or ESP_ERR_TIMEOUT as a BUSY timeout would
+bool FrameWaiting();                   // something waits for the next frame's end (lvgl_display::AfterNextFrame)
+
+}  // namespace world

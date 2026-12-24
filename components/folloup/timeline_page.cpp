@@ -274,10 +274,13 @@ void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem
     widgets::OpenActionsSheet(sheet);
 }
 
-void OpenActingDetails(const RecordingsPage &page)
+void OpenActingDetails(const RecordingsPage &page, DetailsFrom from)
 {
     if (router::FindRoute("details") != nullptr) {
-        router::PushRoute("details", page.acting.c_str());
+        OpenDetailsFrom(from);
+        if (router::PushRoute("details", page.acting.c_str()) != ESP_OK) {
+            OpenDetailsFrom(DetailsFrom::kNone);  // no Open took it: a later push from elsewhere must not inherit this list
+        }
     }
 }
 

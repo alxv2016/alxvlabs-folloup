@@ -3,7 +3,9 @@
 // as the 26 px scale leaves them, each card's words fitting above its illustration with no ink touched, each illustration's labels inside the card and clear of the art's ink, card 4's two-line
 // label, the walk and where it opens, the first press showing the focus only, Next, Back, Done and Skip, the first run's path to Home and Settings' path back to Settings, the first-run flag, the
 // hold recording over Welcome without leaving, the accessible names and the one footer Welcome has (FOLLOUP_UI_PORT §18).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/summary.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/request_button.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/record.cpp components/folloup/mock_model.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/vibe.cpp components/folloup/welcome.cpp
+// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the first run is NVS's app_state/onboarded not
+// kept, read at the boot's kBoardUp; Welcome always opens on card 1 and reaches the others by Next, as a person turns them; the bar is the clock, the gauge, Wi-Fi joined and Gemini's star.
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh welcome_lvgl
 
 #include <algorithm>
@@ -38,6 +40,7 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
@@ -45,7 +48,8 @@
 namespace dt = design_tokens;
 namespace wl = folloup::welcome;
 namespace rec = folloup::record;
-using folloup::WelcomeVariant;
+namespace session = recording_session_service;
+using recording_archive_service::RecordingTag;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -59,8 +63,6 @@ lv_indev_t *s_touch = nullptr;
 lv_point_t s_point = {0, 0};
 bool s_finger = false;
 int s_success = 0, s_error = 0, s_at_end = 0, s_start = 0, s_stop = 0;
-void (*s_hold_began)() = nullptr;  // Record's two handlers, as the board's boot hands them to the key watcher
-void (*s_hold_ended)() = nullptr;
 
 struct KeyRead {
     uint32_t key;
@@ -86,11 +88,6 @@ void ClearGroup()
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
 void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
-void SetOkHoldHandlers(void (*began)(), void (*ended)())
-{
-    s_hold_began = began;
-    s_hold_ended = ended;
-}
 void NoteTyping() {}
 void RequestFull() {}
 void PlayCue(Cue cue)
@@ -282,27 +279,6 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-// Welcome in `variant`, built afresh through the router: Home under it (and Settings, for the variants that come from Setup guide), no ring.
-void Open(WelcomeVariant variant)
-{
-    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
-    router::DismissOverlays();
-    folloup::sticky::Close();
-    widgets::ClearToast();
-    folloup::Use(variant);
-    router::PopToRoot();
-    Settle();
-    if (folloup::Welcome().from_settings) {
-        router::PushRoute("settings");
-        Settle();
-    }
-    router::PushRoute("welcome");
-    Settle();
-}
-
-// The first-run card `card` (0 to 5).
-void OpenCard(int card) { Open(static_cast<WelcomeVariant>(card)); }
-
 void Ring(lv_obj_t *obj)
 {
     lv_group_focus_obj(obj);
@@ -314,6 +290,58 @@ void Click(lv_obj_t *obj)
 {
     lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
     Settle();
+}
+
+// The first-run flag as NVS keeps it: app_state/onboarded stored, and not 0 (the old's OnboardingViewed).
+bool Seen() { return world::onboarded_stored && world::onboarded_value != 0; }
+
+// The next boot a first run: the flag erased from NVS, as the bench word `welcome unset` does, and the live model booted again, which reads it at kBoardUp.
+void BootFirstRun()
+{
+    world::onboarded_stored = false;
+    world::Boot();
+}
+
+// Anything over the stack closed, and Home alone on it.
+void ToHome()
+{
+    if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();
+    router::DismissOverlays();
+    folloup::sticky::Close();
+    widgets::ClearToast();
+    router::PopToRoot();
+    Settle();
+}
+
+// Next pressed `card` times: Welcome always opens on card 1, and a person turns to the others.
+void TurnTo(int card)
+{
+    for (int i = 0; i < card; ++i) {
+        Click(P().carousel.next);
+    }
+}
+
+// The first run's Welcome over Home, turned to card `card` (0 to 5), no ring: the flag not kept, and Home's first-run step opening it. A boot that already marked it seen is booted again
+// with the flag erased.
+void OpenCard(int card)
+{
+    ToHome();
+    if (Seen()) {
+        BootFirstRun();
+    }
+    wl::OpenAtFirstRun();
+    Settle();
+    TurnTo(card);
+}
+
+// Settings' Setup guide opening Welcome over Settings, turned to card `card`; the flag as it is.
+void OpenFromSettings(int card)
+{
+    ToHome();
+    router::PushRoute("settings");
+    Settle();
+    Click(folloup::settings::PartsNow().setup_guide);
+    TurnTo(card);
 }
 
 void ReadKeys(lv_indev_t *indev, lv_indev_data_t *data)
@@ -508,7 +536,7 @@ void TestLayout()
         OpenCard(card);
         const std::string who = "card " + N(card + 1) + ": ";
         const wl::Parts p = P();
-        Check(router::Depth() == 2 && p.root != nullptr && Shown() == card, who + "Welcome is on top of Home and shows the card the variant names");
+        Check(router::Depth() == 2 && p.root != nullptr && Shown() == card, who + "Welcome is on top of Home and shows the card Next turned to");
         const Box bar = Coords(p.bar), c = Coords(p.carousel.card);
         Check(bar.y1 == 0 && bar.H() == dt::kSpacingStatusBar, who + "the status bar is Home's, 44 px");
         Check(c.x1 == 24 && c.y1 == 60 && c.W() == 432 && c.H() == 580 && c.y2 == 639, who + "the card is 432 by 580 at (24, 60), `md` under the bar (" + N(c.x1) + "," + N(c.y1) + " " + N(c.W()) + "x" + N(c.H()) + ")");
@@ -766,67 +794,67 @@ void TestTurns()
     Check(Shown() == 0 && s_at_end == ends + 1, "a swipe right on card 1 turns nothing and sounds at-end");
 }
 
-// The first run: Welcome over Home while the flag is unset; Skip, and Done on card 6, mark it seen and return to Home; a screen built when the flag is set tells nothing.
+// The first run: Welcome over Home while NVS keeps no flag; Skip, and Done on card 6, keep it in NVS and return to Home; a screen built when the flag is set tells nothing.
 void TestFirstRun()
 {
-    folloup::Use(WelcomeVariant::kO1);
-    router::PopToRoot();
-    Settle();
-    Check(!folloup::Welcome().seen && !folloup::Welcome().from_settings && folloup::Welcome().card == 0, "O1 is the first run: the flag unset, not from Settings, on card 1");
+    ToHome();
+    BootFirstRun();
+    Check(!world::onboarded_stored, "a first run: NVS keeps no first-run flag");
     wl::OpenAtFirstRun();
     Settle();
-    Check(router::Depth() == 2 && lv_screen_active() == wl::Root(), "the first-run step pushes Welcome over Home while the flag is unset");
+    Check(router::Depth() == 2 && lv_screen_active() == wl::Root() && Shown() == 0, "the first-run step pushes Welcome over Home, on card 1, while the flag is unset");
     Click(P().carousel.skip);
     Check(router::Depth() == 1 && HomeIsUp() && wl::Root() == nullptr, "Skip leaves Welcome: Home itself is on top again");
-    Check(folloup::Welcome().seen, "and the first-run flag is set");
+    Check(Seen() && world::onboarded_value == 1, "and the first-run flag is kept in NVS as 1");
     SaveFrame("leave_first_run_home");
     wl::OpenAtFirstRun();
     Settle();
     Check(router::Depth() == 1 && HomeIsUp(), "with the flag set the first-run step shows nothing");
     // Done on card 6 leaves the same way.
     OpenCard(5);
-    Check(!folloup::Welcome().seen && Label(P().carousel.next) == "Done", "O6 is card 6 at the first run, Done on the right");
+    Check(!Seen() && Label(P().carousel.next) == "Done", "card 6 at the first run, Done on the right, the flag not kept");
     Click(P().carousel.next);
-    Check(router::Depth() == 1 && HomeIsUp() && folloup::Welcome().seen && wl::Root() == nullptr, "Done leaves to Home and sets the flag");
+    Check(router::Depth() == 1 && HomeIsUp() && Seen() && wl::Root() == nullptr, "Done leaves to Home and keeps the flag");
     // Walking through all six cards and leaving by Done sets it too.
     OpenCard(0);
     for (int i = 0; i < kCards - 1; ++i) {
         Click(P().carousel.next);
     }
     Click(P().carousel.next);
-    Check(router::Depth() == 1 && HomeIsUp() && folloup::Welcome().seen, "the six cards and Done: Home itself, flag set");
+    Check(router::Depth() == 1 && HomeIsUp() && Seen(), "the six cards and Done: Home itself, flag set");
 }
 
 // Settings' Setup guide opens Welcome over Settings; Skip and Done return to Settings and leave the flag as it was.
 void TestFromSettings()
 {
-    folloup::Use(folloup::SettingsVariant::kG1);
-    folloup::Use(WelcomeVariant::kO1);  // the flag unset, to show that leaving from Settings does not set it
-    router::PopToRoot();
-    Settle();
+    ToHome();
+    BootFirstRun();  // the flag unset, to show that leaving from Settings does not set it
     router::PushRoute("settings");
     Settle();
     Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root(), "Settings is up");
     Click(folloup::settings::PartsNow().setup_guide);
     Check(router::Depth() == 3 && lv_screen_active() == wl::Root(), "Setup guide opens Welcome over Settings");
-    Check(Shown() == 0 && folloup::Welcome().from_settings && !folloup::Welcome().seen, "on card 1, opened from Settings, the flag as it was");
+    Check(Shown() == 0 && !world::onboarded_stored, "on card 1, opened from Settings, the flag as it was");
     SaveFrame("from_settings_card1");
     Click(P().carousel.next);
     Click(P().carousel.skip);
     Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root() && wl::Root() == nullptr, "Skip returns to Settings");
-    Check(!folloup::Welcome().seen, "and leaves the first-run flag alone");
+    Check(!world::onboarded_stored, "and leaves the first-run flag alone");
     SaveFrame("leave_settings_back");
     Click(folloup::settings::PartsNow().setup_guide);
     Check(router::Depth() == 3 && Shown() == 0, "Setup guide again opens on card 1");
     for (int i = 0; i < kCards; ++i) {
         Click(P().carousel.next);
     }
-    Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root() && !folloup::Welcome().seen, "Done returns to Settings, the flag untouched");
-    // The bench variants o7 and o8 stand Settings under Welcome.
-    Open(WelcomeVariant::kO8);
-    Check(router::Depth() == 3 && Shown() == 5 && folloup::Welcome().from_settings && Label(P().carousel.next) == "Done", "O8 is Setup guide on card 6, Settings under Welcome");
+    Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root() && !world::onboarded_stored, "Done returns to Settings, the flag untouched");
+    // A later boot, the flag kept: Setup guide turned to card 6, Settings under Welcome.
+    world::onboarded_stored = true;
+    world::onboarded_value = 1;
+    world::Boot();
+    OpenFromSettings(5);
+    Check(router::Depth() == 3 && Shown() == 5 && Label(P().carousel.next) == "Done", "Setup guide turned to card 6, Settings under Welcome");
     Click(P().carousel.next);
-    Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root(), "Done from O8 returns to Settings");
+    Check(router::Depth() == 2 && lv_screen_active() == folloup::settings::Root() && Seen(), "Done from card 6 returns to Settings, the flag still kept");
     router::PopToRoot();
     Settle();
 }
@@ -859,16 +887,20 @@ void HoldOn(lv_obj_t *button, const std::string &who, const std::string &frame)
 {
     const int card = Shown();
     const size_t depth = router::Depth();
-    const bool seen = folloup::Welcome().seen;
+    const bool seen = Seen();
     Ring(button);
     const int starts = s_start;
-    s_hold_began();
+    world::ok_hold_start();
     Check(folloup::Record().phase == folloup::RecordPhase::kIdle, who + ": the handler defers to LVGL's next pass");
     Settle();
     Check(folloup::Record().phase == folloup::RecordPhase::kRecording && s_start == starts + 1, who + ": a hold begins a recording, with the start cue");
-    Check(lv_screen_active() == wl::Root() && router::Depth() == depth && Shown() == card && folloup::Welcome().seen == seen, who + ": the hold turns nothing and leaves nothing");
+    Check(lv_screen_active() == wl::Root() && router::Depth() == depth && Shown() == card && Seen() == seen, who + ": the hold turns nothing and leaves nothing");
     s_ms += 3000;
-    s_hold_ended();
+    // The session's own answer to a 3 s clip with speech: it waits for the tag.
+    world::session.phase = session::Phase::kAwaitingTagSelection;
+    world::session.has_clip = true;
+    world::session.duration_ms = 3000;
+    world::ok_hold_end();
     Settle();
     Check(folloup::Record().phase == folloup::RecordPhase::kChoosing && widgets::SelectSheetOpen() && s_stop >= 1, who + ": its release opens the save sheet over Welcome");
     Check(lv_screen_active() == wl::Root() && router::Depth() == depth, who + ": Welcome still stands under the sheet");
@@ -876,9 +908,10 @@ void HoldOn(lv_obj_t *button, const std::string &who, const std::string &frame)
         SaveFrame(frame + "_sheet");
     }
     Click(lv_group_get_obj_by_index(G(), 3));
+    world::session = {};  // the session idle again once the clip is discarded, as its own SubmitTagSelection leaves it
     Check(!widgets::SelectSheetOpen() && lv_screen_active() == wl::Root() && router::Depth() == depth && Shown() == card && folloup::Record().phase == folloup::RecordPhase::kIdle,
           who + ": Discard closes the sheet and Welcome is on top, on the same card");
-    Check(folloup::Welcome().seen == seen, who + ": the first-run flag is as it was");
+    Check(Seen() == seen, who + ": the first-run flag is as it was");
     const widgets::ToastParts toast = widgets::ToastNow();
     Check(toast.box != nullptr && TextOf(toast.words) == "Recording discarded", who + ": the news is told as the Toast");
     if (toast.box != nullptr) {
@@ -894,20 +927,19 @@ void HoldOn(lv_obj_t *button, const std::string &who, const std::string &frame)
 // Holding OK records over Welcome and never leaves it, on Next, on Done at the first run (the flag stays unset), on Back and on Skip.
 void TestHold()
 {
-    Check(s_hold_began != nullptr && s_hold_ended != nullptr, "Record handed its two hold handlers to the key watcher at boot");
-    if (s_hold_began == nullptr || s_hold_ended == nullptr) {
+    Check(world::ok_hold_start != nullptr && world::ok_hold_end != nullptr, "Record handed its two hold handlers to the key watcher at boot");
+    if (world::ok_hold_start == nullptr || world::ok_hold_end == nullptr) {
         return;
     }
-    folloup::Use(folloup::RecordVariant::kR1);
     OpenCard(2);
     Check(lv_screen_active() == wl::Root() && folloup::Record().phase == folloup::RecordPhase::kIdle, "Welcome is up, nothing recording");
     HoldOn(P().carousel.next, "Next on card 3", "hold");
     HoldOn(P().carousel.back, "Back on card 3", "");
     HoldOn(P().carousel.skip, "Skip on card 3", "");
     OpenCard(5);
-    Check(Label(P().carousel.next) == "Done" && !folloup::Welcome().seen, "O6 is Done at the first run, the flag unset");
+    Check(Label(P().carousel.next) == "Done" && !Seen(), "Done on card 6 at the first run, the flag unset");
     HoldOn(P().carousel.next, "Done on card 6", "");
-    Check(!folloup::Welcome().seen, "a hold on Done never marks Welcome seen");
+    Check(!Seen(), "a hold on Done never marks Welcome seen");
 }
 
 // The accessible names: the counter "Card n of 6", the three buttons, each illustration's description; never drawn.
@@ -928,29 +960,36 @@ void TestNames()
     Check(std::string(wl::AccessibleName(nullptr, out, sizeof out)).empty(), "no object, no name");
 }
 
-// The model: the flag is set at boot, a first-run variant unsets it, and finishing at the first run sets it again; from Settings it changes nothing.
-void TestModel()
+// The stored flag, as the live model reads it at the boot's kBoardUp (the old's OnboardingViewed): none kept, or 0 kept, is a first run; 1 is not. Finishing at the first run keeps 1,
+// and a first run after Setup guide was turned to card 6 still opens on card 1.
+void TestFlag()
 {
-    folloup::Use(WelcomeVariant::kO1);
-    Check(!folloup::Welcome().seen && folloup::Welcome().card == 0 && !folloup::Welcome().from_settings, "O1: flag unset, card 1, first run");
-    for (int i = 0; i < 6; ++i) {
-        folloup::Use(static_cast<WelcomeVariant>(i));
-        Check(!folloup::Welcome().seen && folloup::Welcome().card == i && !folloup::Welcome().from_settings, "O" + N(i + 1) + ": first run on card " + N(i + 1));
-    }
-    folloup::Use(WelcomeVariant::kO7);
-    Check(folloup::Welcome().seen && folloup::Welcome().from_settings && folloup::Welcome().card == 0, "O7: Setup guide on card 1, the flag set");
-    folloup::Use(WelcomeVariant::kO8);
-    Check(folloup::Welcome().seen && folloup::Welcome().from_settings && folloup::Welcome().card == 5, "O8: Setup guide on card 6");
-    folloup::Use(WelcomeVariant::kO1);
-    folloup::OpenWelcome(true);
-    folloup::MarkWelcomeSeen();
-    Check(!folloup::Welcome().seen, "finishing from Settings leaves the flag unset");
-    folloup::OpenWelcome(false);
-    folloup::MarkWelcomeSeen();
-    Check(folloup::Welcome().seen && folloup::Welcome().card == 0, "finishing at the first run sets it");
-    folloup::Use(WelcomeVariant::kO8);
-    folloup::OpenWelcome(false);
-    Check(folloup::Welcome().card == 0, "a screen opened by OpenWelcome starts on card 1");
+    ToHome();
+    BootFirstRun();
+    wl::OpenAtFirstRun();
+    Settle();
+    Check(router::Depth() == 2 && lv_screen_active() == wl::Root(), "no flag in NVS: the first-run step opens Welcome");
+    ToHome();
+    world::onboarded_stored = true;
+    world::onboarded_value = 0;
+    world::Boot();
+    wl::OpenAtFirstRun();
+    Settle();
+    Check(router::Depth() == 2 && lv_screen_active() == wl::Root(), "a flag kept as 0: still a first run");
+    Click(P().carousel.skip);
+    Check(world::onboarded_stored && world::onboarded_value == 1, "Skip at the first run keeps 1");
+    world::Boot();
+    wl::OpenAtFirstRun();
+    Settle();
+    Check(router::Depth() == 1 && HomeIsUp(), "a flag kept as 1: the next boot opens no Welcome");
+    OpenFromSettings(5);
+    Click(P().carousel.next);
+    ToHome();
+    BootFirstRun();
+    wl::OpenAtFirstRun();
+    Settle();
+    Check(router::Depth() == 2 && Shown() == 0, "a first run after Setup guide was turned to card 6 opens on card 1");
+    ToHome();
 }
 
 // The first run draws Welcome instead of Home: Home's first entry pushed Welcome inside SetRoot, so nothing was drawn before the first refresh, and that refresh drew card 1, the frame the
@@ -965,7 +1004,7 @@ void TestBoot()
     Check(std::equal(s_boot.frame.begin(), s_boot.frame.end(), s_l8), "the first refresh's frame is Welcome's card 1, pixel for pixel");
     Check(!Ringed(P().carousel.next) && Shown() == 0, "opened on Next with no ring, on card 1");
     Click(P().carousel.skip);
-    Check(folloup::Welcome().seen && router::Depth() == 1 && HomeIsUp(), "Skip from the boot's Welcome sets the flag and leaves for Home itself");
+    Check(Seen() && router::Depth() == 1 && HomeIsUp(), "Skip from the boot's Welcome keeps the flag and leaves for Home itself");
 }
 
 void RunChecks()
@@ -982,7 +1021,7 @@ void RunChecks()
     TestFromSettings();
     TestHold();
     TestNames();
-    TestModel();
+    TestFlag();
 }
 
 // LVGL, the display and the two inputs, as the board's start makes them; false when LVGL or the router does not start.
@@ -1032,22 +1071,44 @@ int main()
     app_hooks::OnHomeEntered(folloup::home::Enter);
     app_hooks::OnHomeEntered(wl::OpenAtFirstEntry);
     rec::Install();
+    // The world the first run boots in: NVS keeps no first-run flag; the clock at 10:42 AM on Sunday 29 Nov 2026, the gauge at 82 %, off USB; a card holding twelve notes and ideas and
+    // five to-dos, two of them done, three recordings marked to follow up — the counts Home shows under Welcome.
+    world::Reset();
+    world::onboarded_stored = false;
+    world::clock_valid = true;
+    world::now = world::At(2026, 11, 29, 10, 42);
+    world::percent = 82;
+    for (int i = 0; i < 17; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20261128-%02d0000-ab%02d", 6 + i / 2, i);
+        const bool todo = i < 5;
+        world::listing.push_back(world::Recording(id, todo ? RecordingTag::kTask : (i % 2 == 0 ? RecordingTag::kNote : RecordingTag::kIdea), world::At(2026, 11, 28, 6 + i / 2, 0), 4000,
+                                                  "A thought", /*follow_up=*/i >= 5 && i < 8, /*completed=*/todo && i < 2));
+    }
+    world::Boot();  // the live model installed, kBoardUp (the flag read) and kReady (Record hands its hold handlers to the key watcher)
     app_hooks::Seal();
-    app_hooks::RunBoot(app_hooks::Phase::kReady);  // Record hands its hold handlers to the key watcher
+    // Wi-Fi joins and Gemini's key is good: the bar's glyph and star.
+    world::wifi.connected = true;
+    world::wifi.ssid = "Home";
+    world::wifi.ip_address = "192.168.1.20";
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.20");
+    world::gemini_ready = true;
+    world::GeminiEvent();
+    lv_timer_handler();  // the star lands on LVGL's next pass
     // Welcome's route and Settings', whose Setup guide opens it; Settings' footer tiles open nothing here. They are registered before the root, as the board's boot does.
     static const router::Route kRoutes[] = {{"welcome", router::NoParam<wl::Make>}, {"settings", router::NoParam<folloup::settings::Make>}};
     router::AddRoutes({kRoutes, 2});
     mkdir("build/host/welcome", 0755);
     s_geo = std::fopen("build/host/welcome/geometry.jsonl", "w");
     // The first run, as the shell starts it: the flag unset, Home's first entry inside SetRoot, nothing drawn until the first refresh.
-    folloup::Use(WelcomeVariant::kO1);
+    const int flushes_at_root = s_flushes;
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("welcome test: home did not build\n");
         return 1;
     }
     s_boot.depth = router::Depth();
     s_boot.on_top = lv_screen_active() == wl::Root() && wl::Root() != nullptr;
-    s_boot.flushes_before = s_flushes;
+    s_boot.flushes_before = s_flushes - flushes_at_root;
     Render();
     s_boot.flushes_after = s_flushes;
     s_boot.frame.assign(s_l8, s_l8 + sizeof s_l8);

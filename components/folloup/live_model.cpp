@@ -1682,7 +1682,8 @@ void StartWifi()
     live_wifi::Start(ShowWifi);
 }
 
-// The bar's Gemini star from live_gemini, under the display's lock, as the Wi-Fi glyph.
+// The bar's Gemini star from live_gemini, under the display's lock, as the Wi-Fi glyph. The star's rule is Details'
+// Transcribe's (LiveGeminiReady), so Details on top is drawn again with it: Transcribe and its reason follow.
 void ShowGemini(bool star)
 {
     s_status.gemini_ready = star;
@@ -1690,6 +1691,11 @@ void ShowGemini(bool star)
         widgets::SetStatusBars(Status());
     }
     live_summary::LinkChanged();
+    if (details::Root() != nullptr && details::Root() == lv_screen_active()) {
+        details::Apply(Details(), Status());
+    }
+    // Vibe check's Transcribe and the reason under "No transcript" read the same link: drawn now if on top, else when it is back.
+    (void)vibe::DeckChanged();
 }
 
 // kReady, after the recorder: the summaries kept on the card, and Summarize through the ported summary_service

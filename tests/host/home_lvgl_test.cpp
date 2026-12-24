@@ -1,13 +1,14 @@
 // Host test of Home (components/folloup/) on LVGL's real objects, the real fonts, the real widgets and the real router, on the computer with no
-// board: every variant the mock model has (P1 populated, P2 partial, P3 the extremes, E empty, N no card), the status bar's five
-// states (B1 to B5), the focus ring on a row and a tile — each drawn as the glass draws it, partial and full, to build/host/home/*.pgm for
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): every card Home
+// draws (P1 populated, P2 partial, P3 the extremes, E empty, N no card), the status bar's five states (B1 to B5) from the clock, the gauge,
+// USB, Wi-Fi and Gemini, the focus ring on a row and a tile — each drawn as the glass draws it, partial and full, to build/host/home/*.pgm for
 // the gate-2 sheet beside the approved mock — and what must hold of them: the blocks stand where the approved mock 6 puts them, the focus
 // walk is the five rows then the five tiles and nothing else, the footer's moves (a row opens its screen only once it is built; Settings,
 // Wi-Fi and Time replace the screens above Home; Home pops, or on Home asks for a full refresh; Sticky opens its overlay; the tile of
 // the screen you are on only ticks), no ink on a grey has grey within 2 px of it, the status bar's gaps are 12 by ink, the badge digits
 // are centred by their ink, and the banner shows nothing off its dither (DESIGN → Elevation & Depth → Dither). The widgets' own rules are
 // widget_parts_lvgl_test.cpp's and the keyline's keyline_lvgl_test.cpp's.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/mock_model.cpp
+// host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh home
 
 #include <algorithm>
@@ -26,14 +27,17 @@
 #include "../../components/folloup/greeting_rules.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
 
 namespace dt = design_tokens;
+namespace archive = recording_archive_service;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -211,17 +215,159 @@ void SaveBoxes(const std::string &name)
     std::fflush(out);
 }
 
-// The variant on the glass with greeting `greeting` (an index into kGreetings; -1 leaves the variant's own).
-void Show(folloup::Variant v, int greeting = 1)
+// --- The world Home is drawn from -----------------------------------------------------------------------------------------------------
+//
+// Each state is set up in the services' stand-ins and the live model booted over them: the card's recordings give the rows' counts, the
+// tracker and the banner (live_rules::FromArchive), the clock the date line and the bar's time, the gauge and USB the battery and the bolt,
+// Wi-Fi's events and Settings' toggles the Wi-Fi glyph, and Gemini's check with Wi-Fi joined the star.
+
+// The cards Home is drawn over: P1 populated (5 to-dos, 2 done, 12 notes, 3 follow-ups), P2 partial (3 notes, no to-dos), P3 the extremes
+// (128 to-dos, 12 done, 128 notes, 99 follow-ups), E empty (the first-capture banner), N no card, and the walk's card (8 to-dos, 2 done,
+// 17 notes, 7 follow-ups).
+enum class Card : uint8_t { kP1, kP2, kP3, kE, kN, kWalk };
+
+// The bar's states: B1 normal (10:42 AM, joined, the star, 82 %), B2 low and offline (9:05 AM, Wi-Fi off, 15 %), B3 charging on phone setup
+// (12:00 PM, the access point on, 100 % on USB), B4 unset (no clock, not joined, no gauge), B5 widest (12:00 PM, joined, the star, 100 %),
+// and the walk's (no clock, Wi-Fi off, 37 %).
+enum class BarState : uint8_t { kB1, kB2, kB3, kB4, kB5, kWalk };
+enum class Net : uint8_t { kJoined, kNotJoined, kOff, kPhoneSetup };
+struct BarSpec {
+    int hour, minute;  // -1: the clock not set
+    Net net;
+    bool star;         // Gemini's key checked; the star shows with Wi-Fi joined
+    int percent;       // -1: no gauge found
+    bool usb;
+};
+constexpr BarSpec kBarSpecs[] = {
+    /* B1 */ {10, 42, Net::kJoined, true, 82, false},     /* B2 */ {9, 5, Net::kOff, false, 15, false},
+    /* B3 */ {12, 0, Net::kPhoneSetup, false, 100, true}, /* B4 */ {-1, -1, Net::kNotJoined, false, -1, false},
+    /* B5 */ {12, 0, Net::kJoined, true, 100, false},     /* walk */ {-1, -1, Net::kOff, false, 37, false},
+};
+
+// The bar each card is drawn under unless a test asks for another, as the approved sheet pairs them.
+BarState BarOf(Card card)
 {
-    folloup::Use(v);
-    router::PopToRoot();
-    folloup::home::Apply(folloup::Home(), folloup::Status());
-    if (greeting >= 0 && folloup::Home().greeting < 0) {
-        folloup::home::SetGreeting(static_cast<size_t>(greeting));
+    switch (card) {
+    case Card::kP2:
+        return BarState::kB2;
+    case Card::kP3:
+        return BarState::kB4;
+    case Card::kE:
+        return BarState::kB3;
+    case Card::kWalk:
+        return BarState::kWalk;
+    default:
+        return BarState::kB1;
     }
+}
+
+// The card's recordings: `todos` To-dos, the first `done` of them completed, then `notes` Notes, the first `followups` of all marked for
+// follow-up — each a minute apart on Nov 28, 2026, so every id is its own.
+std::vector<archive::RecordingEntry> Recordings(int todos, int done, int notes, int followups)
+{
+    std::vector<archive::RecordingEntry> out;
+    for (int i = 0; i < todos + notes; ++i) {
+        const int hour = i / 60, minute = i % 60;
+        char id[32];
+        std::snprintf(id, sizeof id, "20261128-%02d%02d00-%04x", hour, minute, i);
+        const bool todo = i < todos;
+        out.push_back(world::Recording(id, todo ? archive::RecordingTag::kTask : archive::RecordingTag::kNote,
+                                       world::At(2026, 11, 28, hour, minute), 3000, "", i < followups, todo && i < done));
+    }
+    return out;
+}
+
+// Settings' two toggles as a person sets them on its screen, opened over Home and left: Wi-Fi on or off, the access point on or off. The
+// radio and the access point outlive a boot of the world (live_wifi's and Settings' own state), so the test keeps what it last set.
+bool s_wifi_on = true, s_ap_on = false;
+
+void Flip(lv_obj_t *toggle)
+{
+    lv_obj_send_event(toggle, LV_EVENT_RELEASED, nullptr);  // LVGL's checkable switch flips when the press is released
     Settle();
 }
+
+void SetToggles(bool wifi_on, bool ap_on)
+{
+    if (wifi_on == s_wifi_on && ap_on == s_ap_on) {
+        return;
+    }
+    router::Push(folloup::settings::Make());
+    Settle();
+    const auto on = [](const widgets::ToggleRow &row) { return lv_obj_has_state(row.toggle, LV_STATE_CHECKED); };
+    if (!ap_on && on(folloup::settings::PartsNow().access_point)) {
+        Flip(folloup::settings::PartsNow().access_point.toggle);
+    }
+    if (on(folloup::settings::PartsNow().wifi) != wifi_on) {
+        Flip(folloup::settings::PartsNow().wifi.toggle);
+    }
+    if (ap_on && !on(folloup::settings::PartsNow().access_point)) {
+        Flip(folloup::settings::PartsNow().access_point.toggle);  // turning the access point on turns Wi-Fi on with it
+    }
+    const folloup::settings::Parts p = folloup::settings::PartsNow();
+    Check(on(p.wifi) == wifi_on && on(p.access_point) == ap_on, "Settings' toggles take the state asked for");
+    s_wifi_on = on(p.wifi);
+    s_ap_on = on(p.access_point);
+    router::PopToRoot();
+    Settle();
+}
+
+// The world for `card` under `bar`, and the live model booted over it: the card, the clock, the gauge and USB read at the boot; then Wi-Fi's
+// event, and Gemini's, as their services tell them.
+void SetWorld(Card card, BarState bar)
+{
+    const BarSpec &b = kBarSpecs[static_cast<size_t>(bar)];
+    world::Reset();
+    world::mounted = card != Card::kN;
+    switch (card) {
+    case Card::kP1:
+        world::listing = Recordings(5, 2, 12, 3);
+        break;
+    case Card::kP2:
+        world::listing = Recordings(0, 0, 3, 0);
+        break;
+    case Card::kP3:
+        world::listing = Recordings(128, 12, 128, 99);
+        break;
+    case Card::kWalk:
+        world::listing = Recordings(8, 2, 17, 7);
+        break;
+    default:
+        break;  // E: an empty card; N: no card
+    }
+    world::clock_valid = b.hour >= 0;
+    if (world::clock_valid) {
+        world::now = world::At(2026, 11, 29, b.hour, b.minute);  // a Sunday
+    }
+    world::gauge = b.percent >= 0;
+    world::percent = b.percent >= 0 ? b.percent : 0;
+    world::usb = b.usb;
+    world::Boot();
+    SetToggles(b.net != Net::kOff, b.net == Net::kPhoneSetup);
+    world::wifi.connected = b.net == Net::kJoined;
+    world::wifi.ssid = world::wifi.connected ? "Home" : "";
+    world::wifi.ip_address = world::wifi.connected ? "192.168.1.20" : "";
+    world::WifiEvent(world::wifi.connected ? wifi_service::State::kConnected : wifi_service::State::kDisconnected);
+    world::gemini_ready = b.star;
+    world::GeminiEvent();
+    Settle();
+}
+
+// `card` on the glass under `bar` (by default the card's own), with greeting `greeting` (an index into kGreetings; -1 the card's own: the
+// extremes' two lines for P3, else the second greeting), as a person sees it on coming back to Home.
+void Show(Card card, int greeting = -1, BarState bar = BarState::kWalk, bool own_bar = true)
+{
+    SetWorld(card, own_bar ? BarOf(card) : bar);
+    router::PopToRoot();
+    folloup::home::Apply(folloup::Home(), folloup::Status());
+    if (greeting < 0) {
+        greeting = card == Card::kP3 ? 0 : 1;
+    }
+    folloup::home::SetGreeting(static_cast<size_t>(greeting));
+    Settle();
+}
+
+void ShowUnder(Card card, BarState bar, int greeting = -1) { Show(card, greeting, bar, false); }
 
 // A screen with the global footer, for the moves.
 lv_obj_t *s_page_footer = nullptr;
@@ -346,17 +492,16 @@ Box PillBounds(const Frame &f, const Box &box, uint8_t value, int inset)
 
 std::string N(int v) { return std::to_string(v); }
 
-void TestVariants()
+void TestCards()
 {
     mkdir("build/host/home", 0755);
     struct Case {
-        folloup::Variant v;
+        Card card;
         const char *name;
     };
-    const Case cases[] = {{folloup::Variant::kP1, "p1"}, {folloup::Variant::kP2, "p2"}, {folloup::Variant::kP3, "p3"},
-                          {folloup::Variant::kE, "e"},   {folloup::Variant::kN, "n"}};
+    const Case cases[] = {{Card::kP1, "p1"}, {Card::kP2, "p2"}, {Card::kP3, "p3"}, {Card::kE, "e"}, {Card::kN, "n"}};
     for (const Case &c : cases) {
-        Show(c.v);
+        Show(c.card);
         const Frame f = Draw();
         Save(c.name, f);
         const std::string name = c.name;
@@ -368,9 +513,9 @@ void TestVariants()
         }
     }
     // A greeting of two lines, for the room it takes (the rows and tiles keep their distances: TestGeometry holds the figures).
-    Show(folloup::Variant::kP1, 0);
+    Show(Card::kP1, 0);
     Save("p1_two", Draw());
-    Show(folloup::Variant::kE, 0);
+    Show(Card::kE, 0);
     Save("e_two", Draw());
 }
 
@@ -379,7 +524,7 @@ void TestVariants()
 // row or a tile.
 void TestGeometry()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     const Box bar = Coords(Child(Root(), 0));
     Check(bar.x1 == 0 && bar.y1 == 0 && bar.x2 == 479 && bar.y2 == dt::kSpacingStatusBar - 1, "the status bar is the glass's width and 44 high at the top");
     const Box foot = Coords(folloup::home::Footer());
@@ -403,23 +548,23 @@ void TestGeometry()
     const Box m = Coords(mic);
     Check(m.x1 == 16 && m.y1 == 720 && m.W() == 64 && m.H() == 64, "the mic stands in a 64 px box at the left margin, level with the tiles");
     // The empty state moves the rows down by the banner's extra 26 over the tracker's 48, and a second line of greeting by 48.
-    Show(folloup::Variant::kE);
+    Show(Card::kE);
     Check(Coords(folloup::home::Row(0)).y1 == 298, "E: the first row is 26 lower, under the 74 px banner (" + N(Coords(folloup::home::Row(0)).y1) + ")");
-    Show(folloup::Variant::kP1, 0);
+    Show(Card::kP1, 0);
     Check(Coords(folloup::home::Row(0)).y1 == 272 + 48, "a two-line greeting moves the rows down 48");
     // The room left to the footer's tiles (a ring takes 8): the mock's own figures.
     Check(720 - (Coords(folloup::home::Row(4)).y2 + 1) == 52, "P1 with two lines leaves 52 px to the tiles");
-    Show(folloup::Variant::kE, 0);
+    Show(Card::kE, 0);
     const int spare = 720 - (Coords(folloup::home::Row(4)).y2 + 1);
     Check(spare == 26 && spare >= 8, "E with two lines leaves 26 px to the tiles, over the ring's 8 (" + N(spare) + ")");
-    Show(folloup::Variant::kE, 1);
+    Show(Card::kE, 1);
     Check(720 - (Coords(folloup::home::Row(4)).y2 + 1) == 74, "E with one line leaves 74 px");
 }
 
 // The walk: the five rows, then Settings, Wi-Fi, Time, Sticky, Home — and nothing else is a stop.
 void TestFocusOrder()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     lv_group_t *g = lvgl_display::Group();
     Check(lv_group_get_obj_count(g) == 10, "ten stops: " + N(static_cast<int>(lv_group_get_obj_count(g))));
     for (uint32_t i = 0; i < lv_group_get_obj_count(g) && i < 10; ++i) {
@@ -435,7 +580,7 @@ void TestFocusOrder()
 // no row's reach meets the next one's.
 void TestMenuRowHit()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     int previous_reach_y2 = -100;
     for (uint32_t i = 0; i < 5; ++i) {
         lv_obj_t *row = folloup::home::Row(i);
@@ -544,22 +689,29 @@ void TestMovesAboveHome()
     Settle();
 }
 
-// The status bar in each of its five states: the right group's ink gaps are `step-gap`, 12.
+// The status bar in each of its five states, over P1's card: the right group's ink gaps are `step-gap`, 12. B4's clock not set leaves
+// Home's date line unset with it: one clock feeds both.
 void TestStatusBar()
 {
     struct Case {
-        folloup::Bar bar;
+        BarState bar;
         const char *name;
         int glyphs;  // the star, Wi-Fi and battery that show
     };
-    const Case cases[] = {{folloup::Bar::kB1, "B1 normal", 3},         {folloup::Bar::kB2, "B2 low and offline", 2},
-                          {folloup::Bar::kB3, "B3 charging, phone setup", 2}, {folloup::Bar::kB4, "B4 clock unset", 2},
-                          {folloup::Bar::kB5, "B5 widest", 3}};
+    const Case cases[] = {{BarState::kB1, "B1 normal", 3},         {BarState::kB2, "B2 low and offline", 2},
+                          {BarState::kB3, "B3 charging, phone setup", 2}, {BarState::kB4, "B4 clock unset", 2},
+                          {BarState::kB5, "B5 widest", 3}};
     for (const Case &c : cases) {
-        Show(folloup::Variant::kP1);
-        folloup::UseStatus(c.bar);
-        folloup::home::Apply(folloup::Home(), folloup::Status());
-        Settle();
+        ShowUnder(Card::kP1, c.bar);
+        const widgets::DeviceStatus &st = folloup::Status();
+        const BarSpec &b = kBarSpecs[static_cast<size_t>(c.bar)];
+        const widgets::WifiState wifi = b.net == Net::kJoined      ? widgets::WifiState::kConnected
+                                        : b.net == Net::kOff       ? widgets::WifiState::kOff
+                                        : b.net == Net::kNotJoined ? widgets::WifiState::kNotConnected
+                                                                   : widgets::WifiState::kPhoneSetup;
+        Check(st.wifi == wifi && st.gemini_ready == b.star && st.battery_percent == b.percent && st.charging == b.usb &&
+                  (st.clock != nullptr) == (b.hour >= 0),
+              std::string(c.name) + ": the live model's bar is the world's — Wi-Fi, the star, the level, the bolt, the clock");
         const Frame f = Draw();
         Save(std::string("p1_") + (c.name[1] == '1' ? "b1" : c.name[1] == '2' ? "b2" : c.name[1] == '3' ? "b3" : c.name[1] == '4' ? "b4" : "b5"), f);
         const std::vector<std::pair<int, int>> groups = InkGroups(f, 4, 40, 280, 479, 9);
@@ -579,7 +731,7 @@ void TestStatusBar()
 // screen not loaded — and a bar deleted with its screen is forgotten, so the next call touches nothing freed.
 void TestStatusBars()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     lv_obj_t *home_bar = Child(Root(), 0);
     lv_obj_t *other = lv_obj_create(nullptr);
     lv_obj_t *other_bar = widgets::MakeStatusBar(other);
@@ -605,7 +757,7 @@ void TestStatusBars()
 // badge's 2 px border does not move them (a child is laid out inside its parent's border). The box's four corners are the row's, so the ink is
 // found inside the stadium inset by 3 px at rest and 5 focused.
 struct Badge {
-    folloup::Variant v;
+    Card v;
     size_t row;
     const char *count;
     int ink_w;
@@ -672,8 +824,8 @@ void CheckBadge(const Badge &b, bool focused)
 
 void TestBadges()
 {
-    const Badge badges[] = {{folloup::Variant::kP1, 0, "3", 13},   {folloup::Variant::kP1, 3, "12", 29},  {folloup::Variant::kP1, 4, "5", 13},
-                            {folloup::Variant::kP3, 0, "99", 29}, {folloup::Variant::kP3, 3, "128", 45}, {folloup::Variant::kP3, 4, "128", 45}};
+    const Badge badges[] = {{Card::kP1, 0, "3", 13},   {Card::kP1, 3, "12", 29},  {Card::kP1, 4, "5", 13},
+                            {Card::kP3, 0, "99", 29}, {Card::kP3, 3, "128", 45}, {Card::kP3, 4, "128", 45}};
     for (const Badge &b : badges) {
         for (const bool focused : {false, true}) {
             CheckBadge(b, focused);
@@ -686,7 +838,7 @@ void TestBadges()
 // bar and the tiles have no fill there, only ink; and the tile's rounded corners stand outside it, white, as at every refresh.
 void TestChrome()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     const Frame f = Draw();
     // A patch of the bar clear of its words and glyphs, a whole number of the pattern's 4 px periods each way: 88 x 44, 3872 px, 484 black.
     int black = 0, not_white_or_ink = 0;
@@ -751,14 +903,14 @@ bool RingKept(const Frame &f, const Box &box)
     return ring && gap;
 }
 
-void CheckFocusedRow(folloup::Variant v, size_t r)
+void CheckFocusedRow(Card v, size_t r)
 {
     Show(v);
     lv_obj_t *row = folloup::home::Row(r);
     const Box box = Coords(row);
     const Frame rest = Draw();
     const Frame f = DrawRinged(row);
-    const std::string what = std::string(v == folloup::Variant::kP1 ? "P1" : "N") + " row " + N(static_cast<int>(r));
+    const std::string what = std::string(v == Card::kP1 ? "P1" : "N") + " row " + N(static_cast<int>(r));
     const FillCounts n = CountFill(box, Coords(Child(row, 0)), Coords(Child(row, 1)), rest, f);
     Check(n.not_black == 0, what + ": a focused row is black round its words (" + N(n.not_black) + " pixels not)");
     Check(n.white_words > 150, what + ": its words are white on the black (" + N(n.white_words) + " white pixels)");
@@ -772,13 +924,13 @@ void CheckFocusedRow(folloup::Variant v, size_t r)
 
 void TestFocusedRowFill()
 {
-    for (folloup::Variant v : {folloup::Variant::kP1, folloup::Variant::kN}) {
+    for (Card v : {Card::kP1, Card::kN}) {
         for (size_t r : {0u, 2u, 4u}) {
             CheckFocusedRow(v, r);
         }
     }
     // A touch drops the ring and the fill with it: the keys' state alone.
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     lv_obj_t *row = folloup::home::Row(1);
     lv_obj_add_state(row, LV_STATE_FOCUSED);
     Settle();
@@ -799,7 +951,7 @@ void TestBarGaps()
     const Level levels[] = {{-1, false}, {8, false}, {25, false}, {45, false}, {70, false}, {100, false}, {60, true}, {5, true}};
     for (const bool star : {true, false}) {
         for (const Level &l : levels) {
-            Show(folloup::Variant::kP1);
+            Show(Card::kP1);
             widgets::DeviceStatus st;
             st.clock = "12:00 PM";
             st.wifi = widgets::WifiState::kConnected;
@@ -830,7 +982,7 @@ void TestPowerMark()
         Frame frames[2];
         std::vector<std::pair<int, int>> groups[2];
         for (const bool off : {false, true}) {
-            Show(folloup::Variant::kP1);
+            Show(Card::kP1);
             widgets::DeviceStatus st;
             st.clock = "12:00 PM";
             st.wifi = widgets::WifiState::kConnected;
@@ -886,7 +1038,7 @@ void TestPowerMark()
 // or not.
 Frame DrawSleepBar(bool star, bool asleep, bool powering_off)
 {
-    Show(folloup::Variant::kP1, 0);
+    Show(Card::kP1, 0);
     widgets::DeviceStatus st;
     st.clock = "10:42 AM";
     st.wifi = widgets::WifiState::kConnected;
@@ -972,10 +1124,10 @@ void TestBanner()
         }
         return true;
     };
-    for (folloup::Variant v : {folloup::Variant::kE, folloup::Variant::kN}) {
+    for (Card v : {Card::kE, Card::kN}) {
         Show(v);
         const Frame f = Draw();
-        const std::string name = v == folloup::Variant::kE ? "E" : "N";
+        const std::string name = v == Card::kE ? "E" : "N";
         int off_dither = 0, not_white_outside = 0, outside_full = 0, grey_full_off = 0;
         for (int py = 0; py < kHigh; ++py) {
             for (int px = 0; px < kWide; ++px) {
@@ -1003,7 +1155,7 @@ void TestBanner()
 void TestRingsOverDividers()
 {
     for (size_t r : {0u, 2u, 4u}) {
-        Show(folloup::Variant::kP1);
+        Show(Card::kP1);
         const Frame f = DrawRinged(folloup::home::Row(r));
         const Box row = Coords(folloup::home::Row(r));
         bool bottom = true, top = true, inside_bottom = true, inside_top = true;
@@ -1022,16 +1174,16 @@ void TestRingsOverDividers()
 // The ring on a stop, as a press of UP or DOWN shows it: the stop focused and ringed, drawn, then taken off.
 void TestRings()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     for (size_t r : {0u, 2u, 3u, 4u}) {
         Save("p1_ring_row" + std::to_string(r), DrawRinged(folloup::home::Row(r)));
     }
     // The extremes' badges (99, 128, 128) focused, for the gate-2 sheet's margins.
-    Show(folloup::Variant::kP3);
+    Show(Card::kP3);
     for (size_t r : {0u, 3u, 4u}) {
         Save("p3_ring_row" + std::to_string(r), DrawRinged(folloup::home::Row(r)));
     }
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     for (size_t k : {0u, 2u, 4u}) {
         const Frame f = DrawRinged(Tile(k));
         Save("p1_ring_tile" + std::to_string(k), f);
@@ -1049,7 +1201,7 @@ void TestRings()
 // The mic's three states are the footer's: ready is the plain microphone, recording a black tile, unavailable the slashed one.
 void TestMic()
 {
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
     lv_obj_t *mic = Child(folloup::home::Footer(), 0);
     const Frame ready = Draw();
     Save("mic_ready", ready);
@@ -1072,44 +1224,40 @@ void TestMic()
     Check(black > 1000 && black_ready < 600, "recording is a black tile (" + N(black) + " black), ready the glyph alone (" + N(black_ready) + ")");
     Check(At(recording.partial, m.x1 + 10, m.y1 + 10) == 0, "the tile is black right up to its corner's curve");
     Check(Coords(Child(mic, 0)).x1 >= m.x1 && lv_obj_get_group(mic) == nullptr, "the tile is still no stop");
-    Show(folloup::Variant::kP1);
+    Show(Card::kP1);
 }
 
-// What Home() and Status() return (FOLLOUP_UI_PORT §19): the live data once set. Leaves no live data behind.
-void TestLivePrecedence()
+// What Home() and Status() return (FOLLOUP_UI_PORT §19): the live model's data from the card, the clock and the gauge, and a
+// write on the card reaching Home once the archive tells it.
+void TestLiveData()
 {
-    folloup::Use(folloup::Variant::kP1);
-    const folloup::HomeData &mock_home = folloup::Home();
-    const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1,
-                                         .notes = -1, .todos = -1, .greeting = -1, .date_set = false,
-                                         .banner = folloup::Banner::kNoCard};
-    const widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
-    folloup::SetLive(&live_home, &live_status);
-    Check(&folloup::Home() == &live_home && &folloup::Status() == &live_status,
-          "once the live data is set, Home() and Status() are the live ones");
-    folloup::SetLive(nullptr, nullptr);
-    Check(&folloup::Home() == &mock_home, "with the live data cleared, the earlier data again");
+    Show(Card::kP1);
+    const folloup::HomeData &home = folloup::Home();
+    Check(home.todos == 5 && home.todos_total == 5 && home.todos_done == 2 && home.notes == 12 && home.followups == 3 &&
+              home.banner == folloup::Banner::kNone,
+          "P1's card: 5 to-dos, 2 done, 12 notes, 3 follow-ups, no banner");
+    Check(home.date_set && std::strcmp(home.weekday, "Sunday") == 0 && std::strcmp(home.date, "Nov 29, 2026") == 0 &&
+              folloup::Status().clock != nullptr && std::strcmp(folloup::Status().clock, "10:42 AM") == 0,
+          "the date line and the bar's time from the clock");
+    world::listing.back().metadata.follow_up = true;  // a note marked for follow-up, written on another task
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+    Check(folloup::Home().followups == 4, "a follow-up marked on the card reaches Home's badge (" + N(folloup::Home().followups) + ")");
 }
 
-// Home on the live data the walk read (7, 17, 8, 2 of 8 done), its battery part-charged, with and without the gauge
-// reading charging: the bolt the live model sets while USB is plugged in changes the status bar's ink and nothing
-// below it. Saved as build/host/home/live_charging_* and live_battery_*, the frames the bolt is judged by.
+// Home on the card the walk read (7, 17, 8, 2 of 8 done), its battery part-charged, before and after USB is plugged in:
+// the bolt the live model sets at the next poll changes the status bar's ink and nothing below it. Saved as
+// build/host/home/live_charging_* and live_battery_*, the frames the bolt is judged by.
 void TestLiveCharging()
 {
-    const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 2, .todos_total = 8, .followups = 7,
-                                         .notes = 17, .todos = 8, .greeting = 0, .date_set = false,
-                                         .banner = folloup::Banner::kNone};
-    widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, 37, false};
-    folloup::Use(folloup::Variant::kP1);
-    folloup::SetLive(&live_home, &live_status);
-    router::PopToRoot();
-    folloup::home::Apply(folloup::Home(), folloup::Status());
-    Settle();
+    Show(Card::kWalk, 0);
     const Frame resting = Draw();
     Save("live_battery", resting);
-    live_status.charging = true;
-    folloup::home::Apply(folloup::Home(), folloup::Status());
+    world::usb = true;
+    world::Poll();
     Settle();
+    Check(folloup::Status().charging && folloup::Status().battery_percent == 37, "USB plugged in: the next poll sets the bolt");
     const Frame charging = Draw();
     Save("live_charging", charging);
     int bar_changed = 0, below_changed = 0;
@@ -1122,12 +1270,10 @@ void TestLiveCharging()
     }
     Check(bar_changed > 0, "live data, charging: the status bar draws the bolt (" + N(bar_changed) + " px changed)");
     Check(below_changed == 0, "live data, charging: nothing below the status bar changes (" + N(below_changed) + " px)");
-    folloup::SetLive(nullptr, nullptr);
 }
 
-}  // namespace
-
-int main()
+// LVGL, its display, the keypad and its group, ui and the router; false, having said why, when one does not start.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -1135,7 +1281,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("home test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -1152,19 +1298,33 @@ int main()
     lv_indev_set_group(s_keys, s_bound);
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("home test: ui or the router did not start\n");
-        return 1;
+        return false;
     }
-    // Home as the shell builds it: a feature registers its builders, the root is built and entered.
+    return true;
+}
+
+// Home as the shell builds it; false, having said why, when it does not build.
+bool BuildHome()
+{
+    // Home as the shell builds it: a feature registers its builders and the live model its boot steps (world::Boot's
+    // Install, before the seal), the board comes up over P1's card, and the root is built and entered.
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    world::Reset();
+    world::listing = Recordings(5, 2, 12, 3);
+    world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("home test: home did not build\n");
-        return 1;
+        return false;
     }
     Settle();
+    return true;
+}
 
-    TestVariants();
+void RunTests()
+{
+    TestCards();
     TestGeometry();
     TestFocusOrder();
     TestMenuRowHit();
@@ -1181,8 +1341,18 @@ int main()
     TestRingsOverDividers();
     TestRings();
     TestMic();
-    TestLivePrecedence();
+    TestLiveData();
     TestLiveCharging();
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl() || !BuildHome()) {
+        return 1;
+    }
+    RunTests();
     std::printf("home test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

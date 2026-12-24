@@ -74,8 +74,8 @@ plain=(-std=c++20 -Wall -Wextra -Werror -I components/lvgl_display/include -I co
 # The widgets' headers, and stand-ins for the ESP-IDF headers the theme includes (tests/host/stubs).
 lvgl=("${plain[@]}" -Wno-deprecated-declarations "${LVGL_CONF[@]}" -isystem "$LVGL" -isystem "$LVGL/src"
       -I components/widgets/include -I components/app_hooks/include -I components/devices/include -I tests/host/stubs)
-# The LVGL set and the ported services' headers (tests/host/stubs/services), which no LVGL test sees: folloup.cpp
-# registers the live model only where the archive's header is found, and the screens' tests link no live model.
+# The LVGL set and the ported services' headers (tests/host/stubs/services): folloup.cpp registers the live model
+# only where the archive's header is found, and a screen test that links the live model is built with these.
 services=("${lvgl[@]}" -I tests/host/stubs/services)
 font=(-O0 -w "${LVGL_CONF[@]}" -DLV_LVGL_H_INCLUDE_SIMPLE=1 -I "$LVGL")
 export HOST_plain="$CXX ${plain[*]}" HOST_lvgl="$CXX ${lvgl[*]}" HOST_services="$CXX ${services[*]}"
@@ -183,12 +183,27 @@ lvgl_objects="$(echo "$OUT"/lvgl/*.o)"
 for test in "${tests[@]}"; do
     name="${test##*/}" name="${name%.cpp}"
     sources="$(sed -n 's#^// host-sources:##p' "$test")"
+    # A word `@<file>` stands for the sources that file lists, one or more a line, `#` lines left out: the live
+    # model's set, tests/host/stand_ins/live.sources, which every screen test drawn from the live model shares.
+    expanded=""
+    for src in $sources; do
+        if [[ "$src" == @* ]]; then
+            expanded="$expanded $(sed -e 's/#.*//' "${src#@}")"
+        else
+            expanded="$expanded $src"
+        fi
+    done
+    sources="$expanded"
     if [[ "$name" == *_lvgl_test ]]; then
         if [ "$lvgl_ok" -eq 0 ]; then
             links+=("-")
             continue
         fi
         flags=lvgl dir="$dir_lvgl" tail=" $lvgl_objects"
+        # A screen test drawn from the live model sees the services' headers too, with LVGL linked (FOLLOUP_UI_PORT §6).
+        if [[ " $sources " == *" components/folloup/live_model.cpp "* ]]; then
+            flags=services dir="$dir_services"
+        fi
     elif [ -n "$sources" ]; then
         # A plain test that compiles firmware sources (the card's services, the live model) is built against the
         # stand-ins and the services' headers, and links no LVGL.
