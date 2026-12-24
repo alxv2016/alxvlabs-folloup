@@ -385,7 +385,7 @@ void StickyList::Build(const FollowupsData &followups)
         view_items_.push_back({item.date.c_str(), item.time.c_str(), item.duration.c_str(), item.tag, item.transcript,
                                item.words_state, item.words.c_str()});
     }
-    view_ = {view_items_.data(), static_cast<int>(view_items_.size()), !followups.card, false};
+    view_ = {view_items_.data(), static_cast<int>(view_items_.size()), !followups.card};
 }
 
 namespace {
@@ -473,7 +473,6 @@ void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
              .count = count,
              .shown = shown,
              .initial = initial_,
-             .repeat = false,
              .wifi = false,
              .gemini = false,
              .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false}};

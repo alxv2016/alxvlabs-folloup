@@ -228,8 +228,8 @@ void Apply()
 bool LandSave(bool succeeded)
 {
     const RecordTag tag = Record().tag;
-    // The deck's rows before the write lands: the mock's deck takes the row at once, the live lists only with their
-    // next listing (FOLLOUP_UI_PORT §19), and the focus steps down only past a row that is there.
+    // The list's rows before the write lands: the live lists take the row only with their next listing (FOLLOUP_UI_PORT
+    // §19), and the focus steps down only past a row that is there.
     const bool todo = tag == RecordTag::kTask;
     const int rows_before = TotalRows(todo ? Todos().list : Notes().list);
     const RecordSaved saved = FinishRecordSave(succeeded);

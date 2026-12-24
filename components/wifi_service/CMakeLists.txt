@@ -6,4 +6,4 @@
 idf_component_register(SRCS "wifi_service.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES esp_wifi
-                       PRIV_REQUIRES esp_event esp_netif esp_timer nvs_flash mbedtls log)
+                       PRIV_REQUIRES esp_event esp_hw_support esp_netif esp_timer nvs_flash mbedtls log)

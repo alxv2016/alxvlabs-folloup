@@ -25,7 +25,7 @@
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/record.h"
 #include "../../components/folloup/sticky.h"

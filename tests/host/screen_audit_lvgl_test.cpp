@@ -80,7 +80,7 @@
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"  // the model's data types and accessors the screens read; no variant
+#include "../../components/folloup/model.h"  // the model's data types and accessors the screens read
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/notes.h"
 #include "../../components/folloup/power_off.h"

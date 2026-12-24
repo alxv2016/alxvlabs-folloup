@@ -24,7 +24,7 @@
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/notes.h"

@@ -1,12 +1,12 @@
 // Record: holding OK records over any screen, and its release saves (FOLLOUP_UI_PORT §14). It is an overlay with no route and no object of its own but the
 // footer's mic tile, the "Save recording as" sheet and the kit's Toast, all over the screen on top. The earlier firmware's `recording_session_service` and its
-// `HandlePowerPressUp` are the logic, kept; the model (`Record()` in mock_model.h) stands in for it until it is ported.
+// `HandlePowerPressUp` are the logic, ported behind the model's `Record()` (model.h, LiveRecord).
 //
 // A hold of OK reaches it through `lvgl_display::SetOkHoldHandlers`, registered at `app_hooks::Phase::kReady`: the hold's start begins a recording, its release ends it.
 
 #pragma once
 
-#include "mock_model.h"
+#include "model.h"
 
 namespace folloup::record {
 
@@ -23,7 +23,7 @@ void OnHoldEnded();
 void Begin();
 void End();
 
-// Shows the state the model is in over the screen on top, as a variant leaves it: the mic's tile while recording, the sheet while choosing, the wait while saving or
+// Shows the state the model is in over the screen on top, as the live model leaves it: the mic's tile while recording, the sheet while choosing, the wait while saving or
 // transcribing; and nothing at rest. Under the lock.
 void Apply();
 

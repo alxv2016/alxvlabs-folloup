@@ -1937,7 +1937,7 @@ serves, reached and used by the keys and by touch.
 - **The key conventions are taught once** — UP and DOWN move or step, OK presses, holding OK records, held keys repeat,
   the first press shows the ring and moves nothing. The rule is to teach them once, at first run in the Welcome
   carousel, and keep them on one Help screen, always in the same place (WCAG 3.2.6). No other screen restates them.
-  The product's Welcome is built over the mocked model (`components/folloup/welcome.cpp`): six cards, opened at the first run and from
+  The product's Welcome is built over the model (`components/folloup/welcome.cpp`): six cards, opened at the first run and from
   Settings' Setup guide, with no Help screen yet.- **No hint stands for an interaction, unusual or not** — the person's decision: there are no allowed hints. The leaving
   screens say what is true, such as "Asleep" and "Off", and never which key wakes the board; an
   empty state names what is empty and never how to fill it. Welcome alone teaches a key or a gesture.

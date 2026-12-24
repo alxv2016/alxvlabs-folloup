@@ -18,7 +18,7 @@ change wrote in it or it calls one that is — across files by the names the
 UI's headers declare, so a widget change touches every screen that uses that widget. A change to the shared foundation
 (EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; app_hooks is read like the widgets, so a hook
 touches the screens that call it, and a hook table's size none. FolloUp's UI files are project.py's FOLLOUP_UI: its model
-and logic (live_*, mock_model.*, *_rules.h) draw nothing and touch no screen. A deletion after a whole statement blames no
+and logic (live_*, model.*, *_rules.h) draw nothing and touch no screen. A deletion after a whole statement blames no
 line beside it. A change to no UI source touches none, and the
 program is not even built — no screen cap applies, and only the words a change wrote are measured. With --all, every
 metric is kept.
@@ -590,7 +590,7 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
          {"kit", "keyboard", "dialog", "select sheet"}),
         ("a FolloUp screen's own create touches it alone", {NOTES: line(notes, "timeline_page::Build")}, {"notes"}),
         ("a page two FolloUp screens build on touches both", {PAGE: {4}}, {"notes", "to-dos"}),
-        ("FolloUp's model draws nothing: no screen", {FOLLOUP + "mock_model.cpp": {1}}, set()),
+        ("FolloUp's model draws nothing: no screen", {FOLLOUP + "model.cpp": {1}}, set()),
         ("a row in an initializer touches what reads the array", {HOOKS_CPP: line(hooks_cpp, '"One"')},
          {"home", "sticky", "record", "save as", "power off"}),
         ("home's builder, a hook, touches home and the overlays over it", {HOOKS_CPP: line(hooks_cpp, "void BuildHome")},

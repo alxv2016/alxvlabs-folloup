@@ -4,7 +4,7 @@
 #include "esp_log.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/router.h"
 #include "widgets/widgets.h"
 

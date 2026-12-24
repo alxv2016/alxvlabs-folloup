@@ -12,6 +12,7 @@
 
 #include "esp_event.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -1205,6 +1206,11 @@ bool HasSavedCredentials()
 {
     std::lock_guard<std::mutex> lock(s_state_mutex);
     return s_saved_credentials.valid();
+}
+
+esp_err_t ReadStationMac(uint8_t (&mac)[6])
+{
+    return esp_read_mac(mac, ESP_MAC_WIFI_STA);
 }
 
 const char *StateName(State state)

@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "live_rules.h"
-#include "mock_model.h"
+#include "model.h"
 #include "recording_archive_service.h"
 
 namespace folloup::live_lists {

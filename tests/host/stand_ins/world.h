@@ -86,6 +86,8 @@ extern wifi_service::UiState wifi;           // what GetUiState answers
 extern wifi_service::ScanSnapshot scan;      // what GetScanSnapshot answers
 extern bool wifi_accept;                     // the service takes a request
 extern bool wifi_erase_ok;                   // a saved network's erase lands
+extern uint8_t mac[6];                       // the station's MAC ReadStationMac answers: 24:0A:C4:A1:B2:C3, so the access
+                                             // point is "Followup-A1B2C3"; read at Wi-Fi's start
 
 // --- Driving the live model ------------------------------------------------------------------------------------------
 // Every field above back to its default: a card in with nothing on it, the clock unset, the gauge at 50 %, no USB,
@@ -94,8 +96,14 @@ void Reset();
 
 // Boots the live model over the world: Install() once, then app_hooks' kBoardUp and kReady steps and one pass of the
 // status task, so every accessor the screens read returns the live data. Again after the world changes, it reads it
-// afresh, as a boot does. Call it with the display's lock free; it takes it as the device does.
+// afresh, as a boot does. Call it with the display's lock free; it takes it as the device does. kReady runs once only,
+// at the first Boot() with `board_up_only` off.
 void Boot();
+
+// Boot() stops after kBoardUp, as the device stands once Home is up and before kReady installs the recorder's, the
+// summaries' and Wi-Fi's tables: a screen opened then reads none of them. Off by default and at Reset(); a later Boot()
+// with it off runs kReady.
+extern bool board_up_only;
 
 // The live model was installed already, by folloup::Install() (folloup.cpp with the services' headers): Boot() runs
 // the boot's steps over it and installs it no more. Call it before the first Boot().

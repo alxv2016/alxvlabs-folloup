@@ -1,4 +1,4 @@
-// Settings: the earlier firmware's page on the kit, over the mock model (FOLLOUP_UI_PORT §3, §15). One page: the title, the Network group (the Wi-Fi and Access point toggles, and under the access
+// Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15). One page: the title, the Network group (the Wi-Fi and Access point toggles, and under the access
 // point's row the network to join and the setup page's address while it is on), the Storage group (the SD card's status, Format SD and Setup guide), and the global footer, whose Settings tile is its
 // own. Format SD asks first, and its outcome comes as the kit's Toast.
 
@@ -7,7 +7,7 @@
 #include <memory>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 #include "widgets/progress_bar.h"
 #include "widgets/toggle_row.h"
@@ -16,12 +16,12 @@ namespace folloup::settings {
 
 // The route's factory (`settings`): the screen, built when it is pushed or the footer's Settings tile goes to it.
 std::unique_ptr<router::Screen> Make();
-// Shows `data` and `status` in place — a variant switch, a toggle flipped, a format's start and its outcome. A format's news is told once for each change of `data.format.generation`, an outcome only
+// Shows `data` and `status` in place — a toggle flipped, a format's start and its outcome. A format's news is told once for each change of `data.format.generation`, an outcome only
 // once in all (the model's `told`), and a wait whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const SettingsData &data, const widgets::DeviceStatus &status);
 
 // The live card's reading or the format's request changed under the screen (FOLLOUP_UI_PORT §19, Settings' storage
-// and Format SD): shown at once when the screen is on top with no overlay over it, and otherwise at ShowIfStale once
+// and Format SD), or the live Wi-Fi's table was installed under it at the boot (live_wifi::Start): shown at once when the screen is on top with no overlay over it, and otherwise at ShowIfStale once
 // the overlay has closed; a screen over it shows it at Enter (APP_ARCHITECTURE §7). Under the display's lock; each
 // returns whether it drew.
 bool StorageChanged();

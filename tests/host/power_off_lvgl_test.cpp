@@ -13,7 +13,7 @@
 #include <string>
 
 #include "app_hooks.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/power_off.h"
 #include "lvgl.h"
 #include "lvgl_display.h"

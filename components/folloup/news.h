@@ -8,7 +8,7 @@
 #include "design_tokens.h"
 #include "footer.h"
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "widgets/layout.h"
 #include "widgets/toast.h"
 

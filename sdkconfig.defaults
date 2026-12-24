@@ -13,9 +13,8 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_USE_MALLOC=y
-# A variable marked EXT_RAM_BSS_ATTR stands in PSRAM, zero initialized: the mocked model's three working decks, which would
-# overrun the internal RAM's growth cap (FOLLOUP_UI_PORT §4). It also moves lwip's, the Wi-Fi's and Bluetooth's own
-# zero-initialized variables out when those are linked (STICKY_HARDWARE_SPECS §2).
+# Zero-initialized variables move to PSRAM: lwip's, the Wi-Fi's and Bluetooth's own when those are linked, about 15 KB
+# the scarce internal RAM keeps for the radio (STICKY_HARDWARE_SPECS §2), and any marked EXT_RAM_BSS_ATTR.
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # The Wi-Fi driver's and lwip's buffers in PSRAM first: malloc gives LVGL's screens internal RAM until it is full, which
 # left the driver 167 bytes with the Wi-Fi screen and its keyboard built on a V1.0 (FOLLOUP_UI_PORT §19, slice 4). What

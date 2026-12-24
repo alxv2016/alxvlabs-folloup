@@ -27,28 +27,30 @@ the port, and where the temporary pieces are.
 | `[R]` | The plan's recommendation, taken because the person has not decided it |
 | `[HOST]` | Measured on the computer, on LVGL's real renderer and the real fonts, not on the glass |
 | `[FW]` | Read from the firmware's own log on a board |
+| `[MEAS]` | A value measured on the build or a board, with its date and conditions |
+| `[D]` | Derived from a build's output, with the file and date |
 
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Rules](#1-rules) | What the port keeps and never does |
 | 2 | [The screens and their order](#2-the-screens-and-their-order) | The port order, each screen's status, the route ids |
 | 3 | [How Home is built](#3-how-home-is-built) | The parts, the files, the footer's moves |
-| 4 | [The mock model](#4-the-mock-model) | What Home shows, the variants, how the logic replaces them |
+| 4 | [The model](#4-the-model) | What the screens read, the one hand-off from the live model, what the model keeps, Home's data |
 | 5 | [Decisions](#5-decisions) | What the person decided and what the plan recommends |
-| 6 | [Marked for removal](#6-marked-for-removal) | The mock model, which no host test calls, and the steps that drop it |
+| 6 | [Marked for removal](#6-marked-for-removal) | What is kept on purpose, the image's size, and the V1.0 walk |
 | 7 | [Open items](#7-open-items) | What only the glass or the logic can settle |
-| 8 | [How Follow-ups and the Sticky are built](#8-how-follow-ups-and-the-sticky-are-built) | The parts and files, the timeline, the actions, the Sticky card, the model's data and its variants |
+| 8 | [How Follow-ups and the Sticky are built](#8-how-follow-ups-and-the-sticky-are-built) | The parts and files, the timeline, the actions, the Sticky card and the model's data |
 | 9 | [How Summary and the Toast are built](#9-how-summary-and-the-toast-are-built) | Summary's parts and walk, the Toast's box and life, and what the 26 px scale forced against the approved previews |
-| 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, the mock variants, and what the 26 px scale forced |
-| 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, the mock variants, and what the 26 px scale forced |
-| 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, the mock variants, and what the 26 px scale forced |
-| 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, the mock variants, and what differs from the approved draw |
-| 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, the mock variants, and what differs from the approved draw |
-| 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, the mock variants, and what differs from the approved draw |
-| 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, the mock variants, and what differs from the approved draw |
-| 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, the mock variants, and what differs from the approved draw |
-| 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, the mock variants, and what differs from the approved draw |
-| 19 | [Porting the logic](#19-porting-the-logic) | The slices and their order, where each service lands, the live model beside the mock, threading on the card, the card's layout, NVS, and the walk each slice ends with |
+| 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, and what the 26 px scale forced |
+| 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, and what the 26 px scale forced |
+| 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, and what the 26 px scale forced |
+| 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, and what differs from the approved draw |
+| 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, and what differs from the approved draw |
+| 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
+| 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, and what differs from the approved draw |
+| 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, and what differs from the approved draw |
+| 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, and what differs from the approved draw |
+| 19 | [Porting the logic](#19-porting-the-logic) | The slices and their order, where each service lands, the live model behind the model, threading on the card, the card's layout, NVS, and the walk each slice ends with |
 
 ---
 
@@ -63,7 +65,7 @@ the port, and where the temporary pieces are.
    (`[P]`, 2026-11-29). The built screen then goes beside its mock for a second yes.
 3. **Keep the old's structure** — its blocks, their order and places, its geometry, drawn with the kit's components and tokens, and
    the old's own art cut by `make_marks.py` (`[P]`, 2026-11-29: "port it like the original").
-4. **Build a screen over the model** (§4), so the logic's data replaces the mock's without a screen changing; the mock is dropped (§6).
+4. **Build a screen over the model** (§4) and read nothing else: the screens reach a service only through the model's `SetLive...` hand-off, so the ported logic changes no screen.
 5. **Open a route only when the screen exists** — a row or tile whose screen is not built is a stop that ticks and opens nothing; no
    stand-in screen and no "coming soon" (`[P]`, 2026-11-29).
 6. **Draw the footer from the one table** — `MakeFooter` in `components/folloup/footer.cpp`, on every screen but Welcome.
@@ -164,10 +166,10 @@ flowchart TD
 | `live_summary.cpp`, `live_summary.h` | The live summaries (§19, Summarize): `summary_service` behind Summary's `SummaryData` through `LiveSummary`, its news landed on LVGL's task, the sources each listing counts, and Summary drawn again on top |
 | `live_model.cpp`, `live_model.h`, `live_rules.h` | The live model, slice by slice (§19): the card's start at boot, the archive's counts and the battery behind `Home()` and `Status()`, the clock, Follow-ups', Notes' and To-dos' lists and their writes, the Sticky's follow-ups, Vibe check's deck and its writes, Settings' SD card status and Format SD, the bar's bolt while USB is plugged in, Welcome's first-run flag in NVS, the `clock`, `welcome`, `gemini` and `wifi` bench words; and, in `live_rules.h`, the pure mapping of the card and the counts onto Home's banner, badges and tracker, the `Banner` enum, the timeline's day headers and lengths, and the card's free-space words |
 | `live_lists.cpp`, `live_lists.h` | The lists the archive's listing becomes (§19, the lists): Follow-ups', Notes' and To-dos' recordings by day as the `FollowupsData` the screens read, owning their strings, with a box ticked, a pin set and a row removed in place; and `StickyList`, the Sticky's follow-ups copied from Follow-ups' list (§19, the Sticky's follow-ups); and `IdeaDeck`, Vibe check's session over the ideas list (§19, Vibe check's deck) |
-| `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a variant switch updates everything in place, one partial refresh |
+| `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a changed model is drawn in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
-| `mock_model.cpp`, `mock_model.h` | The model the screens read, with the mock variants that no host test calls; step 3c deletes them (§4, §6, §8) |
+| `model.cpp`, `model.h` | The model the screens read: each part's data and writes through the `SetLive...` tables the live model installs, and what the model keeps itself — each request's phase, generation and told flag, Details' ownership and copy, Record's step, the access point's toggle, how Welcome was opened (§4) |
 | `followups.cpp`, `followups.h` | The Follow-ups screen and its actions (§8) |
 | `sticky.cpp`, `sticky.h` | The Sticky overlay (§8) |
 | `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10); and `kLaneRoom` and `kLaneBeyond`, the text view's lane, which Summary and Details use too |
@@ -196,11 +198,26 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 
 ---
 
-## 4. The mock model
+## 4. The model
 
-**Home reads `folloup::Home()` and `folloup::Status()` and nothing else, so the ported logic replaces the data and no screen changes.**
+**Every screen reads `folloup::Home()`, `Status()`, `Followups()` and the other readers in `model.h` and nothing else, so the logic behind them changes no screen.** The model holds the data the screens share, and no variant data: every screen draws the live model's, on the device and in the host tests alike (`[P]` 2026-12-23, "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely"; §1 rule 8).
 
-| Variant | Home shows | Status bar |
+- **The `SetLive...` tables are the model's one hand-off from the live model.** `model.h` includes no service's header, so a screen reaches a service only through a table: `SetLive` (Home and the bar), `SetLiveFollowups`, `SetLiveNotes`, `SetLiveTodos`, `SetLiveIdeas`, `SetLiveSticky`, `SetLiveSummary`, `SetLiveTranscribe`, `SetLiveRecord`, `SetLiveSettings`, `SetLiveWifi`, `SetLiveClock` and `SetLiveWelcome`. With no table installed a read is empty (`kNoHome`, `kNoList`, `kNoSticky`, no card, no network, the clock unset) and a write fails or changes nothing.
+- **The install order** is the boot's (APP_ARCHITECTURE §3), and it leaves a window:
+  - At `kBoardUp` the live model installs the clock, the card, the lists, Settings' storage and Welcome's flag, before `StartUi` builds Home.
+  - At `kReady` it installs the recorder and transcription, the summaries, Gemini and Wi-Fi, each under the display's lock.
+  - **A screen opened in between reads the empty model.** When Wi-Fi's table lands, Settings redraws (`settings::StorageChanged`, called from `live_wifi::Start`), and Wi-Fi redraws and starts the scan its opening owed. Summary, Details and Vibe check redraw through Gemini's and Wi-Fi's bar calls (`ShowGemini` calls `live_summary::LinkChanged`).
+  - **A hold of OK before the recorder is installed is refused with no cue**, because Record's table, which carries the card flag, installs at `kReady` (§14).
+  - `TestBootWindow` in `settings_lvgl_test`, `wifi_lvgl_test` and `summary_lvgl_test` pins it (`world::board_up_only`), and `TestNoTables` in `live_model_test` pins the empty reads.
+- **The model keeps its own** what the screens share across their rebuilds, none of it a service's:
+  - each request's phase, generation and told flag: Summary, Ideas, Notes, To-dos, Details' own, Record, and Time's save and sync;
+  - which list Details opened from (`DetailsFrom`, `OwnerOf`) and Details' copy of the recording (`CopyLive`, `FindInLists`, `KeepLiveId`), held in PSRAM (below);
+  - the power-off and sleep marks (`MarkPoweringOff`, `MarkAsleep`) and the network's time landing (`LandNetworkTime`);
+  - the access point's toggle, `TimeZoneNames`, and how Welcome opened (`OpenWelcome`, `MarkWelcomeSeen`).
+
+Home's states, as `tests/host/home_lvgl_test.cpp` draws them: the test sets the world stand-ins' data (`world::mounted`, `world::listing` in `tests/host/stand_ins/world.h`) and the live model boots over it:
+
+| State | Home shows | Status bar |
 | --- | --- | --- |
 | P1 populated | tracker 2 of 5; badges 3, 12, 5 | B1: 10:42 AM, Wi-Fi connected, Gemini, 82 % |
 | P2 partial | "No to-dos yet" and an empty bar; a badge on Notes only (3) | B2: 9:05 AM, Wi-Fi off, 15 % |
@@ -208,10 +225,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 | E empty | the first-capture banner, no badges | B3: 12:00 PM, phone setup, 100 % charging |
 | N no card | the no-card banner, no badges, the slashed mic | B1 |
 
-- **The mock's clock is static**; on the device the live clock is the RTC's and ticks on the minute
-  (`motion.clock-tick`, §19), and the tick's refresh cost is measured on the glass (§7).
-- **The mock is temporary and is being dropped** (`[P]`, 2026-12-23: "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely"). The variants above and in §8 to §18 drive nothing since step 3b of slice 7 (§6, §19) moved the host tests onto the live model, and step 3c deletes them; no bench word shows them, since the `mock` word is gone (3a). B5, the widest bar, is drawn by `tests/host/home_lvgl_test.cpp` only.
-- **The three working decks and Details' working copy stand in PSRAM, not internal RAM.** Follow-ups', Notes' and To-dos' decks hold sixteen recordings over six days each, 468 bytes apiece; Details' copy is one recording and its request, about a hundred bytes. In internal RAM the decks grew it 1,168 bytes over the last commit, past the code check's 1,024-byte cap (`verify.py proxies`, 2026-12-06). In PSRAM it is 144 bytes under. `mock_model.cpp` marks them `EXT_RAM_BSS_ATTR` with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`, and a deck or Details' copy is zero until `Use()` or an Open loads it. No interrupt or flash write reads a deck. The host build, with no `esp_attr.h`, defines the attribute empty. Each deck stays its own, so isolation holds.
+- **The clock is the RTC's** and ticks on the minute (`motion.clock-tick`, §19); the tick's refresh cost is measured on the glass (§7). B5, the widest bar, is drawn by `tests/host/home_lvgl_test.cpp` only.
+- **Details' working copy and its own request stand in PSRAM**, beside the radio's libraries' variables that are the reason the setting is on (STICKY_HARDWARE_SPECS §2). `model.cpp` marks `s_details` and `s_details_own` `EXT_RAM_BSS_ATTR`, with `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in `sdkconfig.defaults`; both are zero until an Open fills them. They are 76 bytes `[D build/folloup.map, 2026-12-24]`, kept out of the internal RAM the radio needs. No interrupt or flash write reads them. The host build, with no `esp_attr.h`, defines the attribute empty.
 - **A battery whose level is unknown** is the empty glyph and "--%", and Wi-Fi connecting is "not connected": the old's art has neither (`[R]`).
 - **The glyphs** are the earlier firmware's 44 px art 1:1 (the footer's five, the mic, the banner's icon, the battery 42 × 22), its own 36 px
   star by the greeting, the status star and the Wi-Fi at the 32 px box. The Wi-Fi is cut like the rest, as mock 6 drew it. The script `make_marks.py` documents the rule.
@@ -251,7 +266,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The kit page, host-only, keeps its title bar and Back, with no global footer | `[R]` | Zero layout change to the fixture (DESIGN → Exceptions → The kit page) |
 | The keyboard keeps its `title-bar` | `[R]` | It covers the whole glass |
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
-| The mock's clock is static; the device's is the RTC's and ticks on the minute (§19) | `[R]` | DESIGN's `motion.clock-tick`; the tick's refresh cost is measured on the glass (§7) |
+| The clock is the RTC's and ticks on the minute (§19) | `[R]` | DESIGN's `motion.clock-tick`; the tick's refresh cost is measured on the glass (§7) |
 | An unknown battery is the empty glyph; connecting is "not connected" | `[R]` | The old's art has neither |
 | A completed follow-up stays in the list, in its place, its box ticked: the list holds every recording with `follow_up` or `follow_up_completed`, the box is `follow_up_completed`, and Mark complete and Mark incomplete toggle it | `[P]` 2026-12-02 | The person's ruling, a change to the earlier firmware's logic (`follow_up_page_runtime.cpp`, its complete handler). A completed follow-up is drawn as a completed to-do is (`todos_page_coordinator.cpp`, `accessory.checked = metadata.completed`). Home's Follow-ups badge counts every row, completed ones included |
 | The actions sheet's second option reads "Mark complete", and on a completed follow-up "Mark incomplete" | `[P]` 2026-12-02 | The person's words, over "Complete follow-up" and over "Reopen", which reads like Open; the To-dos' pattern (`todos_page_runtime.cpp`, the to-do's own sheet) |
@@ -291,7 +306,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Follow-ups tells a refused write as Notes and To-dos do: an error toast over the footer's tiles, the page as it was and the focus back on the recording, with `sound.error`. Delete refused: "Couldn’t delete the follow-up. Try again."; Mark complete or Mark incomplete refused: To-dos' "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again.", which `words.h` now holds for both screens; the card gone: `kDeleteNoCard` for Delete and `kNothingChanged` for the marks | `[P]` 2026-12-21 | The person's "Yes, approve both" on the error-recovery brief and its words, recorded by `verify.py approve` as `ux brief.md` and `copy words.md` (the commit's Verified line names them); they then said "drop those fixes" for the other five items and "yes build 2" for this one |
 | With the card gone, Mark complete and Mark incomplete tell "No SD card, so nothing changed. Insert one and try again." | `[R]` | The table's rule: "Couldn’t <action>: no SD card. Insert one and try again." where it fits 60 characters; "mark complete" makes it 61 and "mark incomplete" 63, so the 57-character fallback stands |
 | A to-do's done and a follow-up's completion are two acts and two flags: To-dos' Mark complete sets the to-do's `completed`, Follow-ups' sets `follow_up_completed`, and neither touches the other | `[R]` | The table's question 1, read from the Follow-ups ruling of 2026-12-02 above (`[P]`): the earlier firmware keeps them apart (`todos_page_runtime.cpp`, `follow_up_page_runtime.cpp`) |
-| To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave the done flag as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`). It also clears `follow_up_completed` when the pin flips; the mock holds no such flag, because To-dos draws only the pin (§12) |
+| To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave the done flag as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`). It also clears `follow_up_completed` when the pin flips; To-dos draws only the pin and the done box, so that flag is no part of its data (§12) |
 | A done to-do keeps its place in the list and is never greyed; the box ticks in place at Mark complete, as Follow-ups' does | `[R]` | The approved draw, and Follow-ups' ruling of 2026-12-02 |
 | To-dos' empty state reads "No to-dos yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose To-do.", "Insert one to see your to-dos.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Notes and Follow-ups, whose rows stand above |
 | To-dos' empty mark is the task mark at a 64 px art box, 59 × 50 of ink, a new cut from the earlier firmware's art | `[R]` | The approved draw's empty page shows it at that size; DESIGN → Exceptions → The empty-state pin names it ahead of its cut |
@@ -306,11 +321,10 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Transcribe, while another recording is being transcribed, is disabled and the empty block reads "Another recording is being transcribed. Try again when it’s done.", its linked reason and never a toast | `[P]` 2026-12-06 | The person: "A (Recommended)", the `ux-content-writer`'s option A over the table, which has no line for it (§13) |
 | When Details pops, Follow-ups, Notes and To-dos apply their rows again and arm their toast callback again, so a transcript made on Details shows in its row at once and a running wait comes back | `[P]` 2026-12-06 | The person: "Refresh on return (Recommended)" (§8, §11, §12, §13) |
 | When a transcript arrives on Details, the focus moves to the words with the ring on them, only if it is on the words, Back or Transcribe; a footer tile keeps its focus | `[P]` 2026-12-06 | The person: "Ring on the words (Recommended)", then "Only from Details' own (Recommended)"; approved mock 3 draws the ring there (§13) |
-| The mock variants are shown on the board with the `mock` console word. Superseded by the 2026-12-23 row (§6): the word is gone | `[R]` | Through `app_hooks`, so the shell names nothing |
-| The mock data was temporary, for the UI work only, and is dropped completely; no variant moves into a host fixture | `[P]` 2026-12-23 | The person: "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely". It replaces the plan to keep the variants as a `tests/host` fixture (§6) |
+| The mock data was temporary, for the UI work only, and is dropped completely; no variant moves into a host fixture | `[P]` 2026-12-23 | The person: "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely". No variant becomes a `tests/host` fixture (§6) |
 | Every host test builds the real screens on the live model, with stand-ins only for the hardware and the outside services, never variant data | `[P]` 2026-12-23 | The person: "Any test should be testing the actual build UI not through mocked data" (§1, §6) |
-| A screen test's state the live logic cannot draw takes the live frame: lists in newest-first order (Notes' N4 and N8, Follow-ups' F4, To-dos' D4 and D8 show times that sort into the drafts' rows), Home's B4 with no clock reads "Date not set", the day before reads "Yesterday" (Record's R12), and a network name stops at 32 bytes (Wi-Fi's W7) | `[P]` 2026-12-23 | The person: "Accept" and "Accept all three"; only those frames' text differs from the drafts |
-| A transcription Details starts on a recording opened from Notes or To-dos is that list's request, as the drafts have it: Back shows the list's wait, and the list tells the outcome in its own words | `[P]` 2026-12-23 | The person: "Port it to the drafts". Notes' N5, To-dos' D5 and Details' wait after Back match the drafts byte for byte (§13) |
+| A screen test's state the live logic cannot draw takes the live frame: lists in newest-first order, Home's bar with no clock reads "Date not set", the day before reads "Yesterday", and a network name stops at 32 bytes | `[P]` 2026-12-23 | The person: "Accept" and "Accept all three"; only those frames' text differs from the drafts. The frames: the audio-only and extremes frames of Notes (`n4_audio`, `n8_extremes`) and To-dos (`d4_audio`, `d8_extremes`) and Follow-ups' first frame (`f4`), whose times sort into the drafts' rows; Home's bar with no clock (B4, `home_lvgl_test.cpp`); Record's notes frames on a day before (`r12_*`); Wi-Fi's long-name frames (`w7_long_*`). Each is in its test's `build/host/<screen>/` |
+| A transcription Details starts on a recording opened from Notes or To-dos is that list's request, as the drafts have it: Back shows the list's wait, and the list tells the outcome in its own words | `[P]` 2026-12-23 | The person: "Port it to the drafts". Notes' wait, saved, failed and limit frames (`n5_*`), To-dos' (`d5_*`) and Details' wait after Back match the drafts byte for byte (§13) |
 | `lvgl_display::SetOkHoldHandlers` takes two handlers: a start when the hold is taken and an end at its release | `[R]` | Record needs both edges of the hold (§14) |
 | Record is built from mock 3 over the approved words `settings_record_details_strings2.md` §3, with the sheet's "Save recording as" on Note and no foot | `[R]` | The approved draw (§14), which the person approved as a whole; the recovered `record_mock3.jpg` stands for the approved `record_mock3.png` |
 | The save sheet has no Cancel: Discard is its way out, and only a row closes it | `[R]` | The earlier firmware's modal has no Cancel; DESIGN → Exceptions → The save sheet has no Cancel |
@@ -323,20 +337,19 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A hold clears an outcome toast that stands, and leaves a wait | `[R]` | The hold is a press the router does not see; a press takes an outcome away and leaves a wait (DESIGN → Components → The kit → Toast). A wait is a disabled control's reason |
 | A recording's outcome can replace the wait on Summary or Settings. When it goes at the next press and the request still runs, the wait shows again as the busy button's linked reason | `[R]` | Extends the `[P]` 2026-12-06 row "When an outcome toast of Delete or Follow up replaced the wait…", "Show the wait again". Vibe check's own case is §10. Here it covers every busy button whose reason is a wait, under this fix's scope (§9, §15) |
 | A save sheet that closes with no row chosen, and one that cannot open, discard their clip and tell "Recording discarded", for any close (DESIGN → Exceptions → The save sheet has no Cancel). The next hold's discard of a clip left behind stays as a backstop | `[P]` 2026-12-06 | The person: "Say Recording discarded". The earlier firmware keeps one clip, which a closed sheet cannot answer (§14) |
-| A saved Note or Idea goes into Notes' deck, tagged Note or Idea; a To-do into To-dos' deck, stored as the kind `kTask` and drawn "To-do" | `[R]` | Notes lists both kinds (§11); the earlier firmware's `RecordingTag::kTask` (§12) |
-| The write lands by the bench word `rok` or `rfail`, and the transcription after it by `rtok`, `rtfail` or `rtlimit`, as every request does in the mock. Superseded by the 2026-12-23 row (§6): the words are gone, the live model lands them | `[R]` | The mock has no storage or service to land them (§4) |
-| With Gemini ready and no transcription running, a saved recording is transcribed at once, as the deck's own request; a failure is told "Saved, no transcript" | `[R]` | The earlier firmware transcribes after a save; the deck's request is the one the one-at-a-time guard sees (§14) |
+| A saved Note or Idea goes into Notes' list, tagged Note or Idea; a To-do into To-dos' list, stored as the kind `kTask` and drawn "To-do" | `[R]` | Notes lists both kinds (§11); the earlier firmware's `RecordingTag::kTask` (§12) |
+| With Gemini ready and no transcription running, a saved recording is transcribed at once, as the model's own request; a failure is told "Saved, no transcript" | `[R]` | The earlier firmware transcribes after a save; the model's request is the one the one-at-a-time guard sees (§14) |
 | The hold sounds `sound.recording-start` and the sheet's opening `sound.recording-stop`; a clip that fails sounds only `sound.error`, through its toast | `[R]` | DESIGN → Motion → Sound: a recording opens and closes on those words, and one that fails closes on `sound.error` |
 | Settings keeps `edge`, 24 px, side margins, not Home's 16 | `[P]` 2026-11-30 | The person's ruling (DESIGN → Exceptions → The port's side margin) |
 | Settings' storage row says "SD card", not "Ext storage", and under the heading it reads "Storage / SD card" | `[P]` 2026-11-30 | The person's answer to the string table: "Settings call it SD card, Setup guide" |
 | "Manual" is renamed "Setup guide" until it is removed; it opens the walkthrough | `[P]` 2026-11-30 | The same answer. The walkthrough is Welcome, and the button opens its `welcome` route (§15, §18) |
 | Settings' page is built from mock 2's first page (mock 1 with the access point's description under its row, not inside it) over the approved words, `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it. The recovered `settings_mock2.jpg` stands for the approved mock | `[R]` | The approved draw (§15) |
-| The Access point toggle on turns Wi-Fi on, and Wi-Fi off turns the access point off; the status bar's Wi-Fi glyph says phone setup while the access point is on, and shows no Gemini star while Wi-Fi is off | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it. The bar follows the two toggles in the mock |
+| The Access point and Wi-Fi toggles keep the earlier firmware's coupling, and the status bar follows both; what each toggle does is stated in [§15](#15-how-settings-is-built) | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it |
+| Settings' access point row keeps its approved look and is fed by logic: its name and address are the earlier firmware's, read from the station MAC and a constant, not typed into a screen; no hotspot starts, and the setup page waits for slice 4 | `[R]` | The name and the address are stated once, in [§15](#15-how-settings-is-built), with their sources |
 | Format SD stays enabled with no card and says "No SD card. Insert one to format it." as an error toast; with a card it asks "Format SD card?" first, on Cancel | `[R]` | The earlier firmware's logic (`page_input_runtime.cpp`), and `settings_record_details_strings2.md`'s keep-the-old-logic rule |
 | The format's wait and outcomes are the kit's Toast, over the footer's tiles: the wait, "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
 | The wait says how long and that nothing responds: "Formatting SD card… About N seconds. Nothing responds.", N estimated from the card's size (§19); every press is dropped until the outcome | `[P]` 2026-12-22 | The person: "The message should indicate formating and the duration … Keys should be ignored during this time frame", and of the words: "Use the UX Content writer for this". The writer's pick: "About" for an estimate, "Nothing responds." for keys and touch alike |
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
-| A card formatted shows the card empty again: "32.0 GB free" and a bar at 1 %, the same card as G1's "28.4 GB free" at 12 % used | `[R]` | The mock has no card to measure; the number is the mock's own, and the logic gives the real one (§7) |
 | Setup guide pushes `welcome` and Welcome opens on its first card | `[R]` | The earlier firmware's Settings button raised the onboarding page again (`app_shell.cpp`); Welcome is built (§18) |
 | Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 | Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
@@ -357,7 +370,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The count line hides while a toast shows, as it does for the empty states, so a three-line toast slices no letters | `[P]` 2026-12-07 | The person: "Hide the count" |
 | The count is blank while a scan runs | `[R]` | The old page left its status line blank while scanning; a list kept for the network in use would otherwise say "1 network found" with no sign of the scan |
 | The network chosen is the one kept by name, else the join's network, else the one in use, else the first | `[R]` | The old coordinator's rule (`wifi_page_coordinator.cpp`) with the join's network, so a screen built while a join runs or has landed opens on it, as mock 3's toast frames draw |
-| Wi-Fi's radio is Settings' toggle: one state. Off lists nothing and keeps the connection, and on again lists the networks and the one joined; every Settings variant stands the connection as W1 has it | `[R]` | The earlier firmware's `wifi_service.cpp`: the radio is the service's, the page only reads it. The bar says connected only while Wi-Fi is on and a network is joined |
+| Wi-Fi's radio is Settings' toggle: one state. Off lists nothing and keeps the connection, and on again lists the networks and the one joined | `[R]` | The earlier firmware's `wifi_service.cpp`: the radio is the service's, the page only reads it. The bar says connected only while Wi-Fi is on and a network is joined |
 | The keyboard's title is the network's name, or "Wi-Fi password" when the name is wider than the content column; the action is "Connect" and takes an empty password | `[R]` | `wifi_strings2.md`'s keyboard table; the old sets no minimum |
 | A join landing while a screen covers Wi-Fi is told once, when Wi-Fi is on top again, and a screen built after it tells nothing; a wait is told whenever the screen is built while it lasts | `[R]` | The rule of every request's news (§9, §15) |
 | OK or a tap on the network in use opens a network details page with Back and Forget: an addition to the old page, which had none | `[P]` 2026-12-22 | The person: "On a connected network item with a check clicking on it opens a network details page in that page provide the network it's details status and the option to forget or back to go back to the network list", then "Approve" on the UX brief `network_details_ux1.md` |
@@ -390,7 +403,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The word on screen is "focus", never "ring" or "black frame"; card 2 adds "Recordings are kept on the SD card."; card 5 is the shorter line | `[P]` 2026-11-30 | The person: "call it Focus not ring or black frame", and the answers beside it |
 | Card 4's words end "To turn it off, hold OK and UP together." and drop "or use Settings", since Settings has no Turn off | `[P]` 2026-12-07 | The person: "Drop \"or use Settings\"" |
 | Card 4's label "Off: hold OK + UP" wraps to two lines, "Off: hold" over "OK + UP", beside its arrow, and the art stays | `[P]` 2026-12-07 | The person: "Wrap to two lines". It closes the open item of §7 |
-| The first-run flag is `Welcome().seen` in the mock model, set by default, so a boot and every other screen stand as they were; `mock o1..o6` unset it. Superseded by the 2026-12-23 row above: the words are gone, and the flag is the stored one alone (§19) | `[R]` | The old `OnboardingViewed` is a stored flag, which the live model reads on the device (§19). A default of set keeps the port's frames unchanged (§18) |
+| The first-run flag is the stored one alone: `Welcome().seen` is false until `LiveWelcome` is set | `[R]` | The old `OnboardingViewed` is a stored flag, which the live model reads on the device (§19, §18) |
 | At the first run Welcome is the first frame, instead of Home, and Home is never drawn before it | `[R]` | The old showed onboarding instead of Home (`app_shell.cpp`, `OnboardingViewed`). The build pushes it from Home's first entry, inside `router::SetRoot`, before the first refresh (§18) |
 | Skip and Done on the first run mark Welcome seen and return to Home; from Setup guide they return to Settings and leave the flag alone | `[R]` | The old `HandleOnboardingDismissIfRequested` marks the flag only for the first run |
 | Holding OK records over Welcome and never leaves it; Skip is the way out | `[R]` | DESIGN → Focus and input: holding OK records on every screen |
@@ -406,24 +419,22 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 ## 6. Marked for removal
 
-**What is left marked for removal is the mock model: its variants, `Use(...)`, refusal knobs and branches, which no host test calls any longer; the `mock` word is gone. The hardware test is kept, in the bench build only, and is not marked for removal.**
+**Nothing of the port is marked for removal. Setup guide, its `welcome` route and Welcome are kept, and so is the hardware test, in the bench build only.**
 
 - **`main/app_features.def` lists `FEATURE(folloup)` and `FEATURE(bench_console)`.** `bench_console` owns UART0 and `key`, `sound`, `shot` and `help`;
   features add their words through `app_hooks::OnConsoleWord`. In the shipped app no route `hw` exists and no tile opens a bench screen.
 - **`components/hw_test` is the bench build's feature, in the bench build only** (`[P]` 2026-12-23, "Bench build only"): the shipped image holds none of its code ([APP_ARCHITECTURE §4](APP_ARCHITECTURE.md#4-adding-a-feature)).
 - **The UI kit page is a host-only fixture**, `tests/host/kit_page.cpp`: routes `kit` and `kit.status`, built by no firmware (`[P]` 2026-12-23, "Keep it, host-only"). The screen audit draws FolloUp's own screens (`[P]` 2026-12-23, "FolloUp's own screens").
-- **The mock is dropped completely, in three steps** (`[P]` 2026-12-23: "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely"; "Three steps"). No variant moves into a `tests/host` fixture.
-  - **3a, done:** the bench words `mock`, `archive` and `card` are gone, with the model's `HasLive`, `ForceMock` and `MockForced` and every check of it in `live_model.cpp`, `live_summary.cpp` and `live_wifi.cpp`, `recording_service::MakeSilentClip` and `storage_service::LogDebugStatus`'s root-directory log. The shipping image is 1,980,320 bytes, 10,640 under the last commit's 1,990,960 `[MEAS 2026-12-23, build/folloup.bin after idf.py build]`. The host tests pass and the screen audit's 44 frames and their face lists are byte-identical to the last commit's. On a V1.0 the shipping build boots clean, `help` lists no gone word, each answers `unknown command`, and Home draws from the card `[MEAS 2026-12-23, V1.0, boot_check.py and console_word.py]`.
-  - **3b, done in the tests:** the host screen tests and the audit build the shipped screens on the live model over one world of stand-ins, `tests/host/stand_ins/world.cpp`, booted before `app_hooks::Seal()` and sourced as `@tests/host/stand_ins/live.sources` (§1, rule 8). The audit's 45 frames match `approved_frames.sha`. The person settled the states the live logic cannot draw (§5, 2026-12-23).
-  - **3c, to do:** the variants, every `Use(...)`, the refusal knobs (`RefuseForgets`, `SetNextSaveFails`, `SeedIdeas`, `SetIdeasLink`, `SetIdeaAudioOnly`, `SetSummaryLink`, `SetDetailsGemini`) and every mock branch are deleted, and `mock_model` becomes `model`. Settings' access point row keeps its approved look, fed by logic: the name "Followup-" plus the last three bytes of the MAC, the earlier firmware's setup address, with no hotspot started until the setup page.
-- **What 3c deletes, by screen:** the mock's writes and data the ported logic now does; nothing replaces them.
-  - Follow-ups: `SetFollowupCompleted`, `DeleteFollowup`. Summary: `RequestSummary`, `FinishSummary`, `MarkSummaryTold`, `SetSummaryLink`. Vibe check: `Ideas()`, `IdeaAt`, `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe`, `FinishTranscribe`, `MarkTranscribeTold`, `SeedIdeas`.
-  - Notes: `Notes()`, `SetNoteFollowUp`, `DeleteNote`, `MakeNoteATodo`, `FinishNoteTranscription`, `MarkNotesTold`. To-dos: `Todos()`, `SetTodoFollowUp`, `SetTodoCompleted`, `DeleteTodo`, `FinishTodoTranscription`, `MarkTodosTold`. Details: `Details()`, `OpenDetails`, `StartDetailsTranscription`, `FinishDetailsTranscription`, `MarkDetailsTold`, `SetDetailsGemini`.
-  - Record: `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording`, `LastSavedTag`. Settings: `Settings()`, `Use(SettingsVariant)`, `SetWifi`, `SetAccessPoint`, `StartFormat`, `FinishFormat`, `MarkFormatTold`; the "Setup guide" button and its `welcome` route go with Welcome and the person's removal of it (§5).
-  - Welcome: `Welcome()`, `Use(WelcomeVariant)`, `OpenWelcome`, `MarkWelcomeSeen`; the stored first-run flag replaces `Welcome().seen`, `settings.cpp`'s `OnSetupGuide` calls `OpenWelcome`, and `welcome::OpenAtFirstEntry` goes with them.
-  - Wi-Fi: `Wifi()`, `Use(WifiVariant)`, `StartScan`, `FinishScan`, `StartConnect`, `FinishConnect`, `Disconnect`, `Forget`, `RefuseForgets`, `MarkConnectTold`, `MarkDisconnectTold`, and the connection the Settings model's `SyncSettingsBar` reads. Time: `Time()`, `Use(TimeVariant)`, `SaveTime`, `FinishTimeSync`, `NetworkTime`, `SetNextSaveFails`, `MarkTimeSaveTold`, `MarkTimeSyncTold`, and the zone table `TimeZoneNames`.
-  - 3c also settles the `SetLive...` hooks, the live model's hand-off today.
-- **A seeded card is gone from the bench**; a card the earlier `archive seed` filled is wiped by Format SD or by hand.
+- **The model holds no variant data, and no bench word seeds one** (`[P]` 2026-12-23, §5). The host screen tests and the audit build the shipped screens on the live model over one world of stand-ins, `tests/host/stand_ins/world.cpp`, sourced as `@tests/host/stand_ins/live.sources` (§1, rule 8); every screen test boots before `app_hooks::Seal()`, and Settings, Wi-Fi and Summary boot `kBoardUp` only in their first test (§4, the boot window). The audit's 45 frames match `approved_frames.sha`.
+- **The shipping image is 1,963,216 bytes** `[MEAS 2026-12-24, build/folloup.bin after idf.py build, bench features off]`.
+- **The V1.0 walk** `[FW 2026-12-24, V1.0, the shipping build]`:
+  - The boot is clean.
+  - Settings' access point row showed its name and address with the access point on (§15).
+  - Wi-Fi stayed joined, and the row went with the access point off.
+  - Notes, then Details, then Back showed no toast.
+  - A V2.0 is not walked.
+- **Setup guide, its `welcome` route and Welcome are kept.** No ruling removes them: `welcome::OpenAtFirstEntry` still opens Welcome at the first run, and Settings' Setup guide still pushes `welcome` (§15, §18).
+- **A card an earlier bench's seeding filled** is wiped by Format SD or by hand.
 
 ---
 
@@ -444,7 +455,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the same ADC ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk on USB watching the bolt over many polls; or `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
-| Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The mock holds 16 rows at most (`kMaxItems`, 16 × 36 B of data). The live list holds every follow-up on the card, with no bound (§19, the lists): past about 100 rows the timeline must build only the pages near the one shown, measured on the board first |
+| Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The live list holds every follow-up on the card, with no bound (§19, the lists): past about 100 rows the timeline must build only the pages near the one shown, measured on the board first |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
 | Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
@@ -452,20 +463,14 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Notes' ring off a note under a toast, the wait coming back, and the transcription as a background request are not drawn. They are built from Vibe check's rules and the approved words | Open, the person looks | The person's look at the built sheets and on the glass |
 | To-dos' ring off a to-do under a toast, the wait coming back and the transcription as a background request are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
 | Details' ring off Back under a toast is built from Vibe check's rule and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets and on the glass |
-| Transcribe on Details while a list's request holds an untold outcome for another recording replaces that outcome, so its toast is never told; the deck keeps the transcript. `OpenDetails` keeps an untold outcome, `StartDetailsTranscription` does not: the mock holds one request a list (§13) | Open | The ported logic: an outcome is an event on its own request |
+| Transcribe on Details while a list's request holds an untold outcome for another recording replaces that outcome, so its toast is never told; the list keeps the transcript. `OpenDetails` keeps an untold outcome, `StartDetailsTranscription` does not: the model holds one request a list (§13) | Open | The ported logic: an outcome is an event on its own request |
 | Vibe check's own request stands outside the one-at-a-time guard of Notes, To-dos and Details (§13); the earlier firmware's `request_in_flight` is one guard for all | Open | The ported logic: one transcription service and one guard |
-| Home's To-dos badge and tracker count the recordings the logic gives, and To-dos' done flag feeds "2 of 5 done"; the mock model keeps each apart | Open | The ported logic |
-| A recording saved over Home leaves Home's badges and tracker as they were, and Vibe check's deck takes no saved Idea; each mock deck stands apart (§14) | Open | The ported logic: one archive |
-| Step 3c: the variants, every `Use(...)`, the refusal knobs and every mock branch are deleted and `mock_model` becomes `model`; Settings' access point row keeps its approved look, fed by logic (the name "Followup-" plus the last three bytes of the MAC, the earlier firmware's setup address), starting no hotspot until the setup page | Open | 3b done; then the deletion, with the host tests and the audit passing; the access point's own page waits for slice 4 (§19) |
 | The error "Recording too short to keep. Hold AI longer." says AI, where DESIGN calls OK the AI button (Focus and input) | Open, the person looks | The `ux-designer`'s pass over the string table |
 | The lag between OK's down edge and the tile at 1 s (§5) | Open | A look at the glass: whether the lag reads as a missed press |
-| A new recording's transcription can replace the untold outcome of its deck's previous request, so that toast is never told (the same rule as Details', above) | Open | The ported logic: an outcome is an event on its own request |
-| A deck holds 16 recordings over 6 days, so a save into a full deck fails with "Couldn’t save the recording. Check the SD card." | Open | The ported logic sets the bound (the same as Follow-ups' row cost, above) |
-| The mock has an id for each of 32 saves from boot and gives none twice, so the 33rd save fails with the same words, whatever the decks hold; mock only (§14) | Open | The ported logic: each recording has its own id |
+| A new recording's transcription can replace the untold outcome of its list's previous request, so that toast is never told (the same rule as Details', above) | Open | The ported logic: an outcome is an event on its own request |
 | Record's tile stays black while a hold runs and the glass refreshes only at its edges; the refresh the tile's partial takes, and the clip's cap at 10 s on the glass | Open | A look at the glass on a V1.0 and a V2.0 |
 | Whether a black focused row costs too many pixels a step: the share of the glass a step changes is 0.1479 (56,787 px) with the rows 440 wide, under the audit's 0.15 | Open | The person's walk on the glass; the ring alone is option B |
 | Settings' toast of three lines over Setup guide with its ring off is not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
-| A card formatted reads the card empty again, a number the mock invents (§5); no deck, count or banner on another screen changes, since each mock deck stands apart (§14) | Open | The ported logic: one archive, and the card's real free space |
 | Time's rollers: the time a partial refresh of a step on a roller `139 × 112` takes on the board; the page itself looks right on both panels | Open | A timed roller step on a V1.0 and a V2.0 |
 | The Day roller's shorter list when the month or the year changes, and the day brought in to the last, by touch and key on the glass | Open | A look at the glass |
 | The ring parked on Year while Save is disabled for the sync, and shown again at the next press when a toast covers it | Open, the person looks | A look on the glass: whether Year is the neighbour a person expects |
@@ -523,19 +528,19 @@ The earlier firmware's files named in the rows are kept outside the repo.
 - **`ui::Type::kTitle`** is the Sticky's words.
 - **The words** both screens share are `components/folloup/words.h`.
 
-### The data the mock model adds
+### The data the model holds
 
-`mock_model.h` holds it. The screens read nothing else, so the ported logic replaces it.
+`model.h` holds it. The screens read nothing else, so the logic behind it changes no screen.
 
-| Data | Holds | Variants |
-| --- | --- | --- |
-| `FollowupsData` → `FollowupDay` → `FollowupItem` | `card`; days newest first, each with its label and recordings newest first; an item has `recording_id`, `audio_only`, `time`, `duration`, `tag`, `body` (transcript, transcribing or none), `words` and `checked` | F1 twelve over four days, three pages, two completed; F2 empty; F3 no card; F4 the extremes: the widest header line (an 8-character time, "10 s", "To-do": 5 px to the pin), a completed row, "Transcribing…", a day of another year ("Wed 26 Nov 2025"); F5 Delete refused; F6 Mark complete and Mark incomplete refused; F7 the card gone, Delete and the marks refused for it (F5 to F7 show F1's list) |
-| `StickyData` → `StickyItem` | `items`, `count`, `no_card`, `repeat`; an item has `date`, `time`, `duration`, a `tag` enum, `transcript_glyph`, `words_state` (transcript, pending or none) and `words` | S1 five; S2 one; S3 none; S4 no card; S5 a long transcript on the second (three pages); S6 the extremes, 99 of one widest item (`repeat`) |
+| Data | Holds |
+| --- | --- |
+| `FollowupsData` → `FollowupDay` → `FollowupItem` | `card`; days newest first, each with its label and recordings newest first; an item has `recording_id`, `audio_only`, `time`, `duration`, `tag`, `body` (transcript, transcribing or none), `words` and `checked` |
+| `StickyData` → `StickyItem` | `items`, `count` and `no_card`; an item has `date`, `time`, `duration`, a `tag` enum, `transcript_glyph`, `words_state` (transcript, pending or none) and `words` |
 
-- **`Followups()`** is the list the model holds: the live model's, from the card, on the device and in every host test; in the mock, a working copy of the variant. `SetFollowupCompleted(id, bool)` and `DeleteFollowup(id)`, the two writes the screen makes, show in it. Both answer `kDone`, `kFailed` (an unknown id, or a mock variant that refuses) or `kNoCard`, as Notes' and To-dos' writes do, and a refusal changes nothing. The mock's `Use(...)` puts its variant back.
+- **`Followups()`** is the live list, from the card, on the device and in every host test. `SetFollowupCompleted(id, bool)` and `DeleteFollowup(id)`, the two writes the screen makes, go through `LiveFollowups` and show in it. Both answer `kDone`, `kFailed` (an unknown id) or `kNoCard`, as Notes' and To-dos' writes do, and a refusal changes nothing.
 - **The counter, the pages and the lane** are the timeline's own arithmetic from the days, never the model's.
-- **The logic must give later:** recordings with `follow_up` or `follow_up_completed`, newest first, in the order §19's "The lists" gives.
-  - The transcript state: the earlier firmware knows only whether there is a transcript, so "Transcribing…" against "No transcript" needs the transcription service's pending or failed flag.
+- **The live model gives** the recordings with `follow_up` or `follow_up_completed`, newest first, in the order §19's "The lists" gives.
+  - The transcript state: the earlier firmware knows only whether there is a transcript, so "Transcribing…" against "No transcript" comes from the transcription service's pending or failed flag.
   - The card's presence.
   - Home's badge and both lists come from the same recordings.
 
@@ -570,17 +575,8 @@ None in the glass.
 - **Summarize** is `MakeButton`, the action, 448 wide. It is disabled for the first three causes while no summary shows, with the view's line linked as its reason (`LinkDisabledReason`); it is enabled for "No SD card" and "none yet".
   - **While a summary is being made** it is disabled too, and reads "Summarizing…", greyed and unreachable (`[P]` 2026-12-06; the drawn ring on a busy button is not built). The wait toast's words are its linked reason. A recording's outcome can replace the wait, and the next press brings it back while the summary still runs (`OnToastGone`, as Vibe check's, §10). The ring leaves it for the segment's chosen half, as a disabled control's does, and when the request ends in success or failure it is enabled again. The ring returns to it only if the ring is on Summarize at the press and still rests on the segment's half, shown, at the outcome.
   - **With a summary showing and Wi-Fi or Gemini gone** (or no notes or to-dos to feed it) it stays enabled, and a press shows the cause as an error toast in the view's own line for it, word for word: "Summaries need Wi-Fi. Connect to a network to get one." and "Summaries need Gemini. Check its key on the FolloUp setup page." (`[P]` 2026-12-06, the table 2 line, §5). The press asks the model nothing. These two lines are the view's reason lines; the `ux-designer`'s read of them as toasts is open (§7).
-- **The request:** a press calls `RequestSummary(kind)` and applies the model: the wait toast and the busy label. The outcome (`FinishSummary`, or the service's news on the device) replaces the wait with its done or error toast, the busy label goes, and on success the kind's new summary stands in the view. A failure leaves the old summary in the view. News is told once for each `request.generation`, and an outcome once in all (`[P]` 2026-12-06). The model's `told` (`MarkSummaryTold`) outlives the screen, so reopening Summary after Home shows the outcome quietly, with no toast and no sound. A wait shows whenever the screen is built while it lasts. An outcome that lands while the screen is away is told once, when it is next built. `told` and `SetSummaryLink` (Wi-Fi or Gemini going while a request is in flight) are the model's, and go with it (§6).
+- **The request:** a press calls `RequestSummary(kind)` and applies the model: the wait toast and the busy label. The outcome (`FinishSummary`, or the service's news on the device) replaces the wait with its done or error toast, the busy label goes, and on success the kind's new summary stands in the view. A failure leaves the old summary in the view. News is told once for each `request.generation`, and an outcome once in all (`[P]` 2026-12-06). The model's `told` (`MarkSummaryTold`) outlives the screen, so reopening Summary after Home shows the outcome quietly, with no toast and no sound. A wait shows whenever the screen is built while it lasts. An outcome that lands while the screen is away is told once, when it is next built. `told` is the model's own state, kept with the phase and the generation (§4).
 - **The earlier firmware's logic kept:** Notes and To-dos, the empty line's two causes, `RequestSummary` refusing with no change in flight or uninitialized, a failed queue as its own failure, toasts once per generation, summaries saved to the SD card (the logic's, not drawn). Changed by the person: the press without Gemini is no longer a no-op with a summary showing (it shows the cause), and Summarize is disabled while a request is in flight.
-#### Mock variants
-
-- **The variants** U1 to U14 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6):
-  - U1 populated: the notes' summary runs four pages. U2 one page each.
-  - U3 empty. U4 no Gemini, the bar with no star. U5 no card. U10 no Wi-Fi. U11 nothing to summarize.
-  - U6 waiting. U7 done, with a new summary. U8 failed.
-  - U9 the extremes: the widest bar, the longest summaries at eight and four pages, and Gemini's-limit failure.
-  - U12 a summary showing and Wi-Fi lost. U13 a summary showing and Gemini lost. U14 a summary showing and no notes or to-dos to feed one: Summarize enabled, and a press shows the cause as an error toast; the nothing-to-summarize cause stays a toast too (`[P]` 2026-12-06).
-
 ### The Toast
 
 **The Toast is a kit widget that tells a screen's news, a wait or an outcome, over what is under it.**
@@ -635,7 +631,7 @@ None in the glass.
 - **The buttons** are `widgets::MakeIconButton` with four new `IconAction`s (`kDelete`, `kRefresh`, `kFollowUp`, `kTranscribe`): the bin is new (`glyph_delete`, 30 × 34) and the rest are the kit's refresh, check and star (DESIGN → Exceptions → The icon button). Their names are the glyphs alone; the toasts and the dialog say what happened.
 - **The walk** is the words, Delete, Refresh, Follow up, Transcribe (audio-only only, and only while it is enabled), then the footer's five, wrapping. The hidden button and the disabled one are out of the group, and the ring moves as the foot changes. It opens on Refresh, on Transcribe for an audio-only idea, on Follow up beside it while Transcribe is disabled, and on the footer's first tile when nothing is left (`[R]` 2026-12-06, §5).
 - **Transcribe is disabled** in the kit's disabled face while a transcription runs, and with no Wi-Fi or no Gemini (`CauseOf`: Wi-Fi first, as Summary's causes run). Its linked reason (`LinkDisabledReason`) is the toast showing while one runs: the wait's, or a Delete or Follow up outcome that replaces it. Otherwise it is the cause, "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page." (`vibe_strings1.md` §2).
-- **The cause** is a label of its own (`s.reason`), not a second line of the words: the same `body` type and width, standing half of `body`'s 40 px line, 20 px, under the "No transcript" line (`[P]` 2026-12-06, §5). Only V12 and V13 show it. The words box holds "No transcript" alone.
+- **The cause** is a label of its own (`s.reason`), not a second line of the words: the same `body` type and width, standing half of `body`'s 40 px line, 20 px, under the "No transcript" line (`[P]` 2026-12-06, §5). It shows when Transcribe is disabled for Wi-Fi or Gemini. The words box holds "No transcript" alone.
 - **The wait comes back.** An outcome that replaced the wait goes at the next press. If the transcription still runs, `OnToastGone` shows "Transcribing…" again; the toast calls it when an outcome goes (`widgets::SetToastGone`). A busy Transcribe has a toast on screen as its reason throughout: the outcome until the press, then the wait (`[P]` 2026-12-06, §5). A request that ended meanwhile leaves no wait to show.
 - **The focus never rests on Transcribe.** A press that starts a request moves it to Follow up beside it; when the request ends, if the person has not moved it, it goes back to Transcribe. A Transcribe disabled for a cause gets no focus when the cause clears (`ShowTranscribe`, which is `SetButtonOff` in `request_button.cpp`, shared with Summary's Summarize; §9). The model refuses to start with no Wi-Fi or Gemini and while one runs (`StartTranscribe`).
 
@@ -648,17 +644,13 @@ None in the glass.
 - **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, `ShowNews` (`news.cpp`, shared with Notes, §11) takes its ring off it (`router::ClearRing`, when the ring's box and the toast's meet) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
 - **The empty panel** keeps the whole panel (`[P]` 2026-11-30). It holds the bulb at a 64 px art box (`kIdeaEmpty`, 38 × 56, DESIGN → Exceptions → Vibe check's empty bulb), then `step-gap` 12 and one `caption-loose` line, centred in the panel. The line is "No ideas to check", or "No SD card" with no card (`words::kNoCard`).
 
-### Mock variants
+### The data the model holds
 
-- **The variants** V1 to V13 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6):
-  - V1 six of nine; V2 one left (no counter); V3 a long idea that pages; V4 an audio-only idea showing; V5 transcribing (the wait toast, Transcribe disabled); V6 empty; V7 no card.
-  - V8 the extremes (99 of 99, "Wed 26 Nov 2025", "10:42 AM", "10 s").
-  - V9 Delete refused; V10 Follow up refused; V11 the card gone, so both refuse with no card.
-  - V12 an audio-only idea and no Gemini, the bar with no star; V13 the same and no Wi-Fi: Transcribe disabled, the cause under "No transcript" saying why.
-  - A transcription's outcome is success, a failure or Gemini's limit.
-- **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `mock_model.h`, with `card`, `count`, `shown`, `initial`, `repeat`, `wifi`, `gemini` and the `transcribe` request. Durations are 1 to 10 s (§5).
-- **The writes** `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe` and `FinishTranscribe` return what the model decided (`kDone`, `kFailed`, `kNoCard`) and show in the working copy. Follow up does not touch Follow-ups' or Home's mock data, which are separate.
-- **The logic must give later:** the recordings of the Idea kind, the next idea's pick, and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
+**Vibe check reads `Ideas()` and `Status()` and nothing else.**
+
+- **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `model.h`, with `card`, `count`, `shown`, `initial`, `wifi`, `gemini` and the `transcribe` request. Durations are 1 to 10 s (§5). The deck, Wi-Fi and Gemini are the live ones through `LiveIdeas` and `LiveTranscribe`; the request's phase, generation and told flag are the model's own (§4).
+- **The writes** `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe` and `FinishTranscribe` return what the model decided (`kDone`, `kFailed`, `kNoCard`) and show in the live list. Follow up flags the recording in the live lists as well (§19, Vibe check's deck).
+- **The live model gives** the recordings of the Idea kind, the next idea's pick, and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
 
 ### Differences from the approved draw
 
@@ -702,16 +694,18 @@ None in the glass.
   - A toast of three lines reaches page 1's last note. Its ring is then off and the focus stays, and the next press shows the ring and presses nothing (`[R]`, §5).
 - **The transcription** of an audio-only note is the logic's request, not an action here. A failed one has no retry on Notes: the sheet has no Transcribe action, as the approved draw shows, so a retry belongs to the ported logic (§5). The wait toast "Transcribing…" shows while it runs, the note's line says the same, and an outcome replaces it once ("Transcript saved", an error, Gemini's limit). A screen built again shows it quietly, and an outcome that replaced the wait goes at the next press and the wait returns (`[R]`).
 
-### The data the mock model adds
+### The data the model holds
 
-| Data | Holds | Variants |
-| --- | --- | --- |
-| `NotesData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is Notes' own), and a `TranscribeRequest` | N1 eleven over four days, three pages, two follow-ups, two audio-only; N2 one left; N3 long words; N4 audio-only notes first; N5 the audio-only note transcribing (the wait toast); N6 none; N7 no card; N8 the extremes (the widest header line, "Transcribing…", another year's day); N9 Delete refused; N10 Follow up and Remove follow-up refused; N11 Make it a to-do refused; N12 the card gone, every write refused for it |
+**Notes reads `Notes()` and `Status()` and nothing else.**
 
-- **The variants** N1 to N12 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6); N5's transcription lands its outcome as a success, a failure or Gemini's limit.
-- **The writes** `SetNoteFollowUp`, `DeleteNote` and `MakeNoteATodo` answer `kDone`, `kFailed` or `kNoCard` and show in the working copy. The model keeps Follow-ups', Home's and To-dos' data apart, so a pinned or moved note changes none of them.
-- **Follow-ups, Notes and To-dos share one `Deck` type** in the model (load, relink, find, remove), each with its own instance, so they cannot drift in shape (§12).
-- **The logic must give later:** the recordings of the kinds Note and Idea, newest first, each with its follow-up flag, the transcript state and the transcription's states, and the card's presence; Home's Notes badge counts the same recordings.
+| Data | Holds |
+| --- | --- |
+| `NotesData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is Notes' own), and a `TranscribeRequest` |
+
+- **The list is `LiveNotes`' and the request is the model's own** (§4); a transcription lands its outcome as a success, a failure or Gemini's limit.
+- **The writes** `SetNoteFollowUp`, `DeleteNote` and `MakeNoteATodo` answer `kDone`, `kFailed` or `kNoCard` and go to the card through `LiveNotes`; the live lists change in place, so a pinned or moved note shows in the others (§19, the lists).
+- **Follow-ups, Notes and To-dos share one `FollowupsData` shape**, so they cannot drift (§12).
+- **The live model gives** the recordings of the kinds Note and Idea, newest first, each with its follow-up flag, the transcript state and the transcription's states, and the card's presence; Home's Notes badge counts the same recordings.
 
 ### Differences from the approved draw
 
@@ -768,16 +762,18 @@ None in the glass.
 | The ruling of 2026-12-06 | "Mark complete"; "Mark incomplete"; "Marked complete"; "Marked incomplete" |
 | Derived, by the table's pattern | "Couldn’t mark complete. Try again."; "Couldn’t mark incomplete. Try again."; "No SD card, so nothing changed. Insert one and try again." for both, since the pattern's own sentence runs 61 and 63 characters |
 
-### The data the mock model adds
+### The data the model holds
 
-| Data | Holds | Variants |
-| --- | --- | --- |
-| `TodosData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is the follow-up flag and `checked` the to-do's done flag), and a `TranscribeRequest` | D1 nine over three days, three pages, two follow-ups, three done, one audio-only; D2 one left; D3 long words; D4 audio-only to-dos first; D5 the audio-only to-do transcribing (the wait toast); D6 none; D7 no card; D8 the extremes (the widest header line, a done follow-up, "Transcribing…", another year's day); D9 Delete refused; D10 Follow up and Remove follow-up refused; D11 Mark complete and Mark incomplete refused; D12 the card gone, every write refused for it |
+**To-dos reads `Todos()` and `Status()` and nothing else.**
 
-- **The variants** D1 to D12 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6); D5's transcription lands its outcome as a success, a failure or Gemini's limit.
-- **The writes** `SetTodoFollowUp`, `SetTodoCompleted` and `DeleteTodo` answer `kDone`, `kFailed` or `kNoCard` and show in the working copy. The model keeps Follow-ups', Notes', Home's and To-dos' data apart, so a done, pinned or deleted to-do changes none of them.
-- **Follow-ups, Notes and To-dos share one `Deck` type** in the model, each with its own instance, so the three cannot drift in shape and never share data.
-- **The logic must give later:** the recordings of the kind To-do, newest first, each with `follow_up` and `completed`, the transcript state and the transcription's states, and the card's presence. Home's To-dos badge and tracker count the same recordings. The earlier firmware also clears `follow_up_completed` when the pin flips; the mock holds no such flag.
+| Data | Holds |
+| --- | --- |
+| `TodosData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is the follow-up flag and `checked` the to-do's done flag), and a `TranscribeRequest` |
+
+- **The list is `LiveTodos`' and the request is the model's own** (§4); a transcription lands its outcome as a success, a failure or Gemini's limit.
+- **The writes** `SetTodoFollowUp`, `SetTodoCompleted` and `DeleteTodo` answer `kDone`, `kFailed` or `kNoCard` and go to the card through `LiveTodos`; the live lists change in place (§19, the lists).
+- **Follow-ups, Notes and To-dos share one `FollowupsData` shape**, so the three cannot drift.
+- **The live model gives** the recordings of the kind To-do, newest first, each with `follow_up` and `completed`, the transcript state and the transcription's states, and the card's presence. Home's To-dos badge and tracker count the same recordings. The earlier firmware also clears `follow_up_completed` when the pin flips.
 
 ### Differences from the approved draw
 
@@ -825,13 +821,13 @@ None in the glass.
 
 ### The request and its news
 
-- **The request is the recording's, not the screen's.** A recording opened from Notes or To-dos shares that list's request, so a transcription that runs survives Back and a new Open, an outcome is told once whichever screen is built first, and the list's deck shows the recording transcribing and then transcribed. Follow-ups has no request, so its recordings and a variant's have Details' own, which an Open keeps. Live, the list says it is the source: Notes and To-dos call `OpenDetailsFrom` before they push `details`, and the next Open takes it once, so any other push has Details' own. An Open on a recording whose transcription already runs under another owner — a save's, Vibe check's, a list's — follows that request: the wait shows and Transcribe is disabled. An Open of another recording shows no told outcome. Gemini's readiness changing redraws Details and Vibe check, since Transcribe and its reason follow it.
+- **The request is the recording's, not the screen's.** A recording opened from Notes or To-dos shares that list's request, so a transcription that runs survives Back and a new Open, an outcome is told once whichever screen is built first, and the list shows the recording transcribing and then transcribed. Follow-ups has no request, so its recordings have Details' own, which an Open keeps. Live, the list says it is the source: Notes and To-dos call `OpenDetailsFrom` before they push `details`, and the next Open takes it once, so any other push has Details' own. An Open on a recording whose transcription already runs under another owner — a save's, Vibe check's, a list's — follows that request: the wait shows and Transcribe is disabled. An Open of another recording shows no told outcome. Gemini's readiness changing redraws Details and Vibe check, since Transcribe and its reason follow it.
 - **Transcribe** starts that request, through `StartDetailsTranscription`, one at a time. The wait is the kit's Toast, "Transcribing…", over the foot, its own foot on Back's, shown through `TellTranscription`; the outcome replaces it, "Transcript saved" or an error, told once for each request. A saved transcript fills the page in place: the words, the glyph and Back alone. The focus moves to the words, ringed, when it was on the words, Back or Transcribe, and stays on a footer tile the person had moved to (`[P]`, §5). A failure leaves Transcribe enabled again with the focus on it.
 - **Details tells the recording on show.** A wait or an outcome shows only when the request is for that recording. One request runs at a time across Notes, To-dos and Details' own, so while another recording's runs, under any owner, Transcribe is disabled and the empty block reads "Another recording is being transcribed. Try again when it’s done.", its linked reason, with no toast; when that request ends Transcribe is enabled and Details says nothing. The line takes three lines of `caption` (`details_lvgl_test.cpp`, `TestOneRequestAcrossOwners`).
 - **While the request runs**, Transcribe is disabled in the kit's disabled face, the toast its linked reason; the focus waits on Back, and the ring is off it while the toast covers it. A press that takes an outcome away shows the ring again and presses nothing, as on Vibe check (§10). Details owns the toast's gone callback while it is on top and clears it when it goes, so the list under it never tells its news on Details' screen. The callback shows the wait again if an outcome replaced it while the request still runs, which nothing in Details does today.
 - **With Gemini not ready**, Transcribe is disabled and the empty block says why in table 2's line, linked as its reason, never a toast. The line stands where "No transcript yet" does, and the focus gets no way back to Transcribe when the cause clears.
-- **Back** pops the router to the list that opened Details. The saved transcript is in the deck the recording came from, and the list applies its rows when Details pops, so its row shows it at once. A request still running shows its wait on the list again, and an outcome Details told is not told twice (§8, §11, §12).
-- **A deck row that says "Transcribing…" while its request is over** starts a new request when Details opens it, and its wait is news. An outcome already told never shows the wait again, and an outcome not yet told is never taken over: the screen that tells it comes first.
+- **Back** pops the router to the list that opened Details. The saved transcript is in the list the recording came from, and the list applies its rows when Details pops, so its row shows it at once. A request still running shows its wait on the list again, and an outcome Details told is not told twice (§8, §11, §12).
+- **A list row that says "Transcribing…" while its request is over** starts a new request when Details opens it, and its wait is news. An outcome already told never shows the wait again, and an outcome not yet told is never taken over: the screen that tells it comes first.
 
 | Source | Words |
 | --- | --- |
@@ -840,16 +836,17 @@ None in the glass.
 | The ruling of 2026-12-06 | "Another recording is being transcribed. Try again when it’s done." (§5) |
 | Derived | The time and the length in the record line's form, "4:20 PM · 4 s" (§5), where the table gives "4 min" |
 
-### The data the mock model adds
+### The data the model holds
 
-| Data | Holds | Variants |
-| --- | --- | --- |
-| `DetailsData`: `DetailsItem`, `gemini` and a `TranscribeRequest` | the recording's id, day label, time, length, tag, words, whether it has a transcript and whether it is a follow-up; whether Gemini is ready; the request | I1 a short transcript; I2 a long one, three pages of twelve lines; I3 audio only; I4 audio only and transcribing, the wait toast; I5 audio only with no Gemini; I6 a follow-up, its pin in the line; I7 no date and no time; I8 the extremes, the widest title, line and tag |
+**Details reads `Details()` and `Status()` and nothing else.**
 
-- **The variants** I1 to I8, over Home, are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6); the transcription in I3 or I4 lands its outcome as a success, a failure or Gemini's limit.
-- **Open** finds the recording by id in the decks already built, so Details shows the row the person chose. A recording Details finds in a deck gets its day label as the title, and a follow-up's pin where it came from Follow-ups. A recording still being transcribed that no list request holds starts Details' own.
-- **The model's one `DetailsData` stands in PSRAM** with the decks, zero until an Open, or one of the mock's variants, fills it (§4).
-- **The logic must give later:** the recording by its id, with its day, time, length, kind, follow-up flag, transcript and the transcription's states, and whether Gemini is ready. A list reads the recording again when it is shown, and when Details pops.
+| Data | Holds |
+| --- | --- |
+| `DetailsData`: `DetailsItem`, `gemini`, a `TranscribeRequest` and `other_busy` | the recording's id, day label, time, length, tag, words, whether it has a transcript and whether it is a follow-up; whether Gemini is ready; the request; whether a request for another recording runs |
+
+- **Open** finds the recording by id in the live lists (`FindInLists`), so Details shows the row the person chose. A recording Details finds in a list gets its day label as the title, and a follow-up's pin where it came from Follow-ups. A recording still being transcribed that no list request holds starts Details' own. `OpenDetailsFrom` names the list the next Open is from (`DetailsFrom`), and `OwnerOf` says whose request the recording follows (§4).
+- **The model's one `DetailsData` stands in PSRAM**, zero until an Open fills it, with `CopyLive` copying the live recording so a list read again under it changes nothing (§4).
+- **The live model gives** the recording by its id, with its day, time, length, kind, follow-up flag, transcript and the transcription's states, and whether Gemini is ready. A list reads the recording again when it is shown, and when Details pops.
 
 ### Differences from the approved draw
 
@@ -883,9 +880,9 @@ None in the glass.
 - **A hold of OK is taken at 1 s** by the key watcher (`input.cpp`, `OkHold` in `key_rules.h`). `lvgl_display::SetOkHoldHandlers` carries two handlers to it, registered by `record::Install()` at `app_hooks::Phase::kReady`: the hold's start and its end. A release that LVGL first sees as a hold begins and ends the clip there, once.
 - **Both handlers defer to LVGL's next pass** with `lv_async_call`, since they build and delete objects. `record::Begin()` and `record::End()` are what a pass runs, and what the tests and the bench call.
 - **`Begin()` starts the clip** when the hold is taken: the mic becomes the tile, the start cue sounds and a standing outcome toast goes; a wait stays (`widgets::ToastWaiting`). A one-shot LVGL timer ends the clip 10 s after the hold began, as a release does; the release after it is ignored.
-- **`Begin()` refuses a hold** by the rules of DESIGN → Focus and input and §5. It checks the router's overlay stack first, then `StartRecording()`; a refusal with a card in the slot plays `Cue::kError`, and one with no card is silent. The transcription it checks is any one in the mock: Notes', To-dos', Details' or Vibe check's.
+- **`Begin()` refuses a hold** by the rules of DESIGN → Focus and input and §5. It checks the router's overlay stack first, then `StartRecording()`; a refusal with a card in the slot plays `Cue::kError`, and one with no card is silent. The transcription it checks is any one: Notes', To-dos', Details' or Vibe check's, or the service's own (`TranscriptionRunning`).
 - **`End()` opens the sheet, or discards the clip** when `OpenActionsSheet` returns false. Any close with no row runs the sheet's `cancelled` callback (`ActionsSheet::cancelled`), which discards the clip at once. It tells the news on the next LVGL pass, so the news stands on the screen that took the sheet's place. `Begin()` keeps a check for a clip left behind, and discards it before a new hold starts.
-- **A clip's length** is the hold's, rounded up to a whole second and kept from 1 to 10 s (`record_rules.h`, `ClipSeconds`). The mock cannot hear the clip, so each variant says what the next one is: good, too short, with no speech, or a recorder that will not start. A variant's clip is one-shot.
+- **A clip's length** is the hold's, rounded up to a whole second and kept from 1 to 10 s (`record_rules.h`, `ClipSeconds`). The recorder's check says whether the clip is good, too short or with no speech, and a recorder that will not start is its own answer (`RecordStart::kFailed`).
 
 ### The mic, the sheet and the news
 
@@ -906,21 +903,21 @@ None in the glass.
 
 ### The saved recording in its list
 
-- **A saved Note or Idea** goes first in Notes' deck, a **To-do** first in To-dos' deck, stored as the kind `kTask` and drawn "To-do" (§5). The row stands first in "Today" at "10:42 AM", the mock's static clock, with the clip's length and no words; a deck with no "Today" gets one.
-- **The list on top applies it** when the write lands. The focus stays on its recording, which stands one place lower. Home, Follow-ups and Vibe check keep their data; each mock deck stands apart (§7).
-- **The transcription is the deck's own request**, so the one-at-a-time guard of Notes, To-dos and Details sees it, and the row says "Transcribing…" until it lands. Vibe check's request is checked when a hold starts and does not check Record's (§7).
-- **A deck holds 16 recordings over 6 days**; a save into a full deck fails as a failed write does.
-- **A saved recording's id is one of 32 the mock holds in PSRAM** (`s_saved_ids` in `mock_model.cpp`), each given once, so no two rows share an id. The 33rd save fails as a failed write does; the bound is a §7 row.
+- **A saved Note or Idea** goes into Notes' list, a **To-do** into To-dos', stored as the kind `kTask` and drawn "To-do" (§5). The row stands in its day at the card's own clock, with the clip's length and no words, at the lists' next listing; a list with no "Today" gets one.
+- **The list on top applies it** when the write lands. The focus stays on its recording, which stands one place lower. A save's row joins every live list, the Sticky and Vibe check's deck (§19, the lists).
+- **The transcription is the list's own request**, so the one-at-a-time guard of Notes, To-dos and Details sees it, and the row says "Transcribing…" until it lands. Vibe check's request is checked when a hold starts and does not check Record's (§7).
+- **A saved recording's id** is the card's own (`LiveRecord::saved_id`, `LastSavedRecording`), so no two rows share one.
 
-### The data the mock model adds
+### The data the model holds
 
-| Data | Holds | Variants |
-| --- | --- | --- |
-| `RecordData`: `phase`, `next_clip`, `card`, `gemini`, `tag`, `seconds` | where the recording is (idle, recording, choosing, saving); what the next clip turns out to be; the card; Gemini; the kind chosen; the clip's length | R1 ready; R2 recording; R3 recording over Summary; R4 the sheet; R5 saving; R6 transcribing a saved note; R7 no card; R8 no Gemini; R9 the next clip too short; R10 no speech; R11 the recorder fails; R12 recording over Notes |
+**Record reads `Record()` and `Status()` and nothing else.**
 
-- **The variants** R1 to R12 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6). They leave the state over Home, over Summary (R3) or over Notes (R12). R5's write and R6's transcription land as a success, a failure or Gemini's limit.
-- **The model's functions** are `Record()`, `Use(RecordVariant)`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`. The ids of saved recordings stand in PSRAM with the decks (§4).
-- **The logic must give later:** the recorder's start and stop with its checks for a clip too short or with no speech, the write of the clip with its kind, the transcription after it, and the card's presence and Gemini's readiness.
+| Data | Holds |
+| --- | --- |
+| `RecordData`: `phase`, `card`, `gemini`, `tag`, `seconds` | where the recording is (idle, recording, choosing, saving); the card, from `LiveRecord`; Gemini, from `LiveTranscribe`; the kind chosen; the clip's length |
+
+- **The model's functions** are `Record()`, `StartRecording`, `StopRecording`, `DiscardRecording`, `SaveRecording`, `FinishRecordSave`, `FinishRecordTranscription`, `TranscriptionRunning`, `RecordTranscription`, `MarkRecordTold`, `LastSavedRecording` and `LastSavedTag`. The step (phase, tag, seconds) is the model's own, and a save's transcription lands as a success, a failure or Gemini's limit (§4).
+- **The live model gives** the recorder's start and stop with its checks for a clip too short or with no speech, the write of the clip with its kind, the transcription after it, and the card's presence and Gemini's readiness.
 
 ### Differences from the approved draw
 
@@ -955,30 +952,21 @@ None in the glass.
 
 ### What each control does
 
-- **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar's state is the mock's one for every screen after Settings, so a toggle's result stays on Home.
+- **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`s_access_point = on && Radio()`), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
 - **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
 - **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9). "Formatting…" in the kit's disabled face, with its wait toast under it, reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
 - **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
 
-### The mock variants
+### The data the model holds
 
-**Seven variants, G1 to G7, put Settings in each state the draft draws and the ones it leaves out.**
+**Settings reads `Settings()` and `Status()` and nothing else.**
 
-| Variant | Settings shows |
-| --- | --- |
-| G1 at rest | Wi-Fi on, access point off, a card with 28.4 GB free at 12 % |
-| G2 Wi-Fi off | Wi-Fi and the access point off; the bar's Wi-Fi glyph is off and shows no star |
-| G3 access point on | the access point on, its description under the row, the bar's phone-setup glyph |
-| G4 no card | "No card" and an empty bar; the footer's mic slashed |
-| G5 formatting | the wait toast and Format SD disabled |
-| G6 Format SD asked | the confirm dialog, on Cancel |
-| G7 the extremes | the access point on and a card with 512.0 MB free at 96 % |
-
-- **The variants** G1 to G7 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6); the format G5 holds in flight (or one Format SD started) lands as a success, a failure or no card.
-- **The model's functions** are the ones §6 lists. The data is `SettingsData`: the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest`: phase, failure, generation and whether it is told.
-- **The logic must give later:** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, and the format and its outcome.
+- **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest` (phase, failure, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`; a format lands as a success, a failure or no card.
+- **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag, and the access point's toggle, are the model's own (§4).
+- **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`. No hotspot starts; the setup page waits for slice 4. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
+- **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, and the format and its outcome.
 
 ### Differences from the approved draw
 
@@ -1052,7 +1040,6 @@ None in the glass.
 ### The shared radio
 
 - **Settings' Wi-Fi toggle is the radio.** The Wi-Fi screen's list and the bar read the same state: Wi-Fi off lists nothing and keeps the connection, and on again lists the networks and the one joined (§5).
-- **Every Settings variant stands the connection as W1 has it**, so a mock of one screen never leaves another's state behind.
 
 ### The network details page
 
@@ -1067,29 +1054,15 @@ None in the glass.
   - refused, the page stays with "Couldn’t forget Home Studio. Try again." and `sound.error`, falling back to "the network" when the sentence passes two lines (§5). The ring is off while the toast stands.
 - **A return from the page does not scan again** (`from_page` in `wifi.cpp`); only a new opening of Wi-Fi scans. Rows Wi-Fi builds while the page covers it join Wi-Fi's own focus group, and the focus comes back to the chosen row.
 - **The page is about the network it opened on.** Signal, IP address and Subnet mask show only while that network is in use; another network joined under the page shows none of its facts.
-- **The model:** `Forget(ssid)` forgets the page's network: it erases its saved password and then leaves it when it is in use (on the device, `ForgetSavedNetwork` then `DisconnectFromNetwork(false)`, §19); an erase that fails is a refused Forget. A network that dropped is still forgotten, with the radio off too, and one neither in use nor saved has nothing kept and is told as forgotten. Its news is the `DisconnectNews` with `forgot` set. `RefuseForgets` gives the mock's refused frame, for one Forget.
-- **On the host** the page opens over W1, a drop of its network shows no toast, and the next Forget can be refused; no bench word does them (§6).
+- **The model:** `Forget(ssid)` forgets the page's network: it erases its saved password and then leaves it when it is in use (on the device, `ForgetSavedNetwork` then `DisconnectFromNetwork(false)`, §19); an erase that fails is a refused Forget. A network that dropped is still forgotten, with the radio off too, and one neither in use nor saved has nothing kept and is told as forgotten. Its news is the `DisconnectNews` with `forgot` set.
+- **A drop of the page's network shows no toast**, on the device and in the host test, whose world stand-in stands for the radio.
 
-### The mock variants
+### The data the model holds
 
-**Ten variants, W1 to W10, put Wi-Fi in each state the draft draws and the ones it leaves out.**
+**Wi-Fi reads `Wifi()` and `Status()` and nothing else.**
 
-| Variant | Wi-Fi shows |
-| --- | --- |
-| W1 at rest | six networks, Home Studio in use and chosen |
-| W2 eight networks | two pages: five, then three |
-| W3 scanning | the empty block "Scanning for networks…", Connect disabled |
-| W4 none found | "No networks found", Connect disabled |
-| W5 scan failed | "Couldn’t scan for networks. Try again." |
-| W6 Wi-Fi off | "Wi-Fi is off. Turn it on in Settings."; the bar's Wi-Fi glyph is off |
-| W7 a long name | the fourth network, "Library Free WiFi Guest Network 5", too long for its row |
-| W8 joining | Office-5G chosen, the wait toast, no network in use |
-| W9 joined | Office-5G in use, the done toast |
-| W10 refused | Office-5G chosen, the error toast "Check the password." |
-
-- **The variants** W1 to W10 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6). The join W8 holds in flight lands as a success, a wrong password, a network gone or a failure. The scan W3 holds lands as a success, no network or a failure.
-- **The model's functions** are the ones §6 lists. The data is `WifiData`: the radio, the scan's phase, the networks (name, secured, signal), the one in use with its address and subnet mask, a revision, and the `ConnectRequest` and `DisconnectNews` with their generations and whether each is told; a `DisconnectNews` from a Forget is marked `forgot`.
-- **The logic must give later:** the scan's networks and its outcome, the join with its failure reasons, and the one in use.
+- **The model's functions** are `Wifi()`, `StartScan`, `StartConnect`, `Disconnect`, `Forget`, `WifiSaved`, `WifiOpened`, `MarkConnectTold` and `MarkDisconnectTold`. The data is `WifiData`: the radio, the scan's phase, the networks (name, secured, signal), the one in use with its address and subnet mask, a revision, and the `ConnectRequest` and `DisconnectNews` with their generations and whether each is told; a `DisconnectNews` from a Forget is marked `forgot`. The scan and the join land through `LiveWifi`, as a success, a wrong password, a network gone or a failure; the requests' generations and told flags are the model's own (§4).
+- **The live model gives** the scan's networks and its outcome, the join with its failure reasons, and the one in use.
 
 ### Differences from the approved draw
 
@@ -1150,7 +1123,7 @@ None in the glass.
 
 ### The network's time
 
-- **While Wi-Fi is connected the rollers and the bar follow `NetworkTime()`** in the mock, as a reconnect's sync gives it, with no toast and no sound. On the device they follow each sync's answer (§19, The clock from the network).
+- **While Wi-Fi is connected the rollers and the bar follow the network's time**, as a reconnect's sync gives it, with no toast and no sound: they follow each sync's answer, landed through `LandNetworkTime` (§19, The clock from the network).
 - **A roller that is open is left as it is.** The page keeps the network's time pending and shows it when the roller closes, unless the page is edited.
 - **A page the person edited and did not save** is not overwritten; Save clears the mark, and the rollers follow again (§5).
 
@@ -1160,29 +1133,12 @@ None in the glass.
 - **Telling is in `Enter` and `Exit`**, as Settings' and Wi-Fi's are (§15, §16). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkTimeSaveTold`, `MarkTimeSyncTold`). An outcome that lands while another screen covers Time is told when Time is on top again.
 - **A recording's outcome can replace the wait:** it goes at the next press, and the wait comes back as Save's reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
 
-### The mock variants
+### The data the model holds
 
-**Ten variants, T1 to T10, put Time in each state the draft draws and the ones it leaves out.**
+**Time reads `Time()` and `Status()` and nothing else.**
 
-| Variant | Time shows |
-| --- | --- |
-| T1 at rest | Pacific Time, 10:42 AM, 11/29/2026, Wi-Fi connected |
-| T2 Wi-Fi off | as T1 with the radio off: Save keeps the time |
-| T3 never set | the rollers on 12:00 AM, 01/01/2020; the bar reads "--:--" |
-| T4 syncing | the wait toast, Save disabled, the ring on Year |
-| T5 synced | "Time synced", the rollers on the network's 3:07 PM, 12/01/2026 |
-| T6 sync failed | "Couldn’t sync the time. Try again." |
-| T7 saved | "Time saved" with Wi-Fi off |
-| T8 save failed | "Couldn’t save the time. Try again." |
-| T9 leap | February 29, 2028, a Day roller of 29 |
-| T10 extremes | Eastern Europe Time, 12:59 PM, 12/31/2079 |
-
-- **The variants** T1 to T10 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6). They hold three more cases:
-  - the next Save with no Wi-Fi lands or fails, since a save lands at once;
-  - the sync T4 holds, or one a press started, lands or fails;
-  - the network's time arrives.
-- **The model's functions** are the ones §6 lists. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told.
-- **The logic gives on the device** the clock and the zone, the save and the sync with their failures, and the network's time (§19, The clock and The clock from the network).
+- **The model's functions** are `Time()`, `SaveTime`, `LandNetworkTime`, `MarkTimeSaveTold`, `MarkTimeSyncTold` and `TimeZoneNames`, the fifteen zones' names. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told. The clock, the zone and the save come through `LiveClock`; the requests' generations and told flags are the model's own (§4).
+- **The live model gives** the clock the clock and the zone, the save and the sync with their failures, and the network's time (§19, The clock and The clock from the network).
 
 ### Differences from the approved draw
 
@@ -1267,23 +1223,16 @@ None in the glass.
 
 ### The first run and Setup guide
 
-- **At the first run Welcome is the first frame, instead of Home.** `Install()` registers `welcome::OpenAtFirstEntry` as a Home-entered step. The shell makes Home's first entry inside `router::SetRoot`, before the glass's first refresh. While `Welcome().seen` is false the step pushes Welcome over Home on card 1, so the first full refresh draws Welcome and Home is never drawn first. A later entry of Home does nothing; with the flag set, which is the default, the first one shows nothing. On the host the model's flag stands in for the stored one, which the device reads (§19).
+- **At the first run Welcome is the first frame, instead of Home.** `Install()` registers `welcome::OpenAtFirstEntry` as a Home-entered step. The shell makes Home's first entry inside `router::SetRoot`, before the glass's first refresh. While `Welcome().seen` is false the step pushes Welcome over Home on card 1, so the first full refresh draws Welcome and Home is never drawn first. A later entry of Home does nothing. With the flag set, the first shows nothing. `Welcome().seen` is false until `LiveWelcome` is set, which the live model does at `kBoardUp`, before Home is built (§4); the flag it reads is the stored one on the device and the world stand-in's on the host (§19).
 - **The push is safe there** because the router puts Home on its stack and loads it before it calls `OnEnter`, Home has no exit step, and `Install()` adds the routes at `kBoardUp`. The step takes no lock: `FirstScreen` runs under the display's. `welcome_lvgl_test.cpp` starts the root the shell's way and checks that no flush came before the first refresh and that its frame is card 1's.
 - **Setup guide calls `OpenWelcome(true)` and pushes `welcome`.** Welcome then stands over Settings, and leaving pops to Settings.
 - **On the device the flag is stored:** NVS's `app_state/onboarded` is read at boot and written when Welcome is finished at the first run (§19, Welcome's first-run flag and the charger).
 
-### The mock variants
+### The data the model holds
 
-**Eight variants, O1 to O8, put Welcome in each card at the first run and in each way Setup guide opens it.**
+**Welcome reads `Welcome()` and nothing else.**
 
-| Variant | Welcome shows |
-| --- | --- |
-| O1 to O6 | the first run, Home under it, on card 1 to card 6, the flag unset |
-| O7 | Setup guide on card 1, Settings under Welcome, the flag set |
-| O8 | Setup guide on card 6, Settings under Welcome, Done on the right |
-
-- **The variants** O1 to O8 are the mock's: since step 3b they drive no host test, no bench word shows them, and step 3c deletes them (§6).
-- **The model's functions** are the ones §6 lists. The data is `WelcomeData`: the flag, whether Settings opened it, and the card it starts on.
+- **The model's functions** are `Welcome()`, `OpenWelcome` and `MarkWelcomeSeen`. The data is `WelcomeData`: the flag, whether Settings opened it, and the card it starts on. The flag is `LiveWelcome`'s; how Welcome opened is the model's own (§4). Setup guide and its `welcome` route are kept (§6).
 - **The live model gives** the stored first-run flag on the device; the `welcome` word prints it and `welcome unset` erases it.
 
 ### Differences from the approved draw
@@ -1324,7 +1273,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
-| 7. Removal | — | §6: the mock model goes, and with it the `mock`, `archive` and `card` words; the hardware test leaves the app for the bench build | In progress, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"); each part's state is in §6. Part 1 Done: the serial console is the `bench_console` feature's. Part 2 Done, committed as 0bd6a16 and walked on a V1.0: the hardware test is in the bench build only, the UI kit page is a host fixture, and the screen audit draws FolloUp's own screens. Part 3 in progress, dropping the mock data completely in three steps (`[P]` 2026-12-23, "Three steps"): 3a Done and walked on a V1.0, 3b done in the tests (the host draws every screen from the live model), 3c to do |
+| 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
 | 8. The lock screen | The earlier firmware's `lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and `app_shell.cpp`'s double press | OK pressed twice locks and unlocks; locked, the hour over the minute, the weekday and the date, the minute redrawn, every other input ignored and a hold refused; unlocking returns to the screen it covered (DESIGN → Focus and input) | Not started, after slice 7 (`[P]` 2026-12-23, "Bring it into slice 8"). Its UI and UX are done: `lock_mock1.png` and its strings approved 2026-12-01, the `lock-clock` token at 160 px, the figure fonts' hyphen for "--". The screen is built from the approved mock at 0 px on the live model, then walked on a V1.0 |
 
 ### Rules
@@ -1333,7 +1282,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    component in `components/` that the `folloup` feature requires. Its pins come from `board_config.h` and its bus lock from
    `board::LockSharedBus()`, never the old's own.
 2. **Draw every screen from the live data, on the device and on the host.** Each accessor (`Home()`, `Followups()` and the rest) returns the live data once its
-   slice lands; the host tests boot the live model over stand-ins of the services since step 3b, and no bench word shows a variant (§6). Step 3c deletes the mock.
+   slice lands; the host tests boot the live model over stand-ins of the services (§4, §6).
 3. **Never scan the card on LVGL's task.** The archive's worker lists and counts, and the result reaches a screen under `lvgl_display::Lock()`.
    A write a screen asks for (Delete, Mark complete) runs on LVGL's task and answers at once, as the screens expect. The refresh runs on
    that same task and the bus lock is recursive, so a write waits only for another task's hold. The archive rescans after each write, as
@@ -1357,7 +1306,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 **A slice is done when a bench walk on real data passes**: the walk writes and reads the card through the ported code, and
 reaches each screen the slice turned real by `key` words.
 
-- **The bench words `archive` (with `scan`, `seed` and `list`) and `card` are gone** (§6, step 3a). A walk fills the card by recording through Record, and reads the lists on the glass; the boot log prints the card's mount and the scan's time.
+- **The bench has no `archive` (with `scan`, `seed` and `list`) or `card` word** (§6). A walk fills the card by recording through Record, and reads the lists on the glass; the boot log prints the card's mount and the scan's time.
 - **The walk checks** the counts on Home against the lists, and the banner with no card and with an empty one. It also reads how long a
   scan holds the bus: the log prints it, and it must not stall a refresh.
 - **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms; the
@@ -1369,8 +1318,9 @@ reaches each screen the slice turned real by `key` words.
 other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
 - **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
-  Access point toggle reads the mock** until the setup page is ported (Wi-Fi). Details opened from a live list shows
-  the card's recording, found in whichever live list holds it (`FindInDecks` in `mock_model.cpp`): a row's day, time,
+  Access point toggle is the model's own** until the setup page is ported (Wi-Fi), its name and address fed by
+  logic (§15). Details opened from a live list shows
+  the card's recording, found in whichever live list holds it (`FindInLists` in `model.cpp`): a row's day, time,
   kind, words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
   (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Vibe
   check's and Details' Transcribe are live (Transcribe).
@@ -1641,7 +1591,8 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   card, as the old's Settings did not: the reading stays due and the last one shows until it is read.
 - **A new reading** is drawn at once when Settings is on top. Under the dialog it is marked stale and drawn when
   the dialog closes, and a screen over Settings shows it at Enter (`settings::StorageChanged`,
-  `settings::ShowIfStale`), as Vibe check's deck is. The same reading draws nothing.
+  `settings::ShowIfStale`), as Vibe check's deck is. The same reading draws nothing. `live_wifi::Start` calls
+  `StorageChanged` too (§4, boot window).
 - **Format** starts at the yes: the wait toast with its seconds, Format SD disabled (§15), and every key and touch
   dropped (`lvgl_display::HoldInput`). The seconds are `live_rules::FormatWaitSeconds` of the card's size, set once:
   760 ms a GiB, from the slowest request (22558 ms, 30421 MiB), rounded up to the next 5 s. The format holds the
@@ -1663,7 +1614,7 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   worker inline with a `mkdir` that answers so.
 - **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
-- **Access point** stays the mock's toggle (Wi-Fi below) until step 3c (§6). The live card overlays the mock's copy (`live_model_test`, `TestSettingsStorage`).
+- **Access point** is the model's own toggle, fed by logic (§15); no hotspot starts (Wi-Fi below). `live_model_test`, `TestSettingsStorage`.
 
 ### The microphone
 
@@ -1847,7 +1798,7 @@ approved ones.**
   listed again at the status task's next poll, within 2 s, and the list on top draws it then. Record's own redraw
   moves the focus down only past a row its deck already holds.
 - **A card the save can reach** is mounted and not formatting, read from `storage_service::GetSnapshot` with no
-  wait. No card does nothing, as the mock's.
+  wait. No card does nothing.
 
 ### Record's host tests
 
@@ -1902,12 +1853,13 @@ portal"). The person joins on the glass, typing the password on the kit's keyboa
   heard from two access points is listed once, at its strongest. Ten are listed at most, each with 0 to 3 bars at the
   old setup page's -50, -60 and -70 dBm (`live_rules::ListScan`, `SignalBars`). The saved network, heard beyond the
   ten, takes the tenth place (`[P]` 2026-12-22, "Always list the saved one"). The screen scans as it opens, as the
-  old's page did, and not while a join runs, which a scan would end.
+  old's page did, and not while a join runs, which a scan would end. If it opened before Wi-Fi's table landed, the
+  scan starts when the table lands (`live_wifi::Start`; §4, the boot window).
 - **A service event is the join's outcome only if it is the join's own** — the service counts the joins the person
   starts, and an event from an older count, or one while the service still joins, tells nothing
   (`live_rules::JoinNewsOf`). The handler takes the display's lock, and hands the drawing to LVGL's next pass
   (`lv_async_call`), on LVGL's own stack.
-- **The bar's Wi-Fi glyph** is phone setup while the mock's access point is on, off with the radio off, connected
+- **The bar's Wi-Fi glyph** is phone setup while the model's access point is on, off with the radio off, connected
   once joined and given an address, and not connected otherwise.
 - **`wifi`**, the bench word, logs the radio, the network joined, its address and signal, the saved network's name,
   the join and the scan as the screen has them, and internal RAM's free bytes, largest block and least since boot.
@@ -2115,7 +2067,7 @@ it** (`[P]` 2026-12-22, "You run the script once"). The setup page replaces this
 
 **A recording is transcribed by the earlier firmware's three requests to Gemini, on its one-at-a-time
 `transcription_service`, and the recording session writes the transcript beside it on the card; the screens tell it
-through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
+through the approved requests, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
 
 - **Three things start one**: Vibe check's Transcribe and Details' Transcribe, through the session's
   `BeginArchivedTranscription`, which reads the recording's WAV back from the card; and a save while Gemini is ready,
@@ -2175,7 +2127,7 @@ through the mock's approved requests, unchanged** (`[P]` 2026-12-21, "focus on t
 
 **Summary's two summaries are the earlier firmware's `summary_service`: Gemini's words about the last three days'
 transcripts, one request at a time, each kept on the card in `summaries/`; `live_summary.cpp` puts them behind the
-mock's approved Summary, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
+approved Summary, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
 
 - **The sources are the earlier firmware's**: the archive's recordings of the kind — a To-do for the to-dos', a Note or an Idea
   for the notes' — saved in the last three days, oldest first, each with its transcript. An audio-only recording is

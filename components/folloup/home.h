@@ -4,7 +4,7 @@
 #pragma once
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 
 namespace folloup::home {
 
@@ -13,7 +13,7 @@ namespace folloup::home {
 void Build(lv_obj_t *root);
 // Home was entered, at boot and on every return: a new greeting, laid out again (app_hooks::OnHomeEntered).
 void Enter();
-// Shows `data` and `status` in place — a variant switch is one partial refresh. The greeting stays unless `data` forces one.
+// Shows `data` and `status` in place — a change of the model's state is one partial refresh. The greeting stays unless `data` forces one.
 void Apply(const HomeData &data, const widgets::DeviceStatus &status);
 // Shows the greeting at `index` of kGreetings now, its star after the last line.
 void SetGreeting(size_t index);

@@ -1,6 +1,7 @@
-// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): the Wi-Fi screen's WifiData and Settings' Wi-Fi toggle, from
-// wifi_service. Ported from the earlier firmware's Wi-Fi page coordinator: the scan's networks, then the one joined
-// when the scan missed it; a join told as it starts and as it lands; a Disconnect that keeps the saved network.
+// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): the Wi-Fi screen's WifiData, Settings' Wi-Fi toggle and the access
+// point's name and address, from wifi_service. Ported from the earlier firmware's Wi-Fi page coordinator: the scan's
+// networks, then the one joined when the scan missed it; a join told as it starts and as it lands; a Disconnect that
+// keeps the saved network.
 //
 // Every field here is read and written under the display's lock: the screen's calls arrive on LVGL's task, which holds
 // it, and the service's events take it on the service's handler task. The handler draws nothing itself: it hands the
@@ -21,7 +22,8 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "mbedtls/platform_util.h"
-#include "mock_model.h"
+#include "model.h"
+#include "settings.h"
 #include "timezone_service.h"
 #include "wifi.h"
 #include "wifi_service.h"
@@ -60,6 +62,7 @@ int s_in_use = -1;
 uint32_t s_revision = 0;
 
 bool s_radio = true;  // on at every boot, as the old's was
+char s_ap_name[live_rules::kAccessPointNameBytes] = "";  // the access point's network, named from the MAC at Start
 ConnectRequest s_connect = {ConnectPhase::kIdle, ConnectFailure::kGeneric, nullptr, 0, false};
 char s_connect_ssid[kNameBytes] = "";
 uint32_t s_join_generation = 0;  // the service's count for the join s_connect stands for
@@ -96,7 +99,7 @@ void RebuildList()
     ++s_revision;
 }
 
-// The bar's glyph: the access point is still the mock's (its setup page is not ported), then the radio, then the join.
+// The bar's glyph: the access point's toggle (the model's, its setup page not ported), then the radio, then the join.
 widgets::WifiState BarState()
 {
     return Settings().access_point ? widgets::WifiState::kPhoneSetup
@@ -385,6 +388,26 @@ void DisconnectTold()
     s_disconnect.told = true;
 }
 
+// Settings' access point row: the network named at Start and the setup page's address. No hotspot starts while the
+// setup page waits (the person, 2026-12-22).
+void AccessPoint(SettingsData *data)
+{
+    data->ap_name = s_ap_name;
+    data->ap_address = live_rules::kAccessPointAddress;
+}
+
+// The old's BuildApSsid, from the station's MAC. A MAC that cannot be read leaves the prefix alone, and the log says so.
+void NameAccessPoint()
+{
+    uint8_t mac[6] = {};
+    if (const esp_err_t err = wifi_service::ReadStationMac(mac); err != ESP_OK) {
+        ESP_LOGE(kTag, "the MAC was not read: %s; the access point is named by its prefix alone", esp_err_to_name(err));
+        std::snprintf(s_ap_name, sizeof s_ap_name, "%s", live_rules::kAccessPointPrefix);
+        return;
+    }
+    live_rules::AccessPointName(s_ap_name, sizeof s_ap_name, mac);
+}
+
 constexpr LiveWifi kLiveWifi = {
     .read = Read,
     .radio = Radio,
@@ -396,6 +419,7 @@ constexpr LiveWifi kLiveWifi = {
     .connect_told = ConnectTold,
     .disconnect_told = DisconnectTold,
     .saved = Saved,
+    .access_point = AccessPoint,
 };
 
 const char *PhaseName(ConnectPhase phase)
@@ -417,13 +441,14 @@ const char *PhaseName(ConnectPhase phase)
 
 void Start(void (*bar)(widgets::WifiState state))
 {
-    // A service that did not start leaves the radio off on every screen, never the mock's networks in its place: the
-    // toggle then turns nothing on, since the service refuses it.
+    // A service that did not start leaves the radio off on every screen, with no network listed: the toggle then turns
+    // nothing on, since the service refuses it.
     const esp_err_t err = wifi_service::Init();
     if (err != ESP_OK) {
         ESP_LOGE(kTag, "the Wi-Fi service did not start: %s", esp_err_to_name(err));
     }
     if (lvgl_display::Lock()) {
+        NameAccessPoint();
         s_radio = err == ESP_OK;
         Copy(s_saved, wifi_service::GetUiState().saved_ssid);
         s_bar = bar;
@@ -432,6 +457,9 @@ void Start(void (*bar)(widgets::WifiState state))
             s_bar(s_bar_state);
         }
         SetLiveWifi(&kLiveWifi);
+        // Settings and Wi-Fi opened before the table said the radio off and the access point unnamed: drawn again.
+        (void)settings::StorageChanged();
+        DrawSoon();
         lvgl_display::Unlock();
     }
     if (err != ESP_OK) {
@@ -439,6 +467,13 @@ void Start(void (*bar)(widgets::WifiState state))
     }
     wifi_service::SetEventHandler(OnEvent, nullptr);
     wifi_service::Start();
+    // Wi-Fi opened before the table asked for a scan that went nowhere: asked now, as opening it now would.
+    if (lvgl_display::Lock()) {
+        if (wifi::Root() != nullptr && Scan()) {
+            DrawSoon();
+        }
+        lvgl_display::Unlock();
+    }
 }
 
 void Console(const char *arg)

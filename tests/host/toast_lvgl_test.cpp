@@ -20,7 +20,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/widgets/include/widgets/toast.h"
 #include "line_box.h"
 #include "lvgl.h"

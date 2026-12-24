@@ -1,16 +1,16 @@
 // Host test of the live Wi-Fi (components/folloup/live_wifi.cpp), slice 4, on the computer with no radio: wifi_service is
 // a stand-in the test sets and whose events it sends, as the service's handlers' task does; the display's lock, LVGL's
-// async call, the Wi-Fi screen and the mock's Settings are stand-ins too, and nothing of LVGL is linked
-// (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a service that did not start leaves the radio off and no mock in its
-// place; that the scan's networks become the screen's list, the saved one kept in the tenth place, and the network
+// async call, the Wi-Fi screen and the model's Settings are stand-ins too, and nothing of LVGL is linked
+// (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a service that did not start leaves the radio off and nothing listed;
+// that the scan's networks become the screen's list, the saved one kept in the tenth place, and the network
 // joined listed and marked in use; that the bar's glyph follows the access point, the radio and the join; that a typed
 // password is handed on and its copy wiped, the saved network joins with no password and an open one with none; that a
 // join's outcome is read only from an event of its own join, and a refused saved password makes Connect ask again
 // until the saved network joins or another is saved; that Disconnect is noted for its toast; that the radio's toggle
 // reaches the service only as a change, and a refused toggle leaves it as it was; that the screen is drawn again once
 // per pass, only while it is up; that the time and Gemini services hear each event's connection,
-// even when the display's lock is refused, so a join asks the network for the time and Google to check the key; and that
-// every lock is released.
+// even when the display's lock is refused, so a join asks the network for the time and Google to check the key; that
+// the access point is named from the station's MAC, as the old named it; and that every lock is released.
 // host-sources: components/folloup/live_wifi.cpp
 // Build and run: bash tests/host/run.sh live_wifi
 
@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "../../components/folloup/live_wifi.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/wifi.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
@@ -67,6 +67,8 @@ struct Service {
     int erases = 0;        // of those, the saved network's erases
     ws::UiState ui;
     ws::ScanSnapshot snapshot;
+    esp_err_t mac_err = ESP_OK;  // what ReadStationMac answers
+    int mac_reads = 0;
 };
 Service s_service;
 
@@ -79,6 +81,7 @@ lv_async_cb_t s_async = nullptr;
 int s_async_calls = 0;
 lv_obj_t *s_root = nullptr;  // the Wi-Fi screen, up while set
 int s_applies = 0;
+int s_settings_changed = 0;  // Settings told its data changed under it
 folloup::SettingsData s_settings = {};
 widgets::DeviceStatus s_status = {};
 const folloup::LiveWifi *s_live = nullptr;
@@ -162,6 +165,13 @@ bool StartNetworkScan()
 }
 UiState GetUiState() { return s_service.ui; }
 ScanSnapshot GetScanSnapshot() { return s_service.snapshot; }
+esp_err_t ReadStationMac(uint8_t (&mac)[6])
+{
+    ++s_service.mac_reads;
+    const uint8_t chip[6] = {0x24, 0x0A, 0xC4, 0x0F, 0x5e, 0x09};
+    std::memcpy(mac, chip, sizeof chip);
+    return s_service.mac_err;
+}
 }  // namespace wifi_service
 
 namespace lvgl_display {
@@ -200,6 +210,13 @@ namespace wifi {
 lv_obj_t *Root() { return s_root; }
 void Apply(const WifiData &, const widgets::DeviceStatus &) { ++s_applies; }
 }  // namespace wifi
+namespace settings {
+bool StorageChanged()
+{
+    ++s_settings_changed;
+    return false;
+}
+}  // namespace settings
 }  // namespace folloup
 
 namespace {
@@ -278,8 +295,12 @@ void TestStart()
     s_service.ui.saved_ssid = "home";
     s_service.ui.has_saved_credentials = true;
     s_bar.clear();
+    Pass();  // the drawing the start before handed LVGL
+    const int settings_changed = s_settings_changed, async_calls = s_async_calls;
     folloup::live_wifi::Start(OnBar);
     Check(s_live->radio() && s_service.handler != nullptr && s_service.starts == 1, "started: the radio on");
+    Check(s_settings_changed == settings_changed + 1 && s_async_calls > async_calls,
+          "the table installed, Settings and Wi-Fi are told to draw again from it");
     Check(s_bar.size() == 1 && s_bar.back() == WifiState::kNotConnected, "the bar told not connected");
     Check(s_live->saved("home") && !s_live->saved("cafe") && !s_live->saved(nullptr), "the saved network is home");
 }
@@ -531,6 +552,25 @@ void TestRadio()
     s_live->set_radio(true);
 }
 
+// Settings' access point row: the network named from the station's MAC at Start, as the old's BuildApSsid named it,
+// and the setup page's address; a MAC that cannot be read leaves the prefix alone.
+void TestAccessPoint()
+{
+    folloup::SettingsData data = {};
+    s_live->access_point(&data);
+    Check(s_service.mac_reads > 0 && std::strcmp(data.ap_name, "Followup-0F5E09") == 0,
+          "the access point's name: the prefix and the MAC's last three bytes in upper-case hex");
+    Check(std::strcmp(data.ap_address, "192.168.4.1") == 0, "its setup address, the old's ap_url less http://");
+    s_service.mac_err = ESP_FAIL;
+    folloup::live_wifi::Start(OnBar);
+    s_live->access_point(&data);
+    Check(std::strcmp(data.ap_name, "Followup") == 0, "a MAC not read: the prefix alone");
+    s_service.mac_err = ESP_OK;
+    folloup::live_wifi::Start(OnBar);
+    s_live->access_point(&data);
+    Check(std::strcmp(data.ap_name, "Followup-0F5E09") == 0, "read again at the next start");
+}
+
 // The screen is drawn once per pass, only while it is up; a lock not had changes nothing.
 void TestDrawing()
 {
@@ -577,6 +617,7 @@ int main()
     TestForget();
     TestRadio();
     TestDrawing();
+    TestAccessPoint();
     std::printf("live_wifi: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

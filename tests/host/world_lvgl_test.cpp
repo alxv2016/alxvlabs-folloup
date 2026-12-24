@@ -9,7 +9,7 @@
 #include <cstring>
 #include <string>
 
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "stand_ins/world.h"

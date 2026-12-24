@@ -16,7 +16,7 @@
 
 #include "app_hooks.h"
 #include "../../components/folloup/auto_sleep.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/record.h"
 #include "../../components/folloup/sleep_rules.h"
 #include "stand_ins/world.h"

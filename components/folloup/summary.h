@@ -1,5 +1,5 @@
 // Summary: the two summaries Gemini writes — of the notes and of the to-dos — one a segment each, over the status bar, a title and the global footer;
-// the earlier firmware's Summarize page on the kit, over the mock model (FOLLOUP_UI_PORT §3, §9). Its news — the wait, the outcome — comes as the kit's
+// the earlier firmware's Summarize page on the kit, over the model (FOLLOUP_UI_PORT §3, §9). Its news — the wait, the outcome — comes as the kit's
 // Toast over the view's last lines, never as a band.
 
 #pragma once
@@ -7,7 +7,7 @@
 #include <memory>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 #include "widgets/text_view.h"
 
@@ -15,7 +15,7 @@ namespace folloup::summary {
 
 // The route's factory (`summary`, no param): the screen, built when it is pushed.
 std::unique_ptr<router::Screen> Make();
-// Shows `data` and `status` in place — a request's start, its outcome, a variant switch. A request's news is told once for each change of
+// Shows `data` and `status` in place — a request's start, its outcome, the summaries read again. A request's news is told once for each change of
 // `data.request.generation`; an outcome only once in all, the model's `told` outliving the screen, so a screen built again shows it quietly. A wait
 // shows whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const SummaryData &data, const widgets::DeviceStatus &status);

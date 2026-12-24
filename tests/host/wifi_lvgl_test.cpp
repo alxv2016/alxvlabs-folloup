@@ -25,7 +25,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/settings.h"
@@ -1781,8 +1781,29 @@ void TestJoinChoice()
     Leave();
 }
 
+// Wi-Fi opened in the boot's window, after Home is up and before kReady installs Wi-Fi's table: the model has no radio,
+// so the list says Wi-Fi is off, and the scan its opening asked for goes nowhere. The table installed, Wi-Fi is drawn
+// again from it, with the scan its opening asked for running. Runs first: kReady runs once in a test's life.
+void TestBootWindow()
+{
+    Leave();
+    router::PushRoute("settings.wifi");
+    Settle();
+    Check(!D().wifi && TextOf(widgets::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings.", "before kReady: no radio, and the list says Wi-Fi is off");
+    world::board_up_only = false;
+    world::Boot();  // kReady: Wi-Fi's table installed
+    Settle();
+    Check(lv_screen_active() == P().root, "Wi-Fi is still on top");
+    Check(D().wifi && D().scan == ScanPhase::kRunning, "once the table is installed, the scan the opening asked for runs");
+    Check(TextOf(widgets::EmptyBlockWords(P().empty)) == "Scanning for networks\xE2\x80\xA6" && Disabled(P().connect),
+          "and Wi-Fi on top is drawn again from it: the list says it is scanning (" + TextOf(widgets::EmptyBlockWords(P().empty)) + ")");
+    Tell(ws::State::kScanCompleted);
+    Leave();
+}
+
 void RunChecks()
 {
+    TestBootWindow();
     TestNetworkPage();
     TestLayout();
     TestRowMarks();
@@ -1857,6 +1878,7 @@ bool BuildHome()
     world::percent = 82;
     world::gemini_ready = true;
     world::wifi.saved_ssid = kHome;
+    world::board_up_only = true;  // Home up, kReady not yet run (TestBootWindow)
     world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {

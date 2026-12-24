@@ -174,14 +174,14 @@ internals change.**
 **Order work as small units that each end in a state you can check, and do not start the next until this one
 passes.**
 
-- **When:** multi-step work — a screen ported over the mock model, a driver change, a sweep of similar edits — and how
+- **When:** multi-step work — a screen's logic ported onto the live model, a driver change, a sweep of similar edits — and how
   commits are stacked.
 - **Each unit is a bracket** — a known-good state, one change, the check, then on.
 - **Run the check per unit even when a script made the edit.**
 - **Deliver in the order that proves itself** — the failing host test before the fix, the removal before the rebuild,
   the refresh log's baseline times before a waveform change.
 - **Say what a deferred step leaves missing** — beside each step a plan puts off, write what the person will notice
-  is absent until it lands ("the status bar's clock stays at the mock's 10:42 until the RTC read is ported"). The
+  is absent until it lands ("the access point row names a network no hotspot serves until the setup page is ported"). The
   gap then reads as planned and not as a fault. They can ask for it sooner. This is §18's impact from their side,
   applied to a plan.
 - **The test:** if this unit is wrong, will you know before starting the next? And for each step not yet built, could
@@ -219,7 +219,7 @@ obvious.**
   pick the structure that fits the main path.
 - **The model before the screen** — Home reads `folloup::Home()` and `folloup::Status()` and nothing else, so the
   ported logic replaces the data and no screen changes
-  ([FOLLOUP_UI_PORT §4](../../../../docs/FOLLOUP_UI_PORT.md#4-the-mock-model)).
+  ([FOLLOUP_UI_PORT §4](../../../../docs/FOLLOUP_UI_PORT.md#4-the-model)).
 - **Remove repetition in the structure**, not every repeated line.
 - **Ask what concurrent actors share** before sharing anything (§11).
 - **Groundwork first** — what helps every later step (shared types, the host test, the check) goes in before the
@@ -236,7 +236,7 @@ scattered across files.**
 
 - **When:** stateful logic, code that branches a lot, or one shape assumption repeated across files.
 - **A screen's states are one value** — `SummaryPhase { kIdle, kStarted, kSucceeded, kFailed }` in
-  `components/folloup/mock_model.h`, with one case each, not booleans that must agree. Each state a UX brief designs is
+  `components/folloup/model.h`, with one case each, not booleans that must agree. Each state a UX brief designs is
   one case, reached in a host test through the live model and its stand-in services.
 - **Reach for** a state machine instead of flags, a typed model instead of loose parameters, a table instead of a branch
   in every file — the footer's one table (`footer.cpp`), the routes by id, the sound words by `sound::Word`.

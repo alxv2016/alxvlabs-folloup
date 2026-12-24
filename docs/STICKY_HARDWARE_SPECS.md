@@ -150,7 +150,8 @@ Firmware facts and Pins tables by their rows, wherever they sit.
   `sdkconfig.defaults`), which keeps a large buffer out of the scarce internal RAM. Read it never from an interrupt or while a flash
   write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
   variables there when those are linked (ESP-IDF 6.1.1, `esp_psram/Kconfig.spiram.common`); Wi-Fi links them, and
-  their cost in latency is an open item (§10). The mocked model's decks use it (FOLLOUP_UI_PORT §4).
+  their cost in latency is an open item (§10). Those variables, about 15 KB `[D build/folloup.map, 2026-12-24]`, are why the option is on; the model's
+  Details copy, 76 bytes, also uses it (FOLLOUP_UI_PORT §4).
 - **The Wi-Fi radio needs internal RAM after boot** — waking it for a join makes the PHY's timer, in internal RAM, and
   an `ESP_ERR_NO_MEM` there aborts. So LVGL and the Wi-Fi driver's buffers take PSRAM first, and the DMA buffers the
   radio needs are taken as it starts (`sdkconfig.defaults`; FOLLOUP_UI_PORT §19, Wi-Fi's memory) `[FW]` on a V1.0,

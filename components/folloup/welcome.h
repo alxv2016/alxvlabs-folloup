@@ -1,4 +1,4 @@
-// Welcome: the earlier firmware's onboarding carousel on the kit, over the mock model (FOLLOUP_UI_PORT §5, §18). Six cards, each a title, words and an illustration; the counter, the dots and
+// Welcome: the earlier firmware's onboarding carousel on the kit, over the model (FOLLOUP_UI_PORT §5, §18). Six cards, each a title, words and an illustration; the counter, the dots and
 // Skip; Back, and Next reading Done on the last card. Shown over Home at the first run until it was finished or skipped, and from Settings' Setup guide. It is the one screen that teaches
 // the keys, and it has no global footer.
 

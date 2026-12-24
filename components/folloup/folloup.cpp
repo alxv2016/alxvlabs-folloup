@@ -6,7 +6,8 @@
 #include "followups.h"
 #include "home.h"
 #include "network_details.h"
-// The live model is the device's: the host builds this file without the ported services (FOLLOUP_UI_PORT §19).
+// The live model is installed wherever the ported services' headers are found: the device's, and on the host their
+// stand-ins (tests/host/stubs/services), which folloup_lvgl_test builds this file over (FOLLOUP_UI_PORT §19).
 #if __has_include("recording_archive_service.h")
 #include "live_model.h"
 #include "live_sleep.h"

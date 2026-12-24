@@ -5,7 +5,7 @@
 
 #include "card.h"
 #include "design_tokens.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/widgets.h"
@@ -99,7 +99,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.p.bar = widgets::MakeStatusBar(root);
     widgets::SetStatusBar(s.p.bar, Status());
     s.p.content = MakeContent(root);
-    // It opens on the card the model names: the first, but for a bench variant's.
+    // It opens on the card the model names: the first.
     const widgets::CarouselOptions options = {kTitleRole, kBodyRole, dt::kSpacingPairMd, Welcome().card};
     s.p.carousel = widgets::MakeCarousel(root, s.p.content, kCardTable, kCards, OnLeave, nullptr, options);
 }

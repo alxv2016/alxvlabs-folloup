@@ -4,6 +4,7 @@
 #include "world.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "app_hooks.h"
@@ -40,6 +41,8 @@ summary_service::Snapshot summaries;
 wifi_service::UiState wifi;
 wifi_service::ScanSnapshot scan;
 bool wifi_accept, wifi_erase_ok;
+uint8_t mac[6];
+bool board_up_only = false;
 
 namespace {
 // What the live model handed the services, and the tasks it started.
@@ -194,7 +197,10 @@ void Reset()
     scan = {};
     wifi_accept = true;
     wifi_erase_ok = true;
+    const uint8_t board_mac[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};  // the access point "Followup-A1B2C3", as the approved frames draw it
+    std::memcpy(mac, board_mac, sizeof mac);
     s_saves = 0;
+    board_up_only = false;
     Count();
 }
 
@@ -209,7 +215,7 @@ void Boot()
     }
     Count();
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
-    if (!s_ready) {
+    if (!s_ready && !board_up_only) {
         s_ready = true;
         app_hooks::RunBoot(app_hooks::Phase::kReady);
     }
@@ -724,6 +730,11 @@ bool ForgetSavedNetwork(const std::string &ssid)
 bool StartNetworkScan() { return wifi_accept; }
 UiState GetUiState() { return wifi; }
 ScanSnapshot GetScanSnapshot() { return scan; }
+esp_err_t ReadStationMac(uint8_t (&out)[6])
+{
+    std::memcpy(out, world::mac, sizeof out);
+    return ESP_OK;
+}
 }  // namespace wifi_service
 
 // --- The display's side the live model and the screens' hooks reach -----------------------------------------------------

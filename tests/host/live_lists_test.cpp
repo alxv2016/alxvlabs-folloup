@@ -249,7 +249,7 @@ void TestSticky()
     StickyList sticky;
     sticky.Build(followups.View());
     const folloup::StickyData &data = sticky.View();
-    Check(!data.no_card && !data.repeat, "a mounted card's Sticky has its card, and each item stands for itself");
+    Check(!data.no_card, "a mounted card's Sticky has its card");
     Check(data.count == 5, "five open follow-ups: rec_b, completed by the old with `follow_up` cleared, is not one");
     if (data.count != 5) {
         return;
@@ -348,7 +348,7 @@ void TestIdeaDeck()
     s_random = 2;
     deck.Begin(ideas.View(), NextRandom);
     const folloup::IdeasData &view = deck.View();
-    Check(view.card && view.count == 4 && view.initial == 4 && view.shown == 2 && !view.repeat,
+    Check(view.card && view.count == 4 && view.initial == 4 && view.shown == 2,
           "a session begins: four of four, the one at random on show");
     Check(!view.wifi && !view.gemini && view.transcribe.phase == folloup::TranscribePhase::kIdle,
           "the deck's own view has no Wi-Fi or Gemini and none runs: the model lays the live ones over it");

@@ -12,7 +12,7 @@
 #include "gemini_service.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
-#include "mock_model.h"
+#include "model.h"
 #include "storage_service.h"
 #include "summary.h"
 #include "summary_service.h"
@@ -130,7 +130,12 @@ void Start(void (*recount)())
     s_recount = recount;
     service::SetEventHandler(OnSummary, nullptr);
     (void)service::Init();  // reads the card's summaries; its event lands at LVGL's next pass
-    SetLiveSummary(&kLiveSummary);
+    // Under the display's lock, as LVGL's task reads the table. Summary opened before it says no card and no link; the
+    // next kReady steps, Gemini's and Wi-Fi's, tell their bars at their start, and LinkChanged draws it again from here.
+    if (lvgl_display::Lock()) {
+        SetLiveSummary(&kLiveSummary);
+        lvgl_display::Unlock();
+    }
 }
 
 void SetSources(int notes, int todos)

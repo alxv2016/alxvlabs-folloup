@@ -19,7 +19,7 @@
 // sources a listing counts, Summarize's request and its outcome landed once on LVGL's task, Google's limit and a
 // request never started, a recount after none to summarize, a card change and a format. Slice 6 part 1: Welcome's
 // first-run flag read from NVS's app_state/onboarded at kBoardUp and kept there when Welcome leaves at the first run.
-// host-sources: components/folloup/live_model.cpp components/folloup/mock_model.cpp components/folloup/live_lists.cpp
+// host-sources: components/folloup/live_model.cpp components/folloup/model.cpp components/folloup/live_lists.cpp
 // host-sources: components/folloup/live_summary.cpp
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
@@ -33,7 +33,7 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/live_model.h"
 #include "../../components/folloup/live_summary.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/power_off.h"
 #include "../../components/folloup/record.h"
 #include "app_hooks.h"
@@ -996,6 +996,56 @@ archive::Snapshot Counts(bool available, int recordings, int notes, int todos, i
 void Boot()
 {
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+}
+
+// With no `SetLive...` table installed, each part reads empty and refuses every write (model.h). Runs first, before
+// any boot installs a table; each is cleared all the same, and the boots that follow install them.
+void TestNoTables()
+{
+    folloup::SetLive(nullptr, nullptr);
+    folloup::SetLiveFollowups(nullptr);
+    folloup::SetLiveNotes(nullptr);
+    folloup::SetLiveTodos(nullptr);
+    folloup::SetLiveIdeas(nullptr);
+    folloup::SetLiveSticky(nullptr);
+    folloup::SetLiveSummary(nullptr);
+    folloup::SetLiveRecord(nullptr);
+    folloup::SetLiveTranscribe(nullptr);
+    folloup::SetLiveSettings(nullptr);
+    folloup::SetLiveWifi(nullptr);
+    folloup::SetLiveClock(nullptr);
+    folloup::SetLiveWelcome(nullptr);
+    const folloup::HomeData &home = folloup::Home();
+    Check(std::string(home.weekday).empty() && home.followups == -1 && home.notes == -1 && home.todos == -1 &&
+              home.banner == Banner::kNone && folloup::Status().clock == nullptr && folloup::Status().battery_percent == -1,
+          "no table: Home has no date and no badges, the bar no clock and no level");
+    Check(!folloup::Followups().card && folloup::Followups().days == nullptr && folloup::Followups().day_count == 0 &&
+              folloup::SetFollowupCompleted("r", true) == folloup::FollowupWrite::kFailed,
+          "no table: Follow-ups is the empty list, and a write fails");
+    Check(!folloup::Notes().list.card && folloup::Notes().list.day_count == 0 &&
+              folloup::DeleteNote("r") == folloup::NoteWrite::kFailed,
+          "no table: Notes is the empty list, and a write fails");
+    Check(!folloup::Todos().list.card && folloup::Todos().list.day_count == 0 &&
+              folloup::SetTodoCompleted("r", true) == folloup::TodoWrite::kFailed,
+          "no table: To-dos is the empty list, and a write fails");
+    Check(folloup::Sticky().items == nullptr && folloup::Sticky().count == 0 && !folloup::Sticky().no_card,
+          "no table: the Sticky is empty");
+    Check(!folloup::Ideas().card && folloup::Ideas().count == 0 && !folloup::ShowAnotherIdea() && !folloup::StartTranscribe("r"),
+          "no table: Vibe check has no deck, and neither another idea nor a transcription starts");
+    Check(!folloup::Summary().card && !folloup::Summary().wifi && !folloup::RequestSummary(folloup::SummaryKind::kNotes),
+          "no table: Summary has no card and no link, and a request does not start");
+    Check(!folloup::Record().card && folloup::StartRecording() == folloup::RecordStart::kNotNow &&
+              folloup::Record().phase == folloup::RecordPhase::kIdle && !folloup::TranscriptionRunning(),
+          "no table: Record has no card, a hold is refused, and no transcription runs");
+    const folloup::SettingsData &settings = folloup::Settings();
+    Check(!settings.wifi && !settings.card && std::string(settings.ap_name).empty() && !folloup::StartFormat(),
+          "no table: Settings has no radio, no card and no access point's name, and a format does not start");
+    folloup::SetAccessPoint(true);
+    Check(!folloup::Settings().access_point, "no table: the access point stays off");
+    Check(!folloup::Wifi().wifi && folloup::Wifi().count == 0 && !folloup::StartScan() && !folloup::StartConnect("n", "p"),
+          "no table: Wi-Fi is off with nothing listed, and neither a scan nor a join starts");
+    Check(!folloup::Time().clock_set && !folloup::Time().connected && !folloup::Welcome().seen,
+          "no table: the clock is not set, Time has no network, and Welcome is not seen");
 }
 
 void TestHomeFromTheArchive()
@@ -2980,6 +3030,7 @@ int main()
     host_stub::g_task_create = NoteTask;
     host_stub::g_task_delay = CountDelay;
     folloup::live_model::Install();
+    TestNoTables();
     TestHomeFromTheArchive();
     TestCharging();
     TestWelcomeFlag();

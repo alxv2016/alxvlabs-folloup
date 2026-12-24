@@ -1,4 +1,4 @@
-// Wi-Fi: the earlier firmware's page on the kit, over the mock model (FOLLOUP_UI_PORT §5, §16). The title, the networks a page of five — each a one-line row, the one in use marked by its
+// Wi-Fi: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §5, §16). The title, the networks a page of five — each a one-line row, the one in use marked by its
 // check — or, when none is listed, the empty block that says why; the count under the list; Scan, and Connect or Disconnect for the chosen network; and the global footer, whose Wi-Fi
 // tile is its own. Choosing a secured network opens the kit's keyboard with the password input and its Connect joins at once; an open one is chosen with no keyboard, and Connect joins
 // it. A join and a Disconnect are told as the kit's Toast.
@@ -8,7 +8,7 @@
 #include <memory>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 #include "widgets/list_view.h"
 #include "widgets/text_input.h"
@@ -17,7 +17,7 @@ namespace folloup::wifi {
 
 // The route's factory (`settings.wifi`): the screen, built when it is pushed or the footer's Wi-Fi tile goes to it.
 std::unique_ptr<router::Screen> Make();
-// Shows `data` and `status` in place — a variant switch, a scan, a join and its outcome, a Disconnect. A join's news is told once for each change of `data.connect.generation`, an outcome
+// Shows `data` and `status` in place — a scan, a join and its outcome, a Disconnect. A join's news is told once for each change of `data.connect.generation`, an outcome
 // only once in all (the model's `told`), a wait whenever the screen is built while it lasts, and a Disconnect once for each of its generation. Does nothing when the screen is not up.
 void Apply(const WifiData &data, const widgets::DeviceStatus &status);
 

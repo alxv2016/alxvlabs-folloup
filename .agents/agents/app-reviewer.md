@@ -18,7 +18,7 @@ the rule. You never fix.
 
 - **The app's layers** — `main/` (`main.cpp`, `app_features.def`, `bench_features.def`, `Kconfig.projbuild`,
   `CMakeLists.txt`, `idf_component.yml`), `components/app_shell/`, `components/app_hooks/`, `components/router/`, and
-  each feature `main/app_features.def` lists — `components/folloup/` (FolloUp's screens over the mock model) and
+  each feature `main/app_features.def` lists — `components/folloup/` (FolloUp's screens over the live model) and
   `components/bench_console/` (the serial console) — and the bench build's feature `main/bench_features.def` lists,
   `components/hw_test/` (the hardware test, shaped like a feature, installed only with
   `CONFIG_FOLLOUP_BENCH_FEATURES`), with every `CMakeLists.txt` in the diff.

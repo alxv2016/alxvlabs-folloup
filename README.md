@@ -186,7 +186,7 @@ Each doc below owns one topic of how FolloUp is built; read the one that matches
 | [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the e-paper is refreshed on V1.0 (SSD1677) and V2.0 (SSD2677): the waveforms, the speed presets, their measured times, the panel's safety rules |
 | [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware draws DESIGN.md on the e-paper: each colour role on a full and a partial refresh, fonts, the token header, the refresh policy |
 | [STICKY_UI_KIT_PORT](docs/STICKY_UI_KIT_PORT.md) | The UI components: each one's source, status and decisions |
-| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | FolloUp's own screens on the kit: the port order, each screen's status, how Home is built, the mock model, what is temporary |
+| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | FolloUp's own screens on the kit: the port order, each screen's status, how Home is built, the model the screens read, what is temporary |
 
 ## License
 

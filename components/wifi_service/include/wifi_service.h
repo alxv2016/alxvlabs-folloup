@@ -106,6 +106,9 @@ ScanSnapshot GetScanSnapshot();
 bool IsConnected();
 bool IsBusy();
 bool HasSavedCredentials();
+// The station's MAC, which the earlier firmware's `BuildApSsid` named the access point by (`esp_read_mac`,
+// `ESP_MAC_WIFI_STA`): read from the chip, with no radio, so it answers before Init too.
+esp_err_t ReadStationMac(uint8_t (&mac)[6]);
 
 const char *StateName(State state);
 

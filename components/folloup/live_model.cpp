@@ -33,7 +33,7 @@
 #include "live_summary.h"
 #include "live_wifi.h"
 #include "lvgl_display.h"
-#include "mock_model.h"
+#include "model.h"
 #include "notes.h"
 #include "nvs.h"
 #include "power_off.h"
@@ -675,7 +675,7 @@ void ShowStatus(const ClockChange &change)
     }
 }
 
-// Time's rollers, the 12-hour way, from the clock now (mock_model.h, LiveClock).
+// Time's rollers, the 12-hour way, from the clock now (model.h, LiveClock).
 bool ReadTimeClock(TimeClock *out)
 {
     std::tm local = {};
@@ -869,7 +869,7 @@ bool s_record_save_due = false;
 // Format SD, the person's yes in its dialog, on LVGL's task with the lock held: the request starts here, and the card
 // is asked after the next frame (AskCardToFormat); its outcome lands at a later poll. A card that is not ready to
 // format now ends it at once as failed — no card when it is out, as the old's app_shell mapped it — so the screen
-// tells it. False, as the mock's, with no card or a format already running.
+// tells it. False with no card or a format already running.
 bool StartFormatLive()
 {
     if (!s_storage.card || s_format.phase == FormatPhase::kStarted) {
@@ -1505,10 +1505,16 @@ void StartRecorder()
     }
     recording_service::SetEventHandler(OnRecording, nullptr);
     (void)session::Init();
-    SetLiveRecord(&kLiveRecord);
     (void)transcription_service::Init();
     transcription_service::SetEventHandler(OnTranscription, nullptr);
-    SetLiveTranscribe(&kLiveTranscribe);
+    // Installed under the display's lock: LVGL's task reads the tables, and Home is up. No screen draws otherwise for
+    // them yet: a hold before them is refused as no card, silently, and the link they add reads Gemini's, not ready
+    // until StartGemini, whose bar call draws Details, Vibe check and Summary again.
+    if (lvgl_display::Lock()) {
+        SetLiveRecord(&kLiveRecord);
+        SetLiveTranscribe(&kLiveTranscribe);
+        lvgl_display::Unlock();
+    }
 }
 
 // --- Welcome's first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1) --------------------------------------------------

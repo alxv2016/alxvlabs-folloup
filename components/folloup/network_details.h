@@ -8,7 +8,7 @@
 #include <memory>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 
 namespace folloup::network_details {

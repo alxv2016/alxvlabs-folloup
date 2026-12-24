@@ -1,6 +1,6 @@
 // Vibe check: the ideas still to be checked, one at a time on the Sticky's card — the day over a counter, the record line, the idea's words as a text view
 // that pages, and in its foot Delete, Refresh, Follow up and, for an audio-only idea, Transcribe — over the status bar, a title and the global footer; the
-// earlier firmware's Vibe check page on the kit, over the mock model (FOLLOUP_UI_PORT §3, §10). Its news — a deleted, followed-up or transcribed idea, and
+// earlier firmware's Vibe check page on the kit, over the model (FOLLOUP_UI_PORT §3, §10). Its news — a deleted, followed-up or transcribed idea, and
 // what went wrong — comes as the kit's Toast over the card's foot.
 
 #pragma once
@@ -11,7 +11,7 @@
 #include "design_tokens.h"
 #include "footer.h"
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 #include "widgets/text_view.h"
 
@@ -19,7 +19,7 @@ namespace folloup::vibe {
 
 // The route's factory (`vibe-check`, no param): the screen, built when it is pushed.
 std::unique_ptr<router::Screen> Make();
-// Shows `data` and `status` in place — an idea on show, a write's result, a variant switch. A transcription's news is told once for each change of
+// Shows `data` and `status` in place — an idea on show, a write's result, the ideas read again. A transcription's news is told once for each change of
 // `data.transcribe.generation`; an outcome only once in all, the model's `told` outliving the screen, so a screen built again shows it quietly. A wait shows
 // whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status);

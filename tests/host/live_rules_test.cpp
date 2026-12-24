@@ -297,8 +297,24 @@ void TestJoinNews()
     Check(JoinNewsOf(true, 4, 4, false, false, false) == JoinNews::kNone, "a scan's event tells nothing");
 }
 
+// The access point's name as the old's BuildApSsid made it: "Followup", a hyphen, the MAC's last three bytes in
+// upper-case hex, each two digits; and its setup address.
+void TestAccessPointName()
+{
+    using namespace folloup::live_rules;
+    char name[kAccessPointNameBytes];
+    const uint8_t mac[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};
+    AccessPointName(name, sizeof name, mac);
+    Check(std::strcmp(name, "Followup-A1B2C3") == 0, "the prefix and the last three bytes, upper case");
+    const uint8_t low[6] = {0xFF, 0xFF, 0xFF, 0x00, 0x0a, 0xff};
+    AccessPointName(name, sizeof name, low);
+    Check(std::strcmp(name, "Followup-000AFF") == 0, "each byte two digits; the first three never shown");
+    Check(std::strcmp(kAccessPointAddress, "192.168.4.1") == 0, "the setup address, the old's ap_url less http://");
+}
+
 int main()
 {
+    TestAccessPointName();
     TestSignalBars();
     TestFailureOf();
     TestListScan();

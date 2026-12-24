@@ -1,6 +1,6 @@
 // The live model's rules that need no board: how the card's state and the archive's counts become Home's banner,
 // badges and tracker, and how the clock becomes the 12-hour way and Home's date line. Pure, so tests/host checks
-// them on the computer (FOLLOUP_UI_PORT §19); live_model.cpp fills HomeData from it, and mock_model.h takes the
+// them on the computer (FOLLOUP_UI_PORT §19); live_model.cpp fills HomeData from it, and model.h takes the
 // banner from here.
 
 #pragma once
@@ -253,6 +253,18 @@ inline ConnectFailure FailureOf(const char *detail)
         return ConnectFailure::kNotFound;
     }
     return ConnectFailure::kGeneric;
+}
+
+// The access point's network and its setup page's address, as Settings' access point row shows them. The name is the
+// earlier firmware's `BuildApSsid` (its wifi_service.cpp, `[SRC]`): the prefix, its `CONFIG_FOLLOWUP_WIFI_AP_PREFIX`
+// "Followup", a hyphen and the last three bytes of the station's MAC in upper-case hex. The address is its `kApUrl`,
+// "http://192.168.4.1", less "http://", as the row has always shown it.
+inline constexpr const char *kAccessPointPrefix = "Followup";
+inline constexpr const char *kAccessPointAddress = "192.168.4.1";
+inline constexpr size_t kAccessPointNameBytes = 16;  // "Followup-A1B2C3" and its end
+inline void AccessPointName(char *out, size_t size, const uint8_t (&mac)[6])
+{
+    std::snprintf(out, size, "%s-%02X%02X%02X", kAccessPointPrefix, mac[3], mac[4], mac[5]);
 }
 
 // One network the scan found, as the service lists it: strongest first.

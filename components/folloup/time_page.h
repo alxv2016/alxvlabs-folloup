@@ -1,4 +1,4 @@
-// Time: the earlier firmware's page on the kit, over the mock model (FOLLOUP_UI_PORT §5, §17). A time zone in a dropdown, the rollers' hour, minute, AM or PM over month, day and year, Save,
+// Time: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §5, §17). A time zone in a dropdown, the rollers' hour, minute, AM or PM over month, day and year, Save,
 // and the global footer, whose Time tile is its own. Save keeps the zone and, with no Wi-Fi, the rollers' time; with Wi-Fi connected it asks the network for the time. The save and the sync
 // are told as the kit's Toast. While Wi-Fi is connected the rollers follow the network's time.
 
@@ -8,7 +8,7 @@
 #include <memory>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/screen.h"
 #include "widgets/dropdown.h"
 #include "widgets/roller.h"
@@ -17,7 +17,7 @@ namespace folloup::time_page {
 
 // The route's factory (`settings.time`): the screen, built when it is pushed or the footer's Time tile goes to it.
 std::unique_ptr<router::Screen> Make();
-// Shows `data` and `status` in place — a variant switch, a Save and its outcome, a sync's outcome, the network's time. A save's and a sync's news is told once for each change of its
+// Shows `data` and `status` in place — a Save and its outcome, a sync's outcome, the network's time. A save's and a sync's news is told once for each change of its
 // `generation`, an outcome only once in all (the model's `told`), a sync's wait whenever the screen is built while it lasts. The rollers follow `data.clock` when its revision changed, except
 // where the person has edited and not saved, and a roller that is open. Does nothing when the screen is not up.
 void Apply(const TimeData &data, const widgets::DeviceStatus &status);

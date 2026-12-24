@@ -25,7 +25,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/summary.h"
 #include "../../components/widgets/include/widgets/toast.h"
@@ -1194,8 +1194,31 @@ void TestHomeRow()
     Settle();
 }
 
+// Summary opened in the boot's window, after Home is up and before kReady installs the summaries' table: the model has
+// no card and no link, so the line says Summaries need Wi-Fi. The table installed, Summary on top is drawn again from
+// it: a card, the link joined and Gemini ready, and no notes to summarize. Runs first: kReady runs once in a test's life.
+void TestBootWindow()
+{
+    world::gemini_network = true;
+    world::gemini_ready = true;
+    router::PushRoute("summary");
+    Settle();
+    Check(!folloup::Summary().card && !folloup::Summary().wifi, "before kReady: no card and no link");
+    Check(EmptyWords() == "Summaries need Wi-Fi. Connect to a network to get one.", "before kReady: the line says Summaries need Wi-Fi (" + EmptyWords() + ")");
+    world::board_up_only = false;
+    world::Boot();  // kReady: the summaries' table installed
+    Settle();
+    Check(lv_screen_active() == folloup::summary::Root(), "Summary is still on top");
+    Check(EmptyWords() == "No notes to summarize yet", "once the table is installed, Summary on top is drawn again from it (" + EmptyWords() + ")");
+    router::PopToRoot();
+    Settle();
+    world::gemini_network = false;
+    world::gemini_ready = false;
+}
+
 void RunChecks()
 {
+    TestBootWindow();
     TestHomeRow();
     TestLayout();
     TestPages();
@@ -1247,6 +1270,7 @@ int main()
     app_hooks::OnHomeEntered(folloup::home::Enter);
     // The live model installed and booted before the shell seals the hooks, as main's feature list does; each state sets its world and boots it again.
     world::Reset();
+    world::board_up_only = true;  // Home up, kReady not yet run (TestBootWindow)
     world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {

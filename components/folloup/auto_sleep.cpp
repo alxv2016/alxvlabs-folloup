@@ -9,7 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "router/router.h"
 #include "sleep_rules.h"
 #include "widgets/widgets.h"

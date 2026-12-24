@@ -1,5 +1,6 @@
-// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): wifi_service behind the Wi-Fi screen's WifiData and Settings' Wi-Fi
-// toggle, through mock_model.h's LiveWifi, on the device only. live_model starts it and owns the status bar.
+// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): wifi_service behind the Wi-Fi screen's WifiData, Settings' Wi-Fi
+// toggle and the access point's name and address, through model.h's LiveWifi. live_model starts it and owns the
+// status bar.
 
 #pragma once
 

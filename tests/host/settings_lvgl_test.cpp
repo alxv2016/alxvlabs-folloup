@@ -24,7 +24,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
-#include "../../components/folloup/mock_model.h"
+#include "../../components/folloup/model.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
@@ -961,8 +961,48 @@ void TestLiveCard()
     Settle();
 }
 
+// Settings opened in the boot's window, after Home is up and before kReady installs Wi-Fi's table: the model has no
+// radio and no access point's name, so the Wi-Fi row reads Off. The table installed, Settings on top is drawn again
+// from it: Wi-Fi on, the access point named. Runs first: kReady runs once in a test's life.
+void TestBootWindow()
+{
+    Open();
+    Check(!folloup::Settings().wifi && std::string(folloup::Settings().ap_name).empty(), "before kReady: no radio and no access point's name");
+    Check(!On(P().wifi) && TextOf(P().wifi.state) == "Off", "before kReady: the Wi-Fi row reads Off");
+    world::board_up_only = false;
+    world::Boot();  // kReady: Wi-Fi's table installed
+    Settle();
+    Check(lv_screen_active() == P().root, "Settings is still on top");
+    Check(On(P().wifi) && TextOf(P().wifi.state) == "On", "once Wi-Fi's table is installed, Settings on top is drawn again: the Wi-Fi row reads On (" + TextOf(P().wifi.state) + ")");
+    Check(std::string(folloup::Settings().ap_name) == "Followup-A1B2C3", "the access point is named");
+    router::PopToRoot();
+    Settle();
+}
+
+// An access point needs the radio: with the radio off and the service refusing to turn it on, a tap on Access point
+// leaves it off, with no description under its row.
+void TestAccessPointNeedsRadio()
+{
+    Ready();
+    Open();
+    Click(P().wifi.root);
+    ServiceAnswers();
+    Check(!On(P().wifi) && !folloup::Settings().wifi, "the radio is off");
+    world::wifi_accept = false;
+    Click(P().access_point.root);
+    Check(!folloup::Settings().access_point && !On(P().access_point) && TextOf(P().access_point.state) == "Off",
+          "the service refusing the radio, a tap on Access point leaves it off");
+    Check(Hidden(P().description), "and no description shows under its row");
+    Check(!On(P().wifi) && folloup::Status().wifi == widgets::WifiState::kOff, "the radio stays off, and the bar says Wi-Fi off");
+    world::wifi_accept = true;
+    router::PopToRoot();
+    Settle();
+}
+
 void RunChecks()
 {
+    TestBootWindow();
+    TestAccessPointNeedsRadio();
     TestLayout();
     TestRings();
     TestAccessPoint();
@@ -1019,8 +1059,10 @@ int main()
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
     // The live model installs its boot steps before the hooks are sealed, as the firmware's features do; each test then
-    // boots it again over its own world (Ready).
+    // boots it again over its own world (Ready). The first boot stops after kBoardUp, as the device stands with Home
+    // up and Wi-Fi's table not yet installed (TestBootWindow).
     world::Reset();
+    world::board_up_only = true;
     world::Boot();
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {

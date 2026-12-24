@@ -5,7 +5,7 @@
 #pragma once
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "widgets/icon_button.h"
 #include "widgets/record_line.h"
 #include "widgets/text_view.h"

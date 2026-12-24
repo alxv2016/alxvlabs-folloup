@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "esp_event.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -342,6 +343,16 @@ esp_err_t nvs_commit(nvs_handle_t)
     return ESP_OK;
 }
 void nvs_close(nvs_handle_t) {}
+
+esp_err_t s_mac_answer = ESP_OK;
+esp_mac_type_t s_mac_type = ESP_MAC_ETH;
+esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t type)
+{
+    s_mac_type = type;
+    const uint8_t chip[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};
+    std::memcpy(mac, chip, sizeof chip);
+    return s_mac_answer;
+}
 
 esp_err_t esp_netif_init() { return s_radio.netif_init; }
 esp_netif_t *esp_netif_create_default_wifi_sta() { return reinterpret_cast<esp_netif_t *>(&s_netif_tag); }
@@ -740,6 +751,18 @@ void TestRadioAndTimeout()
     Check(ToldOnly(Told(), ws::State::kDisconnected, "NO_CREDENTIALS"), "on again with no network saved, it waits");
 }
 
+// The station's MAC, as the old's BuildApSsid read it: the chip's ESP_MAC_WIFI_STA, and the chip's error passed on.
+void TestStationMac()
+{
+    uint8_t mac[6] = {};
+    s_mac_answer = ESP_OK;
+    Check(ws::ReadStationMac(mac) == ESP_OK && s_mac_type == ESP_MAC_WIFI_STA, "the station's MAC is read");
+    Check(mac[0] == 0x24 && mac[3] == 0xA1 && mac[4] == 0xB2 && mac[5] == 0xC3, "as the chip gives it");
+    s_mac_answer = ESP_FAIL;
+    Check(ws::ReadStationMac(mac) == ESP_FAIL, "a read that fails says so");
+    s_mac_answer = ESP_OK;
+}
+
 }  // namespace
 
 int main()
@@ -767,6 +790,7 @@ int main()
     TestDisconnectAndForget();
     TestForgetSavedNetwork();
     TestRadioAndTimeout();
+    TestStationMac();
 
     std::printf("wifi_service: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

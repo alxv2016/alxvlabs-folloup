@@ -73,7 +73,7 @@ how they are likely to feel, and what is at stake.**
 - **Match the tone to the stakes** — a light word on a heavy moment reads as indifference, a heavy word on a light one
   as alarm.
 - **No humour in the words that tell the person what happened** — it wears thin on the tenth glance at the fridge and
-  rarely survives translation. Sample content in the mocked model may be playful; it is content, not the product
+  rarely survives translation. Sample content in a draft or a test's stand-in data may be playful; it is content, not the product
   speaking.
 
 ### 1.3 Who is speaking, and to whom

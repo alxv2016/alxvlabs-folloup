@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "lvgl.h"
-#include "mock_model.h"
+#include "model.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
