@@ -141,8 +141,8 @@ before letting go.**
 
 ## 5. Select and back
 
-**OK acts on the focused control on its release; going back is on the glass — a screen's Back, an overlay's Cancel,
-the carousel's Skip — never a hold (DESIGN → Focus and input; APP_ARCHITECTURE §7, Going back).**
+**OK acts on the focused control on its release — where a double press is live, 180 ms after its release; going back
+is on the glass — a screen's Back, an overlay's Cancel, the carousel's Skip — never a hold (DESIGN → Focus and input; APP_ARCHITECTURE §7, Going back).**
 
 - **OK gives the result a tap gives the same control** — a button acts, a toggle turns, a row opens, a value control
   opens for editing.
@@ -236,6 +236,9 @@ a check, a host test or a build log never passes a walk.**
   [n]` presses a button n times (1 to 20). Each press lasts 80 ms and never repeats, and each waits out a full refresh
   before the next, so no OK lands inside one. `key hold` holds OK past the hold, which records and presses nothing.
   `key chord` presses OK while UP is held, once: the power chord, which asks "Shut down device?" (FOLLOUP_UI_PORT §19).
+  `key double` presses OK twice, 80 ms down and 80 ms between: the lock screen's toggle (FOLLOUP_UI_PORT §19, The
+  lock screen). Where a double press is live a single `key ok` acts 180 ms after its release, so a walk that reads the
+  glass waits that long.
   With no ring on the glass the first `key` press only rings, so count one extra press per fresh screen. The
   `bench-runner` agent runs these walks and takes the glass's frame (`tests/bench/screenshot.py`).
 - **Touch is walked by the person** — the bench has no finger; a host test drives LVGL's real input with a scripted

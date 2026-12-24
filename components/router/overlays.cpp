@@ -1,6 +1,8 @@
 // The overlay stack: OpenOverlay, CloseOverlay, DismissOverlays, which overlay has the buttons and whether the screen is covered
 // (router.h; APP_ARCHITECTURE §7).
 
+#include <atomic>
+
 #include "esp_log.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -12,7 +14,7 @@ namespace {
 constexpr const char *kTag = "router";
 
 Overlay *s_overlays[kMaxOverlays] = {};
-size_t s_count = 0;
+std::atomic<size_t> s_count{0};  // written on LVGL's task; OverlayCount is read by the input task too
 
 size_t Covering()
 {
@@ -133,5 +135,10 @@ void DismissOverlays()
 bool OverlayOpen()
 {
     return s_count > 0;
+}
+
+size_t OverlayCount()
+{
+    return s_count;
 }
 }  // namespace router

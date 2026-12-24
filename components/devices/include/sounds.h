@@ -1,4 +1,4 @@
-// FolloUp's sound words — tick, at end, error, success, recording start and recording stop — each one of DESIGN.md's
+// FolloUp's sound words — tick, at end, error, success, recording start, recording stop, lock and unlock — each one of DESIGN.md's
 // sound tokens (design_tokens.h `kSound*`), chosen by the person by ear on the board from the candidates in the agent
 // deck's 8-bit style. devices::Play(Word) plays one; the hardware test's audition and its `sound <name>` list them
 // (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).
@@ -13,7 +13,7 @@
 
 namespace devices::sound {
 
-enum class Word : uint8_t { kTick, kAtEnd, kError, kSuccess, kRecordingStart, kRecordingStop };
+enum class Word : uint8_t { kTick, kAtEnd, kError, kSuccess, kRecordingStart, kRecordingStop, kLock, kUnlock };
 
 struct NamedSound {
     Word word;
@@ -31,6 +31,8 @@ inline constexpr NamedSound kSounds[] = {
     {Word::kSuccess, "success", "Success", "Rise", Of(design_tokens::kSoundSuccess)},
     {Word::kRecordingStart, "recording-start", "Recording start", "Nudge up", Of(design_tokens::kSoundRecordingStart)},
     {Word::kRecordingStop, "recording-stop", "Recording stop", "Nudge down", Of(design_tokens::kSoundRecordingStop)},
+    {Word::kLock, "lock", "Lock", "Fall", Of(design_tokens::kSoundLock)},
+    {Word::kUnlock, "unlock", "Unlock", "Rise", Of(design_tokens::kSoundUnlock)},
 };
 inline constexpr size_t kSoundCount = sizeof(kSounds) / sizeof(kSounds[0]);
 

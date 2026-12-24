@@ -15,6 +15,7 @@
 #define FOLLOUP_LIVE_MODEL 1
 #endif
 #include "auto_sleep.h"
+#include "lock_screen.h"
 #include "notes.h"
 #include "power_off.h"
 #include "record.h"
@@ -66,6 +67,7 @@ void Install()
     record::Install();
     power_off::Install();
     auto_sleep::Install();
+    lock_screen::Install();
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();
     live_sleep::Install();  // slice 6: auto-sleep's board side (FOLLOUP_UI_PORT §19)

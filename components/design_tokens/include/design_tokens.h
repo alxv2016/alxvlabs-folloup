@@ -252,6 +252,13 @@ inline constexpr SoundNote kSoundRecordingStart[] = {
 // sound.recording-stop: the same pair falling (E8, A7).
 inline constexpr SoundNote kSoundRecordingStop[] = {
     {SoundWave::kPulse25, 5274, 0, 70, 255}, {SoundWave::kPulse25, 0, 0, 45, 0}, {SoundWave::kPulse25, 3520, 0, 120, 255}};
+// sound.lock: the Sticky locks — the earlier firmware's fall (its kLock, 1047 then 784 Hz) two octaves up into the band, C8 and G7, on the full square (the person's B,
+// 2026-12-24: 45 ms notes with a 15 ms rest, so each rings up and is heard as a pitch).
+inline constexpr SoundNote kSoundLock[] = {
+    {SoundWave::kPulse50, 4186, 0, 45, 255}, {SoundWave::kPulse50, 0, 0, 15, 0}, {SoundWave::kPulse50, 3136, 0, 45, 255}};
+// sound.unlock: the same pair rising (its kUnlock).
+inline constexpr SoundNote kSoundUnlock[] = {
+    {SoundWave::kPulse50, 3136, 0, 45, 255}, {SoundWave::kPulse50, 0, 0, 15, 0}, {SoundWave::kPulse50, 4186, 0, 45, 255}};
 
 // --- What the tokens' arithmetic keeps true, checked as the header compiles (STICKY_DESIGN_TOKENS §6) -------------
 // A value changed alone that breaks one of these fails the build, not the glass.
@@ -305,7 +312,8 @@ static_assert(detail::ScaleOnGrid(), "every type size is a multiple of 10 px but
 static_assert(detail::InBand(kSoundTick, kSoundTickMaxMs), "the tick is in the buzzer's band and at most tick-max");
 static_assert(detail::InBand(kSoundAtEnd, kSoundMaxMs) && detail::InBand(kSoundError, kSoundMaxMs) &&
                   detail::InBand(kSoundSuccess, kSoundMaxMs) && detail::InBand(kSoundRecordingStart, kSoundMaxMs) &&
-                  detail::InBand(kSoundRecordingStop, kSoundMaxMs),
+                  detail::InBand(kSoundRecordingStop, kSoundMaxMs) && detail::InBand(kSoundLock, kSoundMaxMs) &&
+                  detail::InBand(kSoundUnlock, kSoundMaxMs),
               "every sound is in the buzzer's band and at most sound.max long");
 
 }  // namespace design_tokens

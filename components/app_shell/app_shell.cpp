@@ -47,6 +47,8 @@ void PlayCue(lvgl_display::Cue cue)
     case lvgl_display::Cue::kError: devices::Play(devices::sound::Word::kError); break;
     case lvgl_display::Cue::kRecordingStart: devices::Play(devices::sound::Word::kRecordingStart); break;
     case lvgl_display::Cue::kRecordingStop: devices::Play(devices::sound::Word::kRecordingStop); break;
+    case lvgl_display::Cue::kLock: devices::Play(devices::sound::Word::kLock); break;
+    case lvgl_display::Cue::kUnlock: devices::Play(devices::sound::Word::kUnlock); break;
     }
 }
 

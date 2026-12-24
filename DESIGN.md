@@ -350,6 +350,14 @@ sound:  # the buzzer's words, each in the agent deck's note format: wave, a star
     - {wave: pulse-25, hz: 5274, hzEnd: 0, ms: 70, volume: 255}
     - {wave: pulse-25, hz: 0, hzEnd: 0, ms: 45, volume: 0}
     - {wave: pulse-25, hz: 3520, hzEnd: 0, ms: 120, volume: 255}
+  lock:  # the Sticky locks: the earlier firmware's fall two octaves up, on the full square
+    - {wave: pulse-50, hz: 4186, hzEnd: 0, ms: 45, volume: 255}
+    - {wave: pulse-50, hz: 0, hzEnd: 0, ms: 15, volume: 0}
+    - {wave: pulse-50, hz: 3136, hzEnd: 0, ms: 45, volume: 255}
+  unlock:  # the Sticky unlocks: the same pair rising
+    - {wave: pulse-50, hz: 3136, hzEnd: 0, ms: 45, volume: 255}
+    - {wave: pulse-50, hz: 0, hzEnd: 0, ms: 15, volume: 0}
+    - {wave: pulse-50, hz: 4186, hzEnd: 0, ms: 45, volume: 255}
 components:
   status-bar:  # the device's own state on `chrome`, with the keyline on every word and glyph; no title and no rule
     backgroundColor: "{colors.chrome}"
@@ -1181,8 +1189,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 ### Sound
 
-- **Six words, in the 8-bit style of a game's pulse voices, and nothing else sounds** — `sound.tick`, `sound.at-end`,
-  `sound.error`, `sound.success`, `sound.recording-start` and `sound.recording-stop`. A new event takes one of them
+- **Eight words, in the 8-bit style of a game's pulse voices, and nothing else sounds** — `sound.tick`, `sound.at-end`,
+  `sound.error`, `sound.success`, `sound.recording-start`, `sound.recording-stop`, `sound.lock` and `sound.unlock`. A new event takes one of them
   before it gets a sound of its own.
 - **Every sound is short and in the buzzer's band** — a tick at most `sound.tick-max`, any other at most `sound.max`,
   every pitch from `sound.band-low` to `sound.band-high`.
@@ -1192,10 +1200,13 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **An outcome sounds as its words are set** — `sound.success` only once the action has succeeded, `sound.error` when it
   failed, never for a request merely sent; the sound comes as the words are set, so on e-ink it leads them by the
   refresh that draws them. A destructive action confirmed has the press's tick alone. News the status line says with no
-  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and info is silent; it adds no seventh
+  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and info is silent; it adds no ninth
   sound.
 - **A recording opens on `sound.recording-start` and closes on `sound.recording-stop`**, and the start sound is never
   in the recording; a recording that fails closes on `sound.error`.
+- **The lock sounds `sound.lock` and the unlock `sound.unlock`** — the second OK of the double press, which they answer in place of
+  a second tick as `sound.at-end` answers a step's: a fall for the lock, the same pair rising for the unlock, 105 ms, the earlier firmware's two
+  sounds two octaves up into the buzzer's band (the person's B, 2026-12-24).
 
 ## Voice & Content Strategy
 
@@ -1300,6 +1311,13 @@ serves, reached and used by the keys and by touch.
     `spacing.step-gap` ink to ink from it. The partial refresh that draws it as the panel sleeps leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
     a screen stays true with no power), and it stays through both stages of sleep; the full refresh on waking takes it away (Motion). It never shows with the power mark, and if both are set the power
     mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
+  - **The lock screen's row** is the bar's right group alone, on the glass's white: no `chrome` band and no clock, since the lock screen says the time itself, the star, the Wi-Fi glyph, the battery and the percentage at the bar's places and height, and the sleep mark at its left while asleep. It is the same bar, set with every bar and redrawn only when a glyph or the percentage changed, so the minute's tick leaves it alone.
+- **Lock screen** (`lock-clock`) — a full-glass overlay shown by OK pressed twice (Focus and input) and closed by the same, drawn full both ways.
+  - **The figures:** the hour over the minute in `scale-160-bold`, 12-hour and two digits, the font boxes (106 px each) `spacing.xs` apart; then `spacing.2xl` under the minute's font box the weekday in `label`, and one line box (36) under it the date in `label` and `text-secondary`, a dither on a full refresh and black on a partial.
+  - **The block:** the hour's box to the date's line box, is centred on the glass, and each line is centred by its ink.
+  - **Clock not set:** "--" over "--" and no weekday or date.
+  - **What it has:** no stop, no control and no instruction.
+  - **The minute's tick** redraws the figures that changed, in the one partial refresh the bars take.
 - **Global footer** (`footer`) — Layout → Regions' footer, one table for every screen: the mic glyph in a `spacing.target` box `spacing.md`
   from the left, centred by its ink, and five `nav-tile`s `spacing.sm` apart ending `spacing.md` from the right, at fixed places, so
   the drawing order never moves one. A `nav-tile` is an icon button on `chrome`: a `spacing.target` square, `rounded.lg`, with a black
@@ -1863,7 +1881,9 @@ serves, reached and used by the keys and by touch.
   recording is being written or a transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that closes with no row chosen is Exceptions → The save sheet has no Cancel's.
   The one exception is the lock screen: locked, a hold does nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
 - **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to
-  the screen it covered. **Holding OK and UP together asks to turn FolloUp off**, from any screen, by key only: UP held while OK goes down opens
+  the screen it covered. "Twice" is two presses 180 ms apart at most, the earlier firmware's window, and means something only with no
+  dialog, sheet, keyboard or Sticky open: there a single OK acts at once, and everywhere else it acts 180 ms after its release, the first OK of a pair
+  pressing nothing. Each press ticks except the second of a pair, which the lock or unlock sound answers (Motion → Sound). **Holding OK and UP together asks to turn FolloUp off**, from any screen, by key only: UP held while OK goes down opens
   the dialog "Shut down device?" with "Your device will power off. Do you want to continue?", Cancel and Ok, the ring on Cancel.
   The chord's own keys, still down, do nothing when released, and the chord does nothing while another dialog or the keyboard is open. Ok sounds the press's tick alone and the
   status bar shows the power mark (Components → Status bar); on USB, which keeps the board powered, it sleeps until a key (STICKY_HARDWARE_SPECS §5.3).
@@ -2010,9 +2030,9 @@ the status line under it.
     (the theme's `ui::ShowWhenFocused`).
   - **Paging inside the page:** the list view and the text view on the page still turn pages, as they do everywhere; only the
     page that holds them scrolls.
-  - **The buzzer's sounds beyond the six, outside the page:** the console's `sound band`, held pitches across the band.
+  - **The buzzer's sounds beyond the eight, outside the page:** the console's `sound band`, held pitches across the band.
 - **Why:** the page shows every widget and its states beside one another for the person to judge on the host's frames, more
-  than one page holds, so Nothing animates, A screen takes a role, Content turns by page and Six words cannot hold there.
+  than one page holds, so Nothing animates, A screen takes a role, Content turns by page and Eight words cannot hold there.
 - **Where it stops:** a size that matches a token uses the token; text, colours by role, focus and hit areas follow
   this file; nothing outside `tests/host/kit_page.cpp` uses the exception. The page shows every button variant with words,
   so it is outside the two-boxed-buttons and Z rules (Components → The kit); a FolloUp screen is not.
@@ -2428,7 +2448,7 @@ The select sheet that opens when a recording ends has no foot, so no Cancel, and
 
 - **What:** an overlay with no Cancel, against Focus and input's "every overlay closes with Cancel or Back" and the select sheet's foot (Components → The kit → Select sheet).
   Holding OK, a touch above the sheet and Back do nothing, and only a row answers it. Its size and rows are Components → The kit → Select sheet → The save sheet.
-  A sheet that closes with no row chosen — for any reason, as a lock or a screen change — throws the clip away at once and tells "Recording discarded". So does a sheet that cannot open because another overlay holds the glass.
+  A sheet that closes with no row chosen — for any reason, as a screen change — throws the clip away at once and tells "Recording discarded". So does a sheet that cannot open because another overlay holds the glass.
 - **Why:** a recording just made is the person's work, and the earlier firmware's "Save recording as" has no Cancel either: its list carries its own way out, Discard, which throws the clip away
   and says so. A Cancel would be a second way to throw it away, with no word for what became of it. The person approved the draw, mock 2, with this sheet.
 - **Where it stops:** the "Save recording as" sheet, and nowhere else. Every other select sheet keeps its foot and its Cancel.
@@ -2469,4 +2489,4 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.
 - **A larger text setting**, and the glyph ranges every string needs.
-- **A wait's sound, and an ignored press's** — whether either gets one of the six words, or stays the tick alone.
+- **A wait's sound, and an ignored press's** — whether either gets one of the eight words, or stays the tick alone.

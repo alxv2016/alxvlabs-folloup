@@ -3,7 +3,7 @@
 // the triangle and noise the full square; a note's pitch is the LEDC timer's frequency, clamped to what the timer can
 // divide to; a slide steps every kSlideStepMs from its start to its end; noise hops at random within 40 % of its centre,
 // the same way every time; a rest and the end are silent; the tick is the 30 ms at 4 kHz it has been since bring-up; and
-// each of the six words has its token, in the buzzer's band, a tick at most 40 ms and any other sound at most 600
+// each of the eight words has its token, in the buzzer's band, a tick at most 40 ms and any other sound at most 600
 // (STICKY_HARDWARE_SPECS §4.2; STICKY_DESIGN_TOKENS §5).
 // Build and run: bash tests/host/run.sh
 
@@ -127,10 +127,11 @@ void TestWords()
 {
     Check(kBandLowHz == 2000 && kBandHighHz == 6000, "the band is sound.band-low to sound.band-high, 2 to 6 kHz");
     Check(kTickMaxMs == 40 && kSoundMaxMs == 600, "sound.tick-max is 40 ms and sound.max 600 ms");
-    Check(kSoundCount == 6, "six words: tick, at end, error, success, recording start and stop");
+    Check(kSoundCount == 8, "eight words: tick, at end, error, success, recording start and stop, lock and unlock");
     const design_tokens::SoundNote *tokens[] = {design_tokens::kSoundTick,    design_tokens::kSoundAtEnd,
                                                 design_tokens::kSoundError,   design_tokens::kSoundSuccess,
-                                                design_tokens::kSoundRecordingStart, design_tokens::kSoundRecordingStop};
+                                                design_tokens::kSoundRecordingStart, design_tokens::kSoundRecordingStop,
+                                                design_tokens::kSoundLock,    design_tokens::kSoundUnlock};
     char what[96];
     for (size_t i = 0; i < kSoundCount; ++i) {
         const NamedSound &n = kSounds[i];
@@ -169,6 +170,16 @@ void TestWords()
     Check(SoundOf(Word::kRecordingStart).notes[0].hz == SoundOf(Word::kRecordingStop).notes[2].hz &&
               SoundOf(Word::kRecordingStart).notes[2].hz == SoundOf(Word::kRecordingStop).notes[0].hz,
           "and the stop is the start's pair turned round");
+    // The person's B, 2026-12-24 (FOLLOUP_UI_PORT §19, slice 8): the earlier firmware's lock and unlock two octaves up, 45 ms notes round a 15 ms rest.
+    const Sound &lock = SoundOf(Word::kLock);
+    const Sound &unlock = SoundOf(Word::kUnlock);
+    Check(LengthMs(lock) == 105 && LengthMs(unlock) == 105 && lock.count == 3 && unlock.count == 3, "lock and unlock are 105 ms, a pair round a rest");
+    Check(lock.notes[0].hz == 4186 && lock.notes[2].hz == 3136 && lock.notes[0].ms == 45 && lock.notes[1].ms == 15,
+          "lock falls, C8 to G7");
+    Check(unlock.notes[0].hz == lock.notes[2].hz && unlock.notes[2].hz == lock.notes[0].hz, "and unlock is lock's pair turned round, rising");
+    Check(lock.notes[0].wave == design_tokens::SoundWave::kPulse50 && unlock.notes[2].wave == design_tokens::SoundWave::kPulse50,
+          "both on the full square, which is not the rise success makes on the 25 % pulse");
+    Check(LengthMs(lock) < LengthMs(SoundOf(Word::kSuccess)), "and under half of success's length, so unlock is not taken for it");
 }
 
 }  // namespace

@@ -5,7 +5,9 @@
 // OK's waking press is swallowed while UP's and a touch's are not; a press awake starts the count again; an overlay, a recording, the card's
 // write and USB hold it off; USB wakes a sleeping panel; 30 min from the same start the chip sleeps and every press is swallowed until its
 // wake is told; a refused sleep wakes; a wake before the frame was whole leaves the panel awake; without the accelerometer the board
-// counts as settled; and `sleep now` lets USB be until the wake. The live model runs over the world's stand-ins
+// counts as settled; and `sleep now` lets USB be until the wake. The lock screen holds nothing off (a locked Sticky sleeps on the same 3 min,
+// keeping the lock screen with the sleep mark in its row), a touch on it while awake is no activity and a touch while it sleeps wakes it
+// (FOLLOUP_UI_PORT §19, slice 8). The live model runs over the world's stand-ins
 // (FOLLOUP_UI_PORT §6, step 3b): a recording is OK held through Record's hook and the live recorder, the card's write
 // and USB are the world's, and the panel's sleep, the held glass and the press gate are the world's display calls.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -16,6 +18,7 @@
 
 #include "app_hooks.h"
 #include "../../components/folloup/auto_sleep.h"
+#include "../../components/folloup/lock_screen.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/record.h"
 #include "../../components/folloup/sleep_rules.h"
@@ -222,6 +225,35 @@ void TestPressRestarts()
     Run(kPollUs);
 }
 
+// The lock screen holds nothing off: locked, it sleeps on the same 3 min, and the lock screen stands asleep. A touch on it while awake counts for
+// nothing (the earlier firmware's lock ignored a touch whole), one while it sleeps wakes it; OK wakes it too, and the double press unlocks.
+void TestLocked()
+{
+    world::ok_double();
+    Settle();
+    Check(folloup::lock_screen::Locked() && router::OverlayCount() == 1, "locked");
+    Run(rules::kPanelSleepUs - 10 * kPollUs);
+    Check(!Asleep(), "locked, almost 3 min");
+    Check(!PressNow(Press::kTouch), "a touch on the lock screen awake is let through");
+    Run(12 * kPollUs);
+    FrameDrawn();
+    Check(Asleep() && folloup::lock_screen::Locked(), "and it did not start the 3 min again: the locked Sticky sleeps, the lock screen standing");
+    Check(world::panel_sleeps >= 1 && world::glass_held, "with the panel asleep and the glass held");
+    Check(!PressNow(Press::kTouch), "a touch wakes the sleeping lock screen, as it wakes any");
+    Run(kPollUs);
+    Check(!Asleep() && !world::glass_held && folloup::lock_screen::Locked(), "awake, the lock still standing");
+    // Unlocked, the same touch counts as a press.
+    world::ok_double();
+    Settle();
+    Check(!folloup::lock_screen::Locked(), "unlocked");
+    Run(rules::kPanelSleepUs - 10 * kPollUs);
+    PressNow(Press::kTouch);
+    Run(12 * kPollUs);
+    Check(!Asleep(), "unlocked, a touch is activity: it restarts the 3 min");
+    PressNow(Press::kOk);
+    Run(kPollUs);
+}
+
 void TestHeldOff()
 {
     widgets::DialogConfig dialog{};
@@ -408,6 +440,7 @@ int main()
     host_stub::g_task_handle = [](const char *) -> TaskHandle_t { return &task_token; };
     host_stub::g_task_notify = [](TaskHandle_t) { ++s_notified; };
     as::Install();
+    folloup::lock_screen::Install();  // the double press that locks, and the lock screen's part in the press gate and the hold-off
     folloup::record::Install();  // OK's hold reaches Record, as folloup::Install wires it
     as::SetDevice(&kDevice);
     // The world: a card in with nothing on it, off USB, nothing written. Boot() installs the live model and runs the
@@ -425,6 +458,7 @@ int main()
     TestUpAndTouchWake();
     TestMotionWakes();
     TestPressRestarts();
+    TestLocked();
     TestHeldOff();
     TestUsb();
     TestChip();

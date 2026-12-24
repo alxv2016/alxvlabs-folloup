@@ -3,7 +3,7 @@
 // is one a feature added through app_hooks::OnConsoleWord. It is a feature with no screen: it meets the shell only
 // through app_hooks (APP_ARCHITECTURE §2).
 //
-// `key up|down|ok|hold [n]` presses a button through the real input path, `key chord` OK while UP is held;
+// `key up|down|ok|hold [n]` presses a button through the real input path, `key chord` OK while UP is held, `key double` OK twice;
 // `shot` sends the one-bit frame on the glass; `sound [name|band]` lists, plays or measures the buzzer's sounds;
 // `help` lists every word. At boot it logs what started the board.
 
@@ -30,6 +30,9 @@
 #include "mbedtls/platform_util.h"
 
 namespace bench_console {
+
+void RunLine(const char *line);  // below: the console task's one line
+
 namespace {
 
 constexpr const char *kTag = "bench_console";
@@ -91,20 +94,26 @@ void SendShot()
 // the screens a person would press to; each press waits out a full refresh before the next, so no OK lands in one. As on the
 // buttons, with no ring on the glass — a screen just opened, or after a touch — the first press only shows the ring
 // (DESIGN → Focus and input): `key down` there rings, and the next `key down` moves. `key chord` presses OK while UP is
-// held, once: power-off's chord (FOLLOUP_UI_PORT §19).
+// held, once: power-off's chord (FOLLOUP_UI_PORT §19). `key double` presses OK twice, 80 ms apart, inside the 180 ms window: it locks, and unlocks
+// (slice 8); `key ok 2` is two presses 1.8 s apart, which are two single presses.
 void PressKeys(const char *arg)
 {
     constexpr int kBetweenMs = 1800;  // over a full refresh on either board, 1.58 s at most (STICKY_EPAPER_WAVEFORMS §4)
     char which[8] = {};
     int count = 1;
     if (std::sscanf(arg, "%7s %d", which, &count) < 1) {
-        std::printf("key: up, down, ok or hold, and a count; or chord\n");
+        std::printf("key: up, down, ok or hold, and a count; or chord, or double\n");
         return;
     }
     using lvgl_display::Button;
     if (std::strcmp(which, "chord") == 0) {
         lvgl_display::PressChord();  // UP held, OK pressed: power-off's chord (FOLLOUP_UI_PORT §19)
         std::printf("key chord\n");
+        return;
+    }
+    if (std::strcmp(which, "double") == 0) {
+        lvgl_display::PressOkTwice();  // OK pressed twice inside the window: the lock's, and the unlock's (FOLLOUP_UI_PORT §19, slice 8)
+        std::printf("key double\n");
         return;
     }
     const bool hold = std::strcmp(which, "hold") == 0;
@@ -116,7 +125,7 @@ void PressKeys(const char *arg)
     } else if (std::strcmp(which, "ok") == 0 || hold) {
         button = Button::kOk;
     } else {
-        std::printf("key: up, down, ok or hold, and a count; or chord\n");
+        std::printf("key: up, down, ok or hold, and a count; or chord, or double\n");
         return;
     }
     count = std::clamp(count, 1, 20);
@@ -244,23 +253,7 @@ void ConsoleTask(void *)
                      static_cast<unsigned>(console_line::kBytes - 1));
             continue;
         }
-        if (std::strcmp(line, "shot") == 0) {
-            SendShot();
-        } else if (std::strncmp(line, "key ", 4) == 0) {
-            PressKeys(line + 4);
-        } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
-            SoundCommand(line[5] == ' ' ? line + 6 : "");
-        } else if (std::strcmp(line, "help") == 0) {
-            std::printf("commands: key up|down|ok|hold [n], key chord, sound [name|band], shot, help");
-            for (size_t i = 0; i < app_hooks::ConsoleWordCount(); ++i) {
-                std::printf(", %s", app_hooks::ConsoleWord(i));  // the words a feature added (app_hooks::OnConsoleWord)
-            }
-            std::printf("\n");
-        } else if (line[0] != '\0' && !app_hooks::RunConsoleWord(line)) {
-            // The first word only: the rest of a line may be a secret meant for a word this build lacks (SECRETS §7).
-            ESP_LOGW(kTag, "console: unknown command \"%.*s\" (try: help)", static_cast<int>(std::strcspn(line, " ")),
-                     line);
-        }
+        RunLine(line);
         mbedtls_platform_zeroize(gathered.text, sizeof gathered.text);
     }
 }
@@ -294,6 +287,28 @@ void StartConsole()
 }
 
 }  // namespace
+
+// One line, a word and its argument: the console's own words, then a feature's. Public so the host test (tests/host/bench_console_test.cpp) runs the words the
+// console task would, with no UART.
+void RunLine(const char *line)
+{
+    if (std::strcmp(line, "shot") == 0) {
+        SendShot();
+    } else if (std::strncmp(line, "key ", 4) == 0) {
+        PressKeys(line + 4);
+    } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
+        SoundCommand(line[5] == ' ' ? line + 6 : "");
+    } else if (std::strcmp(line, "help") == 0) {
+        std::printf("commands: key up|down|ok|hold [n], key chord, key double, sound [name|band], shot, help");
+        for (size_t i = 0; i < app_hooks::ConsoleWordCount(); ++i) {
+            std::printf(", %s", app_hooks::ConsoleWord(i));  // the words a feature added (app_hooks::OnConsoleWord)
+        }
+        std::printf("\n");
+    } else if (line[0] != '\0' && !app_hooks::RunConsoleWord(line)) {
+        // The first word only: the rest of a line may be a secret meant for a word this build lacks (SECRETS §7).
+        ESP_LOGW(kTag, "console: unknown command \"%.*s\" (try: help)", static_cast<int>(std::strcspn(line, " ")), line);
+    }
+}
 
 void Install()
 {

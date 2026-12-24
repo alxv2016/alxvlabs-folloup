@@ -44,7 +44,7 @@
 #include "widgets/section_heading.h"   // MakeSectionHeading
 #include "widgets/select_sheet.h"      // OpenSelectSheet, OpenActionsSheet, ActionsSheet, CloseSelectSheet, SelectSheetOpen, SelectSheetRowsPerPage
 #include "widgets/segment.h"           // MakeSegment, SegmentChosen, SetSegmentChosen, SetSegmentEnabled
-#include "widgets/status_bar.h"        // DeviceStatus, WifiState, MakeStatusBar, SetStatusBar
+#include "widgets/status_bar.h"        // DeviceStatus, WifiState, MakeStatusBar, MakeStatusRow, SetStatusBar
 #include "widgets/status_block.h"      // MakeStatusBlock, StatusMark
 #include "widgets/status_line.h"       // MakeStatusLine
 #include "widgets/step_bar.h"          // StepBar, StepState, MakeStepBar, SetStep

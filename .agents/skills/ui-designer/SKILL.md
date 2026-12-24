@@ -20,7 +20,7 @@ over this page.
 
 **The target.** The reTerminal Sticky's e-paper glass, 480 × 800 portrait, one to one, at 235 ppi (DESIGN → Layout →
 The one glass): a partial refresh at one bit a pixel with greys as dithers, a full refresh in four levels, UP, DOWN and
-OK with GT911 touch, the buzzer's six sounds, no screen reader. Two boards run one image — a V1.0 on the SSD1677 and a
+OK with GT911 touch, the buzzer's eight sounds, no screen reader. Two boards run one image — a V1.0 on the SSD1677 and a
 V2.0 on the SSD2677 — and their refreshes differ (STICKY_EPAPER_WAVEFORMS §4).
 
 `V` below is `python3 .agents/skills/harness/scripts/verify.py`: it records each yes and each no, and `finish` refuses a

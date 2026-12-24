@@ -28,6 +28,10 @@ struct DeviceStatus {
 // A bar `spacing.status-bar` high and as wide as its parent, in the parent's flow, `spacing.md` in at either side. Empty until
 // SetStatusBar.
 lv_obj_t *MakeStatusBar(lv_obj_t *parent);
+// The lock screen's row (DESIGN → Components → The kit → Status bar; FOLLOUP_UI_PORT §19, slice 8): the bar with no `chrome` band and no clock — the right group alone, the
+// star, the Wi-Fi glyph, the battery and its percentage, and left of them the sleep or power mark, on the white of the glass at the bar's places and height. The earlier firmware's
+// lock row had no clock, since the lock screen says the time itself. Set like any bar, by SetStatusBar and SetStatusBars.
+lv_obj_t *MakeStatusRow(lv_obj_t *parent);
 // Words and glyphs placed right to left by their ink: the percentage, then the battery, Wi-Fi and star each `spacing.step-gap`
 // from the next ink (the power mark or the sleep mark last, at the far left), each centred on the bar's height. One partial refresh when it changes a screen already drawn.
 void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status);

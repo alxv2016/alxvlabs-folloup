@@ -105,6 +105,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen, drafted and approved
 | Network details | `settings.wifi.network` | OK or a tap on Wi-Fi's network in use | An addition the person asked for (§5): built from network details mock 2 on the host, 0 px against its 24 frames on both refreshes (§16) |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
 | Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
+| Lock screen | overlay, no route | OK pressed twice | Built from `lock_mock1.png` (the 160 px clock) on the host, 0 px against the mock's frame in the body, the status row at the build's 26 px scale (§19, The lock screen); approved as built 2026-12-24; walked on a V1.0 |
 
 **The board pass of 2026-12-07 is the person's sign-off, "Both look right" (`[P]`)**. It covers the screens seen on both boards and those seen only on a V2.0: the Toast, Vibe check, Notes, To-dos, Record, Settings and Wi-Fi, and Details on a V1.0's one To-do page. Follow-ups and the Sticky are not in it.
 
@@ -188,6 +189,7 @@ flowchart TD
 | `network_details.cpp`, `network_details.h` | The network details page over Wi-Fi: the network in use's five facts, Back, and Forget with its dialog and error news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
 | `welcome.cpp`, `welcome.h` | The Welcome screen: the six cards' words, each illustration's labels, the carousel's options, the first-run step, and the accessible names (§18) |
+| `lock_screen.cpp`, `lock_screen.h` | The lock screen: the double press's two functions, the full-glass overlay with the hour over the minute, the weekday and the date, the minute's redraw, and the news held until it is gone (§19, The lock screen) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; where the focus stays when a list is shown again and whether a screen is on top (§19); and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast with the ring taken off a control it covers, shared by Vibe check, Notes and To-dos; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
 | `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
@@ -1274,7 +1276,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
-| 8. The lock screen | The earlier firmware's `lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and `app_shell.cpp`'s double press | OK pressed twice locks and unlocks; locked, the hour over the minute, the weekday and the date, the minute redrawn, every other input ignored and a hold refused; unlocking returns to the screen it covered (DESIGN → Focus and input) | Not started, after slice 7 (`[P]` 2026-12-23, "Bring it into slice 8"). Its UI and UX are done: `lock_mock1.png` and its strings approved 2026-12-01, the `lock-clock` token at 160 px, the figure fonts' hyphen for "--". The screen is built from the approved mock at 0 px on the live model, then walked on a V1.0 |
+| 8. The lock screen | The earlier firmware's `lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and `app_shell.cpp`'s double press | OK pressed twice locks and unlocks; locked, the hour over the minute, the weekday and the date, the minute redrawn, every other input ignored and a hold refused; unlocking returns to the screen it covered (DESIGN → Focus and input) | Built, approved as built 2026-12-24 (`[P]`, "Approve as built") and walked on a V1.0 (`[P]` 2026-12-23, "Bring it into slice 8"; §19, The lock screen). Its UI and UX were done: `lock_mock1.png` and its strings approved 2026-12-01, the `lock-clock` token at 160 px, the figure fonts' hyphen for "--"; its two sounds approved 2026-12-24 (draft B); the 180 ms wait and the news shown after unlock kept (`[P]` 2026-12-24). Built on the live model, 0 px against the mock's frame in the body. None yet on a V2.0, asleep, or on battery alone |
 
 ### Rules
 
@@ -2375,3 +2377,134 @@ person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier 
   on a Home tab answered 4 s later. Wi-Fi rejoined on its first retry and the clock synced; the sync held sleep off
   for 0.2 s. The count started again after 2 s still.
 - **Not yet walked:** either stage on a V2.0; a board on battery; the card after a wake (STICKY_HARDWARE_SPECS §10).
+
+### The lock screen
+
+**Slice 8: OK pressed twice locks the Sticky, and OK pressed twice unlocks it.** It ports the earlier firmware's
+`lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and the double click of POWER_OK in `app_shell.cpp`, with the
+screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two sounds from the sound draft B
+(approved 2026-12-24).
+
+#### The double press
+
+- **The double press is a pure rule** (`key_rules.h`, `OkDoublePress`, 180 ms, the earlier firmware's `iot_button`
+  short-press window). `lvgl_display::SetOkDoublePressHandlers(live, pressed)` is its seam: `live` is asked at each OK
+  press, on the input task, and at each release, on LVGL's task, so it reads only atomics (`router::OverlayCount()` is
+  one); `pressed` runs, on LVGL's task, when the second OK comes up inside the window. Every press ticks at its
+  press, except the second OK of a pair: the watcher, which knows a short OK came up less than 180 ms ago while a double
+  press is live (`OkSecondOfPair`), gives that tick up to the lock or unlock sound that follows it.
+- **Where a double press is live, every OK waits out the window, as the earlier firmware's did** (its pages acted on
+  `SINGLE_CLICK`, which fires after 180 ms with no second press). The first OK of a pair presses nothing. `live` is true
+  only with no overlay open but the lock screen itself (`router::OverlayCount()`): over a dialog, a sheet, the keyboard
+  or the Sticky OK acts at its release, at once, since there it answers the dialog or types a key. UP or DOWN pressed
+  while an OK waits flushes that OK first, so no press is reordered. The held OK (1 s) and the chord with UP are not
+  delayed: a hold is not a press, and the chord is made of two presses held together.
+- **A second OK that is not a pair still ticks.** Its tick is held back at its press (`OkPairTick` in `key_rules.h`);
+  held 180 ms or more, it is not a pair, and it ticks then, at the watcher's poll or at its release: no press is
+  silent. A pair spends its window, so a third quick OK ticks and starts a new one.
+- **The tick's window opens where the keypad's opens, and nowhere else.** `OkPairTick::Up(since, now, live)` starts the
+  180 ms window only for a short OK, released while a double press is live (`live` asked at that release), that began
+  with no UP held (not the chord's OK) and was not itself the second of a pair. An OK that answered a dialog, a sheet or
+  the keyboard (no double press live at its release), the chord's OK, a held OK and the second of a pair open none; the
+  keypad's side takes the next OK as a first press that acts alone, so it ticks at its press.
+  - A window opened after a dialog's answer would hold the next quick OK's tick back, and that OK, no pair, would act
+    180 ms late with no tick.
+  - One case is left: an OK the OK gate drops (pressed before the last OK's frame landed) opens a window on the
+    watcher's side and none on the keypad's.
+
+#### The screen
+
+- **The lock screen is a full-glass overlay,** as the keyboard is: its own screen object on the router's stack, an empty
+  focus group, a full refresh on the way in and on the way out (`router::CloseOverlay`), and the screen it covered back
+  with its ring where it was. Nothing in the group means UP, DOWN and OK reach no control; nothing clickable means a touch
+  reaches no control; `Record::Begin` refuses a hold over any overlay, so a hold records nothing and sounds nothing,
+  and `RecordContext` also tells the session `lock_screen_active`, which names the refusal ("Unlock to record", never
+  drawn).
+- **What it draws** (every figure from the approved frame, measured on the glass, not drawn by eye):
+  - the hour over the minute in `lock-clock`, `scale-160-bold`, `xs` 4 apart from font box to font box (106 px each),
+    then `2xl` 48 under the minute's font box the weekday in `label`, and the date one line box (36 px) under it in
+    `text-secondary`;
+  - the block, the hour's box to the date's line box, is 336 px and centred on the glass: it starts at row 232;
+  - each line is centred by its ink, not its advance: a glass-wide label with the words centred, moved by the
+    difference, so a glyph reaching past its advance (the "1", the "4", the "M") is drawn whole;
+  - with the clock not set, "--" over "--" and no weekday or date; the figure fonts carry the hyphen;
+  - the status row is Home's right group (the Gemini star, Wi-Fi, battery and percentage) on white, no band and no
+    clock, with the sleep mark at its left while asleep: `widgets::MakeStatusRow`, set by `SetStatusBars` with every
+    bar and redrawn only when a glyph or the percentage changed.
+- **The clock is 12-hour with two digits** ("09" over "05", midnight "12"), as the earlier firmware's `%02d`, read from
+  the model's clock (the RTC's, `Time()`), and the weekday and the date are Home's (`Home()`); no AM or PM is drawn
+  (DESIGN's open item).
+- **The minute redraws within 2 s** on the live model's status tick (`motion.clock-tick`), which already sets every bar
+  once a minute: `lock_screen::Apply` follows the bars in the same locked pass, so one partial refresh draws the
+  figures that changed (the minute alone most minutes; the hour too on the hour; the weekday and the date at midnight).
+  The earlier firmware had its own 1 s timer; this port keeps one task.
+
+#### Sleep, news, sounds and the bench
+
+- **A locked Sticky sleeps on the same 3 min:** the lock screen stands and the sleep mark joins its row.
+- **A touch on the lock screen while awake is no activity** (the earlier firmware's touch was inert whole); a touch, OK
+  or UP while it sleeps wakes it, as on any screen.
+- **The shutdown chord works while locked,** as the earlier firmware's did (it was handled before the lock check):
+  "Shut down device?" opens over the lock screen, and over it the double press is not live.
+- **News told while locked is held,** the newest, and told once the covered screen is back (`record::TellHeld`); a
+  screen's own news waits for the screen to be on top, as it does under any overlay.
+- **Held news is told after the unlock sound.** A one-shot timer waits the unlock sound's 105 ms and 15 ms more
+  (`TellHeldNews` in `lock_screen.cpp`), so the unlock is heard and then the news; locked again by then, the news stays
+  held for the next unlock. A dismissal unlocks silently and tells it at once.
+- **The sounds** are `sound.lock` (4186 Hz, 3136 Hz, 105 ms) and `sound.unlock` (the pair reversed), pulse-50, the
+  seventh and eighth of DESIGN's eight sound words (DESIGN → Motion → Sound), played when the lock or unlock runs, after
+  the second OK is let go. They answer the second OK in place of its tick.
+- **A touch on the locked glass ticks** and does nothing else (DESIGN → Accessibility, an ignored press), where the
+  earlier firmware was silent.
+- **Bench:** `key double` presses OK twice (80 ms down, 80 ms between), through the same key path, and ticks as the pins
+  do.
+- **What differs from the mock:** its status row was drawn before the 26 px type scale, so the built row, Home's own
+  right group at that scale, differs in the mock's row region (1,859 px) and in nothing below it (0 px in rows 60 to 799).
+  The mock's recovered cache holds no `raw/` geometry, so the build was measured against the 480 × 800 frame inside
+  `lock_mock1_spacing.png`, and its ink boxes are the host test's numbers.
+
+### The lock screen: tests and walk
+
+**The host tests cover the rule, the frame and the inert input; the walk on a V1.0 is below.**
+
+#### The host tests
+
+- **`key_rules_test`** checks `OkDoublePress`: the 180 ms window and its edges (180 and 181 ms), a single press that waits
+  and expires, a double, a long second, a read blocked by the OK gate, a hold dropped, a rule not live acting at once, the
+  state reset between pairs, and `OkSecondOfPair`; and `OkPairTick`: a first OK ticks, a second inside the window holds
+  its tick back, one held 180 ms is due once and one read only at its release owes it, a pair spends the window, and
+  the window opens only after a short, live, chord-free first: an OK that answered a dialog, one released with no double
+  press live and the chord's OK each leave the next quick OK ticking at its press.
+- **`bench_console_test`** compiles `bench_console.cpp` against stand-ins for `lvgl_display`'s `Press*`, `Lock` and
+  `GlassFrame`, the buzzer and microphone, and the real `app_hooks.cpp`, and runs the words through
+  `bench_console::RunLine`, the console task's one line: `key up|down|ok|hold` with a count (held to 1 to 20, a wait
+  between presses), `key chord`, `key double`, the usage line for a bad key word, `shot`'s framing and checksum, `sound`,
+  `sound <name>` and `sound band`, `help` with a feature's word, an unknown word named by its first word alone, and the
+  boot's two steps.
+- **`sound_rules_test`** checks the two sounds: notes, 105 ms, in the buzzer's band, unlock the pair turned round.
+- **`lock_screen_lvgl_test`** checks, on LVGL's real objects and Home:
+  - the double press's two functions registered at `kReady`, built on LVGL's next pass, one full refresh and one sound each
+    way;
+  - the ink of the hour, the minute, the weekday and the date at the rows and columns of the approved mock's frame, the
+    block centred, the row on white with no clock, and the sleep mark in the row;
+  - the minute's tick redrawing the minute's box alone, the hour's with it on the hour, nothing in the same minute,
+    the 12-hour reading and midnight's date; "--" over "--" and the clock set while locked;
+  - UP, DOWN, OK and a touch reaching no control, with a control for the touch; a hold of OK starting no recording;
+  - unlocking returning to Home and to a pushed screen with its focus, a dismissal unlocking silently, a dialog over the
+    lock screen taking the double press's place and the chord opening it, and news held until unlock.
+- **`auto_sleep_lvgl_test`** has the locked cases: a locked Sticky sleeps on the same 3 min, a touch awake is no
+  activity, a touch asleep wakes it.
+- **`screen_audit_lvgl_test`** draws the lock screen twice, `lock.png` and `lock_not_set.png`, whose lines in
+  `approved_frames.sha` the person approved as built on 2026-12-24; the other 45 frames are byte for byte as they were.
+
+#### The walk
+
+- **The walk on a V1.0** (`[FW]`, 2026-12-24, the working tree): `key double` locked, with a full refresh in 1.6 s; the frame
+  is the host's (hour 232 to 337, minute 342 to 447, weekday 499 to 521, date 535 to 557); UP, DOWN and OK changed nothing,
+  and the minute turned from 29 to 30 on the glass as the only change; `key double` unlocked in a full refresh and Home came
+  back, 0 px under the bar; over Follow-ups the lock and unlock gave back the same frame at 0 px; a single OK opened Follow-ups
+  after its 180 ms. The person approved the built screen (`lock_side1.png`, the glass frame `02_locked.png`), kept the
+  180 ms wait and heard sound B (`[P]` 2026-12-24).
+- **Covered on the host, not on the glass:** a touch and a hold of OK on the locked glass (`TestInert` and `TestHold` in
+  `lock_screen_lvgl_test`).
+- **Not yet walked:** a V2.0; the lock asleep; a locked sleep and wake on battery alone.

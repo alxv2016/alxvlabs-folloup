@@ -407,7 +407,8 @@ their value on each refresh — the design check reads them (§7).
 | `kSoundSuccess` | 3136 then 4186 Hz on the 25 % pulse; 260 ms | `sound.success`: only once the action succeeded — `devices::Play(sound::Word::kSuccess)`, and the status line's success news (`Cue::kSuccess`) |
 | `kSoundRecordingStart` | 3520, then 5274 Hz on the 25 % pulse; 235 ms | `sound.recording-start` — before the recording, never in it |
 | `kSoundRecordingStop` | 5274, then 3520 Hz on the 25 % pulse; 235 ms | `sound.recording-stop` |
-| `kSoundBandLowHz`, `kSoundBandHighHz` | 2000, 6000 Hz | `sound.band-low`, `sound.band-high`: every pitch between, round the buzzer's 4 kHz resonance; the header's `static_assert`s hold the six to it as it compiles (§6), and `tests/host/sound_rules_test.cpp` checks the sounds as played `[HOST]` |
+| `kSoundLock`, `kSoundUnlock` | 4186 then 3136 Hz, and the pair rising, on the full square; 45 ms notes round a 15 ms rest, 105 ms | `sound.lock`, `sound.unlock`: the Sticky locks or unlocks — `lvgl_display::PlayCue(Cue::kLock)` and `Cue::kUnlock` from the lock screen (below) |
+| `kSoundBandLowHz`, `kSoundBandHighHz` | 2000, 6000 Hz | `sound.band-low`, `sound.band-high`: every pitch between, round the buzzer's 4 kHz resonance; the header's `static_assert`s hold the eight to it as it compiles (§6), and `tests/host/sound_rules_test.cpp` checks the sounds as played `[HOST]` |
 | `kSoundTickMaxMs`, `kSoundMaxMs` | 40, 600 ms | `sound.tick-max`, `sound.max`: a tick's longest and any other sound's, held by the same two |
 | `kWaitIndicatorDelayMs` | 1000 ms | Declared for DESIGN.md's rule — a wait's indicator drawn only once the wait has run this long, `motion.wait-indicator`; no screen has a wait indicator yet |
 | `kSelfUpdateMinMs` | 5000 ms | Declared for DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`; no code uses or enforces it, since no screen redraws itself on a timer |
@@ -415,10 +416,16 @@ their value on each refresh — the design check reads them (§7).
 | `kMotionKeyRepeatDelayMs` | 600 ms | How long UP or DOWN is held before it steps again, `motion.key-repeat-delay` — `kKeyRepeatDelayUs` in `key_rules.h`, which also lets a step that drew nothing be followed this long after it |
 | `kMotionKeyRepeatPeriodMs` | 500 ms | How often a held UP or DOWN steps after that, `motion.key-repeat-period` — `kKeyRepeatPeriodUs` in `key_rules.h` |
 
-- **The six sound words are DESIGN.md's `sound.*` tokens, and `devices` plays them by word** (`sounds.h`: `kSounds`, in
+- **The eight sound words are DESIGN.md's `sound.*` tokens, and `devices` plays them by word** (`sounds.h`: `kSounds`, in
   `sound::Word`'s order, `devices::Play(Word)`); the
   console's `sound <name>` plays one by its token's name (`tick`, `at-end`, `error`, `success`, `recording-start`,
-  `recording-stop`). The person chose each by ear on a V1.0 from candidates in the agent deck's style.
+  `recording-stop`, `lock`, `unlock`). The person chose each by ear on a V1.0 from candidates in the agent deck's style.
+- **The lock and unlock sounds are the earlier firmware's two, moved into the band** (`buzzer_service.cpp`'s `kLock`, 1047 then 784 Hz in 28 ms notes round a 12 ms rest, and `kUnlock`, the pair
+  rising): two octaves up they are 4186 (C8) and 3136 Hz (G7), the pitches `sound.success` uses, with the earlier notes' ratio, a fourth. The person heard three candidates on a V1.0 and chose B, 2026-12-24: the earlier
+  firmware's 28 ms notes and 12 ms rest, written out as they were, are `tick`'s length and may click rather than pitch, so B holds the pair at 45 ms with a 15 ms rest, 105 ms each, on the full square (`pulse-50`).
+  They are told from `sound.success`, which shares the pitches and rises, by the full square against its 25 % pulse, by 105 ms against 260, and by the rest. They sound `lvgl_display::PlayCue(Cue::kLock)` and `Cue::kUnlock`, which the shell maps to
+  `devices::Play(Word::kLock)` and `kUnlock`, as the second OK of the double press is let go of. The second OK's tick is held back at its press and given up only if the press turns out a pair (`OkPairTick`, FOLLOUP_UI_PORT §19), so the lock sound stands where the tick would, as `sound.at-end` stands in a step's. `tests/host/sound_rules_test.cpp` holds
+  their notes, lengths, band and that unlock is lock's pair turned round `[HOST]`; the glass's sound is the person's ear `[FW]` (V1.0, 2026-12-24).
 - **A widget asks the at-end sound by cue, never the buzzer** — `lvgl_display::PlayCue(Cue::kAtEnd)`, which the shell
   sets to `devices::Play(Word::kAtEnd)` (`SetCuePlayer`). The list view and the horizontal pager ask it when a swipe would
   turn past the last or the first page; the text view, open for reading, when UP or DOWN or a swipe would; the range

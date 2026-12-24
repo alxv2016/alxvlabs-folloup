@@ -72,6 +72,30 @@ int32_t Advance(const char *text)
 
 constexpr const char *kClockNotSet = "Time not set";
 
+// What MakeStatusRow leaves in the bar's user data, so SetStatusBar keeps its clock hidden.
+const int s_row_marker = 0;
+bool IsRow(lv_obj_t *bar)
+{
+    return lv_obj_get_user_data(bar) == &s_row_marker;
+}
+
+// What the lock screen's row was last set to, so the minute's tick, which sets every bar, draws the row again only when a glyph or the percentage changed: the row has no clock, and
+// a redraw of unchanged ink would widen the one partial refresh from the figures to the whole glass above them.
+struct RowSeen {
+    lv_obj_t *bar = nullptr;
+    WifiState wifi = WifiState::kNotConnected;
+    bool gemini_ready = false, charging = false, powering_off = false, asleep = false;
+    int battery_percent = -1;
+};
+RowSeen s_row_seen;
+
+bool RowUnchanged(lv_obj_t *bar, const DeviceStatus &s)
+{
+    const RowSeen &seen = s_row_seen;
+    return seen.bar == bar && seen.wifi == s.wifi && seen.gemini_ready == s.gemini_ready && seen.charging == s.charging && seen.powering_off == s.powering_off &&
+           seen.asleep == s.asleep && seen.battery_percent == s.battery_percent;
+}
+
 // Every bar LVGL holds, for SetStatusBars: one a screen, and the router keeps at most four screens with one more for a
 // moment while one replaces another (router.h, kMaxDepth), so eight leaves room. A bar past them is never set by
 // SetStatusBars, and its screen's own Apply still sets it.
@@ -127,6 +151,16 @@ lv_obj_t *MakeStatusBar(lv_obj_t *parent)
     return bar;
 }
 
+lv_obj_t *MakeStatusRow(lv_obj_t *parent)
+{
+    lv_obj_t *bar = MakeStatusBar(parent);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);  // no band: the white of the glass
+    lv_obj_set_hidden(lv_obj_get_child(bar, kClock), true);
+    lv_obj_set_user_data(bar, const_cast<int *>(&s_row_marker));
+    s_row_seen = RowSeen{};  // nothing set yet: the first SetStatusBar draws it
+    return bar;
+}
+
 void SetStatusBars(const DeviceStatus &status)
 {
     for (lv_obj_t *bar : s_bars) {
@@ -138,6 +172,12 @@ void SetStatusBars(const DeviceStatus &status)
 
 void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)
 {
+    if (IsRow(bar)) {
+        if (RowUnchanged(bar, status)) {
+            return;  // the same glyphs and percentage: nothing to draw, so a minute's tick leaves the row alone
+        }
+        s_row_seen = {bar, status.wifi, status.gemini_ready, status.charging, status.powering_off, status.asleep, status.battery_percent};
+    }
     const int32_t glass = lv_display_get_horizontal_resolution(lv_obj_get_display(bar));
     const int32_t line = ui::LineBox(kWords);
     const int32_t words_y = (dt::kSpacingStatusBar - line) / 2;
@@ -148,6 +188,7 @@ void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)
     // The unset clock's accessible name, for a tool: never drawn, since the device has no screen reader (FOLLOUP_UI_PORT §17).
     lv_obj_set_user_data(clock, clock_set ? nullptr : const_cast<char *>(kClockNotSet));
     lv_obj_set_pos(clock, dt::kSpacingMd, words_y);
+    lv_obj_set_hidden(clock, IsRow(bar));  // the lock screen's row has no clock
 
     char percent[8];
     if (status.battery_percent < 0) {

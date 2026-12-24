@@ -1,14 +1,14 @@
 # Feedback
 
 What FolloUp makes heard on the reTerminal Sticky beyond its glass, and how a press, a wait and an outcome are
-answered. It covers the buzzer's six sounds as one vocabulary, when each fires, the sounds never to make, the press
+answered. It covers the buzzer's eight sounds as one vocabulary, when each fires, the sounds never to make, the press
 look as a press's visual answer, the board's one light, how sound and the glass pair, the buzzer's one owner, and how
 the buzzer plays notes. People read it to choose the feedback for an event; coding agents read it, through the
 `input-and-feedback` skill, before they add a sound, answer a press that starts work, or show a wait or an outcome.
 
 **Where it lives.** In the `input-and-feedback` skill, beside the input reference (`references/input.md`, cited
 `INPUT §n`) and [its SKILL.md](../SKILL.md). FolloUp's decisions are DESIGN → Motion → Press and DESIGN → Motion →
-Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is STICKY_DESIGN_TOKENS §5 (the six
+Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is STICKY_DESIGN_TOKENS §5 (the eight
 sounds, the tick, the cues, the status line) and the buzzer's is STICKY_HARDWARE_SPECS §4.2. Those win over this
 reference.
 
@@ -26,7 +26,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Principles](#1-principles) | Sound confirms the glass; one event, one sound; strength by frequency; no setting yet |
-| 2 | [The vocabulary](#2-the-vocabulary) | The six sound words, their events, and the press look |
+| 2 | [The vocabulary](#2-the-vocabulary) | The eight sound words, their events, and the press look |
 | 3 | [When feedback fires](#3-when-feedback-fires) | The tick within 100 ms of every press, before the glass; at-end after it; an outcome as its words are set |
 | 4 | [Sounds to avoid](#4-sounds-to-avoid) | A sound per feature, while waiting, for a request, outside the band, in a recording |
 | 5 | [Pending, done and failed](#5-pending-done-and-failed) | Answering a press, showing a wait, saying the outcome, giving the controls back |
@@ -44,7 +44,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 - **The glass says everything in words or a visible state** — an error, a success or news is never told by a sound
   alone. The person may not hear the buzzer, may be in a loud room, or may look away; the words stay on the glass.
 - **One event type, one sound, everywhere in FolloUp** — a sound belongs to the kind of event, not to the screen or
-  the feature, so a person learns it once. A new event takes one of the six words before it gets a sound of its own
+  the feature, so a person learns it once. A new event takes one of the eight words before it gets a sound of its own
   (DESIGN → Motion → Sound).
 - **Strength follows frequency** — the most frequent sound, the tick, is the shortest, 30 ms; an outcome is longer and
   rarer, at most `sound.max`, 600 ms.
@@ -55,7 +55,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 
 ## 2. The vocabulary
 
-**Six sound words, in the 8-bit style of a game's pulse voices, and nothing else sounds; an event with no word stays
+**Eight sound words, in the 8-bit style of a game's pulse voices, and nothing else sounds; an event with no word stays
 silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
 
 | Event | Word | What it is |
@@ -66,12 +66,14 @@ silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
 | Only once the action succeeded | `sound.success` | 3136 then 4186 Hz on the 25 % pulse; 260 ms |
 | A recording opens | `sound.recording-start` | 3520, then 5274 Hz on the 25 % pulse; 235 ms — never in the recording |
 | A recording closes | `sound.recording-stop` | 5274, then 3520 Hz on the 25 % pulse; 235 ms |
+| OK pressed twice locks the Sticky | `sound.lock` | 4186, then 3136 Hz on the 50 % pulse; 105 ms — in place of the second OK's tick |
+| OK pressed twice unlocks it | `sound.unlock` | 3136, then 4186 Hz on the 50 % pulse; 105 ms — in place of the second OK's tick |
 
 - **The press look is a touch's visual answer** — P-fill or P-edge in a frame of its own, for a touch only; its rules
   and its cost are `MOTION §4`.
 - **A destructive action confirmed has the press's tick alone**, never a success sound.
 - **News the status line says with no press sounds `sound.success` or `sound.error` by its kind**, as its words are
-  drawn; info is silent. It adds no seventh sound.
+  drawn; info is silent. It adds no new sound.
 - **A recording that fails closes on `sound.error`.**
 - **The person chose each word by ear on a V1.0**; a change to one is a change to DESIGN.md first.
 
@@ -96,7 +98,7 @@ happened, as its words are set (DESIGN → Motion → Press, Sound).**
 
 **A sound that fires too often, too long or without meaning teaches the person to stop listening.**
 
-- **A sound per feature** — a seventh word is a decision in DESIGN.md, never a call in a screen.
+- **A sound per feature** — a ninth word is a decision in DESIGN.md, never a call in a screen.
 - **A sound while waiting** — a wait shows still words; the buzzer never repeats while something waits, which is why
   the note format has no loop (`sound_rules.h`).
 - **A success sound for a request**, sent or queued, or for something rejected.
@@ -133,7 +135,7 @@ never wonders whether FolloUp heard them.**
 **The Sticky's one light is the charge LED, and it is the hardware's: yellow-green while USB powers the board, red
 while charging (`STAT`, `VIN_5V`; STICKY_HARDWARE_SPECS §4.2, §9). No firmware cue is a light.**
 
-- **Nothing in FolloUp's vocabulary is lit** — every cue is on the glass in words and in the buzzer's six sounds.
+- **Nothing in FolloUp's vocabulary is lit** — every cue is on the glass in words and in the buzzer's eight sounds.
 - **The LED's meaning is never contradicted** — no screen says charging while the LED says otherwise.
 - **Colour is never the only signal** (`ACCESSIBILITY §2`) — whatever FolloUp says about power, it says on the glass,
   in the status bar's battery glyph and its percentage, never by the LED's colour.
@@ -181,7 +183,7 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
 - **A pitch is the LEDC timer's frequency** — 100 Hz to 10 kHz; a slide steps it every 4 ms; noise hops the pitch at
   random within 40 % of the note's every 1 ms.
 - **Every sound stays in the band and under its ceiling as it compiles** — the token header's `static_assert`s hold
-  the six to 2–6 kHz and their lengths, and `tests/host/sound_rules_test.cpp` checks them as played.
+  the eight to 2–6 kHz and their lengths, and `tests/host/sound_rules_test.cpp` checks them as played.
 - **The buzzer is a note player, never a sample path** — a synth streamed through the pin by the sigma-delta modulator
   hissed on a V2.0 at both carrier rates tried.
 - **The console lists, plays and measures** — `sound` lists every sound by its token's name, `sound <name>` plays one,

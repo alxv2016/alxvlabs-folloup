@@ -315,8 +315,8 @@ Seeed's hardware block diagram `[DOC]`.
   and 50 % for the triangle, which a switched coil cannot shape. A slide steps the frequency every 4 ms. Noise hops the
   pitch at random within 40 % of the note's every 1 ms. The coil has no level but the duty, which is the voice already,
   so a note's volume is kept only as on or off. One task, above the input watcher, owns the channel, since ESP-IDF's
-  duty calls are not thread-safe. A new sound cuts the one playing, so a press's tick never waits `[D]`. The six sounds
-  it plays by word are DESIGN.md's `sound.*` tokens (STICKY_DESIGN_TOKENS §5); the person heard them on a V1.0 `[FW]`.
+  duty calls are not thread-safe. A new sound cuts the one playing, so a press's tick never waits `[D]`. The eight sounds
+  it plays by word are DESIGN.md's `sound.*` tokens (STICKY_DESIGN_TOKENS §5); the person heard all eight on a V1.0 `[FW]` (the lock and unlock on 2026-12-24).
 - **This repo has no sample path; the buzzer is a note player** — an observation, not a build here: on a V2.0 on
   2026-11-24 the person heard "some weird hissing or static" on every sound of a synth streamed through the pin. The
   pin ran on the sigma-delta modulator, a timer setting each sample's density, at 15 625 Hz on a 1 MHz carrier and

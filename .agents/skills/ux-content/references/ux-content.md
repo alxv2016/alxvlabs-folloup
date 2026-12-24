@@ -25,7 +25,7 @@ The kit → Dialog's. This doc does not restate them; it says how the words are 
 
 **The device.** A 3.97-inch glass read in a glance from a fridge, a desk or a wall. Its font, Bitcount Single, is compiled at one bit
 a pixel and holds only the glyphs it is converted with. Input is touch on the GT911 and three keys, UP, DOWN and OK;
-a buzzer has six sounds and no speaker; there is no screen reader. Every refresh costs time and battery, so a word that changes is a refresh.
+a buzzer has eight sounds and no speaker; there is no screen reader. Every refresh costs time and battery, so a word that changes is a refresh.
 LVGL names are LVGL 9's.
 
 **Stability.** Cite this doc as `UX_CONTENT §n`. Do not renumber; add new material under the next free number.

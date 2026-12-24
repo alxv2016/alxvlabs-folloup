@@ -7,6 +7,7 @@
 #pragma once
 
 #include "model.h"
+#include "widgets/toast.h"
 
 namespace folloup::record {
 
@@ -22,6 +23,9 @@ void OnHoldEnded();
 // transcription runs; End opens the sheet, and a clip that has no sheet to be answered on is thrown away, told "Recording discarded".
 void Begin();
 void End();
+
+// News the lock screen held while it stood, told on the screen it covered, where that screen's news stands (FOLLOUP_UI_PORT §19, slice 8). Under the lock.
+void TellHeld(widgets::ToastKind kind, const char *words);
 
 // Shows the state the model is in over the screen on top, as the live model leaves it: the mic's tile while recording, the sheet while choosing, the wait while saving or
 // transcribing; and nothing at rest. Under the lock.

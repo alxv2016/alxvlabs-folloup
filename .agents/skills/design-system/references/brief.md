@@ -62,7 +62,7 @@ calls the tokens normative and the prose their context.
 | `typography` | The Bitcount primitives (`scale-30-bold`) and each role written out with its primitive named beside it | `typography.<role>` |
 | `rounded`, `spacing` | The radius scale; the spacing scale, the gaps by role, the strokes and every fixed size | `rounded.<step>`, `spacing.<name>` |
 | `elevation` | Each level's outline, offset dither, distance and keyline | `elevation.<n>` |
-| `motion`, `sound` | Each timing as a step with its delay; the buzzer's six sounds as notes | `motion.<name>`, `sound.<name>` |
+| `motion`, `sound` | Each timing as a step with its delay; the buzzer's eight sounds as notes | `motion.<name>`, `sound.<name>` |
 | `components` | Each component's tokens, as references | `components.<name>` |
 
 | Section, in Google's order | Holds in FolloUp |
@@ -307,7 +307,7 @@ overlays.**
 - **The feedback ladder is tokens too** — the buzzer's tick within 100 ms of every press, a wait silent for its first
   second (`motion.wait-indicator`), nothing updating on its own faster than every 5 s (`motion.self-update`), the clock
   once a minute (`motion.clock-tick`), a held key's repeat (`motion.key-repeat-delay`, `motion.key-repeat-period`).
-- **Sound is the brief's motion on this device** — six sounds, each in the buzzer's band and under its limit, a token
+- **Sound is the brief's motion on this device** — eight sounds, each in the buzzer's band and under its limit, a token
   of notes (`sound.tick` and its siblings) (DESIGN → Motion → Sound).
 - **Nothing flashes but a full refresh, and nothing leaves on a timer** — a message stays until the next change or the
   next press, but for a masked field's last character (`motion.password-reveal`).

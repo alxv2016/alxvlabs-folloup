@@ -8,6 +8,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lock_screen.h"
 #include "lvgl.h"
 #include "model.h"
 #include "router/router.h"
@@ -46,7 +47,8 @@ const char *s_held_by = "";    // what held sleep off at the last poll, for its 
 // card, the keyboard) or a recording — and the earlier firmware's card write and time sync. "" when nothing.
 const char *HeldBy(bool busy)
 {
-    if (router::OverlayOpen()) {
+    // The lock screen is an overlay that holds nothing off: a locked Sticky sleeps, the glass keeping the lock screen with the sleep mark in its row (DESIGN → Focus and input).
+    if (router::OverlayCount() > (lock_screen::Locked() ? 1u : 0u)) {
         return "an overlay is open";
     }
     if (Record().phase != RecordPhase::kIdle) {
@@ -249,8 +251,13 @@ void Poll(int64_t now_us)
 
 bool OnPress(lvgl_display::Press press)
 {
-    s_pressed_us = esp_timer_get_time();
     const Stage stage = s_stage;
+    // A touch on a locked Sticky is no activity while it is awake — the earlier firmware's: accidental touches must not keep a locked device awake. Asleep, a touch wakes it as always.
+    if (stage == Stage::kAwake && lock_screen::Locked() &&
+        (press == lvgl_display::Press::kTouch || press == lvgl_display::Press::kTouchMove)) {
+        return false;
+    }
+    s_pressed_us = esp_timer_get_time();
     if (stage == Stage::kAwake) {
         return false;
     }

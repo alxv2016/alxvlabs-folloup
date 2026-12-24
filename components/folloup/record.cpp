@@ -153,6 +153,11 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kReady, Hook);
 }
 
+void TellHeld(widgets::ToastKind kind, const char *words)
+{
+    Tell(kind, words);
+}
+
 void OnHoldBegan() { lv_async_call(RunBegan, nullptr); }
 void OnHoldEnded() { lv_async_call(RunEnded, nullptr); }
 

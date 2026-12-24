@@ -113,6 +113,10 @@ void LiveInstalled();
 // change, and each screen on top drawn again where its data changed.
 void Poll();
 
+// A poll the minute turns during, as the device's does: the status task has read the clock as it was, waits its 2 s, and reads it as `next` — the tick (`motion.clock-tick`) the
+// bars and the lock screen draw (`valid` false: the clock is lost and reads as not set). Poll() alone starts the task over, so it reads the same minute twice and ticks nothing.
+void PollAsMinuteTurns(const std::tm &next, bool valid = true);
+
 // The archive tells the live model it changed, as its rescan does after a write on another task.
 void ArchiveChanged();
 
@@ -143,11 +147,13 @@ void DrawFrame();
 
 // --- The display's calls the screens' hooks and the live model make --------------------------------------------------
 // world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers,
-// SetUpOkChordHandler, SetPressGate and HoldGlass, keeping what each was handed here; a screen test defines the rest
+// SetUpOkChordHandler, SetOkDoublePressHandlers, SetPressGate and HoldGlass, keeping what each was handed here; a screen test defines the rest
 // (Group, SetGroup, ClearGroup, the read hooks, PlayCue and the like) as before.
 extern void (*ok_hold_start)();  // OK held past the hold, as record.cpp's hook asked
 extern void (*ok_hold_end)();
 extern void (*up_ok_chord)();    // OK pressed while UP is held, as power_off.cpp's hook asked
+extern bool (*ok_double_live)();  // whether OK pressed twice means something now, as lock_screen.cpp's hook asked
+extern void (*ok_double)();       // OK pressed twice, as lock_screen.cpp's hook asked
 extern bool (*press_gate)(lvgl_display::Press);  // auto_sleep.cpp's gate on every press
 extern bool glass_held;          // HoldGlass's last word
 extern bool input_held;          // HoldInput's last word

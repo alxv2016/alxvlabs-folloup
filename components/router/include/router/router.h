@@ -111,6 +111,8 @@ void DismissOverlays();
 
 // Whether any overlay is open.
 bool OverlayOpen();
+// How many are open: for a caller that treats one particular overlay as no obstacle and so counts the rest. Safe from any task: the count is atomic, written on LVGL's task.
+size_t OverlayCount();
 
 // --- Focus -----------------------------------------------------------------------------------------------------------
 //

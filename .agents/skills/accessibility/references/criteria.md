@@ -12,7 +12,7 @@ other refresh — the partials that draw nearly every frame — draws one bit a 
 only as dithers (DESIGN → Colors). Nothing animates: the refresh is the motion, and a full refresh flashes the whole
 glass black and white for 1 s on a V2.0 (SSD2677) and 1.6 s on a V1.0 (SSD1677) (DESIGN → Motion). The inputs are
 three keys on the right edge — UP (GPIO5), DOWN (GPIO6) and OK, the power key (GPIO4) — read as an LVGL keypad, and a
-GT911 touch panel under the glass cover. The feedback is the glass and a buzzer that plays six short sound words
+GT911 touch panel under the glass cover. The feedback is the glass and a buzzer that plays eight short sound words
 (DESIGN → Motion → Sound). There is no screen reader, no speaker for speech, no haptic motor and no system settings.
 The board is [STICKY_HARDWARE_SPECS](../../../../docs/STICKY_HARDWARE_SPECS.md); the design that meets these floors is
 [DESIGN.md](../../../../DESIGN.md), whose Accessibility section holds the product's conformance table.

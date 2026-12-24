@@ -24,7 +24,7 @@ inline constexpr int32_t kFootButtonToastLowest = kFooterToastLowest - design_to
 
 // Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast). The toast covers what is under it, and a ring left showing round
 // a control it hides would peek out above it, so the ring comes off while the toast covers the focused control, which keeps the focus; the next press takes an
-// outcome away and shows the ring again, and presses nothing. Under the LVGL lock.
+// outcome away and shows the ring again, and presses nothing. News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews). Under the LVGL lock.
 void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top);
 
 // The transcription's news, once, as the Toast in the words the string table gives: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first

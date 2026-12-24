@@ -69,7 +69,8 @@ Or a log to triage.
    fault, 2 no boot. Read the panel line against the table above and every device's `ok`; a line "not seen" is not a
    pass. A walk stands on a clean boot only.
 6. **Walk to each changed state** — `python tests/bench/console_word.py --listen 8 key <up|down|ok> [n]`, counting one
-   extra press on a fresh screen — the glass shows the live data the card and the services give, never variant data; then
+   extra press on a fresh screen (`key double` presses OK twice, which locks and unlocks; `key hold` and `key chord` as
+   the build-run-test skill's word list says) — the glass shows the live data the card and the services give, never variant data; then
    `python tests/bench/screenshot.py -o <scratchpad>/<board>_<state>.png`. Open every PNG and say what it shows — what
    renders, what is cut off or overlaps, where the ring sits, and what differs from the approved mock when one is given.
    A state not reached, or a frame that does not show what the walk asked, is a FAIL. The frame is what the firmware

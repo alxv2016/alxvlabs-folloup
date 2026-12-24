@@ -32,6 +32,7 @@
 #include "live_rules.h"
 #include "live_summary.h"
 #include "live_wifi.h"
+#include "lock_screen.h"
 #include "lvgl_display.h"
 #include "model.h"
 #include "notes.h"
@@ -673,6 +674,7 @@ void ShowStatus(const ClockChange &change)
     if (change.date) {
         home::Apply(Home(), Status());
     }
+    lock_screen::Apply();  // the lock screen's figures and date, when it stands: the same one partial refresh (FOLLOUP_UI_PORT §19, slice 8)
 }
 
 // Time's rollers, the 12-hour way, from the clock now (model.h, LiveClock).
@@ -1220,7 +1222,8 @@ bool RecordCard()
 session::Context RecordContext(bool transcription_running)
 {
     session::Context context;
-    context.transcription_in_flight = transcription_running;  // Record refuses a hold over an overlay itself
+    context.transcription_in_flight = transcription_running;  // Record refuses a hold over an overlay itself, the lock screen's too — and the session, as the earlier firmware's did
+    context.lock_screen_active = lock_screen::Locked();      // `kLockScreenActive`: "Unlock to record", which the earlier firmware never drew (FOLLOUP_UI_PORT §19, slice 8)
     return context;
 }
 

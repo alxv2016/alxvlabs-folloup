@@ -80,6 +80,7 @@
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/home.h"
+#include "../../components/folloup/lock_screen.h"
 #include "../../components/folloup/model.h"  // the model's data types and accessors the screens read
 #include "../../components/folloup/network_details.h"
 #include "../../components/folloup/notes.h"
@@ -120,7 +121,7 @@ void SetGroup(lv_group_t *group)
     lv_indev_set_group(s_keys, group);
     lv_group_set_default(group);
 }
-// Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers, SetUpOkChordHandler, SetPressGate and HoldGlass are
+// Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers, SetUpOkChordHandler, SetOkDoublePressHandlers, SetPressGate and HoldGlass are
 // the world's (tests/host/stand_ins/world.cpp), which keeps what the live model and the screens' hooks hand them.
 void RequestFull() {}
 void SetPartialCounting(PartialCounting) {}
@@ -399,7 +400,9 @@ std::string RoleOf(Face f)
                                {dt::kTypographyTitle.size_px, dt::kTypographyTitle.weight, "title"},
                                {dt::kTypographyCaption.size_px, dt::kTypographyCaption.weight, "caption"},
                                {dt::kTypographyCaptionStrong.size_px, dt::kTypographyCaptionStrong.weight, "caption-strong"},
-                               {dt::kTypographyCaptionRegular.size_px, dt::kTypographyCaptionRegular.weight, "caption-regular"}};
+                               {dt::kTypographyCaptionRegular.size_px, dt::kTypographyCaptionRegular.weight, "caption-regular"},
+                               // `lock-clock` (DESIGN → Components → The kit → Lock screen): the one use of scale-160-bold, the lock screen's figures.
+                               {dt::kTypographyScale160Bold.size_px, dt::kTypographyScale160Bold.weight, "lock-clock"}};
     for (const R &r : kRoles) {
         if (r.size == f.size && r.weight == f.weight) {
             return r.name;
@@ -1830,6 +1833,7 @@ esp_err_t InstallFolloup()
     f::record::Install();
     f::power_off::Install();
     f::auto_sleep::Install();
+    f::lock_screen::Install();
     return router::AddRoutes({kRoutes, sizeof(kRoutes) / sizeof(kRoutes[0])});
 }
 
@@ -2121,6 +2125,20 @@ void OpenSticky()
     StickyBoot();
     folloup::sticky::Open();
 }
+// The lock screen over Home: OK pressed twice, as the display's watcher tells lock_screen.cpp's hook (world::ok_double), on Monday the 30th, 10:42 — the mock's
+// own clock — or with the clock not set.
+void OpenLockAt(bool clock_set)
+{
+    HomeWorld();
+    world::now = world::At(2026, 11, 30, 10, 42);
+    world::clock_valid = clock_set;
+    BootWorld();
+    if (world::ok_double != nullptr && world::ok_double_live != nullptr && world::ok_double_live()) {
+        world::ok_double();
+    }
+}
+void OpenLock() { OpenLockAt(true); }
+void OpenLockUnset() { OpenLockAt(false); }
 // Record listening over Home: OK held past the hold, as the display's watcher tells record.cpp's hook (world::ok_hold_start).
 void OpenRecord()
 {
@@ -2156,7 +2174,9 @@ void AuditFolloupOverlays()
     static const Overlay kOverlays[] = {{"sticky", OpenSticky, true},
                                         {"record", OpenRecord, false},
                                         {"save as", OpenSaveAs, true},
-                                        {"power off", OpenPowerOff, true}};
+                                        {"power off", OpenPowerOff, true},
+                                        {"lock", OpenLock, true},
+                                        {"lock not set", OpenLockUnset, true}};
     for (const Overlay &o : kOverlays) {
         router::DismissOverlays();
         router::PopToRoot();

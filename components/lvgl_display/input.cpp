@@ -65,7 +65,16 @@ void (*s_key_seen)(uint32_t key) = nullptr;
 void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_UI_PORT §14)
 void (*s_hold_ended)() = nullptr;
 void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (FOLLOUP_UI_PORT §19)
+std::atomic<bool (*)()> s_double_live{nullptr};   // whether OK pressed twice means something now: asked on the input task and on LVGL's, so it must be safe from either
+std::atomic<void (*)()> s_double_pressed{nullptr};  // OK pressed twice: runs on LVGL's task
 std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_UI_PORT §19)
+
+// Whether OK pressed twice means something now: the lock's answer, asked on the input task at a press and on LVGL's at a release.
+bool DoubleLive()
+{
+    bool (*live)() = s_double_live;
+    return live != nullptr && live();
+}
 
 // Tells the gate of a press that begins, or of a touch's move; true when it swallows the press.
 bool Gated(Press press)
@@ -180,6 +189,19 @@ void WatchTouch(TouchPoint &touch, PressDrop &drop)
     }
 }
 
+// Ticks for a button's change, as a press does — except the second OK of a pair, whose tick `pair` holds back (key_rules.h, OkPairTick): its release gives the tick late when the
+// press ran as long as the window.
+void TickForKey(OkPairTick &pair, uint32_t key, bool down, int64_t began, int64_t now)
+{
+    bool ticks = down;
+    if (key == LV_KEY_ENTER) {
+        ticks = down ? pair.Down(now, DoubleLive(), s_step_held[StepSlot(LV_KEY_PREV)]) : pair.Up(began, now, DoubleLive());
+    }
+    if (ticks) {
+        Tick();
+    }
+}
+
 // The watcher: reads the buttons and the touch panel every kWatchMs whatever LVGL is doing, ticks on each press, and
 // queues each change for LVGL to replay. The only reader of the GT911 and the button pins. While input is held, a press
 // that begins is followed to its release and neither queued nor ticked (PressDrop).
@@ -189,6 +211,7 @@ void WatchTask(void *)
     const uint32_t keys[3] = {LV_KEY_PREV, LV_KEY_NEXT, LV_KEY_ENTER};
     bool was[3] = {};
     int64_t since[3] = {};
+    OkPairTick ok_tick;  // whether an OK press ticks at its press: the second of a pair gives its tick to the lock sound
     PressDrop drop[3];
     TouchPoint touch;
     PressDrop touch_drop;
@@ -222,9 +245,10 @@ void WatchTask(void *)
                 s_step_since[StepSlot(keys[i])] = began;
                 s_step_held[StepSlot(keys[i])] = down;
             }
-            if (down) {
-                Tick();
-            }
+            TickForKey(ok_tick, keys[i], down, began, now);
+        }
+        if (ok_tick.Due(now)) {
+            Tick();  // the second OK has been held as long as the window: no pair, so its tick comes now
         }
         if (s_touch_ready) {
             WatchTouch(touch, touch_drop);
@@ -278,6 +302,7 @@ struct Keypad {
     OkHold ok_hold;              // the OK press a hold has already taken: it records and never presses
     OkGate ok_gate;              // drops an OK pressed before the last OK's frame was drawn
     UpOkChord chord;             // OK pressed while UP is held: its OK presses and holds nothing
+    OkDoublePress double_press;  // the OK that waits for a second: it presses once the window has run out, or never, when a second comes
     KeyRepeat repeat;            // the held UP or DOWN
     uint32_t repeat_key = LV_KEY_NEXT;
     bool repeat_press_next = false;  // a step's release went out: its press is the next read
@@ -324,11 +349,71 @@ void SendStepPress(Keypad &pad, lv_indev_data_t *data)
     data->state = LV_INDEV_STATE_PRESSED;
 }
 
+// An OK that is no hold and that the gate lets through comes up: pressed at once where a double press means nothing, else it waits for a second
+// (OkDoublePress). The second of a pair tells the app, and neither OK presses.
+void TakeOkUp(Keypad &pad, const KeyEvent &e)
+{
+    switch (pad.double_press.Up(e.since_us, e.at_us, DoubleLive())) {
+    case OkDoublePress::Take::kWait:
+        break;
+    case OkDoublePress::Take::kPress:
+    case OkDoublePress::Take::kPressFirst:
+        pad.enter_pending = true;
+        pad.enter_sent = false;
+        break;
+    case OkDoublePress::Take::kDouble:
+        if (void (*pressed)() = s_double_pressed; pressed != nullptr) {
+            pressed();
+        }
+        break;
+    }
+}
+
+// An UP or DOWN pressed while an OK waits for a second: the OK, pressed first, acts first, and the key is taken at the next read. True when the event went back to the front of the
+// queue for it. Before the chord, which would otherwise see UP's press twice.
+bool FlushWaitingOk(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
+{
+    if (!e.pressed || e.key == LV_KEY_ENTER || !pad.double_press.Waiting()) {
+        return false;
+    }
+    pad.double_press = {};
+    if (xQueueSendToFront(s_key_events, &e, 0) != pdTRUE) {
+        return false;
+    }
+    pad.enter_pending = true;
+    pad.enter_sent = false;
+    data->continue_reading = true;
+    return true;
+}
+
+// OK comes up: the end of a hold, which tells the recording where it began and ended, or a press the gate admits, or one it drops.
+void TakeOkRelease(Keypad &pad, const KeyEvent &e)
+{
+    const OkHold::Ending hold = pad.ok_hold.EndsAt(e.since_us, e.at_us);
+    if (hold.ended) {
+        pad.double_press.Dropped(e.since_us);
+        // A hold ended before the read saw it begin tells both, in order; a hold the read did see begin tells only its end.
+        if (hold.began_here && s_hold_began != nullptr) {
+            s_hold_began();
+        }
+        if (s_hold_ended != nullptr) {
+            s_hold_ended();
+        }
+    } else if (pad.ok_gate.Admits(e.since_us)) {
+        TakeOkUp(pad, e);
+    } else {
+        pad.double_press.Dropped(e.since_us);
+    }
+}
+
 // One press or release from the watcher's queue. UP and DOWN press and release as they happened; a press of either starts
 // KeyRepeat, timed from when LVGL acts on it. OK presses on its release, unless the OK gate drops it or it ends a hold — one
-// taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::EndsAt), and tells the recording where it began and ended.
+// taken while OK was down, or one that ended before LVGL could see it, taken here (OkHold::EndsAt).
 void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
 {
+    if (FlushWaitingOk(pad, e, data)) {
+        return;
+    }
     // The power chord: its OK reaches nothing else, and the UP it rides on steps no more — a held UP stepping on would walk the
     // dialog the chord opens. UP's own press has already reached LVGL; its release still does.
     if (pad.chord.Take(KeyOf(e.key), e.pressed, e.since_us)) {
@@ -348,25 +433,15 @@ void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
         if (KeyRepeats(KeyOf(e.key))) {
             pad.repeat.Press(e.since_us, esp_timer_get_time());
             pad.repeat_key = e.key;
+        } else {
+            pad.double_press.Down(e.since_us);
         }
     } else if (e.key == pad.repeat_key) {
         pad.repeat.Release();  // the release stops the stepping at once
     }
     if (e.key == LV_KEY_ENTER) {
         if (!e.pressed) {
-            const OkHold::Ending hold = pad.ok_hold.EndsAt(e.since_us, e.at_us);
-            if (hold.ended) {
-                // A hold ended before the read saw it begin tells both, in order; a hold the read did see begin tells only its end.
-                if (hold.began_here && s_hold_began != nullptr) {
-                    s_hold_began();
-                }
-                if (s_hold_ended != nullptr) {
-                    s_hold_ended();
-                }
-            } else if (pad.ok_gate.Admits(e.since_us)) {
-                pad.enter_pending = true;
-                pad.enter_sent = false;
-            }
+            TakeOkRelease(pad, e);
         }
     } else {
         if (e.pressed) {
@@ -416,6 +491,13 @@ void ReadKeysNow(lv_indev_data_t *data)
     KeyEvent e;
     if (xQueueReceive(s_key_events, &e, 0) == pdTRUE) {
         TakeKeyEvent(pad, e, data);
+    } else if (pad.double_press.Expired(esp_timer_get_time())) {
+        // The OK that waited has no second: it presses now (a power-off's hold on input has dropped what comes after, and this with it).
+        if (!s_input_held) {
+            pad.enter_pending = true;
+            pad.enter_sent = false;
+        }
+        data->continue_reading = true;
     } else if (pad.key_down && pad.repeat.held && SendStepRelease(pad, data)) {
         return;
     }
@@ -506,6 +588,12 @@ void SetUpOkChordHandler(void (*chord)())
     s_chord = chord;
 }
 
+void SetOkDoublePressHandlers(bool (*live)(), void (*pressed)())
+{
+    s_double_live = live;
+    s_double_pressed = pressed;
+}
+
 void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data))
 {
     s_touch_hook = hook;
@@ -590,10 +678,13 @@ uint32_t KeyOfButton(Button button)
     return button == Button::kUp ? LV_KEY_PREV : button == Button::kDown ? LV_KEY_NEXT : LV_KEY_ENTER;
 }
 
-// A bench press's down, as the watcher queues one: returns when it began.
-int64_t BenchDown(uint32_t key)
+OkPairTick s_bench_tick;  // the bench's OK presses tick as the watcher's do; only the bench task presses, with no finger on the pins
+
+// A bench press's down, as the watcher queues one: returns when it began. An OK's tick is the pair rule's (OkPairTick); `chord`: UP is held.
+int64_t BenchDown(uint32_t key, bool chord = false)
 {
     const int64_t began = esp_timer_get_time();
+    const bool ticks = key != LV_KEY_ENTER || s_bench_tick.Down(began, DoubleLive(), chord);
     const KeyEvent down = {key, true, began, began};
     xQueueSend(s_key_events, &down, portMAX_DELAY);
     if (key == LV_KEY_ENTER) {
@@ -603,14 +694,32 @@ int64_t BenchDown(uint32_t key)
         s_step_since[StepSlot(key)] = began;
         s_step_held[StepSlot(key)] = true;
     }
-    Tick();
+    if (ticks) {
+        Tick();
+    }
     return began;
+}
+
+// A bench press held for `us`; an OK whose tick was held back as the second of a pair gives it when it passes the window, as the watcher's poll does.
+void BenchWait(int64_t us)
+{
+    if (us > kOkDoublePressUs) {
+        vTaskDelay(pdMS_TO_TICKS(kOkDoublePressUs / 1000));
+        if (s_bench_tick.Due(esp_timer_get_time())) {
+            Tick();
+        }
+        us -= kOkDoublePressUs;
+    }
+    vTaskDelay(pdMS_TO_TICKS(us / 1000));
 }
 
 void BenchUp(uint32_t key, int64_t began)
 {
     if (key == LV_KEY_ENTER) {
         s_ok_held = false;
+        if (s_bench_tick.Up(began, esp_timer_get_time(), DoubleLive())) {
+            Tick();  // the second OK ran as long as the window: no pair, its tick comes late
+        }
     } else {
         s_step_held[StepSlot(key)] = false;
     }
@@ -635,8 +744,7 @@ void PressButton(Button button, bool hold, uint32_t hold_ms)
     }
     const int64_t began = BenchDown(key);
     const int64_t held_us = hold_ms > 0 ? static_cast<int64_t>(hold_ms) * 1000 : kOkHoldUs + kPastHoldUs;
-    const int64_t length = ok && hold ? held_us : kPressUs;
-    vTaskDelay(pdMS_TO_TICKS(length / 1000));
+    BenchWait(ok && hold ? held_us : kPressUs);
     BenchUp(key, began);
 }
 
@@ -647,10 +755,29 @@ void PressChord()
     }
     const int64_t up_began = BenchDown(LV_KEY_PREV);
     vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
-    const int64_t ok_began = BenchDown(LV_KEY_ENTER);
+    const int64_t ok_began = BenchDown(LV_KEY_ENTER, true);  // UP is held: the chord's OK ticks, whatever the window
     vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
     BenchUp(LV_KEY_ENTER, ok_began);
     BenchUp(LV_KEY_PREV, up_began);
+}
+
+void PressOkTwice()
+{
+    constexpr int64_t kGapUs = 80 * 1000;  // well inside key_rules.h's window, 180 ms
+    if (s_key_events == nullptr || s_input_held) {
+        return;
+    }
+    for (int press = 0; press < 2; ++press) {
+        if (Gated(Press::kOk)) {
+            Tick();  // swallowed, as the watcher swallows a pin's press: it ticks and presses nothing
+            vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
+            continue;
+        }
+        const int64_t began = BenchDown(LV_KEY_ENTER);
+        vTaskDelay(pdMS_TO_TICKS(kPressUs / 1000));
+        BenchUp(LV_KEY_ENTER, began);
+        vTaskDelay(pdMS_TO_TICKS(kGapUs / 1000));
+    }
 }
 
 TouchPoint LastTouch()

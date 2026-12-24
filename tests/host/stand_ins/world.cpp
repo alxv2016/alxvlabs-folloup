@@ -86,10 +86,18 @@ BaseType_t NoteTask(void (*task)(void *), const char *name, void *)
 }
 
 int s_delays = 0;
+bool s_turning = false;  // PollAsMinuteTurns: the clock moves on during the poll's wait
+std::tm s_turn_to = {};
+bool s_turn_valid = true;
 void OnePoll(TickType_t)
 {
     if (++s_delays > 1) {
         throw StopTask{};
+    }
+    if (s_turning) {
+        s_turning = false;
+        world::now = s_turn_to;
+        world::clock_valid = s_turn_valid;
     }
 }
 }  // namespace
@@ -235,6 +243,15 @@ void Poll()
     } catch (const StopTask &) {
     }
     host_stub::g_task_delay = saved;
+}
+
+void PollAsMinuteTurns(const std::tm &next, bool valid)
+{
+    s_turning = true;
+    s_turn_to = next;
+    s_turn_valid = valid;
+    Poll();
+    s_turning = false;
 }
 
 void ArchiveChanged() { Rescan(); }
@@ -744,6 +761,8 @@ namespace world {
 void (*ok_hold_start)() = nullptr;
 void (*ok_hold_end)() = nullptr;
 void (*up_ok_chord)() = nullptr;
+bool (*ok_double_live)() = nullptr;
+void (*ok_double)() = nullptr;
 bool (*press_gate)(lvgl_display::Press) = nullptr;
 bool glass_held = false;
 bool input_held = false;
@@ -767,6 +786,11 @@ void SetOkHoldHandlers(void (*start)(), void (*end)())
     world::ok_hold_end = end;
 }
 void SetUpOkChordHandler(void (*chord)()) { world::up_ok_chord = chord; }
+void SetOkDoublePressHandlers(bool (*live)(), void (*pressed)())
+{
+    world::ok_double_live = live;
+    world::ok_double = pressed;
+}
 void SetPressGate(bool (*gate)(Press)) { world::press_gate = gate; }
 void HoldGlass(bool held) { world::glass_held = held; }
 }  // namespace lvgl_display

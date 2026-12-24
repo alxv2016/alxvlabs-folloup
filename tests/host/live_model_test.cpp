@@ -100,6 +100,7 @@ lv_obj_t *s_followups_root = nullptr;
 bool s_on_top = true;
 bool s_stale = false;
 int s_draws = 0;
+bool s_lock_screen_up = false;  // the lock screen is up, as lock_screen::Locked() tells the session's context
 // Notes' and To-dos' screens, the same way. These stand-ins check the live model's wiring only; the screens' own
 // ListChanged and ShowIfStale are tested on LVGL in notes_lvgl_test and todos_lvgl_test.
 struct ScreenStandIn {
@@ -657,6 +658,13 @@ void Apply(const HomeData &data, const widgets::DeviceStatus &)
     s_applied = data;
 }
 }  // namespace folloup::home
+
+// The lock screen, as lock_screen.cpp answers the model: whether it is up, and a redraw of its clock
+// that draws nothing here.
+namespace folloup::lock_screen {
+bool Locked() { return s_lock_screen_up; }
+void Apply() {}
+}  // namespace folloup::lock_screen
 
 namespace folloup::followups {
 lv_obj_t *Root() { return s_followups_root; }
@@ -2409,6 +2417,15 @@ void TestRecordLive()
     s_session = {};
     s_session_calls.clear();
     Check(folloup::Record().card && !folloup::Record().gemini, "a mounted card records; Gemini is off while not ready");
+
+    // The lock screen up: the session's context says so, and its refusal (kLockScreenActive) is a hold not now.
+    s_lock_screen_up = true;
+    s_press_down_ok = false;
+    Check(folloup::StartRecording() == RecordStart::kNotNow && s_session_context.lock_screen_active,
+          "a hold over the lock screen reaches the session as lock_screen_active, and is not started");
+    s_lock_screen_up = false;
+    s_press_down_ok = true;
+    s_session_calls.clear();
 
     Check(folloup::StartRecording() == RecordStart::kStarted && folloup::Record().phase == RecordPhase::kRecording,
           "the hold starts a recording");

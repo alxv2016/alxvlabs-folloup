@@ -114,6 +114,8 @@ enum class Cue : uint8_t {
     kError,    // news of a thing that failed, likewise (`sound.error`)
     kRecordingStart,  // a recording opened (`sound.recording-start`)
     kRecordingStop,   // a recording closed (`sound.recording-stop`)
+    kLock,            // the Sticky locked (`sound.lock`): it replaces the second OK's tick, as at-end replaces a step's
+    kUnlock,          // the Sticky unlocked (`sound.unlock`)
 };
 void SetCuePlayer(void (*play)(Cue cue));
 // From LVGL's task, under the lock — a widget's event; nothing plays until the shell sets the player.
@@ -132,6 +134,14 @@ void SetOkHoldHandlers(void (*began)(), void (*ended)());
 // task, under the lock, from the keypad's read, so a handler that builds objects defers it (lv_async_call). That OK presses
 // and holds nothing, and the held UP steps no more. Power-off's (FOLLOUP_UI_PORT §19). nullptr stops it.
 void SetUpOkChordHandler(void (*chord)());
+
+// OK pressed twice (key_rules.h's OkDoublePress, the earlier firmware's double click of POWER_OK: FOLLOUP_UI_PORT §19, slice 8): `pressed` runs once, when the second OK of the
+// pair comes up, on LVGL's task, under the lock, from the keypad's read — a handler that builds or deletes objects defers it (lv_async_call). Neither OK presses anything.
+// `live` is asked at each OK's press, on the input task (to decide whether that press's tick waits, OkPairTick), and at each OK's release, on LVGL's task: it must be safe from
+// either, and quick. While it answers true every OK waits 180 ms for a second before it presses (the first OK of a pair presses nothing, as the earlier firmware's did) and the
+// second OK of a pair gives its tick to the sound the feature plays when `pressed` runs; false, an OK presses at its release, at once, and no double press is told. Both are the
+// feature that registers them. nullptr for either stops it.
+void SetOkDoublePressHandlers(bool (*live)(), void (*pressed)());
 
 // Run on every read of the buttons, and of the touch panel, after the read has filled `data` and before LVGL acts on it, on
 // LVGL's task: for a caller that must see each read as LVGL will — the router's focus rules. nullptr stops it.
@@ -178,6 +188,9 @@ void PressButton(Button button, bool hold, uint32_t hold_ms = 0);
 // The power chord as fingers make it: UP down, then OK pressed and let go while UP is held, then UP up, through the same queue
 // and ticks as the pins. For the bench console's `key chord`; blocks for the presses' length, as PressButton does.
 void PressChord();
+// OK pressed twice as fingers make it — pressed, let go, pressed, let go, a gap well inside the window — through the same queue, ticks (the second OK's held back while a double
+// press is live, as the watcher's is) and gates as the pins. For the bench console's `key double`; blocks for the presses' length, as PressButton does. While input is held it presses nothing.
+void PressOkTwice();
 
 struct TouchPoint {
     bool pressed = false;
