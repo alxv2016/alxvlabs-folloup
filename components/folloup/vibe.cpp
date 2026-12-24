@@ -42,8 +42,8 @@ constexpr const char *kNeedsWifi = "To transcribe it, connect to Wi-Fi.";
 
 // The page: the card stands where the glass has room between the title and the footer, `lg` under the title, down to the footer's top, as the approved draft
 // has it. Coordinates inside it are the card's own, its top-left corner the origin (card.h).
-constexpr int32_t kCardX = dt::kSpacingMd;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kCardX = widgets::ColumnX(widgets::SideMargin::kPort);
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kPort);
 constexpr int32_t kCardY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
 constexpr int32_t kCardH = kGlassH - dt::kSpacingFooter - kCardY;
 constexpr int32_t kFootY = card::FootY(kCardH);

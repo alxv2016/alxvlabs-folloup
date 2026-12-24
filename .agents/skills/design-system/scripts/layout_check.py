@@ -7,14 +7,23 @@ line of code shows; the host screen audit and the glass find the rest.
     python3 .agents/skills/design-system/scripts/layout_check.py FILE …     # some files, no baseline
     python3 .agents/skills/design-system/scripts/layout_check.py --test     # the self-test
 
-Which files: the C and C++ files UI_PATHS in `.agents/project.py` matches (empty there means none yet); in a repo
-without the kit, every tracked C and C++ file outside vendored and generated folders. A line that carries
-`layout-exception` is skipped — write the reason beside it.
+Which files: the C and C++ files UI_PATHS in `.agents/project.py` matches (empty there means none yet), and every file of
+G7's scope; in a repo without the kit, every tracked C and C++ file outside vendored and generated folders. A line that
+carries `layout-exception` is skipped — write the reason beside it — and a G7 line is skipped by `kit-exception`.
 
   G4  a spacing value off the base grid — a literal in LVGL's `pad_*` and `margin_*` style setters
       (`lv_obj_set_style_pad_all(obj, 10, 0)`, `lv_style_set_margin_top(&s, 6)`) that is not a multiple of the
-      brief's base                                                                              LAYOUT §7
+      brief's base, and the same in the kit's spacing calls (`widgets::SpaceAbove(x, 6)`, a `MakeStack` top,
+      bottom or gap)                                                                            LAYOUT §7
   G6  an object placed at literal coordinates — `lv_obj_set_pos(obj, 12, 40)`                  LAYOUT §12
+  G7  a layout or a surface written outside the kit — in FolloUp's screens (`components/folloup/`) and the kit page
+      (`tests/host/kit_page.cpp`), never in `components/widgets/` and `components/ui/`, where the kit's pieces are made:
+      `lv_obj_set_style_pad_*`, `margin_*`, `bg_color`, `border_*`, `radius` or `text_align` (and `lv_style_set_` of
+      them), `lv_obj_set_flex_flow`, and an `lv_obj_create` object placed by `lv_obj_set_pos`. The kit is the one
+      source of the design (DESIGN → Components → The kit): a screen takes a margin, a gap, a rule, a surface or a
+      title from `widgets/layout.h` or a widget, or a line says why not with `kit-exception: <reason>`; a number
+      handed to `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap, where a spacing token belongs, is G7
+      there too                                                                                 LAYOUT §12
 
   G1, G2, G3 and G5 are reserved numbers, never reused.
 
@@ -23,10 +32,12 @@ t-shirt keys (`xs`, `sm`, `md`, `lg`, `xl`, `2xl` and their kin), or every whole
 none — when that gives 2 or more; 4 otherwise. FolloUp's `xs` to `2xl` give 4. 0, 1 and 2 px pass as hairlines.
 
 What it cannot see: a gap on the base but off the brief's scale, or a literal where a token belongs; a focus ring
-clipped at the glass's edge; a page that holds a part row; a screen with two purposes. Its limits: G4 passes any value
-that names something (a token, `lv_dpx(…)`, an expression); both checks read C and C++ files (`.c`, `.cc`, `.cpp`,
-`.cxx`, `.h`, `.hh`, `.hpp`, `.hxx`) and skip their comments, never a `/*` inside a string. A pass is a floor, never a
-review.
+clipped at the glass's edge; a page that holds a part row; a screen with two purposes; a layout written in another way
+than the calls G7 names. Its limits: G4 passes any value that names something (a token, `lv_dpx(…)`, an expression); G7
+reads a call by its name and an object by the name it is assigned to in one function; every check reads C and C++ files
+(`.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.hxx`) and skips their comments, never a `/*` inside a string. A pass
+is a floor, never a review. The screen audit's frames gate (tests/host/approved_frames.sha) holds what G7 cannot: a
+frame of the audit — a screen, an overlay, the status line, a page of the kit — that draws a pixel other than the approved one fails the audit.
 
 Prints one line per hit — `file:line: G<n> what — fix` — then a count, how many UI files it read, and where the base
 came from; a named file that cannot be read or is not C or C++ is said and not counted, and reading none is said
@@ -66,8 +77,19 @@ SCALE_KEY = re.compile(r"^(?:\d?x*s|sm|md|lg|\d?x*l)$")  # xs, 2xs, xxs, sm, md,
 # G4
 LV_SPACE = re.compile(r"\blv_(?:obj_set_style|style_set)_(?:pad|margin)_(?:all|top|bottom|left|right|row|column|hor|ver"
                       r"|gap)\s*\(")
+# G4 and G7 in the kit's own spacing calls: SpaceAbove/SpaceBelow's distance, MakeStack's top, bottom and gap
+KIT_SPACE = re.compile(r"\b(?:widgets::)?Space(?:Above|Below)\s*\(")
+KIT_STACK = re.compile(r"\b(?:widgets::)?MakeStack\s*\(")
+STACK_FIELD = re.compile(r"\.(?:top|bottom|gap)\s*=\s*([^,}]+)")
 # G6
 SET_POS = re.compile(r"\blv_obj_set_pos\s*\(")
+# G7: the files it reads — FolloUp's screens and the kit page — and the folders where the kit's pieces are made, which it never reads
+G7_PATHS = ("components/folloup/", "tests/host/kit_page.cpp")
+G7_KIT = ("components/widgets/", "components/ui/")
+G7_STYLE = re.compile(r"\blv_(?:obj_set_style|style_set)_(?:pad_\w+|margin_\w+|bg_color|border_\w+|radius|text_align)\s*\(")
+G7_FLEX = re.compile(r"\blv_obj_set_flex_flow\s*\(")
+G7_CREATE = re.compile(r"([\w.\[\]>-]+)\s*=\s*lv_obj_create\s*\(")
+C_STRINGS = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'")
 NUMBER = re.compile(r"\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)[uUlLfF]*\b")
 CAST = re.compile(r"\(\s*(?:const\s+)?(?:unsigned|signed|int|long|short|u?int(?:8|16|32|64)_t|size_t|float|double"
                   r"|lv_coord_t|int32_t)(?:\s+(?:int|long))?\s*\)")
@@ -151,9 +173,59 @@ def project_base() -> tuple:
     return DEFAULT_BASE, "the default"
 
 
-def lvgl_hits(text: str, base: int = DEFAULT_BASE):
-    """G4 and G6 in one C or C++ file's text: (position, message)."""
+def in_g7_scope(name: str) -> bool:
+    """Whether G7 reads this file: FolloUp's screens and the kit page, never the kit's own folders."""
+    return matches(name, G7_PATHS) and not matches(name, G7_KIT)
+
+
+def g7_hits(code: str):
+    """G7 in one file's text, comments blanked: (position, message)."""
+    code = C_STRINGS.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)  # a call named in a string is no call
+    mark = "mark the line `kit-exception: <reason>`"
+    for m in G7_STYLE.finditer(code):
+        yield (m.start(), f"G7 `{m.group(0).rstrip('( ')}` written outside the kit — take it from widgets/layout.h or a "
+                          f"widget, or {mark} (DESIGN → Components → The kit)")
+    for m in G7_FLEX.finditer(code):
+        yield (m.start(), f"G7 `lv_obj_set_flex_flow` written outside the kit — a widgets::MakeStack, or {mark}")
+    for m in G7_CREATE.finditer(code):
+        var = re.escape(m.group(1))
+        end = code.find("\n}", m.end())  # the function's close: an object is placed in the function that made it
+        region = code[m.end(): end if end >= 0 else len(code)]
+        for p in re.finditer(r"\blv_obj_set_pos\s*\(\s*" + var + r"\s*,", region):
+            yield (m.end() + p.start(), f"G7 an `lv_obj_create` object `{m.group(1)}` placed by `lv_obj_set_pos` — a "
+                                        f"widgets::MakePlaced, MakePageTitle or MakeCardSurface, or {mark}")
+
+
+def kit_spacing(code: str):
+    """The literal distances handed to the kit's spacing calls: (position, px) for each SpaceAbove/SpaceBelow distance
+    and each MakeStack top, bottom or gap that is only a number; a token or an expression of tokens is not one."""
+    for m in KIT_SPACE.finditer(code):
+        args = call_args(code, m.end() - 1)
+        if len(args) > 1:
+            value = literal(args[1][1])
+            if value is not None:
+                yield (args[1][0], value)
+    for m in KIT_STACK.finditer(code):
+        args = call_args(code, m.end() - 1)
+        if len(args) > 1:
+            for f in STACK_FIELD.finditer(args[1][1]):
+                value = literal(f.group(1))
+                if value is not None:
+                    yield (args[1][0] + f.start(1), value)
+
+
+def lvgl_hits(text: str, base: int = DEFAULT_BASE, g7: bool = False):
+    """G4 and G6 in one C or C++ file's text, and G7 when `g7`: (position, message)."""
     code = blank_c_comments(text)
+    if g7:
+        yield from g7_hits(code)
+    for pos, value in kit_spacing(code):
+        if off_grid(value, base):
+            yield (pos, f"G4 a spacing of {value:g} px is off the base grid of {base} — the brief's spacing token "
+                        f"(LAYOUT §7)")
+        elif g7 and value:
+            yield (pos, f"G7 a kit spacing of {value:g} px written as a number — a spacing token, or the difference "
+                        f"of two (DESIGN → Components → The kit), or mark the line `kit-exception: <reason>`")
     for m in LV_SPACE.finditer(code):
         args = call_args(code, m.end() - 1)
         if len(args) > 1:
@@ -195,8 +267,8 @@ def ui_files() -> list[str]:
     tracked = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
                              capture_output=True, text=True).stdout.splitlines()
     patterns = ui_patterns()
-    keep = (lambda f: matches(f, patterns)) if patterns is not None else (lambda f: not f.startswith(SKIP_DIRS)
-                                                                         and "/managed_components/" not in f)
+    keep = ((lambda f: matches(f, patterns) or in_g7_scope(f)) if patterns is not None
+            else (lambda f: not f.startswith(SKIP_DIRS) and "/managed_components/" not in f))
     return [f for f in tracked if Path(f).suffix in UI_EXT and keep(f) and (ROOT / f).is_file()]
 
 
@@ -210,9 +282,10 @@ def scan_text(name: str, text: str, base: int = DEFAULT_BASE) -> list[tuple[int,
         return []
     lines = text.split("\n")  # as line_of counts: splitlines would also break at a form feed and shift every line
     hits: list[tuple[int, str]] = []
-    for pos, msg in lvgl_hits(text, base):
+    for pos, msg in lvgl_hits(text, base, in_g7_scope(name)):
         n = line_of(text, pos)
-        if not (0 < n <= len(lines) and "layout-exception" in lines[n - 1]):
+        marker = "kit-exception" if msg.startswith("G7") else "layout-exception"
+        if not (0 < n <= len(lines) and marker in lines[n - 1]):
             hits.append((n, msg))
     return sorted(set(hits))
 
@@ -239,6 +312,43 @@ def self_test() -> int:
         # files that are not C or C++ are not read
         ("u.css", ".a { padding: 13px; }", []),
         ("aa.py", "lv_obj_set_pos(a, 3, 5)", []),
+        # G7: a layout or surface written in FolloUp's screens or the kit page, not in the kit's own folders
+        ("components/folloup/a.cpp", "lv_obj_set_style_pad_hor(content, dt::kSpacingMd, 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_margin_top(list, dt::kSpacingMd, 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_bg_color(card, ui::Fill(dt::kColorBand), 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_border_width(card, 2, 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_radius(card, dt::kRounded2xl, 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_CENTER, 0);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_style_set_pad_row(&s, dt::kSpacingMd);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);", ["G7"]),
+        ("tests/host/kit_page.cpp", "lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);", ["G7"]),
+        ("components/folloup/a.cpp", "lv_obj_t *card = lv_obj_create(root);\nlv_obj_set_pos(card, x, y);\n}", ["G7"]),
+        ("components/folloup/a.cpp", "s.p.card = lv_obj_create(root);\nlv_obj_set_pos(s.p.card, kX, kY);\n}", ["G7"]),
+        # one hit for a line that breaks two rules (G4's off-grid 10 and G7's pad)
+        ("components/folloup/a.cpp", "lv_obj_set_style_pad_all(card, 10, 0);", ["G4", "G7"]),
+        # an exception on the line, with its reason
+        ("components/folloup/a.cpp", "lv_obj_set_style_margin_top(list, dt::kSpacingMd, 0);  // kit-exception: the earlier firmware's own distance", []),
+        ("components/folloup/a.cpp", "lv_obj_set_style_pad_all(card, 10, 0);  // kit-exception: a test", ["G4"]),
+        ("components/folloup/a.cpp", "lv_obj_set_style_pad_all(card, 10, 0);  // layout-exception: a test", ["G7"]),
+        # never in the kit's own folders, nor in a file G7 does not read
+        ("components/widgets/src/a.cpp", "lv_obj_set_style_pad_hor(content, dt::kSpacingMd, 0);\nlv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);", []),
+        ("components/ui/ui.cpp", "lv_obj_set_style_radius(card, dt::kRounded2xl, 0);", []),
+        ("tests/host/other_test.cpp", "lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);", []),
+        # what is not a layout or a surface: opacity, size, the flags, a call that places a kit piece, a plain create and a place of another object
+        ("components/folloup/a.cpp", "lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);\nlv_obj_set_size(card, 10, 20);\nlv_obj_add_flag(card, LV_OBJ_FLAG_IGNORE_LAYOUT);", []),
+        ("components/folloup/a.cpp", "lv_obj_t *b = lv_obj_create(root);\n}\nlv_obj_set_pos(b, x, y);", []),
+        ("components/folloup/a.cpp", "lv_obj_t *b = lv_obj_create(root);\nlv_obj_set_pos(other, x, y);\n}", []),
+        ("components/folloup/a.cpp", "// lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);\nconst char *k = \"lv_obj_set_style_radius(\";", []),
+        # the kit's spacing calls: an off-grid number is G4 anywhere; on a screen any number is G7, a token is neither
+        ("bp.cpp", "widgets::SpaceAbove(x, 6);", ["G4"]),
+        ("bq.cpp", "widgets::MakeStack(root, {.row = true, .gap = 10});", ["G4"]),
+        ("br.cpp", "widgets::SpaceBelow(x, 8);", []),
+        ("components/folloup/a.cpp", "widgets::SpaceAbove(x, 6);", ["G4"]),
+        ("components/folloup/a.cpp", "widgets::SpaceBelow(x, 8);", ["G7"]),
+        ("components/folloup/a.cpp", "widgets::MakeStack(root, {.top = 16, .gap = dt::kSpacingSm});", ["G7"]),
+        ("tests/host/kit_page.cpp", "widgets::SpaceAbove(x, dt::kSpacingGroup - dt::kSpacingItem);", []),
+        ("components/folloup/a.cpp", "widgets::MakeStack(root, {.side = widgets::SideMargin::kPort, .top = 0, .gap = dt::kSpacingMd});", []),
+        ("components/folloup/a.cpp", "widgets::SpaceAbove(x, 8);  // kit-exception: a test", []),
     ]
     bad = 0
     for name, text, want in cases:
@@ -327,7 +437,7 @@ def run(files: list, named: bool) -> tuple:
         hits += [f"{f}:{n}: {msg}" for n, msg in scan_text(f, text, base)]
     out += hits
     limit = 0 if named else BASELINE
-    out.append(f"G4, G6 layout patterns — {len(hits)} hits in {len(read)} UI files ({len(read)} C/C++); spacing base "
+    out.append(f"G4, G6, G7 layout patterns — {len(hits)} hits in {len(read)} UI files ({len(read)} C/C++); spacing base "
                f"{base} px from {source}" + ("" if named else f" (baseline {BASELINE})"))
     if not read:
         why = ("no named file is a readable C or C++ file" if named
@@ -335,7 +445,7 @@ def run(files: list, named: bool) -> tuple:
                else "no tracked file is C or C++")
         out.append(f"read no UI files — nothing was checked: {why}")
     if len(hits) > limit:
-        out.append("FAIL — fix each hit, or mark a sanctioned one `layout-exception` with its reason")
+        out.append("FAIL — fix each hit, or mark a sanctioned one `layout-exception` (G4, G6) or `kit-exception` (G7) with its reason")
         return out, 1
     return out, 0
 

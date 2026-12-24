@@ -143,5 +143,8 @@ Nothing dropped: <each fact, value, reason and trap → where it lands>
 - Never overwrite a doc with `new_doc.py`'s template, and never leave a `<…>` placeholder in a doc you hand over.
 - Never read or print a secret — a credential file, a key, an `.env`, a Wi-Fi password; a doc never quotes one.
 - Never commit; the person asks for commits.
+- Never `git stash`, `checkout` or `reset` the working tree, even to compare a check against its baseline: it holds
+  the person's uncommitted work, and a stash and pop rewrites every changed file, so the harness reads code as edited
+  after its walk. Read the committed side with `git show HEAD:<path>` into the scratchpad instead.
 - Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd` — the
   guard refuses a script's write to the repo (AGENTS.md rule 12; HARNESS §1 Do 6).

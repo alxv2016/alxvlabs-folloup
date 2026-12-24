@@ -5,7 +5,6 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
-#include <dirent.h>
 #include <mutex>
 #include <string>
 #include <sys/stat.h>
@@ -34,7 +33,6 @@ constexpr const char *kMountPoint = "/sdcard";
 constexpr const char *kVolumeLabel = "FOLLOUP";
 constexpr size_t kAllocationUnitSize = 16 * 1024;
 constexpr int kMaxFiles = 5;
-constexpr size_t kMaxLoggedEntries = 5;
 constexpr uint32_t kWorkerStackBytes = 6144;
 // Under LVGL's task, the input watcher (5) and the panel's scan task (3): a format waits for them, never they for it.
 constexpr UBaseType_t kWorkerPriority = 2;
@@ -244,25 +242,6 @@ bool EnsureDefaultDirectories()
     return true;
 }
 
-void LogRootDirectory()
-{
-    DIR *dir = opendir(kMountPoint);
-    if (dir == nullptr) {
-        ESP_LOGW(kTag, "root unread: errno %d", errno);
-        return;
-    }
-    size_t count = 0;
-    while (const dirent *entry = readdir(dir)) {
-        if (count < kMaxLoggedEntries) {
-            ESP_LOGI(kTag, "root %u: %s%s", static_cast<unsigned>(count + 1), entry->d_name,
-                     entry->d_type == DT_DIR ? "/" : "");
-        }
-        ++count;
-    }
-    closedir(dir);
-    ESP_LOGI(kTag, "root: %u entries", static_cast<unsigned>(count));
-}
-
 esp_err_t MountCardLocked()
 {
     if (CardMounted()) {
@@ -444,30 +423,6 @@ void SetEventHandler(EventHandler handler, void *context)
     std::lock_guard<std::mutex> lock(s_state_mutex);
     s_event_handler = handler;
     s_event_context = context;
-}
-
-void LogDebugStatus()
-{
-    BusGuard bus;
-    std::lock_guard<std::mutex> card_lock(s_card_mutex);
-    {
-        std::lock_guard<std::mutex> state_lock(s_state_mutex);
-        RefreshSnapshotStorageLocked();
-        ESP_LOGI(kTag, "status: inserted=%d mounted=%d mode=%s operation=%s phase=%s mount=%s last=%s",
-                 s_snapshot.inserted ? 1 : 0, s_snapshot.mounted ? 1 : 0, ModeName(s_snapshot.mode),
-                 OperationName(s_snapshot.operation), OperationPhaseName(s_snapshot.phase),
-                 esp_err_to_name(s_mount_result), esp_err_to_name(s_snapshot.last_error));
-    }
-    if (!CardMounted()) {
-        return;
-    }
-    uint64_t total = 0;
-    uint64_t free = 0;
-    if (CardStats(&total, &free)) {
-        ESP_LOGI(kTag, "space: %llu MiB free of %llu MiB", static_cast<unsigned long long>(free >> 20),
-                 static_cast<unsigned long long>(total >> 20));
-    }
-    LogRootDirectory();
 }
 
 bool IsMounted()

@@ -7,7 +7,7 @@
 namespace folloup::live_model {
 
 // Registers the clock's and the card's start at kBoardUp, before the panel (STICKY_HARDWARE_SPECS §7), the status task
-// and Wi-Fi at kReady, and the bench words `archive`, `card`, `clock` and `wifi`. Called from folloup::Install();
+// and Wi-Fi at kReady, and the bench words `clock`, `welcome`, `gemini` and `wifi`. Called from folloup::Install();
 // registers only.
 void Install();
 

@@ -31,12 +31,4 @@ void RecordedClip::ForEachChunk(const std::function<void(const int16_t *, size_t
     }
 }
 
-RecordedClipPtr MakeSilentClip(uint32_t sample_rate_hz, uint32_t ms)
-{
-    const size_t samples = static_cast<size_t>((static_cast<uint64_t>(sample_rate_hz) * ms) / 1000U);
-    RecordedClip::ChunkList chunks;
-    chunks.emplace_back(samples, int16_t{0});
-    return std::make_shared<RecordedClip>(sample_rate_hz, samples, std::move(chunks));
-}
-
 }  // namespace recording_service

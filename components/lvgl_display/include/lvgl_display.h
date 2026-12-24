@@ -79,7 +79,7 @@ struct Stats {
     uint32_t scans = 0;        // SSD1677 scans run
     uint32_t scan_ms = 0;      // the last scan, from its masks to the panel's return
     uint32_t scan_pixels = 0;  // the pixels it drove
-    uint32_t partials = 0;     // partials since the last full refresh; a V1.0 page change counts two
+    uint32_t partials = 0;     // partials since the last full refresh; a new screen counts one
     uint32_t full_count = 0;
     uint32_t partial_count = 0;
     uint32_t gray_count = 0;

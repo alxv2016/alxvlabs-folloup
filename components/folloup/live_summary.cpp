@@ -1,6 +1,6 @@
 // The live summaries (live_summary.h): the summary service's events land on LVGL's task, where the summaries' words are
-// kept for the model to point at and a request's outcome lands through FinishSummary, as the bench's `mock ok` lands
-// the mock's (FOLLOUP_UI_PORT §19, slice 5 part 3).
+// kept for the model to point at and a request's outcome lands through FinishSummary
+// (FOLLOUP_UI_PORT §19, slice 5 part 3).
 
 #include "live_summary.h"
 
@@ -62,7 +62,7 @@ SummaryFailure FailureOf(const std::string &code)
 
 void ShowIfUp()
 {
-    if (!MockForced() && summary::Root() != nullptr && summary::Root() == lv_screen_active()) {
+    if (summary::Root() != nullptr && summary::Root() == lv_screen_active()) {
         summary::Apply(Summary(), Status());
     }
 }
@@ -96,9 +96,7 @@ void Land(void *raw)
         if (request.error_code == "no_summary_source" && s_recount != nullptr) {
             s_recount();  // the count said there were some: the next listing counts again
         }
-        if (!MockForced()) {
-            changed = FinishSummary(succeeded, FailureOf(request.error_code)) || changed;
-        }
+        changed = FinishSummary(succeeded, FailureOf(request.error_code)) || changed;
     }
     if (changed) {
         ShowIfUp();

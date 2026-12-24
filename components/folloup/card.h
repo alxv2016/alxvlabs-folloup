@@ -9,12 +9,13 @@
 
 #include "design_tokens.h"
 #include "lvgl.h"
+#include "widgets/layout.h"
 #include "widgets/record_line.h"
 #include "widgets/text_view.h"
 
 namespace folloup::card {
 
-inline constexpr int32_t kW = 448;  // the glass less `md` either side
+inline constexpr int32_t kW = widgets::ColumnW(widgets::SideMargin::kPort);  // the glass less `port` either side: 448
 inline constexpr int32_t kInset = design_tokens::kSpacingCardInset;
 inline constexpr int32_t kInnerW = kW - 2 * kInset;  // 408
 inline constexpr int32_t kFootH = design_tokens::kSpacingTarget;
@@ -22,9 +23,6 @@ inline constexpr int32_t kFootH = design_tokens::kSpacingTarget;
 // Details put theirs the same way (the TextViewSpec's `lane_beyond` and `lane_room`).
 inline constexpr int32_t kLaneBeyond = -design_tokens::kSpacingXs;
 inline constexpr int32_t kLaneRoom = design_tokens::kSpacingScrollThumb + design_tokens::kSpacingXs;
-
-// A plain container: no style, no scrolling, no touch.
-lv_obj_t *Plain(lv_obj_t *parent);
 
 struct Surface {
     lv_obj_t *card;   // the surface itself, `kW` wide; the caller places it and adds what it needs (floating, an offset, a touch catch)

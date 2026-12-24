@@ -90,7 +90,11 @@ archive::SaveResult Save(archive::RecordingTag tag)
     Tick();
     archive::SaveOptions options;
     options.tag = tag;
-    return archive::SaveClip(*recording_service::MakeSilentClip(16000, 1000), options);
+    // A second of silence at the microphone's 16 kHz, saved as a recording is.
+    recording_service::RecordedClip::ChunkList chunks;
+    chunks.emplace_back(16000, int16_t{0});
+    const recording_service::RecordedClip second(16000, 16000, std::move(chunks));
+    return archive::SaveClip(second, options);
 }
 
 bool Counts(const archive::Snapshot &s, int recordings, int notes, int todos, int done, int followups)

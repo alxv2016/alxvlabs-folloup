@@ -116,11 +116,11 @@ void ShowBar()
     }
 }
 
-// On LVGL's task: the screen shows the model again, when it is up and no `mock` word shows the mock.
+// On LVGL's task: the screen shows the model again, when it is up.
 void Draw(void *)
 {
     s_draw_due = false;
-    if (!MockForced() && wifi::Root() != nullptr) {
+    if (wifi::Root() != nullptr) {
         wifi::Apply(Wifi(), Status());
     }
 }

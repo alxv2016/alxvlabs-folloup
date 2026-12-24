@@ -221,7 +221,7 @@ bool LiveNotesOn();
 bool LiveTodosOn();
 bool LiveIdeasOn();
 bool LiveTranscribeOn();
-// The live transcription's link, both off while none is set or the mock is forced.
+// The live transcription's link, both off while none is set.
 void LiveLink(bool *wifi, bool *gemini);
 // Each owner's live request names its recording by its own copy: a row's string goes with the list's next change, and
 // a request outlives it (one for Vibe check's, Notes', To-dos' and Details' own, in that order).
@@ -767,11 +767,9 @@ const FollowupItem *FindInDecks(const char *id, Deck *&deck, const char *&day)
 
 namespace {
 
-// The live data, and whether a `mock` word put the mock's in front of it (FOLLOUP_UI_PORT §19). The flag is set on the
-// console's task and read on LVGL's and the live model's.
+// The live data (FOLLOUP_UI_PORT §19).
 const HomeData *s_live_home = nullptr;
 const DeviceStatus *s_live_status = nullptr;
-std::atomic<bool> s_mock_forced = false;
 std::atomic<bool> s_powering_off = false;  // MarkPoweringOff: set at Ok, cleared only by a leaving that fell through
 std::atomic<bool> s_asleep = false;        // MarkAsleep: set as auto-sleep puts the panel to sleep, cleared at the wake
 DeviceStatus s_marked_status;
@@ -780,12 +778,12 @@ DeviceStatus s_marked_status;
 
 const HomeData &Home()
 {
-    return s_live_home != nullptr && !s_mock_forced ? *s_live_home : *s_home;
+    return s_live_home != nullptr ? *s_live_home : *s_home;
 }
 
 const DeviceStatus &Status()
 {
-    const DeviceStatus &base = s_live_status != nullptr && !s_mock_forced ? *s_live_status : *s_status;
+    const DeviceStatus &base = s_live_status != nullptr ? *s_live_status : *s_status;
     if (!s_powering_off && !s_asleep) {
         return base;
     }
@@ -811,21 +809,6 @@ void SetLive(const HomeData *home, const DeviceStatus *status)
     s_live_status = status;
 }
 
-bool HasLive()
-{
-    return s_live_home != nullptr;
-}
-
-void ForceMock(bool forced)
-{
-    s_mock_forced = forced;
-}
-
-bool MockForced()
-{
-    return s_mock_forced;
-}
-
 void Use(Variant variant)
 {
     // In the enum's order: each variant's data and its bar.
@@ -843,27 +826,27 @@ namespace {
 
 bool LiveFollowupsOn()
 {
-    return s_live_followups != nullptr && !s_mock_forced;
+    return s_live_followups != nullptr;
 }
 
 bool LiveNotesOn()
 {
-    return s_live_notes != nullptr && !s_mock_forced;
+    return s_live_notes != nullptr;
 }
 
 bool LiveTodosOn()
 {
-    return s_live_todos != nullptr && !s_mock_forced;
+    return s_live_todos != nullptr;
 }
 
 bool LiveIdeasOn()
 {
-    return s_live_ideas != nullptr && !s_mock_forced;
+    return s_live_ideas != nullptr;
 }
 
 bool LiveTranscribeOn()
 {
-    return s_live_transcribe != nullptr && !s_mock_forced;
+    return s_live_transcribe != nullptr;
 }
 
 void LiveLink(bool *wifi, bool *gemini)
@@ -976,7 +959,7 @@ FollowupWrite DeleteFollowup(const char *recording_id)
 
 const StickyData &Sticky()
 {
-    if (s_live_sticky != nullptr && !s_mock_forced) {
+    if (s_live_sticky != nullptr) {
         return s_live_sticky->read();
     }
     return *s_sticky;
@@ -996,7 +979,7 @@ void Use(StickyVariant variant)
 namespace {
 bool LiveSummaryOn()
 {
-    return s_live_summary != nullptr && !s_mock_forced;
+    return s_live_summary != nullptr;
 }
 }  // namespace
 
@@ -1720,7 +1703,7 @@ const LiveRecord *s_live_record = nullptr;  // set by live_model on the device (
 
 bool LiveRecordOn()
 {
-    return s_live_record != nullptr && !s_mock_forced;
+    return s_live_record != nullptr;
 }
 
 // A to-do goes to To-dos' deck; a note and an idea to Notes', which lists both kinds (FOLLOUP_UI_PORT §14).
@@ -2017,19 +2000,19 @@ SettingsData s_settings;  // zero until Use() fills it, which Settings() and eve
 bool s_settings_loaded = false;
 const LiveSettings *s_live_settings = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19)
 // What Settings() returns while live: the card's own over the mock's toggles, a copy, so the variant in s_settings
-// stays whole for a `mock` word.
+// stays whole for the host tests.
 SettingsData s_settings_live;
 
 bool LiveSettingsOn()
 {
-    return s_live_settings != nullptr && !s_mock_forced;
+    return s_live_settings != nullptr;
 }
 
 const LiveWifi *s_live_wifi = nullptr;  // set by live_model on the device (FOLLOUP_UI_PORT §19, slice 4)
 
 bool LiveWifiOn()
 {
-    return s_live_wifi != nullptr && !s_mock_forced;
+    return s_live_wifi != nullptr;
 }
 // The bar's own: the Wi-Fi glyph says the access point (phone setup), Wi-Fi on or Wi-Fi off, and the star shows while Wi-Fi is on (Gemini needs it). The rest is B1's.
 DeviceStatus s_settings_bar = {"10:42 AM", WifiState::kConnected, true, 82, false};
@@ -2491,10 +2474,10 @@ DeviceStatus s_time_bar;
 char s_time_bar_clock[12];
 const LiveClock *s_live_clock = nullptr;
 
-// The live clock stands in for the variant's, unless a `mock` word forces the mock.
+// The live clock stands in for the variant's once live_model sets it.
 bool LiveClockOn()
 {
-    return s_live_clock != nullptr && !s_mock_forced;
+    return s_live_clock != nullptr;
 }
 
 bool WifiConnected()
@@ -2701,7 +2684,7 @@ WelcomeData s_welcome_live = {true, false, 0};
 
 bool LiveWelcomeOn()
 {
-    return s_live_welcome != nullptr && !s_mock_forced;
+    return s_live_welcome != nullptr;
 }
 }  // namespace
 

@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <memory>
@@ -73,10 +72,6 @@ constexpr uint32_t kCardPollMs = 2000;
 // (FOLLOUP_UI_PORT §19).
 constexpr uint32_t kStatusStackBytes = 8192;
 constexpr UBaseType_t kStatusPriority = 2;  // under LVGL's task and the input watcher
-// The microphone's rate, which the seeded clips share so they read as the old's (16 kHz mono,
-// STICKY_HARDWARE_SPECS §4).
-constexpr uint32_t kSeedSampleRate = 16000;
-constexpr int kSeedMax = 64;
 
 // The data Home() and Status() return once SetLive has them. Written under the display's lock, or at boot before Home
 // is built, so a screen never reads half of a change.
@@ -89,9 +84,6 @@ widgets::DeviceStatus s_status = {nullptr, widgets::WifiState::kOff, false, -1, 
 char s_clock_words[12] = "";
 char s_weekday[12] = "";
 char s_date[20] = "";
-// Seeding saves many recordings; Home is told once at the end, not once a save. Set on the console's task and read on
-// whichever task changed the archive.
-std::atomic<bool> s_quiet = false;
 // Whether the warning that a mounted card's archive was not read has been logged since it last was.
 std::atomic<bool> s_unread_logged = false;
 // Whether the archive's counts are the mounted card's: false from a boot or a card coming or going until a scan of it
@@ -160,7 +152,7 @@ bool UsbChanged()
 // until Home is. Before Home is built (the scan at kBoardUp) there is nothing to draw: its first build reads the data.
 void ShowOnHome()
 {
-    if (MockForced() || home::Footer() == nullptr) {
+    if (home::Footer() == nullptr) {
         return;
     }
     if (!lvgl_display::Lock()) {
@@ -671,10 +663,10 @@ int64_t ClockMinute()
 }
 
 // Every bar takes the clock and the battery, and Home its date line when that changed — one partial refresh of the
-// screen on top (DESIGN → Layout → Regions). Under the display's lock; nothing while a `mock` word shows the mock.
+// screen on top (DESIGN → Layout → Regions). Under the display's lock.
 void ShowStatus(const ClockChange &change)
 {
-    if (MockForced() || home::Footer() == nullptr) {
+    if (home::Footer() == nullptr) {
         return;
     }
     widgets::SetStatusBars(Status());
@@ -999,7 +991,7 @@ bool FinishFormatLive()
     if (read) {
         s_storage = reading;
     }
-    const bool drawn = !MockForced() && settings::StorageChanged();
+    const bool drawn = settings::StorageChanged();
     lvgl_display::Unlock();
     return drawn;
 }
@@ -1015,7 +1007,7 @@ bool RefreshStorage()
     bool drawn = false;
     if (!SameReading(reading, s_storage)) {
         s_storage = reading;
-        drawn = !MockForced() && settings::StorageChanged();
+        drawn = settings::StorageChanged();
     }
     lvgl_display::Unlock();
     return drawn;
@@ -1025,9 +1017,6 @@ void OnArchiveChanged(const archive::Event &event, void *)
 {
     s_archive_read = true;
     MarkListsDue();  // listed on the status task, never here: this may be LVGL's task, after a write
-    if (s_quiet) {
-        return;
-    }
     WarnIfUnread(storage_service::GetSnapshot().mounted, event.snapshot.available);
     // FillHome writes what Home() returns, so it takes the lock a screen reads under — unless Home is not built yet,
     // at boot.
@@ -1098,10 +1087,8 @@ bool Draw(const Listing &listing, bool tick, bool read_battery)
         Tick(percent, charging);
     }
     bool drawn = false;
-    if (!MockForced()) {
-        for (int list = 0; list < kLists; ++list) {
-            drawn |= (changed & (1u << list)) != 0 ? ShowChanged(list) : ShowIfStale(list);
-        }
+    for (int list = 0; list < kLists; ++list) {
+        drawn |= (changed & (1u << list)) != 0 ? ShowChanged(list) : ShowIfStale(list);
     }
     // What the log gives of each list: its days, and the deck's ideas.
     const int sizes[kLists] = {ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
@@ -1250,7 +1237,7 @@ int TagIndex(RecordTag tag)
 RecordStart StartRecordingLive(bool transcription_running)
 {
     // Record asks only while idle, so a clip still awaiting its tag has no sheet: a cap's event that landed after the
-    // release gave up on it, or a `mock` switch mid-flow. It is discarded, or the session would refuse every hold.
+    // release gave up on it. It is discarded, or the session would refuse every hold.
     if (session::GetSnapshot().phase == session::Phase::kAwaitingTagSelection) {
         ESP_LOGW(kTag, "record: a clip no sheet asked for is discarded");
         (void)session::SubmitTagSelection(kDiscardIndex);
@@ -1346,7 +1333,7 @@ constexpr LiveRecord kLiveRecord = {RecordCard,          StartRecordingLive, Sto
 // --- Transcription (slice 5) ----------------------------------------------------------------------------------------
 // Vibe check's and Details' Transcribe, and the save that starts one, through the ported session; the outcome comes
 // back on the transcription's task and lands on LVGL's, where the session writes the transcript to the card and the
-// model's request lands as the bench's words land the mock's (FOLLOUP_UI_PORT §19, slice 5).
+// model's request lands through its owner's Finish* (FOLLOUP_UI_PORT §19, slice 5).
 
 // Marks `id` in every list the screens read, or clears the mark with "": a bit for each list that changed.
 unsigned MarkTranscribing(const char *id)
@@ -1682,7 +1669,7 @@ void StartClock()
 void ShowWifi(widgets::WifiState state)
 {
     s_status.wifi = state;
-    if (!MockForced() && home::Footer() != nullptr) {
+    if (home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
     }
     live_summary::LinkChanged();
@@ -1699,7 +1686,7 @@ void StartWifi()
 void ShowGemini(bool star)
 {
     s_status.gemini_ready = star;
-    if (!MockForced() && home::Footer() != nullptr) {
+    if (home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
     }
     live_summary::LinkChanged();
@@ -1723,142 +1710,6 @@ void StartStatus()
     if (xTaskCreate(StatusTask, "live_status", kStatusStackBytes, nullptr, kStatusPriority, nullptr) != pdPASS) {
         ESP_LOGE(kTag, "the status task did not start: the battery stays as read at boot");
     }
-}
-
-// `archive seed <n>` saves n recordings through the archive's own save path — a second of silence each — the tags in
-// turn (Note, To-do, Idea), every other one with a transcript, every fourth from the second a follow-up and every
-// other To-do done, so the lists hold each kind of row before slice 3 records any (FOLLOUP_UI_PORT §19). The
-// follow-ups fall on each kind in turn, so a seed leaves ideas open for Vibe check's deck as well as one followed up.
-// Each of those writes rescans the archive before it returns, as the old's did, so the bus-held lines a seed logs are
-// each a write and its scan, not a single scan's.
-void Seed(int n)
-{
-    if (!storage_service::IsMounted()) {
-        ESP_LOGW(kTag, "archive seed: no card");
-        return;
-    }
-    static constexpr archive::RecordingTag kTags[] = {archive::RecordingTag::kNote, archive::RecordingTag::kTask,
-                                                      archive::RecordingTag::kIdea};
-    const recording_service::RecordedClipPtr clip = recording_service::MakeSilentClip(kSeedSampleRate, 1000);
-    s_quiet = true;
-    int saved = 0;
-    for (int i = 0; i < n; ++i) {
-        const archive::RecordingTag tag = kTags[i % 3];
-        archive::SaveOptions options;
-        options.tag = tag;
-        const archive::SaveResult result = archive::SaveClip(*clip, options);
-        if (!result.success) {
-            ESP_LOGW(kTag, "archive seed: save %d failed: %s %s", i + 1, result.error_code.c_str(),
-                     result.error_message.c_str());
-            break;
-        }
-        ++saved;
-        if (i % 2 == 0) {
-            const std::string words = "Seeded " + std::string(archive::TagName(tag)) + " " + std::to_string(i + 1) +
-                                      ": a line of words the bench saved, long enough to wrap once on the glass.";
-            archive::SaveTranscript(result.recording_id, words);
-        }
-        if (i % 4 == 1) {
-            archive::MarkRecordingFollowUp(result.recording_id, true, false);
-        }
-        if (tag == archive::RecordingTag::kTask && (i / 3) % 2 == 1) {
-            archive::MarkRecordingCompleted(result.recording_id, true);
-        }
-    }
-    s_quiet = false;
-    archive::Refresh();  // one event for the whole seed: Home is redrawn once
-    ESP_LOGI(kTag, "archive seed: %d of %d saved", saved, n);
-}
-
-// `archive list sticky`: the follow-ups the Sticky would open on now, in its order, a line each — the date, the time,
-// the length, the kind and whether it has words — built aside, so a card that is up keeps its own.
-void ConsoleSticky()
-{
-    static const char *const kTags[] = {"To-do", "Idea", "Note"};  // StickyTag's order
-    live_lists::StickyList sticky;
-    if (!lvgl_display::Lock()) {
-        return;
-    }
-    sticky.Build(Front(kFollowupsList).View());
-    lvgl_display::Unlock();
-    const StickyData &data = sticky.View();
-    std::string lines;
-    for (int i = 0; i < data.count; ++i) {
-        const StickyItem &it = data.items[i];
-        lines += std::string("  ") + it.date + " | " + it.time + " | " + it.duration + " | " +
-                 kTags[static_cast<int>(it.tag)] + (it.transcript_glyph ? " | words\n" : " | audio\n");
-    }
-    ESP_LOGI(kTag, "archive list: Sticky, %d, card=%d\n%s", data.count, data.no_card ? 0 : 1, lines.c_str());
-}
-
-// `archive list [followups|notes|todos|ideas|sticky]`: a list's rows as its screen reads them, Follow-ups' by
-// default, a line each — the day, the time, the length, the kind, the box, the pin and the id — so a walk checks the
-// glass against the card. `ideas` is Vibe check's deck, in the list's order, not the order it is shown in.
-// Copied under the display's lock, logged after it.
-void ConsoleList(const char *which)
-{
-    static constexpr const char *kNames[kLists] = {"Follow-ups", "Notes", "To-dos", "Vibe check"};
-    int index = kFollowupsList;
-    if (std::strcmp(which, "notes") == 0) {
-        index = kNotesList;
-    } else if (std::strcmp(which, "todos") == 0) {
-        index = kTodosList;
-    } else if (std::strcmp(which, "ideas") == 0) {
-        index = kIdeasList;
-    } else if (std::strcmp(which, "sticky") == 0) {
-        ConsoleSticky();
-        return;
-    } else if (which[0] != '\0' && std::strcmp(which, "followups") != 0) {
-        ESP_LOGW(kTag, "archive list: unknown \"%s\" (try: followups, notes, todos, ideas, sticky)", which);
-        return;
-    }
-    std::string lines;
-    if (!lvgl_display::Lock()) {
-        return;
-    }
-    const FollowupsData &list = Front(index).View();
-    for (int d = 0; d < list.day_count; ++d) {
-        for (int i = 0; i < list.days[d].count; ++i) {
-            const FollowupItem &it = list.days[d].items[i];
-            lines += std::string("  ") + list.days[d].label + " | " + it.time + " | " + it.duration + " | " + it.tag +
-                     (it.checked ? " | done | " : " | open | ") + (it.pinned ? "pin | " : "- | ") +
-                     (it.audio_only ? "audio | " : "words | ") + it.recording_id + "\n";
-        }
-    }
-    const bool card = list.card;
-    lvgl_display::Unlock();
-    ESP_LOGI(kTag, "archive list: %s, card=%d\n%s", kNames[index], card ? 1 : 0, lines.c_str());
-}
-
-void ConsoleArchive(const char *arg)
-{
-    // `seed` alone or `seed <n>`: the word is compared whole, so `seedfoo` is unknown.
-    if (arg != nullptr && std::strncmp(arg, "seed", 4) == 0 && (arg[4] == '\0' || arg[4] == ' ')) {
-        const int n = arg[4] == ' ' ? std::atoi(arg + 5) : 6;
-        Seed(n < 1 ? 1 : (n > kSeedMax ? kSeedMax : n));
-    } else if (arg != nullptr && std::strcmp(arg, "scan") == 0) {
-        archive::Refresh();
-    } else if (arg != nullptr && std::strncmp(arg, "list", 4) == 0 && (arg[4] == '\0' || arg[4] == ' ')) {
-        const char *which = arg + 4;
-        while (*which == ' ') {
-            ++which;
-        }
-        ConsoleList(which);
-        return;
-    } else if (arg != nullptr) {
-        ESP_LOGW(kTag, "archive: unknown \"%s\" (try: archive, archive scan, "
-                       "archive list [followups|notes|todos|ideas|sticky], archive seed <1..%d>)", arg, kSeedMax);
-        return;
-    }
-    const archive::Snapshot c = archive::GetSnapshot();
-    ESP_LOGI(kTag, "archive: available=%d recordings=%d notes=%d todos=%d done=%d open=%d followups=%d",
-             c.available ? 1 : 0, c.recording_count, c.notes_recording_count, c.todo_recording_count,
-             c.completed_todo_count, c.incomplete_todo_count, c.follow_up_recording_count);
-}
-
-void ConsoleCard(const char *)
-{
-    storage_service::LogDebugStatus();
 }
 
 // `clock set YYYY-MM-DD HH:MM` sets the clock as Time's Save does, through the same write, so a walk sets it with no
@@ -1918,8 +1769,6 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartSummary);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartGemini);  // before Wi-Fi, so its first join is heard
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartWifi);
-    app_hooks::OnConsoleWord("archive", ConsoleArchive);
-    app_hooks::OnConsoleWord("card", ConsoleCard);
     app_hooks::OnConsoleWord("clock", ConsoleClock);
     app_hooks::OnConsoleWord("welcome", ConsoleWelcome);
     app_hooks::OnConsoleWord("gemini", live_gemini::Console);

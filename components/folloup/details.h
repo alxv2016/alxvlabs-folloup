@@ -7,7 +7,6 @@
 
 #include <memory>
 
-#include "empty_block.h"
 #include "lvgl.h"
 #include "mock_model.h"
 #include "router/screen.h"

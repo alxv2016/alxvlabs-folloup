@@ -39,13 +39,8 @@ void UseStatus(Bar bar);
 
 // --- The live data (FOLLOUP_UI_PORT §19) -----------------------------------------------------------------------------
 // The ported logic's data, which Home() and Status() return once set: live_model sets it at boot on the device, slice
-// by slice. The host never sets it, so its frames draw the mock's variants. The pointers outlive the screens
-// (live_model's statics).
+// by slice. The pointers outlive the screens (live_model's statics).
 void SetLive(const HomeData *home, const widgets::DeviceStatus *status);
-bool HasLive();
-// A `mock` word on the board shows the mock's variants until `mock live` or the next boot.
-void ForceMock(bool forced);
-bool MockForced();
 
 // --- Follow-ups (FOLLOUP_UI_PORT §4) --------------------------------------------------------------------------------------------------
 
@@ -95,8 +90,7 @@ void Use(FollowupsVariant variant);
 FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed);
 // Delete: the recording goes, and its day with it when it was the day's last. Answers as above (F5, F7 refuse).
 FollowupWrite DeleteFollowup(const char *recording_id);
-// The live list (FOLLOUP_UI_PORT §19, slice 1's lists): once live_model sets it on the device, and while no `mock` word
-// forces the mock, Followups() returns `read`'s list, and Mark complete, Mark incomplete and Delete write the card
+// The live list (FOLLOUP_UI_PORT §19, slice 1's lists): once live_model sets it on the device, Followups() returns `read`'s list, and Mark complete, Mark incomplete and Delete write the card
 // through `set_completed` and `remove`, which change the list in place and answer kNoCard with no card. Details opened
 // from it copies the recording, so a list read again under it changes nothing there. The host never sets it.
 struct LiveFollowups {
@@ -152,7 +146,7 @@ inline const StickyItem &StickyAt(const StickyData &data, int index)
 // S1 five follow-ups, S2 one, S3 none, S4 no card, S5 a long transcript on the second (three pages), S6 the extremes (99, the widest date,
 // time and length). Every duration is 1 to 10 s.
 enum class StickyVariant : uint8_t { kS1, kS2, kS3, kS4, kS5, kS6 };
-// The variant's data; on the device, once live_model sets LiveSticky and while no `mock` word forces the mock,
+// The variant's data; on the device, once live_model sets LiveSticky,
 // `read`'s (FOLLOUP_UI_PORT §19, the Sticky's follow-ups), built anew at each call and good until the next: the card
 // calls it once, as it opens, and never while one is up.
 const StickyData &Sticky();
@@ -211,11 +205,10 @@ bool FinishSummary(bool succeeded, SummaryFailure failure = SummaryFailure::kGen
 // or Gemini comes or goes, as the bench does it while a request is in flight.
 void MarkSummaryTold();
 void SetSummaryLink(bool wifi, bool gemini);
-// The live summaries (FOLLOUP_UI_PORT §19, slice 5 part 3): once live_model sets it on the device, and while no `mock`
-// word forces the mock, Summary()'s card, Wi-Fi, Gemini, the two summaries and their sources are `read`'s, and
+// The live summaries (FOLLOUP_UI_PORT §19, slice 5 part 3): once live_model sets it on the device, Summary()'s card, Wi-Fi, Gemini, the two summaries and their sources are `read`'s, and
 // RequestSummary starts the ported summary_service's request through `request`. A request `request` cannot start ends at
 // once as not started. The request keeps the model's phase, generation and told, and its outcome lands through
-// FinishSummary, as the bench's words land the mock's, which then leaves the summaries to `read`. The host never sets
+// FinishSummary, which then leaves the summaries to `read`. The host never sets
 // it but live_model_test.
 struct LiveSummary {
     void (*read)(SummaryData *data);
@@ -301,8 +294,7 @@ bool SetIdeaAudioOnly(const char *recording_id, bool audio_only);
 // A session of Vibe check begins: the screen calls it as it is built, so the counter's total is the deck's size then
 // (the earlier firmware's `PrepareForShow`). The mock's variant has its own total, so this changes nothing there.
 void BeginIdeas();
-// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): once live_model sets it on the device, and while no
-// `mock` word forces the mock, Ideas() returns `read`'s deck, and Refresh, Delete and Follow up go to the card
+// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): once live_model sets it on the device, Ideas() returns `read`'s deck, and Refresh, Delete and Follow up go to the card
 // through `another`, `remove` and `follow_up`, answering as the mock's do. Its Wi-Fi, Gemini and Transcribe are the
 // live transcription's (LiveTranscribe), off while none is set. On the host live_model_test sets the real one through
 // the live model, and vibe_lvgl_test a stand-in, which it takes off again.
@@ -486,8 +478,7 @@ void MarkRecordTold();
 // The most recent save's recording id, and the tag it was stored with (a to-do is `kTask`): nullptr before the first.
 const char *LastSavedRecording();
 RecordTag LastSavedTag();
-// The live recorder (FOLLOUP_UI_PORT §19, slice 3): once live_model sets it on the device, and while no `mock` word
-// forces the mock, Record() takes the card from `card` and Gemini from the live transcription (LiveTranscribe), and the
+// The live recorder (FOLLOUP_UI_PORT §19, slice 3): once live_model sets it on the device, Record() takes the card from `card` and Gemini from the live transcription (LiveTranscribe), and the
 // steps go through the ported recording session. `start` arms the capture and starts the clip; `stop` ends it and
 // answers what the clip's check found, with the clip's length in seconds; `discard` throws it away; `save` writes it
 // once the wait is on the glass and lands the outcome through record::LandSave. FinishRecordSave then takes the
@@ -502,12 +493,11 @@ struct LiveRecord {
 };
 void SetLiveRecord(const LiveRecord *live);
 
-// The live transcription (FOLLOUP_UI_PORT §19, slice 5): once live_model sets it on the device, and while no `mock`
-// word forces the mock, Vibe check's, Details' and Record's Wi-Fi and Gemini are `link`'s; Vibe check's and Details'
+// The live transcription (FOLLOUP_UI_PORT §19, slice 5): once live_model sets it on the device, Vibe check's, Details' and Record's Wi-Fi and Gemini are `link`'s; Vibe check's and Details'
 // Transcribe start the ported session's BeginArchivedTranscription through `begin`, false when it did not start; a
 // save tells through `after_save` that its transcription started; and `running` is the transcription service's
 // request in flight. Each request keeps the owner the mock gives it — Vibe check's, Notes' or To-dos' after a save, or
-// Details' own — and its outcome lands through the owner's Finish*, as the bench's words land the mock's. Live
+// Details' own — and its outcome lands through the owner's Finish*. Live
 // Details is told the transcript by the live lists, never the mock's words. The host never sets it but live_model_test.
 struct LiveTranscribe {
     void (*link)(bool *wifi, bool *gemini);
@@ -567,8 +557,8 @@ void SetAccessPoint(bool on);
 bool StartFormat();
 bool FinishFormat(bool succeeded, FormatFailure failure = FormatFailure::kGeneric);
 void MarkFormatTold();
-// The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): once live_model sets it on the device, and
-// while no `mock` word forces the mock, Settings() takes the card, its free words, the bar's fill and the format's
+// The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): once live_model sets it on the device,
+// Settings() takes the card, its free words, the bar's fill and the format's
 // request from `storage` over the mock's toggles (Wi-Fi's is LiveWifi's); StartFormat asks the card through `start_format`
 // and MarkFormatTold goes to `told`. FinishFormat stays the mock's: the card's worker sends the outcome. The host never
 // sets it, so its frames draw the variants.
@@ -662,8 +652,8 @@ bool WifiSaved(const char *ssid);
 // The Wi-Fi screen opened: the earlier firmware scanned each time its page opened. The mock scans nothing, so its
 // variants stand as drawn.
 void WifiOpened();
-// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): once live_model sets it on the device, and while no `mock` word forces
-// the mock, Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the screen's scan, join, Disconnect and told
+// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): once live_model sets it on the device,
+// Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the screen's scan, join, Disconnect and told
 // marks, WifiSaved, WifiOpened and Settings' SetWifi go to it. The access point stays the mock's while its setup page
 // waits (the person, 2026-12-22). FinishScan and FinishConnect stay the mock's: the service sends the outcomes. The
 // host never sets it, so its frames draw the variants.
@@ -735,8 +725,8 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited);
 bool FinishTimeSync(bool succeeded);
 // The network's time arrives with no press, as a reconnect's sync gives it: the clock is the network's and the rollers follow it, with no toast. False with no Wi-Fi connected.
 bool NetworkTime();
-// The live clock (FOLLOUP_UI_PORT §19, slice 2): once live_model sets it on the device, and while no `mock` word
-// forces the mock, Time() reads the clock through `read` and the zone through `zone`, and is never connected (Wi-Fi is
+// The live clock (FOLLOUP_UI_PORT §19, slice 2): once live_model sets it on the device,
+// Time() reads the clock through `read` and the zone through `zone`, and is never connected (Wi-Fi is
 // slice 4's); Save keeps the zone through `write_zone`, which leaves the wall clock as it reads, then writes the
 // rollers' time through `write` when a roller was edited. The host never sets it, so its frames draw the variants.
 struct LiveClock {
@@ -779,7 +769,7 @@ void Use(WelcomeVariant variant);
 void OpenWelcome(bool from_settings);
 // Finishing or skipping Welcome at the first run: the flag is set, as `MarkOnboardingViewed` sets it. Opened from Settings it changes nothing.
 void MarkWelcomeSeen();
-// The live first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1): once live_model sets it on the device, and while no `mock` word forces the mock, Welcome()'s
+// The live first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1): once live_model sets it on the device, Welcome()'s
 // flag is `seen`'s, and MarkWelcomeSeen at the first run calls `mark_seen`, which keeps it in NVS. How Welcome opened and its card stay the model's. The host
 // never sets it but live_model_test.
 struct LiveWelcome {

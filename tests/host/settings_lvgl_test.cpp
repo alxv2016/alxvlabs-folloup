@@ -231,7 +231,7 @@ using folloup::SettingsVariant;
 // The wait's words for the mock's card, about 25 s (FOLLOUP_UI_PORT §19).
 const std::string kWait25 = "Formatting SD card\xE2\x80\xA6 About 25 seconds. Nothing responds.";
 
-// Settings in `variant`, built afresh through the router: Home under it, the screen on top, no ring; the dialog where the variant says so, as the bench word opens it.
+// Settings in `variant`, built afresh through the router: Home under it, the screen on top, no ring; the dialog where the variant says so.
 void Open(SettingsVariant variant)
 {
     if (widgets::SelectSheetOpen()) widgets::CloseSelectSheet();

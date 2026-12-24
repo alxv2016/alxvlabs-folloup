@@ -46,9 +46,9 @@ constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
 
 // The column is Settings' own, `edge` 24 in from the glass's sides, 432 wide (the person, 2026-11-30); the status bar and the footer stand as Home's. The title stands `md` under the bar at the column's
 // x, and the page under it runs to the footer's top. Everything below is placed from the page's own top.
-constexpr int32_t kColumnX = dt::kSpacingEdge;
-constexpr int32_t kColumnW = dt::kSpacingContent;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
+constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kSettings);
 constexpr int32_t kPageW = kColumnW + 2 * kColumnX;
 constexpr int32_t kPageY = kTitleY + dt::kTypographyHeadline.line_px;
 constexpr int32_t kPageH = kGlassH - dt::kSpacingFooter - kPageY;
@@ -118,23 +118,10 @@ void OnRootDelete(lv_event_t *e)
     }
 }
 
-// A plain container placed by hand, letting its children's rings out when `rings`.
-lv_obj_t *Host(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, bool rings)
-{
-    lv_obj_t *obj = card::Plain(parent);
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, w, h);
-    if (rings) {
-        ui::LetRingOut(obj);
-    }
-    return obj;
-}
-
 // A section heading in a holder of its own, so it is the first in it and stands `lg` under the holder's top (widgets/section_heading.h).
 lv_obj_t *Heading(lv_obj_t *page, const char *words, widgets::HeadingX x, int32_t y)
 {
-    lv_obj_t *holder = Host(page, kColumnX, y, kColumnW, kHeadingBlock, false);
+    lv_obj_t *holder = widgets::MakePlaced(page, kColumnX, y, kColumnW, kHeadingBlock, false);
     widgets::MakeSectionHeading(holder, words, x);
     return holder;
 }
@@ -279,14 +266,15 @@ void BuildPage(lv_obj_t *page)
     s.p.h_network = Heading(page, kNetwork, widgets::HeadingX::kEdge, 0);
 
     // The Wi-Fi row and the Access point row, each a toggle row 64 tall; the ring is round the toggle alone.
-    lv_obj_t *wifi_host = Host(page, kColumnX, kWifiY, kColumnW, kRowH, true);
+    lv_obj_t *wifi_host = widgets::MakePlaced(page, kColumnX, kWifiY, kColumnW, kRowH, true);
     s.p.wifi = widgets::MakeToggleRow(wifi_host, kWifi, true);
     lv_obj_add_event_cb(s.p.wifi.toggle, OnWifiToggled, LV_EVENT_VALUE_CHANGED, nullptr);
     // The earlier firmware's rule between the two rows, as Home's: a hairline in the light dither, `xs` in from either side, over the rows' shared edge.
-    s.p.rule = Host(page, kColumnX + dt::kSpacingXs, kApY - 1, kColumnW - 2 * dt::kSpacingXs, dt::kSpacingStrokeHairline, false);
-    lv_obj_set_style_bg_color(s.p.rule, ui::Fill(dt::kColorBand), 0);
-    lv_obj_set_style_bg_opa(s.p.rule, LV_OPA_COVER, 0);
-    lv_obj_t *ap_host = Host(page, kColumnX, kApY, kColumnW, kRowH, true);
+    s.p.rule = ui::NewRule(page, ui::RuleLook::kDither);
+    lv_obj_add_flag(s.p.rule, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.rule, kColumnX + dt::kSpacingXs, kApY - 1);
+    lv_obj_set_width(s.p.rule, kColumnW - 2 * dt::kSpacingXs);
+    lv_obj_t *ap_host = widgets::MakePlaced(page, kColumnX, kApY, kColumnW, kRowH, true);
     s.p.access_point = widgets::MakeToggleRow(ap_host, kAccessPoint, false);
     lv_obj_add_event_cb(s.p.access_point.toggle, OnAccessPointToggled, LV_EVENT_VALUE_CHANGED, nullptr);
 
@@ -301,7 +289,7 @@ void BuildPage(lv_obj_t *page)
     // Storage: the heading, the SD card's status, then Format SD and Setup guide. Their places are Layout's.
     s.storage = Heading(page, kStorage, widgets::HeadingX::kEdge, 0);
     s.p.h_storage = s.storage;
-    s.status = Host(page, kColumnX, 0, kColumnW, kStatusH, false);
+    s.status = widgets::MakePlaced(page, kColumnX, 0, kColumnW, kStatusH, false);
     s.p.sd_icon = widgets::MakeGlyphImage(s.status, widgets::Glyph::kSdCard);
     lv_obj_update_layout(s.status);
     lv_obj_set_pos(s.p.sd_icon, (dt::kSpacingIcon - lv_obj_get_width(s.p.sd_icon)) / 2, (kStatusH - lv_obj_get_height(s.p.sd_icon)) / 2);
@@ -323,12 +311,10 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
-    lv_obj_add_flag(s.p.title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.title, kColumnX, kTitleY);
+    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kSettings);
 
     // The one page, from the title's foot to the footer's top; nothing scrolls and nothing turns.
-    s.p.page = Host(root, 0, kPageY, kPageW, kPageH, false);
+    s.p.page = widgets::MakePlaced(root, 0, kPageY, kPageW, kPageH, false);
     BuildPage(s.p.page);
 
     s.p.footer = MakeFooterAtFoot(root, Here::kSettings);

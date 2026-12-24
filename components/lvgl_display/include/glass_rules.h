@@ -73,11 +73,11 @@ constexpr bool OneBitWhite(uint8_t value, int column, int row)
 // partials that do not count — up to the ceiling below.
 enum class PartialCounting : uint8_t { kEvery, kTypingOnly };
 
-// How many partials a frame that took `needed` adds to the count: all of them, or none when only typing counts and the frame
-// is not a typing press's.
-constexpr uint32_t PartialsCounted(PartialCounting counting, bool typed, uint32_t needed)
+// How many partials a frame adds to the count: one — a new screen too, on either controller (STICKY_EPAPER_WAVEFORMS §3.4) —
+// or none when only typing counts and the frame is not a typing press's.
+constexpr uint32_t PartialsCounted(PartialCounting counting, bool typed)
 {
-    return counting == PartialCounting::kTypingOnly && !typed ? 0 : needed;
+    return counting == PartialCounting::kTypingOnly && !typed ? 0 : 1;
 }
 
 // Whether a frame that counts `counted` partials is drawn full, because they would take the count since the last full

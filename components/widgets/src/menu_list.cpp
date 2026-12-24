@@ -21,7 +21,7 @@ void DrawDividers(lv_event_t *e)
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
     dsc.bg_opa = LV_OPA_COVER;
-    dsc.bg_color = ui::Fill(dt::kColorBand);
+    dsc.bg_color = ui::RuleColor(ui::RuleLook::kDither);
     const uint32_t n = lv_obj_get_child_count(list);
     lv_obj_t *above = nullptr;
     for (uint32_t i = 0; i < n; ++i) {

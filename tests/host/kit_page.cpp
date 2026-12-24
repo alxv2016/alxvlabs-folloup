@@ -41,28 +41,17 @@ lv_obj_t *BeginScreen(lv_obj_t *screen, const char *title, bool news = false)
     if (news) {
         widgets::MakeStatusLine(screen);
     }
-    lv_obj_t *column = lv_obj_create(screen);
-    lv_obj_remove_style_all(column);
-    lv_obj_set_width(column, lv_pct(100));
-    lv_obj_set_flex_grow(column, 1);
-    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(column, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_ver(column, dt::kSpacingMd, 0);
-    lv_obj_set_style_pad_row(column, dt::kSpacingMd, 0);  // a ring reaches 8 px: stops sit 16 apart (DESIGN → Layout → Spacing)
-    lv_obj_set_scrollable(column, false);
-    return column;
+    // a ring reaches 8 px: stops sit 16 apart (DESIGN → Layout → Spacing)
+    return widgets::MakeStack(screen, {.side = widgets::SideMargin::kEdge, .top = dt::kSpacingMd, .bottom = dt::kSpacingMd, .gap = dt::kSpacingMd, .fill = true});
 }
 
 // The footer: Back last in the focus order, after the screen's own controls, always at the bottom.
 lv_obj_t *EndScreen(lv_obj_t *screen)
 {
-    lv_obj_t *footer = lv_obj_create(screen);
-    lv_obj_remove_style_all(footer);
+    // Back at `edge`, as the kit's footers stand
+    lv_obj_t *footer = widgets::MakeStack(screen, {.row = true, .side = widgets::SideMargin::kEdge});
     lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
-    lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
-    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_scrollable(footer, false);
     lv_obj_t *back = widgets::MakeButton(footer, "Back", widgets::ButtonVariant::kOutline, 160);
     lv_obj_add_event_cb(back, OnBack, LV_EVENT_CLICKED, nullptr);
     return footer;
@@ -70,14 +59,9 @@ lv_obj_t *EndScreen(lv_obj_t *screen)
 
 lv_obj_t *ButtonRow(lv_obj_t *parent)
 {
-    lv_obj_t *row = lv_obj_create(parent);
-    lv_obj_remove_style_all(row);
+    // neighbours' rings are 8 px each: 16 apart, across and between the wrapped lines
+    lv_obj_t *row = widgets::MakeStack(parent, {.row = true, .wrap = true, .gap = dt::kSpacingMd, .rings_out = true});
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(row, dt::kSpacingMd, 0);  // neighbours' rings are 8 px each: 16 apart
-    lv_obj_set_style_pad_row(row, dt::kSpacingMd, 0);
-    lv_obj_set_scrollable(row, false);
-    ui::LetRingOut(row);
     return row;
 }
 
@@ -101,14 +85,8 @@ void OnSpecimenFocused(lv_event_t *e)
 
 lv_obj_t *NewSpecimen(lv_obj_t *parent)
 {
-    lv_obj_t *box = lv_obj_create(parent);
-    lv_obj_remove_style_all(box);
-    lv_obj_set_scrollable(box, false);
-    lv_obj_set_size(box, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(box, dt::kSpacingSm, 0);
-    lv_obj_set_style_pad_row(box, dt::kSpacingXs, 0);
-    lv_obj_set_style_radius(box, dt::kRoundedLg, 0);  // no fill: its corners shape its ring
+    lv_obj_t *box = widgets::MakeSpecimenFrame(parent);  // no fill: its corners shape its ring
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);         // a tap takes focus to it, as the keys do
     lv_obj_add_event_cb(box, OnSpecimenFocused, LV_EVENT_FOCUSED, nullptr);
     ui::RingOutside(box);  // outside the box, so the ring never covers the sample
     lv_group_add_obj(lvgl_display::Group(), box);
@@ -122,7 +100,7 @@ lv_obj_t *NewSpecimen(lv_obj_t *parent)
 lv_obj_t *KitName(lv_obj_t *content, const char *name)
 {
     lv_obj_t *label = ui::NewLabel(content, Type::kCaption, name, true);
-    lv_obj_set_style_margin_top(label, dt::kSpacingMd, 0);
+    widgets::SpaceAbove(label, dt::kSpacingMd);
     return label;
 }
 
@@ -136,26 +114,16 @@ lv_obj_t *KitReason(lv_obj_t *content, const char *reason)
 // open one overlaps it by 2 px (DESIGN → Exceptions → The rollers side by side).
 lv_obj_t *RollerRow(lv_obj_t *parent)
 {
-    lv_obj_t *row = lv_obj_create(parent);
-    lv_obj_remove_style_all(row);
+    lv_obj_t *row = widgets::MakeStack(parent, {.row = true, .gap = dt::kSpacingSm, .rings_out = true});
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, dt::kSpacingSm, 0);
-    lv_obj_set_scrollable(row, false);
-    ui::LetRingOut(row);
     return row;
 }
 
-// A column of controls that sit spacing.md apart and let their rings out.
-lv_obj_t *KitColumn(lv_obj_t *content)
+// A column of controls that sit `gap` apart, spacing.md unless the group steps otherwise, and let their rings out.
+lv_obj_t *KitColumn(lv_obj_t *content, int32_t gap = dt::kSpacingMd)
 {
-    lv_obj_t *column = lv_obj_create(content);
-    lv_obj_remove_style_all(column);
+    lv_obj_t *column = widgets::MakeStack(content, {.gap = gap, .rings_out = true});
     lv_obj_set_size(column, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(column, dt::kSpacingMd, 0);
-    lv_obj_set_scrollable(column, false);
-    ui::LetRingOut(column);
     return column;
 }
 
@@ -350,7 +318,7 @@ void KitButtons(lv_obj_t *content)
                                          widgets::Glyph::kMic),
                      LV_STATE_DISABLED);
     // Between two blocks, the reason is nearer the button it explains: `item` over it, `group` under it.
-    lv_obj_set_style_margin_bottom(KitReason(content, "No card to record to"), dt::kSpacingGroup - dt::kSpacingItem, 0);
+    widgets::SpaceBelow(KitReason(content, "No card to record to"), dt::kSpacingGroup - dt::kSpacingItem);
     lv_obj_t *glyph_compact = ButtonRow(content);
     widgets::MakeButton(glyph_compact, "Save", widgets::ButtonVariant::kAction, 0, widgets::Glyph::kCheck);
     widgets::MakeButton(glyph_compact, "Retry", widgets::ButtonVariant::kTonal, 0, widgets::Glyph::kRefresh);
@@ -399,16 +367,14 @@ void KitSettingRows(lv_obj_t *content)
     // A group's name stands `group` under its heading and over the group before it (the page's gap and the margin), its rows
     // an `item` apart.
     lv_obj_t *repeat_name = ui::NewLabel(content, Type::kCaption, "Repeat", true);
-    lv_obj_set_style_margin_top(repeat_name, dt::kSpacingGroup - dt::kSpacingItem, 0);
-    lv_obj_t *repeat = KitColumn(content);
-    lv_obj_set_style_pad_row(repeat, dt::kSpacingItem, 0);
+    widgets::SpaceAbove(repeat_name, dt::kSpacingGroup - dt::kSpacingItem);
+    lv_obj_t *repeat = KitColumn(content, dt::kSpacingItem);
     widgets::MakeRadioButtonRow(repeat, "Every day", true);
     widgets::MakeRadioButtonRow(repeat, "Every week", false);
     widgets::MakeRadioButtonRow(repeat, "Never", false);
     lv_obj_t *send_name = ui::NewLabel(content, Type::kCaption, "Send by", true);
-    lv_obj_set_style_margin_top(send_name, dt::kSpacingGroup - dt::kSpacingItem, 0);
-    lv_obj_t *send = KitColumn(content);
-    lv_obj_set_style_pad_row(send, dt::kSpacingItem, 0);
+    widgets::SpaceAbove(send_name, dt::kSpacingGroup - dt::kSpacingItem);
+    lv_obj_t *send = KitColumn(content, dt::kSpacingItem);
     widgets::MakeRadioButtonRow(send, "Email", false);
     widgets::MakeRadioButtonRow(send, "Text message", true);
     widgets::SetRadioButtonRowEnabled(widgets::MakeRadioButtonRow(send, "Push", false), false, "Turn notifications on first");
@@ -418,7 +384,7 @@ void KitSettingRows(lv_obj_t *content)
     lv_obj_add_state(widgets::MakeValueRow(rows, "Backup", "Off").root, LV_STATE_DISABLED);
     KitReason(content, "Turn Wi-Fi on first");
     lv_obj_t *serial = widgets::MakeDetailRow(content, "Serial number", "FU-0001-2026").root;
-    lv_obj_set_style_margin_top(serial, dt::kSpacingGroup - dt::kSpacingItem, 0);  // a detail row stands `group` under the rows above
+    widgets::SpaceAbove(serial, dt::kSpacingGroup - dt::kSpacingItem);  // a detail row stands `group` under the rows above
 }
 
 void KitChoices(lv_obj_t *content)
@@ -446,7 +412,7 @@ void KitChoices(lv_obj_t *content)
     s_kit_progress.dots = widgets::MakePageDots(content, 5, 0);
     s_kit_progress.words = ui::NewLabel(content, Type::kCaption, "", true);
     // About the bars over it: `item` under them, `group` over Step.
-    lv_obj_set_style_margin_bottom(s_kit_progress.words, dt::kSpacingGroup - dt::kSpacingItem, 0);
+    widgets::SpaceBelow(s_kit_progress.words, dt::kSpacingGroup - dt::kSpacingItem);
     lv_obj_t *step = widgets::MakeButton(content, "Step", widgets::ButtonVariant::kOutline, dt::kSpacingButtonWidth);
     lv_obj_add_event_cb(step, OnKitStep, LV_EVENT_CLICKED, nullptr);
     s_kit_progress.tenths = 4;
@@ -528,7 +494,7 @@ void KitNetworksAndMenus(lv_obj_t *content)
     widgets::MakeNetworkRow(content, "HomeNet", true, 3, widgets::NetworkState::kConnected);
     widgets::MakeNetworkRow(content, "Office", true, 2, widgets::NetworkState::kConnecting);
     lv_obj_t *networks_words = ui::NewLabel(content, Type::kCaption, "Networks in range", true);
-    lv_obj_set_style_margin_top(networks_words, dt::kSpacingXl, 0);  // nearer the list it names than the rows over it
+    widgets::SpaceAbove(networks_words, dt::kSpacingXl);  // nearer the list it names than the rows over it
     const widgets::ListView networks = widgets::MakeListView(content, 3, dt::kSpacingListRowHeight);
     struct Network {
         const char *name;
@@ -567,7 +533,7 @@ void KitRollersAndPager(lv_obj_t *content)
     // is while one is open.
     widgets::MakeSectionHeading(content, "Rollers");
     lv_obj_t *rollers = RollerRow(content);
-    lv_obj_set_style_margin_top(rollers, dt::kSpacingXs, 0);
+    widgets::SpaceAbove(rollers, dt::kSpacingXs);  // a roller's name and its row
     widgets::MakeNumberRoller(rollers, "Count", 1, 12, 1, 1, false, 1);
     widgets::MakeNumberRoller(rollers, "Hour", 0, 23, 1, 2, true, 0);
     widgets::MakeNumberRoller(rollers, "Minute", 0, 59, 1, 2, true, 0);
@@ -620,8 +586,7 @@ void KitInputsAndStatus(lv_obj_t *content)
     s_kit_result_label = ui::NewLabel(content, Type::kCaption, s_kit_result.c_str(), true);
 
     widgets::MakeSectionHeading(content, "Status blocks", widgets::HeadingX::kRowWords);
-    lv_obj_t *statuses = KitColumn(content);
-    lv_obj_set_style_pad_row(statuses, dt::kSpacingXl, 0);
+    lv_obj_t *statuses = KitColumn(content, dt::kSpacingXl);  // the page's gap between the status specimens
     widgets::MakeStatusBlock(statuses, "Allowed", "Your answer reached the agent.", widgets::StatusMark::kCheck);
     widgets::MakeStatusBlock(statuses, "Timed out", "before an answer came", widgets::StatusMark::kClock);
     widgets::MakeStatusBlock(statuses, "Link lost", "The bridge is not answering.", widgets::StatusMark::kLinkOff);
@@ -647,6 +612,35 @@ void KitArt(lv_obj_t *content)
     }
 }
 
+// The layout pieces the screens are built from, each a specimen the buttons reach, its name over it as the art's are: the rule in its three looks, the card surface, the empty block.
+void KitLayout(lv_obj_t *content)
+{
+    widgets::MakeSectionHeading(content, "Layout pieces");
+    static constexpr struct { const char *name; ui::RuleLook look; int32_t width; } kRules[] = {
+        {"Divider", ui::RuleLook::kDivider, -1}, {"Dither", ui::RuleLook::kDither, -1}, {"Ink", ui::RuleLook::kInk, dt::kSpacingLg}};
+    for (const auto &rule : kRules) {
+        lv_obj_t *box = NewSpecimen(content);
+        ui::NewLabel(box, Type::kCaption, rule.name, true);
+        lv_obj_t *line = ui::NewRule(box, rule.look);
+        if (rule.width > 0) {
+            lv_obj_set_width(line, rule.width);
+        }
+    }
+    const int32_t inner = dt::kSpacingContent - 2 * dt::kSpacingSm;
+    lv_obj_t *card_box = NewSpecimen(content);
+    ui::NewLabel(card_box, Type::kCaption, "Card surface", true);
+    lv_obj_t *card_host = widgets::MakePlain(card_box);
+    lv_obj_set_size(card_host, inner, 96);
+    const widgets::CardSurface card = widgets::MakeCardSurface(card_host, 0, 0, inner, 96);
+    lv_obj_set_pos(ui::NewLine(card.inner, Type::kCaption, "Inside the card"), dt::kSpacingCardInset, dt::kSpacingCardInset);
+    lv_obj_t *empty_box = NewSpecimen(content);
+    ui::NewLabel(empty_box, Type::kCaption, "Empty block", true);
+    lv_obj_t *empty_host = widgets::MakePlain(empty_box);
+    lv_obj_set_size(empty_host, inner, 160);
+    lv_obj_t *block = widgets::MakeEmptyBlock(empty_host, 0, 0, inner, 160, widgets::Glyph::kStarEmpty, Type::kCaption);
+    widgets::SetEmptyBlockWords(block, "Nothing to show yet");
+}
+
 void CreateKit(lv_obj_t *screen, lv_group_t *, void *)
 {
     lv_obj_t *content = BeginScreen(screen, "UI kit");
@@ -665,6 +659,7 @@ void CreateKit(lv_obj_t *screen, lv_group_t *, void *)
     KitRollersAndPager(content);
     KitInputsAndStatus(content);
     KitArt(content);
+    KitLayout(content);
 
     // Display went back to the screen under the page when the hardware test held it; kept, so the page's last view stays the
     // one the audit has measured since.

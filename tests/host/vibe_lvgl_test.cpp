@@ -354,7 +354,7 @@ void TestCard()
     Check(card::FootY(kCardH) == 488, "a 572 high card's foot stands at 488, the 20 inset and the 64 of the buttons from its bottom (" + N(card::FootY(kCardH)) + ")");
     Check(folloup::kGlassH == kH, "the glass's height the screens are measured from is the display's, 800");
     Open(folloup::IdeasVariant::kV1);
-    lv_obj_t *plain = card::Plain(P().card);
+    lv_obj_t *plain = widgets::MakePlain(P().card);
     Check(!lv_obj_has_flag(plain, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_has_flag(plain, LV_OBJ_FLAG_SCROLLABLE), "Plain takes no touch and does not scroll");
     lv_obj_delete(plain);
     Check(!lv_obj_has_flag(P().card, LV_OBJ_FLAG_CLICKABLE), "Vibe check's card takes no touch: a catcher is the Sticky's, not its");

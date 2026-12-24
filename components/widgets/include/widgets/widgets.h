@@ -27,6 +27,7 @@
 #include "widgets/horizontal_pager.h"  // HorizontalPager, MakeHorizontalPager, UpdateHorizontalPager, HorizontalPagerPage, HorizontalPagerPages
 #include "widgets/icon_button.h"        // MakeIconButton, IconButtonWords
 #include "widgets/keyboard.h"          // KeyboardKind, KeyboardConfig, OpenKeyboard
+#include "widgets/layout.h"          // MakePlain, MakePlaced, SideMargin, StackSpec, MakeStack, TitleSpot, TitleX, TitleY, MakePageTitle, CardSurface, MakeCardSurface, MakeEmptyBlock, SetEmptyBlockWords, EmptyBlockWords
 #include "widgets/list_view.h"         // ListView, PageWords, Make/UpdateListView, ListViewPage(s), ListViewSpare
 #include "widgets/list_row.h"          // MakeListRow, MakeListRowShell, SetListRowChosen
 #include "widgets/menu_list.h"        // MakeMenuList, AddMenuRow, SetMenuRowCount

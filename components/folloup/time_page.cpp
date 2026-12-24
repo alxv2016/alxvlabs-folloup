@@ -45,18 +45,17 @@ constexpr const char *kAmPm[2] = {"AM", "PM"};
 // The column is `edge`, 24 px, in from the glass's sides, 432 wide, as Settings' and Wi-Fi's are. From the top: the title `lg` under the status bar; the zone's name and field, `lg` under it; the
 // time row's rollers with their names; `lg`; the date row's; and Save anchored `xl` over the footer's tiles, as Wi-Fi's buttons are. What is left between the date row and Save is the page's
 // last gap (FOLLOUP_UI_PORT §17).
-constexpr int32_t kColumnX = dt::kSpacingEdge;
-constexpr int32_t kColumnW = dt::kSpacingContent;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
+constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
 constexpr int32_t kCaptionLine = dt::kTypographyCaption.line_px;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingLg;
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kColumn);
 constexpr int32_t kZoneY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
 constexpr int32_t kZoneH = kCaptionLine + dt::kSpacingPairSm + dt::kSpacingTarget;
 constexpr int32_t kRollerH = 2 * dt::kSpacingXl + dt::kSpacing2xl;               // the kit's roller: 32, 48 and 32
 constexpr int32_t kRollersH = kCaptionLine + dt::kSpacingStepGap + kRollerH;       // a roller and its name
 constexpr int32_t kTimeY = kZoneY + kZoneH + dt::kSpacingLg;
 constexpr int32_t kDateY = kTimeY + kRollersH + dt::kSpacingLg;
-constexpr int32_t kTilesTop = kGlassH - dt::kSpacingFooter + (dt::kSpacingFooter - dt::kSpacingTarget) / 2;
-constexpr int32_t kSaveY = kTilesTop - dt::kSpacingXl - dt::kSpacingTarget;
+constexpr int32_t kSaveY = widgets::AnchoredButtonY(kGlassH);
 
 static_assert(kTitleY == 68 && kZoneY == 140 && kZoneH == 104, "the title and the zone stand where the draft puts them: the name at y 140, the field under it");
 static_assert(kTimeY == 268 && kRollersH == 156 && kDateY == 448 && kSaveY == 624, "the rows stand on the 26 px scale's 32 px name lines, and Save at y 624 over the tiles");
@@ -101,23 +100,13 @@ void OnRootDelete(lv_event_t *e)
     }
 }
 
-// A plain container placed by hand, letting its children's rings out.
-lv_obj_t *Host(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    lv_obj_t *obj = card::Plain(parent);
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, w, h);
-    ui::LetRingOut(obj);
-    return obj;
-}
-
 // A row of rollers: the column wide, the rollers dividing it equally `spacing.sm` apart (DESIGN → Exceptions → The rollers side by side).
 lv_obj_t *RollerRow(lv_obj_t *parent, int32_t y)
 {
-    lv_obj_t *row = Host(parent, kColumnX, y, kColumnW, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, dt::kSpacingSm, 0);
+    lv_obj_t *row = widgets::MakeStack(parent, {.row = true, .gap = dt::kSpacingSm, .rings_out = true});
+    lv_obj_add_flag(row, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(row, kColumnX, y);
+    lv_obj_set_size(row, kColumnW, LV_SIZE_CONTENT);
     return row;
 }
 
@@ -305,7 +294,7 @@ void BuildPage()
     const TimeData &data = Time();
 
     // The zone: its name above the field, the field a stop; OK opens the select sheet, the sheet's title the field's name.
-    lv_obj_t *zone_host = Host(root, kColumnX, kZoneY, kColumnW, kZoneH);
+    lv_obj_t *zone_host = widgets::MakePlaced(root, kColumnX, kZoneY, kColumnW, kZoneH);
     s.p.zone = widgets::MakeDropdown(zone_host, kZoneName, TimeZoneNames(), kTimeZoneCount, data.zone, widgets::DropdownName::kAbove);
     lv_obj_add_event_cb(s.p.zone->field, OnZoneChosen, LV_EVENT_VALUE_CHANGED, nullptr);
 
@@ -351,9 +340,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
-    lv_obj_add_flag(s.p.title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.title, kColumnX, kTitleY);
+    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
 
     BuildPage();
     s.p.footer = MakeFooterAtFoot(root, Here::kTime);

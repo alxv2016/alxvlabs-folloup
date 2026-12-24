@@ -17,7 +17,7 @@ namespace dt = design_tokens;
 namespace {
 
 // The timeline's window stands `lg` under the title (60 + 48 = 108).
-constexpr int32_t kBandTop = dt::kSpacingStatusBar + dt::kSpacingMd + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
+constexpr int32_t kBandTop = widgets::TitleY(widgets::TitleSpot::kPort) + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
 
 // The line under a recording's header: its transcript, that it is being transcribed, or that it has none.
 const char *BodyWords(const FollowupItem &item)

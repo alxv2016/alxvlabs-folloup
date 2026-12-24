@@ -35,11 +35,10 @@ constexpr const char *kNotForgottenAfter = ". Try again.";
 
 // The measures, the Wi-Fi screen's: the title `lg` under the status bar at the column's x; the facts `lg` under the title; Back and Forget on Scan and Connect's row, `step-gap` apart,
 // `xl` over the footer's tiles.
-constexpr int32_t kColumnX = dt::kSpacingEdge;
-constexpr int32_t kColumnW = dt::kSpacingContent;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingLg;
-constexpr int32_t kTilesTop = kGlassH - dt::kSpacingFooter + (dt::kSpacingFooter - dt::kSpacingTarget) / 2;
-constexpr int32_t kButtonY = kTilesTop - dt::kSpacingXl - dt::kSpacingTarget;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
+constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kColumn);
+constexpr int32_t kButtonY = widgets::AnchoredButtonY(kGlassH);
 constexpr int32_t kButtonW = (kColumnW - dt::kSpacingStepGap) / 2;
 constexpr int kNameBytes = 40;  // an SSID is at most 32 bytes
 constexpr int kSentenceLines = 2;
@@ -153,17 +152,13 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
-    s.p.title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
-    lv_obj_add_flag(s.p.title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.title, kColumnX, kTitleY);
+    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
     lv_obj_update_layout(root);
 
-    s.p.facts = card::Plain(root);
+    s.p.facts = widgets::MakeStack(root, {});
     lv_obj_add_flag(s.p.facts, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_size(s.p.facts, kColumnW, LV_SIZE_CONTENT);
     lv_obj_set_pos(s.p.facts, kColumnX, lv_obj_get_y(s.p.title) + lv_obj_get_height(s.p.title) + dt::kSpacingLg);
-    lv_obj_set_flex_flow(s.p.facts, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s.p.facts, 0, 0);
     for (int i = 0; i < kFactCount; ++i) {
         s.p.rows[i] = widgets::MakeDetailRow(s.p.facts, kFactNames[i], "").root;
     }

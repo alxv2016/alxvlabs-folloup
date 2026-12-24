@@ -2,7 +2,6 @@
 
 #include "card.h"
 #include "design_tokens.h"
-#include "empty_block.h"
 #include "footer.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -34,9 +33,9 @@ constexpr const char *kNotStarted = "Couldn\xE2\x80\x99t start the summary. Try 
 
 // The column is the glass less Home's `md` either side, as Follow-ups' and the Sticky's are; the title `md` under the bar, then `lg` to the segment, `lg` to
 // the view. The view holds whole lines of `caption-loose` (a 40 px line at the 26 px scale) and ends `md` over the button, which stands on the footer's room.
-constexpr int32_t kColumnX = dt::kSpacingMd;
-constexpr int32_t kColumnW = 448;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kPort);
+constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kPort);
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kPort);
 constexpr int32_t kSegmentY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
 constexpr int32_t kViewY = kSegmentY + dt::kSpacingTarget + dt::kSpacingLg;
 constexpr int32_t kViewLines = 9;
@@ -57,7 +56,7 @@ struct Parts {
     lv_obj_t *bar = nullptr;
     lv_obj_t *segment = nullptr;
     widgets::TextView view{};
-    lv_obj_t *empty = nullptr, *empty_words = nullptr;  // the empty block (empty_block.h) and its line
+    lv_obj_t *empty = nullptr, *empty_words = nullptr;  // the empty block (widgets/layout.h) and its line
     lv_obj_t *button = nullptr;
     lv_obj_t *footer = nullptr;
     SummaryKind kind = SummaryKind::kNotes;
@@ -131,7 +130,7 @@ void ShowKind(const SummaryData &data)
         router::SetHiddenHandingFocus(s.view.frame, false, nullptr);
         lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
     } else {
-        SetEmptyBlockWords(s.empty, reason);
+        widgets::SetEmptyBlockWords(s.empty, reason);
         // Focus on the view goes to Summarize, or to the segment's chosen half when Summarize is disabled and never focused.
         const bool off = Busy(data) || Blocked(data, s.kind);
         router::SetHiddenHandingFocus(s.view.frame, true, off ? lv_obj_get_child(s.segment, static_cast<int32_t>(At(s.kind))) : s.button);
@@ -247,16 +246,6 @@ void OnRootDelete(lv_event_t *e)
     }
 }
 
-// A plain container (the card's): no style, no scrolling, no touch, placed by hand.
-lv_obj_t *Host(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    lv_obj_t *obj = card::Plain(parent);
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, w, h);
-    return obj;
-}
-
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     s = Parts{};
@@ -269,8 +258,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     MakeTitle(root, kTitle);
 
     // The segment: each choice a stop, the ring inside its track.
-    lv_obj_t *segment_host = Host(root, kColumnX, kSegmentY, kColumnW, dt::kSpacingTarget);
-    ui::LetRingOut(segment_host);
+    lv_obj_t *segment_host = widgets::MakePlaced(root, kColumnX, kSegmentY, kColumnW, dt::kSpacingTarget, true);
     s.segment = widgets::MakeSegment(segment_host, kSegmentWords, 2, 0);
     lv_obj_add_event_cb(s.segment, OnSegment, LV_EVENT_VALUE_CHANGED, nullptr);
 
@@ -283,8 +271,8 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.view = widgets::MakeTextView(root, kViewLines, "", spec);
     lv_obj_add_flag(s.view.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.view.frame, kColumnX, kViewY);
-    s.empty = MakeEmptyBlock(root, kColumnX, kViewY, kColumnW, kEmptyH, widgets::Glyph::kStarEmpty, ui::Type::kCaptionLoose);
-    s.empty_words = EmptyBlockWords(s.empty);
+    s.empty = widgets::MakeEmptyBlock(root, kColumnX, kViewY, kColumnW, kEmptyH, widgets::Glyph::kStarEmpty, ui::Type::kCaptionLoose);
+    s.empty_words = widgets::EmptyBlockWords(s.empty);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 
     // The one call to action, last of the screen's controls: the footer's five follow it.

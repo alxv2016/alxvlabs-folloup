@@ -88,10 +88,6 @@ private:
 
 using RecordedClipPtr = std::shared_ptr<RecordedClip>;
 
-// A clip of `ms` of silence at `sample_rate_hz`: what the bench word `archive seed` saves, so a card holds recordings
-// with no speech (FOLLOUP_UI_PORT §19).
-RecordedClipPtr MakeSilentClip(uint32_t sample_rate_hz, uint32_t ms);
-
 // --- The capture (capture.cpp) ------------------------------------------------------------------------------------
 
 enum class State : uint8_t {

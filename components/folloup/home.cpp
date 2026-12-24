@@ -39,19 +39,9 @@ struct Parts {
 };
 Parts s;
 
-// A plain container: no style, no scrolling, no touch.
-lv_obj_t *Plain(lv_obj_t *parent)
-{
-    lv_obj_t *obj = lv_obj_create(parent);
-    lv_obj_remove_style_all(obj);
-    lv_obj_set_scrollable(obj, false);
-    lv_obj_set_clickable(obj, false);
-    return obj;
-}
-
 int32_t ContentWidth(lv_obj_t *obj)
 {
-    return lv_display_get_horizontal_resolution(lv_obj_get_display(obj)) - 2 * dt::kSpacingMd;
+    return lv_display_get_horizontal_resolution(lv_obj_get_display(obj)) - 2 * dt::kSpacingPort;
 }
 
 const lv_image_dsc_t &StarArt()
@@ -190,13 +180,11 @@ namespace {
 // The date line: one row, the weekday and the date with a rule between, or the words that say it is not set.
 void MakeDateRow(lv_obj_t *content)
 {
-    lv_obj_t *date_row = Plain(content);
+    lv_obj_t *date_row = widgets::MakePlain(content);
     lv_obj_set_size(date_row, lv_pct(100), ui::LineBox(ui::Type::kCaption));
     s.weekday = ui::NewLine(date_row, ui::Type::kCaption, "");
-    s.rule = Plain(date_row);
-    lv_obj_set_size(s.rule, dt::kSpacingLg, dt::kSpacingStrokeHairline);
-    lv_obj_set_style_bg_color(s.rule, ui::Level(dt::kColorTextPrimary), 0);
-    lv_obj_set_style_bg_opa(s.rule, LV_OPA_COVER, 0);
+    s.rule = ui::NewRule(date_row, ui::RuleLook::kInk);
+    lv_obj_set_width(s.rule, dt::kSpacingLg);
     s.date = ui::NewLine(date_row, ui::Type::kCaption, "");
     s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, words::kDateNotSet);
 }
@@ -204,10 +192,10 @@ void MakeDateRow(lv_obj_t *content)
 // The tracker, or the banner in its place.
 void MakeMiddle(lv_obj_t *content, int32_t w)
 {
-    s.middle = Plain(content);
+    s.middle = widgets::MakePlain(content);
     lv_obj_set_size(s.middle, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_margin_top(s.middle, dt::kSpacing2xl, 0);
-    s.tracker = Plain(s.middle);
+    widgets::SpaceAbove(s.middle, dt::kSpacing2xl);  // Home's own block distance, 48 over the tracker (FOLLOUP_UI_PORT §2)
+    s.tracker = widgets::MakePlain(s.middle);
     lv_obj_set_size(s.tracker, lv_pct(100), dt::kSpacingProgress + dt::kSpacingXs + ui::LineBox(ui::Type::kCaption));
     s.progress = widgets::MakeProgressBar(s.tracker, w);
     s.tracker_label = ui::NewLine(s.tracker, ui::Type::kCaption, "To-dos");
@@ -227,19 +215,14 @@ void Build(lv_obj_t *root)
 
     // The content: one column `spacing.md` in from the glass's sides and `spacing.xl` under the bar, every block on the old firmware's
     // own distances — 4 under the date, 48 over the tracker, and the rows' first `sm` and half a step gap under it.
-    lv_obj_t *content = Plain(root);
-    lv_obj_set_width(content, lv_pct(100));
-    lv_obj_set_flex_grow(content, 1);
-    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(content, dt::kSpacingMd, 0);  // token-exception: 16, not `edge` (DESIGN → Exceptions → The port's side margin)
-    lv_obj_set_style_pad_top(content, dt::kSpacingXl, 0);
+    lv_obj_t *content = widgets::MakeStack(root, {.side = widgets::SideMargin::kPort, .top = dt::kSpacingXl, .fill = true});
 
     MakeDateRow(content);
 
     // The greeting in `headline`, wrapped short of the star; one line or two.
-    s.greeting_box = Plain(content);
+    s.greeting_box = widgets::MakePlain(content);
     lv_obj_set_size(s.greeting_box, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_margin_top(s.greeting_box, dt::kSpacingXs, 0);
+    widgets::SpaceAbove(s.greeting_box, dt::kSpacingXs);  // Home's own block distance, 4 under the date (FOLLOUP_UI_PORT §2)
     s.greeting = ui::NewLabel(s.greeting_box, ui::Type::kHeadline, "");
     ui::FitLineBox(s.greeting, ui::Type::kHeadline);
     s.star = widgets::MakeGlyphImage(s.greeting_box, widgets::Glyph::kStar);
@@ -248,7 +231,7 @@ void Build(lv_obj_t *root)
 
     // The five rows.
     lv_obj_t *list = widgets::MakeMenuList(content);
-    lv_obj_set_style_margin_top(list, dt::kSpacingMd, 0);
+    widgets::SpaceAbove(list, dt::kSpacingMd);  // Home's own block distance, `md` under the tracker or banner (DESIGN → Components)
     for (size_t i = 0; i < kRowCount; ++i) {
         s.rows[i] = widgets::AddMenuRow(list, kRows[i].title, OpenRow, const_cast<char *>(kRows[i].route));
     }

@@ -237,7 +237,7 @@ and, asked whether commits should still wait for them: "Yes, keep asking". An eF
 | Logged | What the line keeps |
 | --- | --- |
 | `LOGGED_COMMANDS` marked `writes` — `idf.py`, `ninja` or `cmake --build` flashing or erasing (`flash`, `app-flash`, `bootloader-flash`, `partition-table-flash`, `encrypted-*`, `dfu-flash`, `secure-*-flash`, `erase-flash`, `erase-otadata`); `esptool*` `write-flash`, `write-mem`, `erase-flash`, `erase-region`; `parttool*` and `otatool*` writes and erases; `espota*`; `openocd` `program_esp*`; the bench's `flash.py` | What it did, the port (`-p`), the build folder (`-B`), the partition — never the rest of the command |
-| `LOGGED_COMMANDS` that touch the board without writing it — `boot_check.py` (a reset and the boot read), `console_word.py` (the bench words, `key`, `shot`, `mock`, …) | What it did and the word sent — never a value after it, which may be a Wi-Fi password |
+| `LOGGED_COMMANDS` that touch the board without writing it — `boot_check.py` (a reset and the boot read), `console_word.py` (the bench words, `key`, `shot`, `sleep`, …) | What it did and the word sent — never a value after it, which may be a Wi-Fi password |
 | Installing ESP-IDF — `eim install` or `wizard`, `idf_tools* install` | What it installed |
 | Deleting files in the repo — `rm`, `unlink`, `rmdir`, `trash`, `shred`, `git rm`, `rsync --del*`, a `find` from the root whose names keep clear of the harness and `.git`, a move out of the repo | Each path, and whether git holds it (`not_in_git`) — a path git does not hold is lost for good |
 | Deleting a branch — `git branch -d` or `-D` | The branch; its commits stay in the reflog |
@@ -455,7 +455,7 @@ Move a judge up a tier when calibration shows it missing findings it has items f
 | Point | What the person does | How it is recorded |
 | --- | --- | --- |
 | A new flow, feature or screen | Says yes to its UX brief — the task, the flow, the states and the behaviour — before its mock is drafted (the `ux-designer` skill) | `approve <flow>_ux<n>.md --kind ux` — recorded, and required only where `GATES` lists `ux` |
-| A screen, component or style | Says yes to its mock before it is built, then to the built screen beside the mock | `verify.py approve <png> --kind mock`; then `--kind built`, held against the code as it was at the yes, or its frames while they are byte-identical (§13) |
+| A screen, component or style | Says yes to its mock before it is built, then to the built screen beside the mock — not asked again when the built frame is 0 px against the mock, whose yes it carries (DESIGN_GATES §5) | `verify.py approve <png> --kind mock`; then `--kind built`, held against the code as it was at the yes, or its frames while they are byte-identical (§13) |
 | A design token or principle in `DESIGN.md` | Says yes to a specimen — swatches, the type scale, screens before and after — before the token files change | `approve <png> --kind mock` |
 | A motion or a transition | Says yes to its motion study (a GIF or video at real speed) before it is built | `approve <gif> --kind motion` |
 | Copy that is the change | Says yes to the words in place | `approve <file> --kind copy` |

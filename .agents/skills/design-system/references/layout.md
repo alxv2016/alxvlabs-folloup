@@ -201,7 +201,16 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   the scale should be closer than about 25% apart" (RUI). FolloUp's 4, 8, 16, 24, 32, 48 keeps every neighbour at
   least 33 % apart `[D]`.
 - **The screen audit holds the 25 %** — of two gaps a lone label stands between, the nearer is at most 0.8 of the other
-  (`tests/host/screen_audit_lvgl_test.cpp`).
+  (`tests/host/screen_audit_lvgl_test.cpp`). What it reads as a block and a gap is FolloUp's (DESIGN → Layout → Regions, Spacing):
+  - **The status bar is no neighbour of a title** — it is the device's own, and the title is the first line of the content, so the
+    gap between them is never read (M1a).
+  - **A paged list's extent is its row boxes** — the 64 px box a person aims at, not the ink of the words on it; any other block's
+    extent is its ink (M1b, lists only).
+  - **The room over a button anchored `xl` above the footer's tiles is the page's room** — the content ends where it ends, and no
+    step between blocks is read there (M2).
+  - **A view with a sheet or a dialog open is measured on its top layer** — the screen under it is measured by its own view (M3).
+  - **A list's count line stands at `edge`**, with the list's band and ring — its left edge is the column's, the title's and the
+    band's, not an edge of its own.
 
 | System | Values | Naming |
 | --- | --- | --- |
@@ -249,7 +258,7 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   or add the step to the brief because several places need it, then register it. A value used in one place only, for no
   reason a reader can name, is moved.
 - **Audit by check, by compile-time assertion and by review** — the layout check's G4 finds a literal off the base in an
-  LVGL padding or margin setter (§15). The header's `static_assert`s hold the ring's room and the row's target. The
+  LVGL padding or margin setter or in the kit's spacing calls, and G7 any number handed to those calls on a screen (§15). The header's `static_assert`s hold the ring's room and the row's target. The
   screen audit reads padding, margins and gaps off DESIGN.md's spacing tokens on every built view. A value on the base
   but off the scale in code the audit does not reach is a magic number only a reader finds.
 - **Keep a component spacing spec** — each kit widget's inset, inline and stack by token, in DESIGN → Components → The
@@ -450,6 +459,11 @@ number a token.**
   layout; `lv_obj_align` to a parent edge or a flex or grid cell moves with it.
 - **Spacing values are the header's tokens**, applied through the theme's styles and the kit's builders, never
   per-object `lv_obj_set_style_pad_*` calls with numbers (the `design-system` skill).
+- **A screen takes its layout from the kit, never writes it** — a side margin, a gap, a rule, a title's place, a card's
+  surface and an empty block are `widgets/layout.h`'s (`MakeStack`, `MakePlain`, `MakePlaced`, `MakePageTitle`, `MakeCardSurface`,
+  `MakeEmptyBlock`) and `ui::NewRule`'s. A screen that needs one the kit has not got adds it to the kit in the same change, on the kit
+  page first, so no screen, test or kit page draws a layout another does not (DESIGN → Components → The kit → Layout pieces). G7 flags the
+  hand-written one.
 - **Every object scrolls by default** — a container that should not scroll clears `LV_OBJ_FLAG_SCROLLABLE`, so a button
   or a swipe never scrolls a row instead of the page.
 - **LVGL clips a child to its parent's whole box, not its padded content** — a ring or a label may stand over the
@@ -509,9 +523,11 @@ glass finds the rest.**
 
 | Check | Finds | § |
 | --- | --- | --- |
-| G4 | A spacing value off the base grid — a literal in an LVGL `pad_*` or `margin_*` style setter that is not a multiple of the brief's base, 4 | §7 |
+| G4 | A spacing value off the base grid — a literal in an LVGL `pad_*` or `margin_*` style setter, or in the kit's `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap, that is not a multiple of the brief's base, 4 | §7 |
 | G6 | An object placed at literal coordinates with `lv_obj_set_pos` | §12 |
+| G7 | In `components/folloup/` and `tests/host/kit_page.cpp` (never `components/widgets/` or `components/ui/`): `lv_obj_set_style_pad_*`, `margin_*`, `bg_color`, `border_*`, `radius`, `text_align`, `lv_obj_set_flex_flow`, or an `lv_obj_create` object placed by `lv_obj_set_pos` — a layout or surface the kit makes; and a number handed to `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap, where a spacing token belongs. A line passes with `kit-exception: <reason>` | §12 |
 | Screen audit | On every built view on the host: a pair's ink gap against its group's, a lone label's two gaps 25 % apart, padding, margins and gaps off the spacing tokens | §7.1, §7.3, §7.5 |
+| Frames gate | In the screen audit: every frame it draws (screens, overlays, the status line, each page of the kit) hashed and held against `tests/host/approved_frames.sha`; a frame that is not the approved one, a view with no line, a line with no view, a missing, empty or malformed record fails the audit | §7.3, §12 |
 
 - **G1, G2, G3 and G5 are reserved numbers**, never reused.
 - **The base comes from the brief.** The check reads the `spacing` group in DESIGN.md's front matter and takes the

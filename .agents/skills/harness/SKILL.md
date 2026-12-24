@@ -68,7 +68,8 @@ flowchart TD
    ux|mock|motion|copy` the moment they give it, naming the file** — `ux` for a UX brief, which comes before the
    mock for a new flow (the [`ux-designer`](../ux-designer/SKILL.md) skill). Their no is `verify.py decline <file>
    "<their words>" --kind <kind> --route <route> [--judge <judge>]`: the file is refused for good and the lesson is
-   routed. After the build, their yes on the built screen beside the mock is `--kind built`. A change with no visible
+   routed. After the build, their yes on the built screen beside the mock is `--kind built`, carried from the
+   mock's and not asked again when the frame is 0 px against it (DESIGN_GATES §5). A change with no visible
    effect needs their word instead: `verify.py decision "no visible change: <why>"`; a design they handed over:
    `verify.py decision "design given: <where>"` (HARNESS §9; AGENT_HARNESS §20).
 6. **Record the person's word with `verify.py decision`** the moment they decide something a judge may flag; every
@@ -146,7 +147,8 @@ flowchart TD
    - Nits fixed after the pass: `V nits-fixed <judge>` re-stamps it when every hunk lies by a nit; refused, or any
      other edit to its files: `V delta <judge>` is the brief, and the judge re-reviews only that delta.
 5. A visible change: show the person the built screen beside the approved mock ([`ui-designer`](../ui-designer/SKILL.md)
-   gate 2); their yes: `V approve <side-by-side> --kind built`, after a `V run` on that tree, so the yes keeps the
+   gate 2); their yes, or at 0 px against the mock the mock's yes quoted (DESIGN_GATES §5):
+   `V approve <side-by-side> --kind built`, after a `V run` on that tree, so the yes keeps the
    frames' digest and a later edit that draws the same frames keeps it (HARNESS §13).
 6. A skill or an agent changed: `V kitlog "<file: what it now does; …>"`, after the last edit to them.
 7. The change needs the Sticky? The target, below; then `V target --where "<board>" --build "<which build>"

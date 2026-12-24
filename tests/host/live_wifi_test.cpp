@@ -8,7 +8,7 @@
 // join's outcome is read only from an event of its own join, and a refused saved password makes Connect ask again
 // until the saved network joins or another is saved; that Disconnect is noted for its toast; that the radio's toggle
 // reaches the service only as a change, and a refused toggle leaves it as it was; that the screen is drawn again once
-// per pass, only while it is up and the mock not forced; that the time and Gemini services hear each event's connection,
+// per pass, only while it is up; that the time and Gemini services hear each event's connection,
 // even when the display's lock is refused, so a join asks the network for the time and Google to check the key; and that
 // every lock is released.
 // host-sources: components/folloup/live_wifi.cpp
@@ -79,7 +79,6 @@ lv_async_cb_t s_async = nullptr;
 int s_async_calls = 0;
 lv_obj_t *s_root = nullptr;  // the Wi-Fi screen, up while set
 int s_applies = 0;
-bool s_mock_forced = false;
 folloup::SettingsData s_settings = {};
 widgets::DeviceStatus s_status = {};
 const folloup::LiveWifi *s_live = nullptr;
@@ -195,7 +194,6 @@ extern "C" lv_result_t lv_async_call(lv_async_cb_t cb, void *)
 namespace folloup {
 const SettingsData &Settings() { return s_settings; }
 const widgets::DeviceStatus &Status() { return s_status; }
-bool MockForced() { return s_mock_forced; }
 const WifiData &Wifi() { return s_live->read(); }
 void SetLiveWifi(const LiveWifi *live) { s_live = live; }
 namespace wifi {
@@ -533,7 +531,7 @@ void TestRadio()
     s_live->set_radio(true);
 }
 
-// The screen is drawn once per pass, only while it is up and the mock is not forced; a lock not had changes nothing.
+// The screen is drawn once per pass, only while it is up; a lock not had changes nothing.
 void TestDrawing()
 {
     Pass();
@@ -548,11 +546,6 @@ void TestDrawing()
     Tell(ws::State::kIdle);
     Pass();
     Check(s_applies == 1, "with the screen up, it is drawn");
-    s_mock_forced = true;
-    Tell(ws::State::kIdle);
-    Pass();
-    Check(s_applies == 1, "with the mock forced, it is not");
-    s_mock_forced = false;
     s_root = nullptr;
 
     s_lock_ok = false;

@@ -22,7 +22,7 @@ acts on it in a few presses. The Sticky gives them:
 
 - **a 480 × 800 portrait e-paper glass** that holds its last frame with no power, where every change is a refresh —
   a partial of about 381 ms on a V2.0 and 515 ms on a V1.0 (STICKY_EPAPER_WAVEFORMS §4.1, §4.2), a full refresh
-  flashing the glass for 1 s or 1.6 s, and a tap that acts two or three partials (DESIGN → Motion → Press, Nothing
+  flashing the glass for 1 s or 1.6 s, and a tap that acts two partials (DESIGN → Motion → Press, Nothing
   animates);
 - **touch on the GT911 and three keys** — UP and DOWN move focus and turn pages, OK acts, holding OK records, pressing
   OK twice locks, holding OK and UP turns FolloUp off (DESIGN → Focus and input);
@@ -77,8 +77,8 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
    first, in a dialog that opens on Cancel, only for what cannot be undone** (HCI §12).
 9. **Make the system carry the memory and the complexity** — recognition over recall, what the person chose kept across
    a refresh and a sleep, one task a screen, at most two levels below Home (HCI §8, §9).
-10. **Count the cost of every step in presses and refreshes** — a step is a press, a tick and a partial; a new screen on
-    a V1.0 is two through white; prefer the flow that redraws least (HCI §5.3, §10; DESIGN principle 3).
+10. **Count the cost of every step in presses and refreshes** — a step is a press, a tick and a partial; a new screen is
+    one partial on either board; prefer the flow that redraws least (HCI §5.3, §10; DESIGN principle 3).
 11. **Put frequent actions few presses from where focus lands, and keep capture one action away everywhere** — holding
     OK, the AI button (HCI §2 H7, §10; DESIGN principle 4).
 12. **Group what belongs together and make one primary action distinct** — one per screen, black (HCI §7).

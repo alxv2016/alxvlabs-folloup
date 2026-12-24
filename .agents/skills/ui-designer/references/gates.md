@@ -41,7 +41,7 @@ it, the glass.**
 | Gate | Settles | Artifact | Passes when |
 | --- | --- | --- | --- |
 | 1. Draft | Layout, look, words; what changes on the glass and when; how each key and touch behaves | A mock at 480 × 800 in its partial and full forms, with its values file, in the scratchpad; a refresh brief; an input spec and a prototype on the Sticky | The person's yes names the draft — after their pick among options, when nothing in FolloUp sets a precedent |
-| 2. Built | That the real screen holds the draft and passes the checks | The screen built from the draft's values; its host frame from `build/host/**` beside the draft | The checks pass, then the person's yes on the side-by-side |
+| 2. Built | That the real screen holds the draft and passes the checks | The screen built from the draft's values; its host frame from `build/host/**` beside the draft | The checks pass, then the person's yes on the side-by-side — carried from the draft's when the frame is 0 px against it (§5) |
 | 3. Glass | Ghosting, the dithers, the 26 px words, the refresh's pace, each key and touch, the buzzer | The bench-runner's flash, boot check, key walk and frame of the glass, on a V1.0 and a V2.0 | The person's sign-off in their words, or a passing walk that stands for it |
 
 - **Each answer goes back to the gate that owns it** — what it should look like or say to gate 1; a logic, layout or
@@ -138,7 +138,7 @@ holds how a mock is drawn, its states, its values file and its overlays. This se
 
 ## 5. The build
 
-**Build from the approved draft's values, unchanged, and show the host frame beside the draft before asking for a yes.**
+**Build from the approved draft's values, unchanged, and show the host frame beside the draft before asking for a yes, which is asked only when the frame differs.**
 
 - **The values file is the build's input** — no value from memory, no value the draft did not fix, no suggestion from
   the draft's notes.
@@ -157,8 +157,17 @@ holds how a mock is drawn, its states, its values file and its overlays. This se
     frames".
   - **A frame of the glass is evidence for gate 3, not a host frame** — `screenshot.py` returns the one-bit frame the
     last refresh drew, which shows the board's state, never its ghosting or its dither on the real glass.
+- **A build at 0 px against the draft the person approved carries that yes** — once the checks pass, record it with
+  `approve --kind built`, quoting their yes to the draft, and show the sheet without asking again (`[P]` 2026-12-23).
+  Ask at gate 2 only when the built frame differs from the draft.
 - **Every side-by-side is drawn from the current frames before the yes is asked** — a review round that changes a frame
   makes every sheet drawn before it stale.
+- **The approved frames are a committed record** — `tests/host/approved_frames.sha` holds the hash of every frame the audit draws: each
+  screen and overlay, the status line, each page of the kit. The screen audit fails on a frame that differs, one new or one gone. It fails too on a
+  record that is missing, empty or malformed (the frames gate, DESIGN → Components → The kit → Layout pieces). A
+  build that must move a frame has its yes at gate 2 first; only then does the run's `build/host/audit/approved_frames.proposed`
+  replace the record, written with the Write tool, and the hand-over names each view that moved. A build with no yes for a moved
+  frame leaves the record as it is, and the gate stays red.
 
 ## 6. The target
 

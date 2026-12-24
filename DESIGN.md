@@ -219,6 +219,7 @@ spacing:
   xl: 32px
   2xl: 48px
   edge: "{spacing.lg}"  # the screen's side margins
+  port: "{spacing.md}"  # the side margin of the screens ported from the earlier firmware (Exceptions → The port's side margin)
   focus-offset: 4px
   target: 64px
   content: 432px
@@ -973,6 +974,14 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   rule above and a `spacing.stroke.hairline` rule below that shows only with news, no box and no fill. A screen that
   cannot get news has none; it is the one region on some screens and not others, by the person's decision.
 - **The content** — one column inside `spacing.edge` margins, `spacing.content` wide, one primary item per screen.
+- **The title is the first line of the content, and the status bar is no block beside it** — the bar is the device's own and
+  belongs to no screen, so no gap is read between it and a title: the title's place is its own spot, `kPort`, `kColumn` or
+  `kSettings` in `widgets::TitleSpot` (`components/widgets/include/widgets/layout.h`). Follow-ups, Summary, Vibe check and Details stand
+  at `spacing.port` from the left and `spacing.md` under the bar; Wi-Fi, Network details and Time at `spacing.edge` and `spacing.lg`;
+  Settings at `spacing.edge` and `spacing.md`. Each is one of the approved screens as built, and a screen takes its spot from the
+  kit and never writes its own x and y.
+- **A view with a sheet or a dialog open is measured on its top layer** — the sheet's or the dialog's own words and boxes are the
+  view; the screen under it is measured by its own view, so its edges are never read twice.
 - **The footer** — `spacing.footer` along the bottom edge, 96 px so a 64 px button has 16 over and under it and its ring leaves 8 px to
   the glass's edge. It holds the mic status glyph at the left and the global navigation at the right — five `nav-tile`s (icon buttons on `chrome`), Settings, Wi-Fi,
   Time, Sticky and Home, `spacing.sm` apart — on every screen but Welcome. A screen's own action buttons stand in its content, above
@@ -1002,6 +1011,20 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   across 64.
 - **Focus stops sit `spacing.md` apart or more**, side by side and stacked: a ring reaches 8 px, so no ring touches a
   neighbour, and a container that holds a stop lets its ring out or pads it.
+- **A paged list's extent is its row boxes** — the row a person aims at is its whole `spacing.target` box, not the ink of the
+  words on it, so a gap to a block beside a paged list is read from the first and last rows' boxes. This holds for a list only: any
+  other block's extent is its ink.
+- **The room above a button anchored `spacing.xl` over the footer's tiles is the page's room** — such a button stands where the
+  footer's tiles fix it, and the gap above it is what the content leaves, never a step between two blocks that has to be on the scale
+  (Network details' Back and Forget, Wi-Fi's Scan and Connect).
+- **A list's count line stands at `spacing.edge`, with the list's band and ring** — its left edge is the column's, the same as the
+  title's and the band's, whether the rows' words stand 16 in or not ("6 networks found" under Wi-Fi's rows).
+- **The kit is the one source of a page's layout** — a margin, a gap, a rule, a title's place, a card's surface and an empty block
+  are made by `widgets/layout.h` and `ui::NewRule`, and a screen, an overlay and the kit page ask the kit for each. A screen that
+  needs a layout the kit has not got adds it to the kit in the same change, drawn first on the kit page, and the other screens take
+  it from there (Components → The kit). The layout check's G7 flags what a screen writes by hand, and the screen audit's frames gate
+  fails any audit frame — a screen, an overlay, the status line or a page of the kit — that is not the one the person approved
+  (Components → The kit → Layout pieces).
 
 ### Paging
 
@@ -1105,10 +1128,10 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Every motion token is a step** — `steps(1, start)`, no duration: a change is the next frame. No slide, fade, scale,
   spinner, blinking cursor or marquee; e-paper cannot show them, and trying costs refreshes.
 - **The refresh is the motion.** A touch's pressed look, and then its result, are a partial refresh each — the pressed frame counts toward
-  the twenty like any partial (Press). A selection lands in one, and so does a change of screen
-  on the V2.0. On the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost;
-  a small change there (a ring move, a typed character) is drawn by quick scans under its default preset, and the
-  moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
+  the twenty like any partial (Press). A selection lands in one, and so does a change of screen,
+  on the V1.0 as on the V2.0 (the person's choice, 2026-12-23: no pass through white). A small change on the V1.0
+  (a ring move, a typed character, and a new screen that changes little) is drawn by quick scans under its default preset,
+  and the moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
   kept for the first frame after waking, the update after twenty partial refreshes, a 2 s pause after 150 frames
   drawn by scans on the V1.0, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual
   clear, the person's answer). Going to sleep is no full refresh: the sleep mark is drawn by one partial refresh, the size of the mark, as the
@@ -1130,8 +1153,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   on — gets the tick alone, and no pressed look. A pressed look is for a touch only: OK never draws it, nor a hold of OK. Nothing in
   the keyboard, a list view's or a select sheet's rows, or the mic status is pressed-looked. A finger that slides off cancels the press at
   the lift, and the look is undrawn by a second partial. Only a hold in progress — the AI button recording — is drawn while it lasts.
-- **The pressed frame is a partial, and it costs time.** It counts toward the twenty (a tap that acts is two partials on a V2.0, three on
-  a V1.0, so a full refresh comes after ten such taps and six, not twenty and ten). The lift waits for the frame to land, so a tap
+- **The pressed frame is a partial, and it costs time.** It counts toward the twenty (a tap that acts is two partials, on a V1.0 as on a V2.0,
+  so a full refresh comes after ten such taps, not twenty). The lift waits for the frame to land, so a tap
   that acts is about 425 ms (V1.0) or 290 ms (V2.0) slower than without it, none past a press of half a second. Both figures are a 100 ms tap
   in the host's event-order test against the Keep-waveform partial of STICKY_EPAPER_WAVEFORMS §4.2 (515 ms on a V1.0, 381 ms on a V2.0), so
   the V2.0's is measured on the host's order and not yet on the glass. It is the price of a tell that a tap registered, which the person accepted.
@@ -1231,6 +1254,36 @@ a second screen needs moves into the kit in the same change, and every caller ta
 second version of a kit control. Every control the kit offers has its specimen on the kit page, or on the screen it
 serves, reached and used by the keys and by touch.
 
+- **Layout pieces** (`components/widgets/include/widgets/layout.h`, `ui::NewRule`) — what every screen is laid out from, built once, from the
+  approved screens as they stand, so the screens and the kit page cannot drift apart. Nothing in `components/folloup` or the kit page
+  writes a margin, a gap, a rule, a surface or a title's place of its own: the layout check's G7 flags `pad_*`, `margin_*`,
+  `bg_color`, `border_*`, `radius`, `text_align`, `lv_obj_set_flex_flow` and an `lv_obj_create` object placed by `lv_obj_set_pos` there,
+  and a number handed to `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap where a spacing token belongs; a line
+  that keeps one says `kit-exception` and why. The pieces:
+  - **Rule** (`ui::NewRule`) — `spacing.stroke.hairline` high, the parent's width unless the screen sets one, in three looks: `Divider`, the
+    solid rule between rows and under the status line; `Dither`, the light dither between a menu list's rows and between Settings' two
+    toggle rows (Exceptions → The dithered row divider); `Ink`, `text-primary`, the short rule `spacing.lg` wide between Home's
+    weekday and its day. A rule is drawn and never pressed: it takes no touch, so a tap on its pixel goes to the control under it.
+  - **Stack** (`widgets::MakeStack`) — a column or a row of flex children with a side margin, `spacing.port` (`kPort`, the earlier firmware's:
+    Exceptions → The port's side margin) or `spacing.edge` (`kEdge`: Welcome, the kit page), a top and a bottom, a gap, filling its parent or not, letting the rings of its stops
+    out or not; a row may wrap, its lines the same gap apart. **Plain** and **Placed** (`MakePlain`, `MakePlaced`) are the bare container and the one placed
+    by hand at an x and a y. **Room** (`SpaceAbove`, `SpaceBelow`) is the margin a child keeps on top of the stack's gap, where a name stands nearer what it names or a
+    group is set off from the one before it. The glass's own measures — a column's x and width by its side margin (`ColumnX`, `ColumnW`), the footer's tiles (`FooterTilesTop`)
+    and a button anchored `spacing.xl` over them (`AnchoredButtonY`) — stand there too, and a screen takes each from the kit, never a copy of its own.
+    The kit page's specimen frame (`MakeSpecimenFrame`) is the page's own way to name and ring a widget, no screen's.
+  - **Page title** (`widgets::MakePageTitle`, with `TitleSpot`) — the `headline` at one of the three spots (Layout → Regions).
+  - **Card surface** (`widgets::MakeCardSurface`) — white, `rounded.2xl`, its edge the light dither at `spacing.stroke.hairline` (Exceptions → The Sticky's card):
+    the Sticky's card and Vibe check's.
+  - **Empty block** (`widgets::MakeEmptyBlock`, `SetEmptyBlockWords`) — a mark over one wrapped, centred line that says why, the pair centred in
+    the view's own box, `spacing.step-gap` apart; no control. Summary's and Details' star, Wi-Fi's glyph.
+  - **The frames gate** — the screen audit hashes every frame it draws (Home, every route, the Sticky, Record, the save sheet and the
+    power-off dialog; the kit's dialog, keyboard and select sheet; the status line; each page of the kit page) and holds it against
+    `tests/host/approved_frames.sha`, the frames the person approved. The audit fails on a frame that differs, one new or one gone. It fails too
+    on a record that is missing or empty, or has a line that is no frame or is doubled. A change meant to move a frame goes through the draft
+    and the built screen first. Then the run's `build/host/audit/approved_frames.proposed` replaces the record, and the commit says which views
+    moved and the person's yes.
+  - **On the kit page** — the section "Layout pieces" shows the rule in its three looks, the card surface and the empty block, each a
+    specimen with its name over it.
 - **Status bar, title bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions).
   The status bar's words are `caption-strong`, the title bar's title `label`, the band's news `caption`.
 - **Status bar** (`status-bar`) — the device's own state on `chrome`. The clock and the percentage are in `caption-strong` (26 px, bold), the clock `spacing.md` from the left. From the right, `spacing.md` in,
@@ -2211,17 +2264,20 @@ A menu's rows have a dotted rule between them.
 - **Why:** the earlier firmware's rows are separated by a dotted rule, and the person kept it (2026-11-29). It carries no meaning and
   nothing is drawn on it. It lies under the stroke of a focused row's ring (the gap's two rows share the band the ring covers), so it is
   never seen inside a ring.
-- **Where it stops:** the menu list's rows, and nowhere else.
+- **Where it stops:** the menu list's rows and the rule between Settings' Wi-Fi and Access point rows (the kit's `Dither` rule), and nowhere else.
 
 ### The port's side margin
 
-Home's content stands `spacing.md`, 16 px, from the glass's sides, not `edge`, 24; so do Follow-ups' and the Sticky card's.
+Home's content stands `spacing.port`, `spacing.md`, 16 px, from the glass's sides, not `edge`, 24; so do Follow-ups', Summary's, Vibe check's, Details' and the
+Sticky card's. `spacing.port` is the
+token that names it, an alias of `spacing.md`, and a screen's column takes it by `widgets::SideMargin::kPort`.
 
 - **What:** the content column of Home is 448 px wide, against Layout → Spacing's "the screen's side margins are `edge`".
 - **Why:** it is the earlier firmware's own margin, which the five rows, the tracker, the banner and the footer's tiles are drawn to
   (the person, 2026-11-29: the old structure is the structure). Settings keeps 24 (the person, 2026-11-30). Follow-ups' title and day headers
   stand at 16 with Home's, and the Sticky card stands 16 from the glass's sides (the approved drafts).
-- **Where it stops:** Home, Follow-ups and the Sticky card; the next port screen decides whether `edge` changes to 16 as its own token change.
+- **Where it stops:** Home, Follow-ups, Summary, Vibe check, Details and the Sticky card, as `widgets::SideMargin::kPort` and
+  `TitleSpot::kPort` give it; Settings, Wi-Fi, Network details, Time, Welcome and the kit page stand at `edge`.
 
 ### The empty-state pin
 

@@ -7,12 +7,13 @@
 #include <cstdint>
 
 #include "lvgl.h"
+#include "widgets/layout.h"
 #include "widgets/nav_footer.h"
 
 namespace folloup {
 
 // The glass's height, which the footer stands at the foot of and the screens above it are measured from.
-inline constexpr int32_t kGlassH = 800;
+inline constexpr int32_t kGlassH = widgets::kGlassH;
 
 // The tile of the screen a footer is on: pressing it only ticks. Home's own footer has none — Home pressed on Home is a manual clear of the
 // glass, a full refresh.

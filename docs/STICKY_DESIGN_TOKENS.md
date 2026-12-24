@@ -239,7 +239,9 @@ their value on each refresh — the design check reads them (§7).
   scaling at run time.
 - **`spacing.target`, 64 px, is a hit area**: a control drawn smaller pads its touch box to it.
 - **The gaps are role tokens, each a step of the scale.** The header has `kSpacingPairSm` 8, `kSpacingPairMd` 16, `kSpacingPairLg` 24, `kSpacingPairXl` 32 (unused now: the dialog's title took `kSpacingPairMd`),
-  `kSpacingItem` 16, `kSpacingGroup` 24, `kSpacingSection` 48 and `kSpacingEdge` 24 (DESIGN → Layout → Spacing).
+  `kSpacingItem` 16, `kSpacingGroup` 24, `kSpacingSection` 48, `kSpacingEdge` 24 and `kSpacingPort` 16, the earlier firmware's side margin, an alias of `kSpacingMd` (DESIGN → Layout → Spacing;
+  Exceptions → The port's side margin). A screen takes its side margin, a gap, a rule, a title's place, a card's surface and an empty block from `widgets/layout.h` and `ui::NewRule`, never from its own
+  style calls (DESIGN → Components → The kit → Layout pieces).
   A pair's gap is the gap between the two texts' own boxes, the font's height with no leading. The line boxes of `ui::NewLabel`
   and `detail::Words` hide it. The leading a line box adds below the upper text and above the lower is taken back as a negative
   margin (`widgets::detail::Glue`, `internal/glue.h`), so the column's `pad_row` is the gap `[D]`.
@@ -460,7 +462,7 @@ their value on each refresh — the design check reads them (§7).
   `lvgl_display::NoteTyping()` in each press that changes the text — a character, Space, Delete on a non-empty text, and the field's clear cross, which changes the text as Delete does — and in each page
   switch (Shift, 123, ABC, #+=), which counts as one partial, since the redraw is on the same screen. `Send` reads
   the flag once per frame (`s_typed.exchange(false)`), so a frame that coalesces a ring move and a typing press counts, and one
-  of ring moves counts nothing toward the twenty, on a V2.0 and for the V1.0's two-partial page change alike. The arithmetic is `PartialsCounted` and `PartialsOverLimit` in `glass_rules.h`: a frame that counts none is
+  of ring moves counts nothing toward the twenty, on a V2.0 and a V1.0 alike. The arithmetic is `PartialsCounted` and `PartialsOverLimit` in `glass_rules.h`: a frame that counts none is
   never forced full by the twenty, so the 21st typed character is drawn full. The moves that count none are not free: they add
   to a count of their own, `s_uncounted` in `display.cpp`, and the frame that would take it past `kUncountedPartialLimit` in
   `glass_rules.h`, 60 (the person's decision; a start, to be tuned on the glass `[?]`), is drawn full, which resets both counts —
@@ -475,9 +477,12 @@ their value on each refresh — the design check reads them (§7).
   `s_stats.partials` nor `s_uncounted`, and nor does `P6 Clean-up`'s pass at rest (`CleanUpAtRest`). The bound on a long walk there is the scan rule's own: after
   `kScanFramesBeforeFull` (150) scan frames the next pause of `kFullAfterPauseMs` (2 s) draws a full refresh (the scan
   bullet below).
-- **A new screen on the V1.0 is two partials, through white**, not a full one — 1.0 to 1.25 s against a full's 1.6 s,
-  and counted as two toward `kRefreshPartialLimit`, so one that would pass it is drawn full. Ten page changes, then a
-  full refresh, left no trace on the glass over a run of 80 `[SEEN]`.
+- **A new screen is an ordinary frame, on the V1.0 as on the V2.0** (the person's choice, 2026-12-23), not a full
+  refresh and not two partials through white. A partial by the OTP's waveform counts one toward
+  `kRefreshPartialLimit`, so one that would pass it is drawn full. On the V1.0 under a scan preset a change of at most
+  15 % of the glass is drawn by scans and counts none, and `P6 Clean-up`'s pass finishes it once the glass rests 2 s; a
+  bigger one is one partial by the OTP's waveform (STICKY_EPAPER_WAVEFORMS §3.4). Seen on a V1.0 drawn by scans and
+  cleaned up at rest, with no ghosting `[SEEN]`; the OTP's partial over 15 % is not yet looked at `[?]`.
 - **Two full refreshes never run back to back** (DESIGN → Do's and Don'ts) — a full or greyscale refresh asked for
   sooner after the last one ended than that one took waits out the rest in `Send` (`WaitAfterFlash`; its arithmetic is
   `FlashWaitMs` in `glass_rules.h`, which `tests/host` checks), then runs with the frame LVGL drew; it is never
@@ -494,8 +499,8 @@ their value on each refresh — the design check reads them (§7).
   the lift waits in the input queue (below). The cost, on the host's event order (`tests/host/press_lvgl_test.cpp`) and the measured partials
   (§4 of STICKY_EPAPER_WAVEFORMS): A tap of 100 ms that acts waits for the frame, so it acts 425 ms (V1.0, a partial of 515 ms) or 291 ms (V2.0, 381 ms) later than
   without it. A slower tap pays less, none past the frame's own length `[HOST]` `[?]`. It counts toward `kRefreshPartialLimit`. A tap that acts is the pressed
-  frame and the result, two partials on a V2.0 and three on a V1.0 (the change of screen is two), so a full refresh comes after ten and six such taps, where it came
-  after twenty and ten. A cancelled press is two partials (the frame and the one that undraws it) and acts on nothing `[HOST]` (`TestPressedFrameCounts`). With
+  frame and the result, two partials on a V2.0 and on a V1.0 alike (a change of screen is one on both), so a full refresh comes after ten such taps on both boards, where it came
+  after twenty with no pressed frame (`TestPressedFrameCounts`). A cancelled press is two partials (the frame and the one that undraws it) and acts on nothing `[HOST]` (`TestPressedFrameCounts`). With
   the keyboard open the router's one handler (`router::PressedLookForTouchOnly`) calls `lvgl_display::NoteTyping()` for the pressed look it lets stand, so
   that frame counts there too, as the person asked, though the ring moves round it count none. On a V1.0 with a scan preset chosen a small frame is drawn by scans and counts
   neither count (below), as every small frame does. The look is for a touch only, and the keypad's OK sets `LV_STATE_PRESSED` too (`lv_indev.c`, `LV_KEY_ENTER`). The same handler clears
@@ -1075,7 +1080,7 @@ their value on each refresh — the design check reads them (§7).
   88 px between the last key row and the footer is white (DESIGN → Components → The kit: no hint line), which keeps
   the keys' rings clear of the footer's.
 - **The typing-only partial count is §5's**; the keyboard is a full-glass overlay (APP_ARCHITECTURE §7): `OpenKeyboard` makes its
-  screen, opens it on the router's overlay stack — which loads it, a page change, two partials through white on the V1.0 —
+  screen, opens it on the router's overlay stack — which loads it, a new screen, one partial on both boards —
   and builds the keys into the overlay's group. Closing it — the action, Cancel — sets the counting back to every
   partial, closes the overlay, which brings back the page it opened over as one full refresh and focus on what opened it,
   ringed when it carried the ring, deletes its screen after the event, and then answers `done`. The page under it is kept, not built again.

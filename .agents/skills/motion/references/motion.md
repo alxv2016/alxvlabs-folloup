@@ -93,7 +93,7 @@ DESIGN.md, carried by `design_tokens.h`.**
 | A held key | `motion.key-repeat-delay`, `motion.key-repeat-period` | 600 ms, then 500 ms | A held UP or DOWN stepping again, each step drawn first |
 
 - **The refresh's own time is the real duration** — a change takes as long as the refresh that draws it.
-  A partial takes about 0.4 s on a V2.0 and 0.5 s on a V1.0, and a new screen 1.0–1.25 s on a V1.0. A full refresh
+  A partial takes about 0.4 s on a V2.0 and 0.5 s on a V1.0, and a new screen is one of them on both. A full refresh
   takes about 1 s on a V2.0 and 1.6 s on a V1.0 (STICKY_EPAPER_WAVEFORMS §4). Design for those, never for a figure from an LCD.
 - **Feedback within a tenth of a second comes from the buzzer, not the glass** — the tick sounds within 100 ms of
   every press (`kFeedbackTickMs`), before any refresh can land (DESIGN → Motion → Press; `FEEDBACK §3`).
@@ -109,8 +109,8 @@ press acts once that frame has landed (DESIGN → Motion → Press; STICKY_DESIG
   from DESIGN → Components → States → Pressed. OK never draws it, nor a hold of OK, and the keyboard's keys, a list
   view's rows, a select sheet's rows and the mic are never press-looked. A disabled control, a locked screen and the
   footer's tile of the screen the person is on get the tick alone.
-- **The pressed frame is a partial, and it costs time** — a tap that acts is two partials on a V2.0 and three on a
-  V1.0, so a full refresh comes after ten and six such taps. A 100 ms tap acts about 290 ms (V2.0) or 425 ms (V1.0)
+- **The pressed frame is a partial, and it costs time** — a tap that acts is two partials on both boards,
+  so a full refresh comes after ten such taps. A 100 ms tap acts about 290 ms (V2.0) or 425 ms (V1.0)
   later than without the frame, on the host's event order; on a V1.0 under a scan preset a pressed frame that changes
   at most 15 % of the glass is drawn by scans, about 85 ms. The person accepted the cost as the tell that a tap
   registered.
@@ -195,7 +195,7 @@ STICKY_EPAPER_WAVEFORMS §4's, and the rules that pick a refresh are §3.4's.**
 | --- | --- | --- | --- |
 | Partial | 381–433 ms; 408 ms a frame at 85 Hz, the default | 508–519 ms | Any change that is not scanned or full |
 | Scans | None | 27–39 ms a scan, 85 ms a frame at 2 × 12 | A change of at most 15 % under a scan preset, 15–35 °C |
-| New screen | One partial | Two partials through white, 1.0–1.25 s, counted as two | `LV_EVENT_SCREEN_LOADED` |
+| New screen | One partial | An ordinary frame: scans when at most 15 %, then the clean-up at rest, or one partial; counted as one | None of its own (the person's choice, 2026-12-23) |
 | Full | 1007–1050 ms (about 1.15 s with the whole application running) | 1572–1579 ms | The first frame, after twenty partials, a manual clear, closing the keyboard, after 150 scan frames and a 2 s pause, after a failed refresh |
 | Greyscale full | 1237–1253 ms | 1312 ms | An image on a still screen |
 | Sending a whole frame | 39 ms at 20 MHz | — | Every refresh |
@@ -208,7 +208,7 @@ STICKY_EPAPER_WAVEFORMS §4's, and the rules that pick a refresh are §3.4's.**
 | A fade, a slide or a scale between screens | Many partials, or a full | A cut: the next screen in its first frame |
 | A gradient, a fade or a blur as decoration | Collapses to black or white at the next partial | A dither from DESIGN.md's levels, drawn once |
 | A self-update faster than every 5 s | A partial each time, and the full after twenty | `motion.self-update` |
-| A redraw of the whole screen for a small change | A partial the size of the glass, or a new screen's two on a V1.0 | Invalidate only the objects that changed |
+| A redraw of the whole screen for a small change | A partial the size of the glass | Invalidate only the objects that changed |
 
 - **Standby follows 1 s with nothing drawn** (`kStandbyAfterMs`) — the SSD1677's drive supply goes off; the SSD2677
   stays powered, since its black fades when it is not (STICKY_EPAPER_WAVEFORMS §3.4, §6.2).
@@ -259,7 +259,7 @@ left blank.**
 | Symptom | Usual causes, most likely first |
 | --- | --- |
 | A change draws as several steps | An `LV_ANIM_ON` scroll, scroll on focus left on, a switch's `anim_duration`, momentum after a swipe (§2) |
-| The old page's ghost stays after a change of screen on a V1.0 | The new screen drawn by one partial; it needs two through white (STICKY_EPAPER_WAVEFORMS §3.4) |
+| The old page's ghost stays after a change of screen on a V1.0 | A new screen too large for scans, drawn by one OTP partial; no ghost was seen with scans and the clean-up, and the larger case is an open item (STICKY_EPAPER_WAVEFORMS §3.4, §7) |
 | The glass flashes full more often than expected | Extra partials — a pressed frame, a self-update, a redraw of the whole screen — bringing the twentieth sooner |
 | A tap feels slow | The pressed frame's partial before the press acts (§4); slow work on LVGL's task |
 | A walk with a held key skips or runs ahead | A repeat not gated on the landed frame (§6) |
@@ -293,8 +293,8 @@ left blank.**
 | Cost | The area small; what it adds to the twenty on each board; the keyboard's counting (§7.1) |
 | Safe by design | Full refreshes only on DESIGN's occasions, never back to back (§8) |
 
-- **Leave alone what is right by design** — a full refresh on a change of screen DESIGN names, the V1.0's two partials
-  through white, the pressed frame's cost the person accepted.
+- **Leave alone what is right by design** — a full refresh on a change of screen DESIGN names, a new screen as one
+  ordinary frame on either board, the pressed frame's cost the person accepted.
 - **Fix in this order**: remove the redraw; shrink its area; merge it into a refresh that happens anyway; make it a
   scan on a V1.0; polish.
 - **Accessibility findings rank first**, whatever their size.

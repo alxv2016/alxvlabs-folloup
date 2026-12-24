@@ -7,6 +7,7 @@
 #include "router/router.h"
 #include "sticky.h"
 #include "ui.h"
+#include "widgets/layout.h"
 
 namespace folloup {
 namespace {
@@ -112,10 +113,7 @@ lv_obj_t *MakeFooter(lv_obj_t *screen, Here here)
 
 lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words)
 {
-    lv_obj_t *title = ui::NewLine(screen, ui::Type::kHeadline, words);
-    lv_obj_add_flag(title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(title, design_tokens::kSpacingMd, design_tokens::kSpacingStatusBar + design_tokens::kSpacingMd);
-    return title;
+    return widgets::MakePageTitle(screen, words, widgets::TitleSpot::kPort);
 }
 
 lv_obj_t *MakeFooterAtFoot(lv_obj_t *screen, Here here)

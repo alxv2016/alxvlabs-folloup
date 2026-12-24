@@ -2,10 +2,10 @@
 // the archive, the gauge, Home's drawing and the display's lock are stand-ins the test sets, and the live model's own
 // code — registered through app_hooks as on the device — maps them onto the HomeData and DeviceStatus that Home() and
 // Status() return (FOLLOUP_UI_PORT §19). It checks that the archive's counts reach Home() as badges, the tracker and
-// the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built
-// and not while the mock is forced, that the bolt shows while USB is plugged in, with a level read, and follows a plug within a poll, that the status
-// task polls the card each 2 s and reads the battery once a minute and at once on a USB plug, and that the `archive`, `card` and `clock` console
-// words answer. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
+// the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built,
+// that the bolt shows while USB is plugged in, with a level read, and follows a plug within a poll, that the status
+// task polls the card each 2 s and reads the battery once a minute and at once on a USB plug, and that the `clock` console
+// word answers. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
 // through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
 // The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
@@ -75,7 +75,6 @@ void Check(bool ok, const std::string &what)
 bool s_mounted = false;
 bool s_card_changed = false;  // what the next ReconcileCard returns
 int s_storage_inits = 0;
-int s_card_logs = 0;
 
 // The archive.
 archive::Snapshot s_counts = {};
@@ -86,7 +85,6 @@ archive::EventHandler s_handler = nullptr;
 void *s_handler_context = nullptr;
 std::vector<archive::RecordingTag> s_saved;
 int s_save_fails_at = 0;  // the save (1 on) that fails; 0 never
-bool s_clip_right = true;
 std::vector<std::string> s_transcribed, s_followed, s_completed;
 // The card's recordings as the archive lists them, and what its writes did to them.
 std::vector<archive::RecordingEntry> s_listing;
@@ -224,7 +222,6 @@ Snapshot GetSnapshot()
 }
 bool IsMounted() { return s_mounted; }
 bool ReconcileCard() { return s_card_changed; }
-void LogDebugStatus() { ++s_card_logs; }
 void SetEventHandler(EventHandler handler, void *) { s_storage_handler = handler; }
 bool IsWriteBusy() { return s_write_busy; }
 bool GetStorageStats(StorageStats *stats)
@@ -284,10 +281,9 @@ bool Refresh()
     }
     return s_refresh_ok;
 }
-SaveResult SaveClip(const recording_service::RecordedClip &clip, const SaveOptions &options)
+SaveResult SaveClip(const recording_service::RecordedClip &, const SaveOptions &options)
 {
     s_saved.push_back(options.tag);
-    s_clip_right = s_clip_right && clip.sample_rate_hz() == 16000 && clip.duration_ms() == 1000;
     SaveResult result;
     result.success = static_cast<int>(s_saved.size()) != s_save_fails_at;
     result.recording_id = "rec_" + std::to_string(s_saved.size());
@@ -1006,7 +1002,6 @@ void TestHomeFromTheArchive()
     s_counts = Counts(false, 0, 0, 0, 0, 0);
     Boot();
     Check(s_storage_inits == 1 && s_archive_inits == 1 && s_handler != nullptr, "kBoardUp starts the card");
-    Check(folloup::HasLive(), "the live data is set at boot");
     const folloup::HomeData &home = folloup::Home();
     Check(home.banner == Banner::kNoCard, "no card: the no-card banner");
     Check(home.notes == -1 && home.todos == -1 && home.followups == -1, "no card: no badges");
@@ -1072,7 +1067,7 @@ void TestCharging()
 }
 
 // Welcome's first-run flag (slice 6 part 1): read from app_state/onboarded at kBoardUp, set there when Welcome is
-// finished at the first run, untouched from Setup guide, and the mock's own while a `mock` word forces it.
+// finished at the first run, untouched from Setup guide.
 void TestWelcomeFlag()
 {
     s_onboarded_stored = false;
@@ -1092,18 +1087,6 @@ void TestWelcomeFlag()
     s_onboarded_value = 0;
     Boot();
     Check(!folloup::Welcome().seen, "a stored 0: a first run");
-
-    // The mock's flag while forced, and the stored one back with `mock live`; a forced first run writes nothing.
-    s_onboarded_value = 1;
-    Boot();
-    folloup::ForceMock(true);
-    folloup::Use(folloup::WelcomeVariant::kO1);
-    Check(!folloup::Welcome().seen, "forced O1: the mock's first run");
-    s_onboarded_stored = false;
-    folloup::MarkWelcomeSeen();
-    Check(!s_onboarded_stored && folloup::Welcome().seen, "leaving a forced first run sets the mock's flag only");
-    folloup::ForceMock(false);
-    Check(folloup::Welcome().seen && !s_onboarded_stored, "mock live: the flag the boot read again, NVS untouched");
 
     // A failed read is a first run; a failed write still counts this boot seen.
     s_onboarded_stored = true;
@@ -1157,14 +1140,6 @@ void TestArchiveEvents()
     Check(s_applied.notes == 4 && s_applied.todos == 2 && s_applied.followups == 3 && s_applied.todos_done == 1,
           "Home is drawn with the event's counts");
     Check(s_locks == s_unlocks, "every lock is released");
-
-    // The mock forced: the data follows, Home is not drawn from it.
-    folloup::ForceMock(true);
-    s_counts = Counts(true, 1, 1, 0, 0, 0);
-    Fire();
-    Check(s_applies == applies + 1, "the mock forced: no redraw");
-    folloup::ForceMock(false);
-    Check(folloup::Home().notes == 1, "the mock let go: the live data is current");
 }
 
 // Slice 4: kReady starts Wi-Fi once, and the glyph it hands back is the bar's, drawn on every bar.
@@ -1360,15 +1335,6 @@ void TestTimeSave()
     Check(s_clock_writes == clock_writes && s_zone == 4 && folloup::Time().zone == 4,
           "a zone-only Save keeps the zone and writes no clock");
 
-    // The mock forced: Time is the variant's, and Save writes no clock and no zone.
-    folloup::ForceMock(true);
-    const int forced_writes = s_clock_writes;
-    const int forced_zones = s_zone_writes;
-    folloup::Use(folloup::TimeVariant::kT2);
-    folloup::SaveTime(zone, {.year = 2027, .month = 2, .day = 3, .hour = 4, .minute = 7, .pm = true}, true);
-    Check(s_clock_writes == forced_writes && s_zone_writes == forced_zones,
-          "the mock forced: Save writes no clock and no zone");
-    folloup::ForceMock(false);
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -1530,70 +1496,8 @@ void TestMinuteTick()
               Words(s_applied.date) == "Nov 30, 2026",
           "midnight: Home's date line says Monday, Nov 30, 2026");
 
-    // The mock forced: the minute turns and nothing is drawn.
-    folloup::ForceMock(true);
-    s_turn_to = At(2026, 11, 30, 1, 0, 1);
-    s_turn_pending = true;
-    bars = s_bar_sets;
-    RunStatusTask(1);
-    Check(s_bar_sets == bars, "the mock forced: the tick draws nothing");
-    folloup::ForceMock(false);
     Check(s_locks == s_unlocks, "every lock is released");
     s_clock_valid = false;
-}
-
-void TestConsoleWords()
-{
-    s_mounted = true;
-    s_saved.clear();
-    int refreshes = s_refreshes;
-    int applies = s_applies;
-    Check(app_hooks::RunConsoleWord("archive seed 4"), "`archive seed 4` is a word");
-    using Tag = archive::RecordingTag;
-    Check(s_saved == std::vector<Tag>{Tag::kNote, Tag::kTask, Tag::kIdea, Tag::kNote}, "seed 4: the tags in turn");
-    Check(s_clip_right, "seed: a second of silence at 16 kHz each");
-    Check(s_transcribed == std::vector<std::string>{"rec_1", "rec_3"}, "seed: every other one has words");
-    Check(s_followed == std::vector<std::string>{"rec_2"}, "seed: every fourth from the second is a follow-up");
-    Check(s_completed.empty(), "seed 4: no to-do done yet");
-    Check(s_refreshes == refreshes + 1 && s_applies == applies + 1, "a seed scans and draws Home once, at its end");
-
-    s_saved.clear();
-    s_transcribed.clear();
-    s_followed.clear();
-    app_hooks::RunConsoleWord("archive seed");
-    Check(s_saved.size() == 6, "`archive seed` alone saves six");
-    Check(s_completed == std::vector<std::string>{"rec_5"}, "seed: every other To-do is done");
-    Check(s_followed == std::vector<std::string>{"rec_2", "rec_6"},
-          "seed 6: two follow-ups, a to-do and an idea; the idea rec_3 left open for Vibe check");
-
-    s_saved.clear();
-    app_hooks::RunConsoleWord("archive seed 999");
-    Check(s_saved.size() == 64, "a seed is held to 64");
-    s_saved.clear();
-    app_hooks::RunConsoleWord("archive seed 0");
-    Check(s_saved.size() == 1, "a seed is at least 1");
-
-    s_saved.clear();
-    s_save_fails_at = 2;
-    refreshes = s_refreshes;
-    app_hooks::RunConsoleWord("archive seed 5");
-    Check(s_saved.size() == 2 && s_refreshes == refreshes + 1, "a failed save ends the seed, which still scans");
-    s_save_fails_at = 0;
-
-    s_saved.clear();
-    s_mounted = false;
-    app_hooks::RunConsoleWord("archive seed 3");
-    Check(s_saved.empty(), "no card: no seed");
-    s_mounted = true;
-
-    refreshes = s_refreshes;
-    app_hooks::RunConsoleWord("archive scan");
-    Check(s_refreshes == refreshes + 1, "`archive scan` scans");
-    app_hooks::RunConsoleWord("archive seedfoo");
-    app_hooks::RunConsoleWord("archive");
-    Check(s_refreshes == refreshes + 1 && s_saved.empty(), "`archive seedfoo` and `archive` alone change nothing");
-
-    Check(app_hooks::RunConsoleWord("card") && s_card_logs == 1, "`card` logs the card's state");
 }
 
 void TestConsoleClock()
@@ -1664,10 +1568,6 @@ void TestFollowupsAtBoot()
                   std::string(data.days[0].items[0].time) == "4:20 PM",
               "the newest first, its box follow_up_completed, its time in the zone");
     }
-    folloup::ForceMock(true);
-    Check(folloup::Followups().day_count == 4, "the mock forced: F1's four days");
-    folloup::ForceMock(false);
-
     s_mounted = false;
     Boot();
     Check(!folloup::Followups().card && folloup::Followups().day_count == 0, "no card at boot: no card, no rows");
@@ -1746,13 +1646,6 @@ void TestFollowupsRelisted()
     RunStatusTask(1);
     Check(folloup::Followups().days[0].count == 4 && s_draws == draws + 2, "the next poll lists it again");
 
-    // The mock forced: the listing swapped in, nothing drawn over the variant.
-    s_listing.clear();
-    folloup::ForceMock(true);
-    Fire();
-    RunStatusTask(1);
-    folloup::ForceMock(false);
-    Check(s_draws == draws + 2 && folloup::Followups().day_count == 0, "the mock forced: swapped, not drawn");
     s_followups_root = nullptr;
     Check(s_locks == s_unlocks, "every lock is released");
 }
@@ -1814,8 +1707,6 @@ void TestFollowupsOtherChanges()
     RunStatusTask(1);
     s_card_changed = false;
     Check(!folloup::Followups().card && folloup::Followups().day_count == 0, "the card taken out: no card, no rows");
-    lists = s_lists;
-    Check(app_hooks::RunConsoleWord("archive list") && s_lists == lists, "`archive list` prints the list, no listing");
     s_followups_root = nullptr;
     Check(s_locks == s_unlocks, "every lock is released");
 }
@@ -1921,10 +1812,6 @@ void TestNotesAndTodosAtBoot()
           "a to-do's box is its own completed, not follow_up_completed");
     Check(Rows(folloup::Followups()) == 4 && Row(folloup::Followups(), "rec_i") != nullptr,
           "Follow-ups: the idea with the three");
-    folloup::ForceMock(true);
-    Check(Row(folloup::Notes().list, "rec_i") == nullptr && Row(folloup::Todos().list, "rec_a") == nullptr,
-          "the mock forced: the mock's notes and to-dos");
-    folloup::ForceMock(false);
     s_followups_root = nullptr;
     s_notes_screen.root = s_todos_screen.root = nullptr;
 }
@@ -2048,9 +1935,6 @@ void TestTodosWrites()
     s_write_ok = true;
     Check(folloup::SetTodoCompleted("rec_i", true) == TW::kFailed, "an idea is not To-dos': refused");
 
-    Check(app_hooks::RunConsoleWord("archive list notes") && app_hooks::RunConsoleWord("archive list todos") &&
-              app_hooks::RunConsoleWord("archive list sideways") && s_lists == lists,
-          "`archive list notes|todos` print, an unknown list says so, none lists the card");
     s_followups_root = nullptr;
     s_notes_screen.root = s_todos_screen.root = nullptr;
     Check(s_locks == s_unlocks, "every lock is released");
@@ -2061,7 +1945,7 @@ void TestTodosWrites()
 namespace {
 
 // The Sticky through the model, as the card opens it: Follow-ups' open rows, every write already in it, built with no
-// listing of the card, and the mock's again while a `mock` word forces it.
+// listing of the card.
 void TestSticky()
 {
     using FW = folloup::FollowupWrite;
@@ -2081,10 +1965,6 @@ void TestSticky()
     sticky = &folloup::Sticky();
     Check(sticky->count == 0 && !sticky->no_card, "none open: the empty page, the card in");
     Check(s_lists == lists, "the Sticky lists no card: built from the list in memory");
-    Check(app_hooks::RunConsoleWord("archive list sticky") && s_lists == lists, "`archive list sticky` prints it");
-    folloup::ForceMock(true);
-    Check(folloup::Sticky().count == 5, "a forced mock: the mock's S1");
-    folloup::ForceMock(false);
     s_mounted = false;
     s_listing.clear();
     Boot();
@@ -2121,7 +2001,7 @@ std::string ShownIdea()
 }
 
 // Vibe check's deck from the card: the session's counter, Refresh, Delete and Follow up written to the card, a deck
-// that changes under the screen, refused writes, the mock forced and no card.
+// that changes under the screen, refused writes and no card.
 void TestVibe()
 {
     using IW = folloup::IdeaWrite;
@@ -2168,7 +2048,7 @@ void TestVibe()
 }
 
 // Vibe check's deck after TestVibe's writes, one idea of three left: a deck a listing changes under a covered screen,
-// refused writes, the mock forced and no card.
+// refused writes and no card.
 void TestVibeListed()
 {
     using IW = folloup::IdeaWrite;
@@ -2198,11 +2078,6 @@ void TestVibeListed()
     Check(folloup::FollowUpIdea(kept.c_str()) == IW::kFailed && folloup::Ideas().count == 2,
           "the card refuses Follow up: the deck unchanged");
     s_write_ok = true;
-
-    const folloup::IdeasData *live = &folloup::Ideas();
-    folloup::ForceMock(true);
-    Check(&folloup::Ideas() != live, "a forced mock: the mock's deck");
-    folloup::ForceMock(false);
 
     s_mounted = false;
     Check(folloup::DeleteIdea(kept.c_str()) == IW::kNoCard, "the card gone: Delete says so");
@@ -2262,9 +2137,6 @@ void TestSettingsStorage()
     Check(!data.card && data.free_words == nullptr && data.used_percent == 0, "no space read: no card, the old's rule");
     s_stats_ok = true;
 
-    folloup::ForceMock(true);
-    Check(FreeIs("28.4 GB free") && folloup::Settings().used_percent == 12, "the mock forced: the variant's card");
-    folloup::ForceMock(false);
     s_mounted = false;
     Boot();
     Check(!folloup::Settings().card, "no card at boot: Settings has none");
@@ -2327,7 +2199,7 @@ void TestFormatSd()
 }
 
 // Format SD's wait and its hold on presses: the wait's seconds from the card's size, set once at the yes; a format
-// with no outcome past its bound lets presses act again and stays started; the mock forced mid-format still ends it.
+// with no outcome past its bound lets presses act again and stays started; its outcome ends it.
 void TestFormatSdHold()
 {
     CardWithNotes();
@@ -2354,12 +2226,10 @@ void TestFormatSdHold()
 
     Check(folloup::StartFormat() && s_input_held, "Format SD again, presses held");
     DrawFrame();
-    folloup::ForceMock(true);
     s_formatting = false;
     storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
     RunStatusTask(1);
-    Check(!s_input_held, "the mock forced mid-format: the outcome still lets presses act");
-    folloup::ForceMock(false);
+    Check(!s_input_held, "the outcome lets presses act");
     Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded, "and the live request ended");
     folloup::MarkFormatTold();
     s_total_bytes = 30421ULL << 20;
@@ -2553,7 +2423,7 @@ void TestRecordLiveOutcomes()
 }
 
 // The holds that never record: blocked by the session, a recorder that cannot arm or start, no card, a card that is
-// formatting, and the mock forced.
+// formatting.
 void TestRecordLiveRefusals()
 {
     CardWithNotes();
@@ -2585,12 +2455,6 @@ void TestRecordLiveRefusals()
           "a card that is formatting records nothing");
     s_formatting = false;
 
-    folloup::ForceMock(true);
-    folloup::Use(folloup::RecordVariant::kR1);  // as a `mock` word chooses one
-    Check(folloup::StartRecording() == RecordStart::kStarted && s_session_calls.empty(),
-          "the mock forced: the variant records, and the session is not asked");
-    folloup::Use(folloup::RecordVariant::kR1);
-    folloup::ForceMock(false);
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -3079,7 +2943,6 @@ int main()
     TestTimeSyncAsked();
     TestTimeSyncLands();
     TestMinuteTick();
-    TestConsoleWords();
     TestConsoleClock();
     TestFollowupsAtBoot();
     TestFollowupsWrites();

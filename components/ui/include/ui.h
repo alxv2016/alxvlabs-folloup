@@ -52,7 +52,13 @@ void FitLineBox(lv_obj_t *label, Type role);
 // label is as NewLabel(role) then FitLineBox(label, role) would have made it (NewLabel alone fits no line box). For words whose weight changes with what
 // they say.
 void SetLabelRole(lv_obj_t *label, Type role);
-lv_obj_t *NewDivider(lv_obj_t *parent);
+// A rule: `stroke.hairline` high, the parent's whole width unless the caller sets one. Three looks, each the one a screen drew: `kDivider`, `divider`, the rule between rows
+// and under the status line's band; `kDither`, the light dither, the rule between a menu list's rows and between two setting rows (DESIGN → Exceptions → The dithered
+// row divider); `kInk`, `text-primary`, the short rule between a date's weekday and its day (Home).
+enum class RuleLook : uint8_t { kDivider, kDither, kInk };
+lv_color_t RuleColor(RuleLook look);
+lv_obj_t *NewRule(lv_obj_t *parent, RuleLook look);
+lv_obj_t *NewDivider(lv_obj_t *parent);  // NewRule(parent, RuleLook::kDivider)
 // The one focus ring, for every control: outside the object, spacing.focus-offset clear of its edge and following its
 // corners, black — for a control with spacing.md of room round it, whose containers let it out
 // (DESIGN → Components → States; STICKY_DESIGN_TOKENS §9). The buttons' focus is LV_STATE_FOCUS_KEY.

@@ -1075,30 +1075,20 @@ void TestMic()
     Show(folloup::Variant::kP1);
 }
 
-// What Home() and Status() return (FOLLOUP_UI_PORT §19): the mock's with no live data; the live data once set; the
-// mock's again while a `mock` word forces it, and the live once `mock live` lifts it. Leaves no live data behind.
+// What Home() and Status() return (FOLLOUP_UI_PORT §19): the live data once set. Leaves no live data behind.
 void TestLivePrecedence()
 {
     folloup::Use(folloup::Variant::kP1);
     const folloup::HomeData &mock_home = folloup::Home();
-    const widgets::DeviceStatus &mock_status = folloup::Status();
     const folloup::HomeData live_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0, .followups = -1,
                                          .notes = -1, .todos = -1, .greeting = -1, .date_set = false,
                                          .banner = folloup::Banner::kNoCard};
     const widgets::DeviceStatus live_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
-    Check(!folloup::HasLive() && &folloup::Home() == &mock_home && &folloup::Status() == &mock_status,
-          "with no live data, Home() and Status() are the mock's");
     folloup::SetLive(&live_home, &live_status);
-    Check(folloup::HasLive() && &folloup::Home() == &live_home && &folloup::Status() == &live_status,
+    Check(&folloup::Home() == &live_home && &folloup::Status() == &live_status,
           "once the live data is set, Home() and Status() are the live ones");
-    folloup::ForceMock(true);
-    Check(folloup::MockForced() && &folloup::Home() == &mock_home && &folloup::Status() == &mock_status,
-          "a mock word puts the mock's in front of the live data");
-    folloup::ForceMock(false);
-    Check(!folloup::MockForced() && &folloup::Home() == &live_home && &folloup::Status() == &live_status,
-          "mock live gives the live data back");
     folloup::SetLive(nullptr, nullptr);
-    Check(!folloup::HasLive() && &folloup::Home() == &mock_home, "with the live data cleared, the mock's again");
+    Check(&folloup::Home() == &mock_home, "with the live data cleared, the earlier data again");
 }
 
 // Home on the live data the walk read (7, 17, 8, 2 of 8 done), its battery part-charged, with and without the gauge

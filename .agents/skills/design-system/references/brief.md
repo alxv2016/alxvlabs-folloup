@@ -356,6 +356,14 @@ view its four.**
   `ui::LetRingOut`). `components/widgets` builds the kit from it, one builder per widget. Every state comes from the
   same styles (`LV_STATE_FOCUSED`, `LV_STATE_PRESSED`, `LV_STATE_CHECKED`, `LV_STATE_DISABLED`). A screen restyles none of
   them with its own `lv_obj_set_style_*` calls (STICKY_DESIGN_TOKENS §6, §9).
+- **The kit is the one source of the design, and no UI layer drifts from it** (the person, 2026-12-23: "We don't want any ui layer
+  to drift in the repo"). What the screens are laid out from — a side margin, a gap, a rule, a title's place, a card's surface,
+  an empty block — is built once, in `components/widgets/include/widgets/layout.h` and `ui::NewRule`, from the screens the person approved on
+  the device, and every screen, overlay, test screen and the kit page takes it from there (DESIGN → Components → The kit → Layout
+  pieces). The kit follows the approved glass, never the reverse. Two guards hold it: the layout check's G7 flags a layout or surface a
+  FolloUp file or the kit page writes by hand, and the screen audit's frames gate fails any audit frame — a screen, an overlay, the
+  status line, a page of the kit — that is other than the approved one (`tests/host/approved_frames.sha`). A line the kit cannot make says `kit-exception: <reason>`; a frame that
+  must move is drafted and built through the gates first, then the run's proposed record replaces the committed one.
 
 ## 14. Exceptions
 
@@ -426,7 +434,7 @@ front matter by a host test.**
 | --- | --- |
 | The glass | 480 × 800 portrait at 235 ppi, one to one — no breakpoint, no rotation |
 | `spacing.status-bar`, `spacing.footer` | The status bar along the top, 44 px; the footer along the bottom, 96 px, so a 64 px button has 16 over and under it |
-| `spacing.edge`, `spacing.content` | The side margins, 24 px; the content's width, 432 px |
+| `spacing.edge`, `spacing.port`, `spacing.content` | The side margins, 24 px, and the earlier firmware's 16 px (an alias of `spacing.md`); the content's width, 432 px |
 | `spacing.list-row-height`, `spacing.list-row-compact` | A list row, 80 px; a menu row, 60 px on a 72 px pitch |
 | `spacing.focus-offset`, `spacing.stroke.focus`, `spacing.stroke.edit` | The ring's reach: 4 px out, 4 px wide; 6 px open for editing |
 | `spacing.target` | The touch target, 64 px |

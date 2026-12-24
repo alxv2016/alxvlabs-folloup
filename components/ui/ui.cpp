@@ -227,12 +227,29 @@ void SetLabelRole(lv_obj_t *label, Type role)
     FitLineBox(label, role);
 }
 
+lv_color_t RuleColor(RuleLook look)
+{
+    switch (look) {
+    case RuleLook::kDither: return Fill(dt::kColorBand);
+    case RuleLook::kInk:    return Level(dt::kColorTextPrimary);
+    case RuleLook::kDivider: break;
+    }
+    return Level(dt::kColorDivider);
+}
+
+lv_obj_t *NewRule(lv_obj_t *parent, RuleLook look)
+{
+    lv_obj_t *rule = lv_obj_create(parent);
+    lv_obj_add_style(rule, &s_divider, 0);
+    NoScroll(rule);
+    lv_obj_set_clickable(rule, false);  // a rule is drawn, never pressed: a tap on its pixel goes to the control under it
+    lv_obj_set_style_bg_color(rule, RuleColor(look), 0);
+    return rule;
+}
+
 lv_obj_t *NewDivider(lv_obj_t *parent)
 {
-    lv_obj_t *divider = lv_obj_create(parent);
-    lv_obj_add_style(divider, &s_divider, 0);
-    NoScroll(divider);
-    return divider;
+    return NewRule(parent, RuleLook::kDivider);
 }
 
 void RingOutside(lv_obj_t *obj, int32_t inset)

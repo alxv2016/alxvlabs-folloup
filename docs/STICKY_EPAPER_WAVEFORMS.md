@@ -25,6 +25,7 @@ board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md
 | `[FW]` | Proven by our firmware running on the board |
 | `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark, a bench screen then and the bench build's `hw_test` now (`bench`, run with `console_word.py --listen 120 bench` on a build from `tests/bench/flash.py --build-dir build-bench`), took the median of 30 partial frames per preset |
 | `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
+| `[P]` | The person's decision, recorded with `verify.py decision`, its date in the line |
 | `[D]` | Derived from the cited values, not measured |
 | `[?]` | Unverified — tracked in Open items |
 
@@ -238,8 +239,8 @@ a partial only, so a full or grey refresh is drawn even when the frame is the gl
 | Grey asked for | Grey, by the OTP | `RequestGray` |
 | The first frame, a full asked for, or 20 partials by the OTP since the last full | Full, by the OTP — no ghost seen before it on either board, the SSD2677's over a day of page changes, drags and scrolls on a V2.0 `[SEEN]` | `kRefreshPartialLimit` (`design_tokens.h`) |
 | A full or grey asked for sooner after the last full or grey ended than that one took | The same refresh, after waiting out the rest of that time — never two back to back, never dropped | `WaitAfterFlash` in `Send` |
-| A partial, or a new screen's first pass, that fails — a recovery, after the attempt | Full, by the OTP, from a reset, in the same frame, without the back-to-back wait; after a failed full or grey, the next frame is full | `Send` |
-| A new screen on the SSD1677 | Two partials by the OTP — every pixel to white, then the screen — counted as two, so one that would pass 20 is drawn full instead; never scans. One partial left the old page's ghost on the glass `[SEEN]` | `s_page_changed`, set by LVGL's `LV_EVENT_SCREEN_LOADED` |
+| A partial that fails — a recovery, after the attempt | Full, by the OTP, from a reset, in the same frame, without the back-to-back wait; after a failed full or grey, the next frame is full | `Send` |
+| A new screen, on either controller | An ordinary frame by the rows around this one: on the SSD1677 scans when at most 15 % of the pixels changed, counting none, then `P6 Clean-up`'s one partial over the moved pixels once the glass rests 2 s; the OTP's partial, counted as one, when more changed. No pass through white. The person's choice, 2026-12-23 `[P]`; seen on a V1.0 drawn by scans and cleaned up at rest: no ghosting `[SEEN]`; the OTP's partial over 15 % not yet looked at `[?]` (§7) | `Send`, no case of its own |
 | SSD1677, a scan preset, 15–35 °C, at most 15 % of the pixels changed | Scans | `kScanMaxChanged` |
 | Anything else | Partial, by the OTP — after scans, the changed pixels and any still part-way driven the whole way (`Settle`) | `Send` |
 | 150 frames by scans since the last full, then 2 s with nothing drawn | Full, by the OTP; standby waits for it, and it takes the place of a clean-up | `kScanFramesBeforeFull`, `kFullAfterPauseMs` |
@@ -381,7 +382,8 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Full | 1572–1579 ms | 1508 ms | — | `[MEAS]` |
 | Partial, Seeed | 512–519 ms | 470–471 ms | 543 ms, 1.84 fps | `[MEAS]` |
 | Partial, kept waveform | 508–515 ms | 467 ms | 541 ms, 1.84 fps | `[MEAS]` |
-| A new screen, two partials through white | 1024–1250 ms: median 1026 ms over 15 changes in use, 1248 ms over 73 changes each after a standby (`0xFF` both passes), ESP-IDF v6.1.1 and LVGL 9.6.0 | — | — | `[MEAS]` |
+| A new screen drawn by scans, then the clean-up at rest | The clean-up's partial 657–658 ms, once the glass rested 2 s; no pass through white, so nothing before the scans' first frame; three changes logged on 2026-12-23, ESP-IDF v6.1.1 and LVGL 9.6.0 | — | — | `[MEAS]` |
+| A new screen over 15 % changed, one OTP partial | 739 ms, drive 609 of it; the logged stages (render 179–189, pack 90, latch 81, stream 39) overlap, so they sum past the total. Home to Settings and Settings to Home, three changes on one V1.0, 2026-12-23 | — | — | `[MEAS]` |
 | Grey | 1312 ms | 1209–1210 ms | — | `[MEAS]` on 2026-11-20 (commit `2b1a32b`, ESP-IDF v6.1.1, LVGL 9.6.0) |
 | Partial, a forced 50 °C or 70 °C (`0x1A`) | — | 467 ms | — | `[MEAS]` |
 | Partial, a forced 90 °C | — | 1505 ms | — | `[MEAS]` |
@@ -418,11 +420,11 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Decision | Why | Alternatives that don't work, and why |
 | --- | --- | --- |
 | Our own drivers, `ssd1677` and `ssd2677`, behind one `epaper::Panel` | One image runs on both revisions; Seeed's sequences are kept command for command while the plumbing is ours | Seeed's driver as vendored — its frame took 113–124 ms to send against our 39 ms on a V2.0 board `[MEAS]`; its core reset the controller on every change of mode and compiled the UC8179 driver, whose opcodes burn the SSD2677's OTP `[SRC]` `[DS]` |
-| A new screen on the SSD1677 drawn in two partials, through white | The old page leaves no ghost, and the glass does not flash black as a full refresh does `[SEEN]` | One partial — the old page's ghost stays until the next full refresh `[SEEN]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
+| A new screen on the SSD1677 is an ordinary frame, one partial as on the SSD2677: scans then `P6 Clean-up`'s pass at rest, or the OTP's partial when too much changed | The person's choice, 2026-12-23 `[P]`: "This is much better and I don't notice any ghosting let's keep it to this" `[SEEN]`; the page appears at the speed of a scan, with no blank page between | Two partials through white — 1.0–1.25 s (median 1026 ms over 15 changes in use, 1248 ms over 73 each after a standby, `0xFF` both passes), a blank page each time `[MEAS]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
 | Scans on the SSD1677, InkBoy's method | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
 | No scans on the SSD2677, until its open item in §7 is answered | Its datasheet documents no command to load a waveform, and its documented OTP commands burn with the chip's own power `[DS]`. `0x20` loads one into RAM in two open-source drivers `[OSS]`, allowed (§2); its scans faded held pixels on our V2.0 (§3.6). A frame rate and the partial window are its levers today: 85 Hz is about 1.1 times faster than the dynamic rate, 408 ms a frame against 458 (§4.1) — but 85 Hz printed a looping dithered animation's pose over hours on a V2.0 (§6) `[D]` | A forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]`; UC8179-style tables (`0x20`–`0x24`, PSR's register bit) — on the SSD2677 that bit is blanking mode, and its `0x90` and `0x91` burn the OTP `[DS]` |
 | A budget in one direction per change, equal both ways | No net charge on a pixel that goes and comes back | Pushing unchanged pixels to re-saturate them — always the same direction, so charge builds |
-| Scans only for changes of at most 15 % of the pixels | A new screen is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
+| Scans only for changes of at most 15 % of the pixels | A change past it, as a new screen's may be, is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
 | The full refresh after 150 scan frames waits for a 2 s pause | Motion is never interrupted by a full refresh — about 1.6 s on a V1.0 board `[D]` | The 20-partials rule counted per scan frame — a full refresh every 2 s of animation `[D]` |
 
 ---
@@ -449,6 +451,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   8 s timeout. A standby that does so, retried on LVGL's task, freezes the input `[MEAS]` → standby drives nothing
   when the supply is already off. A failed standby is not retried: the next refresh resets the controller and is
   drawn full `[FW]`.
+
 ### 6.2 Fading black, prints and the screenshot
 
 **Each trap below is a symptom seen on the glass, with its cause where known.**
@@ -501,4 +504,5 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
 | Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset, on the bench build's moving test (`anim`, in `hw_test`) |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
+| Whether a new screen on a V1.0 that changes more than 15 % of the pixels, so drawn by one OTP partial, leaves the old page's ghost — the one partial the first look rejected, before `P6 Clean-up`, did `[SEEN]`; the person's look of 2026-12-23 was of a change the scans drew | Open | A V1.0's screens that change most of the glass (the first of each flow), the glass looked at after the partial and again after a day's use |
 | Whether auto-sleep's leaf, drawn by scans and finished by the clean-up pass at once before `SleepPanel`'s standby and deep sleep (§3.3), reads clean on a V1.0 for the minutes before the chip sleeps, and whether the supply left on at deep sleep before this change had marked the glass | Open | The leaf photographed on a V1.0 after the panel sleeps, with the pass and without |

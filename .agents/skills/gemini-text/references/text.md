@@ -910,7 +910,7 @@ screens and keys.**
 | --- | --- | --- |
 | `gemini` | Reports the client's state | Key stored or not (never the key), the network, the check, Google's last status, the model's display name, the error, readiness |
 | `gemini check` | Checks the key again at once | Started or not; the result shows in the next `gemini` |
-| A seed word, such as `archive seed <n>` | Saves n short recordings of each kind, every other one with a transcript | How many it saved |
+| A bench build's seed word, such as `seed <n>` | Saves n short recordings of each kind, every other one with a transcript | How many it saved |
 
 - **A word that takes a key is a bench build's alone**, behind a switch that is off by default, and a release refuses a
   build with it on. A coding agent never sends it, never reads it back, and never runs the person's key script.

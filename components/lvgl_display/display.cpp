@@ -95,10 +95,6 @@ std::atomic<bool> s_typed{false};     // a typing press changed the text since t
 uint32_t s_uncounted = 0;             // partials since the last full refresh that did not count (a ring move while only typing counts)
 std::atomic<bool> s_want_full{true};  // the first frame after boot is full (STICKY_DESIGN_TOKENS §5)
 std::atomic<bool> s_want_gray{false};
-// A new screen was loaded: on the SSD1677 the frame is drawn in two partials, through white, so the old page leaves
-// no ghost (STICKY_EPAPER_WAVEFORMS §3.4).
-std::atomic<bool> s_page_changed{false};
-uint8_t *s_page_white = nullptr;  // an all-white one-bit frame, the first pass's target
 Stats s_stats;
 std::atomic<int64_t> s_last_refresh_us{0};  // when the last refresh or scan ended; read by the input task too
 // The last full or greyscale refresh: when it ended and how long it took. The next one waits until as long again has
@@ -497,13 +493,10 @@ void WaitAfterFlash()
 
 void Send(lv_display_t *display, const uint8_t *screen)
 {
-    // A page change on the SSD1677 is two partials, so it needs room for both under the limit, or is drawn full.
-    const bool page = s_page_changed.exchange(false) && !s_stats.ssd2677;
-    const uint32_t needed = page ? 2 : 1;
     // While the keyboard is open only a frame a typing press caused counts toward the limit; the flag is read here, once
-    // per frame, whatever the frame turns out to be.
-    const uint32_t counted = PartialsCounted(s_counting, s_typed.exchange(false), needed);
-    const uint32_t uncounted = needed - counted;  // what the frame adds to the ceiling's count
+    // per frame, whatever the frame turns out to be. A new screen is a frame like any other (STICKY_EPAPER_WAVEFORMS §3.4).
+    const uint32_t counted = PartialsCounted(s_counting, s_typed.exchange(false));
+    const uint32_t uncounted = 1 - counted;  // what the frame adds to the ceiling's count
     Refresh mode = Refresh::kPartial;
     if (s_want_gray.exchange(false)) {
         mode = Refresh::kGray;
@@ -520,7 +513,6 @@ void Send(lv_display_t *display, const uint8_t *screen)
     s_stats.pack_ms = static_cast<uint32_t>((s_pack_us + esp_timer_get_time() - t_send) / 1000);
     s_stats.render_ms = s_stats.render_ms > s_stats.pack_ms ? s_stats.render_ms - s_stats.pack_ms : 0;
 
-    const bool page_pass = page && mode == Refresh::kPartial;
     if (mode != Refresh::kPartial) {
         WaitAfterFlash();
     }
@@ -534,7 +526,7 @@ void Send(lv_display_t *display, const uint8_t *screen)
     s_frame_waiting = true;
     xSemaphoreTake(s_engine, portMAX_DELAY);
     s_frame_waiting = false;
-    if (!page_pass && mode == Refresh::kPartial && s_sent_valid && ScanBudget() != 0 && s_panel->ScanReady() &&
+    if (mode == Refresh::kPartial && s_sent_valid && ScanBudget() != 0 && s_panel->ScanReady() &&
         ChangedPixels() <= kScanMaxChanged) {
         SendByScans();  // gives s_engine back
         return;
@@ -545,24 +537,7 @@ void Send(lv_display_t *display, const uint8_t *screen)
     const int64_t start = esp_timer_get_time();
     board::LockSharedBus();
     esp_err_t err = ESP_OK;
-    bool scanned = s_scanned;
-    if (page_pass) {
-        // The first pass: every pixel not white, or left part-way by a scan, driven to white.
-        if (scanned) {
-            PendingMask(s_black);
-            uint32_t *touched = reinterpret_cast<uint32_t *>(s_black);
-            for (size_t w = 0; w < kWords; ++w) {
-                touched[w] |= ~s_target[w];
-            }
-            err = s_panel->Settle(s_page_white, s_black);
-        } else {
-            err = s_panel->Refresh(epaper::Mode::kPartial, s_page_white);
-        }
-        scanned = false;  // the driver's frame is the white one now
-    }
-    if (err != ESP_OK) {
-        // the failed first pass is drawn again in full, below
-    } else if (mode == Refresh::kPartial && scanned) {
+    if (mode == Refresh::kPartial && s_scanned) {
         PendingMask(s_black);
         uint32_t *touched = reinterpret_cast<uint32_t *>(s_black);
         const uint32_t *m = reinterpret_cast<const uint32_t *>(s_mono);
@@ -625,7 +600,7 @@ void Send(lv_display_t *display, const uint8_t *screen)
     if (s_cleanup_due) {
         xTaskNotifyGive(s_scan_task);  // a frame by the OTP's waveform starts the clean-up's rest again
     }
-    LogRefresh(mode == Refresh::kGray ? "gray4" : mode == Refresh::kFull ? "full" : page_pass ? "page" : "partial");
+    LogRefresh(mode == Refresh::kGray ? "gray4" : mode == Refresh::kFull ? "full" : "partial");
     (void)display;
 }
 
@@ -642,11 +617,6 @@ void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
         s_pack_us = 0;
     }
     lv_display_flush_ready(display);
-}
-
-void OnScreenLoaded(lv_event_t *)
-{
-    s_page_changed = true;
 }
 
 void OnRenderStart(lv_event_t *)
@@ -784,14 +754,12 @@ esp_err_t StartDisplay(const board::Display &display)
     }
     s_black = Allocate(epaper::kMonoBytes, true);
     s_white = Allocate(epaper::kMonoBytes, true);
-    s_page_white = Allocate(epaper::kMonoBytes, false);
     s_moved = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes, false));
     ESP_RETURN_ON_FALSE(s_render && s_mono && s_gray && s_sent && s_target && s_count[0] && s_count[1] && s_count[2] &&
-                            s_count[3] && s_black && s_white && s_page_white && s_moved,
+                            s_count[3] && s_black && s_white && s_moved,
                         ESP_ERR_NO_MEM, kTag, "frame buffers");
     std::memset(s_mono, 0xFF, epaper::kMonoBytes);
     std::memset(s_target, 0xFF, epaper::kMonoBytes);
-    std::memset(s_page_white, 0xFF, epaper::kMonoBytes);
     ClearScans();
     s_engine = xSemaphoreCreateMutex();
     s_scan_done = xSemaphoreCreateBinary();
@@ -807,7 +775,6 @@ esp_err_t StartDisplay(const board::Display &display)
     lv_display_set_buffers(s_display, s_render, nullptr, kRenderBytes, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(s_display, Flush);
     lv_display_add_event_cb(s_display, OnRenderStart, LV_EVENT_RENDER_START, nullptr);
-    lv_display_add_event_cb(s_display, OnScreenLoaded, LV_EVENT_SCREEN_LOADED, nullptr);
     lv_display_add_event_cb(s_display, OnRefreshReady, LV_EVENT_REFR_READY, nullptr);
     s_after_frame_poll = lv_timer_create(RunAfterFrame, kAfterFramePollMs, nullptr);
     ESP_RETURN_ON_FALSE(s_after_frame_poll != nullptr, ESP_ERR_NO_MEM, kTag, "after-frame poll");

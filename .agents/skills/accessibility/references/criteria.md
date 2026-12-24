@@ -256,8 +256,8 @@ nothing animates, and a full refresh is never repeated back to back.**
   back (`WaitAfterFlash`, STICKY_EPAPER_WAVEFORMS §3.4). How many times one full refresh's waveform flashes within its
   second, against WCAG's three, is an open item (DESIGN → Open items); until it is measured, a change never adds a full
   refresh where a partial serves, and never shortens the gap.
-- **On the V1.0 a new screen is two partials through white**, 1 to 1.25 s, so the old page leaves no ghost and the
-  glass does not flash black as a full refresh does (STICKY_EPAPER_WAVEFORMS §5).
+- **On the V1.0 a new screen is one ordinary frame**, by scans and the clean-up at rest or one partial, as on the
+  V2.0, so the glass does not flash black as a full refresh does (STICKY_EPAPER_WAVEFORMS §5).
 - **Holding OK is a timed press.** A hold records from 1 s to its release or 10 s (DESIGN → Focus and input). A person
   with a tremor or who presses slowly can start a recording by mistake, and one who cannot hold cannot record: a
   press-to-start and press-to-stop recording beside the hold is an open item (DESIGN → Open items). The hold's length

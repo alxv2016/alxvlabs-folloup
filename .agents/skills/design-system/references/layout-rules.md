@@ -125,8 +125,10 @@ python3 .agents/skills/design-system/scripts/layout_check.py            # every 
 python3 .agents/skills/design-system/scripts/layout_check.py <file> …   # the files a change touched
 ```
 
-- [ ] (script) **G4** a spacing value off the brief's 4 px base in an LVGL padding or margin setter — 0 hits
+- [ ] (script) **G4** a spacing value off the brief's 4 px base in a padding, margin or kit spacing call — 0 hits
 - [ ] (script) **G6** an object placed at literal coordinates — 0 hits
+- [ ] (script) **G7** a layout, surface or spacing number written outside the kit, in `components/folloup/` or
+  `tests/host/kit_page.cpp` — 0 hits
 - [ ] The run read the UI files you expected — its last line counts the C and C++ files it read and names where the
   base came from; "read no UI files" means the run checked nothing
 - [ ] (host) The screen audit, `tests/host/screen_audit_lvgl_test.cpp` — each pair's ink gap against its group's, the
@@ -142,9 +144,16 @@ python3 .agents/skills/design-system/scripts/layout_check.py <file> …   # the 
 G4 reads LVGL's `lv_obj_set_style_pad_*`, `lv_obj_set_style_margin_*`, `lv_style_set_pad_*` and `lv_style_set_margin_*`
 setters (`all`, `top`, `bottom`, `left`, `right`, `row`, `column`, `hor`, `ver`, `gap`) whose value is a literal
 number, a cast allowed; a value that names something — a token, an expression — passes, and 0, 1 and 2 px pass as
-hairlines. The base is the greatest common divisor of the spacing scale's steps in DESIGN.md's front matter —
+hairlines. It reads the kit's spacing calls too: `SpaceAbove`, `SpaceBelow`, a `MakeStack` top, bottom or gap. The base
+is the greatest common divisor of the spacing scale's steps in DESIGN.md's front matter —
 `xs` to `2xl`, 4 px. G6 reads `lv_obj_set_pos` with two numbers that are not both 0. Both read C and C++ files and skip
 their comments, never a `/*` inside a string. A sanctioned hit carries `layout-exception` on its line with the reason.
+G7 reads FolloUp's screens and the kit page only — never `components/widgets/` or `components/ui/`, where the kit's pieces
+are made — for `lv_obj_set_style_` and `lv_style_set_` of `pad_*`, `margin_*`, `bg_color`, `border_*`, `radius` and
+`text_align`, for `lv_obj_set_flex_flow`, and for an `lv_obj_create` object that `lv_obj_set_pos` places in the same function:
+what the kit's `widgets/layout.h` and `ui::NewRule` already build; and for a number, not a token, in a kit spacing call. A
+sanctioned hit carries `kit-exception: <reason>`. The
+screen audit's frames gate holds the rest: an audit frame — a screen, an overlay, the status line, a page of the kit — that is any other than the approved one fails it.
 G1, G2, G3 and G5 are reserved numbers, never reused. The check cannot see a gap on the base but off the scale, a ring
 clipped at the margin, a page that shows part of the next, or a screen with two primary items — the draft, the screen
 audit, the review and the glass find those.

@@ -6,7 +6,6 @@
 
 #include "card.h"
 #include "design_tokens.h"
-#include "empty_block.h"
 #include "footer.h"
 #include "lvgl_display.h"
 #include "network_details.h"
@@ -49,16 +48,15 @@ constexpr const char *kNetworkRoute = "settings.wifi.network";
 
 // The page is the earlier firmware's, in the draft's measures (wifi_mock3, wifi_mock4): the title `lg` under the status bar at the column's x; the list `lg` under it, the rows
 // `ring's reach` further in, five a page; the count `step-gap` under the band; Scan and Connect anchored `xl` over the footer's tiles, `step-gap` apart.
-constexpr int32_t kColumnX = dt::kSpacingEdge;
-constexpr int32_t kColumnW = dt::kSpacingContent;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
+constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
 constexpr int32_t kRowsPerPage = 5;
 constexpr int32_t kReach = dt::kSpacingSm;  // the ring's reach: the list's band is this much wider and taller than its rows
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingLg;
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kColumn);
 constexpr int32_t kListY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingLg + kReach;
 constexpr int32_t kListH = kRowsPerPage * dt::kSpacingTarget + (kRowsPerPage - 1) * dt::kSpacingMd;
 constexpr int32_t kCountY = kListY + kListH + kReach + dt::kSpacingStepGap;
-constexpr int32_t kTilesTop = kGlassH - dt::kSpacingFooter + (dt::kSpacingFooter - dt::kSpacingTarget) / 2;
-constexpr int32_t kButtonY = kTilesTop - dt::kSpacingXl - dt::kSpacingTarget;
+constexpr int32_t kButtonY = widgets::AnchoredButtonY(kGlassH);
 constexpr int32_t kButtonW = (kColumnW - dt::kSpacingStepGap) / 2;
 constexpr int32_t kPasswordBytes = 72;
 
@@ -105,17 +103,6 @@ void OnRootDelete(lv_event_t *e)
         widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
         s = State{};
     }
-}
-
-// A plain container placed by hand, letting its children's rings out.
-lv_obj_t *Host(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    lv_obj_t *obj = card::Plain(parent);
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, w, h);
-    ui::LetRingOut(obj);
-    return obj;
 }
 
 int IndexOfNetwork(const WifiData &data, const char *ssid)
@@ -280,7 +267,7 @@ void ShowConnect(const WifiData &data)
     const bool none = data.count == 0;
     lv_label_set_text(lv_obj_get_child(s.p.connect, 0), leave ? kDisconnect : kConnect);
     SetButtonOff(s.p.connect, none, false, s.p.scan, s.parked, false);
-    widgets::LinkDisabledReason(s.p.connect, none ? EmptyBlockWords(s.p.empty) : nullptr);
+    widgets::LinkDisabledReason(s.p.connect, none ? widgets::EmptyBlockWords(s.p.empty) : nullptr);
 }
 
 // A row chosen by OK or a tap: it is the chosen one, a name that pages starts again from its first page, the network in use opens its details page, and a secured network that is not
@@ -441,7 +428,7 @@ void ShowList(const WifiData &data)
         lv_obj_add_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_remove_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
-        SetEmptyBlockWords(s.p.empty, ReasonOf(data));
+        widgets::SetEmptyBlockWords(s.p.empty, ReasonOf(data));
     }
 }
 
@@ -463,16 +450,14 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = ui::NewLine(root, ui::Type::kHeadline, kTitle);
-    lv_obj_add_flag(s.p.title, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.title, kColumnX, kTitleY);
+    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
 
     // The list, five a page, and in its place the empty block; the count under it. The rows are made first so they stand first in the walk.
-    s.p.host = Host(root, 0, kListY, kColumnW + 2 * kColumnX, kListH);
+    s.p.host = widgets::MakePlaced(root, 0, kListY, kColumnW + 2 * kColumnX, kListH);
     s.p.list = widgets::MakeListView(s.p.host, kRowsPerPage, dt::kSpacingTarget);
     lv_obj_set_width(s.p.list.frame, kColumnW);
     lv_obj_set_pos(s.p.list.frame, kColumnX, 0);
-    s.p.empty = MakeEmptyBlock(root, kColumnX, kListY, kColumnW, kListH, widgets::Glyph::kWifi, ui::Type::kCaption);
+    s.p.empty = widgets::MakeEmptyBlock(root, kColumnX, kListY, kColumnW, kListH, widgets::Glyph::kWifi, ui::Type::kCaption);
     s.p.count = ui::NewLine(root, ui::Type::kCaption, "");
     lv_obj_add_flag(s.p.count, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.count, kColumnX, kCountY);

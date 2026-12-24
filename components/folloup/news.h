@@ -9,13 +9,14 @@
 #include "footer.h"
 #include "lvgl.h"
 #include "mock_model.h"
+#include "widgets/layout.h"
 #include "widgets/toast.h"
 
 namespace folloup {
 
 // Where a toast stands on a screen with the global footer: `lg` over the footer's tiles, which stand (footer − target) / 2 below the footer's top (the kit's Home and Summary
 // place it the same way). The `lowest_top` of ShowNews for Notes and To-dos.
-inline constexpr int32_t kFooterToastLowest = kGlassH - design_tokens::kSpacingFooter + (design_tokens::kSpacingFooter - design_tokens::kSpacingTarget) / 2;
+inline constexpr int32_t kFooterToastLowest = widgets::FooterTilesTop(kGlassH);
 
 // Where a toast stands on a screen whose foot buttons stand `xl` over the footer's tiles (Time's Save, Wi-Fi's Scan and Connect): its foot is the buttons' foot, so the toast covers them
 // whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_UI_PORT §16, §17).

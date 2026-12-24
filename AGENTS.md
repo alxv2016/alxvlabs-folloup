@@ -219,7 +219,7 @@ the product: the target and the person's sign-off are what show it works.
 
 | Change | Validated when |
 | --- | --- |
-| A screen, component, style or copy | The checks pass, the person said yes to the mock and to the built screen, and signed off on the glass — or a bench walk of it passed |
+| A screen, component, style or copy | The checks pass, the person said yes to the mock and to the built screen (or it is 0 px against the mock), and signed off on the glass — or a bench walk of it passed |
 | A design token or principle in DESIGN.md | The design check passes and the person said yes to the specimen |
 | The board, a driver or the hardware spec | The checks pass, the `sticky-hardware` judge passes, and the Sticky boots clean on a V1.0 and a V2.0 where the change reaches both |
 | Code with nothing visible | The checks pass and the judges pass; `verify.py decision "no visible change: <why>"` |

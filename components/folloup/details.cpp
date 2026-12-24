@@ -30,11 +30,11 @@ constexpr const char *kOtherBusy = "Another recording is being transcribed. Try 
 
 // The column is the glass less Home's `md` either side, as Follow-ups', Summary and Vibe check are. From the top: the title `md` under the bar, the header line `md` under the
 // title, the words `step-gap` under the line, Back `lg` under the words, standing on the footer's room (FOLLOUP_UI_PORT §13).
-constexpr int32_t kColumnX = dt::kSpacingMd;
+constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kPort);
 constexpr int32_t kColumnW = card::kW;
 // The header line is the kit's record line, `spacing.xl` high (record_line.h).
 constexpr int32_t kLineH = dt::kSpacingXl;
-constexpr int32_t kTitleY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kPort);
 constexpr int32_t kLineY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingMd;
 constexpr int32_t kViewY = kLineY + kLineH + dt::kSpacingStepGap;
 // Twelve whole lines of `title`, the reading role, with `sm` round them: 448 tall, ending `lg` over Back.
@@ -149,7 +149,7 @@ void ShowRecording(const DetailsData &data)
             router::Ring(s.p.words.root);
         }
     } else {
-        SetEmptyBlockWords(s.p.empty, EmptyLine(data));
+        widgets::SetEmptyBlockWords(s.p.empty, EmptyLine(data));
         // Focus on the words goes to Back, beside Transcribe, or to Transcribe itself when it can work.
         router::SetHiddenHandingFocus(s.p.words.frame, true, TranscribeOff(data) ? s.p.back_half : s.p.transcribe);
         lv_obj_remove_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
@@ -227,8 +227,8 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.p.words = widgets::MakeTextView(root, kViewLines, "", spec);
     lv_obj_add_flag(s.p.words.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.words.frame, kColumnX, kViewY);
-    s.p.empty = MakeEmptyBlock(root, kColumnX, kViewY, kColumnW, kViewH, widgets::Glyph::kStarEmpty, ui::Type::kCaption);
-    s.p.empty_words = EmptyBlockWords(s.p.empty);
+    s.p.empty = widgets::MakeEmptyBlock(root, kColumnX, kViewY, kColumnW, kViewH, widgets::Glyph::kStarEmpty, ui::Type::kCaption);
+    s.p.empty_words = widgets::EmptyBlockWords(s.p.empty);
     lv_obj_add_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
 
     // The foot, in the walk's order: Back alone, or Back beside Transcribe, the black action last. Back is the outline either way.

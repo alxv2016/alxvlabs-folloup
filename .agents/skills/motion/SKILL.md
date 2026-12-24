@@ -57,7 +57,7 @@ the floor on flashing is the `accessibility` skill's; the tokens are the `design
     only once its frame has landed** (MOTION §6).
 11. **Never drop a refresh: one that must wait, waits, and shows the latest state** (MOTION §6).
 12. **Count a change's refreshes on both boards before building it** — what it adds to the twenty, whether a V1.0
-    scans it, whether it is a new screen's two partials (MOTION §7, §7.1).
+    scans it, whether it is a new screen's one partial (MOTION §7, §7.1).
 13. **Keep slow work off LVGL's task, and stop what a covered screen updates by itself** (MOTION §7).
 14. **Draw grey on a screen that takes input as a dither**; keep the greyscale full refresh for an image on a still
     screen (MOTION §7).
@@ -155,10 +155,11 @@ frame a change did not need, a ghost or a print — the brief, the review and th
   it off and use `ui::ShowWhenFocused` (Do 5).
 - **A switch's knob draws three or four frames across** → the theme's `anim_duration` on the switch → set it to 0
   (Do 5).
-- **The glass flashes full after a handful of taps** → each tap that acts is two partials on a V2.0 and three on a
-  V1.0, so the twenty come sooner → count the press look's frame in the brief (Do 12).
-- **The old page's ghost stays after a screen change on a V1.0** → the new screen drawn by one partial → two partials
-  through white, as the display does on `LV_EVENT_SCREEN_LOADED` (MOTION §10).
+- **The glass flashes full after a handful of taps** → each tap that acts is two partials on both boards, so the
+  twenty come sooner → count the press look's frame in the brief (Do 12).
+- **The old page's ghost stays after a screen change on a V1.0** → a new screen is one ordinary frame, by scans and
+  the clean-up at rest, or one partial (the person's choice, 2026-12-23) → name the screen and look at the glass; the
+  open item is in STICKY_EPAPER_WAVEFORMS §7 (MOTION §10).
 - **A second OK acts on what the first one opened before the person saw it** → it was taken before the first OK's
   frame landed → the OK gate (`OkGate` in `key_rules.h`) ticks it and drops it (Do 10).
 - **A held DOWN runs past the row the person wanted** → steps sent faster than the glass draws them → `KeyRepeat`

@@ -173,7 +173,8 @@ with `--nit`; fixing a nit never re-opens the review. What must change before it
 - Change repo files with the Edit and Write tools, never a script, and never `rm` a path relative to a `cd` — the guard
   refuses a script's write to the repo, and `sed -i` or `perl -i` on one (AGENTS.md rule 12; HARNESS §1
   Do 6). A mechanical rewrite across many lines or files is the trap: make it several Edit calls, or one Write of the
-  whole file, never a one-line `sed`, a `printf >>` or a Python snippet.
+  whole file, never a one-line `sed`, a `printf >>` or a Python snippet. A mutation test, which breaks a line to prove
+  a check bites, is undone with Edit too: never `cp` or `mv` a saved copy back over a repo file.
 - Never commit or push unless the person asked; never burn an eFuse, and never ask to.
 - Never read or print a secret — a credential file, a key, an `.env`, a Wi-Fi password.
 - The glass beats code reading and a frame: when unsure how something looks or behaves, ask the person to check it on a

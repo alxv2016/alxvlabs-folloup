@@ -1,39 +1,16 @@
 #include "card.h"
 
 #include "ui.h"
+#include "widgets/layout.h"
 
 namespace folloup::card {
 namespace dt = design_tokens;
 
-lv_obj_t *Plain(lv_obj_t *parent)
-{
-    lv_obj_t *obj = lv_obj_create(parent);
-    lv_obj_remove_style_all(obj);
-    lv_obj_set_scrollable(obj, false);
-    lv_obj_set_clickable(obj, false);
-    return obj;
-}
-
-// White, `rounded.2xl`, and the edge the light dither at 2 px: the one edge drawn in a dither (DESIGN → Exceptions → The Sticky's card).
+// The kit's card surface (widgets/layout.h): white, `rounded.2xl`, the edge the light dither at 2 px (DESIGN → Exceptions → The Sticky's card).
 Surface MakeSurface(lv_obj_t *parent, int32_t x, int32_t y, int32_t height)
 {
-    Surface s{};
-    s.card = lv_obj_create(parent);
-    lv_obj_remove_style_all(s.card);
-    lv_obj_set_scrollable(s.card, false);
-    lv_obj_set_pos(s.card, x, y);
-    lv_obj_set_size(s.card, kW, height);
-    lv_obj_set_style_radius(s.card, dt::kRounded2xl, 0);
-    lv_obj_set_style_bg_color(s.card, ui::Level(dt::kColorBackground), 0);
-    lv_obj_set_style_bg_opa(s.card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(s.card, dt::kSpacingStrokeHairline, 0);
-    lv_obj_set_style_border_color(s.card, ui::Fill(dt::kColorBand), 0);
-    lv_obj_set_style_border_opa(s.card, LV_OPA_COVER, 0);
-    lv_obj_add_flag(s.card, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    s.inner = Plain(s.card);
-    lv_obj_set_pos(s.inner, -dt::kSpacingStrokeHairline, -dt::kSpacingStrokeHairline);
-    lv_obj_set_size(s.inner, kW, height);
-    return s;
+    const widgets::CardSurface surface = widgets::MakeCardSurface(parent, x, y, kW, height);
+    return {surface.card, surface.inner};
 }
 
 Header MakeHeader(lv_obj_t *inner, bool with_counter)

@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound, shot and mock words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input, the UI tested as built and never through mocked data), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound and shot words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -49,6 +49,9 @@ win if this skill and a doc disagree — fix the skill.
 8. **On a regression, build the last known-good commit first**, then bisect.
 9. **Test on a V1.0 and a V2.0 board** when the change touches the glass, sleep or power — the controllers differ
    (STICKY_HARDWARE_SPECS §4.5).
+10. **Test the UI as it is built, never through mocked data** — a host screen test builds the real screens on the live
+    model, with stand-ins only for the hardware and the outside services (the card, the archive, Gemini, Wi-Fi, the
+    clock), as `tests/host/live_model_test.cpp` drives it; the person's rule, 2026-12-23 (FOLLOUP_UI_PORT §1).
 
 ### Never
 
@@ -113,7 +116,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, sound, shot; then the folloup feature's words — mock, sleep and the rest; the bench build adds bench, anim, pages, stop and speed
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, sound, shot; then the folloup feature's words — sleep, clock, welcome, gemini, wifi and mic; the bench build adds bench, anim, pages, stop and speed
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)
@@ -145,8 +148,8 @@ with `verify.py signoff` in their words.
 `tests/bench/screenshot.py` takes the frame the firmware sent to the glass, 480 x 800 portrait, black and white — not
 the ink: ghosting, contrast and pixels left part-way are seen only on the glass, by the person or a photo. A grey frame
 is not sent. Each refresh logs its kind and time, `eink_display: <kind> refresh: <n> ms`, which a walk's `--listen`
-catches. `console_word.py mock p1|p2|p3|e|n` shows Home in one of the mock model's variants
-(FOLLOUP_UI_PORT §4). For a photo of the glass in motion, the bench build's `anim` holds the benchmark's bar moving
+catches. The glass shows the live data the card and the services give: no word puts variant data on it
+(FOLLOUP_UI_PORT §6). For a photo of the glass in motion, the bench build's `anim` holds the benchmark's bar moving
 until `stop`; for ghosting, its `pages 40` walks the hardware test's screens forty times (The bench build, below). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
 stop on `ModuleNotFoundError: serial` before they open the port.
 
@@ -242,8 +245,8 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
   shell function or write the command out.
 - **`verify.py target --walk` says the guard logged no walk, though the bench walked after the last edit** → a walk is
   a `console_word.py` call with `key` among its arguments as the guard logged them (`WALKS` in `.agents/project.py`);
-  a port or words kept in a shell variable are logged as empty arguments, and a walk by other words alone (`archive`,
-  `mock`) is no walk → write the port and the words out, and press at least one `key` on the build under test.
+  a port or words kept in a shell variable are logged as empty arguments, and a walk by other words alone (`clock`,
+  `sound`) is no walk → write the port and the words out, and press at least one `key` on the build under test.
 - **An LVGL host test fails to link after its header comment was edited** → `run.sh` reads the `// host-sources:` line
   only when it is a line of its own, and a re-wrap folded it into the prose → keep `// host-sources:` on its own line,
   outside any wrapped paragraph.

@@ -143,16 +143,16 @@ void TestFlashWait()
 }
 
 // A run of frames on the partial counter the way display.cpp's Send keeps it: `partials` since the last full refresh, each
-// frame typed or not, `needed` 1 (a V2.0 frame) or 2 (a V1.0 page change). Returns how many were drawn full.
+// frame typed or not. A frame is one partial on either controller, a new screen's too. Returns how many were drawn full.
 struct Counter {
     uint32_t partials = 0;
     uint32_t uncounted = 0;  // the ceiling's count: the frames that did not count
     uint32_t fulls = 0;
     PartialCounting counting = PartialCounting::kEvery;
-    void Frame(bool typed, uint32_t needed = 1)
+    void Frame(bool typed)
     {
-        const uint32_t counted = PartialsCounted(counting, typed, needed);
-        const uint32_t not_counted = needed - counted;
+        const uint32_t counted = PartialsCounted(counting, typed);
+        const uint32_t not_counted = 1 - counted;
         if (PartialsOverLimit(partials, counted, 20) || PartialsOverLimit(uncounted, not_counted, kUncountedPartialLimit)) {
             ++fulls;
             partials = 0;
@@ -166,15 +166,12 @@ struct Counter {
 
 void TestPartialCounting()
 {
-    Check(PartialsCounted(PartialCounting::kEvery, false, 1) == 1 && PartialsCounted(PartialCounting::kEvery, true, 2) == 2,
-          "every frame counts what it needed by default, typed or not");
-    Check(PartialsCounted(PartialCounting::kTypingOnly, true, 1) == 1 && PartialsCounted(PartialCounting::kTypingOnly, true, 2) == 2,
-          "a typing press's frame counts all it needed while only typing counts");
-    Check(PartialsCounted(PartialCounting::kTypingOnly, false, 1) == 0 && PartialsCounted(PartialCounting::kTypingOnly, false, 2) == 0,
-          "a ring move or a page switch counts nothing while only typing counts");
+    Check(PartialsCounted(PartialCounting::kEvery, false) == 1 && PartialsCounted(PartialCounting::kEvery, true) == 1,
+          "every frame counts one by default, typed or not — a new screen's too, on a V1.0 as on a V2.0");
+    Check(PartialsCounted(PartialCounting::kTypingOnly, true) == 1, "a typing press's frame counts one while only typing counts");
+    Check(PartialsCounted(PartialCounting::kTypingOnly, false) == 0, "a ring move counts nothing while only typing counts");
     Check(!PartialsOverLimit(19, 1, 20) && !PartialsOverLimit(20, 0, 20), "the 20th counts, and a frame counting none is never full");
-    Check(PartialsOverLimit(20, 1, 20) && PartialsOverLimit(19, 2, 20) && !PartialsOverLimit(18, 2, 20),
-          "the 21st partial is drawn full, and a V1.0 page change that would pass the limit with its two");
+    Check(PartialsOverLimit(20, 1, 20) && !PartialsOverLimit(19, 1, 20), "the 21st partial is drawn full, and not the 20th");
 
     Counter every;  // the rule as it stood: 20 partials, then the next is full
     for (int i = 0; i < 21; ++i) {
@@ -218,29 +215,26 @@ void TestPartialCounting()
 }
 
 // The pressed look's frame is a partial like any other and counts toward the twenty (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): a tap that
-// acts is the pressed frame and then the result — two partials on a V2.0 and three on a V1.0, whose change of screen is two — so a full
-// refresh comes after ten such taps on a V2.0 and six on a V1.0, where it was twenty and ten. With the keyboard open the router notes the
-// pressed frame as one that counts (lvgl_display::NoteTyping), so it counts there too.
+// acts is the pressed frame and then the result — two partials, a change of screen's result is one partial like any other, on a V1.0 as on a
+// V2.0 — so a full refresh comes after ten such taps on both, where it was twenty with no pressed frame. With the keyboard open the router
+// notes the pressed frame as one that counts (lvgl_display::NoteTyping), so it counts there too.
 void TestPressedFrameCounts()
 {
-    Counter v2;
-    for (int tap = 0; tap < 10; ++tap) {
-        v2.Frame(false);  // the pressed frame
-        v2.Frame(false);  // the result: one partial on a V2.0
+    // A V1.0 and a V2.0 count alike: the controller is no input to the count, only the frame's kind.
+    for (const bool v1 : {false, true}) {
+        Counter taps;
+        for (int tap = 0; tap < 10; ++tap) {
+            taps.Frame(false);  // the pressed frame
+            taps.Frame(false);  // the result, a change of screen included
+        }
+        Check(taps.fulls == 0 && taps.partials == 20,
+              v1 ? "ten taps that act are twenty partials on a V1.0: a change of screen counts one, so none is drawn full before the eleventh"
+                 : "ten taps that act are twenty partials on a V2.0: the pressed frame counts");
+        taps.Frame(false);
+        Check(taps.fulls == 1 && taps.partials == 0,
+              v1 ? "the eleventh tap's pressed frame is the one drawn full on a V1.0 too, not the sixth tap's change of screen"
+                 : "the eleventh tap's pressed frame is the one drawn full");
     }
-    Check(v2.fulls == 0 && v2.partials == 20, "ten taps that act are twenty partials on a V2.0: the pressed frame counts");
-    v2.Frame(false);
-    Check(v2.fulls == 1 && v2.partials == 0, "the eleventh tap's pressed frame is the one drawn full");
-
-    Counter v1;
-    for (int tap = 0; tap < 6; ++tap) {
-        v1.Frame(false);     // the pressed frame
-        v1.Frame(false, 2);  // the result: a change of screen is two partials on a V1.0
-    }
-    Check(v1.fulls == 0 && v1.partials == 18, "six taps that act are eighteen partials on a V1.0");
-    v1.Frame(false);
-    v1.Frame(false, 2);
-    Check(v1.fulls == 1 && v1.partials == 0, "the seventh tap's change of screen would pass the twenty, so it is drawn full");
 
     Counter keyboard;
     keyboard.counting = PartialCounting::kTypingOnly;
@@ -254,8 +248,9 @@ void TestPressedFrameCounts()
     Check(cancelled.partials == 2, "a cancelled press is two partials and acts on nothing");
 }
 
-static_assert(PartialsCounted(PartialCounting::kTypingOnly, false, 2) == 0 && !PartialsOverLimit(20, 0, 20),
-              "the counting rules are constexpr");
+static_assert(PartialsCounted(PartialCounting::kTypingOnly, false) == 0 && PartialsCounted(PartialCounting::kEvery, false) == 1 &&
+                  !PartialsOverLimit(20, 0, 20),
+              "the counting rules are constexpr, and a frame is never more than one partial");
 static_assert(kUncountedPartialLimit == 60 && PartialsOverLimit(60, 1, kUncountedPartialLimit) && !PartialsOverLimit(59, 1, kUncountedPartialLimit),
               "the ceiling is 60 uncounted partials");
 static_assert(OneBitWhite(kDitherDark, 1, 1) && !OneBitWhite(kDitherDark, 0, 0), "the rules are constexpr");

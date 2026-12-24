@@ -57,7 +57,9 @@ hand-over that skipped a gate.
 6. **Show the built frame beside the draft** — the host frame the `host` check draws from the firmware's own code
    (`build/host/**`, `*_partial.pgm` and `*_full.pgm`), at 480 × 800, side by side, read against the draft before
    showing it; the person's yes on it is gate 2 (DESIGN_GATES §5). Compare only what is new or changed since the
-   person's last built yes; frames they already said yes to and that did not change are not measured again.
+   person's last built yes; frames they already said yes to and that did not change are not measured again. A build at
+   0 px against the approved draft carries the draft's yes once the checks pass: record it with `approve --kind built`
+   quoting that yes, show the sheet, and ask only when the frame differs (DESIGN_GATES §5).
 7. **Take each answer back to the gate that owns it** — look and words to gate 1; a logic, layout or focus fault to
    gate 2; the glass, the refresh's pace and how a press feels to gate 3 (DESIGN_GATES §1).
 8. **Reuse before making** — a widget from `components/widgets` first; a second caller moves a one-off into the kit in
@@ -127,7 +129,7 @@ starts at gate 2 — `V decision "design given: <where>"`.
 | Gate | Settles | Artifact | Passes when |
 | --- | --- | --- | --- |
 | 1. Draft | Layout, look, words; what changes on the glass; how each key and touch behaves | `<screen>_mock<n>.png` at 480 × 800 in its partial and full forms, its overlay copy and its `.md`, in the scratchpad; `<screen>_motion<n>.md`, the refresh brief; `<screen>_input<n>.md` and its prototype on the Sticky | The person's yes names the draft — `V approve <file> --kind mock\|motion\|copy` (DESIGN_GATES §3) |
-| 2. Built | That the real screen holds the draft and passes the checks | The screen built from the draft's values; `<screen>_side<n>.png`, the host frame beside the draft | The checks pass, then the person's yes on the side-by-side — `V approve <png> --kind built` |
+| 2. Built | That the real screen holds the draft and passes the checks | The screen built from the draft's values; `<screen>_side<n>.png`, the host frame beside the draft | The checks pass, then the person's yes on the side-by-side — `V approve <png> --kind built`; at 0 px against the draft, the draft's yes carried (Do 6) |
 | 3. Glass | Ghosting, the dithers, the words in the room's light, the refresh's pace, each key and touch, the buzzer | The bench-runner's flash, boot check, key walk and `screenshot.py` frames on a V1.0 and a V2.0 | The person's sign-off — `V signoff "<their words>"` — or a passing walk that stands for it |
 
 ### Gate 1 — the draft (no repo edits)
@@ -191,7 +193,8 @@ Input: a described screen, component or flow. Everything here is written in the 
    has reported, fix all their findings in one pass, with every sheet the fixes need, and ask the person their
    questions as one set; then the judges look once more, at the delta — never a pass and a round per judge.
 6. **Show the side-by-side and stop.** The gate passes when the checks pass and the person says yes to it, recorded
-   against the file. A layout change goes back to gate 1; a no is recorded as one (Do 14).
+   against the file; a frame at 0 px against the approved draft carries the draft's yes, recorded without asking
+   (Do 6). A layout change goes back to gate 1; a no is recorded as one (Do 14).
 
 ### Gate 3 — the glass
 
@@ -249,7 +252,7 @@ python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test     # its
 - [ ] Every no the person gave is recorded in their words and routed, and no draft repeats a learned item (Do 14)
 - [ ] Spacing overlays on the mock, the built sheet and any review specimen (Do 15)
 - [ ] Gate 2: the screen built from the draft's values; the checks pass; the person said yes to the side-by-side of
-  the host frame and the draft (Do 5, Do 6)
+  the host frame and the draft, or it is 0 px against the draft and carries that yes (Do 5, Do 6)
 - [ ] Gate 3: the bench-runner's frames and walks for each changed screen, on a V1.0 and a V2.0 where it reaches both,
   and what only the glass shows handed over
 - [ ] The record checked before the hand-over: every gate's yes, each file's hash unchanged (`V finish` shows no open

@@ -16,8 +16,8 @@ namespace {
 
 // The card: 16 from the glass's sides and under the bar, down to 16 from its foot, `rounded.2xl`, one inset all round (card.h). Coordinates below are
 // the card's own, its top-left corner the origin.
-constexpr int32_t kCardX = dt::kSpacingMd;
-constexpr int32_t kCardY = dt::kSpacingStatusBar + dt::kSpacingMd;
+constexpr int32_t kCardX = widgets::ColumnX(widgets::SideMargin::kPort);
+constexpr int32_t kCardY = widgets::TitleY(widgets::TitleSpot::kPort);  // `md` under the bar, as a port screen's title stands
 constexpr int32_t kCardH = 724;  // under the bar's `md` to `md` from the glass's foot
 constexpr int32_t kInset = card::kInset;
 constexpr int32_t kInnerW = card::kInnerW;                // 408
@@ -115,8 +115,7 @@ void MakeCatcher(Card *c, lv_obj_t *screen)
     lv_obj_add_flag(c->catcher, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(c->catcher, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_set_scrollable(c->catcher, false);
-    lv_obj_set_size(c->catcher, lv_pct(100), lv_pct(100));
-    lv_obj_set_pos(c->catcher, 0, 0);
+    lv_obj_set_size(c->catcher, lv_pct(100), lv_pct(100));  // floating, so at the screen's corner with no position set
 }
 
 // The floating surface: the shared card, standing off the page by elevation 3's offset, and a touch on it is not "outside" it.

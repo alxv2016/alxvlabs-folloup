@@ -4,7 +4,7 @@
 // of them: the column (the date as the title, the header line with the tag at its right end, twelve whole lines of `title`, Back and Transcribe), the walk and where it opens, Open
 // from Follow-ups, Notes and To-dos and Back to the list with its rows following the model, Transcribe and its outcomes, the request that outlives Back, the reasons Transcribe is
 // disabled and where the focus waits, each toast with its sound, and the model's writes (FOLLOUP_UI_PORT §13).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/details.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh details_lvgl
 
 #include <cstdint>
@@ -19,7 +19,6 @@
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/details.h"
-#include "../../components/folloup/empty_block.h"
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
@@ -511,27 +510,6 @@ void TestTranscribeLimit()
     Check(!folloup::FinishDetailsTranscription(true), "no transcription is in flight once it ended");
 }
 
-// The shared empty block (empty_block.h): the glyph and the centred line stand `step-gap` apart, the pair centred in the box, and a new line is placed again; a longer line wraps
-// within the box less `md` either side.
-void TestEmptyBlock()
-{
-    Open(DetailsVariant::kI1);
-    lv_obj_t *block = folloup::MakeEmptyBlock(P().root, 0, 100, 300, 200, widgets::Glyph::kStarEmpty, ui::Type::kCaption);
-    folloup::SetEmptyBlockWords(block, "Short");
-    lv_obj_update_layout(block);
-    Box top = Coords(Child(block, 0)), line = Coords(Child(block, 1)), box = Coords(block);
-    const int stack = top.H() + dt::kSpacingStepGap + line.H();
-    Check(box.W() == 300 && box.H() == 200 && top.y1 - box.y1 == (200 - stack) / 2 && line.y1 - (top.y2 + 1) == dt::kSpacingStepGap,
-          "the empty block centres the glyph and the line as a pair, `step-gap` apart");
-    Check(top.x1 - box.x1 == (300 - top.W()) / 2 && line.W() == 300 - 2 * dt::kSpacingMd, "the glyph is centred and the line is the box less `md` either side");
-    folloup::SetEmptyBlockWords(block, "A line long enough to need a second line in the box");
-    lv_obj_update_layout(block);
-    top = Coords(Child(block, 0));
-    const Box longer = Coords(Child(block, 1));
-    Check(longer.H() > line.H() && top.y1 - box.y1 == (200 - (top.H() + dt::kSpacingStepGap + longer.H())) / 2, "a longer line wraps and the pair is centred again");
-    lv_obj_delete(block);
-}
-
 // A list `route` built over Home in the state `use` loads, then Open on its `index`th recording across every day: Details is on top of the list.
 void OpenIn(const char *route, const widgets::Timeline &(*timeline)(), int index)
 {
@@ -971,7 +949,6 @@ void RunChecks()
     TestBack();
     TestTranscribe();
     TestTranscribeLimit();
-    TestEmptyBlock();
     TestRequestSurvivesBack();
     TestNotesCallbackStaysAway();
     TestRowsFollowOnBack();

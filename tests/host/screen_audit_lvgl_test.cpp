@@ -13,12 +13,14 @@
 //                text's size allows (LAYOUT §7.1); the pair's ink gap never more than the ink gap round its group (internal
 //                ≤ external, LAYOUT §7.1), ink being the first and last inked rows of a text, or of the words a group holds
 //                (of its drawn pixels when it holds none); a lone label between two blocks sits nearer one of them (the
-//                nearer gap at most 0.8 of the other — 25 % apart, LAYOUT §7.3); padding, margins and gaps off DESIGN.md's
-//                spacing tokens (one-offs, LAYOUT §7.5), a list view's last-page filler read out of its band's padding
+//                nearer gap at most 0.8 of the other — 25 % apart, LAYOUT §7.3; the status bar is no block beside a title, the title being
+//                the first line of the content, and a paged list's extent is its row boxes); padding, margins and gaps off DESIGN.md's
+//                spacing tokens (one-offs, LAYOUT §7.5), a list view's last-page filler read out of its band's padding, and a button
+//                anchored `xl` over the footer's tiles taking the page's room above it, which is no step
 //   balance      distinct left edges of start-aligned words on a view (at most 3, a judgement: the margin, one inset, one nested),
 //                a word its view clips — a box cut by a parent's edge, as a scrolled page's by its window — is no edge, for what shows
-//                of it begins wherever the cut falls; words cut off by the box that holds them, at a side or under its bottom edge
-//                (none)
+//                of it begins wherever the cut falls; a view with a sheet or dialog open is measured on that top layer, the screen under
+//                it by its own view; words cut off by the box that holds them, at a side or under its bottom edge (none)
 //   consistency  across views: a type size and weight that is no DESIGN.md role; the same pair of roles spaced the same on every
 //                view, by font box (within spacing.xs); Back in one place on every screen
 //   state        every focusable shows a ring when focused; no ring cut off — its outline box, focused and open for editing,
@@ -34,11 +36,12 @@
 // .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the program
 // itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two cards, a
 // label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, a disabled button whose
-// reason stands 500 px above it, linked and not, and a word a window cuts, which is no left edge — and stops if a font box, an
-// ink gap, a ring, a reason or an edge reads wrong.
-// Otherwise it reports and never fails: it exits non-zero only when it cannot run or the fixture misreads. The wrapper
-// builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/empty_block.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp tests/host/kit_page.cpp
+// reason stands 500 px above it, linked and not, a word a window cuts, which is no left edge, the frames gate's own failures, and each exemption of the
+// spacing and edge measures — and stops if a font box, an ink gap, a ring, a reason, an edge, the gate or an exemption reads wrong.
+// Its measures report and never fail: it exits non-zero when it cannot run, when the fixture misreads, or when the frames gate does — every view's
+// PNG hashed and held against tests/host/approved_frames.sha, the frames the person approved; a UI layer that drifts moves a pixel and stops here (DESIGN →
+// Components → The kit is the one source). The wrapper builds it alone.
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/folloup.cpp components/folloup/followups.cpp components/folloup/notes.cpp components/folloup/todos.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/summary.cpp components/folloup/details.cpp components/folloup/vibe.cpp components/folloup/request_button.cpp components/folloup/record.cpp components/folloup/settings.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/time_page.cpp components/folloup/mock_model.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp components/folloup/auto_sleep.cpp tests/host/kit_page.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -207,7 +210,54 @@ void Chunk(std::vector<uint8_t> &out, const char *type, const std::vector<uint8_
     Be32(out, ~Crc(body.data(), body.size()));
 }
 
-void SavePng(const std::string &path, const std::vector<uint8_t> &glass)
+// SHA-256 of `data`, as hex: the frames gate's hash, the same `shasum -a 256` prints of the PNG file.
+std::string Sha256Hex(const std::vector<uint8_t> &data)
+{
+    static const uint32_t k[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
+        0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
+        0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85,
+        0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+        0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+        0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+    uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    std::vector<uint8_t> m = data;
+    m.push_back(0x80);
+    while (m.size() % 64 != 56) m.push_back(0);
+    const uint64_t bits = static_cast<uint64_t>(data.size()) * 8;
+    for (int i = 7; i >= 0; --i) m.push_back(static_cast<uint8_t>(bits >> (8 * i)));
+    auto rotr = [](uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
+    for (size_t at = 0; at < m.size(); at += 64) {
+        uint32_t w[64];
+        for (int i = 0; i < 16; ++i) {
+            w[i] = static_cast<uint32_t>(m[at + 4 * i]) << 24 | static_cast<uint32_t>(m[at + 4 * i + 1]) << 16 |
+                   static_cast<uint32_t>(m[at + 4 * i + 2]) << 8 | static_cast<uint32_t>(m[at + 4 * i + 3]);
+        }
+        for (int i = 16; i < 64; ++i) {
+            const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        uint32_t v[8];
+        for (int i = 0; i < 8; ++i) v[i] = h[i];
+        for (int i = 0; i < 64; ++i) {
+            const uint32_t s1 = rotr(v[4], 6) ^ rotr(v[4], 11) ^ rotr(v[4], 25);
+            const uint32_t ch = (v[4] & v[5]) ^ (~v[4] & v[6]);
+            const uint32_t t1 = v[7] + s1 + ch + k[i] + w[i];
+            const uint32_t s0 = rotr(v[0], 2) ^ rotr(v[0], 13) ^ rotr(v[0], 22);
+            const uint32_t maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            const uint32_t t2 = s0 + maj;
+            v[7] = v[6]; v[6] = v[5]; v[5] = v[4]; v[4] = v[3] + t1; v[3] = v[2]; v[2] = v[1]; v[1] = v[0]; v[0] = t1 + t2;
+        }
+        for (int i = 0; i < 8; ++i) h[i] += v[i];
+    }
+    char hex[65];
+    for (int i = 0; i < 8; ++i) std::snprintf(hex + 8 * i, 9, "%08x", h[i]);
+    return hex;
+}
+
+// Writes the glass as a one-bit PNG and returns the file's SHA-256: the frames gate's hash of the view.
+std::string SavePng(const std::string &path, const std::vector<uint8_t> &glass)
 {
     std::vector<uint8_t> raw;
     for (int y = 0; y < kH; ++y) {
@@ -245,6 +295,7 @@ void SavePng(const std::string &path, const std::vector<uint8_t> &glass)
         std::fwrite(png.data(), 1, png.size(), f);
         std::fclose(f);
     }
+    return Sha256Hex(png);
 }
 
 // --- Boxes and what the glass shows of an object ------------------------------------------------------------------------
@@ -818,7 +869,30 @@ void CheckPairs(View &v)
     }
 }
 
-// A label alone between two blocks in a column belongs to the nearer: the two gaps 25 % apart at least.
+// What a block shows for spacing is its ink, but a paged list shows the boxes its rows stand in: the row a person aims at is its whole 64 px box, so the gap
+// to a block beside a list is read from the rows' boxes (DESIGN → Layout → Spacing; LAYOUT §7.3). A block with no list in it is its ink.
+Box SpacingExtent(const View &v, const Node &n)
+{
+    Box box{};
+    bool any = false;
+    std::vector<lv_obj_t *> all;
+    Collect(n.obj, all);
+    for (lv_obj_t *c : all) {
+        if (c == n.obj || Hidden(c) || !lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE) || !v.nodes.count(c)) continue;
+        // Only the rows of a list: a clickable control standing inside a scrollable ancestor (below `n`) is read as a row of a paged list's band, which is the
+        // only scrollable the kit puts controls in (widgets::ListView's band). A heuristic: a control in any other scrolling box would count too, so a block that
+        // holds one is measured by its controls' boxes rather than its ink.
+        bool in_band = false;
+        for (lv_obj_t *p = lv_obj_get_parent(c); p != nullptr && p != n.obj; p = lv_obj_get_parent(p)) in_band = in_band || lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+        if (!in_band) continue;
+        box = any ? Join(box, Coords(c)) : Coords(c);
+        any = true;
+    }
+    return any ? box : n.ink;
+}
+
+// A label alone between two blocks in a column belongs to the nearer: the two gaps 25 % apart at least. The status bar is the device's own, no block of the page's
+// content: the title is the first line of the content, and no label is read against the bar (DESIGN → Layout → Regions).
 void CheckProximity(View &v)
 {
     double worst = -1;
@@ -831,7 +905,8 @@ void CheckProximity(View &v)
         for (size_t i = 1; i + 1 < kids.size(); ++i) {
             const Node &prev = *kids[i - 1], &l = *kids[i], &next = *kids[i + 1];
             if (!l.text || prev.text || next.text) continue;
-            const int above = GapBetween(prev.ink, l.ink), below = GapBetween(l.ink, next.ink);
+            if (prev.glass.y2 < dt::kSpacingStatusBar) continue;
+            const int above = GapBetween(SpacingExtent(v, prev), l.ink), below = GapBetween(l.ink, SpacingExtent(v, next));
             if (above <= 0 || below <= 0) continue;
             const double r = static_cast<double>(std::min(above, below)) / std::max(above, below);
             if (r > 0.8) where.push_back("'" + Short(l.words) + "' " + std::to_string(above) + " px below a block, " + std::to_string(below) + " px above the next");
@@ -851,6 +926,13 @@ bool OnScale(int px)
                                          dt::kSpacing2xl, dt::kSpacingEdge, dt::kSpacingFocusOffset, dt::kSpacingCardInset,
                                          dt::kSpacingKeyGap, dt::kSpacingStepGap, dt::kSpacingOverlayOffset};
     return px <= dt::kSpacingStrokeDefault || kScale.count(px) != 0;  // 3 px and under: a stroke's detail, not spacing
+}
+
+// A button anchored `xl` over the footer's tiles takes the page's room above it: a button in a column whose foot stands `xl` over where the footer's tiles begin
+// (widgets::FooterTilesTop, the one place the kit gives that Y). Its gap is what the content leaves, not a step (DESIGN → Layout → Spacing).
+bool IsAnchored(bool column, lv_obj_t *next, Box b)
+{
+    return column && lv_obj_check_type(next, &lv_button_class) && b.y2 + 1 + dt::kSpacingXl == widgets::FooterTilesTop(kH);
 }
 
 void CheckOneOffs(View &v)
@@ -897,7 +979,8 @@ void CheckOneOffs(View &v)
             const Box a = Coords(kids[i]->obj), b = Coords(kids[i + 1]->obj);
             const int gap = column ? b.y1 - a.y2 - 1 : b.x1 - a.x2 - 1;
             // Past a footer's height a gap is placement — a sheet set at the glass's foot — not spacing between blocks.
-            if (gap > 0 && gap <= dt::kSpacingFooter && (column ? b.y1 > a.y2 : b.x1 > a.x2)) {
+            // A button anchored `xl` over the footer's tiles takes the page's room above it: the gap is what the content leaves, not a step (DESIGN → Layout → Spacing).
+            if (!IsAnchored(column, kids[i + 1]->obj, b) && gap > 0 && gap <= dt::kSpacingFooter && (column ? b.y1 > a.y2 : b.x1 > a.x2)) {
                 note(gap, column ? "between blocks, above" : "between blocks, before", kids[i + 1]->obj);
             }
         }
@@ -922,9 +1005,20 @@ std::vector<std::string> LeftEdges(const View &v)
 {
     std::vector<int> lefts;
     std::map<int, std::string> first;
+    // A view with a sheet or a dialog open reads the layer on top: the screen under it is measured by its own view (DESIGN → Layout → Regions).
+    auto in_overlay = [](lv_obj_t *o) {
+        for (lv_obj_t *p = o; p != nullptr; p = lv_obj_get_parent(p)) {
+            lv_obj_t *up = lv_obj_get_parent(p);
+            if (up == lv_layer_top() || (up == lv_screen_active() && lv_obj_has_flag(p, LV_OBJ_FLAG_FLOATING))) return true;
+        }
+        return false;
+    };
+    bool overlay_words = false;
+    for (lv_obj_t *o : v.order) overlay_words = overlay_words || (v.nodes.at(o).text && in_overlay(o));
     for (lv_obj_t *o : v.order) {
         const Node &n = v.nodes.at(o);
         if (!n.text) continue;
+        if (overlay_words && !in_overlay(o)) continue;
         if (ClippedByView(n, o)) continue;  // a word the view cuts is no left edge: what shows of it starts at the cut
         const lv_text_align_t align = lv_obj_get_style_text_align(o, LV_PART_MAIN);
         if (align == LV_TEXT_ALIGN_CENTER || align == LV_TEXT_ALIGN_RIGHT) continue;
@@ -947,7 +1041,8 @@ std::vector<std::string> LeftEdges(const View &v)
     return edges;
 }
 
-// Where start-aligned words begin, measured on a view (LeftEdges).
+// Where start-aligned words begin, measured on a view (LeftEdges). A list's count line stands at `edge` with the list's band and ring, so its left edge is the
+// column's, the title's: no edge of its own (DESIGN → Layout → Spacing).
 void CheckLeftEdges(View &v)
 {
     const std::vector<std::string> edges = LeftEdges(v);
@@ -1307,6 +1402,9 @@ void CheckRings(const std::string &screen, lv_obj_t *scroller)
 
 std::vector<std::string> s_views;
 std::map<std::string, Box> s_back;  // the footer's Back on each screen
+// The frames gate (DESIGN → Layout → The kit is the one source): every view's file name and its PNG's SHA-256 — FolloUp's screens and overlays, the kit's
+// overlays and the status line, and each page of the kit.
+std::map<std::string, std::string> s_frames;
 
 void Measure(const std::string &name)
 {
@@ -1325,7 +1423,8 @@ void Measure(const std::string &name)
     CheckRingMove(v);
     std::string file = name;
     for (char &c : file) if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
-    SavePng("build/host/audit/" + file + ".png", v.frame);
+    const std::string sha = SavePng("build/host/audit/" + file + ".png", v.frame);
+    s_frames[file + ".png"] = sha;
     // The controls standing on the light dither, each its glass box and name, beside the view: the words and marks on them are the only pixels the
     // keyline may change, so a before and after of the views is diffed control by control (docs: the keyline's gate-2 sheet).
     if (FILE *faces = std::fopen(("build/host/audit/" + file + ".faces.txt").c_str(), "w")) {
@@ -2036,6 +2135,249 @@ int CheckLeftEdgeFixture()
     return bad;
 }
 
+// --- The exemption fixture: each exemption of the spacing and edge measures, on a known layout ----------------------------------
+// The measures carry four exemptions (DESIGN → Layout → Spacing, Regions): the status bar is no neighbour of the title; a paged list's rows are read by their boxes; a button
+// anchored `xl` over the footer's tiles takes the page's room above it; an overlay's words are read apart from the page under it. Each stands here on a layout that
+// would be a finding without it: one layout the exemption clears, and the same layout one step off it, still found, so a measure that exempted too much or too little fails.
+
+// A black block `w` by `h` that draws, and takes no touch and no scroll.
+lv_obj_t *FixtureBlock(lv_obj_t *parent, int w, int h)
+{
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_bg_color(b, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(b, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    return b;
+}
+
+// A flex column 480 wide and `h` tall at `y`, no padding and no gap.
+lv_obj_t *FixtureColumn(lv_obj_t *parent, int y, int h)
+{
+    lv_obj_t *c = lv_obj_create(parent);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_pos(c, 0, y);
+    lv_obj_set_size(c, kW, h);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    return c;
+}
+
+// A fixed-size box at (`x`, `y`) with no style, no scroll and no touch: the parent a label's left edge is read against.
+lv_obj_t *FixtureBox(lv_obj_t *parent, int x, int y, int w, int h)
+{
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_set_size(b, w, h);
+    lv_obj_remove_flag(b, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    return b;
+}
+
+lv_obj_t *FixtureLabel(lv_obj_t *parent, const char *words, const lv_font_t *font, int x = 0, int y = 0)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_label_set_text(l, words);
+    lv_obj_set_pos(l, x, y);
+    return l;
+}
+
+// What `check` adds to the metrics of `v` under `name`, put back after: whether it added one, and its value.
+bool MetricAdded(void (*check)(View &), View &v, const char *name, double &value)
+{
+    const size_t before = s_metrics.size();
+    check(v);
+    bool added = false;
+    for (size_t i = before; i < s_metrics.size(); ++i) {
+        if (s_metrics[i].name.rfind(name, 0) == 0) { added = true; value = s_metrics[i].value; }
+    }
+    s_metrics.resize(before);
+    return added;
+}
+
+bool SameBox(Box a, Box b) { return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2; }
+
+// The exemption fixture's shared state: the screen it draws on, the label face, the view it captures and its failures.
+struct ExemptionFixture {
+    lv_obj_t *scr = nullptr;
+    const lv_font_t *label = nullptr;
+    View v;
+    double value = 0;
+    int bad = 0;
+    void check(bool ok, const std::string &what)
+    {
+        if (!ok) { ++bad; std::printf("screen audit exemption fixture: FAIL %s\n", what.c_str()); }
+    }
+};
+
+void CheckBarExemption(ExemptionFixture &f)
+{
+    lv_obj_t *scr = f.scr;
+    const lv_font_t *label = f.label;
+    View &v = f.v;
+    double &value = f.value;
+    auto check = [&](bool ok, const std::string &what) { f.check(ok, what); };
+    // The status bar is no neighbour: a block, a lone label and a block in a column, the label as near the one as the other. Standing in the bar's rows the first
+    // block is the bar's, and no pair is read; 100 px down the same column is a lone label with two near neighbours, found.
+    lv_obj_t *column = FixtureColumn(scr, 0, 300);
+    lv_obj_set_style_pad_row(column, dt::kSpacingMd, 0);
+    FixtureBlock(column, 200, 20);
+    lv_obj_t *lone = FixtureLabel(column, "Hello", label);
+    FixtureBlock(column, 200, 20);
+    Settle();
+    Capture(v);
+    {  // the ink's bearings above and below the word differ: a margin under it makes the two gaps one
+        const std::vector<const Node *> kids = Kids(v, column);
+        check(kids.size() == 3 && kids[1]->text, "the column reads as block, label, block");
+        if (kids.size() == 3) {
+            const int above = GapBetween(kids[0]->ink, kids[1]->ink), below = GapBetween(kids[1]->ink, kids[2]->ink);
+            if (above > below) lv_obj_set_style_margin_bottom(lone, above - below, 0);
+            else lv_obj_set_style_margin_top(lone, below - above, 0);
+        }
+    }
+    Settle();
+    Capture(v);
+    check(!MetricAdded(CheckProximity, v, "lone label nearer", value), "a pair under the status bar's rows was read");
+    lv_obj_set_y(column, 100);
+    Settle();
+    Capture(v);
+    check(MetricAdded(CheckProximity, v, "lone label nearer", value) && value > 0.8,
+          "the same column below the bar did not read as a lone label at the middle of two blocks (" + std::to_string(value) + ")");
+    lv_obj_delete(column);
+}
+
+void CheckListRowsExemption(ExemptionFixture &f)
+{
+    lv_obj_t *scr = f.scr;
+    const lv_font_t *label = f.label;
+    View &v = f.v;
+    auto check = [&](bool ok, const std::string &what) { f.check(ok, what); };
+    // A paged list's rows are read by their 64 px boxes: a block holding a scrolling band of clickable rows reads as the rows' union, wider than the words' ink. A clickable
+    // directly in a block, and a scrolling band of words alone, read as the ink.
+    lv_obj_t *list = FixtureBox(scr, 40, 300, 400, 200);
+    lv_obj_t *band = lv_obj_create(list);
+    lv_obj_remove_style_all(band);
+    lv_obj_set_size(band, 400, 200);
+    lv_obj_add_flag(band, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *rows[2];
+    for (int i = 0; i < 2; ++i) {
+        rows[i] = FixtureBox(band, 0, 70 * i, 400, dt::kSpacingTarget);
+        lv_obj_add_flag(rows[i], LV_OBJ_FLAG_CLICKABLE);
+        FixtureLabel(rows[i], "Row", label);
+    }
+    lv_obj_t *direct = FixtureBox(scr, 40, 520, 400, 80);
+    lv_obj_t *button = FixtureBox(direct, 0, 0, 400, dt::kSpacingTarget);
+    lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    FixtureLabel(button, "Direct", label);
+    lv_obj_t *words = FixtureBox(scr, 40, 620, 400, 80);
+    lv_obj_t *words_band = lv_obj_create(words);
+    lv_obj_remove_style_all(words_band);
+    lv_obj_set_size(words_band, 400, 80);
+    lv_obj_add_flag(words_band, LV_OBJ_FLAG_SCROLLABLE);
+    FixtureLabel(words_band, "Words", label);
+    Settle();
+    Capture(v);
+    check(v.nodes.count(list) && v.nodes.count(direct) && v.nodes.count(words), "the three blocks are on the view");
+    if (v.nodes.count(list) && v.nodes.count(direct) && v.nodes.count(words)) {
+        const Box rows_union = Join(Coords(rows[0]), Coords(rows[1]));
+        const Box got = SpacingExtent(v, v.nodes[list]);
+        check(SameBox(got, rows_union), "a list's extent is its rows' boxes, " + std::to_string(rows_union.y1) + ".." + std::to_string(rows_union.y2) + " not " + std::to_string(got.y1) + ".." + std::to_string(got.y2));
+        check(!SameBox(got, v.nodes[list].ink), "the rows' boxes are no wider than the words' ink, so the fixture proves nothing");
+        check(SameBox(SpacingExtent(v, v.nodes[direct]), v.nodes[direct].ink), "a clickable standing directly in a block read as a list's row");
+        check(SameBox(SpacingExtent(v, v.nodes[words]), v.nodes[words].ink), "a scrolling band with no clickable in it read as a list");
+    }
+    lv_obj_delete(list);
+    lv_obj_delete(direct);
+    lv_obj_delete(words);
+}
+
+void CheckAnchoredButtonExemption(ExemptionFixture &f)
+{
+    lv_obj_t *scr = f.scr;
+    View &v = f.v;
+    double &value = f.value;
+    auto check = [&](bool ok, const std::string &what) { f.check(ok, what); };
+    // A button anchored `xl` over the footer's tiles takes the page's room above it. A column 688 tall holds a block and the button at its foot, 37 px between them: the
+    // button stands at the anchored Y and the gap is the page's. One pixel shorter, the button is a pixel off and the gap 36, and a block in the button's place leaves
+    // the gap 37 with no button: each is found.
+    for (int variant = 0; variant < 3; ++variant) {
+        lv_obj_t *page = FixtureColumn(scr, 0, widgets::AnchoredButtonY(kH) + dt::kSpacingTarget - (variant == 1 ? 1 : 0));
+        lv_obj_set_flex_align(page, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        FixtureBlock(page, 200, 587);
+        if (variant == 2) {
+            FixtureBlock(page, 200, dt::kSpacingTarget);
+        } else {
+            lv_obj_t *anchored = lv_button_create(page);
+            lv_obj_remove_style_all(anchored);
+            lv_obj_set_size(anchored, 200, dt::kSpacingTarget);
+            lv_obj_set_style_bg_color(anchored, lv_color_black(), 0);
+            lv_obj_set_style_bg_opa(anchored, LV_OPA_COVER, 0);
+            lv_group_remove_obj(anchored);
+        }
+        Settle();
+        Capture(v);
+        const bool found = MetricAdded(CheckOneOffs, v, "spacing values off", value) && value > 0;
+        check(found == (variant != 0),
+              variant == 0 ? "a button anchored xl over the footer's tiles was found as a gap off the scale"
+              : variant == 1 ? "a button one pixel off the anchored place was not found"
+                             : "a block, no button, in the anchored place was not found");
+        lv_obj_delete(page);
+    }
+}
+
+void CheckOverlayExemption(ExemptionFixture &f)
+{
+    lv_obj_t *scr = f.scr;
+    const lv_font_t *label = f.label;
+    View &v = f.v;
+    auto check = [&](bool ok, const std::string &what) { f.check(ok, what); };
+    // An overlay's words are read apart from the page under it: a page's word at x 40 and a sheet's at x 100 are one edge when the sheet is open — on the top layer, or
+    // a floating child of the screen — and the page's alone when it is not.
+    lv_obj_t *page = FixtureBox(scr, 40, 100, 400, 100);
+    FixtureLabel(page, "Page", label);
+    Settle();
+    Capture(v);
+    const std::vector<std::string> alone = LeftEdges(v);
+    check(alone.size() == 1 && alone[0].find("'Page'") != std::string::npos, "the page alone reads one left edge, its word's, not " + Join(alone, 6));
+    for (int where = 0; where < 2; ++where) {
+        lv_obj_t *sheet = FixtureBox(where == 0 ? lv_layer_top() : scr, 100, 400, 300, 100);
+        if (where == 1) lv_obj_add_flag(sheet, LV_OBJ_FLAG_FLOATING);
+        FixtureLabel(sheet, "Sheet", label);
+        Settle();
+        Capture(v);
+        const std::vector<std::string> edges = LeftEdges(v);
+        const std::string at = where == 0 ? "a sheet on the top layer" : "a floating sheet";
+        check(edges.size() == 1, at + " reads " + std::to_string(edges.size()) + " left edges, not the sheet's one: " + Join(edges, 6));
+        check(edges.size() == 1 && edges[0].find("'Sheet'") != std::string::npos, at + "'s edge is not its own word: " + Join(edges, 6));
+        lv_obj_delete(sheet);
+    }
+}
+
+int CheckExemptionFixture()
+{
+    lv_obj_t *before = lv_screen_active();
+    ExemptionFixture f;
+    f.scr = RingFixtureScreen();
+    f.label = ui::Bitcount(dt::kTypographyLabel.size_px, dt::kTypographyLabel.weight);
+    if (f.label == nullptr) {
+        std::printf("screen audit exemption fixture: FAIL no Bitcount face for label\n");
+        lv_screen_load(before);
+        lv_obj_delete(f.scr);
+        return 1;
+    }
+    f.v.name = "fixture";
+    CheckBarExemption(f);
+    CheckListRowsExemption(f);
+    CheckAnchoredButtonExemption(f);
+    CheckOverlayExemption(f);
+    lv_screen_load(before);
+    lv_obj_delete(f.scr);
+    std::printf("screen audit exemption fixture: %s\n", f.bad ? "FAIL" : "the bar, a list's rows, the anchored button and a sheet's words, each as exempt as it should be");
+    return f.bad;
+}
+
 // LVGL on the host: its heap grown as the firmware's PSRAM grows it, a glass-sized display read as the glass reads it, and
 // a keypad in a group, as the buttons are.
 bool StartLvgl()
@@ -2064,6 +2406,146 @@ bool StartLvgl()
     lv_group_set_default(s_group);
     lv_indev_set_group(s_keys, s_group);
     return true;
+}
+
+// --- The frames gate: the approved frames, as a committed record ----------------------------------------------------------------
+// The person approved each view on the glass — FolloUp's screens and overlays, the kit's overlays and the status line, and each page of the kit; tests/host/approved_frames.sha
+// holds each one's hash, in `shasum -a 256` form (so `cd build/host/audit && shasum -a 256 -c ../../../tests/host/approved_frames.sha` reads it too). The audit fails when
+// a view's frame differs from its line, a view has no line, a line has no view, a line is malformed or doubled, or there is no record at all: a UI layer that drifts — a
+// margin, a gap, a face — moves a pixel and stops here, whoever wrote it. A change meant to move a frame is approved first (the ui-designer's gates 1 and 2); then the
+// run's own record, build/host/audit/approved_frames.proposed, replaces the committed one, written with the Write tool.
+constexpr const char *kApprovedFrames = "tests/host/approved_frames.sha";
+constexpr const char *kProposedFrames = "build/host/audit/approved_frames.proposed";
+
+// The record as read: its lines by file, whether there was such a file, and each line that could not be taken as one frame.
+struct Record {
+    bool found = false;
+    std::map<std::string, std::string> frames;
+    std::vector<std::string> faults;
+};
+
+// Whether `s` is `n` lower-case hex digits: a SHA-256, as `shasum -a 256` prints it.
+bool IsHash(const std::string &s)
+{
+    return s.size() == 64 && std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+// A record's text: "<hash>  <file>.png" a line, blank lines allowed. A line of any other shape, or a file named twice, is a fault, never skipped.
+Record ParseFrames(const std::string &text)
+{
+    Record rec;
+    rec.found = true;
+    size_t at = 0, number = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        ++number;
+        std::vector<std::string> words;
+        size_t i = 0;
+        while (i < line.size()) {
+            while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) ++i;
+            size_t j = i;
+            while (j < line.size() && !std::isspace(static_cast<unsigned char>(line[j]))) ++j;
+            if (j > i) words.push_back(line.substr(i, j - i));
+            i = j;
+        }
+        if (words.empty()) continue;
+        const bool png = words.size() == 2 && words[1].size() > 4 && words[1].compare(words[1].size() - 4, 4, ".png") == 0 && words[1].find('/') == std::string::npos;
+        if (!png || !IsHash(words[0])) {
+            rec.faults.push_back("line " + std::to_string(number) + " is no \"<sha-256>  <file>.png\": " + line.substr(0, 60));
+        } else if (rec.frames.count(words[1])) {
+            rec.faults.push_back("line " + std::to_string(number) + " names " + words[1] + " again");
+        } else {
+            rec.frames[words[1]] = words[0];
+        }
+    }
+    return rec;
+}
+
+// The record in the file at `path`; `found` stays false when there is no such file.
+Record ReadFrames(const char *path)
+{
+    FILE *f = std::fopen(path, "r");
+    if (f == nullptr) return {};
+    std::string text;
+    char chunk[512];
+    size_t got;
+    while ((got = std::fread(chunk, 1, sizeof chunk, f)) > 0) text.append(chunk, got);
+    std::fclose(f);
+    return ParseFrames(text);
+}
+
+// What stops the gate, one line each: no record, a line that is no frame, and each frame that differs from the approved one, has no line, or is a line with no view.
+// An empty list is the only pass; a record or a run with nothing in it is a finding, never a pass.
+std::vector<std::string> GateFindings(const Record &rec, const std::map<std::string, std::string> &drawn)
+{
+    std::vector<std::string> findings;
+    if (!rec.found) {
+        findings.push_back(std::string("no ") + kApprovedFrames + " — the record of the approved frames");
+        return findings;
+    }
+    for (const std::string &fault : rec.faults) findings.push_back(fault);
+    if (drawn.empty()) findings.push_back("this run drew no frames");
+    for (const auto &[name, sha] : drawn) {
+        const auto it = rec.frames.find(name);
+        if (it == rec.frames.end()) findings.push_back(name + ": a view with no line in the record");
+        else if (it->second != sha) findings.push_back(name + ": the frame is not the approved one");
+    }
+    for (const auto &entry : rec.frames) {
+        if (!drawn.count(entry.first)) findings.push_back(entry.first + ": a line in the record, no such view");
+    }
+    return findings;
+}
+
+// The hash and the gate itself, before any screen: a known digest, a pass, and each way to fail — a changed frame, a view with no line, a line with no view, no record
+// file, a malformed line, a doubled line, an empty record — every one stops the gate.
+int CheckFramesFixture()
+{
+    int bad = 0;
+    auto expect = [&](bool ok, const char *what) {
+        if (!ok) { std::printf("screen audit: frames gate fixture: %s\n", what); ++bad; }
+    };
+    expect(Sha256Hex({'a', 'b', 'c'}) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of \"abc\" misread");
+    expect(Sha256Hex({}) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256 of nothing misread");
+    const std::string h1(64, '1'), h2(64, '2'), h3(64, '3'), h4(64, '4'), h5(64, '5');
+    const std::string record = h1 + "  a.png\n" + h2 + "  b.png\n\n" + h4 + "  d.png\n";
+    const std::map<std::string, std::string> same = {{"a.png", h1}, {"b.png", h2}, {"d.png", h4}};
+    const std::map<std::string, std::string> drawn = {{"a.png", h1}, {"b.png", h3}, {"c.png", h5}};
+    const Record good = ParseFrames(record);
+    expect(good.found && good.faults.empty() && good.frames.size() == 3, "a well-formed record, with a blank line, misread");
+    expect(GateFindings(good, same).empty(), "the approved frames against themselves find a change");
+    expect(GateFindings(good, drawn).size() == 3, "a changed frame, a new view and a view that is gone make three findings");
+    expect(GateFindings(ReadFrames("build/host/no_such_record.sha"), same).size() == 1, "no record file did not stop the gate");
+    const Record malformed = ParseFrames(h1 + "  a.png\n" + "not-a-hash  b.png\n" + h4 + "  d.png\n");
+    expect(malformed.faults.size() == 1 && !GateFindings(malformed, same).empty(), "a line with no hash did not stop the gate");
+    expect(!GateFindings(ParseFrames(h1 + "  a.png extra\n" + h2 + "  b.png\n" + h4 + "  d.png\n"), same).empty(), "a line with a third word did not stop the gate");
+    expect(!GateFindings(ParseFrames(h1 + "  a\n" + h2 + "  b.png\n" + h4 + "  d.png\n"), same).empty(), "a file with no .png did not stop the gate");
+    expect(!GateFindings(ParseFrames(h1 + "  a.png\n" + h1 + "  a.png\n" + h2 + "  b.png\n" + h4 + "  d.png\n"), same).empty(), "a doubled line did not stop the gate");
+    expect(!GateFindings(ParseFrames(h1 + "  a.png\n" + h3 + "  a.png\n" + h2 + "  b.png\n" + h4 + "  d.png\n"), same).empty(), "a file named twice with two hashes did not stop the gate");
+    expect(!GateFindings(ParseFrames(h1 + "  a.png\n" + h2 + "  b.png\n"), same).empty(), "a view with no line in the record did not stop the gate");
+    expect(!GateFindings(ParseFrames(record + h5 + "  e.png\n"), same).empty(), "a line with no view did not stop the gate");
+    expect(!GateFindings(ParseFrames(""), {}).empty(), "an empty record against an empty run did not stop the gate");
+    return bad;
+}
+
+// Writes the run's own record beside the frames, then compares it with the committed one. 0 when they are the same.
+int CheckFrames()
+{
+    if (FILE *f = std::fopen(kProposedFrames, "w")) {
+        for (const auto &[name, sha] : s_frames) std::fprintf(f, "%s  %s\n", sha.c_str(), name.c_str());
+        std::fclose(f);
+    }
+    const std::vector<std::string> findings = GateFindings(ReadFrames(kApprovedFrames), s_frames);
+    for (const std::string &c : findings) std::printf("screen audit: FRAMES GATE: %s\n", c.c_str());
+    if (!findings.empty()) {
+        std::printf("screen audit: FRAMES GATE: %zu findings over %zu views against %s — a change meant to move a frame goes through the ui-designer's gates 1 and 2 first, "
+                    "then this run's %s replaces the record\n", findings.size(), s_frames.size(), kApprovedFrames, kProposedFrames);
+        return 1;
+    }
+    std::printf("screen audit: frames gate: %zu views, each the approved frame\n", s_frames.size());
+    return 0;
 }
 
 // The folders the audit writes, with last run's views taken away, as this run may not have them all.
@@ -2099,7 +2581,10 @@ int main()
     MapFaces();
     FindOffsetCb();
     // A measure that misreads a known layout would misread every screen.
-    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckLeftEdgeFixture() != 0 || CheckInstructionFixture() != 0) return 1;
+    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckLeftEdgeFixture() != 0 || CheckInstructionFixture() != 0 || CheckFramesFixture() != 0 ||
+        CheckExemptionFixture() != 0) {
+        return 1;
+    }
     PrepareOutput();
 
     // FolloUp as main's feature list and app_shell start it — Install, Seal, its routes at kBoardUp, Home the root — and the kit's
@@ -2142,5 +2627,5 @@ int main()
     std::printf("screen audit: %zu views, %zu metrics, %d outside their range (reported, never failed) — "
                 ".cache/harness/proxies/ui-designer.json, build/host/audit/\n",
                 s_views.size(), s_metrics.size(), outside);
-    return 0;
+    return CheckFrames();
 }

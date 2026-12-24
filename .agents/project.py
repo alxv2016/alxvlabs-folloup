@@ -42,7 +42,7 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 # CMakeLists.txt — draw nothing, and the port of the old logic changes them alone, with no UI judge (the person,
 # 2026-12-21: "stop doing ui ux work, focus on the logic port"). A new screen's files are added here.
 FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
-    "card.*", "details.*", "empty_block.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
+    "card.*", "details.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
     "network_details.*", "news.*", "notes.*", "power_off.*", "record.*", "request_button.*", "settings.*",
     "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
@@ -158,7 +158,7 @@ ASK_COMMANDS = [
 # OTA tools, resetting and walking the Sticky; and "Kit edits + installs": ESP-IDF and its tools. The line keeps the
 # program, the words matched here, the port, the build folder and the key a walk pressed — never another argument.
 # The first row that fits is the one logged.
-CONSOLE_WORDS = ("key", "sound", "shot", "help", "mock", "sleep",  # bench_console's and the features'
+CONSOLE_WORDS = ("key", "sound", "shot", "help", "sleep",  # bench_console's and the features'
                  "bench", "anim", "pages", "stop", "speed")  # and the hardware test's, in the bench build
 LOGGED_COMMANDS = [
     # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG
@@ -330,7 +330,9 @@ WALKS = [("console_word.py", "key")]
 # code as it was at the yes. "kit-log" asks for no yes: the change is logged by `verify.py kitlog`. `verify.py approve
 # <file> --kind <kind>` records each yes with the file's hash.
 GATES = [
-    ("a screen or component", UI_PATHS, ("mock", "built")),
+    # The approved-frames record (tests/host/approved_frames.sha) changes only with the person's yes to the moved
+    # screen: the person's "Layout check and frames gate", 2026-12-23.
+    ("a screen or component", UI_PATHS + ("tests/host/approved_frames.sha",), ("mock", "built")),
     # A token value is seen on every screen at once: its change is drafted as a specimen (swatches, the type scale,
     # a screen or two before and after) and approved before the token files change.
     ("a design token or principle", (DESIGN_FILE,) + TOKEN_FILES, ("mock",)),

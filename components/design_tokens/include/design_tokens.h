@@ -125,6 +125,7 @@ inline constexpr int16_t kSpacingLg = 24;
 inline constexpr int16_t kSpacingXl = 32;
 inline constexpr int16_t kSpacing2xl = 48;
 inline constexpr int16_t kSpacingEdge = kSpacingLg;
+inline constexpr int16_t kSpacingPort = kSpacingMd;
 inline constexpr int16_t kSpacingFocusOffset = 4;
 inline constexpr int16_t kSpacingTarget = 64;
 inline constexpr int16_t kSpacingContent = 432;

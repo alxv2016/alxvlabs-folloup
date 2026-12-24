@@ -146,6 +146,11 @@ The firmware keeps a small serial console for the bench. Type a word into a moni
 | `shot` | Sends a screenshot of the reTerminal Sticky's screen (read it with the script below) |
 | `key up\|down\|ok\|hold [n]` | Presses a button `n` times through the real input path |
 | `sound [name\|band]` | Lists or plays the buzzer's sounds |
+| `sleep [now\|chip]` | Says where the auto-sleep countdown is; `now` puts the panel to sleep, `chip` the chip too |
+| `clock` | Says whether the clock is set, where its time came from and the zone |
+| `welcome [unset]` | Prints the first-run flag; `unset` makes the next boot a first run |
+| `wifi`, `gemini` | Join a network and store the Gemini key from the console, for a bench with no screen walk |
+| `mic` | Prints the microphone's status |
 | `help` | Lists them |
 
 A bench build adds the hardware test, with its own screens and the words `bench`, `anim`, `pages`, `stop` and `speed`; the shipped firmware holds none of it. Build it with

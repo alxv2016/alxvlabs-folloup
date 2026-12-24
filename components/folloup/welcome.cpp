@@ -87,15 +87,7 @@ void OnLeave(void *)
 // The column the card and the indicator stand in: `edge` in from the glass's sides, `md` above and below and between, as the kit's carousel asks (widgets/carousel.h).
 lv_obj_t *MakeContent(lv_obj_t *root)
 {
-    lv_obj_t *content = card::Plain(root);
-    lv_obj_set_width(content, lv_pct(100));
-    lv_obj_set_flex_grow(content, 1);
-    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(content, dt::kSpacingEdge, 0);
-    lv_obj_set_style_pad_ver(content, dt::kSpacingMd, 0);
-    lv_obj_set_style_pad_row(content, dt::kSpacingMd, 0);
-    ui::LetRingOut(content);
-    return content;
+    return widgets::MakeStack(root, {.side = widgets::SideMargin::kEdge, .top = dt::kSpacingMd, .bottom = dt::kSpacingMd, .gap = dt::kSpacingMd, .fill = true, .rings_out = true});
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)

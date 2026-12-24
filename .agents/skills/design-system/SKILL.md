@@ -149,7 +149,7 @@ Run from the repo root:
 ```sh
 python3 .agents/skills/design-system/scripts/design_check.py --file docs/STICKY_DESIGN_TOKENS.md  # D1, D2, D4–D6: the pairs on both refreshes
 python3 .agents/skills/design-system/scripts/token_check.py               # T1: colour literals in UI files
-python3 .agents/skills/design-system/scripts/layout_check.py              # G4, G6: the UI files (layout-rules.md §4)
+python3 .agents/skills/design-system/scripts/layout_check.py              # G4, G6, G7: the UI files (layout-rules.md §4)
 python3 .agents/skills/design-system/scripts/typography_check.py          # Y8: the UI files (typography-rules.md §4)
 python3 .agents/skills/design-system/scripts/design_check.py --test       # each check's own cases
 python3 .agents/skills/design-system/scripts/token_check.py --test

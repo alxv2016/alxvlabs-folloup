@@ -76,8 +76,8 @@ proxy for it.**
   only on the ink, to the person or in a photo. `tests/bench/screenshot.py` takes the one-bit frame the firmware sent,
   which proves the layout and not the ink.
 - **The board is the real thing for behaviour** — the app flashed with `tests/bench/flash.py`, the boot checked by
-  `tests/bench/boot_check.py`, the screen reached by `console_word.py` (`key up|down|ok`, `mock <variant>`) through
-  the real input path.
+  `tests/bench/boot_check.py`, the screen reached by `console_word.py` (`key up|down|ok`) through
+  the real input path, on the live data the card and the services give.
 - **Both boards when the refresh or the drivers change** — a V1.0 (SSD1677) and a V2.0 (SSD2677) share one image and no
   command set ([STICKY_HARDWARE_SPECS §1.2](../../../../docs/STICKY_HARDWARE_SPECS.md#12-shared-spi-bus-and-display)).
 - **Suspect the observation before the system** — when a check fails, or passes too easily, first confirm it looked at
@@ -237,7 +237,7 @@ scattered across files.**
 - **When:** stateful logic, code that branches a lot, or one shape assumption repeated across files.
 - **A screen's states are one value** — `SummaryPhase { kIdle, kStarted, kSucceeded, kFailed }` in
   `components/folloup/mock_model.h`, with one case each, not booleans that must agree. Each state a UX brief designs is
-  one case, and one `mock` variant on the bench.
+  one case, reached in a host test through the live model and its stand-in services.
 - **Reach for** a state machine instead of flags, a typed model instead of loose parameters, a table instead of a branch
   in every file — the footer's one table (`footer.cpp`), the routes by id, the sound words by `sound::Word`.
 - **Make illegal states unrepresentable** — "transcribing and failed" cannot be written when the phase is one value.
@@ -397,7 +397,7 @@ instead of working by hand.**
   (§12).
 - **A deterministic script beats several agents working by judgment** — save agents for the judgment calls.
 - **Build the smallest script that does the job**, never a framework — as `make_marks.py` documents how the glyphs are
-  cut, and a `mock` bench word puts each variant on the glass.
+  cut, and `console_word.py` presses the keys through the real input path.
 - **Have it print its result, not its work.**
 - **Applying this leaves a file** — a script, a check or a bench word in the diff; commit it when the work outlives the
   session.
@@ -430,10 +430,10 @@ instead of working by hand.**
 - **When:** a new interaction, a visual direction, a waveform or an architecture the firmware has no example of; a
   decision that depends on feel.
 - **Make the options differ in kind**, not in one value.
-- **Compare them side by side, on the glass where feel matters** — a mock at 480 × 800 in DESIGN.md's tokens, then a
-  `mock` variant on the Sticky — show the person and recommend one with the evidence.
+- **Compare them side by side, on the glass where feel matters** — a mock at 480 × 800 in DESIGN.md's tokens, then the
+  built screen on the Sticky — show the person and recommend one with the evidence.
 - **Settle by prototype what a prototype can settle**; leave to the person what only taste or product direction can.
-- **Keep prototypes cheap** — a mock in the scratchpad, a `mock` variant, a host fixture such as
+- **Keep prototypes cheap** — a mock in the scratchpad, a host fixture such as
   `tests/host/kit_page.cpp`.
 - **Follow the precedent where one exists** — the kit's widgets, the agent deck's ported look; consistency beats
   novelty.

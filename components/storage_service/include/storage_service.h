@@ -63,8 +63,6 @@ using MountedFilesystemHandler = esp_err_t (*)(const char *mount_point, void *co
 // and the snapshot says what the card is. Call at kBoardUp, before the panel (STICKY_HARDWARE_SPECS §7).
 esp_err_t Init();
 void SetEventHandler(EventHandler handler, void *context);
-// Logs the state, the card's size and free space, and the first entries of its root: the bench word `card`.
-void LogDebugStatus();
 // Waits for a running scan or format to let the card go (it takes the card's mutex); GetSnapshot().mounted is the
 // read that never waits.
 bool IsMounted();

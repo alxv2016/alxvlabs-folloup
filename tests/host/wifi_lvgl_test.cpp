@@ -4,7 +4,7 @@
 // gate-2 sheet beside the approved mock, and what must hold of them: the column and its gaps, the rows' marks, the walk and where it opens, five a page, the keyboard's one step (Cancel
 // discards, Connect joins at once), an open network, each toast with its sound, Connect's disabled reason, the long name's pass, news that lands under a covering screen, the shared radio,
 // the footer's tile and the model's writes (FOLLOUP_UI_PORT §16).
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/empty_block.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sticky.cpp components/folloup/card.cpp components/folloup/wifi.cpp components/folloup/network_details.cpp components/folloup/news.cpp components/folloup/request_button.cpp components/folloup/mock_model.cpp
 // Build and run: bash tests/host/run.sh wifi_lvgl
 
 #include <cstdint>
@@ -18,7 +18,6 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
-#include "../../components/folloup/empty_block.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/mock_model.h"
@@ -743,10 +742,10 @@ void CheckEmpty(WifiVariant variant, const char *words, const char *frame)
     Open(variant);
     const fw::Parts p = P();
     Check(p.row_count == 0 && Hidden(p.host) && !Hidden(p.empty) && Hidden(p.count), std::string(frame) + ": the list and the count give way to the empty block");
-    Check(TextOf(folloup::EmptyBlockWords(p.empty)) == words, std::string(frame) + ": the line reads " + words + " (" + TextOf(folloup::EmptyBlockWords(p.empty)) + ")");
+    Check(TextOf(widgets::EmptyBlockWords(p.empty)) == words, std::string(frame) + ": the line reads " + words + " (" + TextOf(widgets::EmptyBlockWords(p.empty)) + ")");
     const Box empty = Coords(p.empty);
     Check(empty.x1 == 24 && empty.W() == 432 && empty.y1 == 148 && empty.H() == 384, std::string(frame) + ": the block stands where the list did (" + N(empty.y1) + ")");
-    Check(Disabled(p.connect) && widgets::DisabledReason(p.connect) == folloup::EmptyBlockWords(p.empty), std::string(frame) + ": Connect is disabled and its reason is the empty line");
+    Check(Disabled(p.connect) && widgets::DisabledReason(p.connect) == widgets::EmptyBlockWords(p.empty), std::string(frame) + ": Connect is disabled and its reason is the empty line");
     Check(!Disabled(p.scan) && lv_group_get_focused(G()) == p.scan && !Ringed(p.scan), std::string(frame) + ": Scan is live and takes the focus with no ring");
     lv_group_focus_obj(p.scan);
     Down();
@@ -775,7 +774,7 @@ void TestScan()
     Open(WifiVariant::kW4);
     Ring(P().scan);
     Click(P().scan);
-    Check(D().scan == ScanPhase::kRunning && TextOf(folloup::EmptyBlockWords(P().empty)) == "Scanning for networks\xE2\x80\xA6" && Disabled(P().connect), "a press on Scan starts the scan: the empty line says Scanning for networks\xE2\x80\xA6");
+    Check(D().scan == ScanPhase::kRunning && TextOf(widgets::EmptyBlockWords(P().empty)) == "Scanning for networks\xE2\x80\xA6" && Disabled(P().connect), "a press on Scan starts the scan: the empty line says Scanning for networks\xE2\x80\xA6");
     Check(lv_group_get_focused(G()) == P().scan && Ringed(P().scan), "the ring stays on Scan");
     Click(P().scan);
     Check(D().scan == ScanPhase::kRunning, "a second press while it runs starts no second scan");
@@ -797,11 +796,11 @@ void TestScan()
     Open(WifiVariant::kW3);
     folloup::FinishScan(ScanResult::kNone);
     fw::Apply(D(), folloup::Status());
-    Check(TextOf(folloup::EmptyBlockWords(P().empty)) == "No networks found", "a scan that finds none says No networks found");
+    Check(TextOf(widgets::EmptyBlockWords(P().empty)) == "No networks found", "a scan that finds none says No networks found");
     Check(!folloup::FinishScan(ScanResult::kFound), "no scan runs once it landed");
     Open(WifiVariant::kW6);
     Click(P().scan);
-    Check(D().scan == ScanPhase::kDone && TextOf(folloup::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings.", "with Wi-Fi off a press on Scan starts nothing, as the earlier firmware's returns false");
+    Check(D().scan == ScanPhase::kDone && TextOf(widgets::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings.", "with Wi-Fi off a press on Scan starts nothing, as the earlier firmware's returns false");
 }
 
 // A name too long for its row: a plain cut at rest, no mark; ringed, it pages by whole words with "…", a step each 5 s, one pass, and stays on its first page.
@@ -947,7 +946,7 @@ void TestSharedRadio()
     Open(WifiVariant::kW1);
     folloup::SetWifi(false);
     fw::Apply(D(), folloup::Status());
-    Check(P().row_count == 0 && TextOf(folloup::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings." && Disabled(P().connect) && Hidden(P().host),
+    Check(P().row_count == 0 && TextOf(widgets::EmptyBlockWords(P().empty)) == "Wi-Fi is off. Turn it on in Settings." && Disabled(P().connect) && Hidden(P().host),
           "Settings' toggle off empties the page and says Wi-Fi is off");
     Check(folloup::Status().wifi == widgets::WifiState::kOff, "and the bar says off");
     folloup::SetWifi(true);

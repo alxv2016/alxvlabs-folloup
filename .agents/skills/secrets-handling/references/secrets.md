@@ -195,7 +195,7 @@ switch.**
 
 - **FolloUp's console is the `bench_console` feature's**, on UART0 through the CH343P (`sdkconfig.defaults`:
   `CONFIG_ESP_CONSOLE_UART_DEFAULT`), and it runs in every build: its own `key`, `sound`, `shot` and `help`, and the
-  words a feature adds through `app_hooks::OnConsoleWord` (the `folloup` feature's `mock`, `archive`, `card`, `clock`,
+  words a feature adds through `app_hooks::OnConsoleWord` (the `folloup` feature's `clock`,
   `welcome`, `gemini`, `wifi`, `mic` and `sleep`; in the bench build, the hardware test's `bench`, `anim`, `pages`,
   `stop` and `speed`). None takes a secret but `gemini key`, below, and a new word that would goes behind its own
   switch.
