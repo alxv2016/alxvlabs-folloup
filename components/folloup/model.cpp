@@ -970,14 +970,25 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited)
     }
     const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
     time_edited = time_edited || !now.clock_set;  // a clock never set has no time to leave running: the rollers' is kept
-    if (now.connected) {
-        const bool asked = s_live_clock->write_zone(kept) && s_live_clock->sync();
-        s_time.sync = {asked ? TimePhase::kStarted : TimePhase::kFailed, s_time.sync.generation + 1, false};
-        return true;
-    }
     bool written = s_live_clock->write_zone(kept);
     written = written && (!time_edited || s_live_clock->write(rollers));
     s_time.save = {written ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.save.generation + 1, false};
+    return true;
+}
+
+bool SyncTime(int zone)
+{
+    const TimeData &now = Time();
+    if (s_live_clock == nullptr || s_time.sync.phase == TimePhase::kStarted) {
+        return false;
+    }
+    if (!now.connected) {
+        s_time.sync = {TimePhase::kOffline, s_time.sync.generation + 1, false};
+        return true;
+    }
+    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
+    const bool asked = s_live_clock->write_zone(kept) && s_live_clock->sync();
+    s_time.sync = {asked ? TimePhase::kStarted : TimePhase::kFailed, s_time.sync.generation + 1, false};
     return true;
 }
 

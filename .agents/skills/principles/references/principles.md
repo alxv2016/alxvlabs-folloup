@@ -381,7 +381,8 @@ same change.**
   bench script sends, the Sticky Playground entry's version, the release's three parts at their offsets. Those need a
   migration path (§12), and removing them is the person's decision.
 - **An NVS key renamed without a migration loses every board's saved setting on update.** NVS holds the time
-  zone, `timezone`/`tz_name`, and the Wi-Fi network, `wifi`/`ssid` and `password`, the earlier firmware's keys; a
+  zone, `timezone`/`tz_name`, and the Wi-Fi network, `wifi`/`ssid` and `password`, the earlier firmware's keys. It
+  holds FolloUp's time override, `timezone`/`time_override`, too. A
   feature that stores something more there updates `KEPT` in `make_dist.py` ([APP_ARCHITECTURE §8](../../../../docs/APP_ARCHITECTURE.md#8-browser-flashing)).
 
 ---

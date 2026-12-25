@@ -30,6 +30,7 @@ constexpr const char *kMonth = "Month";
 constexpr const char *kDay = "Day";
 constexpr const char *kYear = "Year";
 constexpr const char *kSave = "Save";
+constexpr const char *kSync = "Sync";
 constexpr const char *kSaved = "Time saved";
 constexpr const char *kSaveFailed = "Couldn\xE2\x80\x99t save the time. Try again.";
 constexpr const char *kSyncWait = "Syncing time\xE2\x80\xA6";
@@ -38,15 +39,17 @@ constexpr const char *kSyncFailed = "Couldn\xE2\x80\x99t sync the time. Try agai
 // The accessible names that differ from the drawn words (`time_strings2.md`): never drawn, the device has no screen reader.
 constexpr const char *kMeridiemName = "AM or PM";
 constexpr const char *kSaveName = "Save time";
+constexpr const char *kSyncName = "Sync time";
 constexpr const char *kMonthNames[12] = {"January", "February", "March",     "April",   "May",      "June",
                                          "July",    "August",   "September", "October", "November", "December"};
 constexpr const char *kAmPm[2] = {"AM", "PM"};
 
 // The column is `edge`, 24 px, in from the glass's sides, 432 wide, as Settings' and Wi-Fi's are. From the top: the title `lg` under the status bar; the zone's name and field, `lg` under it; the
-// time row's rollers with their names; `lg`; the date row's; and Save anchored `xl` over the footer's tiles, as Wi-Fi's buttons are. What is left between the date row and Save is the page's
-// last gap (FOLLOUP_UI_PORT §17).
+// time row's rollers with their names; `lg`; the date row's; and Sync and Save anchored `xl` over the footer's tiles, `step-gap` apart, half the column each, as Wi-Fi's Scan and Connect are.
+// What is left between the date row and the buttons is the page's last gap (FOLLOUP_UI_PORT §17).
 constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
 constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
+constexpr int32_t kButtonW = (kColumnW - dt::kSpacingStepGap) / 2;
 constexpr int32_t kCaptionLine = dt::kTypographyCaption.line_px;
 constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kColumn);
 constexpr int32_t kZoneY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpacingLg;
@@ -58,7 +61,8 @@ constexpr int32_t kDateY = kTimeY + kRollersH + dt::kSpacingLg;
 constexpr int32_t kSaveY = widgets::AnchoredButtonY(kGlassH);
 
 static_assert(kTitleY == 68 && kZoneY == 140 && kZoneH == 104, "the title and the zone stand where the draft puts them: the name at y 140, the field under it");
-static_assert(kTimeY == 268 && kRollersH == 156 && kDateY == 448 && kSaveY == 624, "the rows stand on the 26 px scale's 32 px name lines, and Save at y 624 over the tiles");
+static_assert(kTimeY == 268 && kRollersH == 156 && kDateY == 448 && kSaveY == 624, "the rows stand on the 26 px scale's 32 px name lines, and the buttons at y 624 over the tiles");
+static_assert(kButtonW == 210, "Sync and Save are 210 wide each, as the draft puts them");
 
 struct State {
     Parts p;
@@ -68,10 +72,13 @@ struct State {
     bool sync_seen = false;        // and at the sync's
     uint32_t sync_generation = 0;
     uint32_t clock_revision = 0;   // the model's clock the rollers stand on
-    bool edited = false;           // a roller kept a change, or a zone was chosen, and Save has not kept it: the earlier firmware's `user_edited_`, which keeps the network's time off the rollers
+    bool edited = false;           // a roller kept a change, or a zone was chosen, and neither Save nor Sync has taken it: the earlier firmware's `user_edited_`, which keeps the network's time off the rollers
     bool time_edited = false;      // a roller kept a change since the last Save: only then does Save write the clock (FOLLOUP_UI_PORT §17)
     bool net_pending = false;      // the network's time arrived while a roller was open: it is shown when that roller closes
-    lv_obj_t *parked = nullptr;    // the Year roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
+    bool sync_took_edits = false;  // Sync cleared `edited` and `time_edited` for the network's time to replace the rollers; a sync that fails gives the rollers' edit back
+    bool time_edited_before = false, net_pending_before = false;  // what Sync found: the rollers' edit, and a network time that waited for an open roller
+    lv_obj_t *parked = nullptr;       // the Year roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
+    lv_obj_t *parked_sync = nullptr;  // and while Sync is
 };
 State s;
 
@@ -234,6 +241,8 @@ void TellSync(const TimeRequest &request)
     case TimePhase::kFailed:
         ShowNews(s.p.root, widgets::ToastKind::kError, kSyncFailed, kFootButtonToastLowest);
         break;
+    case TimePhase::kOffline:
+        break;  // the model's guard: Sync is disabled with no network joined, so a press never reaches it and nothing is told
     }
     if (outcome) {
         MarkTimeSyncTold();
@@ -255,23 +264,42 @@ void Tell(const TimeData &data)
     }
 }
 
-// Save is disabled while a sync runs, in the kit's disabled face, the wait toast its linked reason; the ring waits on the Year roller before it and goes back when the sync ends, if the person
-// has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §17). Its words stay "Save": the approved words have no busy label.
-void ShowSave(const TimeData &data)
+// Save and Sync are both disabled while a sync runs, in the kit's disabled face, the wait toast their linked reason; the ring waits on the Year roller before the one it was on and goes back
+// when the sync ends, if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §17). Their words stay "Save" and "Sync": the approved words have no busy label.
+// Sync is disabled too while no network is joined, the same face: Save keeps the rollers' time with no network, so it stays enabled. A ring on Sync when the network goes moves to Year and, as
+// for any button disabled for a cause, is not given back when the cause clears (DESIGN → Components → States → Busy; the person, 2026-12-25: "sync with no wifi saves nothing, should be disabled button").
+void ShowButtons(const TimeData &data)
 {
+    SetButtonOff(s.p.sync, SyncBusy(data) || !data.connected, SyncBusy(data), s.p.year.root, s.parked_sync, /*park_unringed=*/false);
     SetButtonOff(s.p.save, SyncBusy(data), SyncBusy(data), s.p.year.root, s.parked, /*park_unringed=*/false);
 }
 
-// Why Save is disabled, said in words the screen already shows and linked to it: the wait toast. Called after the toast is told, so the wait's words exist.
+// Why they are disabled, said in words the screen already shows and linked to them: the wait toast. Called after the toast is told, so the wait's words exist.
 void LinkReason(const TimeData &data)
 {
-    widgets::LinkDisabledReason(s.p.save, SyncBusy(data) ? widgets::ToastNow().words : nullptr);
+    lv_obj_t *reason = SyncBusy(data) ? widgets::ToastNow().words : nullptr;
+    widgets::LinkDisabledReason(s.p.sync, reason);
+    widgets::LinkDisabledReason(s.p.save, reason);
+}
+
+// A sync that ended in failure gives back the rollers' edit that Sync took off them: nothing replaced it, so Save can still keep it. Only the rollers' edit: Sync kept the zone before it asked, so a zone
+// pick alone is no longer pending, and the rollers follow the clock again. Or-ed, so a roller edited while the sync ran stays edited, and the network's time that waited for an open roller waits still.
+void RestoreEdits(const TimeData &data)
+{
+    if (s.sync_took_edits && data.sync.phase != TimePhase::kStarted) {
+        if (data.sync.phase == TimePhase::kFailed) {
+            s.time_edited = s.time_edited || s.time_edited_before;
+            s.edited = s.edited || s.time_edited_before;
+            s.net_pending = s.net_pending || s.net_pending_before;
+        }
+        s.sync_took_edits = false;
+    }
 }
 
 // --- What a press does ------------------------------------------------------------------------------------------------------------------------
 
-// Save keeps the zone and, with Wi-Fi connected, asks the network for the time; with none it keeps the rollers' time when a roller was edited, and leaves the clock running when only the zone was.
-// What was edited is kept either way, so the rollers follow the clock again; a failed save leaves the rollers' time edited, so Save again tries it again.
+// Save keeps the zone and, when a roller was edited or the clock was never set, the rollers' time, with Wi-Fi or without; it never asks the network. A zone alone leaves a set clock running.
+// What was edited is kept, so the rollers follow the clock again; a failed save leaves the rollers' time edited, so Save again tries it again.
 void OnSave(lv_event_t *)
 {
     if (s.p.root == nullptr || SyncBusy(Time())) {
@@ -285,6 +313,28 @@ void OnSave(lv_event_t *)
     SaveTime(widgets::DropdownSelected(s.p.zone), RollersClock(), time_edited);
     const TimeData &data = Time();
     s.time_edited = time_edited && data.save.generation != save_before && data.save.phase == TimePhase::kFailed;
+    Apply(data, Status());
+}
+
+// Sync keeps the zone chosen and asks the network for the time; with no network joined it is disabled and is never pressed. A time set in the rollers and not saved was never kept, so the network's time
+// replaces it: the page is no longer edited for the rollers, and if the sync then fails they are given back (`RestoreEdits`).
+void OnSync(lv_event_t *)
+{
+    if (s.p.root == nullptr || SyncBusy(Time())) {
+        return;
+    }
+    const bool time_edited = s.time_edited, net_pending = s.net_pending;
+    const uint32_t sync_before = Time().sync.generation;
+    SyncTime(widgets::DropdownSelected(s.p.zone));
+    const TimeData &data = Time();
+    if (data.sync.generation != sync_before && data.sync.phase == TimePhase::kStarted) {
+        s.sync_took_edits = true;
+        s.time_edited_before = time_edited;
+        s.net_pending_before = net_pending;
+        s.edited = false;
+        s.time_edited = false;
+        s.net_pending = false;
+    }
     Apply(data, Status());
 }
 
@@ -323,10 +373,15 @@ void BuildPage()
         lv_obj_add_event_cb(roller->root, OnRollerState, LV_EVENT_STATE_CHANGED, nullptr);
     }
 
-    // Save, the page's one action, the column wide.
-    s.p.save = widgets::MakeButton(root, kSave, widgets::ButtonVariant::kAction, kColumnW);
+    // Sync, the outline, then Save, the page's one action: half the column each, `step-gap` apart, as Wi-Fi's Scan and Connect.
+    // Sync is made before Save because the focus walk follows creation order (both are IGNORE_LAYOUT).
+    s.p.sync = widgets::MakeButton(root, kSync, widgets::ButtonVariant::kOutline, kButtonW);
+    lv_obj_add_flag(s.p.sync, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.sync, kColumnX, kSaveY);
+    lv_obj_add_event_cb(s.p.sync, OnSync, LV_EVENT_CLICKED, nullptr);
+    s.p.save = widgets::MakeButton(root, kSave, widgets::ButtonVariant::kAction, kButtonW);
     lv_obj_add_flag(s.p.save, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.save, kColumnX, kSaveY);
+    lv_obj_set_pos(s.p.save, kColumnX + kButtonW + dt::kSpacingStepGap, kSaveY);
     lv_obj_add_event_cb(s.p.save, OnSave, LV_EVENT_CLICKED, nullptr);
     s.clock_revision = data.clock_revision;
 }
@@ -391,7 +446,8 @@ void Apply(const TimeData &data, const widgets::DeviceStatus &status)
             ShowClock(data.clock);
         }
     }
-    ShowSave(data);
+    RestoreEdits(data);
+    ShowButtons(data);
     if (s.active) {
         Tell(data);
         LinkReason(data);  // the wait toast's words exist only once it is told, on the screen on top
@@ -428,6 +484,8 @@ const char *AccessibleName(lv_obj_t *control, char *out, size_t size)
         std::snprintf(out, size, "%s, %d", kDay, widgets::RollerValue(s.p.day));
     } else if (control == s.p.year.root) {
         std::snprintf(out, size, "%s, %d", kYear, widgets::RollerValue(s.p.year));
+    } else if (control == s.p.sync) {
+        std::snprintf(out, size, "%s", kSyncName);
     } else if (control == s.p.save) {
         std::snprintf(out, size, "%s", kSaveName);
     }

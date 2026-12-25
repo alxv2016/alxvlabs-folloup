@@ -1263,14 +1263,16 @@ void HoldOverSettings()
     Settle();
 }
 
-// Time while the network is asked for the time: Save is disabled, "Syncing time…" its reason (FOLLOUP_UI_PORT §17).
+// Time while the network is asked for the time: Sync and Save are disabled, "Syncing time…" their reason (FOLLOUP_UI_PORT §17).
 void HoldOverTime()
 {
     Fresh(Card::kHome);
     router::PushRoute("settings.time");
     Settle();
-    Click(folloup::time_page::PartsNow().save);  // Save with Wi-Fi joined asks the network for the time
-    Check(lv_screen_active() == folloup::time_page::Root() && lv_obj_has_state(folloup::time_page::PartsNow().save, LV_STATE_DISABLED), "Time is syncing: Save is disabled");
+    Click(folloup::time_page::PartsNow().sync);  // Sync with Wi-Fi joined asks the network for the time
+    Check(lv_screen_active() == folloup::time_page::Root() && lv_obj_has_state(folloup::time_page::PartsNow().sync, LV_STATE_DISABLED) &&
+              lv_obj_has_state(folloup::time_page::PartsNow().save, LV_STATE_DISABLED),
+          "Time is syncing: Sync and Save are disabled");
     CheckWaitSurvivesHold("Time", folloup::time_page::PartsNow().save, "Syncing time\xE2\x80\xA6");
     world::SyncEnds(false, true);
     Settle();
@@ -1389,7 +1391,7 @@ void TestOverTimeAndWifi()
             Land();
             const std::vector<lv_obj_t *> buttons = network ? std::vector<lv_obj_t *>{folloup::network_details::PartsNow().back, folloup::network_details::PartsNow().forget}
                                                     : wifi ? std::vector<lv_obj_t *>{folloup::wifi::PartsNow().scan, folloup::wifi::PartsNow().connect}
-                                                           : std::vector<lv_obj_t *>{folloup::time_page::PartsNow().save};
+                                                           : std::vector<lv_obj_t *>{folloup::time_page::PartsNow().sync, folloup::time_page::PartsNow().save};
             CheckFootCovered(who, buttons, saved ? 1 : 3);
             if (saved) {
                 Transcribed("Order the compost.");  // a save that landed has a transcription under way; it ends here

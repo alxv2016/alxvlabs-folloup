@@ -24,6 +24,7 @@
 
 #include "../../components/folloup/live_wifi.h"
 #include "../../components/folloup/model.h"
+#include "../../components/folloup/time_page.h"
 #include "../../components/folloup/wifi.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
@@ -89,9 +90,11 @@ lv_async_cb_t s_async = nullptr;
 int s_async_calls = 0;
 lv_obj_t *s_root = nullptr;  // the Wi-Fi screen, up while set
 int s_applies = 0;
-int s_settings_changed = 0;  // Settings told its data changed under it
+int s_time_applies = 0;      // Time's Sync told the network it stands on, in the same pass (Time is a no-op while it is not up)
+int s_settings_changed = 0; // Settings told its data changed under it
 int s_ap_failed = 0;         // Settings told the access point's start failed (it draws the toggle Off and tells the toast in the one call)
 folloup::SettingsData s_settings = {};
+folloup::TimeData s_time = {};
 widgets::DeviceStatus s_status = {};
 const folloup::LiveWifi *s_live = nullptr;
 std::vector<WifiState> s_bar;
@@ -230,7 +233,11 @@ namespace folloup {
 const SettingsData &Settings() { return s_settings; }
 const widgets::DeviceStatus &Status() { return s_status; }
 const WifiData &Wifi() { return s_live->read(); }
+const TimeData &Time() { return s_time; }
 void SetLiveWifi(const LiveWifi *live) { s_live = live; }
+namespace time_page {
+void Apply(const TimeData &, const widgets::DeviceStatus &) { ++s_time_applies; }
+}  // namespace time_page
 namespace wifi {
 lv_obj_t *Root() { return s_root; }
 void Apply(const WifiData &, const widgets::DeviceStatus &) { ++s_applies; }
@@ -773,6 +780,19 @@ void TestDrawing()
     Pass();
     Check(s_applies == 1, "with the screen up, it is drawn");
     s_root = nullptr;
+    const int time_before = s_time_applies;
+    s_time.connected = !s_time.connected;
+    Tell(ws::State::kIdle);
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_time_applies == time_before + 1, "Time's Sync follows a change of network in the same pass, once");
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_time_applies == time_before + 1, "an event that leaves the network as it was applies nothing to Time");
+    s_time.connected = !s_time.connected;
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_time_applies == time_before + 2, "the change back is applied too");
 
     s_lock_ok = false;
     const uint32_t revision = s_live->read().revision;

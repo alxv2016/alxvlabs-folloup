@@ -1,11 +1,11 @@
 // Host test of Time (components/folloup/time_page.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router, the kit's roller, dropdown, select sheet and Toast, on the
-// computer with no board: every state the approved draft draws — at rest, the zone ringed and its sheet, each roller focused and open, Save focused, the toasts, the clock never set — drawn
+// computer with no board: every state the approved draft draws — at rest, the zone ringed and its sheet, each roller focused and open, Sync and Save focused, the toasts, the clock never set — drawn
 // as the glass draws it, partial and full, to build/host/time/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the column, each box at its y and x, the
 // walk and where it opens, each roller's open, step and keep, the circular wrap and the stop at an end, the Day roller's length by month and year with leap years, the zone's sheet, Save
-// with and without Wi-Fi, the sync's wait with Save disabled and its reason, news that lands under a covering screen, the rollers following the network's time and leaving an edited or an open
+// with and without Wi-Fi (never a sync), Sync with Wi-Fi, and disabled with no network joined (stepped over by the keys, following a drop and a join while the page is open), the sync's wait with Sync and Save disabled and their reason, news that lands under a covering screen, the rollers following the network's time and leaving an edited or an open
 // roller, the clock never set, the footer's tile and the model's writes (FOLLOUP_UI_PORT §17). Every state is drawn
 // from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the
-// clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save, a refused clock write and the network's
+// clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save and Sync, a refused clock write and the network's
 // answer go through the live clock, and Wi-Fi is turned off and on by Settings' own toggle.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh time_lvgl
@@ -205,6 +205,7 @@ void SaveBoxes(const std::string &name)
         boxes.Add(std::string(key) + "_name", NameOf(*roller));
         boxes.Add(key, roller->root);
     }
+    boxes.Add("sync", p.sync);
     boxes.Add("save", p.save);
     boxes.Add("footer", p.footer);
     const widgets::ToastParts toast = widgets::ToastNow();
@@ -364,18 +365,19 @@ void NetworkAnswers(bool succeeded, bool asked)
     Settle();
 }
 
-// Save pressed with OK, as the person does.
+// Save and Sync pressed with OK, as the person does.
 void SaveByKey();
+void SyncByKey();
 
-// Where the sync Save started stands when Time is built afresh.
+// Where the sync Sync started stands when Time is built afresh.
 enum class SyncEnd : uint8_t { kRunning, kSucceeded, kFailed };
 
-// Time at rest with Wi-Fi joined, Save pressed so a sync starts, then Time built afresh while the sync runs, or after
+// Time at rest with Wi-Fi joined, Sync pressed so a sync starts, then Time built afresh while the sync runs, or after
 // its outcome landed while Home covered Time: the screen opens on the wait, or on the outcome, with no ring.
 void OpenAfterSync(SyncEnd end)
 {
     Open(Rest());
-    SaveByKey();
+    SyncByKey();
     router::PopToRoot();
     Settle();
     if (end != SyncEnd::kRunning) {
@@ -488,11 +490,11 @@ std::vector<lv_obj_t *> Stops()
     return out;
 }
 
-// The walk the screen must have: the zone, the six rollers, Save, then the five tiles.
+// The walk the screen must have: the zone, the six rollers, Sync, Save, then the five tiles.
 std::vector<lv_obj_t *> Walk()
 {
     const tp::Parts p = P();
-    std::vector<lv_obj_t *> walk = {p.zone->field, p.hour.root, p.minute.root, p.meridiem.root, p.month.root, p.day.root, p.year.root, p.save};
+    std::vector<lv_obj_t *> walk = {p.zone->field, p.hour.root, p.minute.root, p.meridiem.root, p.month.root, p.day.root, p.year.root, p.sync, p.save};
     for (size_t k = 0; k < 5; ++k) walk.push_back(Tile(k));
     return walk;
 }
@@ -544,11 +546,25 @@ void SaveByKey()
     Ok();
 }
 
+// Sync pressed with OK, as the person does.
+void SyncByKey()
+{
+    Ring(P().sync);
+    Ok();
+}
+
 // Save tapped, as the person does: a touch leaves no ring.
 void TapSave()
 {
     const Box save = Coords(P().save);
     Tap((save.x1 + save.x2) / 2, (save.y1 + save.y2) / 2);
+}
+
+// Sync tapped, as the person does.
+void TapSync()
+{
+    const Box sync = Coords(P().sync);
+    Tap((sync.x1 + sync.x2) / 2, (sync.y1 + sync.y2) / 2);
 }
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
@@ -581,16 +597,18 @@ void TestLayout()
     const Box hour = Coords(p.hour.root), minute = Coords(p.minute.root), meridiem = Coords(p.meridiem.root);
     Check(minute.x1 - hour.x2 - 1 == 8 && meridiem.x1 - minute.x2 - 1 == 8 && meridiem.x2 == 455 && hour.x1 == 24, "the three rollers of a row stand `sm` 8 apart and divide the 432 px (139, 138, 139)");
     Check(Coords(p.month.root).y1 - Coords(p.hour.root).y2 - 1 == 24 + 32 + 12, "the date row's names stand `lg` 24 under the time row's rollers");
-    const Box save = Coords(p.save), footer = Coords(p.footer);
-    Check(Label(p.save) == "Save" && save.x1 == 24 && save.W() == 432 && save.H() == 64 && save.y1 == 624, "Save is the column wide, 432 by 64 at y 624 (" + N(save.x1) + ", " + N(save.y1) + ")");
-    Check(save.y2 + 1 + dt::kSpacingXl == footer.y1 + 16 && footer.y1 == 704, "Save stands `xl` 32 over the footer's tiles, which stand 16 into the footer from y 704");
+    const Box sync = Coords(p.sync), save = Coords(p.save), footer = Coords(p.footer);
+    Check(Label(p.sync) == "Sync" && sync.x1 == 24 && sync.W() == 210 && sync.H() == 64 && sync.y1 == 624, "Sync is half the column, 210 by 64 at x 24, y 624 (" + N(sync.x1) + ", " + N(sync.y1) + ", " + N(sync.W()) + ")");
+    Check(Label(p.save) == "Save" && save.x1 == 246 && save.W() == 210 && save.H() == 64 && save.y1 == 624, "Save is the other half, 210 by 64 at x 246, y 624 (" + N(save.x1) + ", " + N(save.y1) + ", " + N(save.W()) + ")");
+    Check(save.x1 - sync.x2 - 1 == dt::kSpacingStepGap && save.x2 == 455, "Sync and Save stand `step-gap` 12 apart and fill the 432 px");
+    Check(save.y2 + 1 + dt::kSpacingXl == footer.y1 + 16 && footer.y1 == 704 && sync.y2 == save.y2, "the buttons stand `xl` 32 over the footer's tiles, which stand 16 into the footer from y 704");
     const int gap = save.y1 - Coords(p.year.root).y2 - 1;
     Check(gap == 20 && gap >= dt::kSpacingMd, "what is left between the date row and Save is 20 px, over `md` 16 (" + N(gap) + ")");
-    Check(lv_obj_has_flag(p.save, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(p.title) == nullptr && lv_obj_get_group(NameOf(p.hour)) == nullptr, "the title and the names are no stops");
-    Check(!Disabled(p.save), "Save is enabled at rest");
+    Check(lv_obj_has_flag(p.save, LV_OBJ_FLAG_CLICKABLE) && lv_obj_has_flag(p.sync, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(p.title) == nullptr && lv_obj_get_group(NameOf(p.hour)) == nullptr, "the title and the names are no stops");
+    Check(!Disabled(p.save) && !Disabled(p.sync), "Sync and Save are enabled at rest");
     const Box bar = Coords(p.bar);
     Check(bar.y1 == 0 && bar.H() == 44 && TextOf(Child(p.bar, 0)) == "10:42 AM", "the status bar reads 10:42 AM");
-    Check(Stops() == Walk(),"the walk is the zone, the six rollers in reading order, Save, then the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + " stops)");
+    Check(Stops() == Walk(),"the walk is the zone, the six rollers in reading order, Sync, Save, then the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + " stops)");
     Check(lv_group_get_focused(G()) == p.zone->field && !Ringed(p.zone->field), "Time opens on the zone with no ring");
     Check(lv_obj_get_scroll_bottom(p.root) <= 0 && lv_obj_get_scroll_top(p.root) <= 0, "nothing scrolls: one page");
     Check(ShownClock() == "10:42 AM 11/29/2026", "the rollers read the clock, 10:42 AM 11/29/2026 (" + ShownClock() + ")");
@@ -615,9 +633,10 @@ void TestRules()
     Check(std::string(words) == "9:05 PM", "the bar's clock has no leading zero on the hour: 9:05 PM");
 }
 
-// The walk, one pass: the zone, the rollers, Save, the five tiles, and round; UP wraps the other way.
+// The walk, one pass: the zone, the rollers, Sync, Save, the five tiles, and round; UP wraps the other way.
 void TestWalk()
 {
+    // Sync's own neighbours are checked after the pass, below.
     Open(Rest());
     const std::vector<lv_obj_t *> walk = Walk();
     for (size_t i = 1; i < walk.size(); ++i) {
@@ -628,6 +647,22 @@ void TestWalk()
     Check(lv_group_get_focused(G()) == walk[0], "DOWN from the last tile wraps to the zone");
     Prev();
     Check(lv_group_get_focused(G()) == walk.back(), "UP from the zone wraps to Home's tile");
+    // The buttons' own neighbours: UP from Save reaches Sync, UP from Sync reaches Year, UP from the first tile reaches Save, and from the open it is DOWN seven times to Sync, eight to Save.
+    Open(Rest());
+    const tp::Parts p = P();
+    Ring(p.save);
+    Prev();
+    Check(lv_group_get_focused(G()) == p.sync, "UP from Save reaches Sync");
+    Prev();
+    Check(lv_group_get_focused(G()) == p.year.root, "UP from Sync reaches Year");
+    Ring(Tile(0));
+    Prev();
+    Check(lv_group_get_focused(G()) == p.save, "UP from the first tile reaches Save");
+    Open(Rest());
+    for (int i = 0; i < 7; ++i) Next();
+    Check(lv_group_get_focused(G()) == P().sync, "from the open on the zone, Sync is the 7th DOWN on");
+    Next();
+    Check(lv_group_get_focused(G()) == P().save, "and Save the 8th");
 }
 
 // The ring on the Month roller and on Save at rest, drawn as the draft draws them, and what a ring changes: nothing outside the control it stands on.
@@ -641,6 +676,9 @@ void TestFocusFrames()
     Ring(p.save);
     Check(Ringed(p.save), "the ring stands on Save");
     SaveFrame("t1_save_focus");
+    Ring(p.sync);
+    Check(Ringed(p.sync) && !Ringed(p.save), "the ring stands on Sync");
+    SaveFrame("t1_sync_ring");
 }
 
 // Each roller opens on OK, steps with UP and DOWN, keeps on OK and reports one change; the footer is the same while one is open and carries no Cancel.
@@ -911,8 +949,8 @@ void TestSaveNoWifi()
     SaveNoWifiTapped();
 }
 
-// Save with Wi-Fi connected keeps the zone and asks the network: the wait stands with Save disabled and the wait its reason, then "Time synced", or the failure alone.
-void SaveWifiSynced()
+// Sync with Wi-Fi connected keeps the zone and asks the network: the wait stands with Sync and Save disabled and the wait their reason, then "Time synced", or the failure alone.
+void SyncWifiSynced()
 {
     Open(Rest());
     const tp::Parts p = P();
@@ -922,35 +960,77 @@ void SaveWifiSynced()
     Click(lv_group_get_obj_by_index(G(), 7));  // UK Time
     const int ok0 = s_success, bad0 = s_error;
     const uint32_t saves = D().save.generation;
-    Ring(p.save);
+    Ring(p.sync);
+    SaveFrame("t1_sync_focus");
     Ok();
-    Check(D().sync.phase == TimePhase::kStarted && D().zone == 7 && world::zone == 7 && D().save.generation == saves, "Save with Wi-Fi keeps the zone and starts the sync, with no save of the rollers' time");
+    Check(D().sync.phase == TimePhase::kStarted && D().zone == 7 && world::zone == 7 && D().save.generation == saves, "Sync keeps the zone and starts the sync, with no save of the rollers' time");
     Check(widgets::ToastShowing() && widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && s_success == ok0 && s_error == bad0, "the wait toast reads Syncing time\xE2\x80\xA6, with no sound (" + ToastWords() + ")");
-    Check(Disabled(p.save) && Label(p.save) == "Save", "Save is disabled and still reads Save");
-    Check(widgets::DisabledReason(p.save) == widgets::ToastNow().words, "its reason is the wait toast's words");
+    Check(Disabled(p.sync) && Label(p.sync) == "Sync" && Disabled(p.save) && Label(p.save) == "Save", "Sync and Save are both disabled and still read Sync and Save");
+    Check(widgets::DisabledReason(p.sync) == widgets::ToastNow().words && widgets::DisabledReason(p.save) == widgets::ToastNow().words, "their reason is the wait toast's words");
     Check(lv_group_get_focused(G()) == p.year.root && Ringed(p.year.root), "the ring waits on the Year roller before it");
     const Box toast = Coords(widgets::ToastNow().box);
-    const Box save_box = Coords(p.save);
-    Check(toast.x1 == 16 && toast.W() == 448 && toast.y2 == save_box.y2, "the toast's foot is Save's foot, y 688, `xl` over the footer's tiles (" + N(toast.y1) + ".." + N(toast.y2) + ")");
-    Check(CoversWhole(toast, save_box) && toast.y1 == save_box.y1 && NoButtonShows(toast, save_box), "a one-line toast is as tall as Save and covers it whole: no strip of the button shows above it (" + N(toast.y1) + ")");
+    const Box sync_box = Coords(p.sync), save_box = Coords(p.save);
+    Check(toast.x1 == 16 && toast.W() == 448 && toast.y2 == save_box.y2 && toast.y2 == sync_box.y2, "the toast's foot is the buttons' foot, y 688, `xl` over the footer's tiles (" + N(toast.y1) + ".." + N(toast.y2) + ")");
+    Check(CoversWhole(toast, save_box) && CoversWhole(toast, sync_box) && toast.y1 == save_box.y1 && NoButtonShows(toast, save_box) && NoButtonShows(toast, sync_box),
+          "a one-line toast is as tall as the buttons and covers both whole: no strip of either shows above it (" + N(toast.y1) + ")");
     SaveFrame("t1_syncing");
-    // A second press while the sync runs does nothing.
+    // A second press while the sync runs does nothing, on either button.
     const uint32_t generation = D().sync.generation;
+    Click(p.sync);
     Click(p.save);
-    Check(D().sync.generation == generation, "a press on a disabled Save starts no second sync");
+    Check(D().sync.generation == generation && D().save.generation == saves, "a press on a disabled Sync or Save starts no second sync and saves nothing");
     // The network answers.
     NetworkAnswers(true, true);
     Check(ToastWords() == "Time synced" && !widgets::ToastWaiting() && s_success == ok0 + 1 && D().sync.told, "the toast reads Time synced, with the success sound, told once (" + ToastWords() + ")");
-    Check(!Disabled(p.save) && widgets::DisabledReason(p.save) == nullptr, "Save is enabled again and has no reason");
-    Check(lv_group_get_focused(G()) == p.save && Ringed(p.save) == false, "the ring goes back to Save, where a toast covers it, so it shows at the next press");
+    Check(!Disabled(p.sync) && !Disabled(p.save) && widgets::DisabledReason(p.sync) == nullptr && widgets::DisabledReason(p.save) == nullptr, "Sync and Save are enabled again and have no reason");
+    Check(lv_group_get_focused(G()) == p.sync && Ringed(p.sync) == false, "the ring goes back to Sync, where a toast covers it, so it shows at the next press");
     Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM", "the rollers and the bar follow the network's time: 3:07 PM 12/01/2026 (" + ShownClock() + ")");
     SaveFrame("t1_synced");
     AnyPress();
     Check(!widgets::ToastShowing(), "the next press takes the outcome away");
 }
 
+// The page at rest with Wi-Fi joined, Sync pressed: the wait with both buttons disabled, the same with the toast taken away, and the outcome — the frames the draft draws.
+void SyncWifiFrames()
+{
+    Open(Rest());
+    Ring(P().sync);
+    Ok();
+    SaveFrame("t13_syncing");
+    widgets::ClearToast();
+    Settle();
+    SaveFrame("t13_syncing_faces");
+    NetworkAnswers(true, true);
+    SaveFrame("t13_synced");
+}
+
+// Save was the button the ring stood on when the sync started some other way (a touch on Sync leaves no ring); the ring on Save waits on Year the same, and goes back to Save.
+void SyncWifiRingOnSave()
+{
+    Open(Rest());
+    const tp::Parts p = P();
+    Ring(p.save);
+    // The sync starts under Save's ring: another screen's request asks the model directly.
+    folloup::SyncTime(D().zone);
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(Disabled(p.save) && Disabled(p.sync) && lv_group_get_focused(G()) == p.year.root && Ringed(p.year.root), "a ring on Save waits on Year while a sync runs");
+    NetworkAnswers(true, true);
+    Check(!Disabled(p.save) && lv_group_get_focused(G()) == p.save, "and goes back to Save when it ends");
+}
+
+// A touch on Sync leaves no ring: the focus waits on Year unringed, and Sync is enabled again with the focus on Year (nothing was ringed to go back to).
+void SyncWifiTapped()
+{
+    Open(Rest());
+    TapSync();
+    Check(D().sync.phase == TimePhase::kStarted && Disabled(P().sync) && Disabled(P().save) && !Ringed(P().year.root), "Sync tapped starts the sync, with no ring showing anywhere");
+    NetworkAnswers(true, true);
+    Check(ToastWords() == "Time synced" && !Disabled(P().sync), "and ends in Time synced with Sync enabled again");
+}
+
 // The network does not answer: the failure alone, the zone kept.
-void SaveWifiFailed()
+void SyncWifiFailed()
 {
     Open(Rest());
     const tp::Parts p = P();
@@ -959,76 +1039,288 @@ void SaveWifiFailed()
     Click(lv_group_get_obj_by_index(G(), 8));  // Central Europe Time
     const uint32_t saves = D().save.generation;
     const int done0 = s_success;
-    Ring(p.save);
+    Ring(p.sync);
     Ok();
     const int bad1 = s_error;
     NetworkAnswers(false, true);
     Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && s_error == bad1 + 1 && D().sync.phase == TimePhase::kFailed, "a sync that is not answered tells Couldn\xE2\x80\x99t sync the time. Try again., with the error sound (" + ToastWords() + ")");
     Check(D().zone == 8 && D().save.generation == saves && s_success == done0, "the zone is kept and the failure stands alone: no \"Time saved\"");
-    Check(ShownClock() == "10:42 AM 11/29/2026" && !Disabled(P().save), "the rollers are as they were and Save is enabled");
+    Check(ShownClock() == "10:42 AM 11/29/2026" && !Disabled(P().save) && !Disabled(P().sync), "the rollers are as they were and Sync and Save are enabled");
     SaveFrame("t1_sync_failed");
 }
 
+// Sync with no network joined is disabled, in the kit's disabled face; Save is not, since it keeps the rollers' time with no network (the person, 2026-12-25: "sync with no wifi saves nothing, should
+// be disabled button"). The page at rest with Wi-Fi turned off in Settings, and with Wi-Fi on and no network joined.
+void OfflineRest()
+{
+    Open(WifiOff());
+    const tp::Parts p = P();
+    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings is off here");
+    Check(Disabled(p.sync) && !Disabled(p.save), "with no network Sync is disabled and Save is enabled");
+    Check(Label(p.sync) == "Sync" && Label(p.save) == "Save", "their words stay Sync and Save");
+    Check(widgets::DisabledReason(p.sync) == nullptr && !widgets::ToastShowing(), "no line is linked as Sync's reason and no toast stands: the status bar's Wi-Fi mark is the cause the screen shows");
+    Check(lv_group_get_focused(G()) == p.zone->field && !Ringed(p.zone->field) && !Ringed(p.sync), "the page opens on the zone with no ring");
+    const Box sync = Coords(p.sync), save = Coords(p.save);
+    Check(sync.x1 == 24 && sync.W() == 210 && sync.H() == 64 && sync.y1 == 624 && save.x1 == 246 && save.W() == 210 && save.y1 == 624, "Sync and Save keep their size and place: the disabled face moves nothing");
+    SaveFrame("t14_nowifi_rest");
+    // Wi-Fi on, no network joined: the same, with the bar's other glyph.
+    FlipRadio(true);
+    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kNotConnected && Disabled(P().sync) && !Disabled(P().save), "Wi-Fi on with no network joined is not connected: Sync stays disabled");
+    SaveFrame("t14_nowifi_notjoined");
+    FlipRadio(false);
+}
+
+// The ring by keys with no network: a disabled control is never a stop, so UP and DOWN step over Sync (DESIGN → Components → States → Disabled).
+void OfflineWalk()
+{
+    Open(WifiOff());
+    const tp::Parts p = P();
+    Ring(p.year.root);
+    SaveFrame("t14_nowifi_year_focus");
+    Next();
+    Check(lv_group_get_focused(G()) == p.save, "DOWN from Year steps over the disabled Sync and reaches Save");
+    Ring(p.save);
+    Check(Ringed(p.save) && !Ringed(p.sync), "the ring stands on Save");
+    SaveFrame("t14_nowifi_save_focus");
+    Prev();
+    Check(lv_group_get_focused(G()) == p.year.root, "UP from Save steps over Sync and reaches Year");
+    Ring(Tile(0));
+    SaveFrame("t14_nowifi_tile_focus");
+    Prev();
+    Check(lv_group_get_focused(G()) == p.save, "UP from the first tile reaches Save");
+    Next();
+    Next();
+    Check(lv_group_get_focused(G()) == Tile(1), "and DOWN from Save runs on through the tiles");
+    Open(WifiOff());
+    for (int i = 0; i < 7; ++i) Next();
+    Check(lv_group_get_focused(G()) == P().save, "from the open on the zone, Save is the 7th DOWN on, one fewer than with a network");
+    Check(Stops().size() == Walk().size(), "Sync stays in the group: only the walk skips it");
+    // The whole walk round, never landing on Sync.
+    Open(WifiOff());
+    bool landed = false;
+    for (size_t i = 0; i < Walk().size() * 2; ++i) {
+        Next();
+        landed = landed || lv_group_get_focused(G()) == P().sync;
+    }
+    Check(!landed, "a full round of DOWN never stops on Sync");
+}
+
+// A touch on the disabled Sync: the tick alone, no pressed look, no toast, nothing asked of the network.
+void OfflineTouched()
+{
+    Open(WifiOff());
+    const int ok0 = s_success, bad0 = s_error;
+    const uint32_t syncs = D().sync.generation;
+    const TimePhase phase = D().sync.phase;
+    TapSync();
+    Check(!widgets::ToastShowing() && s_success == ok0 && s_error == bad0, "a touch on the disabled Sync tells nothing and sounds no result (the tick is the press's own)");
+    Check(D().sync.phase == phase && D().sync.generation == syncs && !lv_obj_has_state(P().sync, LV_STATE_PRESSED) && Disabled(P().sync), "it asks nothing of the network, leaves no pressed look and stays disabled");
+    Check(!Ringed(P().sync) && !Ringed(P().save), "and it rings nothing");
+}
+
+// The network goes and comes back while Time is open: Sync follows in the frame that draws the bar's glyph.
+void OfflineFollows()
+{
+    Open(Rest());
+    tp::Parts p = P();
+    Check(!Disabled(p.sync) && folloup::Status().wifi == widgets::WifiState::kConnected, "Time opens joined with Sync enabled");
+    Leave();
+    Check(!D().connected && folloup::Status().wifi == widgets::WifiState::kNotConnected, "the service tells the network left");
+    Check(Disabled(p.sync) && !Disabled(p.save) && !widgets::ToastShowing(), "Sync goes disabled with it, Save stays enabled, nothing is told");
+    SaveFrame("t14_dropped");
+    Join();
+    Check(!Disabled(p.sync) && !Disabled(p.save) && D().connected, "a join while Time is open enables Sync again");
+    SaveFrame("t14_rejoined");
+    // The ring on Sync when the network goes: it moves to Year, still showing, and is not given back when the network returns.
+    Ring(p.sync);
+    Leave();
+    Check(Disabled(p.sync) && lv_group_get_focused(G()) == p.year.root && Ringed(p.year.root) && !Ringed(p.sync), "a ring on Sync moves to Year, showing, when the network goes");
+    SaveFrame("t14_dropped_ringed");
+    Join();
+    Check(!Disabled(p.sync) && lv_group_get_focused(G()) == p.year.root && Ringed(p.year.root), "and stays on Year when the network returns: a button disabled for a cause gets no ring back");
+    Next();
+    Check(lv_group_get_focused(G()) == p.sync, "DOWN from Year reaches the enabled Sync again");
+    // The ring on Save is not touched.
+    Ring(p.save);
+    Leave();
+    Check(Disabled(p.sync) && lv_group_get_focused(G()) == p.save && Ringed(p.save), "a ring on Save stays on Save when the network goes");
+    Join();
+    // The radio turned off in Settings over Time, and back on with no network joined: Sync follows under the covering screen.
+    FlipRadio(false);
+    Check(Disabled(P().sync) && !Disabled(P().save) && folloup::Status().wifi == widgets::WifiState::kOff, "Wi-Fi turned off in Settings disables Sync under it");
+    FlipRadio(true);
+    Check(Disabled(P().sync), "Wi-Fi on with no network joined leaves it disabled");
+    Join();
+    Check(!Disabled(P().sync), "and the join enables it");
+}
+
+// The network goes while a sync runs: both buttons stay disabled for the sync; when it ends, Sync stays disabled for the missing network and Save is enabled, with no ring given back.
+void OfflineMidSync()
+{
+    Open(Rest());
+    const tp::Parts p = P();
+    SyncByKey();
+    Check(Disabled(p.sync) && Disabled(p.save) && D().sync.phase == TimePhase::kStarted, "the sync runs with both buttons disabled");
+    Leave();
+    Check(Disabled(p.sync) && Disabled(p.save), "the network going changes nothing while the sync runs");
+    NetworkAnswers(false, true);
+    Check(D().sync.phase == TimePhase::kFailed && ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again.", "the sync ends in its own failure");
+    Check(Disabled(p.sync) && !Disabled(p.save), "Save is enabled again and Sync stays disabled: no network");
+    Join();
+    Check(!Disabled(p.sync), "the join enables Sync");
+}
+
+// With no network the model's guard stands, though the page never reaches it: Sync lands at once as offline and tells nothing here.
+void OfflineGuard()
+{
+    Open(WifiOff());
+    const int bad0 = s_error;
+    Check(folloup::SyncTime(D().zone) && D().sync.phase == TimePhase::kOffline, "the model's guard lands an offline Sync at once");
+    tp::Apply(D(), folloup::Status());
+    Settle();
+    Check(!widgets::ToastShowing() && s_error == bad0 && Disabled(P().sync), "the page tells nothing of it: no toast, no error sound");
+}
+
 // Those three states, Time built afresh over them: the sync running, and its two outcomes landed while Home covered it.
-void SaveWifiReopened()
+void SyncWifiReopened()
 {
     OpenAfterSync(SyncEnd::kRunning);
-    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save), "built while the sync runs, Time opens on the wait with Save disabled");
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save) && Disabled(P().sync), "built while the sync runs, Time opens on the wait with Sync and Save disabled");
     SaveFrame("t4_syncing");
     OpenAfterSync(SyncEnd::kSucceeded);
     Check(ToastWords() == "Time synced" && ShownClock() == "03:07 PM 12/01/2026", "built after the sync landed, Time opens on Time synced, the rollers on the network's time");
     SaveFrame("t5_synced");
     OpenAfterSync(SyncEnd::kFailed);
     Check(ToastWords() == "Couldn\xE2\x80\x99t sync the time. Try again." && Coords(widgets::ToastNow().box).H() == 96, "built after the sync failed, Time opens on the failed sync's two-line toast");
-    Check(Coords(widgets::ToastNow().box).y2 == Coords(P().save).y2 && CoversWhole(Coords(widgets::ToastNow().box), Coords(P().save)) && NoButtonShows(Coords(widgets::ToastNow().box), Coords(P().save)),
-          "the two-line toast grows up from Save's foot and covers it whole");
+    Check(Coords(widgets::ToastNow().box).y2 == Coords(P().save).y2 && CoversWhole(Coords(widgets::ToastNow().box), Coords(P().save)) && NoButtonShows(Coords(widgets::ToastNow().box), Coords(P().save)) &&
+              CoversWhole(Coords(widgets::ToastNow().box), Coords(P().sync)) && NoButtonShows(Coords(widgets::ToastNow().box), Coords(P().sync)),
+          "the two-line toast grows up from the buttons' foot and covers both whole");
     SaveFrame("t6_sync_failed");
 }
 
-void TestSaveWifi()
+void TestSyncWifi()
 {
-    SaveWifiSynced();
-    SaveWifiFailed();
-    SaveWifiReopened();
+    SyncWifiSynced();
+    SyncWifiFrames();
+    SyncWifiRingOnSave();
+    SyncWifiTapped();
+    SyncWifiFailed();
+    SyncWifiReopened();
 }
 
-// A failed save leaves the rollers' edit pending only for a Save that wrote it: a Save with Wi-Fi after it asks the
-// network and uses no roller, so the edit is spent, though the failed save's phase still stands. A later Save with no
-// Wi-Fi and no roller kept then writes no clock.
+void TestSyncOffline()
+{
+    OfflineRest();
+    OfflineWalk();
+    OfflineTouched();
+    OfflineFollows();
+    OfflineMidSync();
+    OfflineGuard();
+}
+
+// Save with Wi-Fi connected keeps the zone and the rollers' time, as with none, and asks the network for nothing: "Time saved", no wait, no sync, and the clock the rollers' until Sync.
+void TestSaveWithWifi()
+{
+    Open(Rest());
+    const tp::Parts p = P();
+    SetBy(p.hour, 3);
+    SetBy(p.minute, 30);
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 7));  // UK Time
+    const int ok0 = s_success;
+    const uint32_t syncs = D().sync.generation;
+    Ring(p.save);
+    SaveFrame("t12_save_wifi_focus");
+    Ok();
+    Check(D().connected && D().save.phase == TimePhase::kSucceeded && D().zone == 7 && D().clock.hour == 3 && D().clock.minute == 30, "Save with Wi-Fi joined keeps the zone and the rollers' time in the model");
+    Check(world::zone == 7 && world::now.tm_hour == 3 && world::now.tm_min == 30, "and in the services");
+    Check(D().sync.generation == syncs && D().sync.phase == TimePhase::kIdle && !widgets::ToastWaiting(), "no sync was asked for, and no wait stands");
+    Check(ToastWords() == "Time saved" && s_success == ok0 + 1 && !Disabled(p.save) && !Disabled(p.sync), "the toast reads Time saved, with the success sound; Sync and Save stay enabled");
+    Check(TextOf(Child(p.bar, 0)) == "3:30 AM", "and the bar's clock is the time kept (" + TextOf(Child(p.bar, 0)) + ")");
+    AnyPress();
+    // A Save of the zone alone leaves the clock as it runs, on Wi-Fi too.
+    widgets::SetRollerValue(p.hour, 9);  // moved with no event: a time the person did not keep
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 8));  // Central Europe Time
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().zone == 8 && D().clock.hour == 3, "a zone-only Save with Wi-Fi keeps the zone and leaves the clock at 3:30");
+}
+
+// A failed save keeps the rollers' edit pending for the next Save, with or without Wi-Fi. Sync then takes the edit off the rollers for the network's time; if that sync fails, the edit is given back
+// and Save still keeps it, and if it succeeds the network's time stands in the rollers.
 void TestSaveAfterFailThenSync()
 {
-    Open(WifiOff());
+    Open(Rest());
     tp::Parts p = P();
     SetBy(p.hour, 5);
     world::clock_write_ok = false;
     Ring(p.save);
     Ok();
-    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 10, "the edited Save fails, the clock at 10:42");
+    Check(D().save.phase == TimePhase::kFailed && D().clock.hour == 10 && D().sync.phase == TimePhase::kIdle, "the edited Save fails on Wi-Fi, with no sync, the clock at 10:42");
     AnyPress();
     world::clock_write_ok = true;
-    FlipRadio(true);  // Settings over Time, its toggle on, and back
-    Join();
-    Ring(p.save);
-    Ok();
-    Check(D().sync.phase == TimePhase::kStarted && D().save.phase == TimePhase::kFailed,
-          "Save with Wi-Fi asks the network; the failed save's phase still stands");
+    SyncByKey();
+    Check(D().sync.phase == TimePhase::kStarted && D().save.phase == TimePhase::kFailed, "Sync asks the network; the failed save's phase still stands");
     NetworkAnswers(false, true);
     AnyPress();
-    FlipRadio(false);
-    Leave();
-    widgets::SetRollerValue(p.hour, 9);  // moved with no event: a time the person did not keep
-    Check(!Disabled(p.save), "the sync's outcome told, Save is enabled again");
+    Check(ShownClock() == "05:42 AM 11/29/2026", "the sync failed: the rollers keep the edit that nothing replaced (" + ShownClock() + ")");
     Ring(p.save);
     Ok();
-    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 10 && D().clock.minute == 42,
-          "the next Save with no Wi-Fi writes no clock: the edit was spent on the Save with Wi-Fi");
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5, "and Save keeps it");
+    AnyPress();
+    // A Sync that succeeds replaces an edit that was never kept.
+    SetBy(p.hour, 8);
+    SyncByKey();
+    NetworkAnswers(true, true);
+    Check(ShownClock() == "03:07 PM 12/01/2026" && D().clock.hour == 3, "a Sync with the rollers edited and unsaved replaces them with the network's time (" + ShownClock() + ")");
+    AnyPress();
+    // The edit is spent: a Save of the zone alone then writes no clock.
+    widgets::SetRollerValue(p.hour, 9);  // moved with no event
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 3 && D().clock.minute == 7, "and a Save after it writes no clock: the edit was spent on the Sync");
+}
+
+// A failed Sync gives back only the rollers' edit. A zone picked alone was kept by Sync, so it is no longer pending: the rollers follow the network's time. A roller edited while the sync ran
+// stays edited when it fails, and Save writes it.
+void TestFailedSyncRestore()
+{
+    Open(Rest());
+    tp::Parts p = P();
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 1));  // Central Time, picked and not saved
+    SyncByKey();
+    Check(world::zone == 1 && D().sync.phase == TimePhase::kStarted, "Sync keeps the zone that was picked and starts");
+    NetworkAnswers(false, true);
+    AnyPress();
+    Check(D().sync.phase == TimePhase::kFailed && D().zone == 1 && TextOf(p.zone->value) == "Central Time", "the sync failed, the zone stays kept");
+    NetworkAnswers(true, false);  // a join's sync brings the network's time
+    Check(ShownClock() == "03:07 PM 12/01/2026", "after a failed Sync of a zone-only pick the rollers follow the network's time (" + ShownClock() + ")");
+    // A roller edited during the sync.
+    Open(Rest());
+    p = P();
+    SyncByKey();
+    SetBy(p.hour, 5);  // the rollers stay live while the sync runs
+    Check(Disabled(p.sync) && ShownClock() == "05:42 AM 11/29/2026", "a roller is edited while the sync runs");
+    NetworkAnswers(false, true);
+    AnyPress();
+    Check(D().sync.phase == TimePhase::kFailed && ShownClock() == "05:42 AM 11/29/2026", "the sync failed: the roller edited meanwhile stays edited (" + ShownClock() + ")");
+    NetworkAnswers(true, false);
+    Check(ShownClock() == "05:42 AM 11/29/2026", "and the network's time does not overwrite it");
+    Ring(p.save);
+    Ok();
+    Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 5 && D().clock.minute == 42, "Save writes it");
 }
 
 // The wait and the outcome are told once, only while Time is on top: an outcome that lands under a covering screen is told when Time is on top again, and a screen built after it tells nothing.
 void TestUnderCover()
 {
     Open(Rest());
-    SaveByKey();  // the sync starts
+    SyncByKey();  // the sync starts
     router::PushRoute("cover");
     Settle();
     Check(router::Depth() == 3, "another screen covers Time");
@@ -1045,14 +1337,16 @@ void TestUnderCover()
     router::Pop();
     Settle();
     Check(!widgets::ToastShowing() && s_success == ok0 + 1, "a second return tells nothing");
-    // A save's outcome the same way, and a wait shows whenever the screen is built while it lasts.
+    // A wait shows whenever the screen is built while it lasts.
     Open(Rest());
-    SaveByKey();
+    SyncByKey();
     router::PopToRoot();
     Settle();
     router::PushRoute("settings.time");
     Settle();
-    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save) && widgets::DisabledReason(P().save) == widgets::ToastNow().words, "a screen built while the sync lasts tells the wait again, and Save is disabled with it as its reason");
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && Disabled(P().save) && Disabled(P().sync) && widgets::DisabledReason(P().save) == widgets::ToastNow().words &&
+              widgets::DisabledReason(P().sync) == widgets::ToastNow().words,
+          "a screen built while the sync lasts tells the wait again, and Sync and Save are disabled with it as their reason");
     router::PopToRoot();
     Settle();
     NetworkAnswers(false, true);  // lands while Home covers Time
@@ -1068,16 +1362,17 @@ void TestUnderCover()
     Check(!widgets::ToastShowing(), "and a screen built after that tells nothing");
 }
 
-// A recording's outcome can replace the sync's wait; at the next press the wait comes back as Save's reason while the sync still runs, and not after it ends.
+// A recording's outcome can replace the sync's wait; at the next press the wait comes back as the buttons' reason while the sync still runs, and not after it ends.
 void TestWaitComesBack()
 {
     Open(Rest());
-    SaveByKey();
+    SyncByKey();
     const tp::Parts p = P();
     widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
-    Check(!widgets::ToastWaiting() && Disabled(p.save), "a recording's outcome replaces the wait");
+    Check(!widgets::ToastWaiting() && Disabled(p.save) && Disabled(p.sync), "a recording's outcome replaces the wait");
     AnyPress();
-    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && widgets::DisabledReason(p.save) == widgets::ToastNow().words, "the next press takes it away and the wait comes back as Save's reason (" + ToastWords() + ")");
+    Check(widgets::ToastWaiting() && ToastWords() == "Syncing time\xE2\x80\xA6" && widgets::DisabledReason(p.save) == widgets::ToastNow().words && widgets::DisabledReason(p.sync) == widgets::ToastNow().words,
+          "the next press takes it away and the wait comes back as the buttons' reason (" + ToastWords() + ")");
     NetworkAnswers(true, true);
     widgets::ShowToast(p.root, widgets::ToastKind::kError, "Couldn\xE2\x80\x99t save the recording. Check the SD card.", folloup::kFootButtonToastLowest);
     AnyPress();
@@ -1188,10 +1483,22 @@ void FollowEdited()
     Click(lv_group_get_obj_by_index(G(), 1));
     NetworkAnswers(true, false);
     Check(ShownClock() == "10:42 AM 11/29/2026" && TextOf(p.zone->value) == "Central Time", "a zone chosen and not saved keeps the rollers where they are, as the earlier firmware's page does");
-    // Save keeps the edit: the rollers follow again, and the sync's answer is the network's time.
+    // Sync keeps the chosen zone and asks the network: the rollers follow again, and the answer is the network's time.
+    Ring(p.sync);
+    Ok();
+    Check(world::zone == 1 && D().zone == 1, "Sync keeps the zone that was chosen and not saved");
+    NetworkAnswers(true, true);
+    Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(p.zone->value) == "Central Time", "after Sync the rollers follow the network again, the zone kept (" + ShownClock() + ")");
+    // Save keeps the edit as well: the rollers follow the clock again, and a join's sync brings the network's time.
+    Open(Rest());
+    p = P();
+    Ring(p.zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), 1));
     Ring(p.save);
     Ok();
-    NetworkAnswers(true, true);
+    AnyPress();
+    NetworkAnswers(true, false);
     Check(ShownClock() == "03:07 PM 12/01/2026", "after Save the rollers follow the network again (" + ShownClock() + ")");
     // A join's sync that fails moves nothing and tells nothing.
     Open(Rest());
@@ -1244,7 +1551,7 @@ void TestAccessibleNames()
         lv_obj_t *control;
         const char *name;
     } names[] = {{p.zone->field, "Time zone, Pacific Time"}, {p.hour.root, "Hour, 10"}, {p.minute.root, "Minute, 42"}, {p.meridiem.root, "AM or PM, AM"},
-                 {p.month.root, "Month, November"},         {p.day.root, "Day, 29"},   {p.year.root, "Year, 2026"},   {p.save, "Save time"}};
+                 {p.month.root, "Month, November"},         {p.day.root, "Day, 29"},   {p.year.root, "Year, 2026"},   {p.sync, "Sync time"}, {p.save, "Save time"}};
     for (const auto &n : names) {
         Check(std::string(tp::AccessibleName(n.control, buf, sizeof buf)) == n.name, std::string("the accessible name is \"") + n.name + "\" (" + tp::AccessibleName(n.control, buf, sizeof buf) + ")");
     }
@@ -1306,8 +1613,8 @@ void TestFooterTile()
     Settle();
 }
 
-// The world at rest, and a Save with Wi-Fi: the zone kept and a sync started, whose outcome lands.
-void ModelSaveWithWifi()
+// The world at rest, and a Sync with Wi-Fi: the zone kept and a sync started, whose outcome lands.
+void ModelSyncWithWifi()
 {
     Open(Rest());
     const folloup::TimeData &d = folloup::Time();
@@ -1315,16 +1622,16 @@ void ModelSaveWithWifi()
           "the world at rest reads 10:42 AM, 11/29/2026, Pacific Time, Wi-Fi joined");
     const uint32_t idle = folloup::Time().sync.generation;
     NetworkAnswers(false, true);
-    Check(folloup::Time().sync.generation == idle && folloup::Time().sync.phase != TimePhase::kStarted, "no sync of Save's lands with none running");
-    // Save with Wi-Fi: Eastern Europe Time chosen, then Save.
+    Check(folloup::Time().sync.generation == idle && folloup::Time().sync.phase != TimePhase::kStarted, "no sync of Sync's lands with none running");
+    // Sync with Wi-Fi: Eastern Europe Time chosen, then Sync.
     Ring(P().zone->field);
     Ok();
     Click(lv_group_get_obj_by_index(G(), kEasternEurope));
-    SaveByKey();
-    Check(folloup::Time().sync.phase == TimePhase::kStarted && world::zone == 9 && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Save with Wi-Fi keeps the zone in the service and starts a sync, leaving the clock");
+    SyncByKey();
+    Check(folloup::Time().sync.phase == TimePhase::kStarted && world::zone == 9 && folloup::Time().zone == 9 && folloup::Time().clock.hour == 10, "Sync with Wi-Fi keeps the zone in the service and starts a sync, leaving the clock");
     const uint32_t started = folloup::Time().sync.generation;
-    Click(P().save);
-    Check(folloup::Time().sync.generation == started && world::zone == 9, "a second Save while a sync runs does nothing");
+    Click(P().sync);
+    Check(folloup::Time().sync.generation == started && world::zone == 9, "a second Sync while a sync runs does nothing");
     NetworkAnswers(true, true);
     Check(folloup::Time().sync.phase == TimePhase::kSucceeded && folloup::Time().sync.generation == started + 1 && folloup::Time().clock.hour == 3, "the sync's outcome lands: the generation up, the clock the network's");
     Check(folloup::Time().sync.told, "told by Time on top");
@@ -1384,7 +1691,7 @@ void ModelWorlds()
 // service keep.
 void TestModel()
 {
-    ModelSaveWithWifi();
+    ModelSyncWithWifi();
     ModelSaveNoWifi();
     ModelWorlds();
 }
@@ -1401,8 +1708,11 @@ void RunChecks()
     TestZoneSheet();
     TestExtremes();
     TestSaveNoWifi();
+    TestSaveWithWifi();
     TestSaveAfterFailThenSync();
-    TestSaveWifi();
+    TestFailedSyncRestore();
+    TestSyncWifi();
+    TestSyncOffline();
     TestUnderCover();
     TestWaitComesBack();
     TestFollowNetwork();

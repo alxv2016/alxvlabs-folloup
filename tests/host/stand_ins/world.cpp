@@ -575,6 +575,7 @@ void SetSyncHandler(SyncHandler handler) { world::s_sync_handler = handler; }
 void SetNetworkConnected(bool) {}
 bool RequestSync() { return sync_ok; }
 bool IsSyncInProgress() { return false; }
+bool IsOverridden() { return false; }
 }  // namespace timezone_service
 
 // --- The recorder, the session and the transcription --------------------------------------------------------------------

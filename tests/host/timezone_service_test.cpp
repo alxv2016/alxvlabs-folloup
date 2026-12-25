@@ -8,9 +8,12 @@
 // before the RTC is read, the old's default when none is kept or its name is unknown; the floor is the local date, so
 // 2020-01-01 saves east of UTC; a zone change is kept by name and moves the system clock so the wall clock stays,
 // writing no RTC; the same zone, one out of range or NVS refusing changes nothing (FOLLOUP_UI_PORT §19, The clock).
-// The network's time (SNTP stand-ins here, the sync's task held and run by the test): a join starts one sync and Save
-// joins it, Save is refused with no network, an answer writes the RTC from source `ntp`, SNTP is stopped after each
-// sync answered or not, China asks cn.pool.ntp.org, and a task that cannot start leaves nothing running.
+// The network's time (SNTP stand-ins here, the sync's task held and run by the test): a join starts one sync and Sync
+// joins it, Sync is refused with no network, an answer writes the RTC from source `ntp`, SNTP is stopped after each
+// sync answered or not, China asks cn.pool.ntp.org, and a task that cannot start leaves nothing running. The override
+// (NVS stand-in "time_override"): a time set by hand turns it on, a restart reads it back, a join asks nothing while it
+// holds, Sync's answer ends it and a failed one keeps it, a time set by hand while a join's sync waits beats its answer
+// with the RTC read back, and Sync pressed after that time is the later word.
 // host-sources: components/timezone_service/timezone_service.cpp
 // Build and run: bash tests/host/run.sh timezone_service
 
@@ -22,6 +25,7 @@
 
 #include "devices.h"
 #include "esp_netif_sntp.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -46,6 +50,7 @@ esp_err_t s_read_err = ESP_OK;
 std::tm s_rtc = {};
 esp_err_t s_write_err = ESP_OK;
 int s_rtc_writes = 0;
+int s_rtc_reads = 0;
 std::tm s_rtc_written = {};
 
 // The system clock.
@@ -115,12 +120,35 @@ esp_err_t nvs_set_str(nvs_handle_t, const char *key, const char *value)
     s_nvs_name = value;
     return ESP_OK;
 }
+// The override, "time_override" beside it.
+bool s_override_kept = false;
+uint8_t s_override_value = 0;
+int s_override_writes = 0;
+esp_err_t nvs_get_u8(nvs_handle_t, const char *key, uint8_t *out)
+{
+    if (!s_override_kept || std::string(key) != "time_override") {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    *out = s_override_value;
+    return ESP_OK;
+}
+esp_err_t nvs_set_u8(nvs_handle_t, const char *key, uint8_t value)
+{
+    if (s_nvs_set_err != ESP_OK) {
+        return s_nvs_set_err;
+    }
+    ++s_override_writes;
+    s_override_kept = std::string(key) == "time_override";
+    s_override_value = value;
+    return ESP_OK;
+}
 esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
 void nvs_close(nvs_handle_t) {}
 
 namespace devices {
 esp_err_t ReadClock(std::tm *out)
 {
+    ++s_rtc_reads;
     *out = s_rtc;
     return s_read_err;
 }
@@ -221,6 +249,7 @@ void TestBoot()
     const tz::RuntimeSnapshot snapshot = tz::GetSnapshot();
     Check(snapshot.time_valid && snapshot.time_source == tz::TimeSource::kRtc, "the source is the RTC");
     Check(std::string(tz::TimeSourceName(snapshot.time_source)) == "rtc", "the source's name is rtc");
+    Check(!tz::IsOverridden(), "none kept: no override");
 }
 
 void TestManual()
@@ -238,6 +267,8 @@ void TestManual()
           "then the system clock, at 16:05:00 UTC");
     Check(s_rtc_writes_at_system_set == s_rtc_writes, "the RTC is written before the system clock");
     Check(tz::GetSnapshot().time_source == tz::TimeSource::kManual, "the source is manual");
+    Check(tz::IsOverridden() && s_override_kept && s_override_value == 1,
+          "a time set by hand overrides the network, kept in NVS as time_override");
 
     // The rollers' start on a clock never set saves: the floor is 2020-01-01.
     Check(tz::SetManualDateTime(At(2020, 1, 1, 0, 0)), "2020-01-01 00:00, where the rollers start, saves");
@@ -337,16 +368,18 @@ void TestZoneChange()
     s_read_err = ESP_OK;
 }
 
-// A join starts one sync and Save joins it; the answer sets the clock and the RTC from source ntp.
+// A join starts one sync and Sync joins it; the answer sets the clock and the RTC from source ntp.
 void TestSyncJoin()
 {
     host_stub::g_task_create = HoldTask;
     host_stub::g_task_delete = [](TaskHandle_t) { ++s_tasks_deleted; };
     tz::SetSyncHandler(OnSync);
     s_nvs_name = "UTC";
+    s_override_kept = false;  // the tests before set times by hand: this one starts with the network in charge
     tz::Init();
+    Check(!tz::IsOverridden(), "no override kept: none at boot");
 
-    // No network: Save's ask is refused and nothing starts.
+    // No network: Sync's ask is refused and nothing starts.
     Check(!tz::RequestSync() && s_tasks_made == 0 && !tz::IsSyncInProgress(), "no network: no sync is asked");
 
     // A join starts one sync; another "joined" while it runs starts none.
@@ -355,10 +388,10 @@ void TestSyncJoin()
     tz::SetNetworkConnected(true);
     Check(s_tasks_made == 1, "still joined: no second sync");
 
-    // Save asks while the join's sync runs: it joins that sync, and the outcome is told as the save's.
-    Check(tz::RequestSync() && s_tasks_made == 1, "Save joins the sync already running");
+    // Sync asks while the join's sync runs: it joins that sync, and the outcome is told as Sync's.
+    Check(tz::RequestSync() && s_tasks_made == 1, "Sync joins the sync already running");
 
-    // A drop and a rejoin while it runs: the rejoin joins it too, and Save's ask is kept.
+    // A drop and a rejoin while it runs: the rejoin joins it too, and Sync's ask is kept.
     tz::SetNetworkConnected(false);
     tz::SetNetworkConnected(true);
     Check(s_tasks_made == 1, "a rejoin during the sync starts no second one");
@@ -373,7 +406,7 @@ void TestSyncJoin()
     Check(tz::GetSnapshot().time_source == tz::TimeSource::kNtp && tz::GetSnapshot().time_valid,
           "the clock is set, from source ntp");
     Check(std::string(tz::TimeSourceName(tz::TimeSource::kNtp)) == "ntp", "the source's name is ntp");
-    Check(s_handled == 1 && s_handled_succeeded && s_handled_asked, "the handler hears a success Save asked for");
+    Check(s_handled == 1 && s_handled_succeeded && s_handled_asked, "the handler hears a success Sync asked for");
     Check(!tz::IsSyncInProgress() && s_tasks_deleted == 1, "the sync's task ends");
     tz::SetNetworkConnected(true);
     Check(s_tasks_made == 1 && !tz::IsSyncInProgress(), "still joined after the sync: no new one");
@@ -384,16 +417,16 @@ void TestSyncFailures()
 {
     const int rtc_writes = s_rtc_writes;
 
-    // Save asks alone, and the network does not answer: SNTP is stopped all the same, and no RTC write.
+    // Sync asks alone, and the network does not answer: SNTP is stopped all the same, and no RTC write.
     s_sntp_wait_err = ESP_ERR_TIMEOUT;
-    Check(tz::RequestSync() && s_tasks_made == 2, "Save asks the network");
+    Check(tz::RequestSync() && s_tasks_made == 2, "Sync asks the network");
     RunHeldTask();
     Check(s_sntp_deinits == 2 && s_rtc_writes == rtc_writes, "no answer: SNTP stopped, the RTC not written");
-    Check(s_handled == 2 && !s_handled_succeeded && s_handled_asked, "the handler hears Save's sync fail");
+    Check(s_handled == 2 && !s_handled_succeeded && s_handled_asked, "the handler hears Sync's sync fail");
 
     // SNTP refuses to start: no wait, no stop, and the handler hears a failure.
     s_sntp_init_err = ESP_FAIL;
-    Check(tz::RequestSync(), "Save asks again");
+    Check(tz::RequestSync(), "Sync asks again, SNTP refusing");
     RunHeldTask();
     Check(s_sntp_inits == 3 && s_sntp_deinits == 2 && s_handled == 3 && !s_handled_succeeded,
           "SNTP not started: the sync fails");
@@ -404,24 +437,24 @@ void TestSyncFailures()
     Check(tz::SetManualDateTime(At(2027, 2, 3, 16, 5)) && tz::GetSnapshot().time_source == tz::TimeSource::kManual,
           "a manual time first");
     s_write_err = ESP_FAIL;
-    Check(tz::RequestSync(), "Save asks with an RTC that will refuse");
+    Check(tz::RequestSync(), "Sync asks with an RTC that will refuse");
     RunHeldTask();
     Check(s_handled == 4 && s_handled_succeeded && tz::GetSnapshot().time_source == tz::TimeSource::kNtp,
           "the RTC refused: the sync still succeeds, from source ntp");
     s_write_err = ESP_OK;
 }
 
-// A drop refuses Save; a join in China asks China's server; a task that cannot start leaves nothing running.
+// A drop refuses Sync; a join in China asks China's server; a task that cannot start leaves nothing running.
 void TestSyncRejoin()
 {
-    // A drop, then a join in China: the next sync asks cn.pool.ntp.org, and is not Save's.
+    // A drop, then a join in China: the next sync asks cn.pool.ntp.org, and is not Sync's.
     tz::SetNetworkConnected(false);
-    Check(!tz::RequestSync(), "dropped: Save's ask is refused");
+    Check(!tz::RequestSync(), "dropped: Sync's ask is refused");
     Check(tz::SetZone(11), "the zone becomes China");
     tz::SetNetworkConnected(true);
     RunHeldTask();
     Check(s_sntp_server == "cn.pool.ntp.org", "in China the server is cn.pool.ntp.org");
-    Check(s_handled == 5 && s_handled_succeeded && !s_handled_asked, "a join's sync is not told as Save's");
+    Check(s_handled == 5 && s_handled_succeeded && !s_handled_asked, "a join's sync is not told as Sync's");
 
     // The task cannot start: the ask fails, and nothing is left running.
     tz::SetNetworkConnected(false);
@@ -432,6 +465,128 @@ void TestSyncRejoin()
     s_task_result = pdPASS;
     Check(tz::RequestSync() && s_held_task != nullptr, "the next ask starts one");
     RunHeldTask();
+}
+
+// The tasks made and the outcomes heard before TestOverride, which TestOverrideRace counts from.
+int s_override_tasks = 0;
+int s_override_handled = 0;
+
+// A time set by hand holds against the network through a restart and later joins, until Sync's answer ends it.
+void TestOverride()
+{
+    tz::SetNetworkConnected(false);
+    Check(tz::SetZone(6), "the zone is UTC again");
+    s_sntp_wait_err = ESP_OK;
+    s_write_err = ESP_OK;
+
+    // Set by hand: kept in NVS, and a join asks nothing.
+    Check(tz::SetManualDateTime(At(2027, 3, 1, 9, 0)) && tz::IsOverridden(), "an hour set by hand: the override is on");
+    const int tasks = s_tasks_made;
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == tasks && !tz::IsSyncInProgress(), "overridden: a join asks the network nothing");
+
+    // A restart reads the override back, and the next join still asks nothing.
+    tz::SetNetworkConnected(false);
+    s_rtc = At(2027, 3, 1, 9, 0);
+    Check(tz::Init() == ESP_OK && tz::IsOverridden(), "a restart: the override is read back from NVS");
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == tasks, "after the restart a join still asks nothing");
+
+    // Sync asks while overridden; a failed answer keeps the override.
+    s_sntp_wait_err = ESP_ERR_TIMEOUT;
+    Check(tz::RequestSync() && s_tasks_made == tasks + 1, "Sync asks the network though overridden");
+    RunHeldTask();
+    Check(tz::IsOverridden() && s_override_value == 1, "no answer: the time set by hand still holds");
+    s_sntp_wait_err = ESP_OK;
+
+    // Sync answered: the network's time, and the override ends in NVS too.
+    const int handled = s_handled;
+    Check(tz::RequestSync(), "Sync asks again");
+    RunHeldTask();
+    Check(s_handled == handled + 1 && s_handled_succeeded && s_handled_asked, "Sync's answer is told as a success");
+    Check(!tz::IsOverridden() && s_override_kept && s_override_value == 0, "Sync's answer ends the override, in NVS");
+    Check(tz::GetSnapshot().time_source == tz::TimeSource::kNtp, "the clock is the network's");
+    s_override_tasks = tasks;
+    s_override_handled = handled;
+}
+
+// With no override, a time set by hand while a join's sync waits beats its answer; Sync pressed after it is the later
+// word; NVS refusing keeps the override in memory.
+void TestOverrideRace()
+{
+    const int tasks = s_override_tasks;
+    const int handled = s_override_handled;
+
+    // A rejoin asks again, and a time set by hand lands while it waits.
+    tz::SetNetworkConnected(false);
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == tasks + 3 && tz::IsSyncInProgress(), "not overridden: a join asks the network");
+    host_stub::g_now_us = 1000000000;
+    Check(tz::SetManualDateTime(At(2027, 3, 1, 10, 0)), "an hour set by hand while the join's sync waits");
+    host_stub::g_now_us += 20500000;  // 20.5 s pass before the answer
+    const int rtc_writes = s_rtc_writes;
+    const int reads = s_rtc_reads;
+    RunHeldTask();
+    Check(s_handled == handled + 2 && !s_handled_succeeded && !s_handled_asked, "the join's sync is told as failed");
+    Check(s_rtc_writes == rtc_writes && s_rtc_reads == reads && s_system_epoch == Utc(2027, 3, 1, 10, 0) + 20,
+          "the RTC is neither written nor read: the hand-set time goes back, run on 20 s by esp_timer");
+    Check(tz::IsOverridden() && tz::GetSnapshot().time_source == tz::TimeSource::kManual,
+          "the override holds, from source manual");
+
+    // A time set by hand, then Sync pressed while the sync waits: Sync is the later word, and its answer stands.
+    Check(tz::RequestSync(), "Sync asks the network");
+    Check(tz::SetManualDateTime(At(2027, 3, 1, 11, 0)) && tz::RequestSync(), "a time set by hand, then Sync again");
+    RunHeldTask();
+    Check(s_handled == handled + 3 && s_handled_succeeded && s_handled_asked && !tz::IsOverridden(),
+          "Sync pressed after the time set by hand: the network's time, and the override ends");
+
+}
+
+// NVS is written only when it holds otherwise, and again after a refusal, so a refused clear is kept at the next end;
+// a restart whose RTC lost the time ends the override; a join's sync that finds the override on when its answer lands
+// drops it.
+void TestOverrideStore()
+{
+    // Set by hand twice: one NVS write.
+    int writes = s_override_writes;
+    Check(tz::SetManualDateTime(At(2027, 3, 2, 8, 0)) && tz::SetManualDateTime(At(2027, 3, 2, 8, 5)),
+          "two times set by hand");
+    Check(s_override_writes == writes + 1 && s_override_value == 1, "the override is written to NVS once");
+
+    // Sync answered with NVS refusing: off in memory, NVS still on; the next end writes it again.
+    s_nvs_set_err = ESP_FAIL;
+    Check(tz::RequestSync(), "Sync with NVS refusing");
+    RunHeldTask();
+    Check(!tz::IsOverridden() && s_override_value == 1, "a refused clear: off in memory, NVS still holds it");
+    s_nvs_set_err = ESP_OK;
+    writes = s_override_writes;
+    Check(tz::SetManualDateTime(At(2027, 3, 2, 9, 0)), "a time set by hand");
+    Check(s_override_writes == writes, "NVS already holds it on: no write");
+    Check(tz::RequestSync(), "Sync with NVS taking writes");
+    RunHeldTask();
+    Check(!tz::IsOverridden() && s_override_value == 0 && s_override_writes == writes + 1, "the clear is kept");
+
+    // A restart whose RTC lost the time: the override ends, in NVS too, and a join asks again.
+    Check(tz::SetManualDateTime(At(2027, 3, 2, 10, 0)) && s_override_value == 1, "a time set by hand");
+    tz::SetNetworkConnected(false);
+    s_read_err = ESP_FAIL;
+    Check(tz::Init() == ESP_ERR_INVALID_STATE && !tz::IsOverridden() && s_override_value == 0,
+          "the RTC lost the time at a restart: the override ends in NVS");
+    s_read_err = ESP_OK;
+    const int tasks = s_tasks_made;
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == tasks + 1, "the next join asks the network");
+
+    // The override found on when a join's answer lands, with no time set since the ask: dropped all the same.
+    s_override_kept = true;
+    s_override_value = 1;
+    s_rtc = At(2027, 3, 2, 11, 0);
+    host_stub::g_now_us = 2000000000;
+    Check(tz::Init() == ESP_OK && tz::IsOverridden(), "a restart reads an override while the join's sync waits");
+    host_stub::g_now_us += 5000000;
+    RunHeldTask();
+    Check(!s_handled_succeeded && s_system_epoch == Utc(2027, 3, 2, 11, 0) + 5 && tz::IsOverridden(),
+          "a join's answer that finds the override on is dropped, the clock as last set run on");
 
     tz::SetSyncHandler(nullptr);
     host_stub::g_task_create = nullptr;
@@ -451,6 +606,9 @@ int main()
     TestSyncJoin();
     TestSyncFailures();
     TestSyncRejoin();
+    TestOverride();
+    TestOverrideRace();
+    TestOverrideStore();
     std::printf("timezone service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

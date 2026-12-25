@@ -270,12 +270,12 @@ void OpenDetails()
     Check(folloup::Details().transcribe.phase == kStarted && world::transcribing_id == kAudioNote,
           "Details' Transcribe began the note's transcription through the session");
 }
-// Save with Wi-Fi joined asks the network for the time; a sync that still runs is shown by a Time built afresh.
+// Sync with Wi-Fi joined asks the network for the time; a sync that still runs is shown by a Time built afresh.
 void OpenTime()
 {
     Open("settings.time");
     if (folloup::Time().sync.phase != folloup::TimePhase::kStarted) {
-        Tap(folloup::time_page::PartsNow().save);
+        Tap(folloup::time_page::PartsNow().sync);
     }
 }
 

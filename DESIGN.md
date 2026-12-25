@@ -1223,6 +1223,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Record**, never "capture" or "dictate", on a button.
 - **Forget** — leave a Wi-Fi network and remove its saved password, never "Remove", "Delete" or "Unsave"; **Disconnect**
   leaves it and keeps the password.
+- **Sync** — ask the network for the time, never "Update" or "Refresh". **Save** on Time keeps the time set by hand.
+  It holds until Sync (the person, 2026-12-25, `time_sync_mock1.png`).
 - **A signal in words** is Strong, Fair, Weak or Very weak, never "None" beside "Connected"; a network's facts are
   named Network, Status, Signal, IP address and Subnet mask.
 
@@ -2198,6 +2200,17 @@ The gap between Time's date row and Save is 20 px.
   (2026-12-07, "Accept 20 px").
 - **Where it stops:** Time, between the date row and Save.
 
+### Time's Sync off with no reason in words
+
+With no network joined, Time's Sync is disabled, and the status bar's Wi-Fi mark is the only cause the screen shows.
+
+- **What:** Sync in the disabled face, with no `caption` under it and no linked line. The bar's not-connected or Wi-Fi-off
+  mark changes in the same partial as Sync's face. A touch on it gets the tick alone; the keys step over it.
+- **Why:** the person decided Sync is disabled offline ("sync with no wifi saves nothing, should be diabled button") and that a
+  disabled element answers no tap ("yes no tap on disabled elements", 2026-12-25). Time has no room for a line: the gap over the
+  buttons is 20 px, under a 32 px `caption` line, and a toast would cover both buttons.
+- **Where it stops:** Time's Sync while no network is joined. Every other disabled control keeps its reason in words.
+
 ### The global footer's tiles
 
 The footer's five `nav-tile`s stand `spacing.sm` apart, so each focused ring touches its neighbour's edge, and their face is `chrome`, which has no 3 : 1 edge.
@@ -2399,7 +2412,7 @@ A recording's toast over Summary, Details or Vibe check, and any toast over Time
   stands with its foot on the foot of the buttons, so the card, 448 wide at x 16, covers them whole at any height of toast and no corner or edge shows round it. The buttons and their feet:
   - Summarize, and Details' Back alone or beside Transcribe, stand at y 640–703; the toast's foot is at y 704.
   - Vibe check's Delete, Refresh, Follow up and Transcribe stand at y 620–683, the card's inset above the footer; the toast's foot is at y 684.
-  - Time's Save and Wi-Fi's Scan and Connect stand at y 624–687, `spacing.xl` over the footer's tiles; the toast's foot is at y 688, so a one-line toast, 64 px, is as tall as they are and covers them with no strip showing. Two lines and three grow upward from it. The news of a recording over these two screens stands there too.
+  - Time's Sync and Save and Wi-Fi's Scan and Connect stand at y 624–687, `spacing.xl` over the footer's tiles; the toast's foot is at y 688, so a one-line toast, 64 px, is as tall as they are and covers them with no strip showing. Two lines and three grow upward from it. The news of a recording over these two screens stands there too.
 
   Over every other screen the news stands at the footer's tiles as before. The buttons' rings and presses are out of reach while they are covered, as under any toast (Exceptions → The toast covers what is under it).
 - **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too", and for Time and Wi-Fi "Cover the button, both"): a recording's news can arrive over any screen, and the foot rule would have left a button's

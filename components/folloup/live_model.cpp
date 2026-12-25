@@ -693,8 +693,8 @@ bool ReadTimeClock(TimeClock *out)
     return true;
 }
 
-// Time's Save with no Wi-Fi: the rollers' time becomes the clock, and the bars and Home's date line follow it at once.
-// On LVGL's task, with the display's lock held.
+// Time's Save: the rollers' time becomes the clock and overrides the network until Sync, and the bars and Home's date
+// line follow it at once. On LVGL's task, with the display's lock held.
 bool WriteTimeClock(const TimeClock &clock)
 {
     std::tm local = {};
@@ -715,7 +715,7 @@ int ReadTimeZone()
     return timezone_service::ZoneIndex();
 }
 
-// Time's Save keeps the zone: NVS holds it, and the wall clock reads as it did, so no bar changes.
+// Time's Save and Sync keep the zone: NVS holds it, and the wall clock reads as it did, so no bar changes.
 bool WriteTimeZone(int zone)
 {
     if (!timezone_service::SetZone(zone)) {
@@ -725,13 +725,14 @@ bool WriteTimeZone(int zone)
     return true;
 }
 
-// Time's Save with Wi-Fi joined asks the network; the outcome comes back through OnNetworkTime.
+// Time's Sync with Wi-Fi joined asks the network, and its answer ends the override; the outcome comes back through
+// OnNetworkTime.
 bool AskNetworkTime()
 {
     return timezone_service::RequestSync();
 }
 
-// A sync's end, on LVGL's task under the display's lock: Time's news when Save asked for it, and on success every bar,
+// A sync's end, on LVGL's task under the display's lock: Time's news when Sync asked for it, and on success every bar,
 // Home's date line and Time's rollers follow the clock, as the minute's tick and `tnet` do.
 constexpr uintptr_t kSyncSucceeded = 1;
 constexpr uintptr_t kSyncAsked = 2;
@@ -1680,6 +1681,7 @@ void ShowWifi(widgets::WifiState state)
     s_status.wifi = state;
     if (home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
+        time_page::Apply(Time(), Status());  // Time's Sync follows the joined network, in the frame that draws the glyph (FOLLOUP_UI_PORT §17)
     }
     live_summary::LinkChanged();
 }
@@ -1749,7 +1751,8 @@ void ConsoleSetClock(const char *when)
     }
 }
 
-// `clock`: whether the clock is set, where its time came from, the local date and time it reads, and the zone.
+// `clock`: whether the clock is set, where its time came from, whether a time set by hand overrides the network, the
+// local date and time it reads, and the zone.
 void ConsoleClock(const char *arg)
 {
     if (arg != nullptr && std::strncmp(arg, "set ", 4) == 0) {
@@ -1767,8 +1770,9 @@ void ConsoleClock(const char *arg)
         lvgl_display::Unlock();
     }
     const timezone_service::RuntimeSnapshot clock = timezone_service::GetSnapshot();
-    ESP_LOGI(kTag, "clock: set=%d source=%s date=%s time=%s zone=%s bar=\"%s\"", clock.time_valid ? 1 : 0,
-             timezone_service::TimeSourceName(clock.time_source), clock.current_date.c_str(),
+    ESP_LOGI(kTag, "clock: set=%d source=%s override=%d date=%s time=%s zone=%s bar=\"%s\"", clock.time_valid ? 1 : 0,
+             timezone_service::TimeSourceName(clock.time_source), timezone_service::IsOverridden() ? 1 : 0,
+             clock.current_date.c_str(),
              clock.current_time.c_str(), timezone_service::ZoneName(timezone_service::ZoneIndex()), bar);
 }
 

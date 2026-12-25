@@ -4,8 +4,8 @@
 // keeps the saved network.
 //
 // Every field here is read and written under the display's lock: the screen's calls arrive on LVGL's task, which holds
-// it, and the service's events take it on the service's handler task. The handler draws nothing itself: it hands the
-// drawing to LVGL's next pass (lv_async_call), on LVGL's own stack.
+// it, and the service's events take it on the service's handler task. The handler draws only the status bars, and Time's
+// Sync with them (ShowBar); the screens' drawing goes to LVGL's next pass (lv_async_call), on LVGL's own stack.
 
 #include "live_wifi.h"
 
@@ -24,6 +24,7 @@
 #include "mbedtls/platform_util.h"
 #include "model.h"
 #include "settings.h"
+#include "time_page.h"
 #include "timezone_service.h"
 #include "wifi.h"
 #include "wifi_service.h"
@@ -85,6 +86,7 @@ WifiData s_view;
 void (*s_bar)(widgets::WifiState) = nullptr;
 widgets::WifiState s_bar_state = widgets::WifiState::kNotConnected;
 bool s_draw_due = false;
+bool s_time_connected = false;  // the joined state Time's Sync last followed from Draw
 
 void Copy(char (&to)[kNameBytes], const std::string &from)
 {
@@ -137,6 +139,13 @@ void Draw(void *)
     s_draw_due = false;
     if (wifi::Root() != nullptr) {
         wifi::Apply(Wifi(), Status());
+    }
+    // Time's Sync follows the joined network: this covers a join or a loss that leaves the bar's glyph as it was (the access point's on).
+    // Only a change is applied, since setting Time's bar draws it (widgets::SetStatusBars).
+    const TimeData &time = Time();
+    if (time.connected != s_time_connected) {
+        s_time_connected = time.connected;
+        time_page::Apply(time, Status());
     }
     if (s_ap_failed_due) {
         // One call draws the toggle Off and tells the failure, so the display's one frame holds both (MOTION §5).

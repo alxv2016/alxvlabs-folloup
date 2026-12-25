@@ -385,10 +385,11 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | An open roller leaves the footer as it is: no Cancel; OK keeps, and holding OK records | `[P]` 2026-11-30 | The person's two answers on the roller's open state and on holding OK (DESIGN → Components → Roller) |
 | The rollers stand `sm`, 8 px, apart; a tap on a neighbour row reaches 4 px past the roller's edge | `[P]` 2026-11-30 | The person's answers to Time mock 6's questions 1 and 2 (DESIGN → Exceptions → The rollers side by side, The roller's neighbour rows) |
 | A clock that was never set starts the rollers on 12:00 AM, 01/01/2020, and the status bar reads "--:--" with the name "Time not set" until Save | `[P]` 2026-11-30 | The person's answer to Time mock 6's question 3: the old's floor, 2020. The old page leaves its fields empty; the roller needs a value |
-| Save with Wi-Fi connected keeps the zone and asks the network: a wait stands until its outcome, and "synced" is told only when the network answered. A zone saved with a failed sync tells the failure alone | `[P]` 2026-11-30 | The person's answers, two changes from the old: its sync told nothing, and its clock past 2020 counted as synced (`timezone_service.cpp`, `SyncNow`). The words and the save with no Wi-Fi: §17 |
+| A sync asked by a press keeps the zone and asks the network: a wait stands until its outcome, and "synced" is told only when the network answered. A zone kept with a failed sync tells the failure alone | `[P]` 2026-11-30 | The person's answers, two changes from the old: its sync told nothing, and its clock past 2020 counted as synced (`timezone_service.cpp`, `SyncNow`). The press is Sync's (the row below). The words: §17 |
+| A time set by hand overrides the network through restarts, sleep and later joins, until Sync. Save keeps the zone and the rollers' time on Wi-Fi too and asks nothing; Sync, beside it, keeps the zone and asks the network, and with no network joined it is disabled, in the kit's disabled face (it replaces the error toast "Couldn’t sync the time. Connect to Wi-Fi first.") | `[P]` 2026-12-25 | The person: "manual time should override the sync…", then "Until a re-sync", "Add a Sync button", "A: beside Save" (`time_sync_mock1.png`), "Yes, keep the zone", and, replacing "Error toast": "sync with no wifi saves nothing, should be diabled button" (`time_sync_offline_mock1.png`). A change to the old's logic, the person's own (§1 Do 1; §17; §19, The time set by hand) |
 | A sync that a reconnect starts with no press shows no toast | `[R]` | `time_strings2.md`, approved 2026-11-30: only a press is answered |
 | Time tells its news as every request does: once, only while on top, an outcome that landed under a cover told on return | `[R]` | The rule of every request's news (§9, §15); how Time meets it: §17 |
-| Save is disabled while the sync runs, in the kit's disabled face, the wait its linked reason; the old page's button stays live | `[P]` 2026-12-07 | The person: "Keep it disabled". An addition to the old page, which the person kept (§1 Do 7; §17) |
+| Save is disabled while the sync runs, in the kit's disabled face, the wait its linked reason; the old page's button stays live. Sync is disabled the same way (`time_sync_mock1.png`) | `[P]` 2026-12-07 | The person: "Keep it disabled". An addition to the old page, which the person kept (§1 Do 7; §17) |
 | A one-line toast over Time or Wi-Fi sits on the foot of the screen's foot button and covers it whole, at one line or three; Time's Save and Wi-Fi's Scan and Connect stand `xl` over the tiles, so the toast's foot is y 688 | `[P]` 2026-12-07 | The person: "Cover the button, both". At the tiles' foot (y 696) a one-line toast left Save's top 8 px showing. DESIGN → Exceptions → A recording's news covers a screen's foot buttons (§16, §17) |
 | The 20 px between Time's date row and Save stays, off the scale, under the rows' `lg` 24 and over `md` 16 | `[P]` 2026-12-07 | The person: "Accept 20 px". DESIGN → Exceptions → Time's gap above Save (§17) |
 | While Wi-Fi is connected the rollers follow the network's time, never a roller that is open for editing | `[P]` 2026-11-30 | The person: "Rollers sync to the wifi's time and date" |
@@ -1107,25 +1108,31 @@ None in the glass.
 | The zone dropdown, its sheet "Select timezone" | The kit's dropdown, its label and its sheet's title "Time zone", the old's fifteen zones; the three Australian ones without "Time" |
 | The heading "Set manual time" | Dropped, as the approved strings say |
 | Hour, minute, AM/PM, month, day and year fields with a keypad | Six rollers in two rows of three, no keyboard (§5) |
-| "Sync & Save": with Wi-Fi it stores the zone and asks the network; without it, it stores the zone and the manual time | "Save", the same two ways (§5) |
+| "Sync & Save": with Wi-Fi it stores the zone and asks the network; without it, it stores the zone and the manual time | Two buttons (`[P]` 2026-12-25, "A: beside Save"): "Save" stores the zone and the rollers' time, on Wi-Fi too; "Sync" stores the zone and asks the network |
 
 - **The old marks the page edited** when a field or the zone changes (`user_edited_`), and does not overwrite what the person has typed with the network's time. The build does the same (§5).
-- **No item is added.** The rollers, the sync's toasts and the Day roller's length are the person's rulings (§5); the bar's "Time not set" name is in the approved strings.
+- **One item is added: Sync, the person's own** (`[P]` 2026-12-25, `time_sync_mock1.png`, kept with its notes in `.cache/mocks/drafts/time_sync/`). A time set by hand overrides the network until Sync, so Save never asks the network, and Sync is the way back to it (§19, The clock from the network). The rollers, the sync's toasts and the Day roller's length are the person's rulings (§5); the bar's "Time not set" name is in the approved strings.
 
 ### The screen
 
 - **The column is `edge`, 24 px, in from the glass's sides, 432 wide.** The title stands at x 24, `lg` under the status bar at y 68, 48 px of `headline`. "Time zone" in `caption` stands `lg` under it at y 140 on a 32 px line, and the field stands `pair-sm` under its name at y 180, 432 by 64.
 - **The time row and the date row** each hold three rollers `sm` apart, 139, 138 and 139 wide and 112 tall. A roller's name stands in `caption`, centred over it, `step-gap` above it: the time row's names at y 268 and its rollers at 312, the date row's at 448 and 492. The three widths are set by the page, since the kit's flex share would give the odd pixel to the second and move the third roller's left edge by one.
-- **Save is the black action button, 432 by 64, at y 624,** `xl` over the footer's tiles. What is left between the date row and Save is 20 px, over `md`, the person's ruling (§5; DESIGN → Exceptions → Time's gap above Save). The page reads as one column with Save that close under the date row, on a V1.0 and a V2.0. The six rollers, the open roller's ring and the zone sheet read right on both too.
-- **The walk** is the zone, Hour, Minute, AM/PM, Month, Day, Year, Save, then the five tiles, wrapping. It opens on the zone with no ring. The title and the names are no stops.
+- **Sync and Save stand side by side at y 624, each 210 by 64, `step-gap` apart,** as Wi-Fi's Scan and Connect (§16): Sync the outline button at x 24, Save the black action button at x 246 (`time_sync_mock1.png`). They stand `xl` over the footer's tiles. What is left between the date row and the buttons is 20 px, over `md`, the person's ruling (§5; DESIGN → Exceptions → Time's gap above Save). The page reads as one column with Save that close under the date row, on a V1.0 and a V2.0. The six rollers, the open roller's ring and the zone sheet read right on both too.
+- **The walk** is the zone, Hour, Minute, AM/PM, Month, Day, Year, Sync, Save, then the five tiles, wrapping; with no network joined Sync is disabled and the walk steps over it. It opens on the zone with no ring. The title and the names are no stops. Sync's accessible name is "Sync time", beside Save's "Save time".
 - **Nothing scrolls:** the column ends at y 688, above the footer.
 
 ### What each control does
 
 - **The zone:** OK or a tap opens the select sheet titled "Time zone", the chosen zone checked; a row chooses it, the field shows it, Cancel changes nothing. The rollers and the model keep their values until Save.
 - **A roller:** OK or a tap opens it, UP and DOWN step it, OK keeps it, and holding OK records. The footer is the same while it is open. Hour, Minute and Month go round with the tick alone; AM/PM and Day and Year stop at their ends with `sound.at-end`. AM/PM shows a blank row beside its one neighbour.
-- **Save with no Wi-Fi** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." On the device the zone is kept first: a zone NVS refuses keeps nothing, and a time the RTC refuses fails the save with the zone already kept (§19, The clock). The rollers' time is written only when a roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running (`[P]` 2026-12-21, "Write only if edited"). The page knows a roller's change apart from the zone's, and a failed save leaves the rollers' change pending, so Save again writes it. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save).
-- **Save with Wi-Fi connected** keeps the zone, starts the sync and shows the wait "Syncing time…" with no sound. Save is disabled in the kit's disabled face, still reading "Save", the wait its linked reason, and the ring waits on Year before it (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way.
+- **Save, with Wi-Fi or without,** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." On the device the zone is kept first: a zone NVS refuses keeps nothing, and a time the RTC refuses fails the save with the zone already kept (§19, The clock). The rollers' time is written only when a roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running (`[P]` 2026-12-21, "Write only if edited"). The page knows a roller's change apart from the zone's, and a failed save leaves the rollers' change pending, so Save again writes it. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save). A time written overrides the network until Sync (§19, The time set by hand); a Save of the zone alone overrides nothing.
+
+### Sync
+
+**Sync asks the network while one is joined, and is disabled while none is.**
+
+- **Sync with Wi-Fi connected** keeps the zone, starts the sync and shows the wait "Syncing time…" with no sound. Sync and Save are disabled in the kit's disabled face, still reading their words, the wait their linked reason, and the ring waits on Year before them (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way. Rollers edited and not saved take the network's time: the edit is not kept (`[P]` 2026-12-25, "Yes, keep the zone"). A sync that fails gives back the rollers' edit, so the rollers still show it and Save still keeps it; a zone pick alone is no edit then, as Sync kept it.
+- **Sync with no network joined is disabled** (`[P]` 2026-12-25, "sync with no wifi saves nothing, should be diabled button"; `time_sync_offline_mock1.png`), in the kit's disabled face with its size, place and words kept, while Save stays enabled, since Save keeps the rollers' time and asks no network. It follows `TimeData.connected`: Wi-Fi off in Settings and Wi-Fi on with none joined both disable it, and a join or a loss while Time is open changes it in the one partial that draws the bar's Wi-Fi mark (`ShowWifi` and `live_wifi`'s drawing call `Apply`; no sound). The keys step over it, as over any disabled control; a ring on Sync when the network goes moves to Year, showing, and is not given back when it returns (`SetButtonOff`, DESIGN → Busy); a touch on it gets the tick alone. Time has no free line for a reason in words (the gap over the buttons is 20 px, a `caption` line 32), so the status bar's Wi-Fi mark is the cause the screen shows, with no toast on a tap (`[P]` 2026-12-25, "yes no tap on disabled elements"; DESIGN → Exceptions → Time's Sync off with no reason in words). The model keeps its guard: a Sync asked with no network lands at once as `kOffline`, which the page tells nothing of; the earlier toast, `kSyncOffline`, is gone.
 
 ### The Day roller's length
 
@@ -1133,28 +1140,28 @@ None in the glass.
 
 ### The network's time
 
-- **While Wi-Fi is connected the rollers and the bar follow the network's time**, as a reconnect's sync gives it, with no toast and no sound: they follow each sync's answer, landed through `LandNetworkTime` (§19, The clock from the network).
+- **While Wi-Fi is connected the rollers and the bar follow the network's time**, as a join's sync or Sync gives it, with no toast and no sound for a join's: they follow each sync's answer, landed through `LandNetworkTime` (§19, The clock from the network). A join asks nothing while a time set by hand overrides the network.
 - **A roller that is open is left as it is.** The page keeps the network's time pending and shows it when the roller closes, unless the page is edited.
 - **A page the person edited and did not save** is not overwritten; Save clears the mark, and the rollers follow again (§5).
 
 ### The news
 
-- **A save's and a sync's outcome are the kit's Toast with its foot on Save's foot, y 688** (`kFootButtonToastLowest`, `xl` over the tiles). A one-line toast is 64 px, as tall as Save, and covers it whole; two lines and three grow upward from the same foot (§5, `[P]` 2026-12-07 "Cover the button, both"). The sounds a toast makes (§5): "Time saved" and "Time synced" (done), "Syncing time…" (a wait), and "Couldn’t save the time. Try again." and "Couldn’t sync the time. Try again." (errors, two lines).
+- **A save's and a sync's outcome are the kit's Toast with its foot on the buttons' foot, y 688** (`kFootButtonToastLowest`, `xl` over the tiles). A one-line toast is 64 px, as tall as the buttons, and covers both whole; two lines and three grow upward from the same foot (§5, `[P]` 2026-12-07 "Cover the button, both"). The sounds a toast makes (§5): "Time saved" and "Time synced" (done), "Syncing time…" (a wait), and "Couldn’t save the time. Try again." and "Couldn’t sync the time. Try again." (errors, two lines).
 - **Telling is in `Enter` and `Exit`**, as Settings' and Wi-Fi's are (§15, §16). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkTimeSaveTold`, `MarkTimeSyncTold`). An outcome that lands while another screen covers Time is told when Time is on top again.
-- **A recording's outcome can replace the wait:** it goes at the next press, and the wait comes back as Save's reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
+- **A recording's outcome can replace the wait:** it goes at the next press, and the wait comes back as the buttons' reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
 
 ### The data the model holds
 
 **Time reads `Time()` and `Status()` and nothing else.**
 
-- **The model's functions** are `Time()`, `SaveTime`, `LandNetworkTime`, `MarkTimeSaveTold`, `MarkTimeSyncTold` and `TimeZoneNames`, the fifteen zones' names. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told. The clock, the zone and the save come through `LiveClock`; the requests' generations and told flags are the model's own (§4).
+- **The model's functions** are `Time()`, `SaveTime`, `SyncTime`, `LandNetworkTime`, `MarkTimeSaveTold`, `MarkTimeSyncTold` and `TimeZoneNames`, the fifteen zones' names. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told. A sync pressed with no network lands at once as `kOffline`. The clock, the zone and the save come through `LiveClock`; the requests' generations and told flags are the model's own (§4).
 - **The live model gives** the clock the clock and the zone, the save and the sync with their failures, and the network's time (§19, The clock and The clock from the network).
 
 ### Differences from the approved draw
 
 **The 26 px scale changes sizes, never roles or tokens**, measured on the host:
 
-- **The title says "Time" and the button "Save",** where mock 7 draws "Time setting" and "Sync & Save"; the toasts are the approved strings, not the draw's "Time saved" and "Couldn't save the time" placeholders (`time_strings2.md`).
+- **The title says "Time" and the buttons "Sync" and "Save",** where mock 7 draws "Time setting" and one "Sync & Save" (Sync's place and words are `time_sync_mock1.png`'s); the toasts are the approved strings, not the draw's "Time saved" and "Couldn't save the time" placeholders (`time_strings2.md`).
 - **"Time zone" and the roller names are `caption` on a 32 px line,** where the draw has 24. The field stands 8 px lower than the draw's, the time row's rollers 16 and the date row's 24. Save keeps the draw's place, so the gap above it is 20 px, where the draw's is 44 (§5).
 - **The recovered preview is about 0.24 of the glass's size,** so the sheets are drawn against panels cut from it and scaled.
 
@@ -1164,7 +1171,7 @@ None in the glass.
 
 - The Day roller at 28, 29, 30 and 31, the month and the year that change it, and the day brought in to the last.
 - The rollers following the network's time, an open roller left as it is, and the pending time shown when it closes.
-- The wait's disabled Save with the ring parked on Year, the wait coming back after a recording's outcome, and an outcome told on return from a covering screen.
+- The wait's disabled Sync and Save with the ring parked on Year, the wait coming back after a recording's outcome, and an outcome told on return from a covering screen.
 - **New to the kit:** `widgets::SetRollerCount` and `RollerCount`, and `widgets::StatusBarClockName`. Registered in DESIGN (Components → Roller; Components → Status bar). Two Exceptions are registered with them: Time's gap above Save, and the rollers side by side's three-roller widths.
 
 ---
@@ -1280,7 +1287,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point); its setup page waits for its draft |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point); its setup page waits for its draft |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -1302,7 +1309,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
-5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it"), the Wi-Fi
+5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it") and the time override beside it (`[P]` 2026-12-25, "Until a re-sync"). It holds the Wi-Fi
    network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), and the Gemini key in plain NVS (`[P]` 2026-12-22,
    "Plain NVS, old's names"), and Welcome's first-run flag (`[P]` 2026-12-23, "Plain NVS, old's names"), each by the person's
    decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. The secrets also follow the
@@ -1391,7 +1398,7 @@ it.**
   redrawn when the day changes. The battery is read as the minute turns, so the two share that refresh (`[P]`
   2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
   minute.
-- **Time's Save with no network joined** writes the clock itself; with one, it asks the network (The clock from the
+- **Time's Save** writes the clock itself, with a network joined or not; Sync asks the network (The clock from the
   network, below). The zone is kept first (`timezone_service::SetZone`), keeping the wall
   clock; a zone NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone just
   kept, goes to the RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
@@ -1402,14 +1409,15 @@ it.**
   (`[FW]`, 2026-12-22).
 - **One lock** (`s_write_mutex`) covers a manual time's two writes, a zone's change and every read of the local time,
   so the status task never reads the old instant in the new zone.
-- **The bench word `clock`** prints whether the clock is set, where its time came from (`rtc`, `manual`, `ntp`), the
-  local date and time, the zone and the bar's words; **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own
-  write, so a walk needs no rollers.
+- **The bench word `clock`** prints whether the clock is set and where its time came from (`rtc`, `manual`, `ntp`).
+  It prints whether a time set by hand overrides the network (`override=1`), the local date and time, the zone and
+  the bar's words. **`clock set YYYY-MM-DD HH:MM`** sets it through Save's own write, override included, so a walk needs no
+  rollers.
 
 ### The clock from the network
 
-**Each join asks the network for the time once, and Time's Save with a network joined asks it too; an answer sets the
-system clock and the RTC, and the bar and Time's rollers follow it.**
+**Each join asks the network for the time once, unless a time set by hand overrides it, and Time's Sync asks it too;
+an answer sets the system clock and the RTC, and the bar and Time's rollers follow it.**
 
 - **`timezone_service` asks by SNTP** (`esp_netif_sntp_init`, `esp_netif_sntp_sync_wait`), as the earlier firmware's
   `SyncNow` did. The server is the old's: `pool.ntp.org`, or `cn.pool.ntp.org` with the China zone. SNTP is stopped
@@ -1422,37 +1430,75 @@ system clock and the RTC, and the bar and Time's rollers follow it.**
   refused.
 - **A join starts a sync** (`SetNetworkConnected`, told by `live_wifi` at each of the service's events, before the
   display's lock, as the old's `app_shell` told it). Only a change from no network to joined starts one, so a rejoin
-  at boot or after a drop sets the clock with no press, no toast and no sound.
-- **One sync at a time**, on its own task, `time_sync`: 6 KB of internal RAM for the sync's length, priority 2. The
-  6 KB is the old sync worker's size: its comment says SNTP's path overflows a 4 KB task. The task logs how much of
-  its stack it never used.
-- **4,732 of the 6,144 bytes are never used**, after a join's sync and after Save's, on a V1.0 (`[MEAS]` 2026-12-22).
-- **Save pressed while a join's sync runs joins it**, and that sync's outcome is told as the save's. A drop and a
-  rejoin while a sync runs join it too, so a sync that then ends unanswered leaves the clock for the next join or Save.
-- **Save with a network joined** keeps the zone, then asks (`RequestSync`); the rollers are not written, as the old's
+  at boot or after a drop sets the clock with no press, no toast and no sound, while no override holds.
+- **One sync asks the network at a time**, on its own task, `time_sync`. A Sync pressed once the last sync has closed
+  starts a task of its own, which can run beside the first's last steps. Each task holds 6 KB of internal RAM for
+  the sync's length, at priority 2. The 6 KB is the old sync worker's size: its comment says SNTP's path overflows
+  a 4 KB task. The task logs how much of its stack it never used.
+- **4,400 of the 6,144 bytes are never used** after a Sync whose answer ended the override, NVS commit included, and
+  4,756 after a join's sync, on a V1.0 (`[MEAS]` 2026-12-25).
+- **Sync pressed while a join's sync runs joins it**, and that sync's outcome is told as Sync's. A drop and a
+  rejoin while a sync runs join it too, so a sync that then ends unanswered leaves the clock for the next join or Sync.
+- **Sync with a network joined** keeps the zone, then asks (`RequestSync`); the rollers are not written, as the old's
   `ApplySettingsPatch` skipped them. A zone NVS refuses, or a sync whose task cannot start, is told as "Couldn’t sync
-  the time. Try again." at once. A sync with no answer in 15 s is told the same.
+  the time. Try again." at once. A sync with no answer in 15 s is told the same. Sync with no network keeps nothing
+  and lands as `TimePhase::kOffline`, a guard the page never reaches: its Sync is disabled then and tells nothing (§17).
 - **The outcome lands on LVGL's next pass** (`lv_async_call`, then `LandNetworkTime`), so the sync's task draws
-  nothing. Save's wait ends in "Time synced" or the failure, and an answer moves every bar's clock and, unless the
+  nothing. Sync's wait ends in "Time synced" or the failure, and an answer moves every bar's clock and, unless the
   page is edited, Time's rollers (§17, The network's time).
-- **No switch turns it off.** Only the old's setup page sets its `enabled` flag, and that page is deferred.
+- **No switch turns it off.** The old's setup page sets its `enabled` flag; FolloUp's setup page keeps the old's
+  logic with no switch (`[P]` 2026-12-25, "remove the toggle"), and the override (below) is the way to hold a time.
+
+### The time set by hand
+
+**A time set by hand overrides the network until Sync** (`[P]` 2026-12-25, "Until a re-sync"; §5). The old had no
+override: its every reconnect moved the clock.
+
+- **Save's time, or the bench's `clock set`, turns the override on** (`timezone_service::SetManualDateTime`). NVS
+  keeps it beside the zone, under namespace `timezone`, key `time_override`, so it holds through a restart, sleep and
+  later joins. NVS refusing the write keeps the override in memory until the next boot.
+- **While it holds, a join asks nothing.** Sync asks all the same, and its answer ends the override; Sync with no
+  answer keeps it.
+- **A time set by hand while a join's sync waits wins.** SNTP sets the system clock as its answer lands, so the
+  service puts back the clock it last set, run on by `esp_timer`, reads and writes no RTC, and tells the sync as
+  failed. The count of hand-set times is taken when the sync is asked; Sync pressed after a hand-set time takes it
+  again, so Sync's answer stands. A join's answer that finds the override on is dropped the same way.
+- **Whether Sync asked, and the count, are decided in one step** as the sync closes to joiners (`CloseSync`), once
+  its SNTP has stopped. The outcome told and the override's end always agree; a press after that starts a sync of
+  its own.
+- **NVS is written only when it holds otherwise**, so a second hand-set time writes nothing. A refused write is tried
+  again at the next change. A refused clear is logged as an error: after a restart the time set by hand holds again
+  until Sync.
+- **A restart whose RTC lost the time ends the override**, in NVS too, so the next join sets the clock.
 
 ### The clock from the network: tests and walk
 
-**Host tests run the sync, Save's ask and the landing on stand-ins; a V1.0 set its clock from the network at each
-boot and at Save.**
+**Host tests run the sync, Sync's ask, the override and the landing on stand-ins; a V1.0 set its clock from the
+network at each boot and at a press.**
 
-- **`timezone_service_test`** runs the sync on stand-ins for SNTP and its task. A join starts one and Save joins it;
-  no network refuses Save; an answer writes the RTC from `ntp`. SNTP is stopped after each sync, China has its own
+- **`timezone_service_test`** runs the sync on stand-ins for SNTP and its task. A join starts one and Sync joins it;
+  no network refuses Sync; an answer writes the RTC from `ntp`. SNTP is stopped after each sync, China has its own
   server, and a task that cannot start leaves nothing running. An RTC that refuses the answer's write leaves the
   clock set from `ntp`.
-- **`live_model_test`** checks Save asking the network, a second Save waiting, nothing drawn on the sync's task, and
-  each outcome reaching Time and the bars on LVGL's pass. `live_wifi_test` checks that each event tells the service.
+- **It runs the override too**: a time set by hand turns it on in NVS and a restart reads it back. A join asks
+  nothing while it holds, Sync's answer ends it and a failed one keeps it. A time set by hand while a join's sync
+  waits beats its answer, with no RTC read, and Sync pressed after that time is the later word. NVS is written once
+  for two hand-set times, a refused clear is kept at the next end, a restart with the RTC's time lost ends the
+  override, and a join's answer that finds the override on is dropped.
+- **`live_model_test`** checks Save on Wi-Fi keeping the rollers' time and asking nothing, Sync asking the network, a
+  second Sync and a Save waiting, and Sync with no network landing offline. It checks that nothing is drawn on the
+  sync's task, and each outcome reaching Time and the bars on LVGL's pass. `live_wifi_test` checks that each event
+  tells the service.
 - **The checks catch their faults**: 7 faults put into the three sources one at a time, such as a later join dropping
-  Save's ask or SNTP left running after no answer, each failed a check (2026-12-22).
+  the press's ask or SNTP left running after no answer, each failed a check (2026-12-22).
 - **On a V1.0** (`[FW]` 2026-12-22): after a reset the clock is set from the network 3 to 5 s after the address
-  comes, and `clock` says `source=ntp`. On Time, Save with the network joined says "Time synced" and the rollers move
-  to the network's minute. No panic. Not yet seen: a sync with no answer, a China zone, and a V2.0.
+  comes, and `clock` says `source=ntp`. On Time, the press that asks the network (Save, before Sync) says "Time
+  synced" and the rollers move to the network's minute. No panic. Not yet seen: a sync with no answer, a China zone,
+  and a V2.0.
+- **The override walked on a V1.0** (`[FW]` 2026-12-25): `clock set` an hour ahead gave `override=1`. After a reset
+  and a join, the clock stayed an hour ahead from the RTC. The log said "network time not asked: a time set by hand
+  holds until Sync", with no network set. Time's Sync then said "Time synced" with the network's time and
+  `override=0`. Not yet seen: Sync disabled with no network (the face, the keys stepping over it, a drop and a join while Time is open), and a V2.0.
 - **Not checked by a host test**: an answer before 2020, refused (the host's `time()` is the real clock), and the
   network's seconds reaching the RTC, since `devices::SetClock` has no host build.
 

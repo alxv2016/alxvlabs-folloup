@@ -98,10 +98,11 @@ BENCH_SWITCH = re.compile(r"^(CONFIG_FOLLOUP_BENCH_\w+)=y$", re.M)
 KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
-# at boot, timezone_service keeps the time zone there, wifi_service the Wi-Fi network it last joined and the access
+# at boot, timezone_service keeps the time zone and the time override there, wifi_service the Wi-Fi network it last joined and the access
 # point's password, gemini_service the Gemini key, and the folloup feature Welcome's first-run flag. Change this,
 # and the texts that use it, when a feature keeps something more there.
-KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, the Wi-Fi network is forgotten "
+KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding "
+        "against the network, which sets the clock at the next join, the Wi-Fi network is forgotten "
         "until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the "
         "next time it is turned on, the Gemini key is forgotten until it is entered again, and Welcome opens at the "
         "next boot as at a first run")

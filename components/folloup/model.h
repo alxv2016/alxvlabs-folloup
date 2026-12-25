@@ -584,8 +584,8 @@ void SetLiveWifi(const LiveWifi *live);
 
 // --- Time (FOLLOUP_UI_PORT §17) ----------------------------------------------------------------------------------------------------------------
 //
-// The Time screen is the earlier firmware's page on the kit: a time zone, the rollers' hour, minute, AM or PM, month, day and year, and Save (`timezone_service`'s `ListTimezones`, `GetSnapshot`,
-// `ApplySettingsPatch` and `SyncNow`). The zone and the clock are LiveClock's, the connection LiveWifi's; the model holds a save's and a sync's request.
+// The Time screen is the earlier firmware's page on the kit: a time zone, the rollers' hour, minute, AM or PM, month, day and year, Save (`timezone_service`'s `ListTimezones`, `GetSnapshot`,
+// `ApplySettingsPatch`), and Sync beside it (`SyncNow`; the person, 2026-12-25). The zone and the clock are LiveClock's, the connection LiveWifi's; the model holds a save's and a sync's request.
 
 inline constexpr int kTimeZoneCount = 15;
 // The zones the dropdown lists, in the earlier firmware's order, the names `time_strings2.md` gives; they outlive the program.
@@ -600,8 +600,9 @@ struct TimeClock {
     bool pm;
 };
 
-// Where a save or a sync stands. A save with no Wi-Fi lands at once, so it is never kStarted; a sync is kStarted while the network is asked.
-enum class TimePhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
+// Where a save or a sync stands. A save lands at once, so it is never kStarted; a sync is kStarted while the network is asked, and kOffline when Sync was
+// pressed with no network joined, which lands at once and changes nothing.
+enum class TimePhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed, kOffline };
 
 struct TimeRequest {
     TimePhase phase;
@@ -615,21 +616,24 @@ struct TimeData {
     TimeClock clock;           // the device's clock
     uint32_t clock_revision;   // bumps whenever the clock changes under the screen: the network's time arrives
     bool connected;            // Wi-Fi is connected: the radio is on and a network is joined (the shared state Settings' toggle and the Wi-Fi screen keep)
-    TimeRequest save;          // a save with no Wi-Fi: the zone and the rollers' time
-    TimeRequest sync;          // the network's time, asked for by Save with Wi-Fi connected
+    TimeRequest save;          // Save: the zone and the rollers' time
+    TimeRequest sync;          // Sync: the network's time
 };
 
 // Time reads this, and Status(), and nothing else: LiveClock's zone and clock, LiveWifi's connection, and the model's save and sync.
 const TimeData &Time();
-// Save, as the earlier firmware's `ApplySettingsPatch` does: the zone is kept first, keeping the wall clock. With Wi-Fi connected the network is asked for the time (a sync starts,
-// phase kStarted) and the rollers' time is not used; a zone not kept, or a sync that cannot start, is the sync's failure. With none the save lands at once, as done or failed
-// (a refused zone keeps nothing; a refused clock keeps the zone). The rollers' time becomes the clock only when `time_edited`, a date or time roller kept a change since the
-// last Save, or when the clock was never set; a Save of the zone alone leaves a set clock as it runs (the person, 2026-12-21: "Write only if edited"). False, and nothing
-// changes, while a sync is running or before LiveClock is set.
+// Save, as the earlier firmware's `ApplySettingsPatch` with no network does, on Wi-Fi too: the zone is kept first, keeping the wall clock, and the save lands at once, as done
+// or failed (a refused zone keeps nothing; a refused clock keeps the zone). The rollers' time becomes the clock only when `time_edited`, a date or time roller kept a change
+// since the last Save, or when the clock was never set; a Save of the zone alone leaves a set clock as it runs (the person, 2026-12-21: "Write only if edited"). A time
+// written overrides the network until Sync (the person, 2026-12-25). False, and nothing changes, while a sync is running or before LiveClock is set.
 bool SaveTime(int zone, const TimeClock &rollers, bool time_edited);
+// Sync: with Wi-Fi connected the zone is kept, keeping the wall clock, and the network is asked for the time (phase kStarted); a zone not kept, or a sync that cannot start,
+// is the sync's failure. With none it lands at once as kOffline and keeps nothing. The rollers' time is never used. False, and nothing changes, while a sync is running or
+// before LiveClock is set.
+bool SyncTime(int zone);
 // The live clock (FOLLOUP_UI_PORT §19, slice 2): Time() reads the clock through `read` and the zone through `zone`;
-// Save keeps the zone through `write_zone`, which leaves the wall clock as it reads, then writes the rollers' time
-// through `write` when a roller was edited, or asks the network through `sync` with Wi-Fi joined.
+// Save and Sync keep the zone through `write_zone`, which leaves the wall clock as it reads; Save writes the rollers'
+// time through `write` when a roller was edited, and Sync asks the network through `sync`.
 struct LiveClock {
     bool (*read)(TimeClock *out);           // false while the clock is not set
     bool (*write)(const TimeClock &clock);  // false when the clock refused it
@@ -638,7 +642,7 @@ struct LiveClock {
     bool (*sync)();                         // asks the network for the time; false when no sync could start
 };
 void SetLiveClock(const LiveClock *clock);
-// The live clock's sync ended (LiveClock::sync's, or a join's): `asked` lands the outcome of the sync Save started,
+// The live clock's sync ended (LiveClock::sync's, or a join's): `asked` lands the outcome of the sync Sync started,
 // and a sync that `succeeded` moves the rollers and the bars to the clock. True when Time's data changed. With the live
 // clock on only; under the display's lock.
 bool LandNetworkTime(bool succeeded, bool asked);
