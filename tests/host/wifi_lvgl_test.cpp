@@ -39,6 +39,9 @@
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
+// The toast's info mark, internal to the widgets component: told apart from a done's task mark by its image.
+extern "C" const lv_image_dsc_t widgets_mark_glyph_toast_info;
+
 namespace dt = design_tokens;
 namespace fw = folloup::wifi;
 namespace nd = folloup::network_details;
@@ -317,6 +320,8 @@ void Up()
 
 lv_obj_t *Tile(size_t k) { return widgets::NavFooterTile(P().footer, k); }
 std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
+// Whether the toast up draws the info mark (an info: a network left or forgotten; DESIGN → Exceptions → The toast's marks), not the task mark of a done.
+bool ToastIsInfo() { return widgets::ToastNow().mark != nullptr && lv_image_get_src(widgets::ToastNow().mark) == &widgets_mark_glyph_toast_info; }
 bool Ringed(lv_obj_t *o) { return lv_obj_has_state(o, LV_STATE_FOCUS_KEY); }
 bool Disabled(lv_obj_t *o) { return lv_obj_has_state(o, LV_STATE_DISABLED); }
 bool Chosen(lv_obj_t *row) { return lv_obj_has_state(row, LV_STATE_CHECKED); }
@@ -972,7 +977,8 @@ void TestDisconnect()
     Click(P().connect);
     TellLeft();
     Check(D().in_use == -1 && D().disconnect.generation == left0 + 1 && D().disconnect.told && !D().disconnect.forgot, "Disconnect leaves the network, and its news, a leave, is told");
-    Check(ToastWords() == "Disconnected from Home Studio" && s_success == ok0 + 1, "the toast reads Disconnected from Home Studio, with the success sound (" + ToastWords() + ")");
+    Check(ToastWords() == "Disconnected from Home Studio" && s_success == ok0 + 1 && ToastIsInfo(),
+          "the toast reads Disconnected from Home Studio, with the info mark and the success sound (" + ToastWords() + ")");
     Check(Label(P().connect) == "Connect" && lv_obj_get_child_count(P().rows[0]) == 3 && fw::Chosen() == 0 && Chosen(P().rows[0]),
           "the check is gone, the network stays chosen and the button reads Connect again");
     Check(folloup::Status().wifi == widgets::WifiState::kNotConnected, "the bar says not connected");
@@ -1548,8 +1554,8 @@ void TestNetworkForget()
     Check(!widgets::DialogOpen() && ListUp() && nd::Root() == nullptr && router::Depth() == 2, "Forget in the dialog pops the page to the list");
     Check(D().in_use == -1 && !folloup::WifiSaved("Home Studio") && world::wifi.saved_ssid.empty() && D().disconnect.forgot && D().disconnect.generation == left0 + 1 && D().disconnect.told,
           "the network is forgotten: not in use, its password gone, one news, a forget, told");
-    Check(ToastWords() == "Forgot Home Studio" && s_success == ok + 1 && s_error == bad && widgets::ToastDraws() == draws + 1,
-          "the list tells it once: Forgot Home Studio, with the success sound (" + ToastWords() + ")");
+    Check(ToastWords() == "Forgot Home Studio" && s_success == ok + 1 && s_error == bad && widgets::ToastDraws() == draws + 1 && ToastIsInfo(),
+          "the list tells it once: Forgot Home Studio, with the info mark and the success sound (" + ToastWords() + ")");
     Check(Label(P().connect) == "Connect" && lv_obj_get_child_count(P().rows[0]) == 3 && fw::Chosen() == 0 && Chosen(P().rows[0]),
           "the list shows Home Studio as an ordinary row, still chosen, and Connect reads Connect");
     Check(lv_group_get_focused(G()) == P().rows[0], "the focus is on the row that opened the page");

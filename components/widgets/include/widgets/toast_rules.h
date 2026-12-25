@@ -13,15 +13,19 @@
 
 namespace widgets {
 
-// A wait says a thing is happening; a done and an error say how it ended. The mark follows the kind, the sound too.
-enum class ToastKind : uint8_t { kWait, kDone, kError };
+// A wait says a thing is happening; a done, an info and an error say how it ended: a done that it worked, an info that it was done as asked (a network
+// left or forgotten, a recording discarded), an error that it failed. The mark follows the kind, the sound too: a wait and an info draw the info
+// mark, a done the task mark and an error the warning (DESIGN → Exceptions → The toast's marks).
+enum class ToastKind : uint8_t { kWait, kDone, kError, kInfo };
 
-// The sound a kind is set with, as its words are drawn: `sound.success` once a thing has succeeded, `sound.error` when it failed, and none for a wait
-// (DESIGN → Motion → Sound: never for a request merely sent).
+// The sound a kind is set with, as its words are drawn: `sound.success` once a thing has succeeded and for an info (the person: "Info icon, success
+// sound", 2026-12-25), `sound.error` when it failed, and none for a wait (DESIGN → Motion → Sound: never for a request merely sent).
 enum class ToastSound : uint8_t { kNone, kSuccess, kError };
 constexpr ToastSound ToastSoundOf(ToastKind kind)
 {
-    return kind == ToastKind::kDone ? ToastSound::kSuccess : kind == ToastKind::kError ? ToastSound::kError : ToastSound::kNone;
+    return kind == ToastKind::kDone || kind == ToastKind::kInfo ? ToastSound::kSuccess
+           : kind == ToastKind::kError                           ? ToastSound::kError
+                                                                 : ToastSound::kNone;
 }
 
 // Whether the next press or touch takes it away: an outcome does, and the press does its own job as well; a wait stays until its outcome replaces it.
@@ -34,11 +38,12 @@ constexpr bool ToastLeavesOnPress(ToastKind kind)
 // takes, still gets its room, and the log says the toast went past the three it is drawn for.
 inline constexpr int kToastMaxLines = 3;
 
-// Its box, in px, from DESIGN's tokens: `md` of room all round (the `stroke.strong` outline inside it), a 32 px mark (`xl`) `sm` before the words, which
-// wrap in what is left of the width. 64 high on one line, 96 on two and 128 on three at `caption`'s 32 px line.
+// Its box, in px, from DESIGN's tokens: `md` of room all round (the `stroke.strong` outline inside it), a 32 px mark (`xl`) `step-gap` before the words,
+// which wrap in what is left of the width (the person's A, 2026-12-25: 12 px, from 8). 64 high on one line, 96 on two and 128 on three at `caption`'s
+// 32 px line.
 inline constexpr int32_t kToastPad = design_tokens::kSpacingMd;
 inline constexpr int32_t kToastMark = design_tokens::kSpacingXl;
-inline constexpr int32_t kToastGap = design_tokens::kSpacingSm;
+inline constexpr int32_t kToastGap = design_tokens::kSpacingStepGap;
 // How far its foot stands above the screen's lowest controls: `lg`, so its offset (6 px and a 2 px keyline) ends 8 px short of their rings (8 px out).
 inline constexpr int32_t kToastAbove = design_tokens::kSpacingLg;
 

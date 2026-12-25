@@ -1,7 +1,7 @@
 // Host tests of the Toast's rules (components/widgets/include/widgets/toast_rules.h), on the computer with no board and no LVGL: a wait says a thing is
 // happening and sounds nothing, a done sounds success and an error sounds error; only an outcome leaves on a press, a wait stays until its outcome
 // replaces it; the newest replaces the one showing and the same kind and words again draw nothing and still sound; a retraction or a change of screen
-// leaves nothing; no words show nothing; the box is `md` of room all round, a 32 px mark and `sm` before the words, 64 high on one line, 96 on two and 128
+// leaves nothing; no words show nothing; the box is `md` of room all round, a 32 px mark and `step-gap` before the words, 64 high on one line, 96 on two and 128
 // on three, and grows for more, never cut (DESIGN → Components → The kit → Toast; Elevation & Depth). Build and run: bash tests/host/run.sh toast_rules
 
 #include <cstdio>
@@ -29,12 +29,14 @@ void TestSounds()
     Check(ToastSoundOf(ToastKind::kWait) == ToastSound::kNone, "a wait is silent");
     Check(ToastSoundOf(ToastKind::kDone) == ToastSound::kSuccess, "a done sounds success");
     Check(ToastSoundOf(ToastKind::kError) == ToastSound::kError, "an error sounds error");
+    Check(ToastSoundOf(ToastKind::kInfo) == ToastSound::kSuccess, "an info sounds success (the person, 2026-12-25: \"Info icon, success sound\")");
 }
 
 void TestLeaving()
 {
     Check(!ToastLeavesOnPress(ToastKind::kWait), "a wait does not leave on a press");
-    Check(ToastLeavesOnPress(ToastKind::kDone) && ToastLeavesOnPress(ToastKind::kError), "a done and an error leave on the next press or touch");
+    Check(ToastLeavesOnPress(ToastKind::kDone) && ToastLeavesOnPress(ToastKind::kError) && ToastLeavesOnPress(ToastKind::kInfo),
+          "a done, an info and an error leave on the next press or touch");
     ToastState state;
     Check(!state.Showing(), "nothing is up at first");
     Check(state.Press().draw == ToastDraw::kNothing, "a press with nothing up draws nothing");
@@ -56,6 +58,14 @@ void TestShow()
     ToastState state;
     ToastStep step = state.Show(ToastKind::kWait, "Summarizing");
     Check(step.draw == ToastDraw::kShow && step.sound == ToastSound::kNone, "a wait is drawn and silent");
+    step = state.Show(ToastKind::kInfo, "Recording discarded");
+    Check(step.draw == ToastDraw::kShow && step.sound == ToastSound::kSuccess && state.Kind() == ToastKind::kInfo, "an info is drawn and sounds success");
+    step = state.Show(ToastKind::kInfo, "Recording discarded");
+    Check(step.draw == ToastDraw::kNothing && step.sound == ToastSound::kSuccess, "the same info again draws nothing and still sounds");
+    step = state.Show(ToastKind::kDone, "Recording discarded");
+    Check(step.draw == ToastDraw::kShow && step.sound == ToastSound::kSuccess, "a done with an info's words is another kind and redraws");
+    state.Retract();
+    state.Show(ToastKind::kWait, "Summarizing");
     step = state.Show(ToastKind::kDone, "Summarized");
     Check(step.draw == ToastDraw::kShow && step.sound == ToastSound::kSuccess && state.Kind() == ToastKind::kDone, "the outcome replaces the wait and sounds as it is drawn");
     Check(state.Words() == "Summarized", "the words are kept");
@@ -87,7 +97,8 @@ void TestBox()
 {
     constexpr int32_t kGlass = 480, kLine = 32;
     Check(ToastWidth(kGlass) == 448, "the toast is the glass less `md` either side: 448");
-    Check(ToastWordsWidth(ToastWidth(kGlass)) == 376, "the words get 376 of it: the padding, the 32 px mark and `sm` take 72");
+    Check(kToastGap == design_tokens::kSpacingStepGap && kToastGap == 12, "the mark's slot stands `step-gap`, 12 px, before the words (the person's A, 2026-12-25)");
+    Check(ToastWordsWidth(ToastWidth(kGlass)) == 372, "the words get 372 of it: the padding, the 32 px mark and `step-gap` take 76");
     Check(ToastHeight(1, kLine) == 64, "one line is 64 high");
     Check(ToastHeight(2, kLine) == 96, "two lines are 96 high");
     Check(ToastHeight(3, kLine) == 128, "three lines are 128 high: 2 x 16 + 3 x 32");

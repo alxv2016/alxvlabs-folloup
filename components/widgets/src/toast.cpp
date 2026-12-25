@@ -24,11 +24,12 @@ int s_draws = 0;               // boxes built, for a test
 const lv_image_dsc_t *MarkOf(ToastKind kind)
 {
     switch (kind) {
-    case ToastKind::kWait:  return &widgets_mark_glyph_transcript;
-    case ToastKind::kDone:  return &widgets_mark_glyph_check;
+    case ToastKind::kWait:
+    case ToastKind::kInfo:  return &widgets_mark_glyph_toast_info;
+    case ToastKind::kDone:  return &widgets_mark_glyph_toast_done;
     case ToastKind::kError: break;
     }
-    return &widgets_mark_glyph_close;
+    return &widgets_mark_glyph_toast_warning;
 }
 
 // The box goes, and nothing else: the state is the caller's to have moved already.

@@ -73,7 +73,8 @@ silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
   and its cost are `MOTION §4`.
 - **A destructive action confirmed has the press's tick alone**, never a success sound.
 - **News the status line says with no press sounds `sound.success` or `sound.error` by its kind**, as its words are
-  drawn; info is silent. It adds no new sound.
+  drawn; the status line's info is silent (the toast's info kind sounds `sound.success`, DESIGN → Components → The kit
+  → Toast). It adds no new sound.
 - **A recording that fails closes on `sound.error`.**
 - **The person chose each word by ear on a V1.0**; a change to one is a change to DESIGN.md first.
 

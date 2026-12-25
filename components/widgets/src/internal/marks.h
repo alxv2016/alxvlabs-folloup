@@ -79,6 +79,11 @@ extern const lv_image_dsc_t widgets_mark_glyph_row_signal_fair;     // 28 x 21
 extern const lv_image_dsc_t widgets_mark_glyph_row_signal_strong;   // 28 x 21, also the unlit bars under the lit ones
 extern const lv_image_dsc_t widgets_mark_glyph_row_lock;            // 20 x 26
 extern const lv_image_dsc_t widgets_mark_glyph_row_check;           // 28 x 20
+// The toast's three marks, the person's own art cut by name from marks/source/ (make_marks.py item 10), in the toast's 32 px slot:
+// a wait and an info outcome, a success, an error.
+extern const lv_image_dsc_t widgets_mark_glyph_toast_info;          // 28 x 28
+extern const lv_image_dsc_t widgets_mark_glyph_toast_done;          // 28 x 28
+extern const lv_image_dsc_t widgets_mark_glyph_toast_warning;       // 28 x 25
 }
 
 namespace widgets::detail {

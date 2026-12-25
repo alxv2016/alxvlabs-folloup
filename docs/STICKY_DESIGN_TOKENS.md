@@ -769,6 +769,13 @@ their value on each refresh — the design check reads them (§7).
     focus stop there so the page scrolls to it `[HOST]`.
 - **A clone cannot regenerate `art.c`.** `make_art.py` reads the wordmark and the six PNGs from the earlier firmware's folder (`folloup-sticky`),
   which is outside this repo; `marks/art.c` is committed, and a change to the art needs that folder.
+- **The toast's three marks are the person's own PNGs, kept in the repo.** `marks/source/` holds `info.png`, `task_alt.png` and `warning.png`,
+  the person's Material Symbols art at 32 × 32 (weight 600). `make_marks.py` cuts them by name at the 32 px art box (`spacing.xl`, the toast's mark slot).
+  Ink is where the area-averaged alpha is at least 16 of 255 (`TOAST_COVER`, the person's "Heavier cut", 2026-12-25), then trimmed.
+  The marks are `glyph_toast_info` 28 × 28, `glyph_toast_done` 28 × 28 and `glyph_toast_warning` 28 × 25.
+  Swapping the art is replacing the three files and running the script again; nothing else changes.
+  `ToastKind::kWait` and `kInfo` draw the info mark, `kDone` the task mark and `kError` the warning (`MarkOf` in `toast.cpp`).
+  The gap from the slot to the words is `kToastGap`, `spacing.step-gap`, 12 px. `kDone` and `kInfo` sound `sound.success` (`ToastSoundOf`). DESIGN → Exceptions → The toast's marks.
 - **BYTE-90's glyphs are its art at one bit** — the ten in `make_marks.py`'s `BYTE90_GLYPHS` on the 44 px art box, and the rest
   (`BYTE90_ALONE`, `BYTE90_EYES` and the signal) each on a box of its own from the same PNGs. The signal in three strengths is 42 × 32 each, cut on
   their shared ink box so they register over one another. The padlock is 32 × 40, cut at the 44 px box like the rest. A 40 px glyph on a network row's
@@ -1235,4 +1242,4 @@ The foot's one weight and its sizes are DESIGN's (Components → Icons); here is
 
 - **The chevrons** are `make_marks.py`'s art box `CHEVRON`, 38 px, at half coverage (112 of 255).
 - **Close**, `glyph_close`, is BYTE-90's cross scaled from its ink box to `CLOSE`, 30 px, at half coverage. A cut at an art box leaves a one-pixel tick at each arm end. The cut from the ink box is square on all four ends.
-- **The map:** one cross. `IconAction::kClose` and `kClear` both draw `Glyph::kClose`, and so does the toast's error mark. The toast's 32 px slot holds it with 1 px each side, so the ink stands 9 px from the words (1 px and `spacing.sm`). A text field's 32 px clear button holds it with 1 px each side.
+- **The map:** one cross. `IconAction::kClose` and `kClear` both draw `Glyph::kClose`; the toast's error mark is the warning, not the cross (§9). A text field's 32 px clear button holds it with 1 px each side.

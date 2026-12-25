@@ -1200,7 +1200,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **An outcome sounds as its words are set** — `sound.success` only once the action has succeeded, `sound.error` when it
   failed, never for a request merely sent; the sound comes as the words are set, so on e-ink it leads them by the
   refresh that draws them. A destructive action confirmed has the press's tick alone. News the status line says with no
-  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and info is silent; it adds no ninth
+  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and the status line's info is silent (the toast's info kind sounds `sound.success`: Components → The kit → Toast); it adds no ninth
   sound.
 - **A recording opens on `sound.recording-start` and closes on `sound.recording-stop`**, and the start sound is never
   in the recording; a recording that fails closes on `sound.error`.
@@ -1678,8 +1678,8 @@ serves, reached and used by the keys and by touch.
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
     a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at a 38 px art box and half coverage (19 × 32).
     Close is BYTE-90's cross, `glyph_close`, cut from its ink box to 30 × 30 at the same weight (sticky_close_mock1, option C).
-    It is the one cross in the product: the foot's Close, the bench screen's, the toast's error mark and a text field's clear button draw it
-    (the person, 2026-12-21: "Use new X everywhere").
+    It is the one cross in the product: the foot's Close, the bench screen's and a text field's clear button draw it
+    (the person, 2026-12-21: "Use new X everywhere"); the toast's error mark is the warning (Exceptions → The toast's marks).
     The transcript and audio glyphs carry meaning and have no word beside them, and the pin is decorative: every row is a follow-up (Exceptions → Glyphs
     without a word on a follow-up). The empty pages' pin is cut at a 64 px art box, 42 × 56 (Exceptions → The empty-state pin). The 24 px checkbox
     mark's check is BYTE-90's, box-averaged to 16 × 12 (`glyph_check_s16`).
@@ -1709,8 +1709,8 @@ serves, reached and used by the keys and by touch.
   on a timer. News that arrives while a dialog, sheet or the keyboard is open is held, then drawn and sounded when it closes.
 - **Toast** — news that a screen without a band gets, as a white card that floats over the page.
   - **The card** is `elevation.1`: the `spacing.stroke.strong` outline, `rounded.md`, and the eighth's offset 6 px down and right with its 2 px keyline.
-  - **Inside it** is `spacing.md` of room all round, a 32 px mark (`spacing.xl`), `spacing.sm`, then the words in `caption`. They wrap in what is left of the width
-    (376 px, about 23 characters a line at the 26 px scale) to three lines, and the card grows to hold them. Nothing is cut and no line ends in dots (the person,
+  - **Inside it** is `spacing.md` of room all round, a 32 px mark (`spacing.xl`), `spacing.step-gap` (12 px; the person's choice on toast_icons_mock1, gap option A, 2026-12-25), then the words in `caption`. They wrap in what is left of the width
+    (372 px, about 23 characters a line at the 26 px scale) to three lines, and the card grows to hold them. Nothing is cut and no line ends in dots (the person,
     2026-12-06). No approved string takes a fourth line; one that did would still get its room, and the log would say so.
   - **Its size and place:** 448 wide, `spacing.md` in from the glass's sides, 64 high on one line, 96 on two and 128 on three (2 × `spacing.md` and the lines at
     32 px). Its foot stands `spacing.lg` above the screen's lowest controls (Summary's button, the footer's tiles on Home), so the card and its offset clear
@@ -1718,8 +1718,9 @@ serves, reached and used by the keys and by touch.
   - **What it covers:** whatever is under it, content and controls, with their rings. A wait covers what is under it until its outcome replaces it, and an
     outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
     stands over the view's last lines (Exceptions → The toast covers what is under it).
-  - **Kinds:** a wait (the transcribe mark), a done (the check) and an error (the cross; Exceptions → The toast's error mark). The mark is centred on the first
-    line's capitals. Done sounds `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
+  - **Kinds:** a wait and an info (the info mark), a done (the task mark) and an error (the warning mark; Exceptions → The toast's marks). A done says a thing worked;
+    an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network and "Recording discarded". The mark is
+    centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
   - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
     and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30). Nothing times out, so no refresh happens without a press
     behind it. The same kind and words again draw nothing and still sound. It is no stop, takes no press and no focus. A hold of OK is a press for this: it takes an
@@ -2361,15 +2362,19 @@ The Sticky overlay is a floating card with an edge in a dither and a foot of two
   need the card's 408 px with the words' room; the 28 px spare is what a 30 px line costs when a whole line must fit.
 - **Where it stops:** the Sticky card.
 
-### The toast's error mark
+### The toast's marks
 
-An error toast carries the cross, against Components → Icons' one meaning for each glyph (the cross is Close).
+A toast carries one of three marks, the person's own art, against Components → Icons' one meaning for each glyph: the cross is Close and is not a toast's mark.
 
-- **What:** the cross at its 30 px size beside the error's words, in the 32 px mark slot, 1 px in on each side and 9 px of ink from the words (the slot's 1 px and `spacing.sm`). The check marks a done and the transcribe glyph a wait, each
-  their own meaning there.
-- **Why:** the person chose it (2026-11-30): the earlier firmware's error toast had the cross, and a mark apart from the check says at arm's length that
-  it went wrong. It has its words beside it, takes no focus and no press, so it cannot be read as Close.
-- **Where it stops:** the error toast. The cross as a control stays Close.
+- **What:** three marks beside the words, each centred in the 32 px mark slot by its ink, with `spacing.step-gap` (12 px) from the slot to the words. A wait and an info draw the
+  info mark, a circle with an i. A done draws the task mark, a circle with a check. An error draws the warning, a triangle with an exclamation mark. `make_marks.py` cuts
+  the person's three PNGs by name at the 32 px art box, with ink where the alpha is at least 16 of 255 (`TOAST_COVER`; the person's "Heavier cut" of their weight-600 art, 2026-12-25).
+  Trimmed, they are info 28 × 28, task 28 × 28 and warning 28 × 25. So 2 px of the slot stand either side, and the ink is 14 px from the words. The sizes follow the art:
+  replacing the PNGs re-cuts them.
+  The strokes run 3 to 4 px, and the warning's exclamation stem 2 px, the floor.
+- **Why:** the person chose them (2026-12-25): the three kinds read apart at arm's length by their shapes, and the cross is Close alone. The info kind and its mark go on the three toasts that tell the thing asked for is done, not that it worked: "Disconnected from" a network,
+  "Forgot" a network and "Recording discarded". An info sounds `sound.success` (the person: "Info icon, success sound").
+- **Where it stops:** the toast. The check and the cross as controls stay Save and Close.
 
 ### The toast covers what is under it
 

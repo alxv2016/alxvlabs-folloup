@@ -45,10 +45,15 @@ Icons):
      earlier firmware's art at the art box
      `CHEVRON`, 38 px, at about half coverage (19 x 32). Close, `glyph_close`, comes from
      BYTE-90's close at its ink box scaled to `CLOSE`, 30 px, at about half (30 x 30). It is the
-     one cross in the product: the foot's, the bench screen's, the toast's error mark and a text
-     field's clear button all draw it (the person, 2026-12-21: "Use new X everywhere").
+     one cross in the product: the foot's, the bench screen's and a text field's clear button
+     draw it (the person, 2026-12-21: "Use new X everywhere"); the toast's error mark is the
+     warning triangle of item 10 since 2026-12-25.
   9. The status bar's sleep mark, the earlier firmware's `sleep.png` (a leaf), is cut at its own art box `SLEEP`, 34 px
      (sleep_mock1, option B; not a token), by the same rule: 24 x 24 of ink, its walls 4 px.
+ 10. The toast's three marks are the person's own art, three PNGs kept in this folder's `source/` and cut BY NAME —
+     `info.png`, `task_alt.png`, `warning.png` — each at the `TOAST` art box, 32 px (`spacing.xl`, the toast's mark slot), ink where the
+     area-averaged alpha is at least `TOAST_COVER`, 16 of 255 (the kit's own threshold, the person's "Heavier cut", 2026-12-25), trimmed to its ink. Swapping the art is replacing those files
+     and running the script again; nothing else changes. The cut, not the source, fixes each mark's size.
 """
 import math
 import re
@@ -68,6 +73,9 @@ SLEEP = 34  # the status bar's sleep mark's art box (the person's B, 2026-12-23;
 CLOSE = 30  # Close, the one cross: BYTE-90's cross scaled from its ink box to 30 x 30, the chevrons' weight
 CHECK_CROP = (21, 33, 107, 95)  # the box of BYTE-90's 128 px check that holds its ink: the 24 px checkbox's check is this scaled to 16 x 12
 EYE = 36     # the person's D (2026-12-22), not a token: the password field's eyes' art box, 34 x 30 of ink, so an eye stands whole in the field's 34 px button
+TOAST = 32   # the toast's marks' art box: spacing.xl, the slot the toast gives its mark (the person's own art, 32 px)
+TOAST_COVER = 16  # ink where the averaged alpha is at least 16 of 255, the kit's threshold: the person's "Heavier cut" of the weight-600 art (2026-12-25)
+TOAST_SOURCE = Path(__file__).parent / "source"  # the toast marks' source art, kept in the repo: no folder to pass
 COVER = 16   # the earlier firmware's threshold: ink where the averaged alpha is at least 16 of 255
 HALF = 112   # about half coverage, for the two glyphs the old threshold leaves at 6 px
 
@@ -135,6 +143,10 @@ OLD_HALF_GLYPHS = [("glyph_sd_card", "sd_card", SD_CARD, "Settings' storage stat
 ROW_SIGNALS = [("glyph_row_signal_weak", "wifi-1bar", "a network line's signal, weak: the dot"),
                ("glyph_row_signal_fair", "wifi-2bar", "a network line's signal, fair: the dot and one arc"),
                ("glyph_row_signal_strong", "wifi-3bar", "a network line's signal, strong; the unlit bars too")]
+# The toast's three marks, cut by name from TOAST_SOURCE (item 10): (C name, source file, what)
+TOAST_MARKS = [("glyph_toast_info", "info", "the toast's info mark: a wait, and an info outcome"),
+               ("glyph_toast_done", "task_alt", "the toast's success mark"),
+               ("glyph_toast_warning", "warning", "the toast's error mark: a warning")]
 ROW_LOCK = ("glyph_row_lock", "lock", "a secured network line's padlock")
 ROW_CHECK = ("glyph_row_check", "check", "the network line in use's check")
 
@@ -360,6 +372,9 @@ def all_marks(sources):
     # The status bar's sleep mark, after the power mark so the marks before it stay where they were: the earlier firmware's sleep.png, a leaf,
     # cut by the same rule at its own art box SLEEP, 34 px, so its walls keep the 4 px weight (sleep_mock1, option B).
     marks.append(("glyph_status_sleep", trim(cut(old / "sleep.png", SLEEP, COVER)), "the status bar's sleep mark: auto-sleep has put the panel to sleep"))
+    # The toast's marks, last so the marks before them stay where they were: the person's own PNGs, cut by name from `source/`.
+    for name, art, what in TOAST_MARKS:
+        marks.append((name, trim(cut(TOAST_SOURCE / (art + ".png"), TOAST, TOAST_COVER)), what))
     return marks
 
 

@@ -77,7 +77,7 @@ constexpr const char *kOptions[] = {words::kRecordNote, words::kRecordTodo, word
 constexpr RecordTag kTags[] = {RecordTag::kNote, RecordTag::kTask, RecordTag::kIdea};
 
 // A row of the sheet. Discard throws the clip away with no confirm; the others write it, and the wait stands until the write lands.
-void TellDiscarded(void *) { Tell(widgets::ToastKind::kDone, words::kRecordingDiscarded); }
+void TellDiscarded(void *) { Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded); }
 
 // The clip is thrown away and the news told at once; false when there was none to throw.
 bool DiscardAndTell()

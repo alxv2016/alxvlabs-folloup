@@ -197,7 +197,7 @@ void TellDisconnect(const DisconnectNews &news)
     if (news.generation == 0 || news.told) {
         return;
     }
-    Say(widgets::ToastKind::kDone, news.forgot ? kForgot : kLeft, news.ssid);
+    Say(widgets::ToastKind::kInfo, news.forgot ? kForgot : kLeft, news.ssid);  // info, not success: the person left or forgot a network
     MarkDisconnectTold();
 }
 

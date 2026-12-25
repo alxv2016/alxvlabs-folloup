@@ -30,6 +30,13 @@
 #include "ui.h"
 #include "widgets/widgets.h"
 
+// The marks the toast no longer draws, to prove it draws none of them (the toast's own are internal to the widgets component).
+extern "C" {
+extern const lv_image_dsc_t widgets_mark_glyph_close;
+extern const lv_image_dsc_t widgets_mark_glyph_check;
+extern const lv_image_dsc_t widgets_mark_glyph_transcript;
+}
+
 namespace dt = design_tokens;
 using recording_archive_service::RecordingTag;
 
@@ -252,7 +259,7 @@ void TestBox()
     Check(!lv_obj_has_flag(t.box, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(t.box) == nullptr && lv_group_get_obj_count(g) == stops,
           "the box is no stop and takes no touch: the group is as it was");
     const Box words = Coords(t.words);
-    Check(words.x1 == box.x1 + 4 + 12 + 32 + 8 && words.W() == 376 - 0, "the words stand after the padding, the 32 px mark and `sm` 8, 376 wide (" + N(words.x1 - box.x1) + ", " + N(words.W()) + ")");
+    Check(words.x1 == box.x1 + 4 + 12 + 32 + 12 && words.W() == 372, "the words stand after the padding, the 32 px mark and `step-gap` 12, 372 wide (" + N(words.x1 - box.x1) + ", " + N(words.W()) + ")");
     const Box mark = Coords(t.mark);
     Check(mark.x1 >= box.x1 + 12 && mark.x2 <= box.x1 + 12 + 32 + 4, "the mark stands in its 32 px slot");
     // The mark's middle is the middle of the words' first line's capitals.
@@ -267,12 +274,6 @@ void TestBox()
     const Box two = Coords(widgets::ToastNow().box);
     Check(widgets::ToastLinesFor("Saved, no transcript. Open it to try again.") == 2, "that sentence takes two lines");
     Check(two.H() == 96 && two.y2 + 1 == foot - 24, "two lines are 96 high on the same foot (" + N(two.H()) + ")");
-    // The error's mark is the one 30 x 30 cross, centred in the 32 px slot: 1 px each side,
-    // and 1 + `sm` 8 = 9 px of ink to the words.
-    const Box cross = Coords(widgets::ToastNow().mark), cross_words = Coords(widgets::ToastNow().words);
-    Check(cross.W() == 30 && cross.H() == 30 && cross.x1 == two.x1 + 4 + 12 + 1 && cross_words.x1 - (cross.x2 + 1) == 9,
-          "the error mark is the 30 x 30 cross, 1 px in its slot and 9 px from the words ("
-              + N(cross.W()) + " by " + N(cross.H()) + ", " + N(cross_words.x1 - (cross.x2 + 1)) + " from the words)");
     SaveFrame("home_error2");
     // Three lines: the box grows to 128 on the same foot, and nothing is cut with dots (the person, 2026-12-06).
     const char *limit = "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.";
@@ -286,6 +287,35 @@ void TestBox()
     widgets::ClearToast();
     Settle();
     Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "ClearToast takes it away");
+}
+
+// The three marks (DESIGN → Exceptions → The toast's marks): a wait and an info draw the info mark, a done the task mark, an error the warning,
+// three different images, and no mark is the cross (Close) or the check (Save).
+void TestMarks()
+{
+    const int foot = HomeFoot();
+    Show(widgets::ToastKind::kError, "Saved, no transcript. Open it to try again.", foot);
+    // Each mark is centred in the 32 px slot by its ink, whatever the art's size: its spare is split each side, and the ink stands that spare and
+    // `step-gap` 12 from the words.
+    const Box box = Coords(widgets::ToastNow().box);
+    const Box warn = Coords(widgets::ToastNow().mark), warn_words = Coords(widgets::ToastNow().words);
+    const int slot_spare = 32 - warn.W();
+    Check(warn.W() <= 32 && warn.x1 == box.x1 + 4 + 12 + slot_spare / 2 && warn_words.x1 - (warn.x2 + 1) == (32 - slot_spare / 2 - warn.W()) + 12,
+          "the error mark stands centred in its slot and 12 px past the slot from the words (" + N(warn.W()) + " by " + N(warn.H()) + ", "
+              + N(warn_words.x1 - (warn.x2 + 1)) + " from the words)");
+    const void *warning_src = lv_image_get_src(widgets::ToastNow().mark);
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    const void *wait_src = lv_image_get_src(widgets::ToastNow().mark);
+    Show(widgets::ToastKind::kInfo, "Recording discarded", foot);
+    const void *info_src = lv_image_get_src(widgets::ToastNow().mark);
+    Show(widgets::ToastKind::kDone, "Transcript saved", foot);
+    const void *done_src = lv_image_get_src(widgets::ToastNow().mark);
+    Check(wait_src == info_src && info_src != done_src && done_src != warning_src && info_src != warning_src,
+          "a wait and an info draw the one info mark, a done the task mark and an error the warning");
+    Check(warning_src != &widgets_mark_glyph_close && done_src != &widgets_mark_glyph_check && wait_src != &widgets_mark_glyph_transcript,
+          "no toast kind draws the cross, the check or the transcribe glyph any more");
+    widgets::ClearToast();
+    Settle();
 }
 
 void TestLife()
@@ -304,6 +334,14 @@ void TestLife()
     SaveFrame("home_done");
     Show(widgets::ToastKind::kDone, "Transcript saved", foot);
     Check(widgets::ToastNow().box == box && s_success == 2, "the same news again draws nothing and sounds again");
+    // An info (a network forgotten, a recording discarded) sounds success as a done does, and leaves on a press like any outcome.
+    Show(widgets::ToastKind::kInfo, "Recording discarded", foot);
+    Check(s_success == 3 && s_error == 0, "an info sounds success once");
+    Check(widgets::ToastShowing() && !widgets::ToastWaiting(), "an info standing is no wait");
+    SaveFrame("home_info");
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing(), "a button takes an info away");
     KeyDown();
     Settle();
     Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr && !widgets::ToastWaiting(), "a button takes a done away, and no wait stands");
@@ -459,8 +497,8 @@ int main()
     }
     mkdir("build/host/toast", 0755);
     s_geo = std::fopen("build/host/toast/geometry.jsonl", "w");
-
     TestBox();
+    TestMarks();
     TestLife();
     TestGone();
     if (s_geo != nullptr) {

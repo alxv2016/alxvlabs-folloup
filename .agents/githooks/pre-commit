@@ -46,7 +46,9 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], capture_output=True, text=True, cwd=ROOT)
+    # errors="replace": `--text` puts a binary file's bytes (a PNG) in the diff; they are no secret's text, and strict
+    # UTF-8 would stop the hook on them.
+    return subprocess.run(["git", *args], capture_output=True, text=True, errors="replace", cwd=ROOT)
 
 
 def known(rev: str) -> bool:

@@ -17,9 +17,9 @@
 namespace widgets {
 
 // Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top`, the top of the screen's lowest controls (the button on Summary, the
-// footer's tiles on Home), `md` in from the glass's sides, replacing the toast showing. The mark follows the kind: the transcribe glyph for a wait, the
-// check for a done, the cross for an error. The words wrap to three lines at most for any approved string, and the toast grows to hold them, never cut (a
-// fourth line gets its room and the log says so); it is 64 px high on one line, 96 on two and 128 on three. Done sounds `sound.success` and an error
+// footer's tiles on Home), `md` in from the glass's sides, replacing the toast showing. The mark follows the kind: the info mark for a wait and for an info,
+// the task mark for a done, the warning for an error. The words wrap to three lines at most for any approved string, and the toast grows to hold them, never cut (a
+// fourth line gets its room and the log says so); it is 64 px high on one line, 96 on two and 128 on three. Done and info sound `sound.success` and an error
 // `sound.error` as the words are drawn; a wait is silent. The same kind and words again redraw nothing and sound again. The words are copied.
 //
 // `raised_by` is the control whose press raised it, when one did (Summarize's cause toast): a button pressed on it while it has the focus leaves the toast

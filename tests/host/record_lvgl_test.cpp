@@ -47,6 +47,9 @@
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
+// The toast's info mark, internal to the widgets component: told apart from a done's task mark by its image.
+extern "C" const lv_image_dsc_t widgets_mark_glyph_toast_info;
+
 namespace dt = design_tokens;
 namespace rec = folloup::record;
 namespace archive = recording_archive_service;
@@ -457,6 +460,8 @@ void Transcribed(const char *words, const char *error = "")
 }
 
 std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
+// Whether the toast up draws the info mark (an info: a recording discarded; DESIGN → Exceptions → The toast's marks), not the task mark of a done.
+bool ToastIsInfo() { return widgets::ToastNow().mark != nullptr && lv_image_get_src(widgets::ToastNow().mark) == &widgets_mark_glyph_toast_info; }
 std::string OptionWords(uint32_t i) { return TextOf(Child(Child(lv_group_get_obj_by_index(G(), i), 0), 0)); }
 RecordPhase Phase() { return folloup::Record().phase; }
 
@@ -671,7 +676,8 @@ void TestWriteOutcomes()
     Fresh(Card::kHome);
     ok0 = s_success;
     SaveAs(3);
-    Check(Phase() == RecordPhase::kIdle && !widgets::DialogOpen() && ToastWords() == "Recording discarded" && s_success == ok0 + 1, "Discard asks nothing and says Recording discarded (" + ToastWords() + ")");
+    Check(Phase() == RecordPhase::kIdle && !widgets::DialogOpen() && ToastWords() == "Recording discarded" && s_success == ok0 + 1 && ToastIsInfo(),
+          "Discard asks nothing and says Recording discarded, with the info mark and the success sound (" + ToastWords() + ")");
     Land();
     Check(world::listing.size() == on_card && ToastWords() == "Recording discarded", "Discard keeps nothing and no write follows");
     SaveFrame("r4_discarded");
