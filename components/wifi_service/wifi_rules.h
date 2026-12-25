@@ -1,7 +1,7 @@
 #pragma once
 
-// What wifi_service does when the station drops (FOLLOUP_UI_PORT §19, Wi-Fi), as one pure decision with no ESP-IDF in
-// it, so the host tests can hold it (tests/host/wifi_rules_test.cpp). The person's rules, 2026-12-22: a join they
+// What wifi_service does when the station drops (FOLLOUP_UI_PORT §19, Wi-Fi), and how its access point's password is
+// made, as pure rules with no ESP-IDF in them, so the host tests can hold them (tests/host/wifi_rules_test.cpp). The person's rules, 2026-12-22: a join they
 // started tells its first failure and stops; only the saved network, dropped, is retried, at most kMaxReconnects times
 // in a row; a scan, a Disconnect or the radio's toggle stands the retrying down.
 
@@ -41,6 +41,38 @@ constexpr DropAction OnDrop(const Drop &d)
         return DropAction::kTell;
     }
     return d.attempts >= kMaxReconnects ? DropAction::kGiveUp : DropAction::kRetry;
+}
+
+// The access point's password, Byte 90's (the person, 2026-12-24: "yes password like byte 90"): twelve characters from
+// lower case and digits less the four a phone's keyboard makes ambiguous (l, o, 0, 1), since it is read off the glass and
+// typed by hand. 32 symbols is 5 bits each, 60 bits in all, and 32 divides 256, so a random byte's modulo has no bias.
+inline constexpr char kApAlphabet[] = "abcdefghijkmnpqrstuvwxyz23456789";
+inline constexpr int kApPasswordLength = 12;
+static_assert(sizeof(kApAlphabet) - 1 == 32, "the modulo below assumes 32 symbols");
+
+// The password from kApPasswordLength random bytes, into `out`, which holds kApPasswordLength + 1.
+constexpr void ApPasswordOf(const unsigned char (&random)[kApPasswordLength], char (&out)[kApPasswordLength + 1])
+{
+    for (int i = 0; i < kApPasswordLength; ++i) {
+        out[i] = kApAlphabet[random[i] % 32];
+    }
+    out[kApPasswordLength] = '\0';
+}
+
+// A password NVS gave back is used only when it is one ApPasswordOf could have made; anything else is made again.
+constexpr bool ApPasswordValid(const char *text)
+{
+    int n = 0;
+    for (; text[n] != '\0'; ++n) {
+        bool known = false;
+        for (int k = 0; k < 32; ++k) {
+            known = known || text[n] == kApAlphabet[k];
+        }
+        if (!known || n >= kApPasswordLength) {
+            return false;
+        }
+    }
+    return n == kApPasswordLength;
 }
 
 }  // namespace wifi_service::rules

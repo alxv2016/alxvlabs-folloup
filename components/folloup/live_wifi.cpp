@@ -63,6 +63,18 @@ uint32_t s_revision = 0;
 
 bool s_radio = true;  // on at every boot, as the old's was
 char s_ap_name[live_rules::kAccessPointNameBytes] = "";  // the access point's network, named from the MAC at Start
+// The access point's toggle, as the service last said or as the person just asked, and its password while it is on,
+// for Settings' row; wiped when it goes off (SECRETS §5).
+bool s_ap_on = false;
+char s_ap_password[wifi_service::kAccessPointPasswordLength + 1] = "";
+bool s_settings_due = false;  // the access point changed under Settings: drawn on LVGL's next pass
+// What the person last asked of the access point, by its toggle or the radio's, held until the service's state agrees
+// or it says the start failed: an event sent before the press still carries the old state, and would flick it back.
+bool s_ap_asked_pending = false;
+bool s_ap_asked = false;
+// The start the person asked failed, and the toggle is back Off: Settings tells it with its words and sound in the
+// same pass that draws the toggle (FOLLOUP_UI_PORT §19, The access point).
+bool s_ap_failed_due = false;
 ConnectRequest s_connect = {ConnectPhase::kIdle, ConnectFailure::kGeneric, nullptr, 0, false};
 char s_connect_ssid[kNameBytes] = "";
 uint32_t s_join_generation = 0;  // the service's count for the join s_connect stands for
@@ -99,10 +111,10 @@ void RebuildList()
     ++s_revision;
 }
 
-// The bar's glyph: the access point's toggle (the model's, its setup page not ported), then the radio, then the join.
+// The bar's glyph: the access point's toggle, then the radio, then the join.
 widgets::WifiState BarState()
 {
-    return Settings().access_point ? widgets::WifiState::kPhoneSetup
+    return s_ap_on                 ? widgets::WifiState::kPhoneSetup
            : !s_radio              ? widgets::WifiState::kOff
            : s_connected           ? widgets::WifiState::kConnected
                                    : widgets::WifiState::kNotConnected;
@@ -119,12 +131,52 @@ void ShowBar()
     }
 }
 
-// On LVGL's task: the screen shows the model again, when it is up.
+// On LVGL's task: the screen shows the model again, when it is up, and Settings when the access point changed under it.
 void Draw(void *)
 {
     s_draw_due = false;
     if (wifi::Root() != nullptr) {
         wifi::Apply(Wifi(), Status());
+    }
+    if (s_ap_failed_due) {
+        // One call draws the toggle Off and tells the failure, so the display's one frame holds both (MOTION §5).
+        s_ap_failed_due = false;
+        s_settings_due = false;
+        (void)settings::AccessPointFailed();
+    } else if (s_settings_due) {
+        s_settings_due = false;
+        (void)settings::StorageChanged();
+    }
+}
+
+// The access point's toggle as it now stands, with its password read while it is on and wiped when it goes off.
+// Settings is drawn again when the toggle or the password changed under it.
+void TakeAccessPoint(bool on)
+{
+    char password[sizeof s_ap_password] = "";
+    if (on) {
+        (void)wifi_service::ReadAccessPointPassword(password, sizeof password);
+    }
+    if (on != s_ap_on || std::strcmp(password, s_ap_password) != 0) {
+        s_settings_due = true;
+    }
+    s_ap_on = on;
+    std::memcpy(s_ap_password, password, sizeof s_ap_password);
+    mbedtls_platform_zeroize(password, sizeof password);
+}
+
+// The access point as an event tells it, taken once the service agrees with the person's last ask or says the start
+// failed; until then the ask stands.
+void TakeAccessPointEvent(bool on, const std::string &detail)
+{
+    const bool failed = detail == "ACCESS_POINT_FAILED";
+    // Told only when the service's word of failure takes a toggle that stood On back Off; an older event never is.
+    s_ap_failed_due = s_ap_failed_due || (failed && !on && s_ap_on);
+    if (s_ap_asked_pending && (on == s_ap_asked || failed)) {
+        s_ap_asked_pending = false;
+    }
+    if (!s_ap_asked_pending) {
+        TakeAccessPoint(on);
     }
 }
 
@@ -194,6 +246,7 @@ void OnEvent(const wifi_service::Event &event, void *)
     Copy(s_joined_ip, ui.connected ? ui.ip_address : std::string());
     Copy(s_joined_netmask, ui.connected ? ui.netmask : std::string());
     s_joined_rssi = ui.rssi;
+    TakeAccessPointEvent(ui.access_point, event.detail);
     const live_rules::JoinNews news = live_rules::JoinNewsOf(
         s_connect.phase == ConnectPhase::kStarted, s_join_generation, ui.join_generation, ui.joining,
         event.state == State::kConnected, event.state == State::kDisconnected);
@@ -237,13 +290,18 @@ bool Radio()
     return s_radio;
 }
 
-// Settings' toggle, and the access point's toggle saying the bar changed: the service hears only a change, since
-// turning on what is on would restart the station and drop the network joined.
+// Settings' toggle: the service hears only a change, since turning on what is on would restart the station and drop
+// the network joined. Off ends the access point with it.
 void SetRadio(bool on)
 {
     if (on != s_radio && wifi_service::SetWifiEnabled(on)) {
         s_radio = on;
         if (!on) {
+            TakeAccessPoint(false);
+            s_settings_due = false;  // the toggle's own press draws Settings
+            s_ap_failed_due = false;
+            s_ap_asked_pending = true;
+            s_ap_asked = false;
             s_connected = false;
             s_found_count = 0;
             s_scan = ScanPhase::kDone;
@@ -388,12 +446,28 @@ void DisconnectTold()
     s_disconnect.told = true;
 }
 
-// Settings' access point row: the network named at Start and the setup page's address. No hotspot starts while the
-// setup page waits (the person, 2026-12-22).
+// Settings' access point row: its toggle, the network named at Start, the setup page's address and, while it is on,
+// its password, shown in clear (the person, 2026-12-24: a written exception to SECRETS §3).
 void AccessPoint(SettingsData *data)
 {
+    data->access_point = s_ap_on;
     data->ap_name = s_ap_name;
     data->ap_address = live_rules::kAccessPointAddress;
+    data->ap_password = s_ap_on ? s_ap_password : "";
+}
+
+// Settings' Access point toggle: the service hears only a change. The password is the service's, made when the radio
+// first ran; "" only if the toggle beats that, until the service's event brings it.
+void SetAccessPoint(bool on)
+{
+    if (on != s_ap_on && wifi_service::SetAccessPointEnabled(on)) {
+        TakeAccessPoint(on);
+        s_settings_due = false;  // the toggle's own press draws Settings
+        s_ap_failed_due = false;  // and a failure not yet drawn is an older ask's
+        s_ap_asked_pending = true;
+        s_ap_asked = on;
+    }
+    ShowBar();
 }
 
 // The old's BuildApSsid, from the station's MAC. A MAC that cannot be read leaves the prefix alone, and the log says so.
@@ -420,6 +494,7 @@ constexpr LiveWifi kLiveWifi = {
     .disconnect_told = DisconnectTold,
     .saved = Saved,
     .access_point = AccessPoint,
+    .set_access_point = SetAccessPoint,
 };
 
 const char *PhaseName(ConnectPhase phase)
@@ -449,6 +524,7 @@ void Start(void (*bar)(widgets::WifiState state))
     }
     if (lvgl_display::Lock()) {
         NameAccessPoint();
+        wifi_service::SetAccessPointName(s_ap_name);  // before Start: the config loaded with the radio down carries it
         s_radio = err == ESP_OK;
         Copy(s_saved, wifi_service::GetUiState().saved_ssid);
         s_bar = bar;
@@ -495,9 +571,10 @@ void Console(const char *arg)
     // The service's drop and scan handlers run on ESP-IDF's event loop task, at its default stack: its least room left.
     TaskHandle_t event_task = xTaskGetHandle("sys_evt");
     const unsigned event_stack_left = event_task != nullptr ? uxTaskGetStackHighWaterMark(event_task) : 0;
-    ESP_LOGI(kTag, "wifi: radio=%d connected=%d ssid=\"%s\" ip=%s rssi=%d saved=\"%s\" join=%s listed=%d scan=%s "
+    // The access point by its toggle alone: its password is the glass's to show, never the log's (SECRETS §8).
+    ESP_LOGI(kTag, "wifi: radio=%d ap=%d connected=%d ssid=\"%s\" ip=%s rssi=%d saved=\"%s\" join=%s listed=%d scan=%s "
                    "reconnecting=%d internal_free=%u internal_largest=%u internal_least=%u event_stack_left=%u",
-             ui.wifi_enabled ? 1 : 0, ui.connected ? 1 : 0, ui.ssid.c_str(),
+             ui.wifi_enabled ? 1 : 0, ui.access_point ? 1 : 0, ui.connected ? 1 : 0, ui.ssid.c_str(),
              ui.ip_address.empty() ? "-" : ui.ip_address.c_str(), ui.rssi, ui.saved_ssid.c_str(), PhaseName(phase),
              listed, scan, ui.reconnecting ? 1 : 0,
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),

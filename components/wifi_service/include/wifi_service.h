@@ -4,8 +4,15 @@
 //
 // What changes from the old: a join the person starts ends at its first failure, and only a saved network that drops
 // enters the reconnect loop (the person, 2026-12-22); a radio call that fails is logged and returned, never an abort;
-// with no saved network the station waits, and no access point starts. The access point, its setup page and the
-// Kconfig's built-in network are not ported.
+// with no saved network the station waits, and no access point starts by itself. The Kconfig's built-in network is
+// not ported.
+//
+// THE ACCESS POINT is Byte 90's, in AP+STA beside the station (the person, 2026-12-24): only Settings' toggle turns it
+// on, and never across a reboot. WPA2, named by the caller (SetAccessPointName), with a twelve-character password made
+// the first time the radio starts, so the chip's random numbers are true ones, and kept in NVS
+// beside the saved network, so a phone that joined once joins again (wifi_rules.h). Turning it on or off switches the
+// driver's mode live and leaves the station joined; the radio off ends it. Its config is loaded with the radio down
+// before it ever starts, so the driver never broadcasts its own open default (Byte 90's PreloadApConfig).
 
 #pragma once
 
@@ -62,6 +69,7 @@ struct UiState {
     std::string ip_address;
     std::string netmask;          // the subnet mask the network gave with the address, dotted; empty when not joined
     int rssi = 0;
+    bool access_point = false;    // asked on and not ended: by the toggle off, the radio off or a start that failed
 };
 
 // A change, with why in `detail`: a disconnect's reason ("AUTH FAILED", "AP NOT FOUND", "HANDSHAKE TIMEOUT",
@@ -100,6 +108,19 @@ bool ClearSavedCredentials();
 // save still queued for it is dropped, and when it is the saved network it is erased from NVS. True when nothing of it
 // is kept; false when the erase failed and it is still saved. It leaves no network: DisconnectFromNetwork does.
 bool ForgetSavedNetwork(const std::string &ssid);
+
+// The access point's network name, at most 32 bytes, given before Start: the config loaded with the radio down carries it.
+void SetAccessPointName(const char *ssid);
+// Settings' Access point toggle. On turns it on beside the station, the radio being on; off leaves AP+STA. Not kept
+// across a reboot. False, and nothing changed, when the radio is off for an on, or the worker's queue is full.
+bool SetAccessPointEnabled(bool on);
+// Whether the access point is asked on: the board stays awake while it is (the earlier firmware's kWifiAccessPoint).
+bool IsAccessPointOn();
+inline constexpr size_t kAccessPointPasswordLength = 12;  // characters, without the terminator
+// The access point's password into `out` (kAccessPointPasswordLength + 1 bytes or more), for the glass, which
+// shows it while the access point is on (the person, 2026-12-24; SECRETS §3). False, and `out` empty, until one is
+// made: the first time the radio starts.
+bool ReadAccessPointPassword(char *out, size_t size);
 
 UiState GetUiState();
 ScanSnapshot GetScanSnapshot();

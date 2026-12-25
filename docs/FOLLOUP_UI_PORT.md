@@ -170,7 +170,7 @@ flowchart TD
 | `home.cpp`, `home.h` | Home's blocks, `Build`, `Enter` and `Apply` — a changed model is drawn in place, one partial refresh |
 | `footer.cpp`, `footer.h` | The one footer table and its moves, and the title and the foot's spacer the three routed screens share; the mic's state on every footer that stands (§14) |
 | `request_button.cpp`, `request_button.h` | `SetButtonOff`: a button a request or a cause disables, and where the focus waits for it — Summarize's and Transcribe's (§9, §10) |
-| `model.cpp`, `model.h` | The model the screens read: each part's data and writes through the `SetLive...` tables the live model installs, and what the model keeps itself — each request's phase, generation and told flag, Details' ownership and copy, Record's step, the access point's toggle, how Welcome was opened (§4) |
+| `model.cpp`, `model.h` | The model the screens read: each part's data and writes through the `SetLive...` tables the live model installs, and what the model keeps itself — each request's phase, generation and told flag, Details' ownership and copy, Record's step, how Welcome was opened (§4) |
 | `followups.cpp`, `followups.h` | The Follow-ups screen and its actions (§8) |
 | `sticky.cpp`, `sticky.h` | The Sticky overlay (§8) |
 | `card.cpp`, `card.h` | The card the Sticky and Vibe check share: the surface, the date and counter, the record line, the words (§10); and `kLaneRoom` and `kLaneBeyond`, the text view's lane, which Summary and Details use too |
@@ -215,7 +215,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
   - each request's phase, generation and told flag: Summary, Ideas, Notes, To-dos, Details' own, Record, and Time's save and sync;
   - which list Details opened from (`DetailsFrom`, `OwnerOf`) and Details' copy of the recording (`CopyLive`, `FindInLists`, `KeepLiveId`), held in PSRAM (below);
   - the power-off and sleep marks (`MarkPoweringOff`, `MarkAsleep`) and the network's time landing (`LandNetworkTime`);
-  - the access point's toggle, `TimeZoneNames`, and how Welcome opened (`OpenWelcome`, `MarkWelcomeSeen`).
+  - `TimeZoneNames`, and how Welcome opened (`OpenWelcome`, `MarkWelcomeSeen`).
 
 Home's states, as `tests/host/home_lvgl_test.cpp` draws them: the test sets the world stand-ins' data (`world::mounted`, `world::listing` in `tests/host/stand_ins/world.h`) and the live model boots over it:
 
@@ -347,7 +347,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | "Manual" is renamed "Setup guide" until it is removed; it opens the walkthrough | `[P]` 2026-11-30 | The same answer. The walkthrough is Welcome, and the button opens its `welcome` route (§15, §18) |
 | Settings' page is built from mock 2's first page (mock 1 with the access point's description under its row, not inside it) over the approved words, `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it. The recovered `settings_mock2.jpg` stands for the approved mock | `[R]` | The approved draw (§15) |
 | The Access point and Wi-Fi toggles keep the earlier firmware's coupling, and the status bar follows both; what each toggle does is stated in [§15](#15-how-settings-is-built) | `[R]` | The earlier firmware's `wifi_service.cpp`: an access point needs the radio, and stopping Wi-Fi stops it |
-| Settings' access point row keeps its approved look and is fed by logic: its name and address are the earlier firmware's, read from the station MAC and a constant, not typed into a screen; no hotspot starts, and the setup page waits for slice 4 | `[R]` | The name and the address are stated once, in [§15](#15-how-settings-is-built), with their sources |
+| Settings' access point row keeps its approved look and is fed by logic: its name and address are the earlier firmware's, read from the station MAC and a constant, not typed into a screen; its toggle starts the real access point and its password shows under it (§19, The access point) | `[R]` | The name and the address are stated once, in [§15](#15-how-settings-is-built), with their sources |
 | Format SD stays enabled with no card and says "No SD card. Insert one to format it." as an error toast; with a card it asks "Format SD card?" first, on Cancel | `[R]` | The earlier firmware's logic (`page_input_runtime.cpp`), and `settings_record_details_strings2.md`'s keep-the-old-logic rule |
 | The format's wait and outcomes are the kit's Toast, over the footer's tiles: the wait, "SD card formatted", and the two errors, with the sounds a toast makes | `[R]` | `settings_record_details_strings1.md` §1, "Format SD, the outcomes, as toasts" |
 | The wait says how long and that nothing responds: "Formatting SD card… About N seconds. Nothing responds.", N estimated from the card's size (§19); every press is dropped until the outcome | `[P]` 2026-12-22 | The person: "The message should indicate formating and the duration … Keys should be ignored during this time frame", and of the words: "Use the UX Content writer for this". The writer's pick: "About" for an estimate, "Nothing responds." for keys and touch alike |
@@ -947,14 +947,14 @@ None in the glass.
 
 - **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title "Settings" in `headline` at x 24, `md` under the status bar at y 60, and under it the page, from y 108 to the footer's top, 596 px. Nothing scrolls and nothing turns.
 - **Network, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
-  - **While the access point is on, its network and address stand as their own block under the row**: `caption` on two 32 px lines at the name's x, `pair-md` under the name's line box.
+  - **While the access point is on, its network, password and address stand as their own block under the row**: `caption` on three 32 px lines at the name's x, `pair-md` under the name's line box: "Join" and the name, "Password" and the password, "Then open" and the address. The words are option A of the access point's description strings, and the host frame `g3_ap_on` is 0 px against mock `ap_password_mock1`. The longest line is 21 characters of the 27 the column holds. The password shows in clear while the access point is on, and the lines go with it off. The logic's side is in The access point, below.
   - **Storage and its buttons stand lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
 - **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Format SD, a primary button the column wide, stands `md` under the status, and Setup guide, a secondary one, `step-gap` under it.
 - **The walk** is Wi-Fi, Access point, Format SD, Setup guide, then the footer's five tiles, wrapping. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description and the status are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
 
 ### What each control does
 
-- **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`s_access_point = on && Radio()`), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
+- **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`set_access_point(on && Radio())`; the toggle is `live_wifi`'s, §19, The access point), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
 - **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK on the toast says it again and draws nothing, and the focus moving off takes it away. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
 - **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9). "Formatting…" in the kit's disabled face, with its wait toast under it, reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
@@ -966,15 +966,15 @@ None in the glass.
 **Settings reads `Settings()` and `Status()` and nothing else.**
 
 - **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest` (phase, failure, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`; a format lands as a success, a failure or no card.
-- **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag, and the access point's toggle, are the model's own (§4).
-- **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`. No hotspot starts; the setup page waits for slice 4. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
+- **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag are the model's own (§4), and the access point is live (§19, The access point).
+- **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`, with the password while the access point is on. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
 - **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, and the format and its outcome.
 
 ### Differences from the approved draw
 
 **The 26 px scale changes sizes, never roles or tokens**, measured on the host:
 
-- **Each caption line is 32 px, shorter in the draw.** The description block's two lines are 64 px, so with the access point on, Storage and the buttons stand 66 px lower than at rest, and Setup guide ends at y 629, inside the page.
+- **Each caption line is 32 px, shorter in the draw.** The description block's three lines are 96 px, so with the access point on, Storage and the buttons stand 98 px lower than at rest, and Setup guide ends at y 661, inside the page with 34 px to spare under its ring's reach (703 less 661 and 8).
 - **The SD card glyph stands in the token's 44 px box**, against the draw's 40 (its ink is DESIGN's, Components → Icons).
 - **The dialog's message wraps by the new scale**, and the dialog is the kit's, as the toasts are (DESIGN → Components → The kit).
 - **The page 2 of the draw is not built**: the earlier firmware's Settings has one page (§5).
@@ -1272,7 +1272,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point and its setup page wait (`[P]` 2026-12-22, "defer the web portal") |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join, and Time's Save with Wi-Fi asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point); its setup page waits for its draft |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -1319,9 +1319,9 @@ reaches each screen the slice turned real by `key` words.
 **Slice 1 makes Home and the lists live and leaves five gaps open: the first closes with slices 3 to 5, and each
 other waits on what it names — a draft and the person's yes, a V2.0 walk, a fix, a reading on the board.**
 
-- **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; Settings'
-  Access point toggle is the model's own** until the setup page is ported (Wi-Fi), its name and address fed by
-  logic (§15). Details opened from a live list shows
+- **Home, Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Settings' storage are live; so is Settings'
+  Access point toggle** (The access point), its name, password and address fed by logic (§15). Details opened from a
+  live list shows
   the card's recording, found in whichever live list holds it (`FindInLists` in `model.cpp`): a row's day, time,
   kind, words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
   (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Vibe
@@ -1616,7 +1616,7 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   worker inline with a `mkdir` that answers so.
 - **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
-- **Access point** is the model's own toggle, fed by logic (§15); no hotspot starts (Wi-Fi below). `live_model_test`, `TestSettingsStorage`.
+- **Access point** is live (The access point, below). `live_model_test`, `TestSettingsStorage`.
 
 ### The microphone
 
@@ -1843,8 +1843,7 @@ the `mic hold` word (build-run-test → The microphone).
 ### Wi-Fi
 
 **`wifi_service` is the old's station side, and `live_wifi.cpp` puts it behind the Wi-Fi screen, Settings' Wi-Fi
-toggle and the status bar; the access point and its setup page are not ported** (`[P]` 2026-12-22, "defer the web
-portal"). The person joins on the glass, typing the password on the kit's keyboard.
+toggle and the status bar; the access point is Byte 90's (The access point, below).** The person joins on the glass, typing the password on the kit's keyboard.
 
 - **The service keeps the old's names and its shape**: public calls set what they ask for under a lock and queue it,
   one worker task (`wifi_transition`, 8192 bytes) does the radio's work in order, and a second (`wifi_callbacks`,
@@ -1861,9 +1860,10 @@ portal"). The person joins on the glass, typing the password on the kit's keyboa
   starts, and an event from an older count, or one while the service still joins, tells nothing
   (`live_rules::JoinNewsOf`). The handler takes the display's lock, and hands the drawing to LVGL's next pass
   (`lv_async_call`), on LVGL's own stack.
-- **The bar's Wi-Fi glyph** is phone setup while the model's access point is on, off with the radio off, connected
+- **The bar's Wi-Fi glyph** is phone setup while the access point is on, off with the radio off, connected
   once joined and given an address, and not connected otherwise.
-- **`wifi`**, the bench word, logs the radio, the network joined, its address and signal, the saved network's name,
+- **`wifi`**, the bench word, logs the radio, the access point's toggle (`ap`, never its password), the network
+  joined, its address and signal, the saved network's name,
   the join and the scan as the screen has them, and internal RAM's free bytes, largest block and least since boot.
   It logs the event loop task's least stack left (`event_stack_left`), as the service's drop and scan handlers run
   there at ESP-IDF's default 2304 bytes: 1364 left through a boot rejoin, a scan, Disconnect, a join and the toggle
@@ -1972,6 +1972,88 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
   network said "Couldn't connect to 2cats. Check the password." (a handshake timeout) and stopped. Connect with
   nothing typed then opened the keyboard, and after the toggle's rejoin it joined with none. No panic in any of it.
   Not yet seen on a V2.0.
+
+### The access point
+
+**The access point is Byte 90's, beside the station in AP+STA, and only Settings' Access point toggle turns it on: WPA2
+under the board's own name with a password made per board, switched on and off live so the station stays joined**
+(`[P]` 2026-12-24, "yes password like byte 90"; the toggle switches it live, the person's "yes" to the plan). It is
+the first part of the setup page's slice; the page itself, served on it, waits for its draft.
+
+- **The name is "Followup-" and the station MAC's last three bytes** (`live_rules::AccessPointName`), handed to the
+  service before it starts (`SetAccessPointName`), at `192.168.4.1`, the driver's default address.
+- **The password is twelve characters of Byte 90's alphabet**: lower case and digits less `l`, `o`, `0` and `1`, which
+  a phone's keyboard makes ambiguous (`wifi_service::rules::ApPasswordOf`, 60 bits). It is made from the chip's random
+  numbers at the radio's first start, so the first turn-on shows it at once, and kept in
+  NVS (`wifi/ap_password`, APP_ARCHITECTURE §8), so a phone that joined once joins again. A value in NVS not of that
+  shape is not taken (`ApPasswordValid`).
+- **Settings shows it in clear while the access point is on** (`[P]` 2026-12-24, "Show while on"; a written
+  exception to SECRETS §3): `live_wifi` reads it from the service as the toggle turns on and wipes its copy as it
+  turns off, Settings' label included. A toggle faster than the radio's first start shows it at the service's
+  next event. The toggle as pressed holds until the
+  service agrees or says the start failed, so an event sent before the press does not flick it back.
+- **The config is in the driver before the access point ever starts** (Byte 90's `PreloadApConfig`): with the radio
+  still down, the stack's setup puts the mode to AP+STA, loads the config and puts it back to STA, so the driver never
+  broadcasts its own open default. With no password made yet the config carries a stand-in nobody is told, WPA2
+  still.
+- **On, the driver's mode goes to AP+STA live**: no stop, so the station stays joined; the config is set only when it
+  differs from the driver's, so the access point starts once. Every start of the radio after it, a join's or a
+  rejoin's, keeps AP+STA, though such a restart drops a phone for a moment. **Off** puts the mode back to STA live.
+  **The radio off ends it**, and the next start of the radio is the station's alone, unless the access point is asked
+  again before it starts. A config the driver refuses ends the toggle and is told (`ACCESS_POINT_FAILED`).
+- **A failed start is told on Settings, and only there** (`[P]` 2026-12-24, option B of the failure words and
+  `ap_fail_mock2`). On LVGL's next pass `live_wifi` calls `settings::AccessPointFailed` in place of `StorageChanged`.
+  With Settings on top and no overlay, that one call draws the toggle Off and tells the error Toast, `Access point
+  didn’t start. Try again.`, with `sound.error`, in one partial. Any press takes it away. Under another screen or an
+  overlay it is not told, nor over a format's outcome, which is told only once.
+- **The board stays awake while it is on**: auto-sleep's busy holds the chip out of light sleep (the old's
+  `kWifiAccessPoint`), as a light sleep would take it off the air under a phone (`live_sleep.cpp`).
+- **A device on it is logged by its association id**, never its MAC (SECRETS §8). Four phones at once, channel 1
+  until the station joins, then the station's channel (one radio).
+
+### The access point: tests and walk
+
+- **`wifi_rules_test`** checks the password's alphabet, each random byte's place in it, and the shape NVS's value
+  must have.
+- **`wifi_service_test`** checks, at boot:
+  - the config is loaded before the radio ever starts, WPA2 under its name;
+  - a preload that fails is retried with each handler registered once;
+  - the radio's first start makes the password and saves it in NVS.
+
+  Then, toggling:
+  - the radio off refuses the toggle;
+  - on switches to AP+STA with no stop of the station, and wipes the configs that carried the password;
+  - a join keeps AP+STA, off goes back to STA, and on again reuses the password with no restart;
+  - the radio off ends it, and a refused config ends the toggle, told;
+  - an off asked while it rose takes it down, and a full queue undoes the request;
+  - an ask queued behind a radio off and on is not lost.
+- **`live_wifi_test`** checks:
+  - the service is given the name, and the toggle reaches it only as a change;
+  - the password is on Settings' row only while it is on;
+  - an event older than the press does not flick the toggle back;
+  - the service's event brings a password made since, and a failed start back;
+  - the radio off ends it, its press drawing Settings once;
+  - a failed start is handed to Settings once, in the one pass that draws the toggle Off, with no `StorageChanged`
+    beside it, however many failure events came before the pass;
+  - an event older than the press, a failure with the toggle already Off, a press before the pass and the radio's off,
+    even with a failure still to be drawn, tell nothing (`TestAccessPointFailure`).
+- **`settings_lvgl_test`** checks that the toggle off leaves no copy of the password in the hidden label, and
+  (`TestAccessPointFailed`) the failed start's toast on the real screen:
+  - with Settings on top, by keys or by touch, the failure is one refresh of the display. The toggle is Off with its
+    lines gone, and the toast `Access point didn’t start. Try again.` is told once, with one error sound, the card at
+    y 600-695 in two lines. The ring stays on the toggle, and a press takes the toast away;
+  - under another screen or a dialog it tells nothing and sounds nothing, and the screen come back to shows the toggle
+    Off with no toast, then or later;
+  - an event older than the press tells nothing, and the failure after it is told once;
+  - a format's wait toast is replaced by it and shows again, Format SD its reason, at the press; a format's outcome
+    keeps the toast, even one drawn in the failure's own refresh.
+
+  It saves the frames `build/host/settings/ap_fail_key_*` and `ap_fail_touch_*` for the gate-2 sheet, which measured
+  them 0 px against the approved `ap_fail_mock2` on 2026-12-24 (`frame_diff.py`).
+- **`live_sleep_test`** checks that the access point on holds the chip awake.
+- **The walk** turns it on and off on a V1.0 by the keys, with the Mac's scan seeing the network and the station
+  staying joined; it takes no frame while it is on (SECRETS §3). A ghost of the password after the toggle's partial
+  is the person's look at the glass, since a frame is the buffer, not the glass.
 
 ### Gemini
 
@@ -2335,8 +2417,8 @@ person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier 
   did not sleep, which keeps the chip awake (STICKY_HARDWARE_SPECS §6.5); the next try is a full count later.
 - **Nothing sleeps under an overlay, during a recording, a card write or format, or a time sync** (`[P]` 2026-12-23,
   "DESIGN's and the old's"): an overlay is a sheet, a dialog, the Sticky's card or the keyboard (`router::OverlayOpen`).
-  The count starts when the last of them ends. With the panel asleep, one keeps the chip awake. The earlier firmware
-  also waited on the setup hotspot, which this port does not have yet.
+  The count starts when the last of them ends. With the panel asleep, one keeps the chip awake. The access point
+  on keeps it awake too, as the earlier firmware's setup hotspot did (§19, The access point).
 - **Nothing sleeps while USB is plugged in** (`[P]` 2026-12-23, "Stay awake on USB"), and plugging it in wakes a
   sleeping panel. The earlier firmware slept on USB too.
 - **`sleep`** says where the count is; `sleep now` puts the panel to sleep at the next poll and `sleep chip` the chip

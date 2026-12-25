@@ -161,6 +161,14 @@ struct Radio {
     std::string password;  // the last station config's, as the driver keeps its copy
     std::vector<wifi_ap_record_t> found;
     int8_t rssi = -55;
+    std::vector<wifi_mode_t> modes;  // every mode set, in order
+    wifi_ap_config_t ap = {};        // the access point's config, as the driver keeps its copy
+    int ap_configs = 0;
+    int ap_netifs = 0;
+    esp_err_t ap_config_err = ESP_OK;
+    int starts_at_first_ap_config = -1;  // the radio's starts when the access point's config was first set
+    int registrations = 0;               // the event handlers registered
+    int mode_lies = 0;                   // get_mode answers that will report AP+STA, as a driver stuck out of STA
 };
 Radio s_radio;
 esp_event_handler_t s_wifi_handler = nullptr;
@@ -356,11 +364,27 @@ esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t type)
 
 esp_err_t esp_netif_init() { return s_radio.netif_init; }
 esp_netif_t *esp_netif_create_default_wifi_sta() { return reinterpret_cast<esp_netif_t *>(&s_netif_tag); }
+esp_netif_t *esp_netif_create_default_wifi_ap()
+{
+    ++s_radio.ap_netifs;
+    return reinterpret_cast<esp_netif_t *>(&s_netif_tag);
+}
+
+// The chip's random bytes: a counting run, so the password they make is known.
+unsigned char s_random_next = 0;
+void esp_fill_random(void *buf, size_t len)
+{
+    auto *bytes = static_cast<unsigned char *>(buf);
+    for (size_t i = 0; i < len; ++i) {
+        bytes[i] = s_random_next++;
+    }
+}
 esp_err_t esp_event_loop_create_default() { return ESP_OK; }
 esp_err_t esp_event_handler_instance_register(esp_event_base_t base, int32_t, esp_event_handler_t handler, void *,
                                               esp_event_handler_instance_t *)
 {
     (base == WIFI_EVENT ? s_wifi_handler : s_ip_handler) = handler;
+    ++s_radio.registrations;
     return ESP_OK;
 }
 
@@ -370,20 +394,46 @@ esp_err_t esp_wifi_set_ps(wifi_ps_type_t) { return ESP_OK; }
 esp_err_t esp_wifi_set_mode(wifi_mode_t mode)
 {
     s_radio.mode = mode;
+    s_radio.modes.push_back(mode);
     return ESP_OK;
 }
 esp_err_t esp_wifi_get_mode(wifi_mode_t *mode)
 {
     *mode = s_radio.mode;
+    if (s_radio.mode_lies > 0) {
+        --s_radio.mode_lies;
+        *mode = WIFI_MODE_APSTA;
+    }
     return ESP_OK;
 }
-esp_err_t esp_wifi_set_config(wifi_interface_t, wifi_config_t *conf)
+esp_err_t esp_wifi_set_config(wifi_interface_t interface, wifi_config_t *conf)
 {
+    if (interface == WIFI_IF_AP) {
+        if (s_radio.mode != WIFI_MODE_APSTA && s_radio.mode != WIFI_MODE_AP) {
+            return ESP_FAIL;  // the driver's ESP_ERR_WIFI_MODE: AP not in the mode
+        }
+        ++s_radio.ap_configs;
+        if (s_radio.starts_at_first_ap_config < 0) {
+            s_radio.starts_at_first_ap_config = s_radio.starts;
+        }
+        if (s_radio.ap_config_err == ESP_OK) {
+            s_radio.ap = conf->ap;
+        }
+        return s_radio.ap_config_err;
+    }
     ++s_radio.configs;
     const char *ssid = reinterpret_cast<const char *>(conf->sta.ssid);
     const char *password = reinterpret_cast<const char *>(conf->sta.password);
     s_radio.ssid.assign(ssid, strnlen(ssid, sizeof conf->sta.ssid));
     s_radio.password.assign(password, strnlen(password, sizeof conf->sta.password));
+    return ESP_OK;
+}
+esp_err_t esp_wifi_get_config(wifi_interface_t interface, wifi_config_t *conf)
+{
+    *conf = {};
+    if (interface == WIFI_IF_AP) {
+        conf->ap = s_radio.ap;
+    }
     return ESP_OK;
 }
 esp_err_t esp_wifi_start()
@@ -463,10 +513,15 @@ void TestBootRejoin()
 {
     s_nvs["wifi/ssid"] = "home";
     s_nvs["wifi/password"] = "homepass1";
+    s_nvs["wifi/ap_password"] = "not-one-of-ours";  // not ApPasswordOf's shape: left, and the radio's first start makes one
     Check(ws::Init() == ESP_OK, "Init");
     Check(ws::HasSavedCredentials() && ws::GetUiState().saved_ssid == "home", "Init reads the saved network");
     Check(s_radio.starts == 0 && s_radio.configs == 0, "Init touches no radio");
+    char password[16] = "x";
+    Check(!ws::ReadAccessPointPassword(password, sizeof password) && password[0] == '\0',
+          "an access point password not of the rule's shape is not taken");
     ws::SetEventHandler(OnEvent, nullptr);
+    ws::SetAccessPointName("Followup-A1B2C3");
 
     s_radio.netif_init = ESP_FAIL;
     ws::Start();
@@ -475,10 +530,28 @@ void TestBootRejoin()
           "a stack that will not start is told, and the radio is left alone");
     s_radio.netif_init = ESP_OK;
 
+    s_radio.mode_lies = 1;
     ws::Start();
     RunWorker();
+    Check(ToldOnly(Told(), ws::State::kDisconnected, "START FAILED") && s_radio.starts == 0 &&
+              s_radio.registrations == 0,
+          "a preload that leaves the driver out of STA fails the stack before its handlers are registered");
+
+    ws::Start();
+    RunWorker();
+    Check(s_radio.registrations == 2, "the retry registers each handler once");
     Check(s_radio.ssid == "home" && s_radio.password == "homepass1" && s_radio.mode == WIFI_MODE_STA,
           "Start joins the saved network, as a station");
+    Check(s_radio.ap_configs == 2 && s_radio.starts_at_first_ap_config == 0 &&
+              s_radio.ap.authmode == WIFI_AUTH_WPA2_PSK && s_radio.ap.ssid_len == 15 &&
+              std::memcmp(s_radio.ap.ssid, "Followup-A1B2C3", 15) == 0 &&
+              std::find(s_radio.modes.begin(), s_radio.modes.end(), WIFI_MODE_APSTA) != s_radio.modes.end(),
+          "the access point's config is loaded before the radio ever starts, WPA2 under its name: the driver never "
+          "holds its open default");
+    char made[16] = {};
+    Check(ws::ReadAccessPointPassword(made, sizeof made) && std::strlen(made) == 12 && s_nvs["wifi/ap_password"] == made &&
+              s_nvs["wifi/ap_password"] != "not-one-of-ours",
+          "the radio's first start makes the access point's password and keeps it: the first turn-on shows it at once");
     Check(s_radio.connects == 1 && TimerNamed("wifi_connect_timer")->armed &&
               TimerNamed("wifi_connect_timer")->us == 60ull * 1000 * 1000,
           "and gives the join 60 s");
@@ -751,6 +824,122 @@ void TestRadioAndTimeout()
     Check(ToldOnly(Told(), ws::State::kDisconnected, "NO_CREDENTIALS"), "on again with no network saved, it waits");
 }
 
+// The access point, Byte 90's (the person, 2026-12-24). Its password, made when the radio first ran (TestBootRejoin).
+std::string s_made_ap;
+
+// Refused with the radio off; on, the driver switched live to AP+STA with no stop of the station, WPA2 under its name
+// with the password kept in NVS, read for the glass and wiped from the configs handed over.
+void TestAccessPointOn()
+{
+    s_made_ap = s_nvs["wifi/ap_password"];
+    (void)Told();
+    Check(ws::SetWifiEnabled(false), "the radio off");
+    RunWorker();
+    (void)Told();
+    Check(!ws::SetAccessPointEnabled(true) && !ws::GetUiState().access_point, "the radio off: the access point refused");
+    Check(ws::SetWifiEnabled(true), "the radio on");
+    RunWorker();
+    (void)Told();
+
+    const int stops = s_radio.stops;
+    Check(ws::SetAccessPointEnabled(true) && ws::GetUiState().access_point && ws::IsAccessPointOn(),
+          "on: the toggle reads on at once");
+    RunWorker();
+    const std::vector<ws::Event> on = Told();
+    Check(!on.empty() && on.back().state == ws::State::kIdle && on.back().detail == "ACCESS_POINT_ON" &&
+              on.back().ui_state.access_point,
+          "told on");
+    Check(s_radio.mode == WIFI_MODE_APSTA && s_radio.stops == stops && s_radio.ap_netifs == 1,
+          "the driver switched to AP+STA live, the station not stopped, the netif made");
+    Check(s_made_ap.size() == 12 && std::memcmp(s_radio.ap.password, s_made_ap.c_str(), 13) == 0 &&
+              s_radio.ap.authmode == WIFI_AUTH_WPA2_PSK && s_radio.ap.max_connection == 4 && s_radio.ap.ssid_len == 15,
+          "WPA2, four phones, the password the radio's first start made");
+    char password[16] = {};
+    Check(ws::ReadAccessPointPassword(password, sizeof password) && s_made_ap == password, "read for the glass");
+    Check(!ws::ReadAccessPointPassword(password, 12) && password[0] == '\0', "a buffer too small is given nothing");
+    Check(Wiped(s_made_ap.c_str()), "the configs that carried it are wiped");
+}
+
+// A rejoin keeps it; on while on changes nothing; off, back to STA; on again, the same password and no restart.
+void TestAccessPointKept()
+{
+    const int stops = s_radio.stops;
+    Check(ws::ConnectToNetwork("cafe", "cafepass1"), "a join");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.mode == WIFI_MODE_APSTA, "the join's restart of the radio keeps the access point");
+
+    const int configs = s_radio.ap_configs;
+    Check(ws::SetAccessPointEnabled(true), "on while on");
+    RunWorker();
+    Check(s_radio.ap_configs == configs && s_radio.ap_netifs == 1, "changes nothing");
+
+    Check(ws::SetAccessPointEnabled(false) && !ws::GetUiState().access_point, "off");
+    RunWorker();
+    const std::vector<ws::Event> off = Told();
+    Check(!off.empty() && off.back().detail == "ACCESS_POINT_OFF" && s_radio.mode == WIFI_MODE_STA &&
+              s_radio.stops == stops + 1,
+          "told off, the driver back to STA live (the one stop was the join's)");
+
+    s_random_next = 100;
+    Check(ws::SetAccessPointEnabled(true), "on again");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.mode == WIFI_MODE_APSTA && s_radio.ap_configs == configs && s_radio.ap_netifs == 1 &&
+              s_nvs["wifi/ap_password"] == s_made_ap,
+          "the same password, its config already the driver's: no restart, no second netif");
+}
+
+// The radio off ends it; a config refused ends the toggle, told; an off asked while it rose takes it down; a full
+// queue undoes the request.
+void TestAccessPointEnds()
+{
+    Check(ws::SetWifiEnabled(false) && !ws::GetUiState().access_point && !ws::IsAccessPointOn(),
+          "the radio off ends the access point at once");
+    RunWorker();
+    (void)Told();
+    Check(ws::SetWifiEnabled(true), "the radio on");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.mode == WIFI_MODE_STA && !ws::GetUiState().access_point, "and it starts as a station alone");
+
+    ws::SetAccessPointName("Followup-D4E5F6");
+    s_radio.ap_config_err = ESP_FAIL;
+    Check(ws::SetAccessPointEnabled(true), "on, with a config the driver refuses");
+    RunWorker();
+    const std::vector<ws::Event> failed = Told();
+    Check(!failed.empty() && failed.back().detail == "ACCESS_POINT_FAILED" && !failed.back().ui_state.access_point &&
+              s_radio.mode == WIFI_MODE_STA,
+          "a start that failed ends the toggle, told, the driver back to STA");
+    s_radio.ap_config_err = ESP_OK;
+
+    Check(ws::SetAccessPointEnabled(true) && ws::SetAccessPointEnabled(false), "on, then off before the worker runs");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.mode == WIFI_MODE_STA && !ws::IsAccessPointOn(), "the off takes it down");
+
+    s_queue_full = true;
+    Check(!ws::SetAccessPointEnabled(true) && !ws::GetUiState().access_point, "a full queue undoes the request");
+    s_queue_full = false;
+}
+
+// The radio off and on again, and the access point asked, all before the worker runs: the stop still queued keeps
+// the newer ask, and the access point comes up behind the station's start.
+void TestAccessPointAskedBehindAStop()
+{
+    (void)Told();
+    Check(ws::SetWifiEnabled(false) && ws::SetWifiEnabled(true) && ws::SetAccessPointEnabled(true),
+          "the radio off, on, and the access point asked");
+    RunWorker();
+    const std::vector<ws::Event> told = Told();
+    Check(!told.empty() && told.back().detail == "ACCESS_POINT_ON" && told.back().ui_state.access_point &&
+              s_radio.mode == WIFI_MODE_APSTA && ws::IsAccessPointOn(),
+          "the access point is up, not lost to the earlier stop");
+    Check(ws::SetAccessPointEnabled(false), "off");
+    RunWorker();
+    (void)Told();
+}
+
 // The station's MAC, as the old's BuildApSsid read it: the chip's ESP_MAC_WIFI_STA, and the chip's error passed on.
 void TestStationMac()
 {
@@ -790,6 +979,10 @@ int main()
     TestDisconnectAndForget();
     TestForgetSavedNetwork();
     TestRadioAndTimeout();
+    TestAccessPointOn();
+    TestAccessPointKept();
+    TestAccessPointEnds();
+    TestAccessPointAskedBehindAStop();
     TestStationMac();
 
     std::printf("wifi_service: %d checks, %d failed\n", s_checks, s_failures);

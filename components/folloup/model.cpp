@@ -776,9 +776,6 @@ RecordTag LastSavedTag()
 
 namespace {
 
-// The access point's toggle (the earlier firmware's `s_access_point_mode`): the model's own while its setup page waits,
-// so it starts no hotspot (FOLLOUP_UI_PORT §19, slice 4).
-bool s_access_point = false;
 SettingsData s_settings;
 
 bool Radio()
@@ -788,13 +785,14 @@ bool Radio()
 
 }  // namespace
 
-// With no LiveSettings no card, and with no LiveWifi the radio off and the access point unnamed.
+// With no LiveSettings no card, and with no LiveWifi the radio and the access point off and the access point unnamed.
 const SettingsData &Settings()
 {
     s_settings = {.wifi = Radio(),
-                  .access_point = s_access_point,
+                  .access_point = false,
                   .ap_name = "",
                   .ap_address = "",
+                  .ap_password = "",
                   .card = false,
                   .free_words = nullptr,
                   .used_percent = 0,
@@ -813,30 +811,25 @@ void SetLiveSettings(const LiveSettings *live)
     s_live_settings = live;
 }
 
+// Off ends the access point with the station (`StopWifiNow`).
 void SetWifi(bool on)
 {
-    if (!on) {
-        s_access_point = false;  // `StopWifiNow` ends the access point with the station
-    }
     if (s_live_wifi != nullptr) {
         s_live_wifi->set_radio(on);
     }
 }
 
-// `SetAccessPointEnabled(true)` sets `s_wifi_enabled`: the radio comes on first, and an access point whose radio cannot
-// come on stays off. Then the radio is set as it stands, which changes nothing in the service and redraws the bar's
-// glyph for the access point (live_wifi's set_radio).
+// The earlier firmware's `SetAccessPointEnabled(true)` sets `s_wifi_enabled`: the radio comes on first, and an access
+// point whose radio cannot come on stays off.
 void SetAccessPoint(bool on)
 {
     if (s_live_wifi == nullptr) {
-        s_access_point = false;
         return;
     }
     if (on && !Radio()) {
         s_live_wifi->set_radio(true);
     }
-    s_access_point = on && Radio();
-    s_live_wifi->set_radio(Radio());
+    s_live_wifi->set_access_point(on && Radio());
 }
 
 bool StartFormat()

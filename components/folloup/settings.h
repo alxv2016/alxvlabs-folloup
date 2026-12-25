@@ -26,6 +26,11 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status);
 // returns whether it drew.
 bool StorageChanged();
 bool ShowIfStale();
+// The access point's start failed and the toggle is back Off (live_wifi's Draw, on LVGL's task, in place of StorageChanged): Settings is drawn from the model and, in the same call, told once
+// as the error Toast, with sound.error, "Access point didn’t start. Try again." — only while Settings is the screen on top with no overlay over it. Under another screen or an overlay it is
+// drawn later as StorageChanged's is, silent, and a screen come back to shows no toast. A format's outcome standing keeps the glass: drawn Off, not told. No raiser: any press
+// takes it away. Under the display's lock; returns whether it told.
+bool AccessPointFailed();
 
 // The Format SD dialog: for the tests.
 void OpenFormatDialog();

@@ -9,6 +9,7 @@
 #include "lvgl_display.h"
 #include "storage_service.h"
 #include "timezone_service.h"
+#include "wifi_service.h"
 
 namespace folloup::live_sleep {
 namespace {
@@ -34,12 +35,13 @@ bool Usb()
     return board::UsbPresent();
 }
 
-// The earlier firmware's blockers that are the device's: a card write or format, and SNTP setting the clock.
+// The earlier firmware's blockers that are the device's: a card write or format, SNTP setting the clock, and the
+// access point on (its kWifiAccessPoint), which a light sleep would take off the air under a phone.
 bool Busy()
 {
     return storage_service::IsWriteBusy() ||
            storage_service::GetSnapshot().mode == storage_service::Mode::kFormatting ||
-           timezone_service::IsSyncInProgress();
+           timezone_service::IsSyncInProgress() || wifi_service::IsAccessPointOn();
 }
 
 // The panel is asleep and the glass held: the buzzer is stopped, LVGL's tick stops so the timer does not replay every

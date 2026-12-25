@@ -67,9 +67,9 @@ Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Gene
 the chip itself encrypts it.** Say in FolloUp's docs which it is. Encrypt only with the chip's own encryption; a
 scheme the firmware invents keeps its key next to the data.
 
-- **NVS holds two secrets of FolloUp's, the Wi-Fi password and the Gemini key, each in plain NVS by the person's
-  decision** (APP_ARCHITECTURE §8), beside the time zone. A third secret records the person's decision on its store in
-  that section, in the same change.
+- **NVS holds three secrets of FolloUp's, the Wi-Fi password, the access point's password and the Gemini key, each in
+  plain NVS by the person's decision** (APP_ARCHITECTURE §8), beside the time zone. A fourth secret records the
+  person's decision on its store in that section, in the same change.
 - **Plain NVS is the person's decision, recorded, never a default an agent picks.** Without NVS encryption, anyone with
   the board, the CH343P and `esptool read-flash` can read, change, erase or add entries. No button is needed, since
   the CH343P's DTR and RTS put the chip in download mode (STICKY_HARDWARE_SPECS §1.1). When the person chooses plain
@@ -96,8 +96,9 @@ Encryption", "Flash Encryption".
 
 ## 3. Showing a secret
 
-**The glass shows a saved secret by its state only — joined or not, a key saved or none — never a character of it.** A
-typed secret shows only what the password field's mask allows while it is typed (§4).
+**The glass shows a saved secret by its state only — joined or not, a key saved or none — never a character of it;
+the access point's own password is the one written exception, below.** A typed secret shows only what the password
+field's mask allows while it is typed (§4).
 
 - **Why:** the Wi-Fi password and the Gemini key are told apart by the network's name and by whether Gemini answers,
   never by sight; every character shown lands in every photo of the glass and every frame `screenshot.py` takes.
@@ -111,6 +112,13 @@ typed secret shows only what the password field's mask allows while it is typed 
   redraws over the clear character as a partial, so a ghost after a long password is a gate-3 look on both boards
   (STICKY_DESIGN_TOKENS §11.4).
 - **The setup page follows the same rule**: a saved key's field shows its state, never its value or a prefix.
+- **One written exception: the access point's own password is shown in clear under Settings' Access point row while
+  the access point is on** — the person's decision (`[P]` 2026-12-24, "Show while on"). Turning it on is the person's
+  act, and the phone needs the password typed from the glass. It is the board's secret, not one the person brought:
+  the door to the setup page, made per board (§13). The lines go when the toggle goes off, when Settings is left and
+  at power-off. Each is a refresh that covers them, and the label's copy is wiped (§5). A ghost after the toggle's
+  partial is a gate-3 look on both boards. A bench frame is never taken with the access point on, unless the lines are
+  masked first.
 
 ---
 
@@ -325,11 +333,15 @@ Sources: GitHub Docs, "Removing sensitive data from a repository".
 
 **The Wi-Fi password and the Gemini key come from the person at run time — the keyboard step, or the access point's
 setup page — are kept by the Wi-Fi driver and the service that owns them in NVS, are never shown or logged, and can be
-forgotten.**
+forgotten.** The access point's own password is the board's, not the person's: made once on the board, and shown
+only as §3's exception.
 
 - **The access point opens on the person's action** — Settings' Access point toggle (FOLLOUP_UI_PORT §15) — and the
   status bar says phone setup while it is on, so a Sticky in use never takes new credentials from a stranger unseen.
-  Its own password, if it has one, is per board, never one constant compiled into every image.
+  It is WPA2 with a password per board, never one constant compiled into every image (`[P]` 2026-12-24, "yes password
+  like byte 90"): twelve characters from the chip's random numbers, made with the radio running so they are true
+  random, and kept in NVS (APP_ARCHITECTURE §8). An open access point would carry the Wi-Fi password and the Gemini
+  key in clear to anyone in range while the setup page is used.
 - **The Wi-Fi driver keeps the station's configuration in NVS by default** (`esp_wifi_set_config()` with
   `WIFI_STORAGE_FLASH`, `esp_wifi_set_storage()`'s default); that store is plain NVS unless the person chose
   encryption (§2). With `WIFI_STORAGE_RAM` the driver keeps nothing, and the service stores its own copy.

@@ -4,13 +4,15 @@
 // must hold of them: the column and its gaps, the walk (exactly the old Settings' controls, then the footer) and where it opens, the two toggles and their coupling, the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
 // Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
-// and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19).
+// and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19). The access point's failed start: the toggle Off and the error toast in one refresh,
+// silent under another screen or a dialog (TestAccessPointFailed).
 // Every state is drawn from the live model over the services' stand-ins (FOLLOUP_UI_PORT §6, step 3b): the card's space
 // and a format's steps from the storage stand-in, Wi-Fi's join and the Gemini star from their services' events, the clock
 // and the gauge for the bar; the toggles and Format SD are pressed as a person presses them, and never a mock's variant.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh settings_lvgl
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -96,7 +98,22 @@ void Check(bool ok, const std::string &what)
 
 std::string N(int v) { return std::to_string(v); }
 
-void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+// The rows the display was asked to flush since `ResetDirty`: the partial refresh's reach, which a person sees redrawn.
+int s_dirty_y1 = kH, s_dirty_y2 = -1;
+int s_refreshes = 0;  // the refresh cycles the display ran since `ResetDirty`: each ends in one flush that is the last, and is one refresh of the glass
+void ResetDirty()
+{
+    s_dirty_y1 = kH;
+    s_dirty_y2 = -1;
+    s_refreshes = 0;
+}
+void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *)
+{
+    s_dirty_y1 = std::min<int>(s_dirty_y1, area->y1);
+    s_dirty_y2 = std::max<int>(s_dirty_y2, area->y2);
+    s_refreshes += lv_display_flush_is_last(display) ? 1 : 0;
+    lv_display_flush_ready(display);
+}
 uint32_t Ticks() { return s_ms; }
 
 void Settle()
@@ -556,7 +573,7 @@ void TestRings()
     Check(ring_s.x2 == setup.x2 + dt::kFocusRingReach, "Setup guide's ring stands out its whole 8 px, ink to x " + N(ring_s.x2));
 }
 
-// The access point on: its network and address are its own block under the row, `pair-md` under the name's line box, in the name's x, and Storage and its buttons follow down; the row stays
+// The access point on: its network, password and address are its own block under the row, `pair-md` under the name's line box, in the name's x, and Storage and its buttons follow down; the row stays
 // 64 tall and the ring stays round the toggle.
 void TestAccessPoint()
 {
@@ -564,9 +581,12 @@ void TestAccessPoint()
     AccessPointByTap(true);
     const fs::Parts p = P();
     const Box ap = Coords(p.access_point.root), desc = Coords(p.description), hs = Coords(p.h_storage), fmt = Coords(p.format), setup = Coords(p.setup_guide);
-    Check(!Hidden(p.description) && TextOf(p.description) == "Join Followup-A1B2C3,\nthen open 192.168.4.1", "the description reads the network and the address on two lines (" + TextOf(p.description) + ")");
+    Check(!Hidden(p.description) && TextOf(p.description) == "Join Followup-A1B2C3\nPassword k7m2x9pq4rtn\nThen open 192.168.4.1",
+          "the description reads the network, the password and the address on three lines (" + TextOf(p.description) + ")");
     Check(TextOf(p.access_point.state) == "On" && On(p.access_point) && ap.H() == 64, "the Access point row reads On and stays 64 tall");
-    Check(desc.x1 == 24 && desc.W() == 432 && desc.H() == 64, "the description stands in the name's x, 24, in two lines of 32 (" + N(desc.x1) + ", " + N(desc.W()) + " by " + N(desc.H()) + ")");
+    Check(desc.x1 == 24 && desc.W() == 432 && desc.H() == 96, "the description stands in the name's x, 24, in three lines of 32 (" + N(desc.x1) + ", " + N(desc.W()) + " by " + N(desc.H()) + ")");
+    Check(desc.y1 == 294 && desc.y2 == 389 && hs.y1 == 390 && fmt.y1 == 522 && setup.y1 == 598 && setup.y2 == 661,
+          "the mock's places: the description y 294-389, the Storage heading from 390, Format SD at 522, Setup guide 598-661 (" + N(desc.y1) + ", " + N(hs.y1) + ", " + N(fmt.y1) + ", " + N(setup.y1) + ")");
     Check(desc.y1 == ap.y1 + (64 + 36) / 2 + dt::kSpacingPairMd && desc.y1 > ap.y2, "it stands `pair-md` 16 under the name's line box, below the row's own box (y " + N(desc.y1) + ", the row ends " + N(ap.y2) + ")");
     Check(hs.y1 == desc.y2 + 1, "the Storage heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hs.y1) + " against " + N(desc.y2 + 1) + ")");
     Check(fmt.y1 > Coords(p.sd_bar.root).y2 && setup.y2 + dt::kFocusRingReach <= 703, "Storage, Format SD and Setup guide follow it down and end inside the band");
@@ -579,6 +599,46 @@ void TestAccessPoint()
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup && folloup::Status().gemini_ready, "the bar's Wi-Fi glyph says phone setup, and the star stays");
+}
+
+// The password is on the glass only while the access point is on (e-paper keeps what it shows): the toggle turning it off redraws the three lines' rows, y 294 to 389, to plain white, and
+// leaving Settings redraws them too. This pins what the host can see, the rows the display is asked to flush and their pixels; whether the glass keeps a ghost of them is the glass's to judge.
+void TestPasswordLeavesTheGlass()
+{
+    Ready();
+    AccessPointByTap(false);
+    Settle();
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    const std::vector<uint8_t> rest(s_l8, s_l8 + sizeof s_l8);  // Settings at rest, the access point off
+    AccessPointByTap(true);
+    Settle();
+    int inked = 0;
+    for (int y = 294; y <= 389; ++y) {
+        for (int x = 24; x <= 455; ++x) inked += s_l8[y * kW + x] != rest[y * kW + x];
+    }
+    Check(inked > 500, "with the access point on the rows y 294-389 differ from the rest frame: the three lines are inked (" + N(inked) + " px)");
+    ResetDirty();
+    Flip(P().access_point.toggle);
+    ServiceAnswers();
+    Settle();
+    Check(!On(P().access_point) && Hidden(P().description) && folloup::Settings().ap_password[0] == '\0', "the toggle off hides the description and the model gives no password");
+    Check(TextOf(P().description).empty(), "and the hidden label holds no copy of the password (SECRETS §5)");
+    const int flushed_y1 = s_dirty_y1, flushed_y2 = s_dirty_y2;  // before the check below forces a whole redraw
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    int left = 0;
+    for (int y = 294; y < 704; ++y) {
+        for (int x = 0; x < kW; ++x) left += s_l8[y * kW + x] != rest[y * kW + x];
+    }
+    Check(left == 0, "after the toggle off the page from y 294 to the footer is the rest frame again, 0 px: no letter of the password is left (" + N(left) + " px differ)");
+    Check(flushed_y1 <= 294 && flushed_y2 >= 389, "the toggle off redraws the rows y 294-389 (flushed y " + N(flushed_y1) + " to " + N(flushed_y2) + ")");
+    // Leaving with it on: Home covers the whole page, the three lines' rows included.
+    AccessPointByTap(true);
+    ResetDirty();
+    router::PopToRoot();
+    Settle();
+    Check(s_dirty_y1 <= 294 && s_dirty_y2 >= 389, "leaving Settings with the access point on redraws the rows y 294-389 (flushed y " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
 }
 
 // The toggles follow the earlier firmware's logic: the access point on turns Wi-Fi on, Wi-Fi off turns the access point off, and the bar follows.
@@ -999,6 +1059,188 @@ void TestAccessPointNeedsRadio()
     Settle();
 }
 
+// The access point's start the person asked fails (FOLLOUP_UI_PORT §19, The access point; the approved ap_fail_mock2): Settings on top draws the toggle Off and tells the error toast in
+// the same pass, so the display refreshes once; under another screen or an overlay it stays silent and shows the toggle Off when it is back; an older event tells nothing; a format's
+// wait under it is replaced and comes back, and a format's outcome keeps the glass.
+const std::string kApFailed = "Access point didn\xE2\x80\x99t start. Try again.";
+
+// The person turns the access point on, by touch (no ring) or by a key press (the ring on its toggle): the ask stands, the three lines show, the service has not answered.
+void AccessPointAsked(bool by_keys)
+{
+    if (by_keys) {
+        Ring(P().access_point.toggle);
+        Flip(P().access_point.toggle);
+    } else {
+        Click(P().access_point.root);
+    }
+}
+
+// The service says the start failed, as its handlers' task does, and LVGL's next passes run.
+void AccessPointFails()
+{
+    world::wifi.access_point = false;
+    world::WifiEvent(wifi_service::State::kIdle, "ACCESS_POINT_FAILED");
+    Settle();
+}
+
+// By keys: the toggle's revert and the toast are one refresh, the ring stays on the toggle.
+void TestAccessPointFailedByKeys()
+{
+    Ready();
+    Open();
+    AccessPointAsked(true);
+    Check(On(P().access_point) && !Hidden(P().description) && !widgets::ToastShowing(), "the ask stands: the toggle On, its three lines shown, no toast");
+    int bad = s_error, draws = widgets::ToastDraws();
+    ResetDirty();
+    AccessPointFails();
+    Check(s_refreshes == 1, "the failure is ONE refresh of the glass: the toggle's revert and the toast together (" + N(s_refreshes) + " refreshes)");
+    Check(!On(P().access_point) && TextOf(P().access_point.state) == "Off" && Hidden(P().description), "the toggle is back Off and its three lines are gone");
+    Check(widgets::ToastShowing() && ToastWords() == kApFailed && widgets::ToastDraws() == draws + 1 && s_error == bad + 1,
+          "the toast tells \"" + kApFailed + "\" once, with one error sound (" + ToastWords() + ", +" + N(s_error - bad) + " sounds)");
+    const Box toast = Coords(widgets::ToastNow().box), toggle = Coords(P().access_point.toggle);
+    Check(toast.y1 == 600 && toast.y2 == 695 && toast.x1 == 16 && toast.x2 == 463 && widgets::ToastLinesFor(ToastWords().c_str()) == 2,
+          "the card stands where the mock draws it, 448 by 96 at y 600-695, two lines (" + N(toast.x1) + "," + N(toast.y1) + " to " + N(toast.x2) + "," + N(toast.y2) + ")");
+    Check(lv_group_get_focused(G()) == P().access_point.toggle && Ringed(P().access_point.toggle) && toggle.y2 < toast.y1, "the ring stays on the toggle, which the card does not cover");
+    Check(s_dirty_y1 <= toggle.y1 && s_dirty_y2 >= toast.y2, "the one refresh reaches the toggle's row and the card's foot (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
+    SaveFrame("ap_fail_key");
+    // No raiser: any press takes it away, the ring stays; the toggle asks again at OK.
+    KeyDown();
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().access_point.toggle && Ringed(P().access_point.toggle) && !On(P().access_point),
+          "a press takes the toast away, the ring stays on the toggle, the toggle stays Off");
+    Flip(P().access_point.toggle);
+    Check(On(P().access_point) && !Hidden(P().description) && !widgets::ToastShowing(), "OK on the toggle asks again: On, its three lines, no toast");
+    // Told again, once more, for the new ask.
+    bad = s_error;
+    AccessPointFails();
+    Check(widgets::ToastShowing() && ToastWords() == kApFailed && s_error == bad + 1, "a second failure is told again, once");
+}
+
+// By touch: no ring, the same toast.
+void TestAccessPointFailedByTouch()
+{
+    Ready();
+    Open();
+    AccessPointAsked(false);
+    const int bad = s_error;
+    ResetDirty();
+    AccessPointFails();
+    Check(s_refreshes == 1 && widgets::ToastShowing() && ToastWords() == kApFailed && s_error == bad + 1 && !On(P().access_point) && !Ringed(P().access_point.toggle),
+          "by touch: one refresh, the toast, one sound, the toggle Off, no ring");
+    SaveFrame("ap_fail_touch");
+}
+
+// Another screen on top, or an overlay over Settings: nothing told, nothing sounded; back on Settings the toggle reads
+// Off and no toast shows, then or after.
+void TestAccessPointFailedCovered()
+{
+    Ready();
+    Open();
+    AccessPointAsked(false);
+    router::PushRoute("cover");
+    Settle();
+    int bad = s_error;
+    const int draws = widgets::ToastDraws();
+    AccessPointFails();
+    Check(!widgets::ToastShowing() && s_error == bad && widgets::ToastDraws() == draws, "under another screen the failure is silent: no toast, no sound");
+    router::Pop();
+    Settle();
+    Check(!On(P().access_point) && Hidden(P().description) && !widgets::ToastShowing() && s_error == bad && widgets::ToastDraws() == draws,
+          "back on Settings the toggle reads Off, and no toast shows");
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && s_error == bad, "a later return tells nothing either");
+
+    // An overlay over Settings (Format SD's dialog) is not Settings on top: silent, the toggle Off when it closes.
+    Ready();
+    Open();
+    AccessPointAsked(false);
+    fs::OpenFormatDialog();
+    Settle();
+    bad = s_error;
+    AccessPointFails();
+    Check(widgets::DialogOpen() && !widgets::ToastShowing() && s_error == bad, "under a dialog the failure is silent too");
+    widgets::CloseDialog();
+    Settle();
+    Check(!On(P().access_point) && !widgets::ToastShowing() && s_error == bad, "the dialog closed: the toggle Off, no toast");
+}
+
+// An event older than the press carries no failure word: the ask stands and nothing is told.
+void TestAccessPointFailedStale()
+{
+    Ready();
+    Open();
+    AccessPointAsked(false);
+    const int bad = s_error;
+    world::wifi.access_point = false;
+    world::WifiEvent(wifi_service::State::kIdle);
+    Settle();
+    Check(On(P().access_point) && !widgets::ToastShowing() && s_error == bad, "a stale event: the toggle stays On, no toast, no sound");
+    AccessPointFails();
+    Check(!On(P().access_point) && ToastWords() == kApFailed && s_error == bad + 1, "the failure after it is told once");
+}
+
+// A format's toast and the failure: a standing wait is replaced and back after the press; a standing outcome, told
+// only once, keeps the glass, even one drawn in the failure's own refresh.
+void TestAccessPointFailedFormat()
+{
+    Ready();
+    Open();
+    StartFormatByTouch();
+    Check(ToastWords() == kWait25 && Disabled(P().format), "a format runs, its wait told");
+    AccessPointAsked(false);
+    int bad = s_error;
+    AccessPointFails();
+    Check(ToastWords() == kApFailed && s_error == bad + 1 && Disabled(P().format) && !On(P().access_point), "the failure replaces the wait toast, once, with one sound; Format SD stays disabled");
+    KeyDown();
+    Check(ToastWords() == kWait25 && Disabled(P().format) && widgets::DisabledReason(P().format) == widgets::ToastNow().words, "the press takes it away and the wait shows again, Format SD's reason");
+    FormatSucceeds();
+
+    // A format's outcome toast stands when the failure comes: replaced, and not told again after.
+    Ready();
+    Open();
+    StartFormatByTouch();
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted", "the format's outcome is told");
+    AccessPointAsked(false);
+    bad = s_error;
+    AccessPointFails();
+    Check(ToastWords() == "SD card formatted" && s_error == bad && !On(P().access_point),
+          "the format's outcome, told only once, keeps the toast: no error sound, the toggle Off");
+    KeyDown();
+    Check(!widgets::ToastShowing() && !Disabled(P().format), "the press takes it away and nothing returns");
+
+    // The format ends and the start fails before LVGL's next pass: the outcome is drawn as it lands, and the failure
+    // after it in the same refresh leaves it.
+    Ready();
+    Open();
+    StartFormatByTouch();
+    AccessPointAsked(false);
+    bad = s_error;
+    const int done = s_success;
+    world::wifi.access_point = false;
+    world::WifiEvent(wifi_service::State::kIdle, "ACCESS_POINT_FAILED");
+    world::free_bytes = 32 * kGiB;
+    world::used_percent = 1;
+    world::formatting = false;
+    world::FormatStep(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    world::Poll();
+    Settle();
+    Check(ToastWords() == "SD card formatted" && s_success == done + 1 && s_error == bad && !On(P().access_point),
+          "an outcome drawn in the failure's pass keeps the toast: told once, no error sound, the toggle Off (" +
+              ToastWords() + ")");
+}
+
+void TestAccessPointFailed()
+{
+    TestAccessPointFailedByKeys();
+    TestAccessPointFailedByTouch();
+    TestAccessPointFailedCovered();
+    TestAccessPointFailedStale();
+    TestAccessPointFailedFormat();
+}
+
 void RunChecks()
 {
     TestBootWindow();
@@ -1006,6 +1248,8 @@ void RunChecks()
     TestLayout();
     TestRings();
     TestAccessPoint();
+    TestAccessPointFailed();
+    TestPasswordLeavesTheGlass();
     TestToggles();
     TestStorage();
     TestWalk();

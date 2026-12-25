@@ -88,6 +88,8 @@ extern bool wifi_accept;                     // the service takes a request
 extern bool wifi_erase_ok;                   // a saved network's erase lands
 extern uint8_t mac[6];                       // the station's MAC ReadStationMac answers: 24:0A:C4:A1:B2:C3, so the access
                                              // point is "Followup-A1B2C3"; read at Wi-Fi's start
+extern char ap_password[13];                 // the access point's password ReadAccessPointPassword answers:
+                                             // "k7m2x9pq4rtn", as ap_password_mock1.png draws it; "" before one is made
 
 // --- Driving the live model ------------------------------------------------------------------------------------------
 // Every field above back to its default: a card in with nothing on it, the clock unset, the gauge at 50 %, no USB,

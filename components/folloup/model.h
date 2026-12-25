@@ -447,8 +447,8 @@ TranscribeOwner RunningTranscription();
 // --- Settings (FOLLOUP_UI_PORT §15) ------------------------------------------------------------------------------------------------------------
 //
 // Settings is the earlier firmware's page on the kit: the Wi-Fi and Access point toggles (`wifi_service`'s `SetWifiEnabled` and `SetAccessPointEnabled`), the SD card's status and
-// Format SD (`storage_service`) and the Setup guide. The radio is LiveWifi's and the card LiveSettings'; the access point's toggle is the model's own, and starts no
-// hotspot while its setup page waits (FOLLOUP_UI_PORT §19, slice 4).
+// Format SD (`storage_service`) and the Setup guide. The radio and the access point are LiveWifi's and the card LiveSettings'; the access point is Byte 90's, WPA2 with a
+// password made per board, shown under the row while it is on (the person, 2026-12-24).
 
 // Where a format stands, and why one failed: for no reason the logic knows, or because the card was taken out after the person confirmed.
 enum class FormatPhase : uint8_t { kIdle, kStarted, kSucceeded, kFailed };
@@ -467,14 +467,14 @@ struct SettingsData {
     bool access_point;          // the Access point toggle (`s_access_point_mode`)
     const char *ap_name;        // the access point's network: the prefix "Followup", a hyphen and the last three bytes of the board's MAC in upper case
     const char *ap_address;     // the setup page's address, `ap_url` less "http://"
+    const char *ap_password;    // the access point's password while it is on, else "": shown in clear, a written exception to SECRETS §3 (the person, 2026-12-24)
     bool card;                  // the SD card is in
     const char *free_words;     // "28.4 GB free": the old's `%.1f GB free`, or MB, KB and B; used only with a card
     int8_t used_percent;        // the bar's fill, 0 to 100; 0 with no card
     FormatRequest format;
 };
 
-// Settings reads this, and Status(), and nothing else: the radio and the access point's name and address from LiveWifi, the card and the format's request
-// from LiveSettings, and the access point's toggle.
+// Settings reads this, and Status(), and nothing else: the radio and the access point from LiveWifi, the card and the format's request from LiveSettings.
 const SettingsData &Settings();
 // The writes the screen makes, as the earlier firmware's `wifi_service` has them: turning the access point on turns Wi-Fi on, and turning Wi-Fi off turns the access point off.
 void SetWifi(bool on);
@@ -564,8 +564,8 @@ bool WifiSaved(const char *ssid);
 void WifiOpened();
 // The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the
 // screen's scan, join, Disconnect and told marks, WifiSaved, WifiOpened and Settings' SetWifi go to it.
-// `access_point` fills Settings()' access point name, from the board's MAC, and its setup address; no hotspot starts
-// while the setup page waits (the person, 2026-12-22). The service sends the scan's and the join's outcomes.
+// `access_point` fills Settings()' access point: its toggle, its name from the board's MAC, its setup address and, while
+// it is on, its password; `set_access_point` is the toggle's write. The service sends the scan's and the join's outcomes.
 struct LiveWifi {
     const WifiData &(*read)();
     bool (*radio)();
@@ -577,7 +577,8 @@ struct LiveWifi {
     void (*connect_told)();
     void (*disconnect_told)();
     bool (*saved)(const char *ssid);
-    void (*access_point)(SettingsData *data);  // fills ap_name and ap_address
+    void (*access_point)(SettingsData *data);  // fills access_point, ap_name, ap_address and ap_password
+    void (*set_access_point)(bool on);
 };
 void SetLiveWifi(const LiveWifi *live);
 

@@ -1,5 +1,5 @@
 // The Wi-Fi service's station side, ported from the earlier firmware's wifi_service.cpp with its names and logic kept
-// (FOLLOUP_UI_PORT §19, slice 4). What changes is in the header.
+// (FOLLOUP_UI_PORT §19, slice 4), and its access point, Byte 90's (the setup page's slice). What changes is in the header.
 
 #include "wifi_service.h"
 
@@ -14,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -32,6 +33,13 @@ constexpr const char *kTag = "WifiService";
 constexpr const char *kNvsNamespace = "wifi";
 constexpr const char *kSsidKey = "ssid";
 constexpr const char *kPasswordKey = "password";
+// The access point's password, Byte 90's key in the same namespace: a Forget erases the two keys above, never this one.
+constexpr const char *kApPasswordKey = "ap_password";
+static_assert(kAccessPointPasswordLength == rules::kApPasswordLength);
+// Byte 90's: phones on the access point at once, each holding driver buffers in internal RAM, and the channel it starts
+// on before the station joins anything; joined, the driver moves it to the station's channel (one radio, one channel).
+constexpr uint8_t kApMaxClients = 4;
+constexpr uint8_t kApChannel = 1;
 constexpr int kConnectTimeoutSec = 60;
 // Automatic reconnects to a saved network that dropped, before the loop stands down and waits for the person: each is
 // a full stop, start and connect, which out of range only spends the battery.
@@ -59,6 +67,8 @@ enum class TransitionRequest : uint8_t {
     kStopWifi,
     kStartScan,
     kSaveCredentials,
+    kStartAccessPoint,
+    kStopAccessPoint,
 };
 
 struct Credentials {
@@ -118,6 +128,14 @@ TaskHandle_t s_callback_task = nullptr;
 esp_timer_handle_t s_connect_timer = nullptr;
 esp_timer_handle_t s_scan_timeout_timer = nullptr;
 esp_netif_t *s_sta_netif = nullptr;
+// The access point: asked on (the toggle's, which UiState reports), and up (the driver in AP+STA, which every start of the
+// radio keeps). Its netif is made the first time it is turned on, then kept. Its name and password are under the state
+// lock; the password is NVS's from Init, or made at the radio's first start (MakeApPasswordEarly).
+bool s_ap_wanted = false;
+bool s_ap_up = false;
+char s_ap_name[kMaxSsidBytes + 1] = "";
+char s_ap_password[kAccessPointPasswordLength + 1] = "";
+esp_netif_t *s_ap_netif = nullptr;
 
 // Logs a radio call that failed; the old aborted the board here. ESP_ERR_INVALID_STATE is a call already done.
 bool Ok(esp_err_t err, const char *operation)
@@ -149,7 +167,15 @@ UiState BuildUiStateLocked()
         .ip_address = s_ip_address,
         .netmask = s_netmask,
         .rssi = s_rssi,
+        .access_point = s_ap_wanted,
     };
+}
+
+// The driver's mode for every start of the radio: AP+STA while the access point is up, so a rejoin or a scan keeps it.
+wifi_mode_t StationMode()
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    return s_ap_up ? WIFI_MODE_APSTA : WIFI_MODE_STA;
 }
 
 // Not joined: no address, mask or signal. Under the state lock.
@@ -407,6 +433,219 @@ void OnWifiConnectTimeout(void *)
     Notify(State::kDisconnected, "CONNECT TIMEOUT");
 }
 
+// --- The access point (Byte 90's, the person, 2026-12-24) --------------------------------------------------------------
+
+bool InitializeStack();
+
+// NVS's password, at Init, so the glass can show it the moment the toggle turns on. One that is not ApPasswordOf's
+// shape is left: the radio's first start makes another (MakeApPasswordEarly).
+void LoadApPassword()
+{
+    char stored[kAccessPointPasswordLength + 2] = {};  // one more than a password, so a longer value is refused whole
+    size_t size = sizeof stored;
+    nvs_handle_t handle = 0;
+    bool loaded = false;
+    if (nvs_open(kNvsNamespace, NVS_READONLY, &handle) == ESP_OK) {
+        loaded = nvs_get_str(handle, kApPasswordKey, stored, &size) == ESP_OK && rules::ApPasswordValid(stored);
+        nvs_close(handle);
+    }
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    std::memcpy(s_ap_password, loaded ? stored : "", loaded ? sizeof s_ap_password : 1);  // a valid one is 12 long
+    mbedtls_platform_zeroize(stored, sizeof stored);
+}
+
+// A password from the chip's random numbers: true ones only while the radio runs (Byte 90's EnsureApPassword), so
+// the worker calls this after the radio has started, and the preload's stand-in, made with it down, is never told.
+void MakeApPassword(char (&out)[kAccessPointPasswordLength + 1])
+{
+    unsigned char random[kAccessPointPasswordLength];
+    esp_fill_random(random, sizeof random);
+    rules::ApPasswordOf(random, out);
+    mbedtls_platform_zeroize(random, sizeof random);
+}
+
+// The stored password, or a new one made and stored, into `out`. A save that fails keeps the new one for this session,
+// and the next boot makes another, which the glass then shows. On the worker, whose stack is in internal RAM (SECRETS §6).
+void EnsureApPassword(char (&out)[kAccessPointPasswordLength + 1])
+{
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (s_ap_password[0] != '\0') {
+            std::memcpy(out, s_ap_password, sizeof out);
+            return;
+        }
+    }
+    MakeApPassword(out);
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open(kNvsNamespace, NVS_READWRITE, &handle);
+    if (err == ESP_OK) {
+        err = nvs_set_str(handle, kApPasswordKey, out);
+        if (err == ESP_OK) {
+            err = nvs_commit(handle);
+        }
+        nvs_close(handle);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "the access point's password was not saved: %s", esp_err_to_name(err));
+    } else {
+        ESP_LOGI(kTag, "made the access point's password");
+    }
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    std::memcpy(s_ap_password, out, sizeof s_ap_password);
+}
+
+// The password made as soon as the radio first runs, on the worker, so the first turn-on of the access point shows it
+// at once on Settings rather than an empty line until the worker has made it. Nothing once one is stored.
+void MakeApPasswordEarly()
+{
+    char password[kAccessPointPasswordLength + 1] = {};
+    EnsureApPassword(password);
+    mbedtls_platform_zeroize(password, sizeof password);
+}
+
+// The access point's whole config, WPA2 always; the caller wipes it once the driver has its copy (SECRETS §5).
+void MakeApConfig(const char *ssid, const char *password, wifi_config_t *config)
+{
+    *config = {};
+    const size_t ssid_len = strnlen(ssid, sizeof config->ap.ssid);  // 32 bytes, with no terminator when full
+    std::memcpy(config->ap.ssid, ssid, ssid_len);
+    config->ap.ssid_len = static_cast<uint8_t>(ssid_len);
+    std::snprintf(reinterpret_cast<char *>(config->ap.password), sizeof config->ap.password, "%s", password);
+    config->ap.channel = kApChannel;
+    config->ap.authmode = WIFI_AUTH_WPA2_PSK;
+    config->ap.max_connection = kApMaxClients;
+    config->ap.pmf_cfg.required = false;
+}
+
+// What a phone sees of the access point: name, password, security, room. Not the channel, which the driver moves to the
+// station's after a join, so comparing it would restart the access point each time (Byte 90's SameApConfig).
+bool SameApConfig(const wifi_config_t &a, const wifi_config_t &b)
+{
+    return a.ap.ssid_len == b.ap.ssid_len && std::memcmp(a.ap.ssid, b.ap.ssid, a.ap.ssid_len) == 0 &&
+           std::strncmp(reinterpret_cast<const char *>(a.ap.password), reinterpret_cast<const char *>(b.ap.password),
+                        sizeof a.ap.password) == 0 &&
+           a.ap.authmode == b.ap.authmode && a.ap.max_connection == b.ap.max_connection &&
+           a.ap.pmf_cfg.required == b.ap.pmf_cfg.required;
+}
+
+// THE ACCESS POINT'S CONFIG IS IN THE DRIVER BEFORE IT EVER STARTS. Putting AP in the mode while the radio runs starts
+// it at once on whatever config the driver holds, which with nothing set is the driver's open "ESP_xxxxxx" (Byte 90
+// measured 7 ms of it). So, with the radio still down, the mode goes to AP+STA, takes our config, and goes back to
+// STA, which starts nothing. With no password made yet the config carries a stand-in nobody is told, which the first
+// turn-on replaces: WPA2 either way, never open. False only when the mode did not come back to STA: the radio's start
+// would then raise an access point nobody asked for.
+bool PreloadApConfig()
+{
+    char name[kMaxSsidBytes + 1] = {};
+    char password[kAccessPointPasswordLength + 1] = {};
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        std::memcpy(name, s_ap_name, sizeof name);
+        std::memcpy(password, s_ap_password, sizeof password);
+    }
+    if (password[0] == '\0') {
+        MakeApPassword(password);
+    }
+    wifi_config_t config;
+    MakeApConfig(name, password, &config);
+    mbedtls_platform_zeroize(password, sizeof password);
+    esp_err_t err = name[0] == '\0' ? ESP_ERR_INVALID_STATE : esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (err == ESP_OK) {
+        err = esp_wifi_set_config(WIFI_IF_AP, &config);
+    }
+    mbedtls_platform_zeroize(&config, sizeof config);
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    if (!Ok(esp_wifi_set_mode(WIFI_MODE_STA), "esp_wifi_set_mode") || esp_wifi_get_mode(&mode) != ESP_OK ||
+        mode != WIFI_MODE_STA) {
+        ESP_LOGE(kTag, "the access point's preload left the driver out of station mode");
+        return false;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "the access point's config was not preloaded: %s", esp_err_to_name(err));
+    }
+    return true;
+}
+
+// The toggle's on, on the worker: the radio running first (the password needs its random numbers), the netif, the
+// password, then the driver's mode switched live, so the station stays joined. The config is set only when it differs
+// from the preloaded one, so with a password stored the access point starts once.
+esp_err_t RaiseAccessPoint()
+{
+    if (!Ok(esp_wifi_start(), "esp_wifi_start")) {
+        return ESP_FAIL;
+    }
+    if (s_ap_netif == nullptr && (s_ap_netif = esp_netif_create_default_wifi_ap()) == nullptr) {
+        return ESP_ERR_NO_MEM;
+    }
+    char password[kAccessPointPasswordLength + 1] = {};
+    EnsureApPassword(password);
+    char name[kMaxSsidBytes + 1] = {};
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        std::memcpy(name, s_ap_name, sizeof name);
+    }
+    wifi_config_t config;
+    MakeApConfig(name, password, &config);
+    mbedtls_platform_zeroize(password, sizeof password);
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (err == ESP_OK) {
+        wifi_config_t current = {};
+        const bool same = esp_wifi_get_config(WIFI_IF_AP, &current) == ESP_OK && SameApConfig(config, current);
+        mbedtls_platform_zeroize(&current, sizeof current);
+        err = same ? ESP_OK : esp_wifi_set_config(WIFI_IF_AP, &config);
+    }
+    mbedtls_platform_zeroize(&config, sizeof config);
+    return err;
+}
+
+void StartAccessPointNow()
+{
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (!s_ap_wanted || s_ap_up) {
+            return;  // turned off again since it was asked, or already up
+        }
+    }
+    const esp_err_t err = !InitializeStack()             ? ESP_FAIL
+                          : !GetUiState().wifi_enabled ? ESP_ERR_INVALID_STATE
+                                                       : RaiseAccessPoint();
+    char name[kMaxSsidBytes + 1] = {};
+    {
+        // An off asked while it rose is still queued, and takes it down: only a failure ends the toggle here.
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        s_ap_up = err == ESP_OK;
+        s_ap_wanted = s_ap_wanted && s_ap_up;
+        std::memcpy(name, s_ap_name, sizeof name);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "the access point did not start: %s", esp_err_to_name(err));
+        (void)esp_wifi_set_mode(WIFI_MODE_STA);
+        Notify(State::kIdle, "ACCESS_POINT_FAILED");
+        return;
+    }
+    ESP_LOGI(kTag, "access point \"%s\" on", name);
+    Notify(State::kIdle, "ACCESS_POINT_ON");
+}
+
+// The toggle's off, on the worker: the driver leaves AP+STA live, and the station carries on.
+void StopAccessPointNow()
+{
+    bool up = false;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (s_ap_wanted) {
+            return;  // turned on again since it was asked
+        }
+        up = s_ap_up;
+        s_ap_up = false;
+    }
+    if (up) {
+        (void)Ok(esp_wifi_set_mode(WIFI_MODE_STA), "esp_wifi_set_mode");
+        ESP_LOGI(kTag, "access point off");
+    }
+    Notify(State::kIdle, "ACCESS_POINT_OFF");
+}
+
 // The netif, the driver and the event handlers, once, on the worker. False when any of it failed: the station stays
 // down and says so, and the next request tries again.
 bool InitializeStack()
@@ -429,6 +668,7 @@ bool InitializeStack()
     if (!Ok(esp_wifi_init(&wifi_init), "esp_wifi_init") ||
         !Ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "esp_wifi_set_storage") ||  // the service keeps the network (SECRETS §13)
         !Ok(esp_wifi_set_ps(WIFI_PS_NONE), "esp_wifi_set_ps") ||               // the old's: power save off
+        !PreloadApConfig() ||  // before the handlers: a retry after it fails would register them twice
         !Ok(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, OnWifiEvent, nullptr, nullptr),
             "register WIFI_EVENT") ||
         !Ok(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, OnIpEvent, nullptr, nullptr),
@@ -481,6 +721,10 @@ void StopWifiNow()
         if (s_join_pending) {
             EndJoinLocked();  // the radio's toggle ends a join with it
         }
+        // And the access point: the next start of the radio is the station's alone, unless the radio was turned on
+        // again and the access point asked since, both still queued behind this stop.
+        s_ap_wanted = s_ap_wanted && s_wifi_enabled;
+        s_ap_up = false;
     }
     if (s_stack_initialized) {
         const esp_err_t err = esp_wifi_stop();
@@ -511,12 +755,16 @@ void WaitWithNoNetwork()
     if (!Stopped(stop)) {
         ESP_LOGE(kTag, "esp_wifi_stop failed: %s", esp_err_to_name(stop));
     }
-    const bool started = Ok(esp_wifi_set_mode(WIFI_MODE_STA), "esp_wifi_set_mode") && Ok(esp_wifi_start(), "esp_wifi_start");
+    const bool started =
+        Ok(esp_wifi_set_mode(StationMode()), "esp_wifi_set_mode") && Ok(esp_wifi_start(), "esp_wifi_start");
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
         s_suppress_disconnect_event = false;
     }
     Notify(State::kDisconnected, started ? "NO_CREDENTIALS" : "START FAILED");
+    if (started) {
+        MakeApPasswordEarly();
+    }
 }
 
 // A join failed before it reached the radio: told as a disconnect, and a person's join ends.
@@ -574,7 +822,7 @@ void StartStationAttempt()
     if (!Stopped(stop)) {
         ESP_LOGE(kTag, "esp_wifi_stop failed: %s", esp_err_to_name(stop));
     }
-    const bool configured = Ok(esp_wifi_set_mode(WIFI_MODE_STA), "esp_wifi_set_mode") &&
+    const bool configured = Ok(esp_wifi_set_mode(StationMode()), "esp_wifi_set_mode") &&
                             Ok(esp_wifi_set_config(WIFI_IF_STA, &station_config), "esp_wifi_set_config");
     mbedtls_platform_zeroize(&station_config, sizeof station_config);  // the driver keeps its own copy (SECRETS §5)
     if (!configured || !Ok(esp_wifi_start(), "esp_wifi_start")) {
@@ -589,7 +837,9 @@ void StartStationAttempt()
     if (!Ok(esp_timer_start_once(s_connect_timer, kConnectTimeoutSec * 1000000ULL), "esp_timer_start_once") ||
         !Ok(esp_wifi_connect(), "esp_wifi_connect")) {
         FailStart("esp_wifi_connect");
+        return;
     }
+    MakeApPasswordEarly();  // after the join is under way, which it does not delay
 }
 
 void DisconnectStationNow(bool clear_saved_credentials)
@@ -626,8 +876,8 @@ void DisconnectStationNow(bool clear_saved_credentials)
     Notify(State::kDisconnected, clear_saved_credentials ? "DISCONNECTED" : "DISCONNECTED_TEMP");
 }
 
-// The station up in STA mode for a scan. A join in flight is ended first, a network joined is kept: the driver refuses a
-// scan while connecting, not while connected, and the screen scans each time it opens.
+// The station up for a scan, beside the access point when it is up. A join in flight is ended first, a network joined
+// is kept: the driver refuses a scan while connecting, not while connected, and the screen scans each time it opens.
 esp_err_t PrepareStationForScan()
 {
     if (!GetUiState().connected) {
@@ -641,12 +891,13 @@ esp_err_t PrepareStationForScan()
     if (err != ESP_OK) {
         return err;
     }
-    if (current_mode != WIFI_MODE_STA) {
+    const wifi_mode_t mode = StationMode();
+    if (current_mode != mode) {
         err = esp_wifi_stop();
         if (!Stopped(err)) {
             return err;
         }
-        err = esp_wifi_set_mode(WIFI_MODE_STA);
+        err = esp_wifi_set_mode(mode);
         if (err != ESP_OK) {
             return err;
         }
@@ -742,6 +993,12 @@ void HandleTransitionRequest(TransitionRequest request)
         break;
     case TransitionRequest::kSaveCredentials:
         SaveJoinedCredentials();
+        break;
+    case TransitionRequest::kStartAccessPoint:
+        StartAccessPointNow();
+        break;
+    case TransitionRequest::kStopAccessPoint:
+        StopAccessPointNow();
         break;
     }
 }
@@ -890,6 +1147,13 @@ void HandleWifiEvent(int32_t event_id, void *event_data)
         HandleScanDoneEvent(event_data);
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
         HandleDisconnectedEvent(event_data);
+    } else if (event_id == WIFI_EVENT_AP_STACONNECTED && event_data != nullptr) {
+        // A device on the access point, by its association id only: its MAC names a person's phone (SECRETS §8).
+        ESP_LOGI(kTag, "access point: a device joined (aid %u)",
+                 static_cast<unsigned>(static_cast<const wifi_event_ap_staconnected_t *>(event_data)->aid));
+    } else if (event_id == WIFI_EVENT_AP_STADISCONNECTED && event_data != nullptr) {
+        ESP_LOGI(kTag, "access point: a device left (aid %u)",
+                 static_cast<unsigned>(static_cast<const wifi_event_ap_stadisconnected_t *>(event_data)->aid));
     }
 }
 
@@ -1028,6 +1292,7 @@ esp_err_t Init()
         return UndoInit(ESP_ERR_NO_MEM, worker);
     }
     ReloadSavedCredentials();
+    LoadApPassword();
     s_initialized = true;
     ESP_LOGI(kTag, "Wi-Fi service initialized; %s", HasSavedCredentials() ? "a network is saved" : "no network saved");
     return ESP_OK;
@@ -1050,14 +1315,17 @@ void SetEventHandler(EventHandler handler, void *context)
     s_event_context = context;
 }
 
-// A toggle the worker never hears is undone, so the switch and the radio never disagree.
+// A toggle the worker never hears is undone, so the switch and the radio never disagree. Off ends the access point.
 bool SetWifiEnabled(bool enabled)
 {
     bool was_enabled = false;
+    bool was_ap = false;
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
         was_enabled = s_wifi_enabled;
+        was_ap = s_ap_wanted;
         s_wifi_enabled = enabled;
+        s_ap_wanted = s_ap_wanted && enabled;
         s_reconnect_attempts = 0;
         s_reconnect_suspended = false;
     }
@@ -1066,7 +1334,55 @@ bool SetWifiEnabled(bool enabled)
     }
     std::lock_guard<std::mutex> lock(s_state_mutex);
     s_wifi_enabled = was_enabled;
+    s_ap_wanted = was_ap;
     return false;
+}
+
+void SetAccessPointName(const char *ssid)
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    std::snprintf(s_ap_name, sizeof s_ap_name, "%s", ssid != nullptr ? ssid : "");
+}
+
+// The toggle is asked here, so UiState reads it at once; the worker raises it or takes it down in order, after a start of
+// the radio queued before it. A request the worker never hears is undone.
+bool SetAccessPointEnabled(bool on)
+{
+    bool was = false;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (on && !s_wifi_enabled) {
+            return false;
+        }
+        was = s_ap_wanted;
+        s_ap_wanted = on;
+    }
+    if (QueueTransition(on ? TransitionRequest::kStartAccessPoint : TransitionRequest::kStopAccessPoint)) {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    s_ap_wanted = was;
+    return false;
+}
+
+bool IsAccessPointOn()
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    return s_ap_wanted;
+}
+
+bool ReadAccessPointPassword(char *out, size_t size)
+{
+    if (out == nullptr || size == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    if (s_ap_password[0] == '\0' || size <= kAccessPointPasswordLength) {
+        out[0] = '\0';
+        return false;
+    }
+    std::memcpy(out, s_ap_password, kAccessPointPasswordLength + 1);
+    return true;
 }
 
 bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success)

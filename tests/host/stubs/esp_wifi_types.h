@@ -49,7 +49,18 @@ typedef struct {
     wifi_pmf_config_t pmf_cfg;
 } wifi_sta_config_t;
 
+typedef struct {
+    uint8_t ssid[32];
+    uint8_t password[64];
+    uint8_t ssid_len;
+    uint8_t channel;
+    wifi_auth_mode_t authmode;
+    uint8_t max_connection;
+    wifi_pmf_config_t pmf_cfg;
+} wifi_ap_config_t;
+
 typedef union {
+    wifi_ap_config_t ap;
     wifi_sta_config_t sta;
 } wifi_config_t;
 
@@ -94,3 +105,16 @@ typedef struct {
     uint8_t reason;
     int8_t rssi;
 } wifi_event_sta_disconnected_t;
+
+typedef struct {
+    uint8_t mac[6];
+    uint8_t aid;
+    bool is_mesh_child;
+} wifi_event_ap_staconnected_t;
+
+typedef struct {
+    uint8_t mac[6];
+    uint16_t aid;
+    bool is_mesh_child;
+    uint16_t reason;
+} wifi_event_ap_stadisconnected_t;

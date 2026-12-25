@@ -2,6 +2,9 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+
+#include "mbedtls/platform_util.h"
 
 #include "card.h"
 #include "design_tokens.h"
@@ -43,6 +46,8 @@ constexpr const char *kFormatDone = "SD card formatted";
 constexpr const char *kFormatFailed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
 constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again.";
 constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
+// The access point's start failed (the person's yes, option B of `ap_fail_strings.md`, 2026-12-24; FOLLOUP_UI_PORT §19, The access point).
+constexpr const char *kAccessPointFailed = "Access point didn\xE2\x80\x99t start. Try again.";
 
 // The column is Settings' own, `edge` 24 in from the glass's sides, 432 wide (the person, 2026-11-30); the status bar and the footer stand as Home's. The title stands `md` under the bar at the column's
 // x, and the page under it runs to the footer's top. Everything below is placed from the page's own top.
@@ -57,11 +62,11 @@ constexpr int32_t kRowH = dt::kSpacingTarget;
 // A section heading stands `lg` under what is above it (the earlier firmware's 24 between sections and under the title, the approved draft's) and its rows straight under it.
 constexpr int32_t kHeadingBlock = dt::kSpacingLg + kCaptionLine;
 // Network: the Wi-Fi row, the Access point row under it, and while the access point is on its description, its own block `pair-md` under the name's line box (the person: "this description
-// should sit below the toggle row"), two lines of `caption`.
+// should sit below the toggle row"), three lines of `caption`: the network, the password and the address.
 constexpr int32_t kWifiY = kHeadingBlock;
 constexpr int32_t kApY = kWifiY + kRowH;
 constexpr int32_t kDescY = kApY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
-constexpr int32_t kDescH = 2 * kCaptionLine;
+constexpr int32_t kDescH = 3 * kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
 // line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
 constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
@@ -79,7 +84,7 @@ struct State {
     lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
     lv_obj_t *storage = nullptr;   // the Storage heading's holder
     lv_obj_t *status = nullptr;    // the SD card's status: the glyph, the bar and its two words
-    char description[64] = {};
+    char description[96] = {};  // "Join <name>\nPassword <password>\nThen open <address>": 65 characters with the 12-character password and the 15-character name
     char wait[72] = {};  // the wait's words, with the request's seconds
 };
 State s;
@@ -188,13 +193,20 @@ void Layout(const SettingsData &data)
 {
     int32_t y = kApY + kRowH;
     if (data.access_point) {
-        std::snprintf(s.description, sizeof s.description, "Join %s,\nthen open %s", data.ap_name, data.ap_address);
+        std::snprintf(s.description, sizeof s.description, "Join %s\nPassword %s\nThen open %s", data.ap_name, data.ap_password, data.ap_address);
         lv_label_set_text(s.p.description, s.description);
         lv_obj_set_y(s.p.description, kDescY);
         lv_obj_remove_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
         y = kDescY + kDescH;
     } else {
         lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
+        // The password leaves RAM with the glass: this copy and the label's own are wiped, not only hidden (SECRETS §5).
+        char *shown = lv_label_get_text(s.p.description);
+        if (shown != nullptr && shown[0] != '\0') {
+            mbedtls_platform_zeroize(shown, std::strlen(shown));
+            lv_label_set_text_static(s.p.description, "");
+        }
+        mbedtls_platform_zeroize(s.description, sizeof s.description);
     }
     lv_obj_set_y(s.storage, y);
     y += kHeadingBlock + dt::kSpacingStepGap;
@@ -367,6 +379,48 @@ bool StorageChanged()
     }
     s.stale = true;
     return ShowIfStale();
+}
+
+namespace {
+
+// Whether the toast standing is a format's outcome, told once and never again.
+bool FormatOutcomeShowing()
+{
+    const lv_obj_t *words = widgets::ToastShowing() ? widgets::ToastNow().words : nullptr;
+    const char *text = words != nullptr ? lv_label_get_text(words) : nullptr;
+    if (text == nullptr) {
+        return false;
+    }
+    for (const char *outcome : {kFormatDone, kFormatFailed, kFormatGone}) {
+        if (std::strcmp(text, outcome) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+bool AccessPointFailed()
+{
+    if (s.p.root == nullptr) {
+        return false;
+    }
+    // Stale first, so that under another screen or an overlay the toggle reads Off when Settings is next drawn, with
+    // no toast: told only while Settings is the screen on top with no overlay over it.
+    s.stale = true;
+    if (!s.active || !ShowIfStale()) {
+        return false;
+    }
+    // A format's outcome standing on the glass keeps it: it is told only once, and the toggle Off says the rest
+    // (FOLLOUP_UI_PORT §19, The access point).
+    if (FormatOutcomeShowing()) {
+        return false;
+    }
+    // The toggle's revert and the toast are one pass on LVGL's task: the display takes its frame after both, so the
+    // glass is refreshed once.
+    ShowNews(s.p.root, widgets::ToastKind::kError, kAccessPointFailed, kFooterToastLowest);
+    return true;
 }
 
 bool ShowIfStale()

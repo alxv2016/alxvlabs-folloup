@@ -1,7 +1,8 @@
 // Host test of auto-sleep's board side (components/folloup/live_sleep.cpp), on the computer with no board: the
 // accelerometer, USB, the card, the clock's sync, the display and the light sleep are stand-ins the test sets, and the
 // device table live_sleep gives auto-sleep (FOLLOUP_UI_PORT §19, Auto-sleep) is called as the poll calls it. It checks
-// that the accelerometer is read in mg and not read without one; that busy is a card write, a format or a time sync;
+// that the accelerometer is read in mg and not read without one; that busy is a card write, a format, a time sync or
+// the access point on;
 // and that the chip's sleep runs in order — the buzzer silenced, LVGL's tick stopped, the touch bus held across the
 // light sleep and let go after it, the tick started again and touch restarted — and that a tick not stopped or a light
 // sleep refused returns false with the tick and the touch bus let go (STICKY_HARDWARE_SPECS §6.4, §6.5).
@@ -19,6 +20,7 @@
 #include "lvgl_display.h"
 #include "storage_service.h"
 #include "timezone_service.h"
+#include "wifi_service.h"
 
 namespace {
 
@@ -42,6 +44,7 @@ bool s_usb = false;
 bool s_write_busy = false;
 storage_service::Mode s_mode = storage_service::Mode::kAppMounted;
 bool s_syncing = false;
+bool s_access_point = false;
 esp_err_t s_tick_err = ESP_OK;
 esp_err_t s_sleep_err = ESP_OK;
 bool s_touch_held = false;
@@ -90,6 +93,10 @@ Snapshot GetSnapshot()
 namespace timezone_service {
 bool IsSyncInProgress() { return s_syncing; }
 }  // namespace timezone_service
+
+namespace wifi_service {
+bool IsAccessPointOn() { return s_access_point; }
+}  // namespace wifi_service
 
 namespace lvgl_display {
 esp_err_t SuspendTick(bool suspended)
@@ -154,6 +161,10 @@ void TestUsbAndBusy()
     s_syncing = true;
     Check(s_device->busy(), "and a time sync");
     s_syncing = false;
+    s_access_point = true;
+    Check(s_device->busy(), "and the access point on: a light sleep would take it off the air under a phone");
+    s_access_point = false;
+    Check(!s_device->busy(), "the access point off: not busy again");
 }
 
 void TestChipSleeps()

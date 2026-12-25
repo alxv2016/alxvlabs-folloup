@@ -1,10 +1,12 @@
 // Host test of wifi_service's drop rule (components/wifi_service/wifi_rules.h), on the computer with no radio: the
 // person's join stops at its first failure, its leave of the network it was on is no failure, the saved network that
 // drops is retried up to ten times and then left, and a scan, a Disconnect or the radio off stands the retrying down
-// (FOLLOUP_UI_PORT §19, Wi-Fi).
+// (FOLLOUP_UI_PORT §19, Wi-Fi); and the access point's password, made from random bytes in its alphabet and taken back
+// from NVS only in its shape.
 // Build and run: bash tests/host/run.sh wifi_rules
 
 #include <cstdio>
+#include <cstring>
 
 #include "../../components/wifi_service/wifi_rules.h"
 
@@ -82,6 +84,25 @@ void TestStoodDown()
     Check(OnDrop(d) == DropAction::kTell, "a retry already queued is not queued twice");
 }
 
+// The access point's password (the person, 2026-12-24, Byte 90's): twelve characters, each byte's low five bits into the
+// alphabet with no l, o, 0 or 1 and no capitals; only that shape is taken back from NVS.
+void TestApPassword()
+{
+    using wifi_service::rules::ApPasswordOf;
+    using wifi_service::rules::ApPasswordValid;
+    using wifi_service::rules::kApAlphabet;
+    Check(std::strlen(kApAlphabet) == 32 && std::strpbrk(kApAlphabet, "lo01ABCXYZ") == nullptr,
+          "32 symbols, none a phone's keyboard makes ambiguous, no capitals");
+    unsigned char random[12] = {0, 1, 2, 31, 32, 63, 64, 255, 128, 10, 11, 12};
+    char out[13] = {};
+    ApPasswordOf(random, out);
+    Check(std::strcmp(out, "abc9a9a9akmn") == 0, "each byte modulo 32 into the alphabet, 0 a, 31 and 255 '9'");
+    Check(ApPasswordValid(out), "a password the rule made is valid");
+    Check(!ApPasswordValid("abcdefghijk") && !ApPasswordValid("abcdefghijkmn"), "eleven or thirteen are not");
+    Check(!ApPasswordValid("abcdefghijk0") && !ApPasswordValid("Abcdefghijkm") && !ApPasswordValid(""),
+          "a character outside the alphabet is not, nor an empty one");
+}
+
 }  // namespace
 
 int main()
@@ -90,6 +111,7 @@ int main()
     TestQuiet();
     TestRetry();
     TestStoodDown();
+    TestApPassword();
     std::printf("wifi_rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

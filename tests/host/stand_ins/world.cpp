@@ -42,6 +42,7 @@ wifi_service::UiState wifi;
 wifi_service::ScanSnapshot scan;
 bool wifi_accept, wifi_erase_ok;
 uint8_t mac[6];
+char ap_password[13];
 bool board_up_only = false;
 
 namespace {
@@ -207,6 +208,7 @@ void Reset()
     wifi_erase_ok = true;
     const uint8_t board_mac[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};  // the access point "Followup-A1B2C3", as the approved frames draw it
     std::memcpy(mac, board_mac, sizeof mac);
+    std::snprintf(ap_password, sizeof ap_password, "%s", "k7m2x9pq4rtn");
     s_saves = 0;
     board_up_only = false;
     Count();
@@ -712,6 +714,7 @@ bool SetWifiEnabled(bool enabled)
 {
     if (wifi_accept) {
         wifi.wifi_enabled = enabled;
+        wifi.access_point = wifi.access_point && enabled;  // the radio off ends the access point
     }
     return wifi_accept;
 }
@@ -751,6 +754,21 @@ esp_err_t ReadStationMac(uint8_t (&out)[6])
 {
     std::memcpy(out, world::mac, sizeof out);
     return ESP_OK;
+}
+void SetAccessPointName(const char *) {}
+bool SetAccessPointEnabled(bool on)
+{
+    if (!wifi_accept || (on && !wifi.wifi_enabled)) {
+        return false;
+    }
+    wifi.access_point = on;
+    return true;
+}
+bool IsAccessPointOn() { return wifi.access_point; }
+bool ReadAccessPointPassword(char *out, size_t size)
+{
+    std::snprintf(out, size, "%s", world::ap_password);
+    return world::ap_password[0] != '\0';
 }
 }  // namespace wifi_service
 

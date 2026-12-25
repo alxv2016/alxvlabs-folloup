@@ -10,7 +10,10 @@
 // reaches the service only as a change, and a refused toggle leaves it as it was; that the screen is drawn again once
 // per pass, only while it is up; that the time and Gemini services hear each event's connection,
 // even when the display's lock is refused, so a join asks the network for the time and Google to check the key; that
-// the access point is named from the station's MAC, as the old named it; and that every lock is released.
+// the access point is named from the station's MAC, as the old named it, its toggle reaches the service only as a change,
+// its password is on Settings' row only while it is on, and the service's event brings a password made since; that a
+// start that failed is handed to Settings once, in the one pass that draws the toggle Off, and an older event, a toggle
+// already Off, a press before the pass and the radio's off hand it nothing; and that every lock is released.
 // host-sources: components/folloup/live_wifi.cpp
 // Build and run: bash tests/host/run.sh live_wifi
 
@@ -49,6 +52,8 @@ void Check(bool ok, const std::string &what)
 
 // --- The service's stand-in: what it answers, and what it was asked ---------------------------------------------------
 
+constexpr char kStandInAp[] = "k7m2x9pq4rtn";  // a made-up access point key, the stand-in's own
+
 struct Service {
     esp_err_t init_err = ESP_OK;
     int starts = 0;
@@ -69,6 +74,9 @@ struct Service {
     ws::ScanSnapshot snapshot;
     esp_err_t mac_err = ESP_OK;  // what ReadStationMac answers
     int mac_reads = 0;
+    std::string ap_name;              // as SetAccessPointName was given it
+    std::vector<bool> ap_toggles;     // SetAccessPointEnabled asked
+    std::string ap_password = kStandInAp;  // what ReadAccessPointPassword answers; "" before one is made
 };
 Service s_service;
 
@@ -82,6 +90,7 @@ int s_async_calls = 0;
 lv_obj_t *s_root = nullptr;  // the Wi-Fi screen, up while set
 int s_applies = 0;
 int s_settings_changed = 0;  // Settings told its data changed under it
+int s_ap_failed = 0;         // Settings told the access point's start failed (it draws the toggle Off and tells the toast in the one call)
 folloup::SettingsData s_settings = {};
 widgets::DeviceStatus s_status = {};
 const folloup::LiveWifi *s_live = nullptr;
@@ -116,6 +125,7 @@ bool SetWifiEnabled(bool enabled)
     s_service.toggles.push_back(enabled);
     if (s_service.accept) {
         s_service.ui.wifi_enabled = enabled;
+        s_service.ui.access_point = s_service.ui.access_point && enabled;  // the radio off ends the access point
     }
     return s_service.accept;
 }
@@ -172,6 +182,21 @@ esp_err_t ReadStationMac(uint8_t (&mac)[6])
     std::memcpy(mac, chip, sizeof chip);
     return s_service.mac_err;
 }
+void SetAccessPointName(const char *ssid) { s_service.ap_name = ssid; }
+bool SetAccessPointEnabled(bool on)
+{
+    s_service.ap_toggles.push_back(on);
+    if (!s_service.accept || (on && !s_service.ui.wifi_enabled)) {
+        return false;
+    }
+    s_service.ui.access_point = on;
+    return true;
+}
+bool ReadAccessPointPassword(char *out, size_t size)
+{
+    std::snprintf(out, size, "%s", s_service.ap_password.c_str());
+    return !s_service.ap_password.empty();
+}
 }  // namespace wifi_service
 
 namespace lvgl_display {
@@ -215,6 +240,11 @@ bool StorageChanged()
 {
     ++s_settings_changed;
     return false;
+}
+bool AccessPointFailed()
+{
+    ++s_ap_failed;
+    return true;
 }
 }  // namespace settings
 }  // namespace folloup
@@ -545,22 +575,86 @@ void TestRadio()
     s_service.accept = true;
     s_live->set_radio(true);
     Check(s_live->radio() && s_bar.back() == WifiState::kNotConnected, "on: the bar not connected");
-    s_settings.access_point = true;
-    s_live->set_radio(true);
+    s_live->set_access_point(true);
     Check(s_bar.back() == WifiState::kPhoneSetup, "the access point on: the bar shows it");
-    s_settings.access_point = false;
+    const int changed = s_settings_changed;
+    s_live->set_radio(false);
+    folloup::SettingsData data = {};
+    s_live->access_point(&data);
+    Check(s_bar.back() == WifiState::kOff && !data.access_point && data.ap_password[0] == '\0',
+          "the radio off ends the access point, its password gone from the row");
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_settings_changed == changed, "the press drew Settings: the next event does not draw it again");
     s_live->set_radio(true);
 }
 
 // Settings' access point row: the network named from the station's MAC at Start, as the old's BuildApSsid named it,
-// and the setup page's address; a MAC that cannot be read leaves the prefix alone.
+// handed to the service before it starts; the setup page's address; the toggle, asked of the service only as a change,
+// held against an older event, and the password shown while it is on (the person, 2026-12-24).
 void TestAccessPoint()
 {
     folloup::SettingsData data = {};
     s_live->access_point(&data);
     Check(s_service.mac_reads > 0 && std::strcmp(data.ap_name, "Followup-0F5E09") == 0,
           "the access point's name: the prefix and the MAC's last three bytes in upper-case hex");
+    Check(s_service.ap_name == "Followup-0F5E09", "and the service is given it");
     Check(std::strcmp(data.ap_address, "192.168.4.1") == 0, "its setup address, the old's ap_url less http://");
+    Check(!data.access_point && data.ap_password[0] == '\0', "off: no password on the row");
+
+    s_service.ap_toggles.clear();
+    s_live->set_access_point(true);
+    s_live->access_point(&data);
+    Check(s_service.ap_toggles == std::vector<bool>{true} && data.access_point &&
+              std::strcmp(data.ap_password, kStandInAp) == 0,
+          "on: the service asked once, the toggle on, the password on the row");
+    const int before = s_settings_changed;
+    s_service.ui.access_point = false;  // an event the service sent before the press
+    Tell(ws::State::kIdle);
+    Pass();
+    s_live->access_point(&data);
+    Check(data.access_point && std::strcmp(data.ap_password, kStandInAp) == 0 && s_settings_changed == before,
+          "an event older than the press does not flick the toggle back, nor draw Settings");
+    s_service.ui.access_point = true;
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Pass();
+    Check(s_settings_changed == before, "the service's on agrees: nothing to draw");
+    s_live->set_access_point(true);
+    Check(s_service.ap_toggles.size() == 1, "on while on: the service is not asked again");
+    s_live->set_access_point(false);
+    s_live->access_point(&data);
+    Check(!data.access_point && data.ap_password[0] == '\0' && s_bar.back() != WifiState::kPhoneSetup,
+          "off: the password gone, the bar back");
+}
+
+// A toggle that beats the radio's first start: the service makes the password on its worker, and its event brings it
+// to the row; a start that failed turns the toggle back; a refused toggle stays off; a MAC not read leaves the prefix.
+void TestAccessPointLate()
+{
+    folloup::SettingsData data = {};
+    s_service.ap_password.clear();
+    s_live->set_access_point(true);
+    s_live->access_point(&data);
+    Check(data.access_point && data.ap_password[0] == '\0', "no password made yet: the row's is empty");
+    s_service.ap_password = kStandInAp;
+    const int changed = s_settings_changed;
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Pass();
+    s_live->access_point(&data);
+    Check(std::strcmp(data.ap_password, kStandInAp) == 0 && s_settings_changed == changed + 1,
+          "its event lands: the password on the row, and Settings drawn again");
+    s_service.ui.access_point = false;
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    Pass();
+    s_live->access_point(&data);
+    Check(!data.access_point && data.ap_password[0] == '\0' && s_settings_changed == changed + 1 && s_ap_failed == 1,
+          "a start that failed: the toggle back off, Settings drawn again, by the failure's own call and not StorageChanged's");
+
+    s_service.accept = false;
+    s_live->set_access_point(true);
+    s_live->access_point(&data);
+    Check(!data.access_point, "a refused toggle leaves the access point off");
+    s_service.accept = true;
     s_service.mac_err = ESP_FAIL;
     folloup::live_wifi::Start(OnBar);
     s_live->access_point(&data);
@@ -569,6 +663,98 @@ void TestAccessPoint()
     folloup::live_wifi::Start(OnBar);
     s_live->access_point(&data);
     Check(std::strcmp(data.ap_name, "Followup-0F5E09") == 0, "read again at the next start");
+}
+
+// A start the person asked that fails is told to Settings once, by the one call that draws the toggle back Off, in the one pass LVGL is handed (MOTION §5);
+// an event older than the press, a failure after a newer ask, a toggle that stood Off, and the radio's off tell nothing. Whether Settings tells it or stays silent is settings_lvgl_test's.
+void TestAccessPointFailure()
+{
+    folloup::SettingsData data = {};
+    s_service.accept = true;
+    s_service.ui.wifi_enabled = true;
+    s_live->set_access_point(false);  // the earlier tests' toggle, put Off
+    s_service.ui.access_point = false;
+    Tell(ws::State::kIdle);
+    Pass();
+
+    // The person turns it on and the service says the start failed: one pass, one call, the toggle Off.
+    s_live->set_access_point(true);
+    s_live->access_point(&data);
+    Check(data.access_point, "asked on: the toggle reads On while the ask stands");
+    s_service.ui.access_point = false;
+    int failed = s_ap_failed, changed = s_settings_changed, calls = s_async_calls;
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    Check(s_ap_failed == failed && s_async_calls == calls + 1, "the event draws nothing itself: it hands LVGL one drawing");
+    Pass();
+    s_live->access_point(&data);
+    Check(!data.access_point && data.ap_password[0] == '\0', "the failure: the toggle Off, the password gone from the row");
+    Check(s_ap_failed == failed + 1 && s_settings_changed == changed,
+          "the failure is told to Settings once, in the pass that draws the toggle: no StorageChanged beside it, no second draw");
+    Pass();
+    Check(s_ap_failed == failed + 1 && s_async == nullptr, "nothing is left for a later pass");
+
+    // Two failure events before LVGL's pass: still one telling.
+    s_live->set_access_point(true);
+    s_service.ui.access_point = false;
+    failed = s_ap_failed;
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    Pass();
+    Check(s_ap_failed == failed + 1, "two failure events before one pass: told once");
+
+    // A failure for a toggle that stands Off, a later event of the same kind: nothing to tell.
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    Pass();
+    Check(s_ap_failed == failed + 1, "a failure with the toggle already Off tells nothing");
+
+    // An event older than the press: no failure word, so the ask stands and nothing is told.
+    s_live->set_access_point(true);
+    s_service.ui.access_point = false;
+    failed = s_ap_failed;
+    changed = s_settings_changed;
+    Tell(ws::State::kIdle);
+    Pass();
+    s_live->access_point(&data);
+    Check(data.access_point && s_ap_failed == failed && s_settings_changed == changed, "an event older than the press: the ask stands, nothing told, nothing drawn");
+
+    // The failure is not yet drawn when the person asks again: the new ask is theirs, and the older failure is not told over it.
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    s_live->set_access_point(true);
+    s_service.ui.access_point = true;
+    Pass();
+    s_live->access_point(&data);
+    Check(data.access_point && s_ap_failed == failed, "a press before the pass takes the failure's telling with it: its own press draws Settings");
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Pass();
+
+    // The radio's off ends the access point: that is the person's own, never a failure. A failure not yet drawn when
+    // the person turns the radio off is not told after it.
+    failed = s_ap_failed;
+    s_live->set_access_point(false);
+    s_service.ui.access_point = false;
+    Tell(ws::State::kIdle);
+    Pass();
+    s_live->set_access_point(true);
+    s_service.ui.access_point = false;
+    Tell(ws::State::kIdle, "ACCESS_POINT_FAILED");
+    s_live->set_radio(false);
+    Pass();
+    Check(s_ap_failed == failed, "a failure still to be drawn when the radio goes off: nothing told");
+    s_live->set_radio(true);
+    Tell(ws::State::kIdle);
+    Pass();
+    s_live->set_access_point(true);
+    s_service.ui.access_point = true;
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Pass();
+    s_live->set_radio(false);
+    s_service.ui.access_point = false;
+    Tell(ws::State::kIdle);
+    Pass();
+    Check(s_ap_failed == failed, "the radio off ends the access point: nothing told");
+    s_live->set_radio(true);
+    Tell(ws::State::kIdle);
+    Pass();
 }
 
 // The screen is drawn once per pass, only while it is up; a lock not had changes nothing.
@@ -618,6 +804,8 @@ int main()
     TestRadio();
     TestDrawing();
     TestAccessPoint();
+    TestAccessPointLate();
+    TestAccessPointFailure();
     std::printf("live_wifi: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

@@ -35,3 +35,4 @@ typedef enum { IP_EVENT_STA_GOT_IP = 0, IP_EVENT_STA_LOST_IP } ip_event_t;
 
 esp_err_t esp_netif_init();
 esp_netif_t *esp_netif_create_default_wifi_sta();
+esp_netif_t *esp_netif_create_default_wifi_ap();
