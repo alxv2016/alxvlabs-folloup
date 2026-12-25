@@ -17,6 +17,7 @@
 #include "recording_service.h"
 #include "timezone_service.h"
 #include "transcription_service.h"
+#include "web_portal.h"
 #include "../../../components/folloup/live_model.h"
 
 namespace world {
@@ -706,6 +707,20 @@ bool BeginAuthentication() { return false; }
 void SetNetworkState(bool connected) { gemini_network = connected; }
 }  // namespace gemini_service
 
+// --- The setup page's server: the live Wi-Fi starts and stops it, and no screen shows it ----------------------------------
+namespace web_portal {
+namespace {
+bool s_portal = false;
+}  // namespace
+esp_err_t Start()
+{
+    s_portal = true;
+    return ESP_OK;
+}
+void Stop() { s_portal = false; }
+bool Running() { return s_portal; }
+}  // namespace web_portal
+
 // --- Wi-Fi --------------------------------------------------------------------------------------------------------------
 namespace wifi_service {
 esp_err_t Init() { return ESP_OK; }
@@ -716,6 +731,7 @@ bool SetWifiEnabled(bool enabled)
     if (wifi_accept) {
         wifi.wifi_enabled = enabled;
         wifi.access_point = wifi.access_point && enabled;  // the radio off ends the access point
+        wifi.access_point_up = wifi.access_point;
     }
     return wifi_accept;
 }
@@ -763,6 +779,7 @@ bool SetAccessPointEnabled(bool on)
         return false;
     }
     wifi.access_point = on;
+    wifi.access_point_up = on;  // up at once: the stand-in has no worker to raise it
     return true;
 }
 bool IsAccessPointOn() { return wifi.access_point; }

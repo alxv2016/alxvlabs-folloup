@@ -103,6 +103,8 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | `eink_input` | 5 | `lvgl_display` | Polls the keys and the GT911 every 10 ms, ticks, queues changes; above LVGL's, so a press is read while a refresh holds LVGL's |
 | LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel |
 | `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans, the clean-up at rest (STICKY_EPAPER_WAVEFORMS §3.3) |
+| `httpd` | 3 | `web_portal` | The setup page's HTTP server on the access point alone, while it is up; under LVGL and the input watcher, so a page load never delays a refresh or a key (APP_ARCHITECTURE §10) |
+| `portal_dns` | 3 | `web_portal` | The setup page's captive DNS, answering the access point's address, beside `httpd`; started and stopped with it, and retried by a 2 s `esp_timer` while either half is down (FOLLOUP_UI_PORT §19) |
 | `bench_console` | 2 | `bench_console` | The bench console's words on UART0, its own and the features'; takes the lock around any `lv_*` |
 | `hw_test_pages` | 2 | `hw_test` | The bench build only: the `pages [n]` walk through the hardware test's screens, started by the word and ended after n or at `stop`; takes the lock around each push and pop |
 | `storage` | 2 | `storage_service` | Format SD, from its queue, with the shared bus held a step at a time; created at the first Format SD, not at boot. The card's other operations hold the bus on their caller's task (FOLLOUP_UI_PORT §19) |

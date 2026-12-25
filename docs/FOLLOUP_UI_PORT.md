@@ -1287,7 +1287,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point); its setup page waits for its draft |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, read-only, its Wi-Fi, key and time routes still to come (§19, The setup page's server) |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -2032,7 +2032,7 @@ A join wakes the radio, and the PHY makes a timer in internal RAM then; with no 
 **The access point is Byte 90's, beside the station in AP+STA, and only Settings' Access point toggle turns it on: WPA2
 under the board's own name with a password made per board, switched on and off live so the station stays joined**
 (`[P]` 2026-12-24, "yes password like byte 90"; the toggle switches it live, the person's "yes" to the plan). It is
-the first part of the setup page's slice; the page itself, served on it, waits for its draft.
+the first part of the setup page's slice; the page served on it is the next subsection's.
 
 - **The name is "Followup-" and the station MAC's last three bytes** (`live_rules::AccessPointName`), handed to the
   service before it starts (`SetAccessPointName`), at `192.168.4.1`, the driver's default address.
@@ -2109,6 +2109,96 @@ the first part of the setup page's slice; the page itself, served on it, waits f
   staying joined; it takes no frame while it is on (SECRETS §3). A ghost of the password after the toggle's partial
   is the person's look at the glass, since a frame is the buffer, not the glass.
 
+### The setup page's server
+
+**While the access point is up, the Sticky serves the approved setup page and its state, read-only, on the access point
+alone: Byte 90's server and captive DNS, ported as the shared component `web_portal`** (`[P]` 2026-12-25, the setup page's draft
+approved in light and dark). How the page is built and embedded is APP_ARCHITECTURE §10.
+
+- **`live_wifi` starts and stops it from the service's events**, with no lock held (`FollowSetupPage`). Each event
+  with the radio on and the access point up in the driver (`UiState::access_point_up`) calls `web_portal::Start`; any
+  other calls `web_portal::Stop`. The toggle off, the radio off and a failed start therefore take it down.
+- **A half that fails to start is retried every 2 seconds** by one `esp_timer`, since an idle access point tells no
+  event. The timer runs only while the page is wanted and the server or the DNS is down, and Stop disarms it. One
+  mutex holds Start, Stop and the retry apart; a retry that finds it held skips its tick rather than block the
+  timer task. A failure is logged once until its error changes.
+- **The access point's DHCP server offers its own address as the DNS**, set once per netif as the access point first
+  rises (`OfferApDns`). ESP-IDF's server offers no DNS unless told to, and a phone given none never asks the captive
+  DNS, so its check never lands on the page.
+- **The server listens on port 80 of the access point's interface only** (`httpd_config_t::if_name`), so the home network
+  never reaches it. It keeps Byte 90's 8,192-byte stack, four open sockets with the oldest purged for a fifth, and
+  5-second timeouts.
+- **The captive DNS answers every name with the access point's address**, on UDP 53 bound to that address and its
+  interface (`SO_BINDTODEVICE`). AAAA and other types get no address, so a phone does not wait on IPv6. A name asked is
+  never logged.
+- **The server's task and the DNS's run at priority 3**, under LVGL's (4) and the keys' (5), as the Wi-Fi service's
+  worker does.
+- **What is served:**
+  - the page's gzipped files from flash, the index `no-store` and the hashed files cached for a year;
+  - `GET /api/state`, answered only to a `Host` of the access point's address, else `not_found`;
+  - a 302 to the page for the phones' probes and every other unknown path, and a JSON `not_found` under `/api/`.
+- **The state holds Wi-Fi, the Gemini key and the time**, from `wifi_service`, `gemini_service` and
+  `timezone_service`:
+  - Wi-Fi's state, the one saved network, and the scan's networks each named once, with the glass's -50, -60 and
+    -70 dBm bars and the network joined always listed;
+  - whether a key is saved, and nothing of it;
+  - the clock, the zone, and the 15 zones with Time's labels, in the years of Time's Year roller.
+- **Nothing in it writes yet.** The scan, join, disconnect and forget routes, the key's and the time's come with the
+  next slices, through the checks `portal_logic.h` and `portal_wipe.h` already hold. Until then the state's join
+  failure is `none`, and a saved password the glass found refused is not marked.
+- **The log names no address, no password and no key.** At each start it gives the internal RAM left. After a request
+  it gives the server task's least free stack whenever that is a new low (`httpd: … bytes of its stack never used`).
+  The DNS task gives its own as it stops.
+
+### The setup page's server: tests
+
+- **`portal_logic_test`** checks each error's status against `web/portal/contract.json`, the `Host` check, a write's
+  refusals in order, a body's nesting and the query's escapes. It checks a moment in the page's form, the bars
+  against `live_rules::SignalBars` at every reading, the DNS's answers and refusals, and the probes.
+  - Its `TestStart` drives Start's decision (`StartHalves`, `KeepRetrying`) on stand-in halves. A second Start with
+    both up does nothing, and a retry starts only the half that failed. A failure is told once until it changes, and
+    the timer disarms once both run or after Stop.
+- **`portal_wipe_test`** checks that every string of a parsed body is zeroed before cJSON frees it.
+- **`portal_state_test`** builds the state from stand-ins of the three services and holds it to the contract's
+  shape, with no key the contract does not name. It covers joined, joining, idle and the radio off, the network
+  joined missed by the scan, and thirty networks heard. Each zone name is checked against `timezone_service.cpp` and
+  each label against Time's. Memory refused at any one of cJSON's allocations gives no state, so the page gets
+  `save_failed`, and nothing is left allocated.
+- **`wifi_service_test`** checks that the access point reads up only once the worker raises it. Its DHCP server is
+  stopped, set to offer `192.168.4.1` as the DNS, and started again, once for the netif.
+- **`live_wifi_test`** (`TestSetupPage`) checks that the page waits for the access point to be up, the start and stop
+  with it, and that the display's lock is never held.
+
+### The setup page's server: the walk
+
+**The page, the probes and the captive DNS work on a V1.0, and turning the access point off stops them; the access
+point and the page hold about 19 KB of internal RAM.**
+
+- **Walked on a V1.0 with the Mac joined to the access point** (`[FW]` 2026-12-25, the access point turned on by
+  Settings' toggle while joined to the home network):
+  - the page loads at `http://192.168.4.1/`, and `/api/state` has the contract's shape with no secret. Ten reads 2 s
+    apart all answered 200 in shape, with no panic or reset;
+  - the Mac's DHCP lease names `192.168.4.1` alone as its DNS, and macOS's captive sheet opened the page (`[P]`
+    2026-12-25, "I saw the web portal");
+  - `/generate_204` and `/hotspot-detect.html` answer 302 to `http://192.168.4.1/`;
+  - a DNS query for any name answers `192.168.4.1`, and an AAAA query answers NOERROR with no address;
+  - the station's address refuses port 80 and gets no DNS answer, and a foreign `Host` gets `not_found`. The
+    server closes that connection on purpose, and logs `httpd_uri: uri handler execution failed` as a warning,
+    which is expected;
+  - the toggle off stops both halves: `setup page stopped`, and `portal_dns` logged 760 bytes of its 3,072-byte stack
+    never used (`[MEAS]`).
+- **Internal RAM on that walk** (`[MEAS]` 2026-12-25): 48,047 bytes free as the page came up, by its start line,
+  and 46,483 with the Mac joined, by the `wifi` word. The toggle off gave back 65,867, so the access point and the
+  page hold about 19 KB. The largest block stayed at 19,456 bytes throughout.
+- **The least free since boot is set in the boot's first 29 s, with the access point never on** (`[MEAS]`
+  2026-12-25). A fresh boot read 7,212 bytes at 29 s and again at 111 s, with no key pressed; the access point walk
+  read 7,228. So the page does not set it. Those 29 s hold the card's mount, Wi-Fi's start and join, Gemini's key
+  check over TLS and the clock's sync. The figure is far below the 39,720 of 2026-12-22 (above), read by the same
+  `wifi` word, so something added since then dips internal RAM that low. Which step it is, is an open item for the
+  target (STICKY_HARDWARE_SPECS §10).
+- **Not yet seen:** a phone's captive sheet, a V2.0, the `httpd` stack line (the log shows no new low), and the
+  `esp_timer` task's stack after a retry, since no half failed to start.
+
 ### Gemini
 
 **`gemini_service` is the earlier firmware's key store and its check with Google, and `live_gemini.cpp` puts it
@@ -2137,7 +2227,8 @@ The key comes from the bench build's console until the setup page takes it (`[P]
   - The key lives in one fixed buffer, wiped where it stands, never a `std::string`. The check's copy is wiped as its
     task ends.
   - Text no key could be is refused before it is stored, and writes nothing.
-  - The old's Kconfig key, its last four characters and the setup page's routes are gone; the portal waits.
+  - The old's Kconfig key, its last four characters and the setup page's routes are gone. The setup page is served
+    now, and its key route is still to come (§19, The setup page's server).
   - A key Google refused (400, 401 or 403) is not sent again at every Wi-Fi event, where the earlier firmware sent it.
     Any other answer — 408, 429, a 5xx — or none is tried at the first Wi-Fi event a minute or more later, so the scans
     and other events while joined do not repeat a check Google turned away for its quota or its own fault. A rejoin, a

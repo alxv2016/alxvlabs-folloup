@@ -1,0 +1,152 @@
+/* The web portal's design tokens, light and dark by the phone's own setting: DESIGN.md → Web portal holds each
+   value, its role and its contrast pairs; change it there first. Every colour and size the page uses comes from
+   here. Dark is read from data-theme on the root, which a script in the page's head sets from prefers-color-scheme,
+   so Storybook and a test can set the same attribute (WEB_PORTAL §8). */
+:root {
+  color-scheme: light;
+  --color-portal-page: #F5F5F5;
+  --color-portal-card: #FFFFFF;
+  --color-portal-muted: #F5F5F5;
+  --color-portal-foreground: #0A0A0A;
+  --color-portal-muted-foreground: #707070;
+  --color-portal-overline: #525252;
+  --color-portal-link: #1072C9;
+  --color-portal-destructive: #C10007;
+  --color-portal-success: #008236;
+  --color-portal-control: #737373;
+  --color-portal-primary: #1075CE;
+  --color-portal-on-primary: #FFFFFF;
+  --color-portal-destructive-tint: #F9E6E6;
+  --color-portal-segment: #FFFFFF;
+  --color-portal-banner: #F8E0E1;
+  --color-portal-focus: #0C8CE9;
+  --color-portal-signal-off: #D4D4D4;
+  --color-portal-track: #E5E5E5;
+  --color-portal-border: #E5E5E5;
+  --color-portal-avatar: #000000;
+  --color-portal-scrim: #0000004D;
+  --color-portal-glass: #FFFFFFB8;  /* the card's white at 72 %: a drawer's sticky header and foot over scrolling content */
+  --color-portal-glass-edge: #595959;  /* a field's edge on the glass: 3:1 over what shows through, the field edge's #737373 is not */
+  --color-portal-glass-muted: #404040;  /* the grey of a second line of text on the glass: the muted grey is too pale there */
+  --font-portal: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --type-portal-reading: 600 36px/1.1 var(--font-portal);
+  --type-portal-sheet-title: 600 18px/1.4 var(--font-portal);
+  --type-portal-title: 500 16px/1.4 var(--font-portal);
+  --type-portal-input: 400 16px/1.4 var(--font-portal);
+  --type-portal-body: 400 14px/1.43 var(--font-portal);
+  --type-portal-label: 500 14px/1.43 var(--font-portal);
+  --type-portal-caption: 400 13px/1.43 var(--font-portal);
+  --type-portal-overline: 500 12px/1.4 var(--font-portal);
+  --radius-portal-control: 8px;
+  --radius-portal-card: 14px;
+  --radius-portal-pill: 999px;
+  --radius-portal-avatar: 38px;
+  --size-portal-icon: 18px;
+  --icon-portal-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");  /* the alert mark, a triangle-alert as a mask: painted in color.portal-destructive on the glass foot */
+  --size-portal-icon-small: 14px;
+  --size-portal-icon-empty: 40px;
+  --size-portal-button: 40px;
+  --size-portal-button-small: 32px;
+  --size-portal-avatar: 160px;
+  --size-portal-avatar-min: 96px;  /* the Customize drawer's face on the shortest screen */
+  --breakpoint-portal-short: 568px;  /* a viewport this tall or less wears the least face */
+  --breakpoint-portal-tall: 1000px;  /* a viewport this tall or more wears the whole 160 px; the ratio below is (160 - 96) / (1000 - 568) */
+  --ratio-portal-avatar-fluid: .1481;  /* px of face per px of viewport height between the two */
+  --ratio-portal-avatar-radius: .2375;  /* the squircle's focus radius over the face's side: 38 / 160 */
+  --size-portal-avatar-drawer: clamp(var(--size-portal-avatar-min), calc(var(--size-portal-avatar-min) + (100dvh - var(--breakpoint-portal-short)) * var(--ratio-portal-avatar-fluid)), var(--size-portal-avatar));
+  --radius-portal-avatar-drawer: calc(var(--size-portal-avatar-drawer) * var(--ratio-portal-avatar-radius));
+  --size-portal-badge: 36px;
+  --space-portal-card: 24px;
+  --space-portal-stack: 16px;
+  --space-portal-heading: 8px;
+  --space-portal-inline: 8px;
+  --space-portal-value: 12px;
+  --stroke-portal-focus: 2px;
+  --space-portal-focus-offset: 2px;
+  --letter-spacing-portal-overline: .05em;
+  --letter-spacing-portal-reading: -.02em;
+  --font-variant-portal-reading: tabular-nums;
+  --text-transform-portal-overline: uppercase;
+  --size-portal-header-badge: 24px;
+  --size-portal-chip: 32px;
+  --space-portal-chip: 12px;
+  --size-portal-switch-width: 44px;
+  --size-portal-switch-height: 20px;
+  --size-portal-thumb-width: 24px;
+  --size-portal-thumb-height: 16px;
+  --size-portal-track: 8px;
+  --size-portal-progress: 12px;
+  --size-portal-segment: 34px;
+  --radius-portal-segment: 6px;
+  --space-portal-focus-room: calc(var(--stroke-portal-focus) + var(--space-portal-focus-offset));
+  --size-portal-hit: 44px;
+  --blur-portal-scrim: 4px;
+  --blur-portal-glass: 20px;
+  --saturate-portal-glass: 180%;
+  --shadow-portal-card: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1), 0 0 0 1px var(--color-portal-border);
+  --shadow-portal-popover: 0 20px 25px -5px rgb(0 0 0 / .1), 0 8px 10px -6px rgb(0 0 0 / .1);
+  --duration-portal-switch: 150ms;
+  --duration-portal-drawer: 250ms;
+  --space-portal-line: 2px;
+  --space-portal-tight: 4px;
+  --space-portal-compact: 6px;
+  --space-portal-row: 12px;
+  --space-portal-page: 16px;
+  --space-portal-page-end: 32px;
+  --space-portal-button: 14px;
+  --space-portal-button-small: 10px;
+  --space-portal-banner: 10px;
+  --space-portal-segment: 3px;
+  --space-portal-badge-offset: 6px;
+  --space-portal-row-ring: 6px;
+  --stroke-portal-badge-ring: 3px;
+  --stroke-portal-radio: 1.5px;
+  --size-portal-row: 48px;
+  --size-portal-page-width: 960px;
+  --size-portal-dot: 6px;
+  --size-portal-chevron: 16px;
+  --size-portal-slider: 32px;
+  --size-portal-value-column: 40px;
+  --size-portal-key-button: 72px;
+  --size-portal-drawer-width: 480px;
+  --size-portal-drawer-height: 90dvh;
+  --shadow-portal-switch-thumb: 0 1px 2px rgb(0 0 0 / .2);
+  --shadow-portal-slider-thumb: 0 0 0 1px rgb(0 0 0 / .1), 0 4px 6px -1px rgb(0 0 0 / .1);
+  --shadow-portal-segment: 0 1px 2px rgb(0 0 0 / .1), 0 0 0 1px var(--color-portal-border);
+  --shadow-portal-scrolled: 0 8px 8px -8px rgb(0 0 0 / .18);
+  --shadow-portal-picker: inset 0 0 0 1px rgb(0 0 0 / .12);
+  --fill-portal-field: #E5E5E580;
+  --fill-portal-scanlines: repeating-linear-gradient(to bottom, transparent 0 1.25px, rgb(0 0 0 / .55) 1.25px 2.5px);
+  --picker-portal-hue: linear-gradient(to right, hsl(0 90% 55%), hsl(60 90% 55%), hsl(120 90% 55%), hsl(180 90% 55%), hsl(240 90% 55%), hsl(300 90% 55%), hsl(359 90% 55%));
+  --picker-portal-white: hsl(0 0% 100%);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-portal-page: #0A0A0A;
+  --color-portal-card: #171717;
+  --color-portal-muted: #262626;
+  --color-portal-foreground: #FAFAFA;
+  --color-portal-muted-foreground: #A1A1A1;
+  --color-portal-overline: #A1A1A1;
+  --color-portal-link: #428EE7;
+  --color-portal-destructive: #FF6467;
+  --color-portal-success: #05DF72;
+  --color-portal-destructive-tint: #2E1F1F;
+  --color-portal-segment: #404040;
+  --color-portal-banner: #332021;
+  --color-portal-signal-off: #525252;
+  --color-portal-track: #404040;
+  --color-portal-border: #2E2E2E;
+  --color-portal-avatar: #262626;
+  --color-portal-glass: #171717CC;  /* the card's #171717 at 80 % */
+  --color-portal-glass-edge: #A1A1A1;
+  --color-portal-glass-muted: #D4D4D4;
+  --shadow-portal-card: 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px var(--color-portal-border);
+  --fill-portal-field: #FFFFFF13;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-portal-switch: 0ms;
+    --duration-portal-drawer: 0ms;
+  }
+}

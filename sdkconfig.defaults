@@ -30,6 +30,9 @@ CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=n
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
 CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=4
+# The setup page on the access point (APP_ARCHITECTURE §10), as Byte 90's: 16 sockets against ESP-IDF's 10, for the
+# server's four open ones and the three it keeps, the DNS's one and Gemini's up to two, with room to spare.
+CONFIG_LWIP_MAX_SOCKETS=16
 
 # Flash and PSRAM at 80 MHz, quad flash — Seeed's settings for this module.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y

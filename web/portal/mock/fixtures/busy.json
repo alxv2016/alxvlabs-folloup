@@ -1,0 +1,14 @@
+{
+  "POST /api/wifi/scan": {
+    "$status": 503,
+    "$body": {
+      "error": "busy"
+    }
+  },
+  "POST /api/wifi/join": {
+    "$status": 503,
+    "$body": {
+      "error": "busy"
+    }
+  }
+}

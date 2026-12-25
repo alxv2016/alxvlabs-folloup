@@ -1,0 +1,117 @@
+{
+  "GET /api/state": {
+    "api": 1,
+    "time": {
+      "known": true,
+      "local": "2026-12-20T14:32:00",
+      "weekday": 0,
+      "zone": "North_America_Pacific",
+      "zones": [
+        {
+          "name": "North_America_Pacific",
+          "label": "Pacific"
+        },
+        {
+          "name": "North_America_Mountain",
+          "label": "Mountain"
+        },
+        {
+          "name": "North_America_Central",
+          "label": "Central"
+        },
+        {
+          "name": "North_America_Eastern",
+          "label": "Eastern"
+        },
+        {
+          "name": "North_America_Alaska",
+          "label": "Alaska"
+        },
+        {
+          "name": "North_America_Hawaii",
+          "label": "Hawaii"
+        },
+        {
+          "name": "UTC",
+          "label": "UTC"
+        },
+        {
+          "name": "UK",
+          "label": "UK"
+        },
+        {
+          "name": "Central_Europe",
+          "label": "Central Europe"
+        },
+        {
+          "name": "Eastern_Europe",
+          "label": "Eastern Europe"
+        },
+        {
+          "name": "Japan",
+          "label": "Japan"
+        },
+        {
+          "name": "China",
+          "label": "China"
+        },
+        {
+          "name": "Australia_Eastern",
+          "label": "Australia East"
+        },
+        {
+          "name": "Australia_Central",
+          "label": "Australia Central"
+        },
+        {
+          "name": "Australia_Western",
+          "label": "Australia West"
+        }
+      ],
+      "earliest_year": 2024,
+      "latest_year": 2099
+    },
+    "wifi": {
+      "state": "idle",
+      "ssid": null,
+      "failure": "none",
+      "scanning": false,
+      "scanned": true,
+      "saved": [
+        {
+          "ssid": "Home network",
+          "secure": true,
+          "signal": 3,
+          "in_range": true,
+          "connected": false,
+          "rejected": false,
+          "ip": null
+        },
+        {
+          "ssid": "Studio",
+          "secure": true,
+          "signal": 1,
+          "in_range": true,
+          "connected": false,
+          "rejected": false,
+          "ip": null
+        },
+        {
+          "ssid": "Cabin",
+          "secure": false,
+          "signal": 0,
+          "in_range": false,
+          "connected": false,
+          "rejected": false,
+          "ip": null
+        }
+      ],
+      "nearby": []
+    },
+    "agents": {
+      "keys": {
+        "gemini": true
+      }
+    }
+  }
+}

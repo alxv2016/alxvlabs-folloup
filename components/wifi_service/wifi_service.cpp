@@ -136,6 +136,7 @@ bool s_ap_up = false;
 char s_ap_name[kMaxSsidBytes + 1] = "";
 char s_ap_password[kAccessPointPasswordLength + 1] = "";
 esp_netif_t *s_ap_netif = nullptr;
+bool s_ap_dns_offered = false;  // its DHCP server offers the access point's own address as the DNS (OfferApDns)
 
 // Logs a radio call that failed; the old aborted the board here. ESP_ERR_INVALID_STATE is a call already done.
 bool Ok(esp_err_t err, const char *operation)
@@ -168,6 +169,7 @@ UiState BuildUiStateLocked()
         .netmask = s_netmask,
         .rssi = s_rssi,
         .access_point = s_ap_wanted,
+        .access_point_up = s_ap_up,
     };
 }
 
@@ -566,9 +568,38 @@ bool PreloadApConfig()
     return true;
 }
 
-// The toggle's on, on the worker: the radio running first (the password needs its random numbers), the netif, the
-// password, then the driver's mode switched live, so the station stays joined. The config is set only when it differs
-// from the preloaded one, so with a password stored the access point starts once.
+// lwIP's DHCP server adds the DNS option to its offers only with this bit set (OFFER_DNS in dhcpserver.h).
+constexpr uint8_t kOfferDns = 0x02;
+
+// The access point's DHCP server offers its own address as the DNS, so a phone that joins asks the setup page's DNS
+// and its captive check lands on the page (FOLLOUP_UI_PORT §19, The setup page's server). The option is set only with
+// the server stopped, and the server is started again whatever else failed, or no phone gets an address. Once a netif.
+void OfferApDns(esp_netif_t *netif)
+{
+    esp_netif_ip_info_t info = {};
+    if (!Ok(esp_netif_get_ip_info(netif, &info), "esp_netif_get_ip_info")) {
+        return;
+    }
+    const esp_err_t stopped = esp_netif_dhcps_stop(netif);
+    bool ok = stopped == ESP_OK || stopped == ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED;
+    uint8_t offer = kOfferDns;
+    ok = ok && Ok(esp_netif_dhcps_option(netif, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &offer, sizeof offer),
+                  "esp_netif_dhcps_option");
+    esp_netif_dns_info_t dns = {};
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    dns.ip.u_addr.ip4.addr = info.ip.addr;
+    ok = ok && Ok(esp_netif_set_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns), "esp_netif_set_dns_info");
+    const esp_err_t started = esp_netif_dhcps_start(netif);
+    if (started != ESP_OK && started != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED) {
+        ESP_LOGE(kTag, "the access point's DHCP server did not start: %s", esp_err_to_name(started));
+        ok = false;
+    }
+    s_ap_dns_offered = ok;
+}
+
+// The toggle's on, on the worker: the radio running first (the password needs its random numbers), the netif and its
+// DNS offer, the password, then the driver's mode switched live, so the station stays joined. The config is set only
+// when it differs from the preloaded one, so with a password stored the access point starts once.
 esp_err_t RaiseAccessPoint()
 {
     if (!Ok(esp_wifi_start(), "esp_wifi_start")) {
@@ -576,6 +607,9 @@ esp_err_t RaiseAccessPoint()
     }
     if (s_ap_netif == nullptr && (s_ap_netif = esp_netif_create_default_wifi_ap()) == nullptr) {
         return ESP_ERR_NO_MEM;
+    }
+    if (!s_ap_dns_offered) {
+        OfferApDns(s_ap_netif);
     }
     char password[kAccessPointPasswordLength + 1] = {};
     EnsureApPassword(password);

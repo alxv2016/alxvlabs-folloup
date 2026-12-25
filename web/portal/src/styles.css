@@ -1,0 +1,386 @@
+@import "./tokens.css";
+@import "@ui-sdk/core/layer.css";
+
+/* The portal's look: approved mock 27 (DESIGN.md -> Web portal), shadcn's Luma style in plain CSS. Every colour, size,
+   radius and duration is a token from tokens.css, named for its role; the few raw values left are 0, 1 px hairlines,
+   100 %, unitless numbers and the one breakpoint, which a media query cannot take from a variable. */
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font: var(--type-portal-body); background: var(--color-portal-page); color: var(--color-portal-foreground); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+[data-icon], [data-logo] { display: inline-flex; flex: none; }
+[data-icon] svg { width: var(--size-portal-icon); height: var(--size-portal-icon); stroke-width: 2; }
+.muted { color: var(--color-portal-muted-foreground); }
+.ok { color: var(--color-portal-success); }
+.err { color: var(--color-portal-destructive); }
+small { display: block; font: var(--type-portal-caption); color: var(--color-portal-muted-foreground); }
+small.ok { color: var(--color-portal-success); }
+small.err { color: var(--color-portal-destructive); }
+.grow { flex: 1; min-width: 0; }
+.spacer { width: var(--size-portal-icon); flex: none; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* heard, not seen */
+
+/* Signal strength: Lucide's full WiFi icon, the arcs reached in green and those not reached in light grey, so every WiFi
+   icon is one size. A protected network's signal is wifi-lock, an open one's wifi.
+   wifi's paths: 1 the dot, 2 the outer arc, 3 the middle, 4 the inner.
+   wifi-lock's: 1 the outer arc, 2 the lock's shackle, 3 the middle arc, 4 the inner, then the lock's body. */
+[data-icon="wifi"][data-signal="2"] path:nth-child(2),
+[data-icon="wifi"][data-signal="1"] path:is(:nth-child(2), :nth-child(3)),
+[data-icon="wifi"][data-signal="0"] path:is(:nth-child(2), :nth-child(3), :nth-child(4)),
+[data-icon="wifi-lock"][data-signal="2"] path:nth-child(1),
+[data-icon="wifi-lock"][data-signal="1"] path:is(:nth-child(1), :nth-child(3)),
+[data-icon="wifi-lock"][data-signal="0"] path:is(:nth-child(1), :nth-child(3), :nth-child(4)) { stroke: var(--color-portal-signal-off); }
+
+/* Until the first state is drawn, nothing eases: a switch is on from the first frame. */
+.booting *, .booting *::after { transition: none !important; }
+
+/* Header */
+.top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-portal-row);
+       padding: var(--space-portal-row) max(var(--space-portal-page), calc((100% - var(--size-portal-page-width)) / 2 + var(--space-portal-page)));
+       background: var(--color-portal-page); }
+.logo svg { height: var(--size-portal-icon); width: auto; fill: var(--color-portal-foreground); }
+.status { margin-left: auto; display: flex; gap: var(--space-portal-compact); }
+.badge { display: inline-flex; align-items: center; gap: var(--space-portal-tight); height: var(--size-portal-header-badge);
+         padding: 0 var(--space-portal-inline); border-radius: var(--radius-portal-pill); background: var(--color-portal-card);
+         box-shadow: 0 0 0 1px var(--color-portal-border); font: var(--type-portal-overline); }
+.badge [data-icon] svg { width: var(--size-portal-icon-small); height: var(--size-portal-icon-small); }
+.dot { width: var(--size-portal-dot); height: var(--size-portal-dot); border-radius: 50%; background: var(--color-portal-success); }
+.badge.off .dot { background: var(--color-portal-control); }
+
+/* Layout */
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-portal-stack);
+       padding: var(--space-portal-tight) var(--space-portal-page) var(--space-portal-page-end);
+       max-width: var(--size-portal-page-width); margin: 0 auto; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-portal-stack); min-width: 0; }
+.overline { font: var(--type-portal-overline); letter-spacing: var(--letter-spacing-portal-overline); text-transform: var(--text-transform-portal-overline);
+            color: var(--color-portal-overline); padding: var(--space-portal-heading) var(--space-portal-heading) 0;
+            margin-bottom: calc(-1 * var(--space-portal-heading)); }  /* 8 px to the card it heads, 24 px below the card before */
+@media (min-width: 720px) {  /* the wide layout's breakpoint: a media query takes no variable */
+  main { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .top-group { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+/* Card */
+.card { display: grid; gap: var(--space-portal-stack); padding: var(--space-portal-card); border-radius: var(--radius-portal-card);
+        background: var(--color-portal-card); box-shadow: var(--shadow-portal-card); }
+.card-head { display: flex; align-items: center; gap: var(--space-portal-inline); }
+.card-head h2 { font: var(--type-portal-title); }
+.card-head [data-icon] { color: var(--color-portal-muted-foreground); }
+.list-card { padding-block: var(--space-portal-inline); gap: 0; }
+.desc { font: var(--type-portal-body); color: var(--color-portal-muted-foreground); }
+.reading { display: grid; gap: var(--space-portal-line); }
+.big { font: var(--type-portal-reading); letter-spacing: var(--letter-spacing-portal-reading); font-variant-numeric: var(--font-variant-portal-reading); }
+.card > .err { font: var(--type-portal-caption); }
+
+/* Rows */
+.row, .net, .radio-row { display: flex; align-items: center; gap: var(--space-portal-row); min-height: var(--size-portal-row); }
+.row > .grow > label { display: flex; align-items: center; min-height: var(--size-portal-hit); cursor: pointer; }
+.row [data-icon], .net > [data-icon] { color: var(--color-portal-muted-foreground); }
+.list-card .row + .row, .list .net + .net { box-shadow: 0 -1px 0 var(--color-portal-border); }
+.net.in-use, .net.in-use .join [data-icon] { color: var(--color-portal-link); }  /* the name and the check; the signal keeps its own colours */
+/* A saved network's name and check: one button that joins it, filling the row up to its icons. */
+.net .join { flex: 1; width: auto; min-width: 0; color: inherit; }
+.sig { display: inline-flex; align-items: center; flex: none; }  /* one icon: wifi-lock when protected, wifi when open */
+.sig [data-icon] { color: var(--color-portal-success); }  /* every network's signal is green, */
+.sig [data-icon="wifi-lock"] :is(path:nth-child(2), rect) { stroke: var(--color-portal-muted-foreground); }  /* its lock muted grey */
+/* The info button: a blue glyph in a faint grey outline, 32 px square, 8 px from the signal (the row's gap less 4 px),
+   its outline on the row's right edge. */
+.net .btn.icon.info-btn { --btn-h: var(--size-portal-button-small); width: var(--size-portal-button-small); height: var(--size-portal-button-small);
+  margin-left: calc(var(--space-portal-inline) - var(--space-portal-row)); border-color: var(--color-portal-border); color: var(--color-portal-link); }
+.net .info-btn [data-icon] { color: var(--color-portal-link); }
+/* A network's details: label on the left, value on the right, a divider between. */
+.details { display: grid; margin: 0; }
+.details > div { display: flex; justify-content: space-between; align-items: center; gap: var(--space-portal-row); min-height: var(--size-portal-hit); }
+.details > div + div { box-shadow: 0 -1px 0 var(--color-portal-border); }
+.details dt { color: var(--color-portal-muted-foreground); }
+.details dd { margin: 0; text-align: right; }  /* always grey, even on the network in use */
+.item-btn { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-portal-row); width: 100%;
+            min-height: var(--size-portal-row); cursor: pointer; border-radius: var(--radius-portal-control); }
+.list > .scan-item { border-radius: 0; box-shadow: 0 -1px 0 var(--color-portal-border); }  /* the list's last row, with its divider */
+/* No recent networks: one line and a hint in the list's place, then Scan networks, all at the card's edge, since no
+   row has a check to align with. */
+.list-empty { display: grid; gap: var(--space-portal-line); padding: var(--space-portal-tight) 0 var(--space-portal-stack); }
+.list-empty strong, .sheet-empty strong { font-weight: 500; }
+.list.empty .scan-item .spacer { display: none; }
+/* Nearby networks: the network picked to join carries the check, in the link blue, where the saved list has its own;
+   the others keep the room for it. */
+.nearby .tick { color: var(--color-portal-link); }
+.nearby [aria-checked="false"] .tick { visibility: hidden; }
+/* With another network picked, the one in use keeps its check, muted: where the unit is stays marked, and the blue check is the pick's. */
+.nearby [aria-checked="false"][data-in-use] .tick { visibility: visible; color: var(--color-portal-muted-foreground); }
+.pw-field { display: grid; gap: var(--space-portal-inline); }
+/* No networks found, scanning, or the scan failed: one line and a hint in the list's place, then Cancel and Scan again. */
+.sheet-empty { display: grid; gap: var(--space-portal-line); padding: var(--space-portal-inline) 0 var(--space-portal-tight); }
+/* Every empty state: a large muted WiFi icon over the line and its hint, centred in the card or drawer. */
+.list-empty, .sheet-empty { justify-items: center; text-align: center; }
+.empty-icon { color: var(--color-portal-muted-foreground); margin-bottom: var(--space-portal-inline); }
+.empty-icon svg { width: var(--size-portal-icon-empty); height: var(--size-portal-icon-empty); stroke-width: 1.5; }
+
+.sheet-actions { display: flex; justify-content: flex-end; gap: var(--space-portal-inline); margin-top: var(--space-portal-stack); }  /* Cancel, then the action, together on the right */
+ui-drawer-content > .desc { margin-bottom: var(--space-portal-row); }
+.form-err { font: var(--type-portal-caption); color: var(--color-portal-destructive); }
+
+/* Button — rounded at the control radius, not a pill. Each is drawn at its own height and reaches 44 px to a finger by
+   an ::after, which covers no neighbour: the buttons beside it are 8 px off and it grows upward and downward only. */
+.btn { --btn-h: var(--size-portal-button); position: relative; display: inline-flex; align-items: center; justify-content: center;
+       gap: var(--space-portal-compact); height: var(--btn-h); padding: 0 var(--space-portal-button); border: 1px solid transparent;
+       border-radius: var(--radius-portal-control); background: transparent; font: var(--type-portal-label); cursor: pointer; white-space: nowrap; }
+/* an absolute box is measured from the padding edge, 1 px inside the border: 1 px more each side makes the 44 whole */
+.btn::after { content: ""; position: absolute; inset: calc((var(--btn-h) - var(--size-portal-hit)) / 2 - 1px) -1px; }
+.btn:active:not(:disabled) { translate: 0 1px; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+.chip:disabled { opacity: .5; cursor: default; }
+.btn.primary[aria-busy="true"] { opacity: 1; }  /* Saving…: the button doing the work keeps its fill, so its word holds 4.5:1; the controls round it dim */
+.btn.sm { --btn-h: var(--size-portal-button-small); padding: 0 var(--space-portal-button-small); }
+.btn.icon { width: var(--btn-h); padding: 0; }
+.btn.icon::after { inset: calc((var(--btn-h) - var(--size-portal-hit)) / 2 - 1px); }
+.btn.primary { background: var(--color-portal-primary); color: var(--color-portal-on-primary); }
+.btn.primary:hover:not(:disabled) { filter: brightness(.85); }
+.btn.outline { border-color: var(--color-portal-border); background: var(--color-portal-card); }
+.btn.outline:hover { background: var(--color-portal-muted); }
+.btn.ghost:hover { background: var(--color-portal-muted); }
+.btn.destructive { background: var(--color-portal-destructive-tint); color: var(--color-portal-destructive); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--space-portal-inline); }
+/* API Keys: Add and Delete share one width, so the row's button doesn't jump when a key is saved or deleted. */
+.keys .net > .btn { min-width: var(--size-portal-key-button); }
+
+/* Input — a filled field with its edge at 3:1 (WCAG 1.4.11), rounded at the control radius. The group is drawn at 40 px;
+   its text field is 44 px tall and sticks out 2 px each side, so a finger's target is whole. */
+.field { display: grid; gap: var(--space-portal-inline); min-width: 0; }
+.field-label { font: var(--type-portal-label); }
+.form { display: grid; gap: var(--space-portal-inline); padding-top: var(--space-portal-tight); }
+.input-group { display: flex; align-items: center; height: var(--size-portal-button); border-radius: var(--radius-portal-control);
+               background: var(--fill-portal-field); border: 1px solid var(--color-portal-control); }
+.input { flex: 1; min-width: 0; height: var(--size-portal-hit); padding: 0 var(--space-portal-row); border: 0; background: transparent;
+         font: var(--type-portal-input); outline: none; }
+.input::placeholder { color: var(--color-portal-muted-foreground); }
+/* The show button inside a field takes no fill: a phone keeps :hover after a tap, and the ghost's fill then sat over
+   the field's edge as a block with a hard side. It shows the eye while the text is hidden, and the eye crossed out
+   while it shows, from the aria-pressed the toggle sets (ui-password-input; DESIGN.md → Web portal). */
+.input-group .btn.ghost:hover { background: transparent; }
+.input-group .btn:not([aria-pressed="true"]) [data-icon="eye-off"],
+.input-group .btn[aria-pressed="true"] [data-icon="eye"] { display: none; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-portal-row); }
+
+/* Select — the browser's own, so a phone opens its picker; drawn as a filled trigger with its edge at 3:1. The edge and
+   fill are the wrap's ::before at 40 px; the select over it is 44 px, transparent, so its whole height is a target. */
+.select-wrap { position: relative; display: block; }
+.select-wrap::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--color-portal-control);
+  border-radius: var(--radius-portal-control); background: var(--fill-portal-field); }
+.select-wrap::after { content: ""; position: absolute; right: var(--space-portal-row); top: 50%; width: var(--size-portal-chevron); height: var(--size-portal-chevron);
+  translate: 0 -50%; pointer-events: none; background: currentColor; opacity: .6;
+  -webkit-mask: var(--chevron) center / contain no-repeat; mask: var(--chevron) center / contain no-repeat; }
+.select { appearance: none; -webkit-appearance: none; position: relative; display: block; width: 100%; height: var(--size-portal-hit);
+  margin-block: calc((var(--size-portal-button) - var(--size-portal-hit)) / 2);
+  padding: 0 calc(var(--space-portal-row) + var(--size-portal-chevron) + var(--space-portal-inline)) 0 var(--space-portal-row); border: 0;
+  border-radius: var(--radius-portal-control); background: transparent; color: var(--color-portal-foreground); font: var(--type-portal-input); cursor: pointer; }
+.select option { color: var(--color-portal-foreground); background: var(--color-portal-card); }
+
+/* Switch — a 44 x 20 track, a 24 x 16 thumb; 44 px high to a finger. */
+ui-switch { position: relative; display: inline-flex; align-items: center; flex: none; width: var(--size-portal-switch-width); height: var(--size-portal-switch-height);
+            padding: var(--space-portal-line); border-radius: var(--radius-portal-pill); background: var(--color-portal-control); cursor: pointer;
+            transition: background-color var(--duration-portal-switch); }
+ui-switch::after { content: ""; position: absolute; inset: calc((var(--size-portal-switch-height) - var(--size-portal-hit)) / 2) 0; }
+ui-switch[data-checked] { background: var(--color-portal-primary); }
+ui-switch[data-disabled] { opacity: .5; cursor: default; }
+ui-switch-thumb { display: block; width: var(--size-portal-thumb-width); height: var(--size-portal-thumb-height); border-radius: var(--radius-portal-pill);
+                  background: var(--color-portal-on-primary); box-shadow: var(--shadow-portal-switch-thumb); transition: translate var(--duration-portal-switch); }
+ui-switch-thumb[data-checked] { translate: calc(var(--size-portal-switch-width) - 2 * var(--space-portal-line) - var(--size-portal-thumb-width)) 0; }
+
+/* Radio — a filled 18 px circle */
+.radios { display: grid; }
+.radio-row + .radio-row { box-shadow: 0 -1px 0 var(--color-portal-border); }
+.radio-row { cursor: pointer; }
+.radio-row .status { flex: none; color: var(--color-portal-muted-foreground); }  /* an agent's state, on the row's right edge */
+.radio-row .status.ok { color: var(--color-portal-success); }
+ui-radio { display: grid; place-items: center; flex: none; width: var(--size-portal-icon); height: var(--size-portal-icon); border-radius: 50%;
+           box-shadow: inset 0 0 0 var(--stroke-portal-radio) var(--color-portal-control); cursor: pointer; }
+ui-radio[data-checked] { background: var(--color-portal-primary); box-shadow: none; }
+ui-radio-indicator[data-checked] { width: var(--size-portal-dot); height: var(--size-portal-dot); border-radius: 50%; background: var(--color-portal-on-primary); }
+.radio-row.off { color: var(--color-portal-muted-foreground); cursor: default; }
+ui-radio[data-disabled] { opacity: .5; cursor: default; }
+/* under its row, at the label's edge: the radio and the row's gap in, and up over the card's gap and 4 px of the row */
+.radio-desc { margin: calc(-1 * (var(--space-portal-stack) + var(--space-portal-tight))) 0 0 calc(var(--size-portal-icon) + var(--space-portal-row));
+              font: var(--type-portal-caption); color: var(--color-portal-muted-foreground); }
+
+/* Slider — an 8 px track, a white 24 x 16 thumb; the thumb's ::after is 44 x 44. */
+.slider { display: flex; align-items: center; gap: var(--space-portal-value); }
+ui-slider-control { flex: 1; display: flex; align-items: center; height: var(--size-portal-slider); }
+ui-slider-track { position: relative; flex: 1; height: var(--size-portal-track); border-radius: var(--radius-portal-pill); background: var(--color-portal-track); }
+ui-slider-indicator { height: 100%; border-radius: var(--radius-portal-pill); background: var(--color-portal-primary); }
+ui-slider-thumb { width: var(--size-portal-thumb-width); height: var(--size-portal-thumb-height);
+                  translate: -50% calc((var(--size-portal-track) - var(--size-portal-thumb-height)) / 2);
+                  border-radius: var(--radius-portal-pill); background: var(--color-portal-on-primary); box-shadow: var(--shadow-portal-slider-thumb); }
+ui-slider-thumb::after { content: ""; position: absolute;
+  inset: calc((var(--size-portal-thumb-height) - var(--size-portal-hit)) / 2) calc((var(--size-portal-thumb-width) - var(--size-portal-hit)) / 2); }
+ui-slider[data-disabled] { opacity: .5; }
+ui-slider-value { min-width: var(--size-portal-value-column); text-align: left;  /* the value sits 12 px from the track, whatever its width */
+                  font: var(--type-portal-label); font-weight: 600; font-variant-numeric: var(--font-variant-portal-reading); }
+
+/* Progress — 12 px */
+ui-progress-track { display: block; height: var(--size-portal-progress); border-radius: var(--radius-portal-pill); background: var(--color-portal-track); overflow: hidden; }
+ui-progress-indicator { display: block; height: 100%; border-radius: var(--radius-portal-pill); background: var(--color-portal-success); }
+.progress { display: grid; gap: var(--space-portal-inline); }
+
+/* Drawer — a floating sheet inset 8 px with the card's corners. The library slides it by its own spring, and fades it
+   instead when the phone asks for reduced motion; --duration-portal-drawer holds that motion's length (0 then). */
+ui-drawer-backdrop { position: fixed; inset: 0; background: var(--color-portal-scrim); backdrop-filter: blur(var(--blur-portal-scrim)); }
+ui-drawer-content { width: calc(100% - 2 * var(--space-portal-heading)); max-width: var(--size-portal-drawer-width); max-height: var(--size-portal-drawer-height);
+                    overflow: auto; scroll-padding-block: var(--space-portal-stack);
+                    margin: 0 auto var(--space-portal-heading); padding: var(--space-portal-row) var(--space-portal-card) var(--space-portal-card);
+                    border-radius: var(--radius-portal-card); background: var(--color-portal-card); color: var(--color-portal-foreground);
+                    box-shadow: var(--shadow-portal-popover), 0 0 0 1px var(--color-portal-border); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-portal-tight); }
+ui-drawer-title { font: var(--type-portal-sheet-title); }
+.sheet-head.with-badge { justify-content: flex-start; gap: var(--space-portal-row); }
+.lock-badge { display: grid; place-items: center; width: var(--size-portal-button); height: var(--size-portal-button); border-radius: var(--radius-portal-pill);
+              background: var(--color-portal-muted); color: var(--color-portal-muted-foreground); }
+
+/* The unit out of reach */
+.banner { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--space-portal-inline);
+          padding: var(--space-portal-banner) var(--space-portal-page); background: var(--color-portal-banner); color: var(--color-portal-foreground); font: var(--type-portal-label); }
+.banner [data-icon] { color: var(--color-portal-destructive); }
+main[data-offline] { opacity: .45; }
+
+/* BYTE 90 Customize: the face on the panel's own ground, iOS's squircle — a superellipse (n = 5), drawn as a mask, since
+   Safari has no corner-shape. */
+.avatar { --avatar-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100.00 50.00 L99.98 64.28 L99.92 68.84 L99.83 72.14 L99.69 74.82 L99.52 77.11 L99.31 79.12 L99.06 80.92 L98.77 82.55 L98.44 84.05 L98.07 85.43 L97.66 86.71 L97.20 87.89 L96.71 89.00 L96.17 90.03 L95.58 91.00 L94.94 91.90 L94.26 92.74 L93.53 93.53 L92.74 94.26 L91.90 94.94 L91.00 95.58 L90.03 96.17 L89.00 96.71 L87.89 97.20 L86.71 97.66 L85.43 98.07 L84.05 98.44 L82.55 98.77 L80.92 99.06 L79.12 99.31 L77.11 99.52 L74.82 99.69 L72.14 99.83 L68.84 99.92 L64.28 99.98 L50.00 100.00 L35.72 99.98 L31.16 99.92 L27.86 99.83 L25.18 99.69 L22.89 99.52 L20.88 99.31 L19.08 99.06 L17.45 98.77 L15.95 98.44 L14.57 98.07 L13.29 97.66 L12.11 97.20 L11.00 96.71 L9.97 96.17 L9.00 95.58 L8.10 94.94 L7.26 94.26 L6.47 93.53 L5.74 92.74 L5.06 91.90 L4.42 91.00 L3.83 90.03 L3.29 89.00 L2.80 87.89 L2.34 86.71 L1.93 85.43 L1.56 84.05 L1.23 82.55 L0.94 80.92 L0.69 79.12 L0.48 77.11 L0.31 74.82 L0.17 72.14 L0.08 68.84 L0.02 64.28 L0.00 50.00 L0.02 35.72 L0.08 31.16 L0.17 27.86 L0.31 25.18 L0.48 22.89 L0.69 20.88 L0.94 19.08 L1.23 17.45 L1.56 15.95 L1.93 14.57 L2.34 13.29 L2.80 12.11 L3.29 11.00 L3.83 9.97 L4.42 9.00 L5.06 8.10 L5.74 7.26 L6.47 6.47 L7.26 5.74 L8.10 5.06 L9.00 4.42 L9.97 3.83 L11.00 3.29 L12.11 2.80 L13.29 2.34 L14.57 1.93 L15.95 1.56 L17.45 1.23 L19.08 0.94 L20.88 0.69 L22.89 0.48 L25.18 0.31 L27.86 0.17 L31.16 0.08 L35.72 0.02 L50.00 0.00 L64.28 0.02 L68.84 0.08 L72.14 0.17 L74.82 0.31 L77.11 0.48 L79.12 0.69 L80.92 0.94 L82.55 1.23 L84.05 1.56 L85.43 1.93 L86.71 2.34 L87.89 2.80 L89.00 3.29 L90.03 3.83 L91.00 4.42 L91.90 5.06 L92.74 5.74 L93.53 6.47 L94.26 7.26 L94.94 8.10 L95.58 9.00 L96.17 9.97 L96.71 11.00 L97.20 12.11 L97.66 13.29 L98.07 14.57 L98.44 15.95 L98.77 17.45 L99.06 19.08 L99.31 20.88 L99.52 22.89 L99.69 25.18 L99.83 27.86 L99.92 31.16 L99.98 35.72Z'/%3E%3C/svg%3E");
+          position: relative; justify-self: center; width: var(--size-portal-avatar); aspect-ratio: 1; background: var(--color-portal-avatar);
+          -webkit-mask: var(--avatar-mask) center / 100% 100% no-repeat; mask: var(--avatar-mask) center / 100% 100% no-repeat; }
+/* The avatar sits on the page above the Customize card; it opens the Customize drawer, and its pencil badge says so. */
+.hero { grid-column: 1 / -1; display: grid; justify-items: center; padding-top: var(--space-portal-heading); }
+.avatar-btn { position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer;
+              border-radius: var(--radius-portal-avatar); }  /* the ring follows the squircle's corner */
+.avatar-btn > .avatar { display: block; }
+.edit-badge { position: absolute; right: calc(-1 * var(--space-portal-badge-offset)); bottom: calc(-1 * var(--space-portal-badge-offset)); display: grid; place-items: center;
+              width: var(--size-portal-badge); height: var(--size-portal-badge); border-radius: 50%; background: var(--color-portal-primary);
+              color: var(--color-portal-on-primary); box-shadow: 0 0 0 var(--stroke-portal-badge-ring) var(--color-portal-page); }
+.avatar canvas { display: block; width: 100%; height: 100%; }
+.avatar .fx { position: absolute; inset: 0; pointer-events: none; }
+.avatar[data-fx="scanlines"] .fx { background: var(--fill-portal-scanlines); }
+/* A colour picker's two tracks: the hue wheel unrolled, and saturation from white to the hue picked at full colour, so
+   each thumb sits on the colour it gives. A 1 px ring keeps the white end visible on the light card. */
+.slider.hue ui-slider-track { background: var(--picker-portal-hue); }
+.slider.sat ui-slider-track { background: linear-gradient(to right, var(--picker-portal-white), var(--picker-end, var(--picker-portal-white))); box-shadow: var(--shadow-portal-picker); }
+/* Choices as chips; a pack item is shown locked — muted, with the lock, and opens the unlock drawer. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-portal-inline); }
+/* One line that scrolls sideways, running to the card's edges past its 24 px padding, and starting and stopping at the
+   padding's line. The scroller leaves 6 px above and below a 32 px chip ((44 - 32) / 2), so the chip's 44 px hit area and
+   its focus mark (2 px + 2 px offset) are whole; the same margin hands the room back, so the row sits where a plain one
+   would. A chip focused while scrolled part way off is scrolled fully in, ring with it, by the 24 px scroll padding. */
+.chips.scroller { --chip-room: calc((var(--size-portal-hit) - var(--size-portal-chip)) / 2);
+                  flex-wrap: nowrap; overflow-x: auto; margin: calc(-1 * var(--chip-room)) calc(-1 * var(--space-portal-card));
+                  padding: var(--chip-room) var(--space-portal-card); scroll-padding-inline: var(--space-portal-card);
+                  scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
+.chips.scroller::-webkit-scrollbar { display: none; }
+.chips.scroller > .chip { flex: none; scroll-snap-align: start; }
+/* The last chip snaps by its end: its start lies past the furthest the row scrolls, so focus brought it in and the start
+   snap threw it back out, its mark with it. */
+.chips.scroller > .chip:last-child { scroll-snap-align: end; }
+.chip { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; gap: var(--space-portal-compact);
+        height: var(--size-portal-chip); padding: 0 var(--space-portal-chip); border-radius: var(--radius-portal-control);
+        border: 1px solid var(--color-portal-border); font: var(--type-portal-label); cursor: pointer; }
+.chip::after { content: ""; position: absolute; inset: calc((var(--size-portal-chip) - var(--size-portal-hit)) / 2 - 1px) -1px; }
+.chip:hover { background: var(--color-portal-muted); }
+.chip[aria-checked="true"] { background: var(--color-portal-primary); border-color: var(--color-portal-primary); color: var(--color-portal-on-primary); }
+.chip.locked { color: var(--color-portal-muted-foreground); background: var(--color-portal-muted); border-color: transparent; }
+.chip.locked [data-icon] svg { width: var(--size-portal-icon-small); height: var(--size-portal-icon-small); }
+/* The drawer's three groups, one at a time, switched by a segmented control: a muted track, the picked segment raised on the
+   card colour. Tabs underneath, so arrows move along it and each panel is named. */
+.segments { display: grid; gap: var(--space-portal-stack); }
+.segments ui-tabs-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-portal-line); padding: var(--space-portal-segment);
+                         border-radius: var(--radius-portal-control); background: var(--color-portal-muted); }
+.segments ui-tabs-tab button { all: unset; box-sizing: border-box; position: relative; display: block; width: 100%; height: var(--size-portal-segment); text-align: center;
+                               border-radius: var(--radius-portal-segment); font: var(--type-portal-label); line-height: var(--size-portal-segment); color: var(--color-portal-muted-foreground); cursor: pointer; }
+.segments ui-tabs-tab button::after { content: ""; position: absolute; inset: calc((var(--size-portal-segment) - var(--size-portal-hit)) / 2) 0; }
+.segments ui-tabs-tab button[aria-selected="true"] { background: var(--color-portal-segment); color: var(--color-portal-foreground); box-shadow: var(--shadow-portal-segment); }
+.segments ui-tabs-panel { display: grid; gap: var(--space-portal-stack); align-content: start; min-width: 0; }
+/* Customize is a full-height drawer: its title, the face at the card's size and the segments are a header that stays put,
+   the panel scrolls under it, and Reset, Cancel and Save stay at the foot. The panel spans the drawer's width, its own 24 px
+   padding in place of the drawer's, so a chip row still runs edge to edge and its room keeps every ring whole. */
+/* Frosted glass, Apple's material: a drawer's sticky header and foot are its surface at 72 % (light) or 80 % (dark) over saturate(180 %) blur(20 px), and the
+   content scrolls under them. The scroller is the whole drawer, so its first and last items rest clear of the glass (the header and
+   foot are in the flow) and a focus scroll keeps 16 px past the glass, measured into --glass-head-h and --glass-foot-h. With no
+   backdrop-filter, or when the phone asks for reduced transparency, they are the opaque card, as before. */
+.glass-head, .glass-foot { position: sticky; z-index: 2; background: var(--color-portal-glass);
+                           -webkit-backdrop-filter: saturate(var(--saturate-portal-glass)) blur(var(--blur-portal-glass));
+                           backdrop-filter: saturate(var(--saturate-portal-glass)) blur(var(--blur-portal-glass)); }
+.glass-head { top: 0; }
+.glass-foot { bottom: 0; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-head, .glass-foot { background: var(--color-portal-card); } }
+@media (prefers-reduced-transparency: reduce) { .glass-head, .glass-foot { background: var(--color-portal-card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+ui-drawer-content { scroll-padding-top: calc(var(--glass-head-h, 0px) + var(--space-portal-stack)); scroll-padding-bottom: calc(var(--glass-foot-h, 0px) + var(--space-portal-stack)); }
+/* A sticky box rests inside its scroller's padding, so a plain sheet's header and foot offset by the drawer's padding (12 above, 24 below) to sit flush with its edges. */
+/* A plain sheet's header and foot take the drawer's padding as their own: 12 above the header, 24 at the sides, 24 below the foot; and the same 16
+   (space.portal-stack) below the header's last control as above the foot's first, so a hairline between them has the same room on both sides. */
+ui-drawer-content > .sheet-head.glass-head { top: calc(-1 * var(--space-portal-row)); margin: calc(-1 * var(--space-portal-row)) calc(-1 * var(--space-portal-card)) 0; padding: var(--space-portal-row) var(--space-portal-card) var(--space-portal-stack); }
+ui-drawer-content > .sheet-actions.glass-foot { --reach: var(--space-portal-focus-room); bottom: calc(-1 * var(--space-portal-card));
+  margin: var(--reach) calc(-1 * var(--space-portal-card)) calc(-1 * var(--space-portal-card)); padding: calc(var(--space-portal-stack) - var(--reach)) var(--space-portal-card) var(--space-portal-card); }  /* the foot starts below a field's focus ring (4 px, which also holds the 44 px field's 2 px past its box), and keeps the 16 px above its buttons */
+ui-drawer-content[data-scrolled] .glass-head { box-shadow: 0 1px 0 var(--color-portal-border); }
+/* Text on the glass: what is paler than the foreground takes --color-portal-glass-muted, and an alert is its destructive icon with its words
+   in the foreground, since the muted and destructive colours fall under their floors on glass over a blue slider. A focus mark on the glass
+   sits on a 6 px halo of the card (the 2 px offset, the 2 px mark and 2 px more), so it is read against the card, not what shows through. */
+.glass-foot small:not(.form-err):not(.warn), .glass-foot .desc { color: var(--color-portal-glass-muted); }
+/* The password field on the glass takes its own edge, which holds 3:1 over what shows through. */
+.glass-foot .input-group { border-color: var(--color-portal-glass-edge); }
+.glass-foot .form-err { display: flex; align-items: flex-start; gap: var(--space-portal-inline); color: var(--color-portal-foreground); }
+.glass-foot .form-err::before { content: ""; flex: none; width: var(--size-portal-icon); height: var(--size-portal-icon); background: var(--color-portal-destructive);
+  -webkit-mask: var(--icon-portal-alert) center / 100% no-repeat; mask: var(--icon-portal-alert) center / 100% no-repeat; }
+.glass-head :focus-visible, .glass-foot :focus-visible, .glass-foot .input-group:has(:focus-visible) { box-shadow: 0 0 0 calc(2 * var(--space-portal-focus-offset) + var(--stroke-portal-focus)) var(--color-portal-card); }
+/* A field's group carries the halo, whichever of its parts has focus. A part (the input, the show button) takes none of
+   its own: its box lies inside the field, so its halo would lay the card's colour over the field's edge and fill. A
+   focused show button's ring sits inside the field on its opaque fill, not on the glass, so it needs no halo there.
+   This rule wins by coming after the halo rule above at the same weight, (0,3,0) once the build folds that list into
+   :is(): keep it below that rule. */
+.glass-foot .input-group :focus-visible { box-shadow: none; }
+.glass-head .segments ui-tabs-tab button[aria-selected="true"]:focus-visible, .glass-head ui-tabs-tab button[aria-selected="true"]:focus-visible { box-shadow: var(--shadow-portal-segment), 0 0 0 calc(2 * var(--space-portal-focus-offset) + var(--stroke-portal-focus)) var(--color-portal-card); }  /* a hairline under the header once content is beneath it */
+
+/* Customize is a full-height drawer and the scroller itself: the title, the face and the segments are the glass header, Reset, Cancel and
+   Save the glass foot, and a group's controls scroll under both. The panel spans the drawer's width with its own 24 px padding, so a chip row
+   still runs edge to edge and its room keeps every ring whole. */
+.tune-sheet { height: calc(100dvh - 2 * var(--space-portal-heading)); max-height: none; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;
+              overscroll-behavior: contain; padding: 0; }
+.tune-sheet .segments { flex: 1 0 auto; display: block; }
+.tune-head { padding: var(--space-portal-row) var(--space-portal-card) var(--space-portal-stack); }
+.tune-head > .avatar { flex: none; width: var(--size-portal-avatar-drawer); margin: var(--space-portal-tight) auto var(--space-portal-stack); }
+.tune-head .sheet-head { margin-bottom: 0; padding-bottom: var(--space-portal-tight); }
+.tune-sheet .segments ui-tabs-panel { overflow: visible; margin: 0; padding: var(--space-portal-stack) var(--space-portal-card); }
+/* The foot: the hairline, then the alert's line when there is one (a refusal, out of reach, a failed save), then the buttons. */
+.tune-foot { flex: none; display: flex; flex-direction: column; margin: 0; padding: var(--space-portal-stack) var(--space-portal-card) var(--space-portal-card);
+             box-shadow: 0 -1px 0 var(--color-portal-border); }
+.tune-foot > small:not(:empty):not([hidden]) { margin-bottom: var(--space-portal-row); }
+.tune-status.warn { display: flex; align-items: flex-start; gap: var(--space-portal-inline); color: var(--color-portal-foreground); }
+.tune-status.warn [data-icon] { color: var(--color-portal-destructive); }
+.tune-sheet .sheet-actions { margin: 0; }
+.tune-sheet .row { min-height: var(--size-portal-button); }
+/* Nearby networks is a full-height drawer too, in every state, so nothing moves when the scan's networks arrive: the
+   list, or its empty, scanning or failed line, fills the room under the title and scrolls; the join form — the
+   password, its lines, Cancel and Join — stays at the foot behind a divider, reachable over a long list. The list
+   keeps the focus mark's room above its first row and below its last, so the scroller never cuts a ring; the tight gap
+   under it is the pair gap from the list to the divider. */
+.nearby-sheet { height: var(--size-portal-drawer-height); display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0; }
+.nearby-sheet > .sheet-head.glass-head { margin: 0; padding: var(--space-portal-row) var(--space-portal-card) var(--space-portal-stack); }
+.nearby-sheet > .nearby { flex: 1 0 auto; margin: 0; padding: var(--space-portal-focus-room) var(--space-portal-card) var(--space-portal-inline); }
+.nearby-sheet > .sheet-empty { flex: 1 0 auto; align-content: center; padding: 0 var(--space-portal-card); }
+.nearby-sheet > .sheet-actions.glass-foot { margin: 0; padding: var(--space-portal-stack) var(--space-portal-card) var(--space-portal-card); }
+.nearby-sheet > .form.glass-foot { flex: none; margin: 0; padding: var(--space-portal-stack) var(--space-portal-card) var(--space-portal-card); box-shadow: 0 -1px 0 var(--color-portal-border); }
+.nearby-sheet > [hidden] { display: none; }
+
+/* Last, so no earlier rule (all: unset, outline: none) takes it away.
+   Focus: one mark on every interactive element — a 2 px blue outline, 2 px off its edge, following its corners. */
+:focus-visible { outline: var(--stroke-portal-focus) solid var(--color-portal-focus); outline-offset: var(--space-portal-focus-offset); }
+/* A segment's rule (`.segments ui-tabs-tab button`, all: unset) outranks the bare :focus-visible, so it takes the mark by name. */
+.segments ui-tabs-tab button:focus-visible { outline: var(--stroke-portal-focus) solid var(--color-portal-focus); outline-offset: var(--space-portal-focus-offset); }
+.input-group .input:focus-visible { outline: none; }               /* the field's group carries it */
+.input-group:has(.input:focus-visible) { outline: var(--stroke-portal-focus) solid var(--color-portal-focus); outline-offset: var(--space-portal-focus-offset); }
+.select:focus-visible { outline-offset: calc(var(--space-portal-focus-offset) - (var(--size-portal-hit) - var(--size-portal-button)) / 2); }  /* the select is 44 px over a 40 px field */
+ui-slider-thumb input:focus-visible { outline: none; }               /* the thumb carries it */
+ui-slider-thumb:has(:focus-visible) { outline: var(--stroke-portal-focus) solid var(--color-portal-focus); outline-offset: var(--space-portal-focus-offset); }
+/* A list item's ring spans its whole row and is concentric with its card: it reaches to 6 px inside the card's edge, so
+   its corner is the card's 14 px - 6 = 8 px. A saved network's ring is its row's, drawn while the network's own button has focus. */
+.list > .net, .list > .scan-item { position: relative; }
+:is(.net .join, .list > .scan-item):focus-visible { outline: none; }
+:is(.list > .net:has(> .join:focus-visible), .list > .scan-item:focus-visible)::after {
+  content: ""; position: absolute; inset: calc(-1 * var(--space-portal-focus-offset)) calc(var(--space-portal-row-ring) - var(--space-portal-card));
+  border: var(--stroke-portal-focus) solid var(--color-portal-focus); border-radius: var(--radius-portal-control); pointer-events: none; }

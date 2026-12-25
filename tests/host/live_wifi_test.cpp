@@ -13,7 +13,8 @@
 // the access point is named from the station's MAC, as the old named it, its toggle reaches the service only as a change,
 // its password is on Settings' row only while it is on, and the service's event brings a password made since; that a
 // start that failed is handed to Settings once, in the one pass that draws the toggle Off, and an older event, a toggle
-// already Off, a press before the pass and the radio's off hand it nothing; and that every lock is released.
+// already Off, a press before the pass and the radio's off hand it nothing; that the setup page's server starts once
+// the access point is up and stops with it, outside the display's lock; and that every lock is released.
 // host-sources: components/folloup/live_wifi.cpp
 // Build and run: bash tests/host/run.sh live_wifi
 
@@ -29,6 +30,7 @@
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "mbedtls/platform_util.h"
+#include "web_portal.h"
 #include "wifi_service.h"
 
 namespace ws = wifi_service;
@@ -101,6 +103,11 @@ std::vector<WifiState> s_bar;
 std::vector<std::string> s_wiped;
 std::vector<bool> s_network_told;  // what the time service heard of the connection, each event
 std::vector<bool> s_gemini_told;   // what the Gemini service heard of it
+bool s_portal = false;             // the setup page's server runs
+int s_portal_starts = 0;
+int s_portal_stops = 0;
+bool s_portal_locked = false;      // a start or stop was asked with the display's lock held
+esp_err_t s_portal_start_err = ESP_OK;
 
 void OnBar(WifiState state) { s_bar.push_back(state); }
 void NoteWiped(void *buf, size_t len) { s_wiped.emplace_back(static_cast<const char *>(buf), len); }
@@ -221,6 +228,24 @@ void SetNetworkConnected(bool connected) { s_network_told.push_back(connected); 
 namespace gemini_service {
 void SetNetworkState(bool connected) { s_gemini_told.push_back(connected); }
 }  // namespace gemini_service
+
+// The setup page's server: whether it runs, and each start and stop asked, with whether the display's lock was held.
+namespace web_portal {
+esp_err_t Start()
+{
+    ++s_portal_starts;
+    s_portal_locked = s_portal_locked || s_locks != s_unlocks;
+    s_portal = s_portal_start_err == ESP_OK;
+    return s_portal_start_err;
+}
+void Stop()
+{
+    ++s_portal_stops;
+    s_portal_locked = s_portal_locked || s_locks != s_unlocks;
+    s_portal = false;
+}
+bool Running() { return s_portal; }
+}  // namespace web_portal
 
 extern "C" lv_result_t lv_async_call(lv_async_cb_t cb, void *)
 {
@@ -810,6 +835,65 @@ void TestDrawing()
 
 }  // namespace
 
+// The setup page's server follows the access point as each of the service's events holds it, with the radio on: not
+// started while it is only asked, started once it is up, asked again by a later event when a start failed (its own
+// timer retries between), stopped when the toggle or the radio ends it, and asked with the display's lock never held,
+// even when the lock is refused (FOLLOUP_UI_PORT §19, The setup page's server).
+void TestSetupPage()
+{
+    const auto access_point = [](bool asked, bool up) {
+        s_service.ui.access_point = asked;
+        s_service.ui.access_point_up = up;
+    };
+    s_service.accept = true;
+    s_service.ui.wifi_enabled = true;
+    access_point(false, false);
+    Tell(ws::State::kIdle, "ACCESS_POINT_OFF");
+    s_portal_starts = s_portal_stops = 0;
+    s_portal_locked = false;
+
+    access_point(true, false);
+    Tell(ws::State::kIdle);
+    Check(!s_portal && s_portal_starts == 0, "asked but not up yet: the setup page not started");
+    s_portal_stops = 0;
+    access_point(true, true);
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Check(s_portal && s_portal_starts == 1, "the access point up: the setup page started");
+    Tell(ws::State::kConnected, "10.0.0.7");
+    Check(s_portal && s_portal_stops == 0, "a later event while it is up keeps it up");
+
+    web_portal::Stop();
+    s_portal_stops = 0;
+    s_portal_start_err = ESP_ERR_NO_MEM;
+    Tell(ws::State::kIdle);
+    Check(!s_portal, "a start that failed leaves it down");
+    s_portal_start_err = ESP_OK;
+    Tell(ws::State::kIdle);
+    Check(s_portal, "and the next event asks again");
+
+    access_point(false, false);
+    Tell(ws::State::kIdle, "ACCESS_POINT_OFF");
+    Check(!s_portal && s_portal_stops == 1, "the toggle off: the setup page stopped");
+
+    access_point(true, true);
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    s_service.ui.wifi_enabled = false;
+    Tell(ws::State::kIdle);
+    Check(!s_portal, "the radio off, though the access point was up: stopped");
+
+    s_service.ui.wifi_enabled = true;
+    s_lock_ok = false;
+    Tell(ws::State::kIdle, "ACCESS_POINT_ON");
+    Check(s_portal, "the display's lock refused: started all the same");
+    access_point(false, false);
+    Tell(ws::State::kIdle, "ACCESS_POINT_OFF");
+    Check(!s_portal, "and stopped all the same");
+    s_lock_ok = true;
+    Check(!s_portal_locked, "never asked with the display's lock held");
+    Check(s_locks == s_unlocks, "every lock released");
+    Pass();
+}
+
 int main()
 {
     mbedtls_test_zeroize_spy = NoteWiped;
@@ -826,6 +910,7 @@ int main()
     TestAccessPoint();
     TestAccessPointLate();
     TestAccessPointFailure();
+    TestSetupPage();
     std::printf("live_wifi: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

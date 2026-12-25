@@ -1632,3 +1632,25 @@
 {"at": "2026-12-25T11:52:14", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key up"}
 {"at": "2026-12-25T11:52:32", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P key ok"}
 {"at": "2026-12-25T11:52:32", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port $P"}
+{"at": "2026-12-25T12:45:35", "agent": "claude", "kind": "action", "what": "deleted from the repo", "path": "sdkconfig"}
+{"at": "2026-12-25T12:45:35", "agent": "claude", "kind": "action", "what": "deleted from the repo", "path": "build-bench/sdkconfig"}
+{"at": "2026-12-25T13:13:00", "kind": "kit", "task": "web portal slice 2: the setup page approved in slice 0 brought into web/portal with its build, embed and budget, and a web_portal component from Byte 90 serving it on the access point only — the HTTP server, captive DNS, phone-probe redirects and GET /api/state; no write routes yet", "base": "9e5663e", "files": [".agents/skills/esp-idf-app/references/lifecycle.md"], "text": ".agents/skills/esp-idf-app/references/lifecycle.md: the §3 task table lists web_portal's httpd and portal_dns tasks at priority 3, under LVGL and the input watcher; .agents/project.py: MANAGED holds components/web_portal/www/, the host check runs on components/web_portal/, the three services and web/portal/contract.json, and the app-reviewer judges components/web_portal/ (the person's yes, 2026-12-25)"}
+{"at": "2026-12-25T13:52:12", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": ""}
+{"at": "2026-12-25T13:52:12", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": ""}
+{"at": "2026-12-25T13:53:04", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": ""}
+{"at": "2026-12-25T13:53:26", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-25T13:53:41", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-25T13:54:00", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok"}
+{"at": "2026-12-25T13:54:16", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-25T13:54:32", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key down"}
+{"at": "2026-12-25T13:54:48", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "key ok", "asked": true}
+{"at": "2026-12-25T13:55:10", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "", "asked": true}
+{"at": "2026-12-25T14:31:43", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-25T14:32:06", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561", "asked": true}
+{"at": "2026-12-25T14:32:26", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561", "asked": true}
+{"at": "2026-12-25T14:53:57", "agent": "claude", "kind": "action", "what": "deleted from the repo", "path": "sdkconfig"}
+{"at": "2026-12-25T15:00:44", "agent": "claude", "kind": "action", "what": "deleted from the repo", "path": "sdkconfig"}
+{"at": "2026-12-25T15:06:05", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--build-dir $S/build-base --port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-25T16:23:39", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--build-dir $S/build-new"}
+{"at": "2026-12-25T16:24:20", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": ""}
+{"at": "2026-12-25T16:24:38", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "", "asked": true}

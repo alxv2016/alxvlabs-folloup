@@ -1,0 +1,8 @@
+{
+  "PUT /api/key": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_shape"
+    }
+  }
+}

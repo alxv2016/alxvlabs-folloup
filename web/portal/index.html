@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:," />
+  <title>FolloUp</title>
+  <!-- The theme follows the phone and changes with it, set before the first paint so the page never flashes the wrong one
+       (WEB_PORTAL §8). ?theme=light|dark is for the walk and the stills only. -->
+  <script>
+    (function () {
+      var root = document.documentElement
+      var scheme = matchMedia("(prefers-color-scheme: dark)")
+      var forced = new URLSearchParams(location.search).get("theme")
+      function follow() { root.dataset.theme = forced === "light" || forced === "dark" ? forced : scheme.matches ? "dark" : "light" }
+      follow()
+      scheme.addEventListener("change", follow)
+    })()
+  </script>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <p class="vh" id="page-status" role="status"></p>
+  <div class="banner" id="banner" role="alert" hidden><span data-icon="triangle-alert"></span>Can't reach FolloUp. Join its Wi-Fi again. Trying…</div>
+
+  <header class="top">
+    <span class="logo" data-logo aria-label="FolloUp" role="img"></span>
+    <div class="status">
+      <span class="badge wifi-badge off" id="wifi-badge"><i class="dot"></i><span id="wifi-word">Wi-Fi</span></span>
+    </div>
+  </header>
+
+  <main id="page" inert>
+    <div class="group top-group">
+      <section class="card" id="networks">
+        <div class="card-head"><span data-icon="globe-check"></span><h2>Recent networks</h2></div>
+        <small id="status-wifi" role="status" hidden></small>
+        <small class="err" id="err-wifi" role="alert" hidden></small>
+        <div class="list" id="saved"></div>
+      </section>
+    </div>
+
+    <div class="group">
+      <h2 class="overline">Device</h2>
+      <section class="card" id="time">
+        <div class="card-head"><span data-icon="clock"></span><h2>Time</h2></div>
+        <div class="reading"><p class="big" id="time-big">--:--</p><p class="desc" id="time-date"></p></div>
+        <div class="field"><span class="field-label" id="l-zone">Time zone</span>
+          <span class="select-wrap"><select class="select" id="sel-zone" aria-labelledby="l-zone"></select></span></div>
+        <div class="btns"><button class="btn outline" id="sync-time">Sync time</button><button class="btn ghost" id="hand-time">Set by hand</button></div>
+        <small class="err" id="err-time" role="alert" hidden></small>
+      </section>
+    </div>
+
+    <div class="group">
+      <h2 class="overline">AI Agents</h2>
+      <section class="card" id="agents">
+        <div class="card-head"><span data-icon="astroid"></span><h2 id="h-agent">Agents</h2></div>
+        <ui-radio-group aria-labelledby="h-agent" class="radios" id="agent-group">
+          <label class="radio-row"><ui-radio value="gemini"><ui-radio-indicator></ui-radio-indicator></ui-radio><span class="grow">Gemini</span><span class="status" data-agent-state="gemini"></span></label>
+        </ui-radio-group>
+        <small class="err" id="err-agent" role="alert" hidden></small>
+      </section>
+
+      <section class="card" id="keys">
+        <div class="card-head"><span data-icon="key-round"></span><h2>API Keys</h2></div>
+        <div class="list keys" id="key-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Every drawer is shared and sits outside the page, so the page can be inert while FolloUp is out of reach. -->
+  <ui-drawer id="wifi-sheet">
+    <ui-drawer-backdrop hidden></ui-drawer-backdrop>
+    <ui-drawer-content hidden class="nearby-sheet">
+      <div class="sheet-head glass-head"><ui-drawer-title>Nearby networks</ui-drawer-title></div>
+      <div class="list nearby" id="nearby" role="radiogroup" aria-label="Nearby networks"></div>
+      <div class="sheet-empty" id="nearby-empty" hidden><span class="empty-icon" data-icon="wifi" aria-hidden="true"></span><strong id="nearby-empty-line"></strong><small id="nearby-empty-hint"></small></div>
+      <div class="sheet-actions glass-foot" id="nearby-empty-actions" hidden><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="scan-again">Scan again</button></div>
+      <div class="form glass-foot" id="join-form">
+        <div class="pw-field" id="pw-field" hidden><label class="field-label" for="pw" id="pw-label">Password</label>
+          <ui-password-input class="input-group" id="pw-group">
+            <input id="pw" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <ui-password-input-toggle><button class="btn ghost icon" aria-label="Show password"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
+          </ui-password-input></div>
+        <p class="desc" id="join-hint" hidden></p>
+        <small id="join-status" role="status" hidden></small>
+        <small class="form-err" id="err-join" role="alert" hidden></small>
+        <div class="sheet-actions"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="join-go" disabled>Join</button></div>
+      </div>
+    </ui-drawer-content>
+  </ui-drawer>
+
+  <ui-drawer id="net-details">
+    <ui-drawer-backdrop hidden></ui-drawer-backdrop>
+    <ui-drawer-content hidden>
+      <div class="sheet-head glass-head"><ui-drawer-title id="net-title">Network</ui-drawer-title></div>
+      <dl class="details" id="net-rows"></dl>
+      <small class="form-err" id="err-forget" role="alert" hidden></small>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Close</button></ui-drawer-close><button class="btn destructive" id="forget-go">Forget</button></div>
+    </ui-drawer-content>
+  </ui-drawer>
+
+  <ui-drawer id="key-add">
+    <ui-drawer-backdrop hidden></ui-drawer-backdrop>
+    <ui-drawer-content hidden>
+      <div class="sheet-head glass-head"><ui-drawer-title id="key-add-title">Add key</ui-drawer-title></div>
+      <p class="desc" id="key-add-desc"></p>
+      <div class="form">
+        <label class="field-label" for="key-input" id="key-label">Key</label>
+        <ui-password-input class="input-group" id="key-group">
+          <input id="key-input" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <ui-password-input-toggle><button class="btn ghost icon" id="key-show" aria-label="Show key"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
+        </ui-password-input>
+        <small class="form-err" id="err-key" role="alert" hidden></small>
+      </div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="key-save" disabled>Save</button></div>
+    </ui-drawer-content>
+  </ui-drawer>
+
+  <ui-drawer id="key-delete">
+    <ui-drawer-backdrop hidden></ui-drawer-backdrop>
+    <ui-drawer-content hidden>
+      <div class="sheet-head glass-head"><ui-drawer-title id="key-delete-title">Delete key?</ui-drawer-title></div>
+      <p class="desc" id="key-delete-desc"></p>
+      <small class="form-err" id="err-key-delete" role="alert" hidden></small>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn destructive" id="key-delete-go">Delete</button></div>
+    </ui-drawer-content>
+  </ui-drawer>
+
+  <ui-drawer id="time-hand">
+    <ui-drawer-backdrop hidden></ui-drawer-backdrop>
+    <ui-drawer-content hidden>
+      <div class="sheet-head glass-head"><ui-drawer-title>Set time by hand</ui-drawer-title></div>
+      <div class="form">
+        <label class="field-label" for="hand-date">Date</label>
+        <div class="input-group"><input id="hand-date" class="input" type="date" /></div>
+        <label class="field-label" for="hand-clock">Time</label>
+        <div class="input-group"><input id="hand-clock" class="input" type="time" /></div>
+        <small class="form-err" id="err-hand" role="alert" hidden></small>
+      </div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="hand-save">Save</button></div>
+    </ui-drawer-content>
+  </ui-drawer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+## IDF Component Manager manifest for web_portal: cJSON, which builds GET /api/state's answer now and will parse the
+## write routes' bodies, at the version gemini_service takes, resolved into the committed dependencies.lock (APP_ARCHITECTURE §5). Private: only
+## the component's own files include cJSON.h.
+dependencies:
+  espressif/cjson:
+    version: '^1.7.19'
+    require: private

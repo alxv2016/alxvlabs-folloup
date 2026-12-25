@@ -38,4 +38,4 @@ idf_component_register(SRCS "folloup.cpp"
                                      devices storage_service recording_archive_service recording_service
                                      recording_session_service microphone_service timezone_service board board_config
                                      esp_timer wifi_service gemini_service transcription_service summary_service mbedtls
-                                     nvs_flash)
+                                     nvs_flash web_portal)

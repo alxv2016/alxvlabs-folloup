@@ -26,6 +26,7 @@
 #include "settings.h"
 #include "time_page.h"
 #include "timezone_service.h"
+#include "web_portal.h"
 #include "wifi.h"
 #include "wifi_service.h"
 
@@ -215,27 +216,11 @@ void ListSnapshot(const wifi_service::ScanSnapshot &snapshot)
     }
 }
 
-void OnEvent(const wifi_service::Event &event, void *)
+// A scan's news, under the lock: running, its list kept from `snapshot`, or failed with nothing listed.
+void TakeScan(wifi_service::State state, const wifi_service::ScanSnapshot &snapshot)
 {
     using wifi_service::State;
-    wifi_service::ScanSnapshot snapshot;
-    if (event.state == State::kScanCompleted) {
-        snapshot = wifi_service::GetScanSnapshot();  // before the lock: it copies every name
-    }
-    const wifi_service::UiState &ui = event.ui_state;
-    // Before the lock, as the old's app_shell told them: a join asks the network for the time and Google to check the
-    // Gemini key (FOLLOUP_UI_PORT §19).
-    timezone_service::SetNetworkConnected(ui.connected);
-    gemini_service::SetNetworkState(ui.connected);
-    if (!lvgl_display::Lock()) {
-        return;
-    }
-    // The saved network first, so the list this event builds keeps the one saved now.
-    if (ui.saved_ssid != s_saved || (ui.connected && ui.ssid == ui.saved_ssid)) {
-        s_saved_refused = false;  // another network saved, or the saved one joined: its password works
-    }
-    Copy(s_saved, ui.saved_ssid);
-    switch (event.state) {
+    switch (state) {
     case State::kScanning:
         s_scan = ScanPhase::kRunning;
         break;
@@ -250,6 +235,42 @@ void OnEvent(const wifi_service::Event &event, void *)
     default:
         break;
     }
+}
+
+// The setup page follows the access point as the service holds it, with no lock: served once it is up in the driver
+// with the radio on, stopped when the toggle, the radio's off or a failed start ends it. A half that failed is retried
+// by the page's own timer (FOLLOUP_UI_PORT §19, The setup page's server).
+void FollowSetupPage(const wifi_service::UiState &ui)
+{
+    if (ui.wifi_enabled && ui.access_point_up) {
+        (void)web_portal::Start();
+    } else {
+        web_portal::Stop();
+    }
+}
+
+void OnEvent(const wifi_service::Event &event, void *)
+{
+    using wifi_service::State;
+    wifi_service::ScanSnapshot snapshot;
+    if (event.state == State::kScanCompleted) {
+        snapshot = wifi_service::GetScanSnapshot();  // before the lock: it copies every name
+    }
+    const wifi_service::UiState &ui = event.ui_state;
+    // Before the lock, as the old's app_shell told them: a join asks the network for the time and Google to check the
+    // Gemini key (FOLLOUP_UI_PORT §19).
+    timezone_service::SetNetworkConnected(ui.connected);
+    gemini_service::SetNetworkState(ui.connected);
+    FollowSetupPage(ui);
+    if (!lvgl_display::Lock()) {
+        return;
+    }
+    // The saved network first, so the list this event builds keeps the one saved now.
+    if (ui.saved_ssid != s_saved || (ui.connected && ui.ssid == ui.saved_ssid)) {
+        s_saved_refused = false;  // another network saved, or the saved one joined: its password works
+    }
+    Copy(s_saved, ui.saved_ssid);
+    TakeScan(event.state, snapshot);
     s_connected = ui.connected;
     Copy(s_joined, ui.connected ? ui.ssid : std::string());
     Copy(s_joined_ip, ui.connected ? ui.ip_address : std::string());

@@ -1,0 +1,32 @@
+{
+  "PUT /api/time": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_value"
+    }
+  },
+  "PUT /api/key": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_value"
+    }
+  },
+  "DELETE /api/key": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_value"
+    }
+  },
+  "POST /api/wifi/join": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_value"
+    }
+  },
+  "DELETE /api/wifi/saved": {
+    "$status": 400,
+    "$body": {
+      "error": "bad_value"
+    }
+  }
+}

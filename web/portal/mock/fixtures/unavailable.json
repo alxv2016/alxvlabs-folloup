@@ -1,0 +1,14 @@
+{
+  "POST /api/wifi/scan": {
+    "$status": 409,
+    "$body": {
+      "error": "unavailable"
+    }
+  },
+  "POST /api/wifi/join": {
+    "$status": 409,
+    "$body": {
+      "error": "unavailable"
+    }
+  }
+}

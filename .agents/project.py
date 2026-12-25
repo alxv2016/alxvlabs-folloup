@@ -98,7 +98,8 @@ GENERATED = ("build/", "build-bench/", "out/", "coverage/", ".cache/", ".venv/",
 
 # Files a tool manages that ARE committed. An agent may edit one by hand, and git shows it; the tool's next run writes
 # over the edit, so change the manifest (main/idf_component.yml) too.
-MANAGED = ("dependencies.lock",)  # ESP-IDF's component manager
+MANAGED = ("dependencies.lock",  # ESP-IDF's component manager
+           "components/web_portal/www/")  # the setup page, gzipped by web/portal's build and embed.py (the person, 2026-12-25)
 
 # Third-party or generated folders whose text the injection flag treats as outside content, like a web page.
 # GENERATED and MANAGED folders are included automatically.
@@ -289,7 +290,10 @@ CHECKS = {
     # built and run with the computer's own compiler, no board and no ESP-IDF — the build-run-test skill.
     "host": {"run": ["bash", "tests/host/run.sh"],
              "when": ("components/lvgl_display/", "components/ui/", "components/widgets/", "components/design_tokens/",
-                      "components/folloup/", "components/router/", "DESIGN.md", "tests/host/"), "counts": True},
+                      "components/folloup/", "components/router/", "DESIGN.md", "tests/host/",
+                      # the setup page's server and the services its state reads (the person, 2026-12-25)
+                      "components/web_portal/", "components/wifi_service/", "components/gemini_service/",
+                      "components/timezone_service/", "web/portal/contract.json"), "counts": True},
     # The browser release: dist/ against its manifest — each part's size and hash, the Launchpad TOML, both READMEs, no
     # firmware change since its commit; passes while no dist/ exists (APP_ARCHITECTURE §8, the launchpad-dist skill).
     "dist": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--check"],
@@ -306,7 +310,8 @@ JUDGES = {
     "ux-designer": UI_PATHS,
     # The app's shape: main composes, the shell sequences, the hooks and the router, each feature (APP_ARCHITECTURE).
     "app-reviewer": ("main/", "components/app_shell/", "components/app_hooks/", "components/router/",
-                     "components/folloup/", "components/bench_console/", "components/hw_test/"),
+                     "components/folloup/", "components/bench_console/", "components/hw_test/",
+                     "components/web_portal/"),  # the setup page's server and DNS tasks (the person, 2026-12-25)
     # The board: bring-up, pins, the display drivers and the refresh, the devices, the build's settings, and the
     # spec and the refresh doc they answer to (the sticky-hardware skill and agent).
     "sticky-hardware": ("components/board/", "components/board_config/", "components/epaper/", "components/ssd1677/",

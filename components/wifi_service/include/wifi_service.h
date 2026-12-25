@@ -70,6 +70,7 @@ struct UiState {
     std::string netmask;          // the subnet mask the network gave with the address, dotted; empty when not joined
     int rssi = 0;
     bool access_point = false;    // asked on and not ended: by the toggle off, the radio off or a start that failed
+    bool access_point_up = false; // up in the driver, AP+STA with its config set: what a server on it may bind to
 };
 
 // A change, with why in `detail`: a disconnect's reason ("AUTH FAILED", "AP NOT FOUND", "HANDSHAKE TIMEOUT",

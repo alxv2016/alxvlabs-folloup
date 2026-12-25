@@ -21,6 +21,14 @@ node_modules/
 .venv/
 __pycache__/
 
+# The setup page's tooling (web/portal): its packages, its build — embedded gzipped in components/web_portal/www, which
+# is committed — and the walk's results and stills.
+web/portal/node_modules/
+web/portal/dist/
+web/portal/test-results/
+web/portal/test-report/
+web/portal/shots/
+
 # Editors and the OS
 .DS_Store
 .idea/

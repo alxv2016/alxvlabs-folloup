@@ -18,7 +18,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
 | 8 | [Browser flashing](#8-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, what NVS keeps, which way erases, the public repo |
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
-
+| 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
 ---
 
 ## 1. The shape
@@ -56,7 +56,8 @@ down at the board — never at a feature.**
 | `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
 | `components/transcription_service` | The earlier firmware's transcription service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
 | `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag) |
+| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/` and `GET /api/state`, and a captive DNS on its address. Its tasks are the server's `httpd` and the DNS's `portal_dns`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service`; ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag) |
 | `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot` and `help`; every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `heap`, `mbedtls`, `freertos`, `log` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `folloup`, FolloUp's screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
@@ -148,8 +149,9 @@ E1–E5.**
   its migration notes read, never by drifting.
 - **Managed components** — declared in `main/idf_component.yml`, or in a component's own `idf_component.yml` when only it
   needs one, resolved into `dependencies.lock` (committed) and downloaded into `managed_components/` (not committed).
-  Change a version with `idf.py update-dependencies`. `espressif/cjson` is `recording_archive_service`'s alone, private
-  to it: ESP-IDF 6 no longer has its own `json` component.
+  Change a version with `idf.py update-dependencies`. `espressif/cjson` is private to each of the four components that declare it:
+  `recording_archive_service`, `gemini_service`, `summary_service` and `web_portal`. ESP-IDF 6 no longer has its own
+  `json` component.
 - **`sdkconfig.defaults`** is the source; `sdkconfig` is generated from it and not committed.
 - **LVGL 9 and `espressif/esp_lvgl_port` 2** are the managed components, by major version: LVGL 9.6.0 costs the
   SSD1677's scans 1–5 ms a frame against 9.5.0, and the person keeps the newer LVGL
@@ -464,7 +466,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
   its commit. It passes while no `dist/` exists. That check runs when `dist/`, the skill or `README.md` changes, not
   on a firmware change. A firmware commit therefore leaves `dist/` stale until the next release run.
 - **`dist/` is committed** — it is the release the links serve, so neither `GENERATED` in `.agents/project.py` nor
-  `.gitignore` lists it.
+  `.gitignore` lists it. `web/portal/dist/` is another folder: the setup page's build, ignored, and inside the app
+  already, embedded from `components/web_portal/www` (§10).
 - **No secret ships** — `dist/` holds no NVS image, no `sdkconfig` and no log. The script refuses flash encryption or
   secure boot in the config, a Wi-Fi name or password in a Kconfig value, and a PEM private key in a part.
 - **The device's USB-C is a WCH CH343P** ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)), seen on a
@@ -519,3 +522,65 @@ The steps for a new version are the [launchpad-dist](../.agents/skills/launchpad
   pull request would publish that. The preview keeps only the image and its colour profile.
 - **Seeed's flasher on the CH343P is not yet seen** — ESP Launchpad's picker cannot see the chip (§8). No install
   through Seeed's flasher has been tried with this firmware.
+
+## 10. The setup page
+
+**The setup page is a web page a phone opens on the Sticky's access point: its source is `web/portal`, its build is
+gzipped into `components/web_portal/www` by `embed.py`, and the `web_portal` component serves it from flash.** It
+covers three parts only, Wi-Fi, the Gemini key and the time (`[P]` 2026-12-25, "just take what we need and add in
+the logic and replace the logo"). The server's
+behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
+
+| Path | Holds |
+| --- | --- |
+| `web/portal/src/`, `index.html` | The page: TypeScript on `@ui-sdk/web`, Byte 90's `styles.css` and `tokens.css`, FolloUp's logo |
+| `web/portal/contract.json` | Every route, the state's shape and each error's status, shared by the page, the mock and the firmware |
+| `web/portal/mock/` | A Vite dev-server middleware answering the contract from `mock/fixtures/`, never in the build |
+| `web/portal/tests/` | The Playwright stills at a phone's width, light and dark, on the mock |
+| `web/portal/budget.json` | The gzipped size budget, 120,000 bytes |
+| `web/portal/scripts/embed.py` | Gzips the build into `components/web_portal/www` and writes its table |
+| `components/web_portal/www/` | The gzipped files, `www_table.cpp` and `www_files.cmake`, written by `embed.py` and committed |
+| `components/web_portal/www_files.h` | The table's declaration, which the server reads the files through |
+
+### The page's look
+
+- **The page keeps Byte 90's web look, outside DESIGN.md's rules for the glass** (`[P]` 2026-12-25, "No design
+  changes to the web portal itself"). DESIGN.md's tokens, four levels, Bitcount
+  type and refresh rules are the e-paper's. The page runs in a phone's browser, in colour, in light and dark, and the
+  person approved its look as drafted. Its tokens are its own `tokens.css`, and FolloUp's logo follows the theme
+  (`fill="currentColor"`).
+- **A change to how it looks is the person's call on a new draft**, at a phone's width in both themes, like the first
+  draft. The UI skills' gates for the glass do not judge it.
+
+### Building and embedding
+
+- **Build:** `npm ci`, then `npm run build` in `web/portal` (`tsc --noEmit`, then Vite into `web/portal/dist/`, which
+  is ignored). It builds with Node 22 (`[MEAS]` 2026-12-25, Node 22.14.0). `@ui-sdk/web` is a beta package, pinned by `package-lock.json`.
+- **Embed:** `python3 web/portal/scripts/embed.py` from the repo root. Each file is gzipped once at level 9 with no
+  timestamp, so the same build gives the same bytes. A hashed name is cached for a year, and the index is `no-store`.
+  Stale files of an earlier build are removed.
+- **Check:** `embed.py --check` writes nothing and exits 1 when `www/` differs from the current build. Both forms
+  print the gzipped total against `budget.json` and exit 1 over it. `embed.py --test` is its self-test.
+- **`www/` is managed, never edited by hand** — `MANAGED` in `.agents/project.py` lists it, by the person's decision
+  (`[P]` 2026-12-25, "Commit built page"). A change to the page is built, embedded and committed with its source.
+- **Its size:** 88,387 bytes gzipped of the 120,000 budget, 73 % (`[MEAS]` 2026-12-25). With it and the server the
+  app is 2,089,216 bytes in its 32 MB slot, and 94 % of the slot is free (`[MEAS]` 2026-12-25, `idf.py build`).
+- **The mock and the stills:** `npm run dev` serves the page on the mock. `npx playwright test` takes the stills into
+  `web/portal/shots/`, ignored, with the Mac's own Chrome.
+
+### The server's shape
+
+- **`web_portal` is a shared component, not a feature**: it names no feature, and the `folloup` feature calls its
+  `Start` and `Stop` (§1). It reads only the three services' public calls, so it never includes a feature's header
+  (E4). Where it restates a feature's rule, the glass's signal bars, zone labels and years, a host test holds the two
+  together.
+- **No watcher task**: the Wi-Fi service tells each change by an event, and the start and stop run on that event's
+  task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_UI_PORT §19, The
+  setup page's server).
+- **Internal RAM is its cost**: the server's and the DNS task's stacks and their sockets, while the access point is up
+  (their sizes: FOLLOUP_UI_PORT §19, The setup page's server). The sockets' slots cost no internal RAM at rest:
+  lwIP keeps them in PSRAM, and a connection's buffers are taken when it opens. `sdkconfig.defaults` raises
+  `LWIP_MAX_SOCKETS` to 16, as Byte 90's: the server's four open sockets and three of its own, the DNS's one and
+  Gemini's up to two. A request's headers keep ESP-IDF's 1,024-byte limit, and a longer one gets a 431.
+- **Secrets are write-only**: the state says whether a key is saved and never holds a password. The write routes to
+  come wipe each body before it is freed (`portal_wipe.h`; SECRETS §5).

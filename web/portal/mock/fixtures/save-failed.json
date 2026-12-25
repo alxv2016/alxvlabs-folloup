@@ -1,0 +1,20 @@
+{
+  "PUT /api/time": {
+    "$status": 500,
+    "$body": {
+      "error": "save_failed"
+    }
+  },
+  "PUT /api/key": {
+    "$status": 500,
+    "$body": {
+      "error": "save_failed"
+    }
+  },
+  "DELETE /api/key": {
+    "$status": 500,
+    "$body": {
+      "error": "save_failed"
+    }
+  }
+}

@@ -9,7 +9,8 @@
 // that lands is saved on the worker before it is told, and a save that fails is told as joined and logged; that a
 // saved join uses the saved password and saves nothing; that Disconnect keeps the network and no rejoin follows it,
 // and Forget clears NVS; that a full queue undoes every request; that a scan retries a busy station, leaves out hidden
-// networks, and fails on its timer; that the radio off ends a scan and a join; and that a join's 60 s timer ends it.
+// networks, and fails on its timer; that the radio off ends a scan and a join; that a join's 60 s timer ends it; and
+// that the access point reads up only once raised, its DHCP server set once to offer its own address as the DNS.
 // host-sources: components/wifi_service/wifi_service.cpp
 // Build and run: bash tests/host/run.sh wifi_service
 
@@ -368,6 +369,41 @@ esp_netif_t *esp_netif_create_default_wifi_ap()
 {
     ++s_radio.ap_netifs;
     return reinterpret_cast<esp_netif_t *>(&s_netif_tag);
+}
+
+// The access point's DHCP server: each call, in order, as words the test reads; its address 192.168.4.1.
+std::vector<std::string> s_dhcps;
+esp_err_t esp_netif_get_ip_info(esp_netif_t *, esp_netif_ip_info_t *info)
+{
+    const uint8_t ip[4] = {192, 168, 4, 1};
+    std::memcpy(&info->ip.addr, ip, sizeof ip);
+    return ESP_OK;
+}
+esp_err_t esp_netif_dhcps_stop(esp_netif_t *)
+{
+    s_dhcps.push_back("stop");
+    return ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED;  // a netif not up yet
+}
+esp_err_t esp_netif_dhcps_start(esp_netif_t *)
+{
+    s_dhcps.push_back("start");
+    return ESP_OK;
+}
+esp_err_t esp_netif_dhcps_option(esp_netif_t *, esp_netif_dhcp_option_mode_t op, esp_netif_dhcp_option_id_t id,
+                                 void *value, uint32_t len)
+{
+    const bool offer = op == ESP_NETIF_OP_SET && id == ESP_NETIF_DOMAIN_NAME_SERVER && len == 1 &&
+                       *static_cast<uint8_t *>(value) == 0x02;
+    s_dhcps.push_back(offer ? "offer dns" : "another option");
+    return ESP_OK;
+}
+esp_err_t esp_netif_set_dns_info(esp_netif_t *, esp_netif_dns_type_t type, esp_netif_dns_info_t *dns)
+{
+    char words[48];
+    std::snprintf(words, sizeof words, "dns %s " IPSTR, type == ESP_NETIF_DNS_MAIN ? "main" : "other",
+                  IP2STR(&dns->ip.u_addr.ip4));
+    s_dhcps.push_back(dns->ip.type == ESP_IPADDR_TYPE_V4 ? words : "dns not v4");
+    return ESP_OK;
 }
 
 // The chip's random bytes: a counting run, so the password they make is known.
@@ -844,13 +880,16 @@ void TestAccessPointOn()
     const int stops = s_radio.stops;
     Check(ws::SetAccessPointEnabled(true) && ws::GetUiState().access_point && ws::IsAccessPointOn(),
           "on: the toggle reads on at once");
+    Check(!ws::GetUiState().access_point_up, "but it is not up until the worker raises it");
     RunWorker();
     const std::vector<ws::Event> on = Told();
     Check(!on.empty() && on.back().state == ws::State::kIdle && on.back().detail == "ACCESS_POINT_ON" &&
-              on.back().ui_state.access_point,
-          "told on");
+              on.back().ui_state.access_point && on.back().ui_state.access_point_up,
+          "told on, and up");
     Check(s_radio.mode == WIFI_MODE_APSTA && s_radio.stops == stops && s_radio.ap_netifs == 1,
           "the driver switched to AP+STA live, the station not stopped, the netif made");
+    const std::vector<std::string> offer = {"stop", "offer dns", "dns main 192.168.4.1", "start"};
+    Check(s_dhcps == offer, "its DHCP server stopped, set to offer its own address as the DNS, and started again");
     Check(s_made_ap.size() == 12 && std::memcmp(s_radio.ap.password, s_made_ap.c_str(), 13) == 0 &&
               s_radio.ap.authmode == WIFI_AUTH_WPA2_PSK && s_radio.ap.max_connection == 4 && s_radio.ap.ssid_len == 15,
           "WPA2, four phones, the password the radio's first start made");
@@ -888,6 +927,7 @@ void TestAccessPointKept()
     Check(s_radio.mode == WIFI_MODE_APSTA && s_radio.ap_configs == configs && s_radio.ap_netifs == 1 &&
               s_nvs["wifi/ap_password"] == s_made_ap,
           "the same password, its config already the driver's: no restart, no second netif");
+    Check(s_dhcps.size() == 4, "the DNS offer set once for the netif");
 }
 
 // The radio off ends it; a config refused ends the toggle, told; an off asked while it rose takes it down; a full
@@ -898,6 +938,7 @@ void TestAccessPointEnds()
           "the radio off ends the access point at once");
     RunWorker();
     (void)Told();
+    Check(!ws::GetUiState().access_point_up, "and it is down once the worker stops the radio");
     Check(ws::SetWifiEnabled(true), "the radio on");
     RunWorker();
     (void)Told();

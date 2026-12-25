@@ -1,0 +1,14 @@
+{
+  "DELETE /api/wifi/saved": {
+    "$status": 404,
+    "$body": {
+      "error": "not_found"
+    }
+  },
+  "POST /api/wifi/disconnect": {
+    "$status": 404,
+    "$body": {
+      "error": "not_found"
+    }
+  }
+}
