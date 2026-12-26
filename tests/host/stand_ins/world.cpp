@@ -33,6 +33,7 @@ std::tm now;
 int zone, percent, current_ma;
 esp_err_t battery_err;
 uint8_t onboarded_value;
+int voice_reads;
 recording_session_service::Snapshot session;
 bool press_down_ok, long_press_ok, tag_saves, transcription_in_flight, gemini_ready, gemini_network;
 bool gemini_configured, gemini_refused;
@@ -519,10 +520,13 @@ esp_err_t PowerOff() { return ESP_OK; }  // the rail never falls here: PowerOff 
 esp_err_t EnterDeepSleep(bool) { return ESP_OK; }
 }  // namespace board
 
-// --- NVS: only app_state/onboarded is kept ------------------------------------------------------------------------------
-esp_err_t nvs_open(const char *name_space, nvs_open_mode_t, nvs_handle_t *out_handle)
+// --- NVS: only app_state/onboarded is kept; a read of the voice namespace is counted ---------------------------------
+esp_err_t nvs_open(const char *name_space, nvs_open_mode_t mode, nvs_handle_t *out_handle)
 {
     *out_handle = 7;
+    if (std::string(name_space) == "voice" && mode == NVS_READONLY) {
+        ++world::voice_reads;
+    }
     return std::string(name_space) == "app_state" ? ESP_OK : ESP_ERR_NVS_NOT_FOUND;
 }
 esp_err_t nvs_get_u8(nvs_handle_t, const char *key, uint8_t *out_value)

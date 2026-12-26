@@ -24,6 +24,16 @@ void OnHoldEnded();
 void Begin();
 void End();
 
+// A hands-free recording (FOLLOUP_UI_PORT §20): "Hey Sticky" was heard, so a recording begins as a hold's does, and ends after a pause once speech was
+// heard (record_rules::Pause), after the lead-in with no speech, on any press or touch, or at the cap; a press that ends one at once throws the clip away,
+// told "Recording discarded". Under the lock.
+void BeginHandsFree();
+// From the press gate, on the input task, as a press begins: true while a hands-free recording runs, and the press then ends it at the next pause
+// reading and is swallowed whole, so its release never reaches the sheet that opens. Safe from any task.
+bool StopOnPress();
+// A hands-free recording runs. Safe from any task.
+bool HandsFree();
+
 // News the lock screen held while it stood, told on the screen it covered, where that screen's news stands (FOLLOUP_UI_PORT §19, slice 8). Under the lock.
 void TellHeld(widgets::ToastKind kind, const char *words);
 

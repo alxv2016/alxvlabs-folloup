@@ -52,7 +52,8 @@ void SetNavFooterMic(lv_obj_t *footer, MicState state)
 {
     lv_obj_t *mic = lv_obj_get_child(footer, kMic);
     lv_obj_t *glyph = lv_obj_get_child(mic, 0);
-    const lv_image_dsc_t *art = state == MicState::kUnavailable ? &widgets_mark_glyph_mic_slashed : &widgets_mark_glyph_mic;
+    const bool slashed = state == MicState::kUnavailable || state == MicState::kMuted;
+    const lv_image_dsc_t *art = slashed ? &widgets_mark_glyph_mic_slashed : &widgets_mark_glyph_mic;
     lv_image_set_src(glyph, art);
     const bool recording = state == MicState::kRecording;
     // Recording is the kit's 64 px icon-button tile, `rounded.lg` and `surface-chosen`, with the microphone knocked out of it, in the mic's own place; ready and
@@ -71,6 +72,7 @@ const char *MicName(MicState state)
     switch (state) {
     case MicState::kRecording: return "Recording";
     case MicState::kUnavailable: return "Can\xE2\x80\x99t record: no SD card";
+    case MicState::kMuted: return "Can\xE2\x80\x99t record: mic is off";
     case MicState::kReady: break;
     }
     return "Ready to record";

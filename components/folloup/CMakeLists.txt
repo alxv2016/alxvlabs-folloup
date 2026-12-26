@@ -11,6 +11,9 @@ idf_component_register(SRCS "folloup.cpp"
                             "live_summary.cpp"
                             "live_sleep.cpp"
                             "mic_bench.cpp"
+                            "wake_bench.cpp"
+                            "live_voice.cpp"
+                            "hands_free.cpp"
                             "home.cpp"
                             "footer.cpp"
                             "followups.cpp"
@@ -38,4 +41,4 @@ idf_component_register(SRCS "folloup.cpp"
                                      devices storage_service recording_archive_service recording_service
                                      recording_session_service microphone_service timezone_service board board_config
                                      esp_timer wifi_service gemini_service transcription_service summary_service mbedtls
-                                     nvs_flash web_portal)
+                                     nvs_flash web_portal wake_word)

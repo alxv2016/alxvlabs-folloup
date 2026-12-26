@@ -33,3 +33,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-11-30, poor** (T44) — "Make the ruller a bit shorter it's too tall right now"
 - **2026-11-30, poor** (T47) — "I want you to fit both the time and date rollers on one page"
 - **2026-11-30, poor** (T48) — "reduce the height of the rollers" — [2026-11-30-ui-designer-balance-33.png](../img/2026-11-30-ui-designer-balance-33.png)
+- **2026-12-26, good** (T61) — "Yes — the person, asked how Settings' smaller toggles and the new Voice section (Mic, Wake word) look and feel on the glass"

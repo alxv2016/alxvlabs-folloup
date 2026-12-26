@@ -11,6 +11,7 @@
 #include "lock_screen.h"
 #include "lvgl.h"
 #include "model.h"
+#include "record.h"
 #include "router/router.h"
 #include "sleep_rules.h"
 #include "widgets/widgets.h"
@@ -260,7 +261,8 @@ bool OnPress(lvgl_display::Press press)
     }
     s_pressed_us = esp_timer_get_time();
     if (stage == Stage::kAwake) {
-        return false;
+        // Any press or touch ends a hands-free recording, and is swallowed whole (FOLLOUP_UI_PORT §20); a touch's move is no press.
+        return press != lvgl_display::Press::kTouchMove && record::StopOnPress();
     }
     if (s_task != nullptr) {
         xTaskNotifyGive(s_task);

@@ -118,6 +118,7 @@ The skills load by their description; name one only to insist on it. The full in
 | Flash a Sticky, check its boot, walk a screen, time the refresh, take a frame of the glass | The [`bench-runner`](../../agents/bench-runner.md), with [`build-run-test`](../build-run-test/SKILL.md)'s bench scripts |
 | Package a release for flashing from the browser, or a new Sticky Playground version | [`launchpad-dist`](../launchpad-dist/SKILL.md) |
 | Transcribe a clip or summarize transcripts through Gemini — the key check, the requests, the token budget | [`gemini-text`](../gemini-text/SKILL.md) |
+| Change "Hey Sticky" — the model, the listener, when it listens — or stress-test and tune the wake word's cutoff | [`wake-word`](../wake-word/SKILL.md) |
 | Handle a Wi-Fi password or another secret in the firmware | [`secrets-handling`](../secrets-handling/SKILL.md) |
 | Understand how something works and why | [`teach`](../teach/SKILL.md) — type `/teach` |
 | Know what a change could break beyond its diff | [`principles`](../principles/SKILL.md) → [blast radius](../principles/references/blast-radius.md) |

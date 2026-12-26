@@ -1,0 +1,6 @@
+dependencies:
+  # TensorFlow Lite Micro with Espressif's ESP-NN kernels: runs the wake word's streaming model (WAKE_WORD §1).
+  espressif/esp-tflite-micro: "^1.4.4"
+  # microWakeWord's spectrogram — TensorFlow's micro frontend, forked: the 40 features a model was trained on, from
+  # 16 kHz audio in 10 ms steps, with no interpreter of its own (WAKE_WORD §1).
+  esphome/esp-micro-speech-features: "^1.2.3"

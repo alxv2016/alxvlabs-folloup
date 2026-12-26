@@ -407,6 +407,28 @@ void TestBench()
     world::usb =false;
 }
 
+// A hands-free recording (FOLLOUP_UI_PORT §20): the press gate swallows any press or touch, and it ends the recording at Record's next reading; a touch's
+// move is no press; once it ended, a press is a press again.
+void TestHandsFreePress()
+{
+    folloup::record::BeginHandsFree();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kRecording && folloup::record::HandsFree(), "the phrase starts a hands-free recording");
+    Check(!PressNow(Press::kTouchMove), "a touch's move is let through, and ends nothing");
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kRecording, "it still records");
+    Check(PressNow(Press::kUp), "UP is swallowed whole");
+    Settle();
+    Check(folloup::Record().phase != folloup::RecordPhase::kRecording && !folloup::record::HandsFree(), "and ends the recording");
+    Check(!PressNow(Press::kUp), "after, UP is let through");
+    folloup::record::BeginHandsFree();
+    Settle();
+    Check(PressNow(Press::kTouch), "a touch is swallowed too");
+    Settle();
+    Check(folloup::Record().phase != folloup::RecordPhase::kRecording, "and ends it");
+    Run(kPollUs);
+}
+
 }  // namespace
 
 int main()
@@ -460,6 +482,7 @@ int main()
     TestPressRestarts();
     TestLocked();
     TestHeldOff();
+    TestHandsFreePress();
     TestUsb();
     TestChip();
     TestWokeBeforeFrame();

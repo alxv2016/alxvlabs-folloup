@@ -9,15 +9,18 @@
 // IMU, the chip's light sleep and the display's touch and tick calls live_sleep and mic_bench reach are stood in below.
 // host-sources: @tests/host/stand_ins/live.sources
 // host-sources: components/folloup/folloup.cpp components/folloup/live_sleep.cpp components/folloup/mic_bench.cpp
+// host-sources: components/folloup/live_voice.cpp
 // Build and run: bash tests/host/run.sh folloup_lvgl
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <regex>
 #include <string>
 
 #include "app_hooks.h"
 #include "design_tokens.h"
+#include "esp_log.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/home.h"
@@ -63,6 +66,8 @@ esp_err_t ReadSamples(int16_t *, size_t, size_t *samples_read, uint32_t)
 }
 uint8_t CalculateLevelPercent(const int16_t *, size_t) { return 0; }
 uint8_t LastInputLevelPercent() { return 0; }
+uint16_t SwingAboutMean(const int16_t *, size_t) { return 0; }
+uint16_t LastInputSwing() { return 0; }
 void LogDebugStatus() {}
 bool IsEnabled() { return false; }
 esp_err_t DiscardMs(uint32_t) { return ESP_OK; }
@@ -75,6 +80,33 @@ namespace recording_archive_service {
 recording_service::RecordedClipPtr LoadClip(const std::string &) { return nullptr; }
 }  // namespace recording_archive_service
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *, uint32_t) { return crc; }  // the bench's `mic dump` is not run here
+// The wake word's listener, which live_voice reaches: no model on the host, so it never listens (FOLLOUP_UI_PORT §20).
+// TestHandOver holds the microphone for s_held_polls of MicHeld's polls, as a listener finishing its block would.
+namespace {
+int s_held_polls = 0;
+}  // namespace
+namespace wake_word {
+bool Available() { return false; }
+const char *Phrase() { return ""; }
+bool StartListening() { return false; }
+void StopListening() {}
+bool MicHeld()
+{
+    if (s_held_polls < 0) {
+        return true;  // never let go
+    }
+    if (s_held_polls > 0) {
+        --s_held_polls;
+        return true;
+    }
+    return false;
+}
+bool TakeHeard() { return false; }
+}  // namespace wake_word
+// The bench word `wake`, its registration alone: its trial and lines are wake_bench_test.cpp's.
+namespace folloup::wake_bench {
+void Install() {}
+}  // namespace folloup::wake_bench
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -297,6 +329,48 @@ void TestFirstRunWiring()
           "Welcome finished: the flag is kept in NVS, and the live model reads it seen");
 }
 
+// The hand-over's two lines, from live_voice's Release through the model, matched by the stress walk's own patterns,
+// read from tests/bench/wake_walk.py: a reworded line fails here, not as a walk that silently counts none (WAKE_WORD §11.3).
+std::string s_log;
+void CaptureLog(const char *, const char *line) { s_log += line; }
+
+std::string WalkPattern(const char *name)
+{
+    std::FILE *f = std::fopen("tests/bench/wake_walk.py", "r");
+    std::string text;
+    if (f != nullptr) {
+        char buf[4096];
+        for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) {
+            text.append(buf, n);
+        }
+        std::fclose(f);
+    }
+    std::smatch m;
+    const std::regex line(std::string(name) + R"re( = re\.compile\(r"([^"]+)"\))re");
+    return std::regex_search(text, m, line) ? m[1].str() : std::string();
+}
+
+void TestHandOver()
+{
+    std::printf("A hold's stop logs the hand-over in the walk's words\n");
+    const std::string released = WalkPattern("RELEASED");
+    const std::string kept = WalkPattern("KEPT");
+    Check(!released.empty() && !kept.empty(), "the walk's RELEASED and KEPT patterns are in tests/bench/wake_walk.py");
+    host_stub::g_log_hook = CaptureLog;
+    std::smatch m;
+    s_log.clear();
+    s_held_polls = 2;  // two 5 ms polls, then free
+    folloup::ReleaseWakeWordMic();
+    Check(std::regex_search(s_log, m, std::regex(released)) && m[1] == "10", "let go after two polls: the walk reads 10 ms (" + s_log + ")");
+    s_log.clear();
+    s_held_polls = -1;
+    folloup::ReleaseWakeWordMic();
+    Check(std::regex_search(s_log, m, std::regex(kept)) && m[1] == "400" && !std::regex_search(s_log, std::regex(released)),
+          "never let go: the walk reads kept past 400 ms, and no hand-over (" + s_log + ")");
+    s_held_polls = 0;
+    host_stub::g_log_hook = nullptr;
+}
+
 void TestInstall()
 {
     std::printf("Install registers Home's steps and the word\n");
@@ -310,6 +384,8 @@ void TestInstall()
         all = std::strcmp(app_hooks::ConsoleWord(i), kWords[i]) == 0;
     }
     Check(all, "the console words are the stress walk's `route`, auto-sleep's `sleep`, the live model's clock, welcome, gemini and wifi, and the bench's mic (" + std::to_string(words) + ")");
+    // live_voice's Install registers its step and reads nothing: Mic and Wake word come from NVS at `kBoardUp` (FOLLOUP_UI_PORT §20).
+    Check(world::voice_reads == 0, "Install() reads no voice setting: it only registers");
     app_hooks::Seal();
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
     folloup::Install();
@@ -319,6 +395,9 @@ void TestInstall()
     SetWorld();
     world::LiveInstalled();
     world::Boot();
+    Check(world::voice_reads == 1, "the boot's `kBoardUp` step reads Mic and Wake word once");
+    Check(folloup::Voice().mic && folloup::Voice().wake_word, "none kept yet: a new Sticky's, both on");
+    TestHandOver();
     TestFirstRunWiring();
     Settle();
     Check(folloup::home::Row(0) != nullptr, "Home's rows are there: OnHomeBuilt ran Build");

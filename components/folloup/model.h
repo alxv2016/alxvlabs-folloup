@@ -36,6 +36,8 @@ const widgets::DeviceStatus &Status();
 void MarkPoweringOff(bool on);
 // Auto-sleep has put the panel to sleep (`true`): Status() carries the bar's sleep mark until the wake (FOLLOUP_UI_PORT §19).
 void MarkAsleep(bool on);
+// The panel is asleep: from MarkAsleep(true) to the wake. Safe from any task.
+bool Asleep();
 
 // --- The live data (FOLLOUP_UI_PORT §19) -----------------------------------------------------------------------------
 // Home() and Status() return these once set: live_model sets them at kBoardUp. The pointers outlive the screens
@@ -385,7 +387,8 @@ const RecordData &Record();
 
 // The hold began. kNotNow: nothing happens — no card, or a recording, a choice, a save or a transcription still under way (the earlier firmware's `EvaluateBlockedReason`,
 // without the lock screen and the storage's busy flag, which this build has no stand-in for). kFailed: the recorder cannot start; the phase stays idle.
-enum class RecordStart : uint8_t { kStarted, kNotNow, kFailed };
+// kMicOff: Settings' Mic is off, so nothing records until it is on again (FOLLOUP_UI_PORT §20).
+enum class RecordStart : uint8_t { kStarted, kNotNow, kFailed, kMicOff };
 RecordStart StartRecording();
 // The hold ended, or hit the clip's cap, after `held_ms` (at most kMaxRecordingMs, 10 s): the clip is checked as the earlier firmware's `ValidateClip` does.
 // kChoose: the sheet opens. kTooShort and kNoSpeech: the clip is thrown away and the phase is idle. kNotRecording: no change.
@@ -507,6 +510,39 @@ struct LiveSettings {
     void (*key_told)() = nullptr;  // MarkKeyTold goes here
 };
 void SetLiveSettings(const LiveSettings *live);
+
+// --- Voice (FOLLOUP_UI_PORT §20) -------------------------------------------------------------------------------------------------------------
+//
+// Settings' Mic and Wake word, and the wake word's listener. Mic off refuses every recording, a hold and the phrase alike, and stops the listener; Wake word
+// off stops the listener alone. Both are kept through restarts; a new Sticky has both on (the person, 2026-12-26).
+
+struct VoiceData {
+    bool mic;        // Mic: the microphone may record
+    bool wake_word;  // Wake word: "Hey Sticky" starts a recording while the Sticky can listen; kept while Mic is off, and acts only with it on
+};
+const VoiceData &Voice();
+// The writes Settings makes: each is kept at once.
+void SetMic(bool on);
+void SetWakeWord(bool on);
+// The live voice: `load` fills the settings kept at the last write, `store` keeps them; `listen` asks the listener to listen (true) or to stop (false),
+// and answers false when it cannot start — no model, no memory; `heard` is true once for each time the phrase was heard; `swing` is the microphone's last
+// block's swing about its mean in raw samples, which a hands-free recording's pause is read from (record_rules::Pause); `release` asks the listener to stop
+// and returns once it has let the microphone go, for a recording about to take it (FOLLOUP_UI_PORT §20).
+struct LiveVoice {
+    void (*load)(VoiceData *data);
+    void (*store)(const VoiceData &data);
+    bool (*listen)(bool want);
+    bool (*heard)();
+    uint16_t (*swing)();
+    void (*release)();
+};
+void SetLiveVoice(const LiveVoice *live);
+// The listener asked to listen or to stop (false when it cannot start, or with no live voice); the phrase heard since the last ask; the microphone's swing;
+// the listener stopped and the microphone free of it.
+bool ListenForWakeWord(bool want);
+bool TakeWakeWord();
+uint16_t MicSwing();
+void ReleaseWakeWordMic();
 
 // --- Wi-Fi (FOLLOUP_UI_PORT §16) ---------------------------------------------------------------------------------------------------------------
 //

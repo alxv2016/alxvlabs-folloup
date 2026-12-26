@@ -75,10 +75,18 @@ struct Standing {
 Standing s_footers[kFooters] = {};
 bool s_recording = false;
 
-// What the mic shows: the recording's tile over a ready mic. With no card recording cannot happen, and the slashed mic says so.
+// What the mic shows: the recording's tile over a ready mic. With no card recording cannot happen, and the slashed mic says so; with Settings' Mic off
+// nothing records either, and the same slash says so on every screen (FOLLOUP_UI_PORT §20). A recording under way keeps its tile until it ends, Mic
+// turned off meanwhile or not.
 widgets::MicState Shown(widgets::MicState base)
 {
-    return s_recording && base == widgets::MicState::kReady ? widgets::MicState::kRecording : base;
+    if (base != widgets::MicState::kReady) {
+        return base;
+    }
+    if (s_recording) {
+        return widgets::MicState::kRecording;
+    }
+    return Voice().mic ? base : widgets::MicState::kMuted;
 }
 
 Standing *Find(lv_obj_t *footer)
@@ -138,6 +146,11 @@ void SetFooterMic(lv_obj_t *footer, widgets::MicState state)
 void SetRecordingMic(bool recording)
 {
     s_recording = recording;
+    RefreshFooterMics();
+}
+
+void RefreshFooterMics()
+{
     for (const Standing &standing : s_footers) {
         if (standing.footer != nullptr) {
             widgets::SetNavFooterMic(standing.footer, Shown(standing.base));

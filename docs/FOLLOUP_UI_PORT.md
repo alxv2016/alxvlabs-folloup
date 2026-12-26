@@ -51,6 +51,7 @@ the port, and where the temporary pieces are.
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, and what differs from the approved draw |
 | 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, and what differs from the approved draw |
 | 19 | [Porting the logic](#19-porting-the-logic) | The slices and their order, where each service lands, the live model behind the model, threading on the card, the card's layout, NVS, and the walk each slice ends with |
+| 20 | [Hands-free and the Voice settings](#20-hands-free-and-the-voice-settings) | "Hey Sticky" as a hold of OK, when it listens, how a hands-free recording ends, Mic and Wake word and what Mic off does, the pack, the tests and the stress walk, and what Settings' rows still lack |
 
 ---
 
@@ -149,7 +150,7 @@ flowchart TD
   black with white words and a white badge face, the ring kept (DESIGN → Exceptions → The menu row's focus fill). The digits' ink stands
   7 px from the badge's top and bottom and left and right within a pixel (10 and 9 for two and three digits, 18 and 17 for one), at rest and focused `[HOST]`.
 - **The footer** is `widgets::MakeNavFooter`: the mic status at the left, five `nav-tile`s at the right (icon buttons on `chrome`: Settings, Wi-Fi, Time, Sticky, Home).
-  The mic is plain when ready, a black tile while recording, slashed when there is no card (`[P]`, 2026-11-30); it is never a stop.
+  The mic is plain when ready, a black tile while recording, slashed when there is no card (`[P]`, 2026-11-30) or Settings' Mic is off (§20); it is never a stop.
 - **The focus walk** is the five rows, then the five tiles, wrapping; the status bar, the date, the greeting, the tracker, the banner and the
   mic are no stops.
 - **The footer's moves**: Settings, Wi-Fi and Time `GoToRoute` and replace what is above Home; Home `PopToRoot`s, or on Home asks a full refresh
@@ -891,16 +892,17 @@ None in the glass.
 - **A hold of OK is taken at 1 s** by the key watcher (`input.cpp`, `OkHold` in `key_rules.h`). `lvgl_display::SetOkHoldHandlers` carries two handlers to it, registered by `record::Install()` at `app_hooks::Phase::kReady`: the hold's start and its end. A release that LVGL first sees as a hold begins and ends the clip there, once.
 - **Both handlers defer to LVGL's next pass** with `lv_async_call`, since they build and delete objects. `record::Begin()` and `record::End()` are what a pass runs, and what the tests and the bench call.
 - **`Begin()` starts the clip** when the hold is taken: the mic becomes the tile, the start cue sounds and a standing outcome toast goes; a wait stays (`widgets::ToastWaiting`). A one-shot LVGL timer ends the clip 10 s after the hold began, as a release does; the release after it is ignored.
-- **`Begin()` refuses a hold** by the rules of DESIGN → Focus and input and §5. It checks the router's overlay stack first, then `StartRecording()`; a refusal with a card in the slot plays `Cue::kError`, and one with no card is silent. The transcription it checks is any one: Notes', To-dos', Details' or Vibe check's, or the service's own (`TranscriptionRunning`).
+- **`Begin()` refuses a hold** by the rules of DESIGN → Focus and input and §5. It checks the router's overlay stack first, then `StartRecording()`; a refusal with a card in the slot plays `Cue::kError`, and one with no card is silent. With Settings' Mic off a hold that would start is told "Mic is off. Turn it on in Settings." (`RecordStart::kMicOff`, §20). The transcription it checks is any one: Notes', To-dos', Details' or Vibe check's, or the service's own (`TranscriptionRunning`).
 - **`End()` opens the sheet, or discards the clip** when `OpenActionsSheet` returns false. Any close with no row runs the sheet's `cancelled` callback (`ActionsSheet::cancelled`), which discards the clip at once. It tells the news on the next LVGL pass, so the news stands on the screen that took the sheet's place. `Begin()` keeps a check for a clip left behind, and discards it before a new hold starts.
 - **A clip's length** is the hold's, rounded up to a whole second and kept from 1 to 10 s (`record_rules.h`, `ClipSeconds`). The recorder's check says whether the clip is good, too short or with no speech, and a recorder that will not start is its own answer (`RecordStart::kFailed`).
 
 ### The mic, the sheet and the news
 
-- **The mic has three states**, held by `footer.cpp` for every footer that stands, so the tile shows under any screen at once.
+- **The mic has three looks and four names**, held by `footer.cpp` for every footer that stands, so the tile shows under any screen at once.
   - Ready: the plain mic, "Ready to record".
   - Recording: the black tile, "Recording".
   - No card: the slashed mic, "Can’t record: no SD card".
+  - Mic off: the same slashed mic, "Can’t record: mic is off" (§20); with no card too, the no-card name stands.
   - The tile's values are DESIGN → Layout → Regions → Footer's. The names stand in the mic object and are never drawn.
 - **On release the clip stops** and the stop cue sounds. The kit's select sheet "Save recording as" opens on Note over the screen on top, with Note, To-do, Idea and Discard. It has no foot (`ActionsSheet::no_foot`), and its size and rows are DESIGN → Components → The kit → Select sheet → The save sheet's, which `sheet_rules.h` `Height(rows, false)` gives.
 - **A row writes the clip.** Note, To-do and Idea tell the wait "Saving recording…" and the write lands. Discard asks nothing, throws the clip away and tells "Recording discarded". A clip too short, or with no speech, never reaches the sheet: its toast says so. A recorder that will not start tells "Couldn’t record. Try again." and the next hold starts.
@@ -910,7 +912,7 @@ None in the glass.
 | Source | Words |
 | --- | --- |
 | The table | "Save recording as"; "Note"; "To-do"; "Idea"; "Discard"; "Saving recording…"; "Recording saved"; "Recording discarded"; "Couldn’t save the recording. Check the SD card."; "Couldn’t record. Try again."; "Recording too short to keep. Hold AI longer."; "No speech heard, so it wasn’t kept. Speak closer."; "Saved, no transcript. Gemini’s at its limit; try later."; "Saved, no transcript. Open it to try again."; "Transcribing…"; "Transcript saved" |
-| The mic's names | "Ready to record"; "Recording"; "Can’t record: no SD card" |
+| The mic's names | "Ready to record"; "Recording"; "Can’t record: no SD card"; "Can’t record: mic is off" (§20) |
 
 ### The saved recording in its list
 
@@ -2900,3 +2902,112 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 - **Covered on the host, not on the glass:** a touch and a hold of OK on the locked glass (`TestInert` and `TestHold` in
   `lock_screen_lvgl_test`).
 - **Not yet walked:** a V2.0; the lock asleep; a locked sleep and wake on battery alone.
+
+---
+
+## 20. Hands-free and the Voice settings
+
+**"Hey Sticky" begins a recording exactly as a hold of OK does; Mic and Wake word are two kept settings, and Settings' rows for them are not built yet.** The phrase is heard by `components/wake_word`; FolloUp decides when it listens and what hearing it does. The wake word's own model, listener and trial are [WAKE_WORD](../.agents/skills/wake-word/references/wake-word.md)'s.
+
+### Hands-free
+
+- **A phrase heard starts Record's clip** (`record::BeginHandsFree`, `record.cpp`): the same `StartClip` as a hold's, so the start cue, the black mic tile, the 10 s cap (`kMaxRecordingMs`) and the "Save recording as" sheet, ringed on Note, are a hold's (§14, §19 Record's hold and save). Nothing is drawn while it listens: no mark, no word.
+- **The clip starts fresh, after the cue, with no pre-roll.** A pre-roll would put "Hey Sticky" and the cue at the head of the clip, and Gemini would transcribe both into the note. The listener lets the microphone go before it reports the phrase, so the recorder finds it free (STICKY_HARDWARE_SPECS §4.2).
+- **It listens only while all of these hold** (`hands_free_rules::Listen`): Mic on, Wake word on, awake (`Asleep()` false), no overlay (`router::OverlayOpen()`), not locked, no recording and no "Save recording as" sheet, a card in. Each but sleep is a condition under which a hold records nothing and says nothing, and a lock a voice could pass is no lock.
+- **A clip being written or a transcription running does not stop it.** A phrase heard then is refused as a hold is, with `sound.error` and nothing drawn (`StartClip`'s `RecordStart::kNotNow`), so the person hears that the Sticky heard and is busy (B4 of the hands-free UX brief, under the person's "Brief's plan").
+- **A hold of OK stops the listener before it records** (`hands_free::ReleaseMic`, from `StartClip`, through the live voice's `release`). The listener holds `microphone_service`'s one claim while Home is at rest, so without the stop the recorder's `Enable` is refused.
+  - The hold waits on LVGL's task until `wake_word::MicHeld()` falls, 400 ms at most (`kReleaseWaitMs`, `live_voice.cpp`), whatever the poll last asked, so a stop the poll sent that is still in flight is waited for too. The poll's own stops do not wait. The log says `the wake word let the microphone go in about N ms`; run E reports it.
+  - A listening listener lets go within one 20 ms block and `Disable`. One just started first finishes `Enable`, the detector's start and the 200 ms settle; that wait, which only a hold during the start shows, is not yet measured `[?]`.
+  - A hands-free start does not wait, since the listener lets go before it tells the phrase (run E, below).
+  - Past the cap the recorder is refused, the hold says "Couldn’t record. Try again.", and the log says `the wake word kept the microphone past 400 ms`.
+  - A hold that a save or a transcription refuses also stops the listener first; the next look, within 200 ms, asks it to listen again.
+- **LVGL's task owns the trigger.** A 200 ms `lv_timer` (`hands_free::Poll`) reads the conditions and asks the listener to listen or stop only on a change, so a refresh never waits for it. A phrase heard after it stops being wanted — the glass covered, the setting turned off — is dropped, by the listener and again by the poll, so no recording starts that nobody is there for. A phrase waits at most 200 ms for its recording.
+- **The listener** (`components/wake_word/listener.cpp`) is one task, made at the first ask: core 1, priority 4, an 8,192 B stack in PSRAM. It takes `microphone_service`'s one claim, drops the 200 ms settle (`kMicLevelSettleMs`), reads 320-sample (20 ms) blocks, and lets the microphone go before it reports the phrase.
+- **A hold that begins during a hands-free recording starts nothing:** its press already ended it (`Begin` returns while `s_hands_free`).
+
+### How a hands-free recording ends
+
+**It ends on a 1.5 s pause after speech, after 4 s of silence, on any press or touch, or at the 10 s cap.**
+
+- **Four ends** (the log says `folloup_record: hands-free ends: pause`, `no speech` or `press`, then `swing floor F loudest L`, the quietest and loudest swings counted, for tuning; the cap has no line of its own and is a hold's):
+  - **a pause of 1.5 s after speech** (`kPauseMs`);
+  - **4 s with no speech** (`kLeadInMs`): the clip's own check then tells "No speech heard, so it wasn’t kept. Speak closer." with `sound.error`;
+  - **any press or touch**, which ends it at Record's next 100 ms reading (`kPauseStepMs`);
+  - **the 10 s cap**, counted from the cue.
+- **The log's first line is `folloup_record: hands-free starts: the wake word was heard`** (its exact text). The walk reads both lines.
+- **The pause is read from the microphone's swing about each block's mean** (`record_rules::Pause` over `microphone_service::LastInputSwing`, in raw samples), every 100 ms on LVGL's task. The first 400 ms (`kIgnoreMs`) are passed over, since the swing still holds the listener's last block, the phrase itself, until the recorder's first read after its settle. Speech is a swing of `kSpeechSwing` (250) and `kSpeechOverFloor` (4) times the quietest block's since; a pause counts only after the first speech. The bar tells speaking from not speaking; whether the clip is worth keeping is still the session's own check, at 700 a 15 ms window (§19, The recording). On a V1.0 the room swung 36 to 61 and a Mac's voice at the board's edge 90 to 1119 (`[MEAS]` 2026-12-26, run E), so the session's 700 as the pause's bar misses most sentences.
+- **Trap: never the level in percent.** `LastInputLevelPercent` is a block's mean |sample|, and the capture rides an offset of 1400 to 1900, so a quiet room and a voice at a hand's width both read about 4 % (run A's median). Read so, a sentence is no speech, and every recording ends on "no speech" at 4 s. The swing leaves the offset out, as the session's check does (§19, The recording).
+- **A press or touch is swallowed whole** (`auto_sleep.cpp`, `OnPress` through `record::StopOnPress`), a touch's move excepted: the stop sound plays in place of the tick, and its release can never act on the sheet that has just opened. A tap meant for a control ends the recording instead; 10 s is its longest cost.
+- **A press-ended clip too short to keep is told "Recording discarded"** (the info toast, with the stop cue), not "Recording too short to keep. Hold AI longer.", whose last sentence is wrong for a clip nobody held. A held clip keeps its own words.
+- **A held OK has no pause limit,** so it stays the path for a slow speaker.
+- **Auto-sleep is unchanged:** the phrase is not a press and does not restart the sleep clock; a recording and an open sheet keep the Sticky awake as before (§19, Auto-sleep). Asleep it does not listen, so on battery the phrase works only until the Sticky sleeps (3 min still); on USB it never sleeps (`[P]` 2026-12-23). An unanswered sheet waits as a held clip's does.
+- **The pause, the lead-in and the speech swing are walked on synthetic voices only** (run E, below), and wait on a person's voice (Open items).
+
+### Mic and Wake word
+
+- **Both are kept** in NVS (`live_voice.cpp`): namespace `voice`, keys `mic` and `wake`, one byte each, 1 on and 0 off, written at each change and read once at a `kBoardUp` step, before anything is drawn. A key never written keeps a new Sticky's. Both default **on** (`[P]` 2026-12-26, "Same, Wake word on by default"): a Sticky that records nothing on its first boot is broken, and the person turns the wake word off in Settings. The model's `VoiceData` is `{mic, wake_word}`; `SetMic` and `SetWakeWord` keep at once.
+- **Mic off mutes everything that records.** It stops the listener and refuses a hold (`RecordStart::kMicOff`) with the toast "Mic is off. Turn it on in Settings." (`words::kMicOff`, an error toast, so `sound.error` is its only sound). Only a hold that would otherwise start is told it; a hold that no card or a busy recorder refuses keeps its own answer (§14). No other control turns Mic back on: a mute that another toggle can undo is not one.
+- **The footer's mic is slashed on every screen while Mic is off** (`footer.cpp`, `Shown`; `RefreshFooterMics` redraws every footer that stands, with no screen rebuilt). Its name, never drawn, is "Can’t record: mic is off" (`widgets::MicState::kMuted`, the same slashed glyph). With no card in, the slash says "Can’t record: no SD card": that reason comes first. A recording under way keeps its black tile until it ends, even if Mic is turned off meanwhile.
+- **Wake word off stops the listener alone.** Its setting is kept while Mic is off, and acts only with Mic on.
+- **Settings' Voice rows are not built.** Nothing in Settings flips either setting yet; the model, the footer and the listener are ready for them (§15). Their mock, `settings_mock2`, is a scrolling Settings page with Network, Voice and Storage, and a toggle 72 × 32 (`[P]` 2026-12-26, "B, 72 × 32"); it waits for the person's yes, and the rows are built after it.
+
+### The model, the bench word and the pack
+
+- **The pack** (`components/wake_word/pack/`): `hey_sticky.tflite` (62,304 B) and `hey_sticky.json`, a microWakeWord v2 int8 model: cutoff 0.90, sliding window 5, tensor arena 30,000 B, feature step 10 ms. It runs on `espressif/esp-tflite-micro` and `esphome/esp-micro-speech-features`, built at `-O2` over the build's `-Og` (APP_ARCHITECTURE §1, §5). `-DWAKE_WORD_PACK=OFF`, or no `pack/`, builds `no_pack/`: no model, `Available()` false, and the boot log says "no model in this build".
+- **The bench word `wake`** (`wake_bench.cpp`) runs the detector as a trial on a task of its own, for a walk in which another machine speaks.
+  - `wake listen <s>` pauses the listener (`wake_word::Hold`); the trial's end leaves it paused, and so does a trial refused after it pauses the listener (`error listener`, `error start`, `error task`).
+  - `wake free` lets it listen again if the poll still wants it.
+  - `Hold` keeps the poll's want. The poll asks only on a change, so a hold that cleared the want would leave hands-free deaf after a trial.
+
+### Hands-free: host tests
+
+**The host tests cover the rules, the flow, the listener, the detector and the bench word; what only the board shows is the walk's (below).**
+
+- **`hands_free_rules_test`** has 29 checks: `Listen` for each condition, and the `Pause` verdicts in swings. **`microphone_service_test`** (54 checks) checks `SwingAboutMean`: a still offset of 1600 swings 0 though its level reads 4 %.
+- **`record_lvgl_test`** has 227 checks in all:
+  - `TestHandsFree`, `TestHandsFreeNoSpeech`, `TestHandsFreePress` and `TestHandsFreeCap`: a phrase heard begins a recording, each end, a press-ended clip discarded, a hold during one doing nothing;
+  - `TestMicOff`: the toast, the slash on every screen, a recording's tile kept while Mic turns off;
+  - `TestListener`, `TestListenerHold` and `TestListenerHeard`: the poll's asks, a phrase dropped when no longer wanted, a hold that releases the microphone before its recording starts, a phrase heard during a transcription refused with `sound.error`.
+  - The stand-in listener holds no claim; the listener's own claim is `wake_listener_test`'s, and the claim on the board is the walk's.
+- **`wake_listener_test`** has 54 checks. It compiles `listener.cpp` as it is and runs its task's loop inline, with the microphone and the detector faked:
+  - the claim is taken before the detector is built, so a refused claim builds no arena;
+  - `MicHeld()` is up from before the claim until the detector is down, and the phrase is told only after;
+  - every failure (a refused claim, a failed start, settle or read, the bench's trial holding the detector) waits a retry's second before the next try;
+  - a hold or a stop during the settle feeds nothing and lets the microphone go;
+  - a hold keeps the want and lets the microphone go; a phrase heard once nobody asks, or as a hold begins, is dropped.
+  - A copy with the old retry or the old order of `Stop()` and `MicHeld()` fails it.
+- **`wake_detector_test`** has 112 checks. It compiles `wake_word.cpp` against fakes of TensorFlow Lite Micro and the micro frontend (`tests/host/stubs/services/`):
+  - the frontend set up as microWakeWord trains it, the arena in PSRAM, an unaligned model read from an aligned copy, and refused when the copy finds no memory;
+  - every failed start keeps nothing and is logged once a streak;
+  - an inference every stride, warm-up and refractory each 33 inferences at a stride of 3, a cutoff over 1 hearing nothing;
+  - `Stop()` frees each part once.
+- **`wake_bench_test`** has 52 checks. It compiles `wake_bench.cpp` through app_hooks' console words: the usage line, each refusal, `measure`, `wake stop`, `wake hold` and `wake free`, and every line the walk reads, matched with the walk's own patterns as its `key value` pairs.
+- **`auto_sleep_lvgl_test`** has 72 checks; `TestHandsFreePress` checks that a press and a touch are swallowed during a hands-free recording, a touch's move is not, and the recording ends at the next reading.
+- **`wake_logic_test`** has 26 checks, **`wake_model_pack_test`** 13 and **`wake_model_test`** 3. **`folloup_lvgl_test`** (122 checks) links `live_voice.cpp` with `wake_word` stood in (`hands_free.cpp` is in `tests/host/stand_ins/live.sources`, since `StartClip` calls it): no model on the host, so it never listens. It checks that `Install()` reads no setting and the boot's `kBoardUp` step reads both once, a new Sticky's on. It also matches the hold's two hand-over lines with run E's own patterns, read from `wake_walk.py`, so a reworded line fails on the host.
+
+### Hands-free: the walk on a V1.0
+
+**The stress walk measured what listening costs, what the cutoff hears and how hands-free recordings start and end.**
+
+- **Listening costs, on a V1.0** (`[MEAS]`, 2026-12-26): inference about 4.0 ms on average (3,970 µs) and 9.9 ms at worst; core 1 about 18 % busy; arena 26,540 of 30,000 B; the listener's stack 4,588 B never used; 0 read errors. The app image is 2,350,528 B, about 237 KB larger, with 93 % of the app partition free (APP_ARCHITECTURE §5).
+- **What the cutoff hears** (`[MEAS]`, 2026-12-26, V1.0, `tests/bench/wake_walk.py`, macOS voices at the board's bottom edge):
+  - **Run D, 17 voices, at 0.90:** 6 of 17 heard — Karen, Moira, Eddy (US), Shelley (UK), Reed (UK) and Aman, at 0.99 to 1.00. Flo (0.87), Sandy (UK, 0.78), Rocko (0.69) and Flo (UK, 0.70) fall under it; Daniel, Reed (US), Sandy (US), Grandma, Grandpa and Eddy (UK) are near 0.
+  - **Runs A, B and C, 100 s each:** peak means 0.02, 0.00 and 0.11; 0 false wakes at every cutoff; the microphone's median level 4 %.
+  - Synthetic voices say the phrase as no person does, so this bounds the false wakes and says little of the hit rate.
+- **Run E, hands-free through Home's poll** (`[MEAS]`, 2026-12-26, V1.0, `wake_walk.py --runs e --phrases 9`, the five voices run D heard surely):
+  - 9 of 9 phrases began a recording, and 9 of 9 ended as their case should.
+  - A sentence then quiet ended on `pause` after 6.4 to 7.0 s; quiet alone on `no speech` after 4.1 to 4.2 s; a `key up` 1.5 s in on `press`.
+  - The room's floor swung 33 to 48, the sentences' loudest 1214 to 1994, and quiet's loudest 75 to 100.
+- **Run E at 20 tries, three walks** (`[MEAS]` 2026-12-26, V1.0, `wake_walk.py --runs e`):
+  - Two walks with the room's floor at 35 to 63: 19 of 20 began a recording in each, and 18 of 20 ended as their case should in the second.
+  - One with the floor at 50 to 324: 11 of 20 began one, and 8 of the 11 ended as their case should. Eddy, Shelley and Reed missed most; Karen and Moira began every time.
+  - Every recording found the microphone free: 0 ms, 0 past the cap.
+  - `wake` answered `listening 1` after it.
+  - At the session's 700, sentences that peak at 90 and 596 read as no speech, so the pause's bar is 250 and 4 times the floor.
+
+#### Open items
+
+- **The pause's values wait on a person's voice too** `[?]`: 250, 4 times the floor, 1.5 s and 4 s ended every synthetic try as it should, and a person speaking from across a room may swing less.
+- **The cutoff waits on the person's own voice** `[?]`: 0.90 hears 6 of 17 synthetic voices, and a person's may differ either way. The person's voice test is deferred.
+- **Settings' Voice rows and their mock** `[?]`: `settings_mock2` waits for the person's yes. The rows (Mic, Wake word, the toggle 72 × 32), the page's scroll, how Wake word looks while Mic is off and a toast for a listener that cannot start are decided there.
+- **A V2.0 and the false-trigger rate** `[?]`: nothing here has run on a V2.0, and the false-trigger rate is measured on synthetic voices only.

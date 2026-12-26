@@ -450,9 +450,10 @@ A skill's body holds the sections in this table.
 The template ships the kit's own skills — `harness`, `commit-message` and `harness-help`, which copy across with the
 kit — a family of design, docs and firmware skills written to work in any repo, and `build-run-test`, filled in from
 the project. A project adds its own domain skills as the code grows, and may write the template's over for its own
-product. This repo's kit holds twenty skills: the template's, written over for the reTerminal Sticky, and three of its
-own — `sticky-hardware`, the board's rules, `launchpad-dist`, the release flashed from the browser, and `gemini-text`,
-a clip transcribed and transcripts summarized through Gemini.
+product. This repo's kit holds twenty-two skills: the template's, written over for the reTerminal Sticky, and its
+own — among them `sticky-hardware`, the board's rules, `launchpad-dist`, the release flashed from the browser,
+`gemini-text`, a clip transcribed and transcripts summarized through Gemini, and `wake-word`, "Hey Sticky" heard and
+its cutoff stress-tested.
 
 **Scope** is each skill's and agent's `metadata: scope:` label. `portable` — it works copied into any repo. A portable skill is a
 folder on its own, taking every value from that project's files and linking nothing outside itself. A portable agent is a file in the project's agents folder (`.claude/agents/`) with the portable skills it names in `metadata.requires`. It uses `verify.py` when the kit is there and records by hand when it is not. `project` — it belongs to this repo. It needs the kit around it (`verify.py`, the rubrics, the settings file) or is filled in for this project. `verify.py run`
@@ -492,6 +493,7 @@ UI file.
 | `secrets-handling` | The Sticky's secrets: the Wi-Fi password and the Gemini key, from the person at run time and never in the source or a release, and the access point's password the board makes; NVS and flash encryption and secure boot as the person's decision, never burnt by an agent; the console, the serial log, bench and CI credentials; after a leak | `references/secrets.md`, `secret_scan.py` | `project` — the project keeps its own secret inventory |
 | `build-run-test` | Building with ESP-IDF through the quiet wrapper, the host tests and their frames, flashing a Sticky and reading its boot, driving it by bench words, the glass's frame, a fresh clone; what runs on the board without asking | `quiet.py`; `tests/host/`, `tests/bench/` | `project` — filled in per project |
 | `launchpad-dist` | A release for flashing from the browser: the one image into `dist/` for esptool-js as three parts, never one merged image, so NVS is kept; a new version of the FolloUp entry in Seeed's Sticky Playground registry | `make_dist.py` and its `--check`, `--test` and `--seeed` | `project` |
+| `wake-word` | "Hey Sticky": the microWakeWord model, the trigger, the listener on `microphone_service`'s one claim, LVGL's task as the trigger's owner and the phrase as a hold of OK, the model's pack and stand-in, and the stress walk with macOS's voices that tunes and judges every model and cutoff | `references/wake-word.md`, `checks.sh` | `project` |
 | `principles` | The working principles — proof on the glass, shaping code and data, sequencing change, the experience, when to ask the person — each with when it applies and a test; the blast radius — what a change could break outside its diff on the Sticky, proven by running real code | `references/principles.md`, `references/blast-radius.md` | `project` |
 | `teach` | `/teach`: how something works and why, from the code and the record, each reason labelled by its source, diagrams built up a part at a time; changes nothing | — | `project` |
 | `harness-help` | `/harness-help`: which skill or agent fits, what's next on the task, why the guard asked, how to set up — from the repo's state; hands back a prompt | — | `project` — it maps this kit |

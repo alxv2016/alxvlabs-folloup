@@ -30,6 +30,12 @@ inline BaseType_t xTaskCreateWithCaps(void (*task)(void *), const char *name, ui
 {
     return xTaskCreate(task, name, depth, arg, priority, handle);
 }
+// A task pinned to a core with its stack in PSRAM (the wake word's listener and trial): the same hooks, core and caps unread.
+inline BaseType_t xTaskCreatePinnedToCoreWithCaps(void (*task)(void *), const char *name, uint32_t depth, void *arg,
+                                                  unsigned priority, TaskHandle_t *handle, BaseType_t, uint32_t)
+{
+    return xTaskCreate(task, name, depth, arg, priority, handle);
+}
 inline void vTaskDelay(TickType_t ticks)
 {
     if (host_stub::g_task_delay != nullptr) {

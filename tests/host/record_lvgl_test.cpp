@@ -5,6 +5,10 @@
 // (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved recording's row in its list and the
 // transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets beside the approved mock
 // (FOLLOUP_UI_PORT §14).
+// Hands-free (FOLLOUP_UI_PORT §20): "Hey Sticky" begins a recording as a hold does, which ends after a pause in speech, after 4 s with no speech, on a press, or at the cap,
+// and a press at once is told discarded; the poller asks the listener to listen only while the phrase could be answered, drops a phrase heard as that stopped, has a hold
+// release the microphone before it records, and lets a save or a transcription refuse the phrase with the error sound, as it refuses a hold. Settings' Mic
+// off refuses a hold and the phrase with its toast and slashes the mic on every footer; both settings are kept.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh record_lvgl
 
@@ -23,6 +27,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/footer.h"
+#include "../../components/folloup/hands_free.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/network_details.h"
@@ -803,6 +808,340 @@ void TestCap()
     PickDiscard();
 }
 
+// --- Hands-free recording and Settings' Mic (FOLLOUP_UI_PORT §20) ----------------------------------------------------------------------
+
+// The live voice as the board's would be, with no NVS and no listener: the microphone's swing about its mean is `s_swing`, and what was stored is
+// counted. The swings, in raw samples: a quiet room, a voice, the phrase's own loud tail.
+constexpr uint16_t kQuiet = 100, kVoice = 2000, kPhrase = 3000;
+uint16_t s_swing = 0;
+int s_stored = 0;
+folloup::VoiceData s_kept = {true, true};
+bool s_heard = false;   // the listener heard the phrase, taken once
+int s_asked = 0;        // the listener asked to start or stop
+bool s_wanted = false;  // what it was last asked
+int s_start_at_release = -1;  // the start cues counted when a hold last released the microphone: before its recording starts
+const folloup::LiveVoice kFakeVoice = {
+    [](folloup::VoiceData *voice) { *voice = s_kept; },
+    [](const folloup::VoiceData &voice) {
+        s_kept = voice;
+        ++s_stored;
+    },
+    [](bool want) {
+        ++s_asked;
+        s_wanted = want;
+        return want;
+    },
+    [] {
+        const bool heard = s_heard;
+        s_heard = false;
+        if (heard) {
+            s_wanted = false;  // as the listener does: hearing it, it stops itself
+        }
+        return heard;
+    },
+    [] { return s_swing; },
+    [] {
+        if (s_wanted) {  // a listener already off is not asked again
+            ++s_asked;
+            s_wanted = false;
+        }
+        s_start_at_release = s_start;
+    },
+};
+
+// `ms` of LVGL's passes, 20 ms apart, the microphone's swing at `swing` throughout.
+void Hear(uint16_t swing, uint32_t ms)
+{
+    s_swing = swing;
+    for (uint32_t t = 0; t < ms; t += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+}
+
+// "Hey Sticky" heard: the recording begins with the phrase's own swing still on the microphone for the first 400 ms.
+void WakeAndRecord()
+{
+    rec::BeginHandsFree();
+    Hear(kPhrase,400);
+}
+
+void TestHandsFree()
+{
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    const int start0 = s_start, stop0 = s_stop;
+
+    // Speech, then a quiet 1.5 s: the clip ends as a release does, and the sheet asks.
+    WakeAndRecord();
+    Check(Phase() == RecordPhase::kRecording && rec::HandsFree() && s_start == start0 + 1 && MicName() == "Recording",
+          "the phrase starts a recording as a hold does: the start cue, the black tile");
+    Hear(kQuiet,200);
+    Hear(kVoice,2000);
+    Check(Phase() == RecordPhase::kRecording, "it records while speech goes on");
+    Heard(3000);
+    Hear(kQuiet,1400);
+    Check(Phase() == RecordPhase::kRecording, "a quiet under 1.5 s goes on");
+    Hear(kQuiet,200);
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen() && s_stop == stop0 + 1 && !rec::HandsFree(),
+          "a quiet of 1.5 s after speech ends it: the stop cue, and the sheet asks");
+    SaveFrame("r30_hands_free_sheet");
+    PickDiscard();
+    folloup::SetLiveVoice(nullptr);
+}
+
+// No speech after the phrase: the 4 s lead-in ends it, and the session's check says no speech, as for a hold.
+void TestHandsFreeNoSpeech()
+{
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    const int bad0 = s_error;
+    s_quiet = true;
+    Heard(4000);
+    WakeAndRecord();
+    Hear(kQuiet,3400);
+    Check(Phase() == RecordPhase::kRecording, "at 3.8 s with no speech it still waits");
+    Hear(kQuiet,300);
+    Check(Phase() == RecordPhase::kIdle && ToastWords() == "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer." && s_error == bad0 + 1,
+          "4 s with no speech ends it: No speech heard (" + ToastWords() + ")");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A press ends it at the next reading, and the hold that press began starts nothing; a press at once is told discarded.
+void TestHandsFreePress()
+{
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    const int start0 = s_start;
+    WakeAndRecord();
+    Hear(kVoice,1000);
+    Check(rec::StopOnPress(), "a press during a hands-free recording is swallowed");
+    rec::Begin();  // OK's hold, which the press would have begun
+    Check(s_start == start0 + 1 && Phase() == RecordPhase::kRecording, "the hold begins no second recording");
+    Heard(1400);
+    Hear(kVoice,100);
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen(), "the press ends it, and the sheet asks");
+    rec::End();  // OK's release
+    Settle();
+    Check(Phase() == RecordPhase::kChoosing && lv_group_get_obj_count(G()) == 4, "the release after is nothing");
+    Check(!rec::StopOnPress(), "with no hands-free recording a press is a press");
+    PickDiscard();
+
+    // A press at once: too short to keep, and nobody held anything, so it is told discarded, not "Hold AI longer".
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    const int stop0 = s_stop, bad0 = s_error;
+    rec::BeginHandsFree();
+    Hear(kPhrase,100);
+    rec::StopOnPress();
+    Heard(200);
+    Hear(kPhrase,100);
+    Check(Phase() == RecordPhase::kIdle && ToastWords() == "Recording discarded" && ToastIsInfo() && s_stop == stop0 + 1 && s_error == bad0,
+          "a press at once says Recording discarded, an info with the stop cue (" + ToastWords() + ")");
+    SaveFrame("r31_hands_free_discarded");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// Speech that never pauses: the 10 s cap ends it as it ends a hold, and nothing listens on after.
+void TestHandsFreeCap()
+{
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    WakeAndRecord();
+    Hear(kQuiet,100);
+    Hear(kVoice,9400);
+    Check(Phase() == RecordPhase::kRecording, "at 9.9 s speech still records");
+    Heard(10000);
+    Hear(kVoice,200);
+    Check(Phase() == RecordPhase::kChoosing && !rec::HandsFree() && folloup::Record().seconds == 10, "at 10 s the cap ends it, and the sheet asks");
+    Hear(kQuiet,3000);
+    Check(Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen(), "a quiet after the cap ends nothing more");
+    PickDiscard();
+    folloup::SetLiveVoice(nullptr);
+}
+
+// Settings' Mic off: a hold and the phrase both refused with the toast, the footer's mic slashed on every screen, and on again as it was.
+void TestMicOff()
+{
+    Fresh(Card::kHome);
+    s_kept = {true, true};
+    folloup::SetLiveVoice(&kFakeVoice);
+    const int stored0 = s_stored;
+    folloup::SetMic(false);
+    folloup::RefreshFooterMics();  // as Settings' toggle does
+    Settle();
+    Check(s_stored == stored0 + 1 && !s_kept.mic && s_kept.wake_word, "Mic off is kept, and Wake word stays as it was");
+    Check(MicName() == "Can\xE2\x80\x99t record: mic is off", "the footer's mic says Can\xE2\x80\x99t record: mic is off (" + MicName() + ")");
+    const int bad0 = s_error, start0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && ToastWords() == "Mic is off. Turn it on in Settings." && s_error == bad0 + 1 && s_start == start0,
+          "a hold says Mic is off. Turn it on in Settings., no start cue (" + ToastWords() + ")");
+    SaveFrame("r32_mic_off");
+    rec::BeginHandsFree();
+    Settle();
+    Check(Phase() == RecordPhase::kIdle && !rec::HandsFree() && s_start == start0, "the phrase starts nothing either");
+    router::PushRoute("notes");
+    Settle();
+    Check(MicName() == "Can\xE2\x80\x99t record: mic is off", "a screen opened with Mic off shows the slash too (" + MicName() + ")");
+    router::Pop();
+    Settle();
+
+    // No card with Mic off: the slash says no SD card, which stays true once Mic is on.
+    Fresh(Card::kNone);
+    folloup::SetLiveVoice(&kFakeVoice);
+    folloup::RefreshFooterMics();
+    Settle();
+    Check(!folloup::Voice().mic && MicName() == kCannot, "with no card the slash says no SD card, Mic on or off (" + MicName() + ")");
+
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    folloup::SetMic(true);
+    folloup::RefreshFooterMics();
+    Settle();
+    Check(s_kept.mic && MicName() == "Ready to record", "Mic on: the mic is ready again (" + MicName() + ")");
+    rec::Begin();
+    Settle();
+    Check(Phase() == RecordPhase::kRecording, "and a hold records");
+    // Mic turned off while it records: the black tile stays until the recording ends, then the slash.
+    folloup::SetMic(false);
+    folloup::RefreshFooterMics();
+    Settle();
+    Check(MicName() == "Recording", "Mic off while a hold records keeps the black tile (" + MicName() + ")");
+    Release(3000);
+    PickDiscard();
+    Check(MicName() == "Can\xE2\x80\x99t record: mic is off", "the recording done, the slash says Mic is off (" + MicName() + ")");
+    folloup::SetMic(true);
+    folloup::RefreshFooterMics();
+    Settle();
+
+    folloup::SetWakeWord(false);
+    Check(!s_kept.wake_word && s_kept.mic, "Wake word off is kept, Mic stays on");
+    folloup::SetWakeWord(true);
+    folloup::SetLiveVoice(nullptr);
+}
+
+// Home at rest with the fake listener listening.
+void ListenOnHome()
+{
+    Fresh(Card::kHome);
+    s_kept = {true, true};
+    folloup::SetLiveVoice(&kFakeVoice);
+    folloup::hands_free::Poll();  // the first look may find it listening from an earlier check
+    if (!s_wanted) {
+        folloup::hands_free::Poll();
+    }
+}
+
+// The poller: it asks the listener once for each change of whether the phrase could be answered, and a phrase heard begins a recording only while it could.
+void TestListener()
+{
+    namespace hf = folloup::hands_free;
+    ListenOnHome();
+    int asked0 = s_asked;
+    hf::Poll();
+    Check(s_wanted && s_asked == asked0, "at rest on Home it listens, and a second look asks nothing again");
+
+    widgets::OpenDialog({"Delete", "Sure?", "Delete", "Cancel", true, [](bool, void *) {}, nullptr});
+    Settle();
+    hf::Poll();
+    Check(!s_wanted && s_asked == asked0 + 1, "a dialog open stops it");
+    s_heard = true;  // heard just as the dialog opened
+    hf::Poll();
+    Check(Phase() == RecordPhase::kIdle && !s_heard, "a phrase heard while the dialog stands is dropped");
+    router::DismissOverlays();
+    Settle();
+    hf::Poll();
+    Check(s_wanted && s_asked == asked0 + 2, "the dialog gone, it listens again");
+
+    folloup::SetWakeWord(false);
+    hf::Poll();
+    Check(!s_wanted, "Wake word off stops it");
+    folloup::SetWakeWord(true);
+    hf::Poll();
+    folloup::SetMic(false);
+    hf::Poll();
+    Check(!s_wanted, "Mic off stops it");
+    folloup::SetMic(true);
+    hf::Poll();
+    folloup::MarkAsleep(true);
+    hf::Poll();
+    Check(!s_wanted, "asleep, it stops");
+    folloup::MarkAsleep(false);
+    hf::Poll();
+    Check(s_wanted, "awake, it listens");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A hold of OK while it listens: the listener holds the one microphone claim, so the hold releases it before the recording starts.
+void TestListenerHold()
+{
+    namespace hf = folloup::hands_free;
+    ListenOnHome();
+    const int held0 = s_start;
+    rec::Begin();
+    Settle();
+    Check(!s_wanted && s_start_at_release == held0 && s_start == held0 + 1 && Phase() == RecordPhase::kRecording,
+          "a hold while it listens releases the microphone first, then records");
+    hf::Poll();
+    Check(!s_wanted, "while the hold records it stays stopped");
+    Release(3000);
+    PickDiscard();
+    hf::Poll();
+    Check(s_wanted, "the recording done, it listens again");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// Heard: a hands-free recording, its sheet, and a transcription after, which refuses the phrase as it refuses a hold.
+void TestListenerHeard()
+{
+    namespace hf = folloup::hands_free;
+    ListenOnHome();
+    // Nothing is asked of the listener while the recording runs (it stopped itself).
+    const int start0 = s_start;
+    s_heard = true;
+    const int asked0 = s_asked;
+    hf::Poll();
+    Check(Phase() == RecordPhase::kRecording && rec::HandsFree() && s_start == start0 + 1, "the phrase heard begins a hands-free recording");
+    hf::Poll();
+    Check(s_asked == asked0, "while it records the listener is asked nothing");
+    Hear(kPhrase,400);
+    Hear(kQuiet,200);
+    Hear(kVoice,1000);
+    Heard(2600);
+    Hear(kQuiet,1600);
+    Check(Phase() == RecordPhase::kChoosing, "the pause ends it, and the sheet asks");
+    hf::Poll();
+    Check(s_asked == asked0, "with the sheet open it stays stopped");
+    PickDiscard();
+    hf::Poll();
+    Check(s_wanted && s_asked == asked0 + 1, "the sheet answered, it listens again");
+
+    // A transcription running refuses a recording, as it refuses a hold: the listener goes on, and a phrase heard then gets the error sound.
+    SaveAs(0);
+    Land();
+    hf::Poll();
+    Check(folloup::TranscriptionRunning() && s_wanted, "a transcription running leaves it listening");
+    {
+        // The session refuses a press while a transcription runs, as its own does (TestBlocked).
+        world::press_down_ok = false;
+        world::session.blocked_reason = session::BlockedReason::kTranscriptionInFlight;
+        const int busy0 = s_start, bad0 = s_error;
+        s_heard = true;
+        hf::Poll();
+        Check(Phase() == RecordPhase::kIdle && s_start == busy0 && s_error == bad0 + 1,
+              "a phrase heard while it transcribes records nothing and sounds the error");
+        hf::Poll();
+        Check(s_wanted, "and it listens again after");
+        world::press_down_ok = true;
+        world::session.blocked_reason = session::BlockedReason::kNone;
+    }
+    Transcribed("Order the compost.");
+    hf::Poll();
+    Check(s_wanted, "and it listens once the transcription ends");
+    folloup::SetLiveVoice(nullptr);
+}
+
 // Every hold that does nothing.
 void TestBlocked()
 {
@@ -1422,6 +1761,14 @@ void RunChecks()
     TestKinds();
     TestClips();
     TestCap();
+    TestHandsFree();
+    TestHandsFreeNoSpeech();
+    TestHandsFreePress();
+    TestHandsFreeCap();
+    TestMicOff();
+    TestListener();
+    TestListenerHold();
+    TestListenerHeard();
     TestBlocked();
     TestSheetClosedUnanswered();
     TestNoRoomForTheSheet();

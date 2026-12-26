@@ -317,16 +317,18 @@ def app_partition() -> int | None:
 # --- Host tests ---------------------------------------------------------------------------------------------------------
 
 def host_tested() -> set:
-    """Every repo path a host test compiles or #includes, and every repo header those include in turn — a test that
-    includes an umbrella header such as widgets/widgets.h touches each header it pulls in."""
+    """Every repo path a host test compiles or #includes, and every repo header those and the sources it compiles
+    include in turn — a test that includes an umbrella header such as widgets/widgets.h touches each header it pulls in,
+    and a source it compiles touches the header beside it that it includes, as the compiler finds it first."""
     touched: set = set()
 
     def includes(text: str, here: str) -> set:
         found: set = set()
         for m in re.finditer(r'^\s*#include\s+"([^"]+)"', text, re.M):
             inc = m.group(1)
-            if inc.startswith("../"):
-                found.add(os.path.normpath(os.path.join(here, inc)))
+            beside = os.path.normpath(os.path.join(here, inc))
+            if inc.startswith("../") or (ROOT / beside).is_file():
+                found.add(beside)
             else:
                 pattern = str(ROOT / "components/*/include/**" / inc)
                 found.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(pattern, recursive=True))
@@ -352,8 +354,8 @@ def host_tested() -> set:
             for pattern in words(m.group(1)):
                 touched.update(str(Path(p).relative_to(ROOT)) for p in glob.glob(str(ROOT / pattern)))
         touched |= includes(text, "tests/host")
-    todo = [f for f in touched if f.endswith((".h", ".hpp"))]
-    while todo:  # the headers' own includes, each header read once
+    todo = [f for f in touched if f.endswith((".h", ".hpp", ".c", ".cpp"))]
+    while todo:  # the compiled sources' and the headers' own includes, each file read once
         header = todo.pop()
         path = ROOT / header
         if not path.is_file():
@@ -580,6 +582,10 @@ bool Thing::Ok() const noexcept { return true; }
     if (ROOT / "components/widgets/include/widgets/widgets.h").is_file():
         check("components/widgets/include/widgets/button.h" in host_tested(),
               "a header included by an included header counts as host-tested")
+    # A header a compiled source includes from beside it (live_voice.cpp's "live_voice.h") is touched by that source.
+    if (ROOT / "components/folloup/live_voice.h").is_file():
+        check("components/folloup/live_voice.h" in host_tested(),
+              "a header a compiled source includes from its own folder counts as host-tested")
     fns = {name: (first, last, nest) for name, first, last, nest in functions(src)}
     check(set(fns) == {"Flat", "Deep", "Thing::Thing", "Thing::Ok"}, f"every function body, no struct or namespace: {sorted(fns)}")
     check(fns.get("Flat") == (6, 6, 0), f"a one-line function: 1 line, nesting 0 — {fns.get('Flat')}")

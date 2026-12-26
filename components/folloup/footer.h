@@ -28,7 +28,9 @@ lv_obj_t *MakeTitle(lv_obj_t *screen, const char *words);
 // The mic's state on the footer that screen built: what its screen says is true, plain when ready and slashed when recording cannot happen. A recording that runs shows
 // the black tile over a ready mic, whatever state the screen asks for.
 void SetFooterMic(lv_obj_t *footer, widgets::MicState state);
-// A recording runs or has stopped (FOLLOUP_UI_PORT §14): every footer that stands shows the mic's tile, or its screen's own state again; a footer made later is made so.
+// A recording runs or has stopped (FOLLOUP_UI_PORT §14): every footer that stands shows the mic's tile, or its screen's own state, or the Mic-off slash, again; a footer made later is made so.
 void SetRecordingMic(bool recording);
+// Settings' Mic changed (FOLLOUP_UI_PORT §20): every footer that stands shows the mic slashed, or ready again, with no screen rebuilt.
+void RefreshFooterMics();
 
 }  // namespace folloup

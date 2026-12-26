@@ -22,8 +22,9 @@ struct NavItem {
 inline constexpr size_t kNavItems = 5;
 
 // The mic indicator, by what is true: ready is the plain microphone, recording a black tile with the microphone in white, and
-// unavailable — recording cannot happen: no SD card — the slashed one. It is a status, never a stop: no focus, no press, no hit.
-enum class MicState : uint8_t { kReady, kRecording, kUnavailable };
+// unavailable — recording cannot happen: no SD card — the slashed one; muted — Settings' Mic is off — is the same slashed one, with
+// its own name. It is a status, never a stop: no focus, no press, no hit.
+enum class MicState : uint8_t { kReady, kRecording, kUnavailable, kMuted };
 
 // A footer `spacing.footer` high and as wide as its parent. The mic stands in a `spacing.target` box at `spacing.md` from the left,
 // centred by its ink; the five tiles, each `spacing.target`, stand `spacing.sm` apart ending `spacing.md` from the right, at fixed
@@ -32,7 +33,7 @@ enum class MicState : uint8_t { kReady, kRecording, kUnavailable };
 lv_obj_t *MakeNavFooter(lv_obj_t *parent, const NavItem (&items)[kNavItems], int here);
 // The mic's state; one partial refresh of the mic's box. The recording tile is the kit's 64 px icon-button tile, `rounded.lg` and `surface-chosen`, in the mic's own place.
 void SetNavFooterMic(lv_obj_t *footer, MicState state);
-// The mic's accessible name for each state — "Ready to record", "Recording", "Can’t record: no SD card" — kept on the mic for a tool and never drawn (the device has no
+// The mic's accessible name for each state — "Ready to record", "Recording", "Can’t record: no SD card", "Can’t record: mic is off" — kept on the mic for a tool and never drawn (the device has no
 // screen reader). NavFooterMicName reads the one the footer's mic carries now.
 const char *MicName(MicState state);
 const char *NavFooterMicName(lv_obj_t *footer);

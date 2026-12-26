@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 
 #include "board_config.h"
@@ -38,6 +39,7 @@ std::mutex s_mutex;
 std::atomic<bool> s_claimed{false};
 bool s_initialized = false;
 uint8_t s_last_input_level_percent = 0;
+uint16_t s_last_input_swing = 0;
 
 }  // namespace
 
@@ -60,6 +62,7 @@ esp_err_t Init()
         std::lock_guard<std::mutex> lock(s_mutex);
         s_initialized = true;
         s_last_input_level_percent = 0;
+        s_last_input_swing = 0;
     }
 
     ESP_LOGI(kTag,
@@ -134,11 +137,39 @@ esp_err_t ReadSamples(int16_t* dest, size_t sample_count, size_t* samples_read,
     }
 
     const uint8_t level = CalculateLevelPercent(dest, local_samples_read);
+    const uint16_t swing = SwingAboutMean(dest, local_samples_read);
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_last_input_level_percent = level;
+        s_last_input_swing = swing;
     }
     return ESP_OK;
+}
+
+uint16_t SwingAboutMean(const int16_t* samples, size_t sample_count)
+{
+    if (samples == nullptr || sample_count == 0) {
+        return 0;
+    }
+    int64_t sum = 0;
+    int32_t low = INT16_MAX;
+    int32_t high = INT16_MIN;
+    for (size_t i = 0; i < sample_count; ++i) {
+        const int32_t sample = samples[i];
+        sum += sample;
+        low = std::min(low, sample);
+        high = std::max(high, sample);
+    }
+    // Scaled by the count, as the session's check does, so the mean stays whole.
+    const int64_t n = static_cast<int64_t>(sample_count);
+    const int64_t swing_scaled = std::max(high * n - sum, sum - low * n);
+    return static_cast<uint16_t>(std::min<int64_t>(swing_scaled / n, UINT16_MAX));
+}
+
+uint16_t LastInputSwing()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_last_input_swing;
 }
 
 esp_err_t DiscardMs(uint32_t ms)

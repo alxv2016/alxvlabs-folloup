@@ -153,10 +153,11 @@ void TestReadSamples()
     Check(ms::ReadSamples(out, 64, &got, 1000) == ESP_OK && got == 64, "a read hands back what was asked");
     Check(out[0] == 8192 && out[1] == -8192, "...the signal's samples");
     Check(ms::LastInputLevelPercent() == 25, "...and leaves its level, 25");
+    Check(ms::LastInputSwing() == 8192, "...and its swing about its mean, 8192 (" + std::to_string(ms::LastInputSwing()) + ")");
     host_pdm::g_reads_before_err = host_pdm::g_reads;  // the next read fails
     host_pdm::g_read_err = ESP_ERR_TIMEOUT;
     Check(ms::ReadSamples(out, 64, &got, 1000) == ESP_ERR_TIMEOUT && got == 0, "a failed read says so");
-    Check(ms::LastInputLevelPercent() == 25, "...and leaves the last level");
+    Check(ms::LastInputLevelPercent() == 25 && ms::LastInputSwing() == 8192, "...and leaves the last level and swing");
     Check(ms::ReadSamples(nullptr, 64, &got, 1000) == ESP_ERR_INVALID_ARG, "a read into nowhere is refused");
     ms::Disable();
 }
@@ -195,9 +196,25 @@ void TestDiscardMs()
 
 }  // namespace
 
+// The swing about the block's mean leaves the capture's slow offset out, which the level counts as sound (FOLLOUP_UI_PORT §20): a silent block on an
+// offset of 1600 swings 0 though its level reads 4 %; speech of ±800 on it swings 800; the larger side of the mean wins.
+void TestSwing()
+{
+    const int16_t still[4] = {1600, 1600, 1600, 1600};
+    Check(ms::SwingAboutMean(still, 4) == 0 && ms::CalculateLevelPercent(still, 4) == 4, "a still offset of 1600: swing 0, level 4 %");
+    const int16_t speech[4] = {2400, 800, 2400, 800};
+    Check(ms::SwingAboutMean(speech, 4) == 800, "speech of ±800 on it swings 800 (" + std::to_string(ms::SwingAboutMean(speech, 4)) + ")");
+    const int16_t click[4] = {0, 0, 0, 4000};
+    Check(ms::SwingAboutMean(click, 4) == 3000, "a click: the peak's side, 4000 over a mean of 1000 (" + std::to_string(ms::SwingAboutMean(click, 4)) + ")");
+    const int16_t extremes[2] = {INT16_MIN, INT16_MAX};
+    Check(ms::SwingAboutMean(extremes, 2) == 32767, "full scale either way fits");
+    Check(ms::SwingAboutMean(nullptr, 4) == 0 && ms::SwingAboutMean(still, 0) == 0, "nothing read swings 0");
+}
+
 int main()
 {
     TestLevelPercent();
+    TestSwing();
     TestFailedInit();
     TestConfig();
     TestClaim();

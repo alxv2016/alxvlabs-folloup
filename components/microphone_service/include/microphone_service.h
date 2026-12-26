@@ -36,6 +36,12 @@ bool IsEnabled();
 // filter's start swing far louder than a room, so a level or a capture starts after them (`kMicLevelSettleMs`,
 // STICKY_HARDWARE_SPECS §4.2).
 esp_err_t DiscardMs(uint32_t ms);
+// The last ReadSamples block's swing about its own mean, in raw samples: the larger of its peak over the mean and its
+// mean over its trough. The capture rides a slow offset of 1400 to 1900, which the level's mean of |sample| counts as
+// sound; the swing leaves it out, as the session's speech check does with its 700 (FOLLOUP_UI_PORT §20). 0 before any
+// read; DiscardMs leaves it alone.
+uint16_t SwingAboutMean(const int16_t* samples, size_t sample_count);
+uint16_t LastInputSwing();
 
 }  // namespace microphone_service
 

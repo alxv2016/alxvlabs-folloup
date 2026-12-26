@@ -51,6 +51,8 @@ inline constexpr const char *kSaveFailed = "Couldn\xE2\x80\x99t save the recordi
 inline constexpr const char *kRecordFailed = "Couldn\xE2\x80\x99t record. Try again.";
 inline constexpr const char *kTooShort = "Recording too short to keep. Hold AI longer.";
 inline constexpr const char *kNoSpeech = "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer.";
+// A hold while Settings' Mic is off (FOLLOUP_UI_PORT §20).
+inline constexpr const char *kMicOff = "Mic is off. Turn it on in Settings.";
 inline constexpr const char *kSavedNoTranscriptLimit = "Saved, no transcript. Gemini\xE2\x80\x99s at its limit; try later.";
 inline constexpr const char *kSavedNoTranscript = "Saved, no transcript. Open it to try again.";
 

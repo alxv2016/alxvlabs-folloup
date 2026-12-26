@@ -45,6 +45,8 @@ const LiveSettings *s_live_settings = nullptr;
 const LiveWifi *s_live_wifi = nullptr;
 const LiveClock *s_live_clock = nullptr;
 const LiveWelcome *s_live_welcome = nullptr;
+const LiveVoice *s_live_voice = nullptr;
+VoiceData s_voice = {true, true};  // a new Sticky's, until the live voice loads what was kept
 
 std::atomic<bool> s_powering_off = false;  // MarkPoweringOff: set at Ok, cleared only by a leaving that fell through
 std::atomic<bool> s_asleep = false;        // MarkAsleep: set as auto-sleep puts the panel to sleep, cleared at the wake
@@ -120,6 +122,11 @@ void MarkPoweringOff(bool on)
 void MarkAsleep(bool on)
 {
     s_asleep = on;
+}
+
+bool Asleep()
+{
+    return s_asleep;
 }
 
 void SetLive(const HomeData *home, const DeviceStatus *status)
@@ -663,6 +670,9 @@ void SetLiveRecord(const LiveRecord *live)
 RecordStart StartRecording()
 {
     (void)Record();
+    if (!s_voice.mic && s_record.card && s_record.phase == RecordPhase::kIdle) {
+        return RecordStart::kMicOff;  // only where a hold would otherwise start: no card stays the mic's slash alone
+    }
     if (!s_record.card || s_record.phase != RecordPhase::kIdle) {
         return RecordStart::kNotNow;
     }
@@ -809,6 +819,58 @@ const SettingsData &Settings()
 void SetLiveSettings(const LiveSettings *live)
 {
     s_live_settings = live;
+}
+
+const VoiceData &Voice()
+{
+    return s_voice;
+}
+
+void SetMic(bool on)
+{
+    s_voice.mic = on;
+    if (s_live_voice != nullptr) {
+        s_live_voice->store(s_voice);
+    }
+}
+
+void SetWakeWord(bool on)
+{
+    s_voice.wake_word = on;
+    if (s_live_voice != nullptr) {
+        s_live_voice->store(s_voice);
+    }
+}
+
+// The kept settings are read once, as the live voice is set at boot.
+void SetLiveVoice(const LiveVoice *live)
+{
+    s_live_voice = live;
+    if (live != nullptr) {
+        live->load(&s_voice);
+    }
+}
+
+bool ListenForWakeWord(bool want)
+{
+    return s_live_voice != nullptr && s_live_voice->listen(want);
+}
+
+bool TakeWakeWord()
+{
+    return s_live_voice != nullptr && s_live_voice->heard();
+}
+
+uint16_t MicSwing()
+{
+    return s_live_voice != nullptr ? s_live_voice->swing() : 0;
+}
+
+void ReleaseWakeWordMic()
+{
+    if (s_live_voice != nullptr) {
+        s_live_voice->release();
+    }
 }
 
 // Off ends the access point with the station (`StopWifiNow`).

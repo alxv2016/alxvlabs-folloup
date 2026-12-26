@@ -62,6 +62,7 @@ extern int percent, current_ma;
 extern bool usb;                              // USB plugged in
 extern bool onboarded_stored;                 // NVS's app_state/onboarded
 extern uint8_t onboarded_value;
+extern int voice_reads;                       // NVS's voice namespace opened to read Mic and Wake word
 
 // A local time: year, month 1–12, day, hour, minute.
 std::tm At(int year, int month, int day, int hour, int minute);

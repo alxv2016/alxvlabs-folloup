@@ -14,10 +14,13 @@
 #if __has_include("recording_archive_service.h")
 #include "live_model.h"
 #include "live_sleep.h"
+#include "live_voice.h"
 #include "mic_bench.h"
+#include "wake_bench.h"
 #define FOLLOUP_LIVE_MODEL 1
 #endif
 #include "auto_sleep.h"
+#include "hands_free.h"
 #include "lock_screen.h"
 #include "lvgl_display.h"
 #include "notes.h"
@@ -151,10 +154,13 @@ void Install()
     power_off::Install();
     auto_sleep::Install();
     lock_screen::Install();
+    hands_free::Install();  // "Hey Sticky" starts a recording (FOLLOUP_UI_PORT §20)
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();
     live_sleep::Install();  // slice 6: auto-sleep's board side (FOLLOUP_UI_PORT §19)
+    live_voice::Install();  // Mic and Wake word kept, the listener (FOLLOUP_UI_PORT §20)
     mic_bench::Install();   // slice 3: the bench word `mic`, on the device with the live model (FOLLOUP_UI_PORT §19)
+    wake_bench::Install();  // the bench word `wake`, the wake word's trial (FOLLOUP_UI_PORT §20)
 #endif
 }
 

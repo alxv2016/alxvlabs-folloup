@@ -1,8 +1,12 @@
 #include "record.h"
 
+#include <atomic>
+
 #include "app_hooks.h"
 #include "details.h"
+#include "esp_log.h"
 #include "footer.h"
+#include "hands_free.h"
 #include "lvgl_display.h"
 #include "network_details.h"
 #include "news.h"
@@ -25,6 +29,15 @@ namespace {
 
 lv_timer_t *s_cap = nullptr;  // the clip's cap, kMaxRecordingMs after the hold began
 uint32_t s_began_ms = 0;      // LVGL's tick when the hold began
+
+// A hands-free recording, which "Hey Sticky" began (FOLLOUP_UI_PORT §20): its pause is read every kPauseStepMs on LVGL's task, and a press that the
+// press gate swallowed (StopOnPress, on the input task) ends it at the next reading.
+constexpr uint32_t kPauseStepMs = 100;
+std::atomic<bool> s_hands_free{false};
+std::atomic<bool> s_press_stop{false};
+lv_timer_t *s_pause_timer = nullptr;
+record_rules::Pause s_pause;
+constexpr const char *kTag = "folloup_record";
 
 // Where the news stands over the screen on top: at the footer's tiles, as every toast over a screen with the global footer does (kFooterToastLowest). Over Summary, Details or Vibe check
 // its foot stands on the foot of the screen's foot buttons, so the toast covers them whole and no corner shows round it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons).
@@ -141,8 +154,74 @@ void StartCap()
     lv_timer_set_repeat_count(s_cap, 1);
 }
 
+void StopPause()
+{
+    if (s_pause_timer != nullptr) {
+        lv_timer_delete(s_pause_timer);
+        s_pause_timer = nullptr;
+    }
+    s_hands_free = false;
+    s_press_stop = false;
+}
+
+void OnPauseStep(lv_timer_t *)
+{
+    const bool pressed = s_press_stop.exchange(false);
+    const record_rules::PauseVerdict verdict = s_pause.Step(MicSwing(), static_cast<int32_t>(kPauseStepMs));
+    if (pressed || verdict != record_rules::PauseVerdict::kGoOn) {
+        // The bench's walk reads this line, and tunes the pause's values from its swings (tests/bench/wake_walk.py, WAKE_WORD §11).
+        ESP_LOGI(kTag, "hands-free ends: %s, swing floor %u loudest %u",
+                 pressed ? "press" : verdict == record_rules::PauseVerdict::kPaused ? "pause" : "no speech",
+                 static_cast<unsigned>(s_pause.Floor()), static_cast<unsigned>(s_pause.Loudest()));
+        End();
+    }
+}
+
+void StartPause()
+{
+    StopPause();
+    s_pause = record_rules::Pause{};
+    s_hands_free = true;
+    s_pause_timer = lv_timer_create(OnPauseStep, kPauseStepMs, nullptr);
+}
+
 void RunBegan(void *) { Begin(); }
 void RunEnded(void *) { End(); }
+
+// The shared start of a hold's recording and a hands-free one; true when it started.
+bool StartClip()
+{
+    if (router::OverlayOpen()) {
+        return false;  // nothing starts while a dialog, a sheet, the keyboard or the Sticky is open
+    }
+    if (Record().phase == RecordPhase::kChoosing && !widgets::SelectSheetOpen()) {
+        (void)DiscardRecording();  // a screen change closed the sheet: its clip is thrown away
+    }
+    hands_free::ReleaseMic();  // the wake word's listener holds the one microphone claim while Home is at rest
+    switch (StartRecording()) {
+    case RecordStart::kNotNow:
+        if (Record().card) {  // a clip being written or a transcription running refuses the hold; no card is the mic's slash alone
+            lvgl_display::PlayCue(lvgl_display::Cue::kError);
+        }
+        return false;
+    case RecordStart::kMicOff:
+        Tell(widgets::ToastKind::kError, words::kMicOff);  // the toast sounds sound.error (FOLLOUP_UI_PORT §20)
+        return false;
+    case RecordStart::kFailed:
+        Tell(widgets::ToastKind::kError, words::kRecordFailed);
+        return false;
+    case RecordStart::kStarted:
+        break;
+    }
+    s_began_ms = lv_tick_get();
+    if (!widgets::ToastWaiting()) {
+        widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_UI_PORT §5)
+    }
+    SetRecordingMic(true);
+    lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStart);
+    StartCap();
+    return true;
+}
 
 void Hook() { lvgl_display::SetOkHoldHandlers(OnHoldBegan, OnHoldEnded); }
 
@@ -163,41 +242,50 @@ void OnHoldEnded() { lv_async_call(RunEnded, nullptr); }
 
 void Begin()
 {
-    if (router::OverlayOpen()) {
-        return;  // nothing starts while a dialog, a sheet, the keyboard or the Sticky is open
+    if (s_hands_free) {
+        return;  // a hold begun during a hands-free recording: its press already ended it (StopOnPress)
     }
-    if (Record().phase == RecordPhase::kChoosing && !widgets::SelectSheetOpen()) {
-        (void)DiscardRecording();  // a screen change closed the sheet: its clip is thrown away
+    (void)StartClip();
+}
+
+void BeginHandsFree()
+{
+    if (StartClip()) {
+        ESP_LOGI(kTag, "hands-free starts: the wake word was heard");
+        StartPause();
     }
-    switch (StartRecording()) {
-    case RecordStart::kNotNow:
-        if (Record().card) {  // a clip being written or a transcription running refuses the hold; no card is the mic's slash alone
-            lvgl_display::PlayCue(lvgl_display::Cue::kError);
-        }
-        return;
-    case RecordStart::kFailed:
-        Tell(widgets::ToastKind::kError, words::kRecordFailed);
-        return;
-    case RecordStart::kStarted:
-        break;
+}
+
+bool StopOnPress()
+{
+    if (!s_hands_free) {
+        return false;
     }
-    s_began_ms = lv_tick_get();
-    if (!widgets::ToastWaiting()) {
-        widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_UI_PORT §5)
-    }
-    SetRecordingMic(true);
-    lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStart);
-    StartCap();
+    s_press_stop = true;
+    return true;
+}
+
+bool HandsFree()
+{
+    return s_hands_free;
 }
 
 void End()
 {
+    const bool hands_free = s_hands_free;
+    StopPause();
     if (Record().phase != RecordPhase::kRecording) {
         return;  // the cap ended it already, or nothing was recording
     }
     StopCap();
     SetRecordingMic(false);
     const RecordStop stop = StopRecording(static_cast<int32_t>(lv_tick_elaps(s_began_ms)));
+    if (hands_free && stop == RecordStop::kTooShort) {
+        // Nobody held anything, so "Hold AI longer" would be wrong: a press that ended it at once throws it away (FOLLOUP_UI_PORT §20).
+        lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
+        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded);
+        return;
+    }
     if (stop == RecordStop::kChoose) {
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
         if (!OpenSheet()) {  // another sheet holds the glass: the clip has no place to be answered
