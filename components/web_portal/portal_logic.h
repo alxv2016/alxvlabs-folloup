@@ -1,7 +1,8 @@
 // What the setup page's server decides, with no ESP-IDF, so the host compiles it as it is (tests/host/portal_logic_test):
 // a refusal's HTTP status, which Host may reach the API, a write's refusals before its body is read and its nesting, a
-// query's percent-decoding, a moment in the page's form, the signal's bars, the captive DNS's answer, the phones'
-// probes, and which half Start tries and whether its retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's page has no use for left out (APP_ARCHITECTURE §10).
+// query's percent-decoding, a moment in the page's form, the signal's bars, the Wi-Fi routes' refusals and a join's
+// step, a failure's name, the captive DNS's answer, the phones' probes, and which half Start tries and whether its
+// retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's page has no use for left out (APP_ARCHITECTURE §10).
 //
 // Each value here is web/portal/contract.json's: the errors' statuses are its "errors" table. A change to one starts in
 // the contract.
@@ -71,8 +72,7 @@ inline bool HostAllowed(const char *host, const char *ap_ip)
 }
 
 // ---- A write's refusals, in order ----------------------------------------------------------------------------------
-// No route writes yet: the write routes come with the later slices (FOLLOUP_UI_PORT §19, The setup page's server), and
-// these are the checks each of them makes first.
+// The checks every write route makes first (portal_api.cpp's Write).
 
 // `content_type` is a JSON body's: "application/json", alone or followed by `;` and its parameters. A longer word that
 // only begins so — "application/jsonX" — is another type. Null, no header, is not JSON.
@@ -197,6 +197,144 @@ constexpr int SignalFor(bool joined, int link_bars, int scanned_bars)
 constexpr const char *WifiStateName(bool connected, bool joining)
 {
     return connected ? "connected" : joining ? "connecting" : "idle";
+}
+
+// The state's wifi.failure from the service's UiState::failure, a disconnect's words: a refused password (or a
+// handshake that timed out, which a wrong one ends in, as the glass reads it: live_rules::FailureOf), a network not
+// found, the network in use lost once its retries ran out, any other failure, or none.
+inline const char *FailureName(const char *detail)
+{
+    if (detail == nullptr || detail[0] == '\0') {
+        return "none";
+    }
+    if (std::strcmp(detail, "AUTH FAILED") == 0 || std::strcmp(detail, "HANDSHAKE TIMEOUT") == 0) {
+        return "wrong_password";
+    }
+    if (std::strcmp(detail, "AP NOT FOUND") == 0) {
+        return "not_found";
+    }
+    return std::strcmp(detail, "RECONNECT_EXHAUSTED") == 0 ? "lost" : "other";
+}
+
+// A saved network's rejected: the last join failed on its password, and that join named it.
+inline bool Rejected(const char *saved_ssid, const char *failure, const char *failure_ssid)
+{
+    return saved_ssid != nullptr && failure_ssid != nullptr && saved_ssid[0] != '\0' &&
+           std::strcmp(saved_ssid, failure_ssid) == 0 && std::strcmp(FailureName(failure), "wrong_password") == 0;
+}
+
+// POST /api/wifi/scan's refusal: the radio off is unavailable; a join the person started is busy, since the scan
+// would end it (wifi_service::StartNetworkScan); so is the page's own ask as it opens (`automatic`, ?auto=1) while the
+// saved network is being rejoined, since a scan stands that retrying down and nobody asked for it; else null, and the
+// scan starts or the one running answers.
+constexpr const char *ScanRefusal(bool radio_on, bool joining, bool automatic, bool reconnecting)
+{
+    return !radio_on ? "unavailable" : joining || (automatic && reconnecting) ? "busy" : nullptr;
+}
+
+// Whether a query string (without its "?") holds `key`, with or without a value: "auto", "auto=1", "a=2&auto".
+inline bool HasQueryKey(const char *query, const char *key)
+{
+    if (query == nullptr || key == nullptr || key[0] == '\0') {
+        return false;
+    }
+    const size_t n = std::strlen(key);
+    for (const char *at = query; *at != '\0';) {
+        if (std::strncmp(at, key, n) == 0 && (at[n] == '\0' || at[n] == '=' || at[n] == '&')) {
+            return true;
+        }
+        const char *amp = std::strchr(at, '&');
+        if (amp == nullptr) {
+            break;
+        }
+        at = amp + 1;
+    }
+    return false;
+}
+
+// The radio's limits, wifi_service's: a name of 1 to 32 bytes, a password of at most 64; and the shortest password a
+// network's security takes, WEP's 5 and WPA's 8 (the 802.11 passphrase).
+inline constexpr size_t kSsidMax = 32;
+inline constexpr size_t kPasswordMax = 64;
+inline constexpr size_t kMinWepPassword = 5;
+inline constexpr size_t kMinPskPassword = 8;
+
+// The floor a join's password is held to: WPA's for a network the scan saw secured by anything but WEP; WEP's, the
+// shortest any security takes, for WEP and for a network the scan did not see (a saved one out of range), so no
+// password it could take is refused.
+constexpr size_t FloorOf(bool seen, bool wep)
+{
+    return seen && !wep ? kMinPskPassword : kMinWepPassword;
+}
+
+// A join's fields before the service is asked: a name, one the radio can hold, and a password that is a string and
+// within its length. `password_is_bad_type` is a "password" member that is not a string.
+inline bool JoinFieldsValid(const char *ssid, bool password_is_bad_type, size_t password_len)
+{
+    return ssid != nullptr && ssid[0] != '\0' && std::strlen(ssid) <= kSsidMax && !password_is_bad_type &&
+           password_len <= kPasswordMax;
+}
+
+// What the service says of the network a join names, and of the password sent.
+struct JoinFacts {
+    bool joining = false;   // a join the person started is in flight
+    bool radio_on = true;   // the Wi-Fi switch
+    bool saved = false;     // the Sticky holds this network
+    bool nearby = false;    // the last scan saw it
+    size_t password_len = 0;
+    bool open = false;      // its security is none
+    size_t floor = 0;       // the shortest password its security takes
+};
+enum class JoinStep : uint8_t {
+    kRefuse,
+    kConnect,      // the password sent, to a network that takes one
+    kJoinSaved,    // no password, the network the Sticky holds
+    kConnectOpen,  // no password, a network that needs none
+};
+struct JoinDecision {
+    const char *refusal = nullptr;  // the contract's code, for kRefuse
+    JoinStep step = JoinStep::kRefuse;
+};
+
+// Byte 90's order, with the radio first: off is unavailable; a join in flight is busy; a network neither saved nor
+// seen is bad_value; a password sent is the join asked for, refused when the network is open or the password is under
+// its floor; none sent joins the saved network, else an open one, and a protected one wants its password.
+constexpr JoinDecision DecideJoin(const JoinFacts &f)
+{
+    if (!f.radio_on) {
+        return {"unavailable", JoinStep::kRefuse};
+    }
+    if (f.joining) {
+        return {"busy", JoinStep::kRefuse};
+    }
+    if (!f.saved && !f.nearby) {
+        return {"bad_value", JoinStep::kRefuse};
+    }
+    if (f.password_len > 0) {
+        return f.open || f.password_len < f.floor ? JoinDecision{"bad_value", JoinStep::kRefuse}
+                                                  : JoinDecision{nullptr, JoinStep::kConnect};
+    }
+    if (f.saved) {
+        return {nullptr, JoinStep::kJoinSaved};
+    }
+    return f.open ? JoinDecision{nullptr, JoinStep::kConnectOpen} : JoinDecision{"bad_value", JoinStep::kRefuse};
+}
+
+// POST /api/wifi/disconnect's refusal: the radio off is unavailable; nothing joined, being joined or retried is
+// not_found; else null, and the station leaves the network, keeping it saved.
+constexpr const char *DisconnectRefusal(bool radio_on, bool idle)
+{
+    return !radio_on ? "unavailable" : idle ? "not_found" : nullptr;
+}
+
+// DELETE /api/wifi/saved's refusal for `ssid`, the query's, decoded: none or empty is bad_value; a network the Sticky
+// does not hold is not_found (FolloUp keeps one, `saved_ssid`); else null, and it is forgotten.
+inline const char *ForgetRefusal(const char *ssid, const char *saved_ssid)
+{
+    if (ssid == nullptr || ssid[0] == '\0') {
+        return "bad_value";
+    }
+    return saved_ssid == nullptr || std::strcmp(ssid, saved_ssid) != 0 ? "not_found" : nullptr;
 }
 
 // ---- Time --------------------------------------------------------------------------------------------------------

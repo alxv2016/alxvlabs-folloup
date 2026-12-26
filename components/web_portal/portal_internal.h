@@ -29,7 +29,7 @@ bool ServerRunning();
 // ---- answers, portal_server.cpp --------------------------------------------------------------------------------
 
 // A JSON answer: the contract's error as {"error":"<code>"} at its status; the state at `status` (200, or 202 for long
-// work, which the Wi-Fi routes will answer). Both are no-store, and send once. Return what the handler should: ESP_OK
+// work: a scan, a join). Both are no-store, and send once. Return what the handler should: ESP_OK
 // keeps the connection, ESP_FAIL closes it — used after a refusal with a body left unread, which the server would
 // otherwise drain.
 esp_err_t ReplyError(httpd_req_t *req, const char *code);
@@ -49,6 +49,6 @@ void NoteServerStack();
 // Registers every API route of web/portal/contract.json the firmware has so far on `server`.
 esp_err_t RegisterApi(httpd_handle_t server);
 // The routes RegisterApi registers: the server's table has room for them, the catch-all and the later slices'.
-inline constexpr size_t kApiRoutes = 1;
+inline constexpr size_t kApiRoutes = 5;
 
 }  // namespace web_portal

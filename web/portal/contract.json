@@ -88,7 +88,7 @@
     {
       "method": "POST",
       "path": "/api/wifi/scan",
-      "about": "Starts a scan and answers 202 at once; the page polls the state until scanning is false. A scan already running is the one answered. The page asks for one as it opens, with ?auto=1 (the key `auto`, with or without a value), so the recent networks show their signal: nobody asked, so on the unit that ask is silent even when it is refused, and it wakes nothing. The scan the person asks for, when they open Scan networks, has no such key, and on the unit a refusal of it is Declined. The network in use always carries its live signal, scanned or not, in saved and in nearby, and is listed in nearby even when the scan did not find it (a hidden name, a missed scan), so the drawer can check it and offer Disconnect; every other saved network has the last scan's, or none (in_range false) before one.",
+      "about": "Starts a scan and answers 202 at once; the page polls the state until scanning is false. A scan already running is the one answered. The page asks for one as it opens, with ?auto=1 (the key `auto`, with or without a value), so the recent networks show their signal; the scan the person asks for, when they open Scan networks, has no such key. Nothing sounds on the Sticky for either. busy while a join is in flight, which a scan would end, and for the ?auto=1 ask alone while the saved network is being rejoined, which a scan would stand down; unavailable while the radio is off or the Wi-Fi service's queue is full. The network in use always carries its live signal, scanned or not, in saved and in nearby, and is listed in nearby even when the scan did not find it (a hidden name, a missed scan), so the drawer can check it and offer Disconnect; every other saved network has the last scan's, or none (in_range false) before one.",
       "response": {
         "$shape": "state"
       },
@@ -100,7 +100,7 @@
     {
       "method": "POST",
       "path": "/api/wifi/join",
-      "about": "Joins a network, nearby with its password or saved without one; 202 at once, then the state's wifi.state and failure.",
+      "about": "Joins a network, nearby with its password or saved without one; 202 at once, then the state's wifi.state and failure. The station starts 300 ms after the answer, so the 202 arrives before it takes the radio, and moves alone: the access point stays up, and a phone on it stays joined unless the network is on another channel.",
       "request": {
         "ssid": "Studio",
         "password": "…"
@@ -118,7 +118,7 @@
     {
       "method": "POST",
       "path": "/api/wifi/disconnect",
-      "about": "The network in use left, and kept: the station goes idle at once, its password stays saved and the next boot does not rejoin it (a forget is DELETE /api/wifi/saved). It answers the state, with wifi.state idle and every saved network's connected false. not_found when nothing is joined or being joined; unavailable when the WiFi service is not up. On the unit it answers Saved, and Declined at each refusal.",
+      "about": "The network in use left, and kept: the station goes idle at once, its password stays saved and the next boot joins it again, as the glass's Disconnect does (a forget is DELETE /api/wifi/saved). It answers the state, with wifi.state idle and every saved network's connected false, once the station has left: half a second at most. not_found when nothing is joined, being joined or retried; unavailable when the radio is off or the Wi-Fi service's queue is full. Nothing sounds on the Sticky.",
       "response": {
         "$shape": "state"
       },
@@ -130,13 +130,14 @@
     {
       "method": "DELETE",
       "path": "/api/wifi/saved",
-      "about": "A saved network forgotten: ?ssid=Studio.",
+      "about": "A saved network forgotten: ?ssid=Studio. Its password is erased and, when it is the network joined, being joined or retried, the station leaves it, as the glass's Forget does; the answer waits half a second at most for both. busy when the Wi-Fi service's queue is full.",
       "response": {
         "$shape": "state"
       },
       "errors": [
         "bad_value",
-        "not_found"
+        "not_found",
+        "busy"
       ]
     },
     {

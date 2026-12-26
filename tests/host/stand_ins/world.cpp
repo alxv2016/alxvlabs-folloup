@@ -735,7 +735,7 @@ bool SetWifiEnabled(bool enabled)
     }
     return wifi_accept;
 }
-bool ConnectToNetwork(const std::string &ssid, const std::string &, bool)
+bool ConnectToNetwork(const std::string &ssid, const std::string &, bool, JoinStart)
 {
     if (wifi_accept) {
         ++wifi.join_generation;
@@ -744,7 +744,7 @@ bool ConnectToNetwork(const std::string &ssid, const std::string &, bool)
     }
     return wifi_accept;
 }
-bool ConnectToSavedNetwork(const std::string &ssid)
+bool ConnectToSavedNetwork(const std::string &ssid, JoinStart)
 {
     if (!wifi_accept || ssid != wifi.saved_ssid) {
         return false;

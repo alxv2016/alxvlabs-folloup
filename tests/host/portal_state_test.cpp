@@ -3,7 +3,8 @@
 // "state" shape: every key the contract names, of its type, a value the page branches on from its $enum, and no key the
 // contract does not name, so nothing more — a secret least of all — reaches the page (APP_ARCHITECTURE §10). It checks
 // the Wi-Fi a joined, a joining, an idle and a radio-off Sticky shows; the network joined listed in nearby with the
-// link's bars whether or not the scan found it, each name once, hidden ones left out, and the list bounded; the Gemini
+// link's bars whether or not the scan found it, each name once, hidden ones left out, and the list bounded; a join's
+// failure in the contract's words, and the saved network rejected only when its own password was refused; the Gemini
 // key as saved or not and nothing else; the clock in the page's form, and the zones with timezone_service's names and
 // the glass's labels (Time's dropdown, read from the folloup feature's model.cpp), and the years of the glass's Year
 // roller; and memory running out at any allocation gives no state, so the page is told the contract's error.
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../components/folloup/time_rules.h"
@@ -387,6 +389,43 @@ void TestNotJoined()
     cJSON_Delete(state);
 }
 
+// A join that failed: the service's words in the contract's, and the saved network marked when its password was the
+// one refused.
+void TestFailure()
+{
+    Reset();
+    s.ui.connected = false;
+    s.ui.ssid.clear();
+    s.ui.ip_address.clear();
+    s.ui.failure = "AUTH FAILED";
+    s.ui.failure_ssid = "Home";
+    cJSON *state = Built("the saved password refused");
+    Check(Text(At(state, "wifi", "failure")) == "wrong_password" &&
+              cJSON_IsTrue(At(cJSON_GetArrayItem(At(state, "wifi", "saved"), 0), "rejected")),
+          "a refused password: wrong_password, and the saved network rejected");
+    cJSON_Delete(state);
+
+    s.ui.failure_ssid = "Studio";
+    state = Built("another network's password refused");
+    Check(Text(At(state, "wifi", "failure")) == "wrong_password" &&
+              cJSON_IsFalse(At(cJSON_GetArrayItem(At(state, "wifi", "saved"), 0), "rejected")),
+          "another network's password refused: the saved one is not rejected");
+    cJSON_Delete(state);
+
+    const std::vector<std::pair<std::string, std::string>> named = {
+        {"AP NOT FOUND", "not_found"}, {"RECONNECT_EXHAUSTED", "lost"}, {"CONNECT TIMEOUT", "other"}, {"", "none"}};
+    bool all = true;
+    for (const auto &[detail, name] : named) {
+        s.ui.failure = detail;
+        s.ui.failure_ssid = detail.empty() ? "" : "Home";
+        state = Built("a failure");
+        all = all && Text(At(state, "wifi", "failure")) == name &&
+              cJSON_IsFalse(At(cJSON_GetArrayItem(At(state, "wifi", "saved"), 0), "rejected"));
+        cJSON_Delete(state);
+    }
+    Check(all, "not found, lost, any other failure and none, each in the contract's word, none of them rejected");
+}
+
 // Nothing saved, no key, the clock not set, a scan running.
 void TestEmpty()
 {
@@ -471,6 +510,7 @@ int main()
     TestZones();
     TestJoinedUnlisted();
     TestNotJoined();
+    TestFailure();
     TestEmpty();
     TestOutOfMemory();
     std::printf("portal_state: %d checks, %d failed\n", checks, failures);

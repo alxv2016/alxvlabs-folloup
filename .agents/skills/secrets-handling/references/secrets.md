@@ -192,6 +192,10 @@ and no copy lives longer than its use.
   the write to the service that owns the store. One bounded erase on the person's confirm may run there, through the
   owning service's call, when the screen must say whether it failed: Forget on the network details page erases the
   saved network with `wifi_service::ForgetSavedNetwork`, which takes the store's lock so a join's save cannot cross it.
+- **A caller on a PSRAM stack hands the erase to the owning service's task.** The setup page's server forgets a
+  network with `wifi_service::ForgetNetwork`, which queues the erase to `wifi_transition`. The server waits half a
+  second at most to answer the state (APP_ARCHITECTURE §10). A password the page sends is only read there and handed
+  on; the service saves it from its worker once the join lands.
 
 Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement).
 
@@ -355,9 +359,10 @@ only as §3's exception.
   decision with a reason.
 - **Forgetting a network erases its credentials** — `esp_wifi_restore()` for the driver's stored configuration — and a
   factory reset erases every secret FolloUp stored. On the Sticky, Forget on the network details page erases the
-  service's keys `wifi/ssid` and `wifi/password` first (`ForgetSavedNetwork`, FOLLOUP_UI_PORT §16), and an erase
-  that fails says "Couldn’t forget", never "Forgot"; the driver keeps
-  no copy (`WIFI_STORAGE_RAM`). The page shows the network's name and never the password, not even by its state.
+  service's keys `wifi/ssid` and `wifi/password` first (`ForgetSavedNetwork`, FOLLOUP_UI_PORT §16). An erase that
+  fails says "Couldn’t forget", never "Forgot". The setup page's forget erases the same keys on the service's worker
+  (`ForgetNetwork`, §6), and its answer's state still lists a network whose erase failed. The driver keeps no copy
+  (`WIFI_STORAGE_RAM`). The page shows the network's name and never the password, not even by its state.
 
 Sources: ESP-IDF Programming Guide, "Wi-Fi Driver" (Wi-Fi NVS flash), migration guide 6.0 "Provisioning".
 

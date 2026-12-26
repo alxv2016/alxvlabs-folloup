@@ -1,7 +1,7 @@
 // What the server does to a body's text before it lets go of it (APP_ARCHITECTURE §10; SECRETS §5): a secret — the
 // Gemini key, a Wi-Fi password — is read from a write's body, handed to its service, and must not be left in the heap by
-// free(). Byte 90's, with only cJSON, so the host builds it as it is (tests/host/portal_wipe_test). No route writes yet:
-// the write routes of the later slices end every body through FreeBody.
+// free(). Byte 90's, with only cJSON, so the host builds it as it is (tests/host/portal_wipe_test). Every write route
+// ends its body through FreeBody (portal_api.cpp's Write).
 
 #pragma once
 

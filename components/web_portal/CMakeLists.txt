@@ -5,11 +5,11 @@
 # feature calls Start and Stop as the access point comes up and goes down (include/web_portal.h).
 #
 # portal_logic.h is the decisions — the errors' statuses, which Host may reach the API, a write's refusals, a query's
-# escapes, a moment's form, the signal's bars, the DNS's answer, the probes, Start's halves and its retry — pure,
-# host-tested; portal_wipe.h wipes a write's parsed body before it is freed; portal_state.cpp builds the state from the
-# services' reads, host-tested against the contract. portal_dns.cpp is the DNS task, portal_server.cpp the server and
-# its answers, portal_api.cpp the routes, web_portal.cpp the start, the stop and the retry. www/ is written by
-# web/portal/scripts/embed.py from the page's build, never by hand.
+# escapes, a moment's form, the signal's bars, the Wi-Fi routes' refusals and a join's step, the DNS's answer, the
+# probes, Start's halves and its retry — pure, host-tested; portal_wipe.h wipes a write's parsed body before it is
+# freed; portal_state.cpp builds the state from the services' reads, host-tested against the contract. portal_dns.cpp
+# is the DNS task, portal_server.cpp the server and its answers, portal_api.cpp the routes, web_portal.cpp the start,
+# the stop and the retry. www/ is written by web/portal/scripts/embed.py from the page's build, never by hand.
 #
 # What it calls, each by its public functions: wifi_service (the state's Wi-Fi), gemini_service (whether a key is
 # saved, never the key), timezone_service (the clock and the zones). esp_netif for the access point's address and

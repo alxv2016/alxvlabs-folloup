@@ -252,6 +252,10 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
 - **An LVGL host test fails to link after its header comment was edited** → `run.sh` reads the `// host-sources:` line
   only when it is a line of its own, and a re-wrap folded it into the prose → keep `// host-sources:` on its own line,
   outside any wrapped paragraph.
+- **A setup-page walk never reaches the page** → `wifi ap on` is the bench build's alone (a shipped image answers
+  `wifi: unknown "ap on"`), and macOS refuses `networksetup -setairportnetwork` for the access point with `-3900`
+  → flash `build-bench` for the walk, have the person join the Mac from the Wi-Fi menu (the password is on the glass)
+  while the script waits, then flash the shipping build back; never take a frame while the access point is on.
 - **The shot is clean but the glass is not** → the shot is the frame sent, not the ink → judge the glass by eye or a
   photo (STICKY_EPAPER_WAVEFORMS §6).
 - **`speak_record.py` fails on the ratio with a clip that sounds right** → the Mac's volume or the speaker's place

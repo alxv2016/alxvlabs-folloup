@@ -44,6 +44,7 @@ typedef struct {
     uint8_t ssid[32];
     uint8_t password[64];
     wifi_scan_method_t scan_method;
+    uint8_t channel;
     wifi_sort_method_t sort_method;
     uint8_t failure_retry_cnt;
     wifi_pmf_config_t pmf_cfg;

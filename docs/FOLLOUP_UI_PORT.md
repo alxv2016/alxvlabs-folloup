@@ -1287,7 +1287,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, read-only, its Wi-Fi, key and time routes still to come (§19, The setup page's server) |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget; its key and time routes still to come (§19, The setup page's server) |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -2051,8 +2051,8 @@ the first part of the setup page's slice; the page served on it is the next subs
   broadcasts its own open default. With no password made yet the config carries a stand-in nobody is told, WPA2
   still.
 - **On, the driver's mode goes to AP+STA live**: no stop, so the station stays joined; the config is set only when it
-  differs from the driver's, so the access point starts once. Every start of the radio after it, a join's or a
-  rejoin's, keeps AP+STA, though such a restart drops a phone for a moment. **Off** puts the mode back to STA live.
+  differs from the driver's, so the access point starts once. A join while it is up keeps it up (The access point: a
+  join beside it, below). **Off** puts the mode back to STA live.
   **The radio off ends it**, and the next start of the radio is the station's alone, unless the access point is asked
   again before it starts. A config the driver refuses ends the toggle and is told (`ACCESS_POINT_FAILED`).
 - **A failed start is told on Settings, and only there** (`[P]` 2026-12-24, option B of the failure words and
@@ -2064,6 +2064,25 @@ the first part of the setup page's slice; the page served on it is the next subs
   `kWifiAccessPoint`), as a light sleep would take it off the air under a phone (`live_sleep.cpp`).
 - **A device on it is logged by its association id**, never its MAC (SECRETS §8). Four phones at once, channel 1
   until the station joins, then the station's channel (one radio).
+
+### The access point: a join beside it
+
+**While the access point is up, a join or a rejoin moves the station alone, with the radio running, so the devices on
+the access point stay joined.** The station leaves its network and takes the new config; nothing stops the radio. A
+stop dropped every device: the Mac on the setup page fell back to home Wi-Fi at the first join (`[FW]` 2026-12-25).
+
+- **A network the last scan heard is looked for on its channel first** (`WIFI_FAST_SCAN` from the scan's channel), so
+  the radio leaves the access point's channel least. One on another channel still moves the access point there, as
+  one radio must. One the scan did not hear is looked for on every channel, as with the access point down.
+- **The radio's full restart, in AP+STA, is the fallback** in three cases:
+  - a scan still running, since only the restart ends it with no scan-done to come; a scan asked in a page join's
+    300 ms wait is one;
+  - a radio not in AP+STA;
+  - the station's config refused three times, 100 ms apart, while it is still leaving. Each retry tells the station
+    to leave again first.
+- **A rejoin after a drop sends the idle station no disconnect**: only a station joined or mid-attempt leaves first,
+  since a disconnect on an idle one could post a drop the retry loop would count. A drop ends the attempt and stops
+  its timer, so the next rejoin also reads the station as idle.
 
 ### The access point: tests and walk
 
@@ -2111,9 +2130,9 @@ the first part of the setup page's slice; the page served on it is the next subs
 
 ### The setup page's server
 
-**While the access point is up, the Sticky serves the approved setup page and its state, read-only, on the access point
-alone: Byte 90's server and captive DNS, ported as the shared component `web_portal`** (`[P]` 2026-12-25, the setup page's draft
-approved in light and dark). How the page is built and embedded is APP_ARCHITECTURE §10.
+**While the access point is up, the Sticky serves the approved setup page, its state and Wi-Fi's writes on the access
+point alone: Byte 90's server and captive DNS, ported as the shared component `web_portal`** (`[P]` 2026-12-25, the
+setup page's draft approved in light and dark). How the page is built and embedded is APP_ARCHITECTURE §10.
 
 - **`live_wifi` starts and stops it from the service's events**, with no lock held (`FollowSetupPage`). Each event
   with the radio on and the access point up in the driver (`UiState::access_point_up`) calls `web_portal::Start`; any
@@ -2136,6 +2155,8 @@ approved in light and dark). How the page is built and embedded is APP_ARCHITECT
 - **What is served:**
   - the page's gzipped files from flash, the index `no-store` and the hashed files cached for a year;
   - `GET /api/state`, answered only to a `Host` of the access point's address, else `not_found`;
+  - Wi-Fi's four writes, `POST /api/wifi/scan`, `POST /api/wifi/join`, `POST /api/wifi/disconnect` and
+    `DELETE /api/wifi/saved?ssid=` (§19, The setup page's server: writes);
   - a 302 to the page for the phones' probes and every other unknown path, and a JSON `not_found` under `/api/`.
 - **The state holds Wi-Fi, the Gemini key and the time**, from `wifi_service`, `gemini_service` and
   `timezone_service`:
@@ -2143,29 +2164,85 @@ approved in light and dark). How the page is built and embedded is APP_ARCHITECT
     -70 dBm bars and the network joined always listed;
   - whether a key is saved, and nothing of it;
   - the clock, the zone, and the 15 zones with Time's labels, in the years of Time's Year roller.
-- **Nothing in it writes yet.** The scan, join, disconnect and forget routes, the key's and the time's come with the
-  next slices, through the checks `portal_logic.h` and `portal_wipe.h` already hold. Until then the state's join
-  failure is `none`, and a saved password the glass found refused is not marked.
 - **The log names no address, no password and no key.** At each start it gives the internal RAM left. After a request
   it gives the server task's least free stack whenever that is a new low (`httpd: … bytes of its stack never used`).
   The DNS task gives its own as it stops.
+
+### The setup page's server: writes
+
+**Each of Wi-Fi's four writes is checked in Byte 90's order, then calls `wifi_service`'s own function and answers the
+whole new state, or the contract's error.** The Gemini key's writes and the time's come with the next slices, through
+the same `Write` in `portal_api.cpp`.
+
+- **The checks, in order:** the `Host`, the body's size and type (`WriteRefusal`), a bounded read, the nesting, the
+  parse. The body's text is wiped as soon as it is parsed, and the parsed tree after (`portal_wipe.h`).
+- **Nothing sounds on the glass** (`[P]` 2026-12-24). The glass's Wi-Fi follows the service's events, as it does its
+  own.
+- **A scan** answers 202 and the page polls. It is `busy` while a join is in flight, since a scan would end it, and
+  `unavailable` with the radio off. The page's own scan as it opens (`?auto=1`) is also `busy` while the saved
+  network is being rejoined: a scan stands that retrying down, and nobody asked for this one.
+- **A join** answers 202, and the state tells how it ends. A password sent joins with it (`ConnectToNetwork`, saved
+  once it lands); none joins the saved network (`ConnectToSavedNetwork`) or an open one.
+  - Its radio work starts 300 ms after the call (`JoinStart::kAfterReply`), so the 202 reaches the phone before the
+    station can take the radio off the access point's channel (the person's "ok make the change then", 2026-12-25).
+    The wait is the service's own timer, so its worker stays free. It reads as joining from the call. A join started
+    after it in those 300 ms takes its place, and a disconnect stands it down at the call, not when the worker gets
+    to it. A second page join re-arms the one timer, and the join starts once.
+  - It is `bad_value` for a network neither saved nor scanned, a password for an open network, a password under its
+    security's floor (8, 5 for WEP), or none for a protected network not saved.
+  - It is `busy` during another join, and `unavailable` with the radio off.
+- **A disconnect** leaves the network and keeps it saved, as the glass's Disconnect does. It waits half a second at
+  most, so the state it answers shows the network left. It is `not_found` with nothing joined, being joined or
+  retried, and `unavailable` with the radio off.
+- **A forget** of the saved network erases its password, and leaves the network when it is joined, being joined or
+  retried, as the glass's Forget does. The server's stack is in PSRAM, so the erase runs on the service's worker
+  (`ForgetNetwork`, SECRETS §6), and the answer waits half a second at most for it. Any other name is `not_found`,
+  and none is `bad_value`.
+- **A full queue in the Wi-Fi service** refuses a scan, a join or a disconnect as `unavailable`, and a forget as
+  `busy`.
+- **The state's join failure is the service's** (`UiState::failure`, `failure_ssid`): how the last join failed,
+  whoever started it, or the saved network lost once its ten retries ran out. A join that begins or lands clears it,
+  and so does a forget of the network it names.
+  - It reads as the glass reads it: `wrong_password` for a refused password or a handshake that timed out,
+    `not_found`, `lost`, else `other`.
+  - The saved network is `rejected` when the failure is a refusal of its own password.
+- **A join turns the radio on**, as the glass's does. The page refuses one with the radio off, so only a switch turned
+  off in the instant between the two is undone.
 
 ### The setup page's server: tests
 
 - **`portal_logic_test`** checks each error's status against `web/portal/contract.json`, the `Host` check, a write's
   refusals in order, a body's nesting and the query's escapes. It checks a moment in the page's form, the bars
   against `live_rules::SignalBars` at every reading, the DNS's answers and refusals, and the probes.
+  - Its `TestWifiFailure`, `TestWifiRefusals` and `TestJoinStep` check a failure's name against
+    `live_rules::FailureOf`, each Wi-Fi write's refusals in order with the query's `auto` key, and a join's step and
+    password floor.
   - Its `TestStart` drives Start's decision (`StartHalves`, `KeepRetrying`) on stand-in halves. A second Start with
     both up does nothing, and a retry starts only the half that failed. A failure is told once until it changes, and
     the timer disarms once both run or after Stop.
 - **`portal_wipe_test`** checks that every string of a parsed body is zeroed before cJSON frees it.
+- **`portal_api_test`** calls the real routes through `RegisterApi` with a fake request, over stand-ins of
+  `wifi_service` and of the server's answers. Each route is one of the contract's endpoints. A refusal before the body
+  is read closes the connection; one after keeps it. It covers each write's answers and refusals, the page's own scan
+  while rejoining, a join's three steps with the password handed on and never logged, each started after the reply,
+  the disconnect's and the forget's bounded wait, and the forget's name decoded from the query.
 - **`portal_state_test`** builds the state from stand-ins of the three services and holds it to the contract's
   shape, with no key the contract does not name. It covers joined, joining, idle and the radio off, the network
-  joined missed by the scan, and thirty networks heard. Each zone name is checked against `timezone_service.cpp` and
+  joined missed by the scan, thirty networks heard, and each failure with the saved network rejected only for its own
+  password. Each zone name is checked against `timezone_service.cpp` and
   each label against Time's. Memory refused at any one of cJSON's allocations gives no state, so the page gets
   `save_failed`, and nothing is left allocated.
 - **`wifi_service_test`** checks that the access point reads up only once the worker raises it. Its DHCP server is
-  stopped, set to offer `192.168.4.1` as the DNS, and started again, once for the netif.
+  stopped, set to offer `192.168.4.1` as the DNS, and started again, once for the netif. Its `TestForgetNetwork`
+  checks that the page's forget erases nothing on its caller's task, and on the worker erases and leaves; its
+  `TestFailure`, that each failure is kept with its network until a join begins or lands.
+  - With the access point up, `TestJoinBesideAccessPoint` checks that a join never stops the radio and looks on the
+    scanned channel. A joined or mid-attempt station is told to leave first.
+  - `TestJoinBesideAccessPointFallbacks` checks the retried config with its second leave and the restarts. Two
+    rejoins in a row are sent no disconnect.
+  - `TestJoinAfterReply` checks the page's join on its timer. Two joins, or a fire that straddles the re-arm, give one
+    start. A later join stands it down, and so does a disconnect, even when the timer fires before the worker reaches
+    it. A full queue or an unarmed timer is told.
 - **`live_wifi_test`** (`TestSetupPage`) checks that the page waits for the access point to be up, the start and stop
   with it, and that the display's lock is never held.
 
@@ -2200,6 +2277,21 @@ the stress walk's least with APP_ARCHITECTURE §11's placement.**
   gives back).
 - **Not yet seen:** a phone's captive sheet, a V2.0, the `httpd` stack line (the log shows no new low), and the
   `esp_timer` task's stack after a retry, since no half failed to start.
+
+### The setup page's server: Wi-Fi's writes walked
+
+**Wi-Fi's writes work on a V1.0 with the Mac on the access point, and the Mac stays on it through every join**
+(`[FW]` 2026-12-26, the bench build's `wifi ap on`).
+
+- **Every refusal answered its code:** a foreign `Host`, a body not JSON, a body over its limit, one that does not
+  parse, a network neither saved nor heard, a forget with no name or of a network not saved.
+- **Each write landed and the glass followed:** a scan, a disconnect in 36 ms, the saved join with a scan refused
+  `busy` during it, a refused join, and the saved join again.
+- **A body over its limit is refused once it begins:** `esp_http_server` calls the handler only when the first body
+  bytes arrive, so headers alone wait out the server's 5 s and get 408.
+- **No panic or reset;** the internal least since boot was 180,612 bytes (`[MEAS]`).
+- **Not yet seen:** a forget and a join to a new network, which would lose the home network; a join on another channel
+  than the access point's; a V2.0.
 
 ### Gemini
 

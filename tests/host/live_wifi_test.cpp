@@ -163,7 +163,7 @@ bool SetWifiEnabled(bool enabled)
     }
     return s_service.accept;
 }
-bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success)
+bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success, JoinStart)
 {
     s_service.joined_ssid = ssid;
     s_service.joined_password = password;
@@ -174,7 +174,7 @@ bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool
     }
     return s_service.accept;
 }
-bool ConnectToSavedNetwork(const std::string &ssid)
+bool ConnectToSavedNetwork(const std::string &ssid, JoinStart)
 {
     if (!s_service.accept || ssid != s_service.ui.saved_ssid) {
         return false;

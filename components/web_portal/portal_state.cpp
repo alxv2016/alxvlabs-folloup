@@ -1,6 +1,6 @@
 // The state the setup page shows (web/portal/contract.json's "state" shape): Byte 90's state read, trimmed to the
 // three parts FolloUp's page has, Wi-Fi, the Gemini key and the time (APP_ARCHITECTURE §10). One GET answers it, and
-// every write of the later slices will answer the same object. It reads only the services' public calls, each safe
+// every write answers the same object. It reads only the services' public calls, each safe
 // from any task, so it runs on the server's task with no lock of its own.
 
 #include "portal_state.h"
@@ -129,8 +129,7 @@ void AddSaved(Builder &b, cJSON *obj, const wifi_service::UiState &ui, const wif
     b.Number(one, "signal", bars);
     b.Flag(one, "in_range", bars > 0);
     b.Flag(one, "connected", joined);
-    // A refused saved password is the glass's to remember (live_wifi); the Wi-Fi routes bring it to the page.
-    b.Flag(one, "rejected", false);
+    b.Flag(one, "rejected", Rejected(ui.saved_ssid.c_str(), ui.failure.c_str(), ui.failure_ssid.c_str()));
     b.TextOrNull(one, "ip", joined ? ui.ip_address : std::string());
     b.Push(saved, one);
 }
@@ -179,9 +178,8 @@ void AddWifi(Builder &b, cJSON *state)
     cJSON *obj = b.Object(state, "wifi");
     b.Text(obj, "state", WifiStateName(connected, joining));
     b.TextOrNull(obj, "ssid", connected || joining ? ui.ssid : std::string());
-    // A join's failure is told by the join route's watch, which comes with the Wi-Fi routes (a later slice): until a
-    // join can start from the page, there is none of its own to tell.
-    b.Text(obj, "failure", "none");
+    // How the last join failed, whoever started it, the glass or the page; none once one begins or lands.
+    b.Text(obj, "failure", FailureName(ui.failure.c_str()));
     b.Flag(obj, "scanning", scan.state == wifi_service::ScanState::kRunning);
     b.Flag(obj, "scanned", scan.state == wifi_service::ScanState::kComplete);
     // The link's own bars for the network joined, read from the service's last signal.

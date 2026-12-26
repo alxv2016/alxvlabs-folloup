@@ -2,7 +2,8 @@
 // tests/web_portal/test_portal_logic.cpp and trimmed to what FolloUp's server keeps: each refusal's status against
 // web/portal/contract.json's own table, which Host may reach the API, a write's refusals in order, a body's type and
 // nesting, a query's escapes, a moment in the page's form, the signal's bars against the glass's own
-// (live_rules::SignalBars), the captive DNS's answer to an A query, an AAAA query and a bad packet, the phones'
+// (live_rules::SignalBars), the Wi-Fi routes' refusals, a join's step and a failure's name against the glass's reading
+// (live_rules::FailureOf), the captive DNS's answer to an A query, an AAAA query and a bad packet, the phones'
 // probes (APP_ARCHITECTURE §10), and Start's halves and retry (FOLLOUP_UI_PORT §19, The setup page's server). Plain: no ESP-IDF, no LVGL. Run: bash tests/host/run.sh portal_logic
 
 #include <cstdint>
@@ -189,6 +190,101 @@ void TestSignal()
               std::strcmp(WifiStateName(false, true), "connecting") == 0 &&
               std::strcmp(WifiStateName(false, false), "idle") == 0,
           "joined, joining or neither, in the contract's words");
+}
+
+bool Is(const char *got, const char *want)
+{
+    return got != nullptr && want != nullptr ? std::strcmp(got, want) == 0 : got == want;
+}
+
+// A join's failure: its name, pinned to the glass's reading, and a saved network's rejected.
+void TestWifiFailure()
+{
+    using namespace web_portal;
+    using folloup::live_rules::FailureOf;
+    using Failure = folloup::ConnectFailure;
+    const char *details[] = {"AUTH FAILED", "HANDSHAKE TIMEOUT", "AP NOT FOUND", "CONNECT TIMEOUT", "REASON 99"};
+    bool same = true;
+    for (const char *detail : details) {
+        const Failure glass = FailureOf(detail);
+        const char *page = FailureName(detail);
+        same = same && (glass == Failure::kPassword) == Is(page, "wrong_password") &&
+               (glass == Failure::kNotFound) == Is(page, "not_found");
+    }
+    Check(same, "a refused password and a network not found read as the glass reads them");
+    Check(Is(FailureName(nullptr), "none") && Is(FailureName(""), "none") &&
+              Is(FailureName("RECONNECT_EXHAUSTED"), "lost") && Is(FailureName("CONNECT TIMEOUT"), "other") &&
+              Is(FailureName("START FAILED"), "other"),
+          "none, the saved network lost after its retries, and any other failure, in the contract's words");
+    Check(Rejected("home", "AUTH FAILED", "home") && Rejected("home", "HANDSHAKE TIMEOUT", "home"),
+          "the saved network's password refused: rejected");
+    Check(!Rejected("home", "AUTH FAILED", "cafe") && !Rejected("home", "AP NOT FOUND", "home") &&
+              !Rejected("home", "", "") && !Rejected("", "AUTH FAILED", ""),
+          "another network's refusal, another failure, none, or nothing saved: not rejected");
+}
+
+// Each Wi-Fi route's refusals in order, and the query's `auto` key.
+void TestWifiRefusals()
+{
+    using namespace web_portal;
+    Check(Is(ScanRefusal(false, true, true, true), "unavailable") && Is(ScanRefusal(true, true, false, false), "busy") &&
+              ScanRefusal(true, false, false, false) == nullptr,
+          "a scan: the radio off first, then a join in flight, which the scan would end");
+    Check(Is(ScanRefusal(true, false, true, true), "busy") && ScanRefusal(true, false, false, true) == nullptr &&
+              ScanRefusal(true, false, true, false) == nullptr,
+          "the page's own scan as it opens is busy while the saved network is rejoined; the person's is not");
+    Check(HasQueryKey("auto", "auto") && HasQueryKey("auto=1", "auto") && HasQueryKey("a=2&auto", "auto") &&
+              HasQueryKey("auto&b=1", "auto"),
+          "`auto` with or without a value, anywhere in the query");
+    Check(!HasQueryKey("autox=1", "auto") && !HasQueryKey("x=auto", "auto") && !HasQueryKey("", "auto") &&
+              !HasQueryKey(nullptr, "auto"),
+          "a longer key, the word as a value, or no query: not the key");
+    Check(Is(DisconnectRefusal(false, false), "unavailable") && Is(DisconnectRefusal(true, true), "not_found") &&
+              DisconnectRefusal(true, false) == nullptr,
+          "a disconnect: the radio off, then nothing joined or joining");
+    Check(Is(ForgetRefusal(nullptr, "home"), "bad_value") && Is(ForgetRefusal("", "home"), "bad_value") &&
+              Is(ForgetRefusal("cafe", "home"), "not_found") && Is(ForgetRefusal("home", ""), "not_found") &&
+              ForgetRefusal("home", "home") == nullptr,
+          "a forget: no name, then a network not saved, else forgotten");
+
+    Check(JoinFieldsValid("home", false, 0) && JoinFieldsValid("12345678901234567890123456789012", false, 64),
+          "a name of up to 32 bytes, and a password of up to 64");
+    Check(!JoinFieldsValid(nullptr, false, 0) && !JoinFieldsValid("", false, 0) &&
+              !JoinFieldsValid("123456789012345678901234567890123", false, 0) && !JoinFieldsValid("home", true, 0) &&
+              !JoinFieldsValid("home", false, 65),
+          "no name, an empty one, one too long, a password not a string, or one too long: refused");
+}
+
+// The step a join takes, and the floor its password is held to.
+void TestJoinStep()
+{
+    using namespace web_portal;
+    Check(FloorOf(true, false) == 8 && FloorOf(true, true) == 5 && FloorOf(false, false) == 5,
+          "WPA's 8 for a network seen secured, WEP's 5 for WEP and for a network the scan did not see");
+    JoinFacts f;
+    f.nearby = true;
+    f.floor = kMinPskPassword;
+    f.password_len = 8;
+    Check(DecideJoin(f).step == JoinStep::kConnect, "a protected network seen, its password sent: joined");
+    f.password_len = 7;
+    Check(Is(DecideJoin(f).refusal, "bad_value"), "a password under WPA's 8: refused");
+    f.password_len = 0;
+    Check(Is(DecideJoin(f).refusal, "bad_value"), "a protected network with no password, not saved: refused");
+    f.saved = true;
+    Check(DecideJoin(f).step == JoinStep::kJoinSaved, "the saved network with no password: its own");
+    f.saved = false;
+    f.open = true;
+    Check(DecideJoin(f).step == JoinStep::kConnectOpen, "an open network with no password: joined");
+    f.password_len = 9;
+    Check(Is(DecideJoin(f).refusal, "bad_value"), "a password for an open network: refused");
+    f = JoinFacts{};
+    f.password_len = 9;
+    Check(Is(DecideJoin(f).refusal, "bad_value"), "a network neither saved nor seen: refused");
+    f.saved = true;
+    f.joining = true;
+    Check(Is(DecideJoin(f).refusal, "busy"), "a join in flight: busy, before anything of the network");
+    f.radio_on = false;
+    Check(Is(DecideJoin(f).refusal, "unavailable"), "the radio off: unavailable, first");
 }
 
 // A moment in the page's form.
@@ -378,6 +474,9 @@ int main()
     TestWrites();
     TestQuery();
     TestSignal();
+    TestWifiFailure();
+    TestWifiRefusals();
+    TestJoinStep();
     TestLocal();
     TestDns();
     TestProbesAndPath();

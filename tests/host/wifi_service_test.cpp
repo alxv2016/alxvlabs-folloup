@@ -8,7 +8,9 @@
 // ignores its leave of the network it was on, keeps the saved network and wipes the refused password; that a join
 // that lands is saved on the worker before it is told, and a save that fails is told as joined and logged; that a
 // saved join uses the saved password and saves nothing; that Disconnect keeps the network and no rejoin follows it,
-// and Forget clears NVS; that a full queue undoes every request; that a scan retries a busy station, leaves out hidden
+// and Forget clears NVS; that the setup page's ForgetNetwork erases and leaves on the worker, never on its caller's
+// task; that the last join's failure, or a saved network lost, is kept with the network it named until a join begins
+// or lands; that a full queue undoes every request; that a scan retries a busy station, leaves out hidden
 // networks, and fails on its timer; that the radio off ends a scan and a join; that a join's 60 s timer ends it; and
 // that the access point reads up only once raised, its DHCP server set once to offer its own address as the DNS.
 // host-sources: components/wifi_service/wifi_service.cpp
@@ -160,6 +162,9 @@ struct Radio {
     int scan_busy = 0;  // scan starts refused with ESP_ERR_WIFI_STATE before one starts
     std::string ssid;      // the last station config's
     std::string password;  // the last station config's, as the driver keeps its copy
+    wifi_scan_method_t sta_scan = WIFI_ALL_CHANNEL_SCAN;  // the last station config's search
+    uint8_t sta_channel = 0;                              // and the channel it starts on
+    int sta_config_busy = 0;  // station configs refused with ESP_ERR_WIFI_STATE, as while the station is still leaving
     std::vector<wifi_ap_record_t> found;
     int8_t rssi = -55;
     std::vector<wifi_mode_t> modes;  // every mode set, in order
@@ -188,6 +193,7 @@ std::vector<Timer> s_timers;
 int s_timer_creates = 0;
 int s_timer_fails_at = 0;  // the create (1 on) that fails; 0 never
 int s_timers_deleted = 0;
+bool s_timer_start_fails = false;  // every start_once refused
 
 Timer *TimerOf(esp_timer_handle_t handle)
 {
@@ -265,12 +271,13 @@ void ScanDone(uint32_t status)
     s_wifi_handler(nullptr, WIFI_EVENT, WIFI_EVENT_SCAN_DONE, &event);
 }
 
-wifi_ap_record_t Record(const char *ssid, int8_t rssi, wifi_auth_mode_t auth)
+wifi_ap_record_t Record(const char *ssid, int8_t rssi, wifi_auth_mode_t auth, uint8_t channel = 1)
 {
     wifi_ap_record_t record = {};
     std::snprintf(reinterpret_cast<char *>(record.ssid), sizeof record.ssid, "%s", ssid);
     record.rssi = rssi;
     record.authmode = auth;
+    record.primary = channel;
     return record;
 }
 
@@ -289,6 +296,9 @@ esp_err_t esp_timer_create(const esp_timer_create_args_t *args, esp_timer_handle
 }
 esp_err_t esp_timer_start_once(esp_timer_handle_t handle, uint64_t timeout_us)
 {
+    if (s_timer_start_fails) {
+        return ESP_ERR_NO_MEM;
+    }
     Timer *timer = TimerOf(handle);
     timer->armed = true;
     timer->us = timeout_us;
@@ -302,6 +312,11 @@ esp_err_t esp_timer_stop(esp_timer_handle_t handle)
     }
     timer->armed = false;
     return ESP_OK;
+}
+bool esp_timer_is_active(esp_timer_handle_t handle)
+{
+    const Timer *timer = TimerOf(handle);
+    return timer != nullptr && timer->armed;
 }
 esp_err_t esp_timer_delete(esp_timer_handle_t)
 {
@@ -457,7 +472,13 @@ esp_err_t esp_wifi_set_config(wifi_interface_t interface, wifi_config_t *conf)
         }
         return s_radio.ap_config_err;
     }
+    if (s_radio.sta_config_busy > 0) {
+        --s_radio.sta_config_busy;
+        return ESP_ERR_WIFI_STATE;
+    }
     ++s_radio.configs;
+    s_radio.sta_scan = conf->sta.scan_method;
+    s_radio.sta_channel = conf->sta.channel;
     const char *ssid = reinterpret_cast<const char *>(conf->sta.ssid);
     const char *password = reinterpret_cast<const char *>(conf->sta.password);
     s_radio.ssid.assign(ssid, strnlen(ssid, sizeof conf->sta.ssid));
@@ -532,12 +553,14 @@ void TestInitFailures()
 {
     s_timer_fails_at = 2;
     Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 1, "the scan timer not made: the connect timer given back");
+    s_timer_fails_at = s_timer_creates + 3;
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 3, "the join timer not made: the other two given back");
     s_timer_fails_at = 0;
     s_queue_create_fails = true;
-    Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 3, "no queue: both timers given back");
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_timers_deleted == 6, "no queue: the three timers given back");
     s_queue_create_fails = false;
     s_task_fails = "wifi_callbacks";
-    Check(ws::Init() == ESP_ERR_NO_MEM && s_tasks_deleted == 1 && s_queues_deleted == 1 && s_timers_deleted == 5,
+    Check(ws::Init() == ESP_ERR_NO_MEM && s_tasks_deleted == 1 && s_queues_deleted == 1 && s_timers_deleted == 9,
           "no handlers' task: the worker, the queue and the timers given back");
     s_task_fails = nullptr;
     Check(!ws::ConnectToNetwork("cafe", "anything1") && !ws::GetUiState().joining,
@@ -831,6 +854,104 @@ void TestForgetSavedNetwork()
     (void)Told();
 }
 
+// ForgetNetwork, the setup page's: nothing erased on the caller's task; on the worker the password goes, the station
+// leaves the network when it is the one joined, and the change is told either way. A full queue leaves nothing behind.
+void TestForgetNetwork()
+{
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "a join");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    (void)Told();
+    Check(ws::ForgetNetwork("cafe") && s_queue.size() == 1 && s_nvs["wifi/ssid"] == "cafe",
+          "queued: nothing erased on the caller's task, whose stack may be PSRAM");
+    RunWorker();
+    std::vector<ws::Event> told = Told();
+    Check(ToldOnly(told, ws::State::kDisconnected, "DISCONNECTED_TEMP") && told[0].ui_state.saved_ssid.empty() &&
+              !told[0].ui_state.connected,
+          "the network joined is erased and left, told once");
+    Check(s_nvs.count("wifi/ssid") == 0 && s_nvs.count("wifi/password") == 0, "and gone from NVS");
+
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "joined and saved again");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    Check(ws::DisconnectFromNetwork(false), "then left, kept saved");
+    RunWorker();
+    (void)Told();
+    const int disconnects = s_radio.disconnects;
+    Check(ws::ForgetNetwork("cafe"), "a saved network not in use");
+    RunWorker();
+    told = Told();
+    Check(ToldOnly(told, ws::State::kIdle, "FORGOTTEN") && told[0].ui_state.saved_ssid.empty() &&
+              s_nvs.count("wifi/ssid") == 0 && s_radio.disconnects == disconnects,
+          "erased and told, the station left alone");
+
+    Check(ws::ForgetNetwork("elsewhere"), "a network never saved");
+    RunWorker();
+    Check(ToldOnly(Told(), ws::State::kIdle, "FORGOTTEN"), "told, nothing to erase");
+    Check(!ws::ForgetNetwork(""), "no name: refused");
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "cafe joined and saved once more");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    (void)Told();
+    Check(ws::ForgetNetwork("annex"), "an ask queued");
+    s_queue_full = true;
+    Check(!ws::ForgetNetwork("cafe"), "a full queue: refused");
+    s_queue_full = false;
+    RunWorker();
+    Check(Told().size() == 1 && s_nvs["wifi/ssid"] == "cafe" && ws::IsConnected(),
+          "the refused ask leaves nothing behind: the earlier ask runs with its own network, told once, and cafe "
+          "stays saved and joined");
+    Check(ws::ForgetNetwork("annex") && ws::ForgetNetwork("annex"), "two asks before the worker runs");
+    RunWorker();
+    Check(Told().size() == 1, "the second finds its network taken by the first: one change, told once");
+}
+
+// UiState's failure: how the last join the person started failed, or the network in use lost after its retries, with
+// the network it named; empty once a join begins or one lands.
+void TestFailure()
+{
+    Check(ws::ConnectToNetwork("cafe", "wrongpass"), "a join");
+    RunWorker();
+    (void)Told();
+    Drop(WIFI_REASON_AUTH_FAIL);
+    std::vector<ws::Event> told = Told();
+    Check(told.size() == 1 && told[0].ui_state.failure == "AUTH FAILED" && told[0].ui_state.failure_ssid == "cafe",
+          "a refused password is the failure, of the network it named");
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    Check(Told()[0].ui_state.failure == "AUTH FAILED", "a later drop, stood down, keeps the join's failure");
+    Check(ws::ConnectToNetwork("cafe", "rightpass1") && ws::GetUiState().failure.empty() &&
+              ws::GetUiState().failure_ssid.empty(),
+          "a join begun clears it");
+    RunWorker();
+    Fire("wifi_connect_timer");
+    told = Told();
+    Check(!told.empty() && told.back().ui_state.failure == "CONNECT TIMEOUT" && told.back().ui_state.failure_ssid == "cafe",
+          "a join with no answer fails by its timer");
+    Check(ws::ConnectToNetwork("cafe", "rightpass1"), "again");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    told = Told();
+    Check(!told.empty() && told.back().ui_state.failure.empty(), "a join that lands has none");
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        Drop(WIFI_REASON_BEACON_TIMEOUT);
+        RunWorker();
+    }
+    (void)Told();
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    told = Told();
+    Check(told.size() == 1 && told[0].ui_state.failure == "RECONNECT_EXHAUSTED" && told[0].ui_state.failure_ssid == "cafe",
+          "the saved network lost after its retries is the failure");
+    Check(ws::ForgetNetwork("cafe"), "forgotten, for the tests after");
+    RunWorker();
+    told = Told();
+    Check(!told.empty() && told.back().ui_state.failure.empty() && told.back().ui_state.failure_ssid.empty(),
+          "a forgotten network's failure goes with it");
+}
+
 // The radio off ends a scan and a join, and on again it waits or rejoins; a join's 60 s timer ends it.
 void TestRadioAndTimeout()
 {
@@ -906,7 +1027,8 @@ void TestAccessPointKept()
     Check(ws::ConnectToNetwork("cafe", "cafepass1"), "a join");
     RunWorker();
     (void)Told();
-    Check(s_radio.mode == WIFI_MODE_APSTA, "the join's restart of the radio keeps the access point");
+    Check(s_radio.mode == WIFI_MODE_APSTA && s_radio.stops == stops && s_radio.ssid == "cafe",
+          "the join moves the station alone, the radio and the access point left up");
 
     const int configs = s_radio.ap_configs;
     Check(ws::SetAccessPointEnabled(true), "on while on");
@@ -917,8 +1039,8 @@ void TestAccessPointKept()
     RunWorker();
     const std::vector<ws::Event> off = Told();
     Check(!off.empty() && off.back().detail == "ACCESS_POINT_OFF" && s_radio.mode == WIFI_MODE_STA &&
-              s_radio.stops == stops + 1,
-          "told off, the driver back to STA live (the one stop was the join's)");
+              s_radio.stops == stops,
+          "told off, the driver back to STA live, the radio never stopped");
 
     s_random_next = 100;
     Check(ws::SetAccessPointEnabled(true), "on again");
@@ -928,6 +1050,154 @@ void TestAccessPointKept()
               s_nvs["wifi/ap_password"] == s_made_ap,
           "the same password, its config already the driver's: no restart, no second netif");
     Check(s_dhcps.size() == 4, "the DNS offer set once for the netif");
+}
+
+// With the access point up, a join moves the station alone: a network the last scan heard is looked for on its channel
+// first, one it did not on every channel.
+void TestJoinBesideAccessPoint()
+{
+    (void)Told();
+    s_radio.found = {Record("cafe", -45, WIFI_AUTH_WPA2_PSK, 6), Record("annex", -60, WIFI_AUTH_WPA2_PSK, 11)};
+    Check(ws::StartNetworkScan(), "a scan beside the access point");
+    RunWorker();
+    ScanDone(0);
+    (void)Told();
+    const ws::ScanSnapshot snapshot = ws::GetScanSnapshot();
+    Check(snapshot.networks.size() == 2 && snapshot.networks[0].channel == 6 && snapshot.networks[1].channel == 11,
+          "the scan keeps the channel each network was heard on");
+
+    const int stops = s_radio.stops;
+    Check(ws::ConnectToNetwork("annex", "annexpass"), "a join to the network heard on channel 11");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.stops == stops && s_radio.ssid == "annex" && s_radio.sta_channel == 11 &&
+              s_radio.sta_scan == WIFI_FAST_SCAN,
+          "the station alone, looking on channel 11 first");
+    const int disconnects = s_radio.disconnects;
+    Check(ws::ConnectToNetwork("elsewhere", "elsewhere1"), "a join to a network the scan did not hear");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.stops == stops && s_radio.sta_channel == 0 && s_radio.sta_scan == WIFI_ALL_CHANNEL_SCAN &&
+              s_radio.disconnects == disconnects + 1,
+          "every channel, for the strongest; the attempt in flight told to leave first");
+    GotAddress();
+    RunWorker();
+    (void)Told();
+    Check(ws::ConnectToNetwork("annex", "annexpass"), "a join from a joined station");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.disconnects == disconnects + 2 && s_radio.ssid == "annex", "the joined station leaves first");
+}
+
+// With the access point up: a config refused while the station leaves is tried again after a wait, and refused
+// throughout, or a scan still running, takes the radio's restart; a rejoin after a drop finds the station idle and
+// sends it no disconnect.
+void TestJoinBesideAccessPointFallbacks()
+{
+    const int stops = s_radio.stops;
+    const int left = s_radio.disconnects;
+    s_radio.sta_config_busy = 1;
+    s_delays = 0;
+    Check(ws::ConnectToNetwork("cafe", "cafepass1"), "a join while the station is still leaving");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.stops == stops && s_radio.ssid == "cafe" && s_radio.sta_channel == 6 && s_delays == 1 &&
+              s_radio.disconnects == left + 2,
+          "its config refused once, set after one wait and a second leave: still the station alone");
+    s_radio.sta_config_busy = 3;
+    Check(ws::ConnectToNetwork("annex", "annexpass"), "a join whose config the driver keeps refusing");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.stops == stops + 1 && s_radio.ssid == "annex" && s_radio.mode == WIFI_MODE_APSTA,
+          "three refusals: the radio restarts for it, in AP+STA");
+
+    Check(ws::StartNetworkScan(), "a scan");
+    RunWorker();  // started; its SCAN_DONE not yet come
+    const int before = s_radio.stops;
+    Check(ws::ConnectToNetwork("cafe", "cafepass1"), "a join while it runs");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.stops == before + 1 && s_radio.ssid == "cafe", "a scan still running: the radio restarts, ending it");
+
+    GotAddress();
+    RunWorker();
+    (void)Told();
+    const int disconnects = s_radio.disconnects;
+    const int connects = s_radio.connects;
+    Drop(WIFI_REASON_BEACON_TIMEOUT);
+    RunWorker();
+    (void)Told();
+    Check(s_radio.connects == connects + 1 && s_radio.disconnects == disconnects && s_radio.stops == before + 1,
+          "a rejoin after a drop: the station alone, sent no disconnect");
+    Drop(WIFI_REASON_NO_AP_FOUND);
+    RunWorker();
+    (void)Told();
+    Check(s_radio.connects == connects + 2 && s_radio.disconnects == disconnects,
+          "the rejoin itself dropped: the next one still sends the idle station no disconnect");
+    GotAddress();
+    RunWorker();
+    (void)Told();
+}
+
+// A join from the setup page is running from the call, and its radio work waits on its own timer, the worker free:
+// a second page join re-arms it and starts once; a join started after it, or a disconnect in the wait, stands it down;
+// a full queue as it fires ends it, told; a timer that will not arm refuses the join.
+void TestJoinAfterReply()
+{
+    const int connects = s_radio.connects;
+    Check(ws::ConnectToNetwork("annex", "annexpass", true, ws::JoinStart::kAfterReply) && ws::GetUiState().joining &&
+              s_queue.empty() && TimerNamed("wifi_join_timer")->armed && TimerNamed("wifi_join_timer")->us == 300000,
+          "a page join: joining at once, nothing queued, its 300 ms timer armed");
+    Fire("wifi_join_timer");
+    RunWorker();
+    (void)Told();
+    Check(s_radio.connects == connects + 1 && s_radio.ssid == "annex", "fired: the worker joins it");
+
+    Check(ws::ConnectToNetwork("cafe", "cafepass1", true, ws::JoinStart::kAfterReply) &&
+              ws::ConnectToNetwork("annex", "annexpass", true, ws::JoinStart::kAfterReply),
+          "two page joins in the wait");
+    Fire("wifi_join_timer");
+    Fire("wifi_join_timer");  // a fire that straddled the second join's re-arm
+    RunWorker();
+    (void)Told();
+    Check(s_radio.connects == connects + 2 && s_radio.ssid == "annex", "one start: the later join's, once");
+
+    Check(ws::ConnectToNetwork("annex", "annexpass", true, ws::JoinStart::kAfterReply) &&
+              ws::ConnectToNetwork("cafe", "cafepass1"),
+          "a page join, then the glass's in the wait");
+    RunWorker();
+    Fire("wifi_join_timer");
+    Check(s_queue.empty() && s_radio.connects == connects + 3 && s_radio.ssid == "cafe",
+          "the glass's joined; the page's timer stood down");
+
+    Check(ws::ConnectToNetwork("annex", "annexpass", true, ws::JoinStart::kAfterReply) &&
+              ws::DisconnectFromNetwork(false),
+          "a page join, then a disconnect in the wait");
+    Fire("wifi_join_timer");  // before the worker reaches the disconnect
+    Check(s_queue.size() == 1, "the disconnect stood it down at once: nothing queued behind it");
+    RunWorker();
+    Check(s_queue.empty() && s_radio.connects == connects + 3, "the disconnect ended it: nothing started");
+    (void)Told();
+
+    Check(ws::ConnectToNetwork("cafe", "cafepass1", true, ws::JoinStart::kAfterReply), "a page join");
+    s_queue_full = true;
+    Fire("wifi_join_timer");
+    s_queue_full = false;
+    const std::vector<ws::Event> failed = Told();
+    Check(!failed.empty() && failed.back().detail == "START FAILED" && !ws::GetUiState().joining &&
+              ws::GetUiState().failure == "START FAILED",
+          "a full queue as it fires: ended, told as a start that failed");
+
+    s_timer_start_fails = true;
+    Check(!ws::ConnectToNetwork("cafe", "cafepass1", true, ws::JoinStart::kAfterReply) && !ws::GetUiState().joining,
+          "a timer that will not arm: the join refused and ended");
+    s_timer_start_fails = false;
+
+    Check(ws::ConnectToNetwork("cafe", "cafepass1"), "joined again for the tests after");
+    RunWorker();
+    GotAddress();
+    RunWorker();
+    (void)Told();
 }
 
 // The radio off ends it; a config refused ends the toggle, told; an off asked while it rose takes it down; a full
@@ -1019,9 +1289,14 @@ int main()
     TestScan();
     TestDisconnectAndForget();
     TestForgetSavedNetwork();
+    TestForgetNetwork();
+    TestFailure();
     TestRadioAndTimeout();
     TestAccessPointOn();
     TestAccessPointKept();
+    TestJoinBesideAccessPoint();
+    TestJoinBesideAccessPointFallbacks();
+    TestJoinAfterReply();
     TestAccessPointEnds();
     TestAccessPointAskedBehindAStop();
     TestStationMac();

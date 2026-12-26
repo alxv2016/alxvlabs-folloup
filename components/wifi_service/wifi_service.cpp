@@ -42,7 +42,8 @@ constexpr uint8_t kApMaxClients = 4;
 constexpr uint8_t kApChannel = 1;
 constexpr int kConnectTimeoutSec = 60;
 // Automatic reconnects to a saved network that dropped, before the loop stands down and waits for the person: each is
-// a full stop, start and connect, which out of range only spends the battery.
+// a full stop, start and connect (the station moved alone while the access point is up), which out of range only
+// spends the battery.
 constexpr int kMaxReconnectAttempts = rules::kMaxReconnects;
 // A scan that never reports: esp_wifi_stop() and esp_wifi_connect() abort one with no WIFI_EVENT_SCAN_DONE.
 constexpr int64_t kScanTimeoutUs = 12 * 1000 * 1000;
@@ -58,6 +59,13 @@ constexpr size_t kMaxPendingCallbacks = 16;
 constexpr UBaseType_t kTaskPriority = 3;  // the old's kPriorityWifi*: under LVGL's task and the input watcher
 constexpr size_t kMaxSsidBytes = 32;
 constexpr size_t kMaxPasswordBytes = 64;
+// JoinStart::kAfterReply's wait, on its own timer so the worker stays free: the setup page's answer is out of the
+// radio well within it.
+constexpr uint64_t kJoinAfterReplyUs = 300 * 1000;
+// The station's config refused while it is still leaving its network (ESP_ERR_WIFI_STATE): tried this many times, a
+// disconnect and this wait before each, then the join takes the radio's full restart.
+constexpr int kStationConfigTries = 3;
+constexpr uint32_t kStationConfigRetryDelayMs = 100;
 
 enum class TransitionRequest : uint8_t {
     kStart,
@@ -69,6 +77,7 @@ enum class TransitionRequest : uint8_t {
     kSaveCredentials,
     kStartAccessPoint,
     kStopAccessPoint,
+    kForgetNetwork,      // ForgetNetwork's: s_forget_ssid's password, and the station off it
 };
 
 struct Credentials {
@@ -104,6 +113,10 @@ bool s_reconnecting = false;
 // A join the person started: it ends at its first failure, with no reconnect (the person, 2026-12-22).
 bool s_join_pending = false;
 uint32_t s_join_generation = 0;
+// The join s_join_timer is armed for; kNoAfterReply once its start is queued or a disconnect ends it. Join
+// generations start at 1, so 0 never matches a live join.
+constexpr uint32_t kNoAfterReply = 0;
+uint32_t s_after_reply_generation = kNoAfterReply;
 // Consecutive failed reconnects, and whether the loop stood down. Reset by the person's intent (a join, a scan, the
 // radio's toggle) or a join that lands.
 int s_reconnect_attempts = 0;
@@ -116,6 +129,9 @@ std::string s_netmask;
 Credentials s_saved_credentials;
 Credentials s_active_credentials;
 Credentials s_credentials_to_save;
+std::string s_forget_ssid;  // ForgetNetwork's network, until the worker takes it
+std::string s_failure;      // UiState's failure and failure_ssid
+std::string s_failure_ssid;
 ScanSnapshot s_scan_snapshot = {};
 std::mutex s_state_mutex;
 std::mutex s_callback_mutex;
@@ -127,6 +143,7 @@ QueueHandle_t s_transition_queue = nullptr;
 TaskHandle_t s_callback_task = nullptr;
 esp_timer_handle_t s_connect_timer = nullptr;
 esp_timer_handle_t s_scan_timeout_timer = nullptr;
+esp_timer_handle_t s_join_timer = nullptr;  // JoinStart::kAfterReply's wait
 esp_netif_t *s_sta_netif = nullptr;
 // The access point: asked on (the toggle's, which UiState reports), and up (the driver in AP+STA, which every start of the
 // radio keeps). Its netif is made the first time it is turned on, then kept. Its name and password are under the state
@@ -170,7 +187,16 @@ UiState BuildUiStateLocked()
         .rssi = s_rssi,
         .access_point = s_ap_wanted,
         .access_point_up = s_ap_up,
+        .failure = s_failure,
+        .failure_ssid = s_failure_ssid,
     };
+}
+
+// A failure for UiState, or none with an empty `detail`. Under the state lock.
+void NoteFailureLocked(const std::string &detail, const std::string &ssid)
+{
+    s_failure = detail;
+    s_failure_ssid = detail.empty() ? std::string() : ssid;
 }
 
 // The driver's mode for every start of the radio: AP+STA while the access point is up, so a rejoin or a scan keeps it.
@@ -262,14 +288,17 @@ std::string DisconnectReasonToString(uint8_t reason)
     return detail;
 }
 
-// The station's config; the caller wipes it once the driver has its copy.
-void ConfigureStationConfig(const Credentials &credentials, wifi_config_t *config)
+// The station's config; the caller wipes it once the driver has its copy. A `channel` the network was heard on starts
+// the search there and ends it at the first match (WIFI_FAST_SCAN), so the radio leaves the access point's channel
+// least; a network gone from it is still found on the others. 0 searches every channel for the strongest.
+void ConfigureStationConfig(const Credentials &credentials, uint8_t channel, wifi_config_t *config)
 {
     *config = {};
     std::strncpy(reinterpret_cast<char *>(config->sta.ssid), credentials.ssid.c_str(), sizeof(config->sta.ssid));
     std::strncpy(reinterpret_cast<char *>(config->sta.password), credentials.password.c_str(),
                  sizeof(config->sta.password));
-    config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config->sta.scan_method = channel != 0 ? WIFI_FAST_SCAN : WIFI_ALL_CHANNEL_SCAN;
+    config->sta.channel = channel;
     config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     config->sta.failure_retry_cnt = 0;
     config->sta.pmf_cfg.capable = true;
@@ -424,6 +453,7 @@ void OnWifiConnectTimeout(void *)
         s_connected = false;
         ClearAddressLocked();
         if (s_join_pending) {
+            NoteFailureLocked("CONNECT TIMEOUT", s_current_ssid);
             EndJoinLocked();
         }
     }
@@ -811,6 +841,7 @@ void FailStart(const char *what)
         s_reconnecting = false;
         s_connected = false;
         if (s_join_pending) {
+            NoteFailureLocked("START FAILED", s_current_ssid);
             EndJoinLocked();
         }
     }
@@ -818,9 +849,95 @@ void FailStart(const char *what)
     Notify(State::kDisconnected, "START FAILED");
 }
 
+// The channel the last scan heard `ssid` on, the strongest first; 0 when it did not hear it. Under the state lock.
+uint8_t HeardChannelLocked(const std::string &ssid)
+{
+    for (const ScannedNetwork &network : s_scan_snapshot.networks) {
+        if (network.ssid == ssid) {
+            return network.channel;
+        }
+    }
+    return 0;
+}
+
+// The station off its network and given `config` with the radio left running in AP+STA, so the devices on the access
+// point stay joined (a stop would drop them all). False, for the radio's full restart, when the radio is not in AP+STA
+// or the driver still refuses the config after kStationConfigTries.
+// `linked`: the station was joined or mid-attempt, so it leaves first; a rejoin after a drop finds it idle and sends
+// nothing, as a disconnect then could post a DISCONNECTED the retry loop would count as another drop.
+bool MoveStationOnly(wifi_config_t *config, bool linked)
+{
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    if (esp_wifi_get_mode(&mode) != ESP_OK || mode != WIFI_MODE_APSTA) {
+        return false;
+    }
+    for (int attempt = 0; attempt < kStationConfigTries; ++attempt) {
+        if (attempt > 0) {
+            vTaskDelay(pdMS_TO_TICKS(kStationConfigRetryDelayMs));
+        }
+        // Its DISCONNECTED arrives later as ASSOC_LEAVE, which the join's drop rule does not count (wifi_rules.h). A
+        // refusal means the station is still busy, so a retry leaves first whatever `linked` said.
+        if (linked || attempt > 0) {
+            const esp_err_t leave = esp_wifi_disconnect();
+            if (leave != ESP_OK && leave != ESP_ERR_WIFI_CONN) {
+                ESP_LOGW(kTag, "esp_wifi_disconnect failed: %s", esp_err_to_name(leave));
+            }
+        }
+        const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, config);
+        if (err == ESP_OK) {
+            return true;
+        }
+        if (err != ESP_ERR_WIFI_STATE) {
+            ESP_LOGW(kTag, "esp_wifi_set_config failed: %s", esp_err_to_name(err));
+            return false;
+        }
+    }
+    ESP_LOGW(kTag, "The station's config is still refused; the radio restarts for the join");
+    return false;
+}
+
+// The driver given the station's config for `credentials`, its own DISCONNECTED told quiet until the caller lifts it.
+// With the access point up the station moves alone (MoveStationOnly); otherwise, or when that is refused or a scan is
+// still running, the radio restarts. False when the driver refused, for FailStart.
+bool PrepareStation(const Credentials &credentials, bool scan_was_running)
+{
+    const bool attempt_in_flight = esp_timer_is_active(s_connect_timer);  // armed from esp_wifi_connect to its outcome
+    (void)esp_timer_stop(s_connect_timer);
+    bool ap_up = false;
+    bool linked = false;
+    uint8_t channel = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        linked = s_connected || attempt_in_flight;
+        s_suppress_disconnect_event = true;
+        s_reconnecting = false;
+        s_connected = false;
+        s_active_credentials = credentials;
+        s_current_ssid = credentials.ssid;
+        ClearAddressLocked();
+        ap_up = s_ap_up;
+        channel = ap_up ? HeardChannelLocked(credentials.ssid) : 0;  // with no access point, every channel as before
+    }
+    wifi_config_t station_config = {};
+    ConfigureStationConfig(credentials, channel, &station_config);
+    const bool moved = ap_up && !scan_was_running && MoveStationOnly(&station_config, linked);
+    bool configured = moved;
+    if (!moved) {
+        const esp_err_t stop = esp_wifi_stop();
+        if (!Stopped(stop)) {
+            ESP_LOGE(kTag, "esp_wifi_stop failed: %s", esp_err_to_name(stop));
+        }
+        configured = Ok(esp_wifi_set_mode(StationMode()), "esp_wifi_set_mode") &&
+                     Ok(esp_wifi_set_config(WIFI_IF_STA, &station_config), "esp_wifi_set_config");
+    }
+    mbedtls_platform_zeroize(&station_config, sizeof station_config);  // the driver keeps its own copy (SECRETS §5)
+    return configured && (moved || Ok(esp_wifi_start(), "esp_wifi_start"));
+}
+
 void StartStationAttempt()
 {
-    ResolveInFlightScan(ESP_ERR_INVALID_STATE);
+    // A scan the driver is still running: only the radio's restart ends it with no SCAN_DONE to come.
+    const bool scan_was_running = ResolveInFlightScan(ESP_ERR_INVALID_STATE);
     if (!InitializeStack()) {
         FailStart("the stack");
         return;
@@ -839,27 +956,9 @@ void StartStationAttempt()
         WaitWithNoNetwork();  // the old started its access point here; it waits for a scan and a join instead
         return;
     }
-    (void)esp_timer_stop(s_connect_timer);
-    {
-        std::lock_guard<std::mutex> lock(s_state_mutex);
-        s_suppress_disconnect_event = true;
-        s_reconnecting = false;
-        s_connected = false;
-        s_active_credentials = credentials;
-        s_current_ssid = credentials.ssid;
-        ClearAddressLocked();
-    }
-    wifi_config_t station_config = {};
-    ConfigureStationConfig(credentials, &station_config);
+    const bool prepared = PrepareStation(credentials, scan_was_running);
     Wipe(&credentials.password);
-    const esp_err_t stop = esp_wifi_stop();
-    if (!Stopped(stop)) {
-        ESP_LOGE(kTag, "esp_wifi_stop failed: %s", esp_err_to_name(stop));
-    }
-    const bool configured = Ok(esp_wifi_set_mode(StationMode()), "esp_wifi_set_mode") &&
-                            Ok(esp_wifi_set_config(WIFI_IF_STA, &station_config), "esp_wifi_set_config");
-    mbedtls_platform_zeroize(&station_config, sizeof station_config);  // the driver keeps its own copy (SECRETS §5)
-    if (!configured || !Ok(esp_wifi_start(), "esp_wifi_start")) {
+    if (!prepared) {
         FailStart("the radio");
         return;
     }
@@ -1006,6 +1105,37 @@ void SaveJoinedCredentials()
     Notify(State::kConnected, GetUiState().ip_address);
 }
 
+// ForgetNetwork's work, on the worker, whose stack is in internal RAM (SECRETS §6): ForgetSavedNetwork's drop and
+// erase, then the station off the network when it is the one joined, being joined or retried — told by the leave's
+// event, else by one of its own, so the saved network's change reaches the handler either way.
+void ForgetNetworkNow()
+{
+    std::string ssid;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        ssid.swap(s_forget_ssid);
+    }
+    if (ssid.empty()) {
+        return;  // a second ForgetNetwork's request: the first took its network
+    }
+    if (!ForgetSavedNetwork(ssid)) {
+        ESP_LOGW(kTag, "Forget: the saved network was not erased");
+    }
+    bool leave = false;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        leave = (s_connected || s_join_pending || s_reconnecting) && s_current_ssid == ssid;
+        if (s_failure_ssid == ssid) {
+            NoteFailureLocked({}, {});  // a forgotten network's failure is no longer news
+        }
+    }
+    if (leave) {
+        DisconnectStationNow(false);
+        return;
+    }
+    Notify(State::kIdle, "FORGOTTEN");
+}
+
 void HandleTransitionRequest(TransitionRequest request)
 {
     switch (request) {
@@ -1033,6 +1163,9 @@ void HandleTransitionRequest(TransitionRequest request)
         break;
     case TransitionRequest::kStopAccessPoint:
         StopAccessPointNow();
+        break;
+    case TransitionRequest::kForgetNetwork:
+        ForgetNetworkNow();
         break;
     }
 }
@@ -1089,6 +1222,7 @@ void HandleScanDoneEvent(void *event_data)
                                 strnlen(reinterpret_cast<const char *>(record.ssid), sizeof(record.ssid))),
             .rssi = record.rssi,
             .auth_mode = record.authmode,
+            .channel = record.primary,
         });
     }
     const bool success = event != nullptr && event->status == 0;
@@ -1132,11 +1266,16 @@ DropOutcome ApplyDropLocked(const wifi_event_sta_disconnected_t *event)
     }
     s_connected = false;
     ClearAddressLocked();
+    // The drop is the attempt's outcome: its timer stops whatever comes next, so a retry's start reads the station as
+    // idle (no leave sent, PrepareStation) and a give-up hears no timeout a minute later.
+    (void)esp_timer_stop(s_connect_timer);
+    // The failure under the same lock as the drop, so a join begun after it cannot be stamped with it.
     if (drop.action == rules::DropAction::kJoinEnded) {
-        (void)esp_timer_stop(s_connect_timer);
         EndJoinLocked();
+        NoteFailureLocked(event != nullptr ? DisconnectReasonToString(event->reason) : "DISCONNECTED", drop.ssid);
     } else if (drop.action == rules::DropAction::kGiveUp) {
         s_reconnect_suspended = true;
+        NoteFailureLocked("RECONNECT_EXHAUSTED", drop.ssid);
     } else if (drop.action == rules::DropAction::kRetry) {
         ++s_reconnect_attempts;
         s_reconnecting = true;
@@ -1217,6 +1356,7 @@ void HandleIpEvent(int32_t event_id, void *event_data)
         s_reconnect_suspended = false;
         s_join_pending = false;
         s_connected = true;
+        NoteFailureLocked({}, {});
         s_ip_address = ip_address;
         s_netmask = netmask;
         s_rssi = rssi;
@@ -1264,13 +1404,52 @@ void BeginJoinLocked(Credentials credentials, bool save_on_success)
     s_reconnect_attempts = 0;
     s_reconnect_suspended = false;
     s_join_pending = true;
+    NoteFailureLocked({}, {});
     ++s_join_generation;
 }
 
-// The join just begun goes to the worker; a full queue ends it at once, its password wiped, and tells the caller.
-bool QueueJoin()
+// A kAfterReply join marks itself as the one s_join_timer is armed for; a join started now leaves the mark, so the
+// timer of an earlier one it replaced finds a later generation and stands down. Under the state lock.
+void NoteStartLocked(JoinStart start)
 {
-    if (QueueTransition(TransitionRequest::kStartStation)) {
+    if (start == JoinStart::kAfterReply) {
+        s_after_reply_generation = s_join_generation;
+    }
+}
+
+// s_join_timer, on the esp_timer task: the kAfterReply join's radio work goes to the worker, unless the join ended, a
+// disconnect cleared the mark, or a later join took its place in the wait. The mark is spent on the start it queues,
+// so a fire that straddles a second page join's re-arm starts the join once. A full queue ends it as a start that
+// failed, told.
+void OnJoinAfterReply(void *)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (!s_join_pending || s_join_generation != s_after_reply_generation) {
+            return;
+        }
+        s_after_reply_generation = kNoAfterReply;
+        if (QueueTransition(TransitionRequest::kStartStation)) {
+            return;
+        }
+        NoteFailureLocked("START FAILED", s_current_ssid);
+        EndJoinLocked();
+    }
+    ESP_LOGE(kTag, "Wi-Fi join did not start: the queue");
+    Notify(State::kDisconnected, "START FAILED");
+}
+
+// The join just begun goes to the worker, at once or when s_join_timer fires; a second kAfterReply re-arms the one
+// timer, so only the latest starts. A full queue, or a timer that will not arm, ends it at once, its password wiped,
+// and tells the caller.
+bool QueueJoin(JoinStart start)
+{
+    if (start == JoinStart::kAfterReply) {
+        (void)esp_timer_stop(s_join_timer);
+        if (esp_timer_start_once(s_join_timer, kJoinAfterReplyUs) == ESP_OK) {
+            return true;
+        }
+    } else if (QueueTransition(TransitionRequest::kStartStation)) {
         return true;
     }
     std::lock_guard<std::mutex> lock(s_state_mutex);
@@ -1288,7 +1467,7 @@ esp_err_t UndoInit(esp_err_t err, TaskHandle_t worker)
         vQueueDelete(s_transition_queue);
         s_transition_queue = nullptr;
     }
-    for (esp_timer_handle_t *timer : {&s_connect_timer, &s_scan_timeout_timer}) {
+    for (esp_timer_handle_t *timer : {&s_connect_timer, &s_scan_timeout_timer, &s_join_timer}) {
         if (*timer != nullptr) {
             (void)esp_timer_delete(*timer);
             *timer = nullptr;
@@ -1308,6 +1487,9 @@ esp_err_t Init()
         return UndoInit(err, nullptr);
     }
     if (const esp_err_t err = CreateTimer(OnScanTimeout, "wifi_scan_timer", &s_scan_timeout_timer); err != ESP_OK) {
+        return UndoInit(err, nullptr);
+    }
+    if (const esp_err_t err = CreateTimer(OnJoinAfterReply, "wifi_join_timer", &s_join_timer); err != ESP_OK) {
         return UndoInit(err, nullptr);
     }
     s_transition_queue = xQueueCreate(kTransitionQueueDepth, sizeof(TransitionRequest));
@@ -1421,7 +1603,7 @@ bool ReadAccessPointPassword(char *out, size_t size)
     return true;
 }
 
-bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success)
+bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success, JoinStart start)
 {
     if (ssid.empty() || ssid.size() > kMaxSsidBytes || password.size() >= kMaxPasswordBytes + 1) {
         return false;
@@ -1429,11 +1611,12 @@ bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
         BeginJoinLocked({.ssid = ssid, .password = password}, save_on_success);
+        NoteStartLocked(start);
     }
-    return QueueJoin();
+    return QueueJoin(start);
 }
 
-bool ConnectToSavedNetwork(const std::string &ssid)
+bool ConnectToSavedNetwork(const std::string &ssid, JoinStart start)
 {
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
@@ -1441,22 +1624,27 @@ bool ConnectToSavedNetwork(const std::string &ssid)
             return false;
         }
         BeginJoinLocked(s_saved_credentials, false);  // already saved
+        NoteStartLocked(start);
     }
-    return QueueJoin();
+    return QueueJoin(start);
 }
 
 // The retrying stands down here, as the person asks, not when the worker gets to it: a drop handled on the event
-// loop's task in between would otherwise queue a rejoin behind the Disconnect.
+// loop's task in between would otherwise queue a rejoin behind the Disconnect. A page join still in its wait stands
+// down here too, so its timer, firing while the worker is busy, queues no start behind the Disconnect.
 bool DisconnectFromNetwork(bool clear_saved_credentials)
 {
     bool was_suspended = false;
     bool was_reconnecting = false;
+    uint32_t was_after_reply = kNoAfterReply;
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
         was_suspended = s_reconnect_suspended;
         was_reconnecting = s_reconnecting;
+        was_after_reply = s_after_reply_generation;
         s_reconnect_suspended = true;
         s_reconnecting = false;
+        s_after_reply_generation = kNoAfterReply;
     }
     if (QueueTransition(clear_saved_credentials ? TransitionRequest::kForgetStation
                                                 : TransitionRequest::kDisconnectStation)) {
@@ -1465,6 +1653,9 @@ bool DisconnectFromNetwork(bool clear_saved_credentials)
     std::lock_guard<std::mutex> lock(s_state_mutex);
     s_reconnect_suspended = was_suspended;
     s_reconnecting = was_reconnecting;
+    if (s_after_reply_generation == kNoAfterReply) {  // a page join begun in between keeps its own mark
+        s_after_reply_generation = was_after_reply;
+    }
     return false;
 }
 
@@ -1528,6 +1719,27 @@ bool ForgetSavedNetwork(const std::string &ssid)
         saved = s_saved_credentials.valid() && s_saved_credentials.ssid == ssid;
     }
     return !saved || ClearCredentialsFromNvs();
+}
+
+bool ForgetNetwork(const std::string &ssid)
+{
+    if (ssid.empty()) {
+        return false;
+    }
+    std::string before;
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        before = s_forget_ssid;  // an earlier ask still queued, which a refusal here must not drop
+        s_forget_ssid = ssid;
+    }
+    if (QueueTransition(TransitionRequest::kForgetNetwork)) {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    if (s_forget_ssid == ssid) {
+        s_forget_ssid = before;
+    }
+    return false;
 }
 
 UiState GetUiState()

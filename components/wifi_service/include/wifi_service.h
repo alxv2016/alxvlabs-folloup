@@ -12,7 +12,10 @@
 // the first time the radio starts, so the chip's random numbers are true ones, and kept in NVS
 // beside the saved network, so a phone that joined once joins again (wifi_rules.h). Turning it on or off switches the
 // driver's mode live and leaves the station joined; the radio off ends it. Its config is loaded with the radio down
-// before it ever starts, so the driver never broadcasts its own open default (Byte 90's PreloadApConfig).
+// before it ever starts, so the driver never broadcasts its own open default (Byte 90's PreloadApConfig). While it is
+// up, a join moves the station alone and keeps the radio running, so the devices on it stay joined, and looks for a
+// network the last scan heard on that network's channel first (FOLLOUP_UI_PORT §19, The access point: a join beside
+// it).
 
 #pragma once
 
@@ -46,6 +49,7 @@ struct ScannedNetwork {
     std::string ssid;
     int rssi = 0;
     wifi_auth_mode_t auth_mode = WIFI_AUTH_OPEN;
+    uint8_t channel = 0;  // the primary channel it was heard on
 
     bool IsOpen() const { return auth_mode == WIFI_AUTH_OPEN; }
 };
@@ -71,6 +75,12 @@ struct UiState {
     int rssi = 0;
     bool access_point = false;    // asked on and not ended: by the toggle off, the radio off or a start that failed
     bool access_point_up = false; // up in the driver, AP+STA with its config set: what a server on it may bind to
+    // How the last join the person started failed, or how the network in use was lost once its retries ran out
+    // ("RECONNECT_EXHAUSTED"): the Event's detail, and the network it named. Empty once a join begins or one lands, or
+    // ForgetNetwork forgets that network;
+    // the setup page's wifi.failure and a saved network's rejected are read from it (APP_ARCHITECTURE §10).
+    std::string failure;
+    std::string failure_ssid;
 };
 
 // A change, with why in `detail`: a disconnect's reason ("AUTH FAILED", "AP NOT FOUND", "HANDSHAKE TIMEOUT",
@@ -92,11 +102,17 @@ void SetEventHandler(EventHandler handler, void *context);
 // across a reboot, as the old's was not: the radio is on at every boot. False, and nothing changed, when the worker's
 // queue is full.
 bool SetWifiEnabled(bool enabled);
+// When a join's radio work starts. kAfterReply is the setup page's: a timer waits 300 ms first, so the page's answer
+// leaves before the station can take the radio off the access point's channel, and starts it only if the join still
+// runs and no later one took its place (a second kAfterReply re-arms the timer). The join is running, `joining`, from
+// the call either way.
+enum class JoinStart : uint8_t { kNow, kAfterReply };
 // Joins `ssid` with `password` (each under 65 bytes), and on success keeps both in NVS when `save_on_success`. False
 // when refused, or when the worker's queue is full.
-bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success = true);
+bool ConnectToNetwork(const std::string &ssid, const std::string &password, bool save_on_success = true,
+                      JoinStart start = JoinStart::kNow);
 // Joins the saved network with its saved password, when it is `ssid`; false otherwise.
-bool ConnectToSavedNetwork(const std::string &ssid);
+bool ConnectToSavedNetwork(const std::string &ssid, JoinStart start = JoinStart::kNow);
 // Leaves the network; the saved one is forgotten only with `clear_saved_credentials`. The reconnect loop stands down
 // until the person joins, scans or turns the radio on again.
 bool DisconnectFromNetwork(bool clear_saved_credentials = true);
@@ -109,6 +125,11 @@ bool ClearSavedCredentials();
 // save still queued for it is dropped, and when it is the saved network it is erased from NVS. True when nothing of it
 // is kept; false when the erase failed and it is still saved. It leaves no network: DisconnectFromNetwork does.
 bool ForgetSavedNetwork(const std::string &ssid);
+// Forgets `ssid` on the worker, for a caller whose stack is in PSRAM (the setup page's server): its password goes as
+// ForgetSavedNetwork's does, and the station leaves it when it is the network joined, being joined or retried. An event
+// tells the change. False when the worker's queue is full, and an earlier call still queued keeps its network; a second
+// call before the worker runs replaces the first.
+bool ForgetNetwork(const std::string &ssid);
 
 // The access point's network name, at most 32 bytes, given before Start: the config loaded with the radio down carries it.
 void SetAccessPointName(const char *ssid);
