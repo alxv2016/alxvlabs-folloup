@@ -11,6 +11,7 @@
 #include <new>
 #include <utility>
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -117,7 +118,25 @@ void WorkerTask(void *raw_context)
     ESP_LOGI(kTag, "transcription: %u bytes of its stack never used",
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     Notify();
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
+}
+
+// Starts the worker on the context, or returns the failure's code with its message and frees the context. The
+// worker's stack is in PSRAM: the key is the context's RAM copy, and the clip is read from PSRAM; it never touches
+// flash (APP_ARCHITECTURE §11).
+const char *StartWorker(TaskContext *context, const char **message)
+{
+    if (context == nullptr) {
+        *message = "Failed to allocate transcription task context";
+        return "task_context_alloc_failed";
+    }
+    if (xTaskCreateWithCaps(WorkerTask, "transcription", kWorkerStackBytes, context, kWorkerPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        delete context;
+        *message = "Failed to queue transcription task";
+        return "task_start_failed";
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -190,18 +209,8 @@ bool BeginTranscription(recording_service::RecordedClipPtr clip)
         return false;
     }
     const size_t samples = clip->sample_count();
-    auto *context = new (std::nothrow) TaskContext{std::move(clip)};
-    const char *code = nullptr;
     const char *message = nullptr;
-    if (context == nullptr) {
-        code = "task_context_alloc_failed";
-        message = "Failed to allocate transcription task context";
-    } else if (xTaskCreate(WorkerTask, "transcription", kWorkerStackBytes, context, kWorkerPriority, nullptr) !=
-               pdPASS) {
-        delete context;
-        code = "task_start_failed";
-        message = "Failed to queue transcription task";
-    }
+    const char *code = StartWorker(new (std::nothrow) TaskContext{std::move(clip)}, &message);
     if (code != nullptr) {
         {
             std::lock_guard<std::mutex> lock(s_mutex);

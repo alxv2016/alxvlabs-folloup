@@ -798,6 +798,12 @@ void CheckBadge(const Badge &b, bool focused)
     Check(left - right >= 0 && left - right <= 1 && ink.y1 - box.y1 == 7 && box.y2 - ink.y2 == 7,
           what + ": the ink is centred by ink — left and right within a pixel, 7 px from the top and the bottom (" + N(left) + ", " + N(right) + ", " +
               N(ink.y1 - box.y1) + ", " + N(box.y2 - ink.y2) + ")");
+    // The row's word and its badge share one centre: the capitals' ink from their top to the baseline, against the pill's box, to the pixel. The word's ink
+    // stood there before "p" and "q" went a cell deeper (the font's box grew below the baseline), and `SeatWord` holds it.
+    lv_obj_t *word = Child(row, 0);
+    const lv_area_t caps = ui::TextInk(lv_obj_get_style_text_font(word, LV_PART_MAIN), "H");
+    const int caps_centre2 = 2 * (Coords(word).y1 + lv_obj_get_style_pad_top(word, LV_PART_MAIN)) + caps.y1 + caps.y2;  // the label's coordinates carry its translate
+    Check(caps_centre2 == box.y1 + box.y2, what + ": the word's capitals and the badge's box share a centre, by ink (" + N(caps_centre2) + " against " + N(box.y1 + box.y2) + ", doubled)");
     Check(box.H() == dt::kSpacingXl && box.W() >= dt::kSpacing2xl, what + ": the box is 32 high and 48 wide at least (" + N(box.W()) + "x" + N(box.H()) + ")");
     Check(box.W() > box.H() && box.W() == std::max<int>(dt::kSpacing2xl, 16 * static_cast<int>(std::strlen(b.count)) + 2 * dt::kSpacingSm),
           what + ": a pill, wider than high at every count: 48 for one and two digits, 64 for three (" + N(box.W()) + ")");

@@ -37,6 +37,7 @@ board.
 | 12 | [After a leak](#12-after-a-leak) | Stop and tell, rotate first, re-enter, then clean up |
 | 13 | [Wi-Fi and the Gemini key](#13-wi-fi-and-the-gemini-key) | The keyboard step, the access point's setup page, where the Wi-Fi driver keeps them, forgetting a network |
 | 14 | [Flash encryption, secure boot and eFuses](#14-flash-encryption-secure-boot-and-efuses) | What each protects, why no agent burns an eFuse or asks to, what a release refuses |
+| 15 | [Open items](#15-open-items) | What is still unsettled, with what settles it |
 
 ---
 
@@ -183,7 +184,8 @@ and no copy lives longer than its use.
   `espressif/esp_flash_dispatcher` component.
 - **`xTaskCreate` puts a stack in internal RAM**; the rule bites once a stack is placed in PSRAM
   (`xTaskCreateWithCaps()` with `MALLOC_CAP_SPIRAM`, a static stack in PSRAM, or
-  `CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM`). No FolloUp task does that today.
+  `CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM`). Most of FolloUp's tasks do, by APP_ARCHITECTURE §11; every task that
+  writes a secret — `wifi_transition`, LVGL's, `bench_console` — keeps an internal stack (§11, Task stacks).
 - **Commit after the write** (`nvs_commit()`), and check every return value: a write that failed leaves the old secret,
   or none, and the screen that took it says the save failed, never that it worked.
 - **Never write a secret from LVGL's task while it holds the lock for long** — a flash write stalls the refresh; hand
@@ -389,3 +391,13 @@ person to — the guard denies it outright.**
 
 Sources: ESP-IDF Programming Guide, "Flash Encryption", "Secure Boot v2", "Security Features Enablement Workflows",
 "eFuse Manager".
+
+---
+
+## 15. Open items
+
+**Each item below is unsettled, with what settles it.**
+
+| Item | Status | Unblocked by |
+| --- | --- | --- |
+| `secret_scan.py --test`'s speed case, 20,000-character lines under 1.0 s, measures the machine's load as well as the regex (§11): inside `verify.py run`, beside two builds and the host tests, it took 1.19 to 2.39 s with a load average of 24 to 53, and 87 to 149 ms alone on the same files, so a busy machine fails the secrets check with no key in the change | Open | The person's say on changing a security check: the case timed in CPU time (`time.process_time`), or retried once before it fails |

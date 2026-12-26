@@ -68,7 +68,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | Folder | Holds |
 | --- | --- |
 | [`project.py`](project.py) | The project's facts every script reads |
-| [`skills/`](skills/) | The 20 skills, each a `SKILL.md` with its `scripts/` and `references/` |
+| [`skills/`](skills/) | The 21 skills, each a `SKILL.md` with its `scripts/` and `references/` |
 | [`agents/`](agents/) | The 9 agents, one prompt each |
 | [`rubrics/`](rubrics/) | What each reviewer scores |
 | [`hooks/`](hooks/) | The guard before every tool call, and the injection flag after reading outside content |
@@ -111,6 +111,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | Skill | What it is for | Loaded by | Scope |
 | --- | --- | --- | --- |
 | [`sticky-hardware`](skills/sticky-hardware/SKILL.md) | The reTerminal Sticky's hardware rules condensed from [STICKY_HARDWARE_SPECS](../docs/STICKY_HARDWARE_SPECS.md): its Never list, bring-up order, one image for the SSD1677 (V1.0) and SSD2677 (V2.0), the shared SPI bus, the power latch, sleep and power-off, the fuel gauge; the pin and shared-bus check (`sticky_check.py`) | `sticky-hardware`, `bench-runner` | `project` |
+| [`render-perf`](skills/render-perf/SKILL.md) | What keeps a frame cheap and memory in budget, adapted from Byte 90's render and performance guardrails (`references/render_perf.md`): a refresh's stages, draw only what changed, work stopped on exit, no blend, libm or divide per pixel, PSRAM placement by APP_ARCHITECTURE §11, the stress walk on the device (`tests/bench/stress_walk.py`); the render check (`render_checks.py`) | `sticky-hardware`, `app-reviewer`, `bench-runner` | `project` |
 | [`esp-idf-app`](skills/esp-idf-app/SKILL.md) | The firmware's shape from the hardware spec: `main`, `app_shell`, `app_hooks`, the board, LVGL; adding a feature; the layering check (`esp_idf.py`); the lifecycle rules (`references/lifecycle-rules.md`) — start and stop through the router, claims on the shared bus, tasks, ISRs and LVGL's threading rule | `app-reviewer`, `sticky-hardware` | `project` |
 | [`gemini-text`](skills/gemini-text/SKILL.md) | Turning a clip into words and many transcripts into one summary through Gemini's REST API: the key check, generateContent, countTokens, the resumable upload, one request a task, the hand-off to LVGL's task, the token budget, split and rollup, the card's copy, the key's copies (`references/text.md`, `GEMINI_TEXT`); no scripts | — (loaded by task) | `portable` |
 | [`secrets-handling`](skills/secrets-handling/SKILL.md) | The Sticky's secrets — Wi-Fi credentials and the Gemini key in NVS, encryption and secure boot as the person's decision, bench and CI credentials, after a leak; the secret scan (`secret_scan.py`, counts only) | `code-reviewer` | `project` |

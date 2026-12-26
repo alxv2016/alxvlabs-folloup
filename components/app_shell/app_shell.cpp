@@ -8,13 +8,28 @@
 #include "ui.h"
 #include "esp_app_desc.h"
 #include "esp_err.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "screen_home.h"
 
 namespace app_shell {
 namespace {
 
 constexpr const char *kTag = "app_shell";
+
+// Internal RAM after a boot phase, as Byte 90's heap line: internal RAM is the scarce one and one buffer needs one
+// block, so the largest free block is logged beside the total, and the low since boot places a dip by phase
+// (APP_ARCHITECTURE §11).
+void LogMemory(const char *after)
+{
+    ESP_LOGI(kTag, "heap after %s: internal %u B free, largest block %u B, least %u B; PSRAM %u B free", after,
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+}
 
 void LogIdentity()
 {
@@ -95,11 +110,16 @@ void Run()
     // A board that does not come up stops the boot here, with the error in the log.
     ESP_ERROR_CHECK(board::Init());
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+    LogMemory("the board");
 
     StartUi();
+    LogMemory("the glass");
 
     app_hooks::RunBoot(app_hooks::Phase::kReady);
+    LogMemory("the services");
     app_hooks::RunBoot(app_hooks::Phase::kLate);
+    LogMemory("the boot");
+    ESP_LOGI(kTag, "main task stack: %u B never used", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
 }
 
 }  // namespace app_shell

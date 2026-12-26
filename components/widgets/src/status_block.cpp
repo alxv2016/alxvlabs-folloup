@@ -4,6 +4,7 @@
 #include "internal/base.h"
 #include "internal/glue.h"
 #include "internal/marks.h"
+#include "line_box.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -39,6 +40,8 @@ lv_obj_t *MakeStatusBlock(lv_obj_t *parent, const char *heading, const char *des
     if (description != nullptr) {  // a title may stand alone: an empty state says what is empty, never how to fill it
         lv_obj_t *lines = detail::Words(words, ui::Type::kBody, description, true);
         detail::Glue(title, lines);
+        // The title's box holds the cell only "p" and "q" use under the baseline; the pair's gap is measured with it left out (LAYOUT §7.1).
+        lv_obj_set_style_margin_bottom(title, lv_obj_get_style_margin_bottom(title, LV_PART_MAIN) - ui::PqCell(lv_obj_get_style_text_font(title, LV_PART_MAIN)), 0);
     }
     return block;
 }

@@ -54,6 +54,7 @@ lv_obj_t *MakeListRow(lv_obj_t *parent, const char *label, const char *supportin
     lv_obj_set_width(title, lv_pct(100));
     // One line on its line box: the rows keep their pitch and the detail its distance (STICKY_DESIGN_TOKENS §9).
     ui::FitLineBox(title, ui::Type::kLabel);
+    ui::SeatWord(title, ui::LineBox(ui::Type::kLabel));  // the ink where it stood before "p" and "q" went deeper: what stands beside the row's words is centred on it
     if (supporting != nullptr) {
         lv_obj_t *sub = lv_label_create(row);
         lv_label_set_text(sub, supporting);
@@ -64,6 +65,7 @@ lv_obj_t *MakeListRow(lv_obj_t *parent, const char *label, const char *supportin
         lv_obj_set_width(sub, lv_pct(100));
         // One line on its line box, ending in LVGL's dots when too long (STICKY_DESIGN_TOKENS §9).
         ui::FitLineBox(sub, ui::Type::kCaption);
+        ui::SeatWord(sub, ui::LineBox(ui::Type::kCaption));
     }
     ui::RingOutside(row);
     if (on_click != nullptr) {

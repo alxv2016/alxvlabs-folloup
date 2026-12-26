@@ -730,10 +730,11 @@ void StandbyWhenIdle(lv_timer_t *)
     }
 }
 
-uint8_t *Allocate(size_t bytes, bool prefer_internal)
+// Every frame buffer lives in PSRAM: no ISR and no DMA reads one, since the bus copies each byte into its own internal
+// DMA chunks, and speed alone keeps nothing internal (APP_ARCHITECTURE §11).
+uint8_t *Allocate(size_t bytes)
 {
-    void *p = prefer_internal ? heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) : nullptr;
-    return static_cast<uint8_t *>(p != nullptr ? p : heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    return static_cast<uint8_t *>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 }
 
 }  // namespace
@@ -744,17 +745,17 @@ esp_err_t StartDisplay(const board::Display &display)
     s_stats.ssd2677 = display.ssd2677;
 
     constexpr size_t kRenderBytes = static_cast<size_t>(bc::kScreenWidth) * bc::kScreenHeight;
-    s_render = Allocate(kRenderBytes, false);
-    s_mono = Allocate(epaper::kMonoBytes, true);  // written bit by bit on every frame: internal RAM when it fits
-    s_gray = Allocate(epaper::kGrayBytes, false);
-    s_sent = Allocate(epaper::kMonoBytes, false);
-    s_target = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes, false));
+    s_render = Allocate(kRenderBytes);
+    s_mono = Allocate(epaper::kMonoBytes);
+    s_gray = Allocate(epaper::kGrayBytes);
+    s_sent = Allocate(epaper::kMonoBytes);
+    s_target = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes));
     for (uint32_t *&plane : s_count) {
-        plane = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes, false));
+        plane = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes));
     }
-    s_black = Allocate(epaper::kMonoBytes, true);
-    s_white = Allocate(epaper::kMonoBytes, true);
-    s_moved = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes, false));
+    s_black = Allocate(epaper::kMonoBytes);
+    s_white = Allocate(epaper::kMonoBytes);
+    s_moved = reinterpret_cast<uint32_t *>(Allocate(epaper::kMonoBytes));
     ESP_RETURN_ON_FALSE(s_render && s_mono && s_gray && s_sent && s_target && s_count[0] && s_count[1] && s_count[2] &&
                             s_count[3] && s_black && s_white && s_moved,
                         ESP_ERR_NO_MEM, kTag, "frame buffers");
@@ -766,8 +767,11 @@ esp_err_t StartDisplay(const board::Display &display)
     ESP_RETURN_ON_FALSE(s_engine && s_scan_done, ESP_ERR_NO_MEM, kTag, "scan locks");
     // Below LVGL's task (esp_lvgl_port's 4); a frame waiting for the engine gets it between two scans (s_frame_waiting),
     // so new changes start while earlier ones are still finishing.
-    ESP_RETURN_ON_FALSE(xTaskCreate(ScanTask, "epaper_scan", 4096, nullptr, 3, &s_scan_task) == pdPASS, ESP_ERR_NO_MEM,
-                        kTag, "scan task");
+    // Its stack in PSRAM: the bus copies every byte into its internal DMA chunks, and it never touches flash
+    // (APP_ARCHITECTURE §11).
+    ESP_RETURN_ON_FALSE(xTaskCreateWithCaps(ScanTask, "epaper_scan", 4096, nullptr, 3, &s_scan_task,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS,
+                        ESP_ERR_NO_MEM, kTag, "scan task");
 
     s_display = lv_display_create(bc::kScreenWidth, bc::kScreenHeight);
     ESP_RETURN_ON_FALSE(s_display != nullptr, ESP_ERR_NO_MEM, kTag, "LVGL display");

@@ -424,8 +424,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 
 **Nothing of the port is marked for removal. Setup guide, its `welcome` route and Welcome are kept, and so is the hardware test, in the bench build only.**
 
-- **`main/app_features.def` lists `FEATURE(folloup)` and `FEATURE(bench_console)`.** `bench_console` owns UART0 and `key`, `sound`, `shot` and `help`;
-  features add their words through `app_hooks::OnConsoleWord`. In the shipped app no route `hw` exists and no tile opens a bench screen.
+- **`main/app_features.def` lists `FEATURE(folloup)` and `FEATURE(bench_console)`.** `bench_console` owns UART0 and `key`, `sound`, `shot`, `help`, `heap [mark]` and `stacks`;
+  features add their words through `app_hooks::OnConsoleWord`, FolloUp's `route` among them (APP_ARCHITECTURE §11, Measuring). In the shipped app no route `hw` exists and no tile opens a bench screen.
 - **`components/hw_test` is the bench build's feature, in the bench build only** (`[P]` 2026-12-23, "Bench build only"): the shipped image holds none of its code ([APP_ARCHITECTURE §4](APP_ARCHITECTURE.md#4-adding-a-feature)).
 - **The UI kit page is a host-only fixture**, `tests/host/kit_page.cpp`: routes `kit` and `kit.status`, built by no firmware (`[P]` 2026-12-23, "Keep it, host-only"). The screen audit draws FolloUp's own screens (`[P]` 2026-12-23, "FolloUp's own screens").
 - **The model holds no variant data, and no bench word seeds one** (`[P]` 2026-12-23, §5). The host screen tests and the audit build the shipped screens on the live model over one world of stand-ins, `tests/host/stand_ins/world.cpp`, sourced as `@tests/host/stand_ins/live.sources` (§1, rule 8); every screen test boots before `app_hooks::Seal()`, and Settings, Wi-Fi and Summary boot `kBoardUp` only in their first test (§4, the boot window). The audit's 45 frames match `approved_frames.sha`.
@@ -722,7 +722,7 @@ None in the glass.
 
 **The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
 
-- **Four rows a page, not five.** A row is 79 px at 26 px type, so page 1 holds three of Today's and one of Sat 28 Nov, and the days break differently from the draw. Three pages, as the draw has.
+- **Four rows a page, not five.** A row is 81 px at 26 px type, so page 1 holds three of Today's and one of Sat 28 Nov, and the days break differently from the draw. Three pages, as the draw has.
 - **The counter reads "1 of 11",** not "1/11 Notes", as the approved words give it.
 - **The record line reads "9:30 AM · 2 s",** with no leading zero and a length of 1 to 10 s (§5), where the draw has "09:30 AM · 2m" and "45s". Words are cut to one line of 22 characters or so, not 32.
 - **The words are the approved table's,** where the draw's placeholders differ:
@@ -790,7 +790,7 @@ None in the glass.
 
 **The 26 px scale changes sizes, never roles or tokens:** each difference below keeps its role and token, measured on the host.
 
-- **Four rows a page, not five.** A row is 79 px at 26 px type, so page 1 holds Today's three and the first of Sat 28 Nov, page 2 the rest of that day headed again with "continued" and the first of Thu 26 Nov, and page 3 the last. Three pages, where the draw has two.
+- **Four rows a page, not five.** A row is 81 px at 26 px type, so page 1 holds Today's three and the first of Sat 28 Nov, page 2 the rest of that day headed again with "continued" and the first of Thu 26 Nov, and page 3 the last. Three pages, where the draw has two.
 - **The counter reads "1 of 9",** not "1/9 To-dos", as the approved words give it.
 - **The record line reads "9:15 AM · 8 s",** with no leading zero and a length of 1 to 10 s (§5), where the draw has "09:15 AM · 3m". Words are cut to one line of 22 characters or so, and the box takes 32 px of the line, so some are cut sooner than the draw's.
 - **The words are the table's** where the draw's placeholders differ, as on Notes (§11):
@@ -1201,8 +1201,8 @@ None in the glass.
 
 - **The card is the kit's carousel card,** 432 by 580 at (24, 60), `md` under the status bar, white on a `stroke.default` outline. Its words stand `card-inset`, 20 px, in from its edge, so the title is at x 44, y 80.
 - **The title is `label`, 30 on a 36 px line,** bold; a one-line title takes y 80 to 105 and "Notes, to-dos and follow-ups" two lines. **The words stand `pair-md`, 16 px, under it in `caption`,** 26 on a 32 px line, at y 122 (158 under a two-line title). A character advances 16 px, so a line of the 392 px between the card's insets holds 24.
-- **The words take 4, 6, 6, 4, 4 and 5 lines** on cards 1 to 6 and end at y 241, 305, 305, 241, 241 and 309.
-- **The illustration stands on the card's inner foot, y 619,** in a holder 392 wide and as tall as its picture: 329, 290, 329, 313, 321 and 308 px. Cards 1 and 6 centre it; the others stand it at the holder's left. The picture's first ink is at least `pair-lg`, 24 px, under the words: 24 on card 3, 38 on card 6 and 58 on card 2. Each is measured from the row under the words' last line; `welcome_lvgl_test.cpp` checks it from the drawn frame, with the labels hidden.
+- **The words take 4, 6, 6, 4, 4 and 5 lines** on cards 1 to 6 and end at y 246, 310, 310, 246, 246 and 314.
+- **The illustration stands on the card's inner foot, y 619,** in a holder 392 wide and as tall as its picture: 329, 290, 329, 313, 321 and 308 px. Cards 1 and 6 centre it; the others stand it at the holder's left. Card 3's picture stands 5 px lower, its holder ending at y 624 (`CarouselIllustration::drop`; the person, 2026-12-25, "Lower picture 5 px"). The picture's first ink is at least `pair-lg`, 24 px, under the words: 24 on card 3, 33 on card 6 and 53 on card 2. Each is measured from the row under the words' last line; `welcome_lvgl_test.cpp` checks it from the drawn frame, with the labels hidden.
 - **The labels** are `caption` over the picture, each at a place from the picture's top left, near where the old words stood; the table below gives them. Card 1 and card 6 have none.
 - **The indicator and the footer are the kit's:** "1 of 6" and the dots under the card, Skip flush right on the same row, and Back and Next at the foot's right end, 64 high at y 720. There is no global footer.
 - **The walk** is Skip, Back (cards 2 to 6), then Next or Done, wrapping. It opens on Next with no ring: the first press shows the focus and presses nothing. The card, the title, the words, the illustration and the counter are no stops.
@@ -1974,8 +1974,8 @@ the service cannot take is undone.**
 **Wi-Fi needs internal RAM after the screens are built, so LVGL and the Wi-Fi driver's buffers take PSRAM first.**
 A join wakes the radio, and the PHY makes a timer in internal RAM then; with no room, `ESP_ERR_NO_MEM` in
 `phy_track_pll_init` aborts (`[FW]` on a V1.0, 2026-12-22). With the C library's malloc and
-`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, LVGL takes internal RAM first, and the Wi-Fi screen with its keyboard leaves
-167 bytes of it (APP_ARCHITECTURE §7).
+`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` at ESP-IDF's 16,384, LVGL takes internal RAM first, and the Wi-Fi screen with its
+keyboard leaves 167 bytes of it (APP_ARCHITECTURE §7). The firmware sets the threshold to 512 (APP_ARCHITECTURE §11).
 
 - **LVGL allocates in PSRAM first** — `lvgl_display`'s own allocator, `lv_mem_psram.cpp`, under
   `CONFIG_LV_USE_CUSTOM_MALLOC`; internal RAM only when PSRAM is out. The boot's full refresh rendered in 189 ms
@@ -2171,8 +2171,9 @@ approved in light and dark). How the page is built and embedded is APP_ARCHITECT
 
 ### The setup page's server: the walk
 
-**The page, the probes and the captive DNS work on a V1.0, and turning the access point off stops them; the access
-point and the page hold about 19 KB of internal RAM.**
+**The page, the probes and the captive DNS work on a V1.0, and turning the access point off stops them. The access
+point and the page held about 19 KB of internal RAM on the internal-first baseline build, and take about 3.5 KB off
+the stress walk's least with APP_ARCHITECTURE §11's placement.**
 
 - **Walked on a V1.0 with the Mac joined to the access point** (`[FW]` 2026-12-25, the access point turned on by
   Settings' toggle while joined to the home network):
@@ -2187,15 +2188,16 @@ point and the page hold about 19 KB of internal RAM.**
     which is expected;
   - the toggle off stops both halves: `setup page stopped`, and `portal_dns` logged 760 bytes of its 3,072-byte stack
     never used (`[MEAS]`).
-- **Internal RAM on that walk** (`[MEAS]` 2026-12-25): 48,047 bytes free as the page came up, by its start line,
+- **Internal RAM on that walk, the internal-first baseline build** (`[MEAS]` 2026-12-25): 48,047 bytes free as the page came up, by its start line,
   and 46,483 with the Mac joined, by the `wifi` word. The toggle off gave back 65,867, so the access point and the
   page hold about 19 KB. The largest block stayed at 19,456 bytes throughout.
 - **The least free since boot is set in the boot's first 29 s, with the access point never on** (`[MEAS]`
   2026-12-25). A fresh boot read 7,212 bytes at 29 s and again at 111 s, with no key pressed; the access point walk
   read 7,228. So the page does not set it. Those 29 s hold the card's mount, Wi-Fi's start and join, Gemini's key
   check over TLS and the clock's sync. The figure is far below the 39,720 of 2026-12-22 (above), read by the same
-  `wifi` word, so something added since then dips internal RAM that low. Which step it is, is an open item for the
-  target (STICKY_HARDWARE_SPECS §10).
+  `wifi` word. These figures are the internal-first image's: with APP_ARCHITECTURE §11's placement the least since
+  boot is 192,808 bytes and the largest block 151,552 (`[MEAS]` 2026-12-25; APP_ARCHITECTURE §11, What the placement
+  gives back).
 - **Not yet seen:** a phone's captive sheet, a V2.0, the `httpd` stack line (the log shows no new low), and the
   `esp_timer` task's stack after a retry, since no half failed to start.
 

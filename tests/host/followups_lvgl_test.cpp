@@ -2,7 +2,7 @@
 // computer with no board: every state the approved mock 8 draws — pages 1, 2 and 3 with the ring on a recording, a completed recording
 // focused, the actions sheet on an open and on a completed follow-up, Delete asking first, the empty and no-card states, the extremes — each
 // drawn as the glass draws it, partial and full, to build/host/followups/*.pgm for the gate-2 sheet beside the approved mock, and what must
-// hold of them: four rows a page and three pages for twelve recordings, the rows 414 by 79 on a 91 pitch, the counter across every day, the
+// hold of them: four rows a page and three pages for twelve recordings, the rows 414 by 81 on a 93 pitch, the counter across every day, the
 // walk (every recording across every day, then the footer's five tiles), a page turned by the focus, the three actions and what each does
 // to the card (a completed follow-up stays in the list, ticked; Delete asks first and opens on Cancel), the empty and no-card words
 // and the slashed mic, the Sticky tile opening the overlay, and the counter's widest, 999 of 999 (FOLLOUP_UI_PORT §8).
@@ -213,7 +213,7 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-constexpr int kRow = 79, kPitch = 91;
+constexpr int kRow = 81, kPitch = 93;  // 79 and 91 before "p" and "q" went a cell deeper: the words' ink to their descenders is 2 px more
 
 // --- The world the screen is drawn from ------------------------------------------------------------------------------------------------
 
@@ -431,7 +431,7 @@ void Drag(int x, int from_y, int to_y, int each)
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
-// Twelve recordings over four days: three pages of four, each row 414 by 79 on a 91 pitch, the days as the mock draws them.
+// Twelve recordings over four days: three pages of four, each row 414 by 81 on a 93 pitch, the days as the mock draws them.
 void TestPages()
 {
     Open(Card::kPopulated);
@@ -441,13 +441,13 @@ void TestPages()
               std::strcmp(folloup::Followups().days[1].label, "Sat 28 Nov") == 0,
           "four days, newest first: Today, then the others by their dates");
     // Page 1: Today's three and the first of Sat 28 Nov.
-    const int want_y[4] = {182, 273, 364, 511};
+    const int want_y[4] = {182, 275, 368, 517};
     for (int i = 0; i < 4; ++i) {
         const Box b = Coords(RowOf(i));
-        Check(b.x1 == 42 && b.x2 == 455 && b.W() == 414 && b.H() == kRow, "page 1, row " + N(i) + " is 414 by 79 at x 42 (" + N(b.W()) + " by " + N(b.H()) + ")");
+        Check(b.x1 == 42 && b.x2 == 455 && b.W() == 414 && b.H() == kRow, "page 1, row " + N(i) + " is 414 by 81 at x 42 (" + N(b.W()) + " by " + N(b.H()) + ")");
         Check(b.y1 == want_y[i], "page 1, row " + N(i) + " stands at y " + N(want_y[i]) + " (" + N(b.y1) + ")");
     }
-    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 91 px pitch: a row, and `step-gap` 12 under it");
+    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 93 px pitch: a row, and `step-gap` 12 under it");
     // The page's last row and its ring end above the counter.
     Check(Coords(RowOf(3)).y2 + 8 < Coords(Tl().counter).y1, "the last row's ring ends above the counter");
     Box counter = Coords(Tl().counter);
@@ -463,7 +463,7 @@ void TestPages()
     // Mark: Today's third is completed and ticked, the others are not.
     Check(lv_obj_has_state(Mark(RowOf(2)), LV_STATE_CHECKED) && !lv_obj_has_state(Mark(RowOf(0)), LV_STATE_CHECKED), "Today's third is ticked, the first is not");
     const Box mark = Coords(Mark(RowOf(0)));
-    Check(mark.W() == 24 && mark.H() == 24 && mark.x1 == 50 && mark.y1 == 194, "the box is 24 by 24 at (50, 194)");
+    Check(mark.W() == 24 && mark.H() == 24 && mark.x1 == 50 && mark.y1 == 193, "the box is 24 by 24 at (50, 193)");
     Check(lv_obj_get_group(Mark(RowOf(0))) == nullptr && !lv_obj_has_flag(Mark(RowOf(0)), LV_OBJ_FLAG_CLICKABLE), "the box is no stop and takes no touch");
     // Day headers are not stops and the rail stands on every day but the last.
     Check(widgets::TimelinePage(Tl()) == 0, "it opens on page 1");
@@ -533,7 +533,7 @@ void TestWalk()
     lv_group_focus_obj(RowOf(0));
 }
 
-// A recording's hit area: the drawn 414 by 79 and over `spacing.target` each way.
+// A recording's hit area: the drawn 414 by 81 and over `spacing.target` each way.
 void TestHit()
 {
     Open(Card::kPopulated);

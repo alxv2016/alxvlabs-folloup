@@ -114,7 +114,7 @@ lv_obj_t *MakePictureHolder(lv_obj_t *card, const CarouselIllustration &art)
     lv_obj_t *holder = detail::Bare(card);
     lv_obj_add_flag(holder, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_size(holder, room, size.y);
-    lv_obj_align(holder, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_align(holder, LV_ALIGN_BOTTOM_LEFT, 0, art.drop);
     lv_obj_t *picture = MakeIllustration(holder, art.picture);
     const int32_t left = art.centred ? (room - size.x) / 2 : 0;
     lv_obj_set_pos(picture, left, 0);

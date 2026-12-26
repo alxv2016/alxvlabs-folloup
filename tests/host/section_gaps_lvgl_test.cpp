@@ -3,7 +3,8 @@
 // place whatever gap its parent sets, and keeps `lg` when it is the first in its parent; its words start at `edge`, or `md` in for
 // the rows whose words stand there; a pair's gap is measured between the two texts' own boxes — the font's height, no leading —
 // which `Glue` takes the line boxes' leading out of; the dialog's title stands `pair-md` over its message and the message `group`
-// over its buttons; a status block's title stands `pair-md` over its description, its words at one x whatever its mark.
+// over its buttons; a status block's title stands `pair-md` over its description, less the cell only "p" and "q" use under the title, its
+// words at one x whatever its mark.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
@@ -203,7 +204,8 @@ void TestDialog()
     Check(Area(buttons).y1 - (Area(message).y2 + 1) == dt::kSpacingGroup, "the message stands group, 24, over the buttons (box to box)");
 }
 
-// A status block's title stands `pair-md`, 16, over its description between their font boxes.
+// A status block's title stands `pair-md`, 16, over its description between their font boxes, less the cell only "p" and "q" use
+// under the title (ui::PqCell; LAYOUT §7.1).
 void TestStatusBlock()
 {
     std::printf("the status block's pair\n");
@@ -212,7 +214,10 @@ void TestStatusBlock()
     lv_obj_t *words = lv_obj_get_child(block, 1);
     lv_obj_t *title = lv_obj_get_child(words, 0);
     lv_obj_t *description = lv_obj_get_child(words, 1);
-    Check(FontBoxGap(title, description) == dt::kSpacingPairMd, "the title stands pair-md, 16, over its description (font boxes)");
+    const int32_t cell = ui::PqCell(lv_obj_get_style_text_font(title, LV_PART_MAIN));
+    Check(cell > 0, "the title's font box holds the p/q cell");
+    Check(FontBoxGap(title, description) + cell == dt::kSpacingPairMd,
+          "the title stands pair-md, 16, over its description (font boxes, less the p/q cell)");
 }
 
 // A status block may stand on its heading alone: an empty state names what is empty and never how to fill it, so a null

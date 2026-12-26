@@ -8,4 +8,5 @@
 idf_component_register(SRCS "app_shell.cpp"
                             "screen_home.cpp"
                        INCLUDE_DIRS "include"
-                       PRIV_REQUIRES app_hooks board devices lvgl_display router ui log esp_app_format lvgl__lvgl)
+                       PRIV_REQUIRES app_hooks board devices lvgl_display router ui log esp_app_format heap freertos
+                                     lvgl__lvgl)

@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "board_config.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -334,8 +335,11 @@ esp_err_t Init()
     }
 
     if (s_capture_task == nullptr) {
-        const BaseType_t created = xTaskCreate(CaptureTask, "record_capture", kCaptureTaskStackBytes, nullptr,
-                                               kCaptureTaskPriority, &s_capture_task);
+        // Its stack in PSRAM: the I2S driver copies each block from its DMA ring onto it, and it never touches flash
+        // (APP_ARCHITECTURE §11).
+        const BaseType_t created =
+            xTaskCreateWithCaps(CaptureTask, "record_capture", kCaptureTaskStackBytes, nullptr, kCaptureTaskPriority,
+                                &s_capture_task, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (created != pdPASS) {
             s_capture_task = nullptr;
             std::lock_guard<std::mutex> lock(s_mutex);

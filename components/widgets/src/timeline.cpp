@@ -65,7 +65,7 @@ State *Of(lv_obj_t *band)
     return static_cast<State *>(lv_obj_get_user_data(band));
 }
 
-// A row's height: the inset, the record line, `xs`, the words' ink down to their descenders, the inset — 79 px at 26 px type.
+// A row's height: the inset, the record line, `xs`, the words' ink down to their descenders, the inset — 81 px at 26 px type.
 int32_t RowHeight()
 {
     const lv_font_t *font = ui::Font(ui::Type::kCaption);

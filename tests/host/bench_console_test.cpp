@@ -258,13 +258,27 @@ void TestHelpAndUnknown()
 {
     Reset();
     std::string out = Run("help");
-    Check(Has(out, "commands: key up|down|ok|hold [n], key chord, key double, sound [name|band], shot, help"), "help lists the console's own words");
+    Check(Has(out, "commands: key up|down|ok|hold [n], key chord, key double, sound [name|band], shot, heap [mark], stacks, help"), "help lists the console's own words");
     Check(Has(out, ", demo"), "and the words a feature added (" + out + ")");
     Check(out.back() == '\n', "on one line");
     Reset();
     Check(Run("demo arg words") .empty() && s_demo_runs == 1 && s_demo_arg == "arg words", "a feature's word runs with the rest of the line (" + s_demo_arg + ")");
     Check(Run("").empty() && Run("zzz secret-value").empty(), "an unknown word prints nothing to the console");
     Check(s_log.size() == 1 && Has(s_log[0], "unknown command \"zzz\"") && !Has(s_log[0], "secret"), "it is logged by its first word alone, never the rest of the line");
+}
+
+// heap reads internal RAM and PSRAM since boot, and since a mark once one is set; stacks needs the trace facility, which
+// the computer lacks, and says so.
+void TestHeapAndStacks()
+{
+    Reset();
+    std::string out = Run("heap");
+    Check(Has(out, "@heap internal_free=") && Has(out, "internal_largest=") && Has(out, "internal_least=") &&
+              Has(out, "since=boot") && Has(out, "psram_free=") && Has(out, "psram_largest="),
+          "heap prints internal RAM's free, largest and least since boot, and PSRAM's (" + out + ")");
+    Check(Has(Run("heap mark"), "@heap mark ok"), "heap mark opens a window");
+    Check(Has(Run("heap"), "since=mark"), "and heap then reads the low since the mark");
+    Check(Has(Run("stacks"), "@stacks off"), "stacks says so when the trace facility is off");
 }
 
 // The boot's two steps: what started the board, and the console, which with no UART says so and stops.
@@ -301,6 +315,7 @@ int main()
     TestShot();
     TestSound();
     TestHelpAndUnknown();
+    TestHeapAndStacks();
     TestInstall();
     std::printf("bench console: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

@@ -28,6 +28,8 @@ and where you stop.
    [`build-run-test`](../skills/build-run-test/SKILL.md) — the build, the bench scripts, what runs without asking.
 4. In spec mode, [`docs-authoring-and-sync`](../skills/docs-authoring-and-sync/SKILL.md) — how a doc is written and an
    open item closed (GUIDELINES §4.3).
+5. For a change to the frame path, a display buffer, a task or its stack, or a refresh that grew,
+   [`render-perf`](../skills/render-perf/SKILL.md) — its Do and Never lists, Checks and Traps.
 
 ## Input
 

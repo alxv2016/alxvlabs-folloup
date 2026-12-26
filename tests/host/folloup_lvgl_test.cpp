@@ -301,14 +301,15 @@ void TestInstall()
 {
     std::printf("Install registers Home's steps and the word\n");
     folloup::Install();
-    // Auto-sleep's `sleep` first, then the live model's words and the bench's `mic`, which folloup.cpp installs with the services' headers.
-    const char *const kWords[] = {"sleep", "clock", "welcome", "gemini", "wifi", "mic"};
+    // The stress walk's `route` first, then auto-sleep's `sleep`, the live model's words and the bench's `mic`, which
+    // folloup.cpp installs with the services' headers.
+    const char *const kWords[] = {"route", "sleep", "clock", "welcome", "gemini", "wifi", "mic"};
     const size_t words = app_hooks::ConsoleWordCount();
     bool all = words == sizeof kWords / sizeof kWords[0];
     for (size_t i = 0; all && i < words; ++i) {
         all = std::strcmp(app_hooks::ConsoleWord(i), kWords[i]) == 0;
     }
-    Check(all, "the console words are auto-sleep's `sleep`, the live model's clock, welcome, gemini and wifi, and the bench's mic (" + std::to_string(words) + ")");
+    Check(all, "the console words are the stress walk's `route`, auto-sleep's `sleep`, the live model's clock, welcome, gemini and wifi, and the bench's mic (" + std::to_string(words) + ")");
     app_hooks::Seal();
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
     folloup::Install();
@@ -323,6 +324,28 @@ void TestInstall()
     Check(folloup::home::Row(0) != nullptr, "Home's rows are there: OnHomeBuilt ran Build");
     Check(lv_obj_get_child_count(lv_screen_active()) > 0, "the screen holds Home");
     Check(router::FindRoute("welcome") != nullptr, "the boot step registers the `welcome` route");
+    // `route` pushes a route by id, pops it and goes home, on LVGL's task at its next pass; an id nobody registered is
+    // refused, and a bare `route` answers its usage instead of faulting.
+    const size_t before = router::Depth();
+    app_hooks::RunConsoleWord("route settings");
+    Check(router::Depth() == before, "route waits for LVGL's task, never pushing on the console's");
+    Settle();
+    Check(router::Depth() == before + 1, "route settings pushes Settings");
+    app_hooks::RunConsoleWord("route back");
+    Settle();
+    Check(router::Depth() == before, "route back pops it");
+    app_hooks::RunConsoleWord("route settings");
+    app_hooks::RunConsoleWord("route settings.time");
+    app_hooks::RunConsoleWord("route home");
+    Settle();
+    Check(router::Depth() == before, "route home goes back to Home from two screens deep");
+    app_hooks::RunConsoleWord("route nowhere");
+    Settle();
+    Check(router::Depth() == before, "an id nobody registered pushes nothing");
+    app_hooks::RunConsoleWord("route");
+    app_hooks::RunConsoleWord("route ");
+    Settle();
+    Check(router::Depth() == before, "a bare route, with or without a space, pushes nothing and does not fault");
 }
 
 void TestToastGoneAcrossScreens()

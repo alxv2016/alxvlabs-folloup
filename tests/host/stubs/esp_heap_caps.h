@@ -16,6 +16,8 @@ inline void (*g_free)(void *p) = nullptr;
 inline size_t heap_caps_get_free_size(uint32_t) { return 0; }
 inline size_t heap_caps_get_largest_free_block(uint32_t) { return 0; }
 inline size_t heap_caps_get_minimum_free_size(uint32_t) { return 0; }
+inline int heap_caps_monitor_local_minimum_free_size_start() { return 0; }  // ESP_OK
+inline int heap_caps_monitor_local_minimum_free_size_stop() { return 0; }
 inline void *heap_caps_malloc(size_t size, uint32_t) { return std::malloc(size); }
 inline void heap_caps_free(void *p)
 {

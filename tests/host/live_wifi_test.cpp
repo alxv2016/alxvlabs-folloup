@@ -18,6 +18,8 @@
 // host-sources: components/folloup/live_wifi.cpp
 // Build and run: bash tests/host/run.sh live_wifi
 
+#include <unistd.h>
+
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -52,6 +54,28 @@ void Check(bool ok, const std::string &what)
         std::printf("FAIL  %s\n", what.c_str());
     }
 }
+
+#ifdef LIVE_WIFI_BENCH_TEST
+// What one console word prints to stdout, read back through a temporary file in its place.
+std::string ConsoleAnswer(const char *arg)
+{
+    std::fflush(stdout);
+    const int saved = dup(fileno(stdout));
+    FILE *capture = std::tmpfile();
+    dup2(fileno(capture), fileno(stdout));
+    folloup::live_wifi::Console(arg);
+    std::fflush(stdout);
+    dup2(saved, fileno(stdout));
+    close(saved);
+    std::rewind(capture);
+    std::string out;
+    for (int c = std::fgetc(capture); c != EOF; c = std::fgetc(capture)) {
+        out += static_cast<char>(c);
+    }
+    std::fclose(capture);
+    return out;
+}
+#endif
 
 // --- The service's stand-in: what it answers, and what it was asked ---------------------------------------------------
 
@@ -833,6 +857,33 @@ void TestDrawing()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
+// The stress walk's `wifi ap on|off` is the bench build's alone: in the shipped build only Settings sets the switch.
+void TestAccessPointWord()
+{
+    s_service.ap_toggles.clear();
+#ifdef LIVE_WIFI_BENCH_TEST
+    // The bench build's: each word asks the service once and answers `@wifi ap <state> asked|refused`, never the
+    // access point's password (SECRETS §8).
+    const bool radio = s_service.ui.wifi_enabled;
+    s_service.ui.wifi_enabled = true;
+    const std::string on = ConsoleAnswer("ap on");
+    const std::string off = ConsoleAnswer("ap off");
+    Check(s_service.ap_toggles == std::vector<bool>({true, false}), "bench: wifi ap on then off ask the service once each");
+    Check(on == "@wifi ap on asked\n" && off == "@wifi ap off asked\n", "bench: each word answers asked");
+    s_service.ui.wifi_enabled = false;
+    const std::string refused = ConsoleAnswer("ap on");
+    Check(refused == "@wifi ap on refused\n", "bench: with the radio off, wifi ap on answers refused");
+    Check((on + off + refused).find(s_service.ap_password) == std::string::npos || s_service.ap_password.empty(),
+          "bench: no answer holds the access point's password");
+    s_service.ui.wifi_enabled = radio;
+    s_service.ui.access_point = false;
+#else
+    folloup::live_wifi::Console("ap on");
+    folloup::live_wifi::Console("ap off");
+    Check(s_service.ap_toggles.empty(), "without CONFIG_FOLLOUP_BENCH_AP_WORD, wifi ap on and off leave the switch alone");
+#endif
+}
+
 }  // namespace
 
 // The setup page's server follows the access point as each of the service's events holds it, with the radio on: not
@@ -907,6 +958,7 @@ int main()
     TestForget();
     TestRadio();
     TestDrawing();
+    TestAccessPointWord();
     TestAccessPoint();
     TestAccessPointLate();
     TestAccessPointFailure();

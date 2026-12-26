@@ -3,4 +3,4 @@
 # shell only through app_hooks (APP_ARCHITECTURE §2). At boot it logs what started the board.
 idf_component_register(SRCS "bench_console.cpp"
                        PRIV_REQUIRES app_hooks board devices lvgl_display esp_driver_uart esp_system freertos log heap
-                                     mbedtls)
+                                     esp_hw_support mbedtls)

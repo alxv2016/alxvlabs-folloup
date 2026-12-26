@@ -25,7 +25,7 @@ namespace {
 
 constexpr const char *kTag = "web_portal";
 
-// The server's own task: its stack is internal RAM while it runs and freed when it stops. Byte 90's 8,192 B, which
+// The server's own task: its stack is PSRAM while it runs and freed when it stops. Byte 90's 8,192 B, which
 // read 1,140 B free at 6,144 B under a heavier handler than any here ([MEAS] in Byte 90's repo); this one holds a
 // request's headers and builds the state on the heap. NoteServerStack logs what the walk measures.
 constexpr size_t kServerStack = 8192;
@@ -195,6 +195,9 @@ esp_err_t ServerStart(const char *ap_ip, const char *if_name)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = kServerStack;
     config.task_priority = kServerPriority;
+    // Its stack in PSRAM: the routes serve the page from flash-mapped rodata and read state from RAM, and none writes
+    // NVS. A route that saves must hand the write to a task with an internal stack (APP_ARCHITECTURE §11).
+    config.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     config.max_uri_handlers = kMaxUriHandlers;
     config.max_open_sockets = kMaxOpenSockets;
     config.uri_match_fn = httpd_uri_match_wildcard;

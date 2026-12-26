@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstring>
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -58,7 +59,7 @@ void Serve(void *)
     ESP_LOGI(kTag, "portal_dns: %u bytes of its stack never used",
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     xSemaphoreGive(g.ended);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace
@@ -103,7 +104,9 @@ esp_err_t DnsStart(const char *ap_ip, const char *if_name)
     }
     (void)xSemaphoreTake(g.ended, 0);  // a give left by a task that ended after its stop stopped waiting
     g.run.store(true);
-    if (xTaskCreate(Serve, "portal_dns", kTaskStack, nullptr, kTaskPriority, nullptr) != pdPASS) {
+    // Its stack in PSRAM: one packet's buffers and lwIP's socket calls, never flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(Serve, "portal_dns", kTaskStack, nullptr, kTaskPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         g.run.store(false);
         close(g.sock);
         g.sock = -1;

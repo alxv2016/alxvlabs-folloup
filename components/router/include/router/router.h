@@ -24,7 +24,7 @@
 namespace router {
 
 // The deepest the stack goes: home, a screen, a sub-screen and one over that. A Push past it is
-// refused, so the screens' objects, which live in internal RAM, never pile up (each push logs the internal heap). A popped
+// refused, so the screens' objects never pile up (each push logs the internal heap). A popped
 // or replaced screen's objects outlive it until LVGL's next timer pass, when they are deleted, so a GoTo, or a PopToRoot
 // and a Push in one call, holds the old screens and the new one together for that moment.
 inline constexpr size_t kMaxDepth = 4;

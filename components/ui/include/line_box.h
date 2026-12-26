@@ -18,6 +18,23 @@ namespace ui {
 // `text-line-space` of the line box less the font.
 void FitLineBox(lv_obj_t *label, int32_t line_px);
 
+// How many px "p" and "q" end under the next deepest glyph of ASCII — the cell the font's box holds under every word, which only "p" and "q" use
+// (DESIGN → Typography → Face): 3 px at 30 px, 2 at 26. Read from the glyph descriptors, once a font; 0 for a font with no deeper "p" and "q" (the
+// figures'). A pair's gap is measured between the font's boxes less this cell under the upper text (LAYOUT §7.1), so a widget that glues a pair takes it back
+// from the upper text's bottom, and the screen audit measures with it.
+int32_t PqCell(const lv_font_t *font);
+
+// How many px FitLineBox seats a word's ink higher in its `line_px` line box than it did before "p" and "q" went a cell deeper (DESIGN → Typography →
+// Face): the font's box grew below the baseline by how far "p" and "q" end under the next deepest glyph, read from the glyph descriptors, so the spare room
+// above the words is smaller by about half of it — 1 px for `label` and `caption`, 2 for `headline`, 3 for `hero` (60 px). 0 for a font with no deeper
+// "p" and "q" (the figures'). A word that stands beside a box or a glyph centred without regard to its font box (a count badge, a trailing glyph) takes
+// its place back with `SeatWord`.
+int32_t WordLift(const lv_font_t *font, int32_t line_px);
+
+// Puts the word back where the line box stood it before the deeper "p" and "q": translates the label down by `WordLift`, so its ink centre is the one the
+// box or glyph beside it is centred on. Replaces any translate the label had. Call after FitLineBox.
+void SeatWord(lv_obj_t *label, int32_t line_px);
+
 // The box of `text`'s ink — one line, its first row of ink to its last, its first column to its last — read from `font`'s glyph
 // descriptors and given from the line's own top-left, as LVGL draws it: a label with no padding puts a pixel there at that x
 // and y. Blank until a glyph has ink: x2 < x1. A digit's ink is 13 × 18 px in `caption`'s 32 px line, which is why a figure centred

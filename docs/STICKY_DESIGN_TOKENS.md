@@ -184,9 +184,23 @@ their value on each refresh — the design check reads them (§7).
 
 | File | `wght` | `line_height`, `base_line` at 30 px | at 26 px |
 | --- | --- | --- | --- |
-| `BitcountSingle-Regular.ttf` | 400 | 24, 3 | 21, 3 |
-| `BitcountSingle-SemiBold.ttf` | 600 | 26, 4 | 24, 4 |
-| `BitcountSingle-Bold.ttf` | 700 | 26, 4 | 24, 4 |
+| `BitcountSingle-Regular.ttf` | 400 | 27, 6 | 24, 6 |
+| `BitcountSingle-SemiBold.ttf` | 600 | 29, 7 | 26, 6 |
+| `BitcountSingle-Bold.ttf` | 700 | 29, 7 | 26, 6 |
+
+- **"p" and "q" go one cell deeper than the typeface draws them** (the person, 2026-12-25; DESIGN.md → Typography → Face).
+  Bitcount's "p", "q", "g", "y" and "j" all end one cell under the baseline, and on a thin "p" that stub read as a backwards "a". `deepen_descenders.py`
+  (`components/ui/fonts/bitcount/`, run by `make_fonts.sh` before `lv_font_conv`, needing fontTools) writes copies of the three TTFs with one more
+  `px` cell under the stem of "p", at (0, −200), and of "q", at (400, −200), on the font's 100-unit grid; the three source TTFs are not touched. "p" and "q" then end one
+  cell under "g", "y" and "j": 3 px at 26 and 30 px, 4 at 40, 5 at 50 and 6 at 60 `[HOST]`. `lv_font_conv` takes a font's `line_height` and `base_line` from
+  its deepest glyph. So every size's grow by how far "p" and "q" now end under the next deepest glyph, and the ascent stays (this section's table). That
+  growth is 2 px at 600 and 700 26 px, 3 at 30 and 8 at 80, and 3 for the 400s. At 40 to 80 px
+  the 700's `line_height`, `base_line` are 38, 9 · 49, 12 · 58, 14 · 67, 16 · 79, 19 (the 600's 38, 9 · 47, 11 · 56, 13 · 68, 16 · 76, 18). The roles' line pitches are
+  unchanged, and none is now under its font's height (`line_floor_lvgl_test.cpp`). The figures' 100 to 160 px fonts hold digits only and have no deeper letters.
+  `FitLineBox` centres the font's box in the role's line, so a word stands higher by half of that growth: 1 px in `label`, `caption`, `title` and `body`, 2 in
+  `headline` and `display`, 3 in `hero` (`ui::WordLift`, read from the glyph descriptors). A list row's words, the menu rows' and the network rows', are seated back
+  by that much (`ui::SeatWord`), so a count badge or a glyph beside them keeps its centre, by ink, with no exception of its own; what is placed by a word's ink
+  elsewhere follows the word. A timeline row is 81 px on a 93 pitch, its ink to the descenders 29.
 
 - **Every size is compiled at one bit a pixel** by `lv_font_conv` 1.5.3 (`components/ui/fonts/bitcount/make_fonts.sh`),
   so a stroke is solid black on every refresh; no font engine runs on the device.
@@ -220,8 +234,8 @@ their value on each refresh — the design check reads them (§7).
   4 px grid rounds to 40.
 - **A role's line height is its line pitch** — 64, 56, 48, 40, 36 and 32 px, and 40 for `caption-loose`. Both `ui::NewLabel` and the
   screen's style set LVGL's line space to the pitch less the compiled font's height, so the lines of a block step by the pitch.
-  A single line is the compiled font's height, about 0.9 em. That is 24 px for `caption` at 26 px and 26 for `label` at 30
-  (`line_height` 26, `base_line` 4). It is 24 for `body` at 30 (`line_height` 24, `base_line` 3) and 52 at 60. A block of n lines is
+  A single line is the compiled font's height, about 1 em. That is 26 px for `caption` at 26 px and 29 for `label` at 30
+  (`line_height` 29, `base_line` 7). It is 27 for `body` at 30 (`line_height` 27, `base_line` 6) and 58 at 60. A block of n lines is
   n − 1 pitches and one font height `[D]`. A widget's name over a detail is made whole line boxes instead (§9). A free label stays
   the font's height.
 - **The glyph ranges** are ASCII and · ° × – — ’ • … at 26 to 80 px, and the space, the hyphen, the figures and the colon at
@@ -242,7 +256,9 @@ their value on each refresh — the design check reads them (§7).
   `kSpacingItem` 16, `kSpacingGroup` 24, `kSpacingSection` 48, `kSpacingEdge` 24 and `kSpacingPort` 16, the earlier firmware's side margin, an alias of `kSpacingMd` (DESIGN → Layout → Spacing;
   Exceptions → The port's side margin). A screen takes its side margin, a gap, a rule, a title's place, a card's surface and an empty block from `widgets/layout.h` and `ui::NewRule`, never from its own
   style calls (DESIGN → Components → The kit → Layout pieces).
-  A pair's gap is the gap between the two texts' own boxes, the font's height with no leading. The line boxes of `ui::NewLabel`
+  A pair's gap is the gap between the two texts' own boxes, the font's height with no leading. The screen audit takes off
+  the upper text's cell under the baseline that only "p" and "q" use (`ui::PqCell`, this section's pair-gap bullet below), so a word with neither keeps the gap
+  it shows. `detail::Glue` does not take that cell off. The line boxes of `ui::NewLabel`
   and `detail::Words` hide it. The leading a line box adds below the upper text and above the lower is taken back as a negative
   margin (`widgets::detail::Glue`, `internal/glue.h`), so the column's `pad_row` is the gap `[D]`.
   A section heading's `pad_top` is the section less the parent's own `pad_row`, so the two add up to 48 whatever the parent sets.
@@ -713,8 +729,12 @@ their value on each refresh — the design check reads them (§7).
   label code for `label`, `caption` and `caption-loose`, with odd and even spare pixels, dotted and wrapped `[D]`.
 - **A pair's gap is the gap between the two texts' own boxes.** The line boxes above add leading to each text, so a pair is glued
   with `widgets::detail::Glue` (`internal/glue.h`). It takes the leading back as a negative margin, and the column's `pad_row` is
-  then the gap between the font boxes. The dialog's title stands `pair-md` over its message, as a status block's title does
-  over its description. `tests/host/section_gaps_lvgl_test.cpp` measures both, the heading's gaps, and the status block's
+  then the gap between the font boxes. A font's box holds a cell under the baseline that only "p" and "q" use (`ui::PqCell`: 3 px at 30,
+  2 at 26 for the 600 and 700 weights, 3 at 26 for the 400). A pair's gap leaves that cell out of the upper text's box (LAYOUT
+  §7.1). The status block takes it back from its title's bottom margin after `Glue`, so its description stands 16 px under its
+  title by that measure. The dialog's title stands `pair-md` over
+  its message, its cell left in, as a modal's range of up to `spacing.xl` allows, and a status block's title stands `pair-md` over its
+  description. `tests/host/section_gaps_lvgl_test.cpp` measures both, the heading's gaps, and the status block's
   words at one x and its marks within `status-mark-slot` `[D]`.
 - **The white between two texts, measured on the host render** `[HOST]`, counts the spare room under the upper text and over the
   lower, plus any gap. A home row's title and detail stand 8 px apart, a choice card's name and detail 9, and a status block's
@@ -1222,7 +1242,7 @@ The actions sheet with `no_foot` (DESIGN → Exceptions → The save sheet has n
   widest line, "10:42 AM · 10 s" with "To-do", leaves 5 px; on the card it has a 32 px box. The tag's words are centred by their ink with the odd pixel above, and left on
   a row and right on the card, as the two approved drafts have it (`TagRound`).
 - **The timeline's pages are a sheet of one 530 px page each** (`kTimelineBand`), the window scrolled to a page and the lane's thumb on it (`UpdateScrollIndicator`),
-  so no page shows a part of the next. A page is the whole rows and headers that fit, 79 px rows on a 91 pitch, a header and its gap 44, a header never alone at a
+  so no page shows a part of the next. A page is the whole rows and headers that fit, 81 px rows on a 93 pitch, a header and its gap 44, a header never alone at a
   page's foot (four rows a page for twelve recordings over four days; five under one header for 999). The rows join the focus group at the place the timeline held, whenever
   the data changes (`PlaceRows`, a swap at a time as the list view's stops); the focus handed from an old row to its new one keeps its ring (`router::DeleteHandingFocus`).
   The 999 of 999 counter fits its band (held by `followups_lvgl_test.cpp`).

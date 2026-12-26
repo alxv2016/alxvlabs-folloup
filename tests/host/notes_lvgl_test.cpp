@@ -240,7 +240,7 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-constexpr int kRow = 79, kPitch = 91;
+constexpr int kRow = 81, kPitch = 93;  // 79 and 91 before "p" and "q" went a cell deeper: the words' ink to their descenders is 2 px more
 
 // --- The card the live model reads ----------------------------------------------------------------------------------------------------
 
@@ -397,18 +397,18 @@ void Choose(int index, uint32_t option)
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
-// Eleven notes over four days: three pages, each row 414 by 79 on a 91 pitch with no box, the record line at the row's inset, the pin only on a follow-up.
+// Eleven notes over four days: three pages, each row 414 by 81 on a 93 pitch with no box, the record line at the row's inset, the pin only on a follow-up.
 void TestPages()
 {
     World(Eleven());
     Open();
     Check(Rows() == 11 && widgets::TimelinePages(Tl()) == 3, "eleven notes on the card make three pages (" + N(Rows()) + ", " + N(widgets::TimelinePages(Tl())) + ")");
-    const int want_y[4] = {182, 273, 364, 511};
+    const int want_y[4] = {182, 275, 368, 517};
     for (int i = 0; i < 4; ++i) {
         const Box b = Coords(RowOf(i));
-        Check(b.x1 == 42 && b.W() == 414 && b.H() == kRow && b.y1 == want_y[i], "page 1, row " + N(i) + " is 414 by 79 at (42, " + N(want_y[i]) + ") (" + N(b.x1) + ", " + N(b.y1) + ")");
+        Check(b.x1 == 42 && b.W() == 414 && b.H() == kRow && b.y1 == want_y[i], "page 1, row " + N(i) + " is 414 by 81 at (42, " + N(want_y[i]) + ") (" + N(b.x1) + ", " + N(b.y1) + ")");
     }
-    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 91 px pitch");
+    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 93 px pitch");
     Check(CounterWords() == "1 of 11", "the counter says 1 of 11, no word after it (" + CounterWords() + ")");
     // The shared steps (timeline_page.h): the rows the days hold, and where a note stands across every day, the walk's index.
     const folloup::FollowupsData &list = folloup::Notes().list;
@@ -699,7 +699,7 @@ void TestTranscribing()
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(2))) == "Order the compost and..." && lv_group_get_focused(G()) == RowOf(2), "the note shows its words and the focus stays on it (" + TextOf(BodyOf(RowOf(2))) + ")");
     Check(world::listing[2].transcript_text == kTranscribed, "the transcript is on the card beside the recording");
-    Check(Rows() == 11 && Coords(RowOf(2)).y1 == 364, "nothing moved");
+    Check(Rows() == 11 && Coords(RowOf(2)).y1 == 368, "nothing moved");
     SaveFrame("n5_saved");
     // A failure, told by Notes built again while the request runs (Home, then Notes): Notes' own words, never a save's.
     World(Eleven());

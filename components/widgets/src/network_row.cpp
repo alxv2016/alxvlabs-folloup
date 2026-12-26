@@ -34,6 +34,7 @@ lv_obj_t *Mark(lv_obj_t *parent, const lv_image_dsc_t *glyph, lv_color_t colour)
 lv_obj_t *Word(lv_obj_t *parent, const char *text, bool inverted)
 {
     lv_obj_t *word = detail::Line(parent, ui::Type::kCaption, text, !inverted);
+    ui::SeatWord(word, ui::LineBox(ui::Type::kCaption));  // the glyph beside it is centred on the ink the word had before "p" and "q" went deeper
     if (inverted) {
         lv_obj_set_style_text_color(word, ui::Level(dt::kColorTextOnFill), 0);
     }
@@ -127,6 +128,7 @@ lv_obj_t *MakeNetworkRow(lv_obj_t *parent, const char *name, bool locked, int si
     lv_obj_t *title = lv_obj_get_child(row, 0);
     lv_obj_set_style_text_font(title, ui::Font(ui::Type::kCaption), 0);
     ui::FitLineBox(title, ui::Type::kCaption);
+    ui::SeatWord(title, ui::LineBox(ui::Type::kCaption));
     lv_obj_set_width(title, kWords);
     Fill(row, locked, signal, state);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
@@ -338,6 +340,7 @@ lv_obj_t *MakeNetworkLine(lv_obj_t *parent, int32_t width, const NetworkLineSpec
     lv_obj_set_style_text_font(line->label, ui::Font(ui::Type::kLabel), 0);
     lv_label_set_long_mode(line->label, LV_LABEL_LONG_MODE_CLIP);
     ui::FitLineBox(line->label, ui::Type::kLabel);
+    ui::SeatWord(line->label, ui::LineBox(ui::Type::kLabel));
     lv_obj_set_pos(line->label, kLinePad, (dt::kSpacingTarget - ui::LineBox(ui::Type::kLabel)) / 2);
     ApplyLine(row, spec);
     return row;

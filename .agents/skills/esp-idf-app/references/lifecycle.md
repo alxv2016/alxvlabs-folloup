@@ -138,6 +138,10 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
   (`OnNetworkTime` in `components/folloup/live_model.cpp`, `DrawSoon` in `components/folloup/live_wifi.cpp`).
 - **A large static stands in PSRAM** (`EXT_RAM_BSS_ATTR`) and is never read from an ISR or while a flash write has the
   cache off (STICKY_HARDWARE_SPECS §2).
+- **A new task's stack goes in PSRAM unless the task writes or reads flash, NVS among it, or enters light or deep
+  sleep** — `xTaskCreateWithCaps(..., MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)`, and `vTaskDeleteWithCaps(nullptr)` if it
+  ends itself. A task that must stay internal says why in a comment. Of the tasks above, LVGL's and `bench_console`
+  stay internal (APP_ARCHITECTURE §11, Task stacks).
 
 ## 4. Navigation and screens
 

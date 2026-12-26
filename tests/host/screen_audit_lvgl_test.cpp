@@ -9,8 +9,8 @@
 //                40/30 ≈ 1.33, is a heading over body, which TYPOGRAPHY §17.2 takes to 1.43, and a pixel font steps
 //                coarsely, TYPOGRAPHY §17.3) and weight order (the secondary never heavier, and at most 400 lighter: body 400 under label 700), and
 //                that the pair differs by size or weight at all (both TYPOGRAPHY §17.1)
-//   spacing      a pair's gap between the two texts' own font boxes (the font's height, no leading) in the range its larger
-//                text's size allows (LAYOUT §7.1); the pair's ink gap never more than the ink gap round its group (internal
+//   spacing      a pair's gap between the two texts' own font boxes (the font's height, no leading, less the cell only "p" and "q" use
+//                under the baseline) in the range its larger text's size allows (LAYOUT §7.1); the pair's ink gap never more than the ink gap round its group (internal
 //                ≤ external, LAYOUT §7.1), ink being the first and last inked rows of a text, or of the words a group holds
 //                (of its drawn pixels when it holds none); a lone label between two blocks sits nearer one of them (the
 //                nearer gap at most 0.8 of the other — 25 % apart, LAYOUT §7.3; the status bar is no block beside a title, the title being
@@ -27,7 +27,8 @@
 //                inside the glass and what each ancestor lets its children draw (its box, or with LV_OBJ_FLAG_OVERFLOW_VISIBLE
 //                its box grown by its ext_draw_size), per side, in px; one ring drawn at once (BYTE-90 ui_probe's RingClip and
 //                RingCount, STICKY_DESIGN_TOKENS §9); every disabled control says why in words — inside it, just under
-//                it, or in the words it names as its reason (widgets::LinkDisabledReason) (DESIGN → Components)
+//                it, or in the words it names as its reason (widgets::LinkDisabledReason) (DESIGN → Components); a control a view's
+//                top cuts is judged in the view before it, and one the bottom edge clips is judged where its own words are in view
 //   medium       the share of the glass a ring move changes, at most kScanMaxChanged's 15 % (STICKY_DESIGN_TOKENS §5)
 // It writes .cache/harness/proxies/ui-designer.json, a PNG of each view to build/host/audit/ and of each ringed stop to
 // build/host/audit/rings/ (screen__stop_name.png, for cmp after a refactor). For the ux-designer judge it walks the routes
@@ -631,7 +632,7 @@ bool Floating(lv_obj_t *o)
     return false;
 }
 
-// The pair gap a pair's larger text allows, between the two font boxes: about 0.3–0.5 em of the larger text, rounded to the
+// The pair gap a pair's larger text allows, between the two font boxes (the upper's less its p/q cell, ui::PqCell): about 0.3–0.5 em of the larger text, rounded to the
 // spacing scale, never under 8 (LAYOUT §7.1); a modal's title over its message up to spacing.xl, as it stands alone. LAYOUT
 // sets no numbers, so these are the approved pair tokens — pair-sm 8, pair-md 16, pair-lg 24, pair-xl 32 — on the scale's
 // steps until the token header names them.
@@ -716,7 +717,7 @@ std::string Join(const std::vector<std::string> &items, size_t most = 3)
 
 struct PairSeen {
     std::string roles;
-    int gap;  // between the font boxes
+    int gap;  // between the font boxes, less the upper's p/q cell
 };
 std::vector<std::pair<std::string, PairSeen>> s_pairs_seen;  // view, pair — for the spread across views
 std::map<std::string, std::string> s_off_role;                 // "size/weight in view" -> its screen
@@ -812,8 +813,8 @@ int GroupGap(View &v, lv_obj_t *p, const std::vector<const Node *> &kids, size_t
     return gap;
 }
 
-// One pair, `kids[i]` over `kids[i + 1]` in `p`: its type, its gap by font box against its range, its gap against its
-// group's, and the gap kept for the spread across views.
+// One pair, `kids[i]` over `kids[i + 1]` in `p`: its type, its gap by font box (less the upper text's p/q cell) against its range,
+// its gap against its group's, and the gap kept for the spread across views.
 void NotePair(View &v, lv_obj_t *p, const std::vector<const Node *> &kids, size_t i, PairFindings &found)
 {
     const Node &a = *kids[i], &b = *kids[i + 1];
@@ -821,9 +822,10 @@ void NotePair(View &v, lv_obj_t *p, const std::vector<const Node *> &kids, size_
     const std::string at = "'" + Short(a.words) + "' over '" + Short(b.words) + "'";
     PairWorst &w = found.worst[roles];
     NoteType(w, a, b, at);
-    // The pair's gap by font box against its larger text's range: the worst outside, else the first seen.
+    // The pair's gap by font box, less the cell under the upper text only "p" and "q" use, against its larger text's range: the
+    // worst outside, else the first seen.
     const int pair_gap = GapBetween(a.ink, b.ink);
-    const int box_gap = GapBetween(a.font, b.font);
+    const int box_gap = GapBetween(a.font, b.font) + ui::PqCell(lv_obj_get_style_text_font(a.obj, LV_PART_MAIN));
     const bool modal = i == 0 && Floating(p);
     const PairRange range = PairRangeFor(std::max(a.face.size, b.face.size), modal);
     const int off = box_gap < range.lo ? range.lo - box_gap : box_gap > range.hi ? box_gap - range.hi : 0;
@@ -1134,6 +1136,20 @@ bool LinkedReasonShown(View &v, lv_obj_t *control)
     return it != v.nodes.end() && it->second.text && !it->second.ink.Empty();
 }
 
+// Whether a control carries its reason whatever the view shows of it: two texts of its own, or words it names as its reason.
+bool TellsOwnReason(lv_obj_t *control, lv_obj_t *host)
+{
+    if (widgets::DisabledReason(control) != nullptr || (host != control && widgets::DisabledReason(host) != nullptr)) return true;
+    std::vector<lv_obj_t *> own;
+    Collect(host, own);
+    int texts = 0;
+    for (lv_obj_t *c : own) {
+        const char *t = lv_obj_check_type(c, &lv_label_class) ? lv_label_get_text(c) : nullptr;
+        texts += t != nullptr && t[0] != '\0';
+    }
+    return texts >= 2;
+}
+
 // Every disabled control says why in words: a second text inside it, a text just under it, or the words it names as its
 // reason wherever they stand on the view — the keyboard's count line, above its footer (DESIGN → Components).
 void CheckDisabled(View &v)
@@ -1155,16 +1171,20 @@ void CheckDisabled(View &v)
             if (controls <= 1 + lv_obj_has_flag(p, LV_OBJ_FLAG_CLICKABLE)) host = p;
         }
         const Box box = v.nodes.count(host) ? v.nodes[host].glass : v.nodes[o].glass;
-        // Where the reason would stand is off this view (the page scrolls on): the next view sees it.
+        // A control the view's top cuts and that tells its own reason — two texts of its own, or a reason it names — is judged in
+        // the view before it, where those words stand whole. One with neither is judged here, where a reason under it stands.
+        if (Coords(host).y1 != box.y1 && TellsOwnReason(o, host)) continue;
         lv_obj_t *page = host;
         while (page != nullptr && !(lv_obj_has_flag(page, LV_OBJ_FLAG_SCROLLABLE) && PageLevel(page))) page = lv_obj_get_parent(page);
-        if (Coords(host).y2 != box.y2 || (page != nullptr && box.y2 + dt::kSpacingXl > OnGlass(page).y2)) continue;
-        ++count;
         std::vector<lv_obj_t *> inside;
         Collect(host, inside);
         int texts = 0;
         for (lv_obj_t *c : inside) texts += v.nodes.count(c) && v.nodes[c].text;
         bool told = texts >= 2 || LinkedReasonShown(v, o) || (host != o && LinkedReasonShown(v, host));
+        // Where a reason below would stand is off this view (the page scrolls on): the next view sees it. Words the control holds
+        // itself, or a reason it names, are in view whole, so a control the bottom edge clips by a pixel is still judged here.
+        if (!told && (Coords(host).y2 != box.y2 || (page != nullptr && box.y2 + dt::kSpacingXl > OnGlass(page).y2))) continue;
+        ++count;
         for (lv_obj_t *c : v.order) {
             const Node &n = v.nodes[c];
             if (told || !n.text || std::find(inside.begin(), inside.end(), c) != inside.end()) continue;
@@ -2301,7 +2321,11 @@ int CheckFixture()
     for (size_t i = metrics; i < s_metrics.size(); ++i) {
         if (s_metrics[i].name.rfind("pair gap by font box", 0) == 0) seen.insert(s_metrics[i].value);
     }
-    check(seen.count(dt::kSpacingLg) == 1, "the pair metric carries the worst font-box gap, " + std::to_string(dt::kSpacingLg) + " px");
+    // The label's "p" and "q" go a cell deeper than its "g": 3 px at 30 px, left out of the box the metric measures.
+    const int cell = ui::PqCell(ui::Bitcount(dt::kTypographyLabel.size_px, dt::kTypographyLabel.weight));
+    check(cell == 3, "the label's p/q cell is 3 px, read " + std::to_string(cell));
+    check(seen.count(dt::kSpacingLg + cell) == 1,
+          "the pair metric carries the worst font-box gap, " + std::to_string(dt::kSpacingLg) + " px and the " + std::to_string(cell) + " px cell");
     s_metrics.resize(metrics);
     s_pairs_seen.resize(pairs);
     lv_screen_load(before);
@@ -2427,38 +2451,58 @@ int CheckRingFixture()
 
 // --- The disabled fixture: a reason far from its control, found only when the control names it ----------------------
 
+// The disabled-reason metric on a fixture screen holding a disabled "Join" at y, with a caption far above it linked as its
+// reason or not (none: no caption): the silent count, or -1 when the check judged nothing. The screen is gone after.
+double SilentDisabled(int y, bool caption, bool linked)
+{
+    lv_obj_t *before = lv_screen_active();
+    lv_obj_t *scr = RingFixtureScreen();
+    lv_obj_t *button = widgets::MakeButton(scr, "Join", widgets::ButtonVariant::kAction, 200);
+    lv_obj_set_pos(button, 40, y);
+    lv_obj_add_state(button, LV_STATE_DISABLED);
+    if (caption) {
+        lv_obj_t *words = lv_label_create(scr);
+        const auto &style = dt::kTypographyCaption;
+        lv_obj_set_style_text_font(words, ui::Bitcount(style.size_px, style.weight), 0);
+        lv_label_set_text(words, "3 of 8 characters needed");
+        lv_obj_set_pos(words, 40, 100);
+        if (linked) widgets::LinkDisabledReason(button, words);
+    }
+    Settle();
+    View v;
+    v.name = "fixture";
+    const size_t metrics = s_metrics.size();
+    Capture(v);
+    CheckDisabled(v);
+    const double silent = s_metrics.size() > metrics ? s_metrics.back().value : -1;
+    s_metrics.resize(metrics);
+    lv_screen_load(before);
+    lv_obj_delete(scr);
+    return silent;
+}
+
 // A disabled action button low on a screen of paper and a caption far above it, linked as its reason or not: the reason
-// metric reads 0 linked and 1 unlinked.
+// metric reads 0 linked and 1 unlinked. A disabled button the view's top cuts, with no reason of its own and none under
+// it, is judged in this view and silent: the view before skips it as clipped at its bottom, so skipping it here too would
+// leave it unjudged.
 int CheckDisabledFixture()
 {
     lv_obj_t *before = lv_screen_active();
     int bad = 0;
-    for (const bool linked : {true, false}) {
-        lv_obj_t *scr = RingFixtureScreen();
-        lv_obj_t *words = lv_label_create(scr);
-        const auto &caption = dt::kTypographyCaption;
-        lv_obj_set_style_text_font(words, ui::Bitcount(caption.size_px, caption.weight), 0);
-        lv_label_set_text(words, "3 of 8 characters needed");
-        lv_obj_set_pos(words, 40, 100);
-        lv_obj_t *button = widgets::MakeButton(scr, "Join", widgets::ButtonVariant::kAction, 200);
-        lv_obj_set_pos(button, 40, 600);
-        lv_obj_add_state(button, LV_STATE_DISABLED);
-        if (linked) widgets::LinkDisabledReason(button, words);
-        Settle();
-        View v;
-        v.name = "fixture";
-        const size_t metrics = s_metrics.size();
-        Capture(v);
-        CheckDisabled(v);
-        const double silent = s_metrics.size() > metrics ? s_metrics.back().value : -1;
-        s_metrics.resize(metrics);
-        if (silent != (linked ? 0 : 1)) {
+    struct Case {
+        const char *what;
+        int y;
+        bool caption, linked;
+        double silent;
+    };
+    for (const Case &c : {Case{"a linked reason 500 px above", 600, true, true, 0},
+                          Case{"an unlinked reason 500 px above", 600, true, false, 1},
+                          Case{"a control the top cuts, with no reason", -30, false, false, 1}}) {
+        const double silent = SilentDisabled(c.y, c.caption, c.linked);
+        if (silent != c.silent) {
             ++bad;
-            std::printf("screen audit disabled fixture: FAIL %s reason 500 px above: %g silent\n",
-                        linked ? "a linked" : "an unlinked", silent);
+            std::printf("screen audit disabled fixture: FAIL %s: %g silent\n", c.what, silent);
         }
-        lv_screen_load(before);
-        lv_obj_delete(scr);
     }
     // The link: a second call replaces the reason, and the reason's deletion clears it, either going first.
     lv_obj_t *scr = RingFixtureScreen();
@@ -2479,7 +2523,7 @@ int CheckDisabledFixture()
     lv_screen_load(before);
     lv_obj_delete(scr);
     std::printf("screen audit disabled fixture: %s\n",
-                bad ? "FAIL" : "a reason far above is told when linked, silent when not");
+                bad ? "FAIL" : "a reason far above is told when linked, silent when not; a cut control with none is judged");
     return bad;
 }
 

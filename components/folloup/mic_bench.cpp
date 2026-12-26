@@ -139,7 +139,7 @@ void RecordTask(void *)
     // read can meet `mic: busy` for a few microseconds.
     Ready(s_run_seq);
     s_busy = false;
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 void StartRecord(const char *arg)
@@ -160,7 +160,9 @@ void StartRecord(const char *arg)
     }
     s_run_ms = ms;
     s_run_seq = seq;
-    if (xTaskCreate(RecordTask, "mic_record", kRecordStackBytes, nullptr, kRecordPriority, nullptr) != pdPASS) {
+    // Its stack in PSRAM: I2S reads into a PSRAM buffer and the console, never flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(RecordTask, "mic_record", kRecordStackBytes, nullptr, kRecordPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         std::printf("mic: failed #%u: no task for the capture\n", static_cast<unsigned>(seq));
         Ready(seq);
         s_busy = false;

@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -753,7 +754,7 @@ void WorkerTask(void *raw)
     ESP_LOGI(kTag, "summary: %u bytes of its stack never used",
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     Notify();
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace
@@ -831,7 +832,10 @@ bool RequestSummary(SummaryKind kind)
     }
     Notify();
     void *arg = reinterpret_cast<void *>(static_cast<uintptr_t>(kind));
-    if (xTaskCreate(WorkerTask, "summary", kWorkerStackBytes, arg, kWorkerPriority, nullptr) == pdPASS) {
+    // Its stack in PSRAM: it reads and writes the SD card, never the flash, and its key is a RAM copy
+    // (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(WorkerTask, "summary", kWorkerStackBytes, arg, kWorkerPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
         ESP_LOGI(kTag, "%s: started", SummaryKindName(kind));
         return true;
     }

@@ -178,6 +178,16 @@ int main()
     };
     Check(cases[0].line_px == 36 && cases[1].line_px == 32 && cases[2].line_px == 32 && cases[3].line_px == 40, "the line boxes are 36, 32, 32 and 40");
 
+    // `WordLift`: how much higher FitLineBox seats a word since "p" and "q" went deeper, which `SeatWord` takes back (STICKY_DESIGN_TOKENS §3).
+    Check(ui::WordLift(&bitcount_700_30, 36) == 1 && ui::WordLift(&bitcount_600_26, 32) == 1 && ui::WordLift(&bitcount_700_26, 32) == 1,
+          "label, caption and caption-strong are seated 1 px higher by the deeper \"p\" and \"q\"");
+    {
+        lv_obj_t *word = lv_label_create(lv_screen_active());
+        lv_obj_set_style_text_font(word, &bitcount_700_30, 0);
+        ui::SeatWord(word, 36);
+        Check(lv_obj_get_style_translate_y(word, LV_PART_MAIN) == 1, "SeatWord translates the label down by the lift");
+    }
+
     for (const Case &c : cases) {
         TestPadding(c);
         TestBothParities(c);

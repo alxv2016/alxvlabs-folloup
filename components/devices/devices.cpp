@@ -241,7 +241,9 @@ bool InitBuzzer()
     if (ledc_channel_config(&channel) != ESP_OK) {
         return false;
     }
-    return xTaskCreate(SoundTask, "buzzer", kSoundTaskStack, nullptr, kSoundTaskPriority, &s_sound_task) == pdPASS;
+    // Its stack in PSRAM: LEDC and esp_timer only, never flash (APP_ARCHITECTURE §11).
+    return xTaskCreateWithCaps(SoundTask, "buzzer", kSoundTaskStack, nullptr, kSoundTaskPriority, &s_sound_task,
+                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
 }
 
 }  // namespace

@@ -101,7 +101,9 @@ flowchart TD
     (AGENT_HARNESS §9.4); a lesson recorded after the later run names it, `--for-run N`, as `target` printed it.
 16. **Record the person's aesthetic feedback with `verify.py taste` the moment they give it**, in their words, with
     their image as `--anchor` — it becomes an anchor, a Taste row the judge reads, and a weight that moves on a miss
-    (HARNESS §12.3). On the prompt after a second miss, write the learned item and record their yes with `decision`.
+    (HARNESS §12.3). Pass `--good` or `--poor` every time: `--poor` is the default, so praise recorded bare lands as
+    a poor miss and raises the weight. On the prompt after a second miss, write the learned item and record their yes
+    with `decision`.
 17. **Hand over at or above the quality bar** — below it, raise the dimensions the judge names, or ask the person;
     only their words accept the score: `verify.py accept <judge> "<their words>"`. A yes to what caps a dimension —
     a size's growth, say — accepts that cost, not the score: record it with `decision` and raise the rest, so the
@@ -243,7 +245,7 @@ Every judge scores its quality dimensions 0–4 against the anchors in `.agents/
 | A judge's files changed since its pass | `V delta <judge>` — give the judge that output; it reviews the delta and what it touches, keeps its earlier passes and says so |
 | A judge returns its Score block | `V review <judge> <verdict> --score dim=n,… --note "dim: why; …"` |
 | A judge named whose measured scope the change never touches | `V review <judge> <verdict> --out-of-scope --note "…"` — the verdict, no score, not held to the bar; refused unless its proxy shows the scope empty |
-| The person says a look, a word or a flow is good or poor | `V taste "<their words>" --judge <j> --dimension <d> [--anchor <their image>] [--good]` |
+| The person says a look, a word or a flow is good or poor | `V taste "<their words>" --judge <j> --dimension <d> [--anchor <their image>] --good\|--poor` |
 | `taste` prints PROMOTE — the second miss on a dimension | Write `L<n>` in the judge's Learned table (what in a diff predicts it, from the Taste rows), show the person, then `V decision "promote taste on <j> <d> to L<n>: <their words>"` |
 | The person scores a file themselves | `V rate <file> --judge <j> --dimension <d> --score <0-4>` |
 | The person sets how much a dimension counts | `V weight --judge <j> --dimension <d> --set <5-40> --words "<their words>"` |

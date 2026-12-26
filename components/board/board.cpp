@@ -95,6 +95,8 @@ esp_err_t InitSharedSpi()
     bus.data6_io_num = -1;
     bus.data7_io_num = -1;
     bus.max_transfer_sz = bc::kSharedSpiMaxTransfer;
+    // Never ESP_INTR_FLAG_IRAM in intr_flags: the scan and card tasks keep their transactions on PSRAM stacks, and an
+    // IRAM interrupt would read them with the cache off during a flash write (APP_ARCHITECTURE §11).
     return spi_bus_initialize(static_cast<spi_host_device_t>(bc::kSharedSpiHost), &bus, SPI_DMA_CH_AUTO);
 }
 

@@ -47,7 +47,8 @@ button, a tap and a swipe do. `verify.py run` runs the check.
    container sets the gap, children carry no margins (LAYOUT §7).
    - **Name each space by role** — `pair-sm`, `pair-md`, `pair-lg`, `item`, `group`, `section`, `edge` — and keep the
      ladder: pair gap < item ≤ group < section, internal ≤ external (LAYOUT §7.1, §7.2).
-   - **Measure a pair's gap between the two texts' own boxes**, the font's height with no leading, and scale it with
+   - **Measure a pair's gap between the two texts' own boxes**, the font's height with no leading less the cell only
+     "p" and "q" use, and scale it with
      the larger text (LAYOUT §7.1).
    - **Keep the scale non-linear, neighbouring steps at least about 25 % apart**, every step a whole pixel
      (LAYOUT §7.3, §7.7).

@@ -44,6 +44,8 @@ apart (STICKY_EPAPER_WAVEFORMS §3.5, §4).
 3. [STICKY_EPAPER_WAVEFORMS](../../docs/STICKY_EPAPER_WAVEFORMS.md) §4 — the times a refresh should take on each
    board — and §6.2, what a frame cannot show.
 4. [`harness`](../skills/harness/SKILL.md) → The target — what the caller records from your report.
+5. For a stress walk, [`render-perf`](../skills/render-perf/SKILL.md) → Procedure → The stress walk, and RENDER_PERF §9
+   for what passes.
 
 ## Input
 

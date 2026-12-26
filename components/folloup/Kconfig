@@ -9,4 +9,12 @@ menu "FolloUp bench"
             with it on takes a secret over its serial line (SECRETS §7). The bench turns it on in sdkconfig.bench,
             built in build-bench/, and tests/bench/gemini_key.py sends the key from the person's own file.
 
+    config FOLLOUP_BENCH_AP_WORD
+        bool "Bench: the console's wifi ap on|off word"
+        default n
+        help
+            Lets the bench console turn the access point on and off (wifi ap on|off), for the stress walk's cycles
+            (tests/bench/stress_walk.py --ap). Off in every shipped build: there only Settings' toggle sets the
+            person's Access point switch (the person's choice, 2026-12-25). The bench turns it on in sdkconfig.bench.
+
 endmenu

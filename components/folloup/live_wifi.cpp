@@ -23,6 +23,7 @@
 #include "lvgl_display.h"
 #include "mbedtls/platform_util.h"
 #include "model.h"
+#include "sdkconfig.h"
 #include "settings.h"
 #include "time_page.h"
 #include "timezone_service.h"
@@ -584,6 +585,18 @@ void Start(void (*bar)(widgets::WifiState state))
 
 void Console(const char *arg)
 {
+#ifdef CONFIG_FOLLOUP_BENCH_AP_WORD
+    // `wifi ap on|off` asks the Wi-Fi service to turn the access point on or off, for the stress walk's cycles
+    // (RENDER_PERF §9), and answers `@wifi ap on|off asked|refused` so the walk can tell the two apart; the service's
+    // event then brings the screen's switch in line. Its password stays the glass's, never the log's (SECRETS §8).
+    // The bench build's alone: in a shipped image only Settings sets the person's switch (the person's choice,
+    // 2026-12-25).
+    if (arg != nullptr && (std::strcmp(arg, "ap on") == 0 || std::strcmp(arg, "ap off") == 0)) {
+        const bool on = std::strcmp(arg, "ap on") == 0;
+        std::printf("@wifi ap %s %s\n", on ? "on" : "off", wifi_service::SetAccessPointEnabled(on) ? "asked" : "refused");
+        return;
+    }
+#endif
     if (arg != nullptr) {
         ESP_LOGW(kTag, "wifi: unknown \"%s\" (try: wifi)", arg);
         return;

@@ -110,6 +110,7 @@ The skills load by their description; name one only to insist on it. The full in
 | Decide or change a token in DESIGN.md, lay out a screen, set type | [`design-system`](../design-system/SKILL.md) — its [layout](../design-system/references/layout-rules.md) and [typography](../design-system/references/typography-rules.md) rules |
 | Meet the accessibility floors — contrast on both refreshes, focus, target size, alternatives to a swipe | [`accessibility`](../accessibility/SKILL.md) |
 | Decide what a refresh shows in place of motion | [`motion`](../motion/SKILL.md) |
+| Change the frame path, a buffer, a task or its stack; chase a refresh that grew, a leak or a short stack; run the stress walk | [`render-perf`](../render-perf/SKILL.md) |
 | Specify touch, a swipe, the UP, DOWN and OK keys, the press look or a buzzer sound | [`input-and-feedback`](../input-and-feedback/SKILL.md) |
 | Add a feature or a screen's route, a task, an ISR, or a claim on the shared SPI bus or the buzzer | [`esp-idf-app`](../esp-idf-app/SKILL.md) → [lifecycle rules](../esp-idf-app/references/lifecycle-rules.md); reviewed by the [`app-reviewer`](../../agents/app-reviewer.md) |
 | Write, review or debug board code — bring-up, a pin, a driver, the e-paper refresh on either controller, sleep, power, a symptom in the spec's traps | [`sticky-hardware`](../sticky-hardware/SKILL.md) skill and the [`sticky-hardware`](../../agents/sticky-hardware.md) agent |

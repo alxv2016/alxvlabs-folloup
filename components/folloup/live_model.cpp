@@ -19,6 +19,7 @@
 #include "board.h"
 #include "details.h"
 #include "devices.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -1724,7 +1725,10 @@ void StartGemini()
 
 void StartStatus()
 {
-    if (xTaskCreate(StatusTask, "live_status", kStatusStackBytes, nullptr, kStatusPriority, nullptr) != pdPASS) {
+    // Its stack in PSRAM: the card, the battery over I2C and the screens under LVGL's lock; the live model's NVS writes
+    // run on the main task, LVGL's and the console's, never here (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(StatusTask, "live_status", kStatusStackBytes, nullptr, kStatusPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         ESP_LOGE(kTag, "the status task did not start: the battery stays as read at boot");
     }
 }

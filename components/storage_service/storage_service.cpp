@@ -14,6 +14,7 @@
 #include "driver/gpio.h"
 #include "driver/sdspi_host.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
@@ -270,7 +271,9 @@ esp_err_t EnsureWorker()
     }
     if (s_worker_task == nullptr) {
         ESP_RETURN_ON_FALSE(
-            xTaskCreate(Worker, "storage", kWorkerStackBytes, nullptr, kWorkerPriority, &s_worker_task) == pdPASS,
+            // Its stack in PSRAM: it mounts and formats the SD card, never the flash (APP_ARCHITECTURE §11).
+            xTaskCreateWithCaps(Worker, "storage", kWorkerStackBytes, nullptr, kWorkerPriority, &s_worker_task,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS,
             ESP_ERR_NO_MEM, kTag, "worker");
     }
     return ESP_OK;

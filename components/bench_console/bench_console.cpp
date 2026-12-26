@@ -5,6 +5,7 @@
 //
 // `key up|down|ok|hold [n]` presses a button through the real input path, `key chord` OK while UP is held, `key double` OK twice;
 // `shot` sends the one-bit frame on the glass; `sound [name|band]` lists, plays or measures the buzzer's sounds;
+// `heap [mark]` reads internal RAM and PSRAM, and `stacks` each task's stack, for the stress walk (RENDER_PERF §9);
 // `help` lists every word. At boot it logs what started the board.
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include "lvgl_display.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_memory_utils.h"
 #include "esp_system.h"
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
@@ -232,6 +234,54 @@ void SoundCommand(const char *arg)
     std::printf("sound: no sound \"%s\" (try: sound)\n", arg);
 }
 
+// `heap`: internal RAM's free, its largest block and its low, since boot or since `heap mark` opened a window, and
+// PSRAM's free and largest block. The low over a window is ESP-IDF's local minimum, so a stress walk reads the low its
+// own loops reached (APP_ARCHITECTURE §11).
+void HeapCommand(const char *arg)
+{
+    static bool s_window = false;
+    if (std::strcmp(arg, "mark") == 0) {
+        if (s_window) {
+            heap_caps_monitor_local_minimum_free_size_stop();
+        }
+        s_window = heap_caps_monitor_local_minimum_free_size_start() == ESP_OK;
+        std::printf("@heap mark %s\n", s_window ? "ok" : "failed");
+        return;
+    }
+    std::printf("@heap internal_free=%u internal_largest=%u internal_least=%u since=%s psram_free=%u psram_largest=%u\n",
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)), s_window ? "mark" : "boot",
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)));
+}
+
+// `stacks`: each task's stack never used, in bytes, and whether its stack is in internal RAM or PSRAM, one line a task
+// (APP_ARCHITECTURE §11). The list is copied into PSRAM, so the word costs internal RAM nothing.
+void StacksCommand()
+{
+#if configUSE_TRACE_FACILITY
+    const UBaseType_t room = uxTaskGetNumberOfTasks() + 4;
+    auto *tasks = static_cast<TaskStatus_t *>(
+        heap_caps_malloc(room * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (tasks == nullptr) {
+        std::printf("@stacks none\n");
+        return;
+    }
+    const UBaseType_t count = uxTaskGetSystemState(tasks, room, nullptr);
+    for (UBaseType_t i = 0; i < count; ++i) {
+        std::printf("@stack %s free=%u where=%s priority=%u\n", tasks[i].pcTaskName,
+                    static_cast<unsigned>(tasks[i].usStackHighWaterMark),
+                    esp_ptr_external_ram(tasks[i].pxStackBase) ? "psram" : "internal",
+                    static_cast<unsigned>(tasks[i].uxCurrentPriority));
+    }
+    std::printf("@stacks end %u\n", static_cast<unsigned>(count));
+    heap_caps_free(tasks);
+#else
+    std::printf("@stacks off\n");
+#endif
+}
+
 // The console's line gathers and drops by console_line.h's rules; it is wiped after each command and each drop, so a
 // key sent by a bench word does not stay in this task's stack (SECRETS §5).
 void ConsoleTask(void *)
@@ -279,6 +329,8 @@ void StartConsole()
         ESP_LOGW(kTag, "console: UART0 driver did not start; no commands");
         return;
     }
+    // Its stack internal: features' words run here, and clock set, welcome unset and gemini key write NVS
+    // (APP_ARCHITECTURE §11).
     if (xTaskCreate(ConsoleTask, "bench_console", 4096, nullptr, 2, nullptr) != pdPASS) {
         ESP_LOGE(kTag, "console: no memory for its task; no commands");
         return;
@@ -298,8 +350,13 @@ void RunLine(const char *line)
         PressKeys(line + 4);
     } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
         SoundCommand(line[5] == ' ' ? line + 6 : "");
+    } else if (std::strcmp(line, "heap") == 0 || std::strncmp(line, "heap ", 5) == 0) {
+        HeapCommand(line[4] == ' ' ? line + 5 : "");
+    } else if (std::strcmp(line, "stacks") == 0) {
+        StacksCommand();
     } else if (std::strcmp(line, "help") == 0) {
-        std::printf("commands: key up|down|ok|hold [n], key chord, key double, sound [name|band], shot, help");
+        std::printf("commands: key up|down|ok|hold [n], key chord, key double, sound [name|band], shot, heap [mark], "
+                    "stacks, help");
         for (size_t i = 0; i < app_hooks::ConsoleWordCount(); ++i) {
             std::printf(", %s", app_hooks::ConsoleWord(i));  // the words a feature added (app_hooks::OnConsoleWord)
         }

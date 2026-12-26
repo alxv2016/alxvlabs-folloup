@@ -49,7 +49,7 @@ struct Timeline {
 using TimelineOpen = void (*)(int day, int item, void *user);
 
 // The window the pages show through is 530 tall (`kTimelineBand`) and a page holds the whole rows that fit it: with the record line and one line
-// of words a row is 79 px and a day's header and its gap 44, so four rows and a header or two to a page. Rows join the focus group where the
+// of words a row is 81 px and a day's header and its gap 44, so four rows and a header or two to a page. Rows join the focus group where the
 // timeline stood in it when it was made, in order across every day; focus on a row on another page turns the page, and a swipe turns one.
 inline constexpr int32_t kTimelineBand = 530;
 

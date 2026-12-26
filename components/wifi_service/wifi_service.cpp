@@ -1314,7 +1314,9 @@ esp_err_t Init()
     if (s_transition_queue == nullptr) {
         return UndoInit(ESP_ERR_NO_MEM, nullptr);
     }
-    // Unpinned, as every task of this firmware is; the old pinned both to its system core.
+    // Unpinned, as every task of this firmware is; the old pinned both to its system core. Both stacks internal: the
+    // worker saves and forgets networks in NVS, and the callbacks run the listeners' code: none writes NVS today, and
+    // internal keeps a listener free to save (APP_ARCHITECTURE §11).
     TaskHandle_t worker = nullptr;
     if (xTaskCreate(TransitionWorker, "wifi_transition", kTransitionTaskStackBytes, nullptr, kTaskPriority, &worker) !=
         pdPASS) {

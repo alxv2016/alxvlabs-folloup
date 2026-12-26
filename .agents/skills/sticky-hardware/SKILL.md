@@ -1,6 +1,6 @@
 ---
 name: sticky-hardware
-description: Works on the firmware for the Seeed reTerminal Sticky — the ESP32-S3R8 board with a 3.97-inch 800 x 480 e-paper panel (SSD1677 on V1.0, SSD2677 on V2.0), GT911 touch, the UP, DOWN and OK keys, BQ27220 fuel gauge, BQ25616 charger, PCF8563 RTC, LSM6DS3TR-C IMU, SHT40, PDM microphone, buzzer, MicroSD on a shared SPI bus, and a PWR_HOLD/PWR_LOCK power latch — from docs/STICKY_HARDWARE_SPECS.md and docs/STICKY_EPAPER_WAVEFORMS.md — the Never list first (a GPIO outside board_config.h, a build per revision, spi_bus_free, a windowed SSD1677 image refresh, an OTP-programming or voltage command, an SSD2677 command off its allow-list, the gauge's data memory, the strapping pins, an eFuse or one-time memory), a task lookup to the one section by subsystem, one-line rules, the bring-up, display, peripheral and sleep steps, the review steps the sticky-hardware judge runs (R1–R8), diagnosing a symptom, keeping the spec true, and sticky_check.py (the spec's pins against board_config.h, the shared-bus and pin rules in C/C++, and the commands the display drivers may send). Use when writing, changing or reviewing board bring-up, a driver or service for any of those parts, a pin, the e-paper refresh, controller detection, sleep, wake or power-off, battery or charging code; when supporting V1.0 and V2.0 in one image; when a symptom matches the spec's traps (ghosting, touch reporting 2048 x 2048, sensors failing after the display starts, BUSY timeouts on V2.0, battery current ten times too high, the board staying on after shutdown); when a hardware fact is learned; or asked about a Sticky pin, part, rail or revision.
+description: Works on the firmware for the Seeed reTerminal Sticky — the ESP32-S3R8 board with a 3.97-inch 800 x 480 e-paper panel (SSD1677 on V1.0, SSD2677 on V2.0), GT911 touch, the UP, DOWN and OK keys, BQ27220 fuel gauge, BQ25616 charger, PCF8563 RTC, LSM6DS3TR-C IMU, SHT40, PDM microphone, buzzer, MicroSD on a shared SPI bus, and a PWR_HOLD/PWR_LOCK power latch — from docs/STICKY_HARDWARE_SPECS.md and docs/STICKY_EPAPER_WAVEFORMS.md — the Never list first (a GPIO outside board_config.h, a build per revision, spi_bus_free, a windowed SSD1677 image refresh, an OTP-programming or voltage command, an SSD2677 command off its allow-list, the gauge's data memory, the strapping pins, an eFuse or one-time memory), a task lookup to the one section by subsystem, one-line rules, the bring-up, display, peripheral and sleep steps, the review steps the sticky-hardware judge runs (R1–R8), diagnosing a symptom, keeping the spec true, and sticky_check.py (the spec's pins against board_config.h, the shared-bus and pin rules in C/C++, and the commands the display drivers may send); render cost, memory placement and the stress walk are the render-perf skill's. Use when writing, changing or reviewing board bring-up, a driver or service for any of those parts, a pin, the e-paper refresh, controller detection, sleep, wake or power-off, battery or charging code; when supporting V1.0 and V2.0 in one image; when a symptom matches the spec's traps (ghosting, touch reporting 2048 x 2048, sensors failing after the display starts, BUSY timeouts on V2.0, battery current ten times too high, the board staying on after shutdown); when a hardware fact is learned; or asked about a Sticky pin, part, rail or revision.
 metadata:
   scope: project
 ---
@@ -16,7 +16,8 @@ is refreshed in [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.
 the skill. The `sticky-hardware` agent works from this skill, and in review it is the judge `verify.py run` names when
 the board, a display driver, the devices, the spec or `sdkconfig.defaults` change, scored against
 [its rubric](../../rubrics/sticky-hardware.md). The firmware's structure, layering and lifecycle rules are the
-[`esp-idf-app`](../esp-idf-app/SKILL.md) skill's; building and flashing are
+[`esp-idf-app`](../esp-idf-app/SKILL.md) skill's; what a frame costs, where memory and stacks go, and the stress walk
+are [`render-perf`](../render-perf/SKILL.md)'s; building and flashing are
 [`build-run-test`](../build-run-test/SKILL.md)'s; every change runs through [`harness`](../harness/SKILL.md).
 
 **ESP-IDF facts come from the Espressif docs MCP** (`esp-en-docs`, `search_espressif_sources`) — APIs, Kconfig, SPI,
@@ -261,7 +262,8 @@ check says it was skipped and passes.
   (STICKY_HARDWARE_SPECS §8.1).
 - **The frame is clean but the glass is not** → `screenshot.py` takes the frame sent, not the ink → judge the glass by
   eye or a photo (STICKY_EPAPER_WAVEFORMS §6.2).
-- More, by where the symptom shows, in STICKY_HARDWARE_SPECS §8 and STICKY_EPAPER_WAVEFORMS §6.
+- More, by where the symptom shows, in STICKY_HARDWARE_SPECS §8 and STICKY_EPAPER_WAVEFORMS §6; a refresh that grew,
+  a smear in the frame or a leak across a walk in the [`render-perf`](../render-perf/SKILL.md) skill's traps.
 
 ## Sources
 
@@ -280,6 +282,7 @@ check says it was skipped and passes.
 | Traps | [STICKY_HARDWARE_SPECS §8](../../../docs/STICKY_HARDWARE_SPECS.md#8-traps), [STICKY_EPAPER_WAVEFORMS §6](../../../docs/STICKY_EPAPER_WAVEFORMS.md#6-traps) |
 | The enclosure and its controls | [STICKY_HARDWARE_SPECS §9](../../../docs/STICKY_HARDWARE_SPECS.md#9-enclosure-and-controls) |
 | What is still unverified | [STICKY_HARDWARE_SPECS §10](../../../docs/STICKY_HARDWARE_SPECS.md#10-open-items), [STICKY_EPAPER_WAVEFORMS §7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#7-open-items) |
+| What keeps a frame cheap, where memory goes, the stress walk | [`render-perf`](../render-perf/SKILL.md) |
 | How the judge scores a review | [rubrics/sticky-hardware.md](../../rubrics/sticky-hardware.md) |
 | The schematic and the block diagram | [STICKY_assets/](../../../STICKY_assets/) |
 | The 3D model, kept out of git | [Seeed's download](https://files.seeedstudio.com/wiki/reterminal_sticky/res/reTerminal_Sticky_3D.stp), linked in STICKY_HARDWARE_SPECS §9 |

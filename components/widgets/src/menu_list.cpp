@@ -88,6 +88,7 @@ lv_obj_t *AddMenuRow(lv_obj_t *list, const char *title, lv_event_cb_t on_click, 
     lv_obj_set_style_text_font(label, ui::Font(ui::Type::kHeadline), 0);
     lv_obj_set_width(label, LV_SIZE_CONTENT);
     ui::FitLineBox(label, ui::Type::kHeadline);
+    ui::SeatWord(label, ui::LineBox(ui::Type::kHeadline));  // the word's ink centre is the badge's again, as before "p" and "q" went deeper
     lv_obj_t *badge = MakeCountBadge(row, -1);
     lv_obj_set_floating(badge, true);
     lv_obj_align(badge, LV_ALIGN_RIGHT_MID, 0, 0);

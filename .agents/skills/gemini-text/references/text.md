@@ -390,8 +390,9 @@ worker waits between requests, so no stack is held while the feature is idle.
   argument. A context that cannot be made is `task_context_alloc_failed`.
 - **Let the clip go before the handler hears the end.** Its memory returns before any UI work begins.
 - **Log the stack's room never used as each task ends** (`uxTaskGetStackHighWaterMark`), so the walk reads it (§9).
-- **The reference build's tasks**: `transcription` and `summary`, 8,192 B of stack each from internal RAM by
-  `xTaskCreate` `[IDF]`, priority 2, under the UI's task and the input watcher. The transcription task left 3,868 B unused
+- **The reference build's tasks**: `transcription` and `summary`, 8,192 B of stack each, in PSRAM by
+  `xTaskCreateWithCaps(..., MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)`, each ending with `vTaskDeleteWithCaps(nullptr)`;
+  neither touches flash, for the key is a RAM copy `[IDF]`. Priority 2, under the UI's task and the input watcher. The transcription task left 3,868 B unused
   `[M]` 2026-12-22, V1.0; the summary task left 3,556 B unused on a one-request summary `[M]` 2026-12-23, V1.0.
 
 ### 3.2 The snapshot, the generation and the handler
@@ -630,7 +631,8 @@ is still over, take the chunked path.**
 - **The chunked path takes the one entry left.** Dropping stops at one entry; if that prompt is still over, the entry
   is split (§5.4), and the summary is marked `truncated` and `chunked`.
 - **120,000 tokens is about 480,000 characters at four a token** `[D]`. The prompt and its JSON body are each that
-  size, so they live in PSRAM: the reference build lets `malloc` use PSRAM for any block over 16,384 B `[IDF]`.
+  size, so they live in PSRAM: the reference build lets `malloc` take PSRAM first for any block of 512 B or more
+  (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512`; ESP-IDF's default is 16,384) `[IDF]`.
 
 ### 5.4 Splitting and grouping to fit
 

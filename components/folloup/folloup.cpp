@@ -1,5 +1,8 @@
 // folloup — FolloUp's own screens. Install() registers what the feature does with app_hooks; the shell names no feature.
 
+#include <cstdio>
+#include <cstring>
+
 #include "app_hooks.h"
 #include "details.h"
 #include "esp_log.h"
@@ -16,6 +19,7 @@
 #endif
 #include "auto_sleep.h"
 #include "lock_screen.h"
+#include "lvgl_display.h"
 #include "notes.h"
 #include "power_off.h"
 #include "record.h"
@@ -55,11 +59,90 @@ void AddRoutes()
     }
 }
 
+// The bench word `route <id> [param]` pushes one of the routes above, `route back` pops the screen on top and
+// `route home` goes back to Home, so the stress walk opens every screen with no key map (RENDER_PERF §9). Each answers
+// with the stack's depth after it.
+struct RouteAsk {
+    char id[48];
+    char param[64];
+};
+
+// The words not yet run, oldest first, under LVGL's lock: LVGL runs its async calls newest first, so one call drains
+// them in the order they came.
+constexpr size_t kRouteQueue = 4;
+RouteAsk s_route_queue[kRouteQueue];
+size_t s_route_count = 0;
+
+// On LVGL's task, as a key's press would run it: a screen is built on LVGL's 8 KB stack, never the console's 4 KB.
+void RunRoutes(void *)
+{
+    for (size_t i = 0; i < s_route_count; ++i) {
+        const RouteAsk &ask = s_route_queue[i];
+        esp_err_t err = ESP_OK;
+        if (std::strcmp(ask.id, "back") == 0) {
+            router::Pop();
+        } else if (std::strcmp(ask.id, "home") == 0) {
+            router::PopToRoot();
+        } else {
+            err = router::PushRoute(ask.id, ask.param[0] != '\0' ? ask.param : nullptr);
+        }
+        std::printf("@route %s %s depth=%u\n", ask.id, err == ESP_OK ? "ok" : esp_err_to_name(err),
+                    static_cast<unsigned>(router::Depth()));
+    }
+    s_route_count = 0;
+}
+
+// Splits `<id> [param]`: false for no id, or a part too long for its buffer.
+bool ParseRoute(const char *arg, RouteAsk *ask)
+{
+    if (arg == nullptr) {
+        return false;
+    }
+    const char *space = std::strchr(arg, ' ');
+    const size_t n = space != nullptr ? static_cast<size_t>(space - arg) : std::strlen(arg);
+    if (n == 0 || n >= sizeof(ask->id)) {
+        return false;
+    }
+    std::memcpy(ask->id, arg, n);
+    ask->id[n] = '\0';
+    const char *param = space != nullptr ? space + 1 : "";
+    while (*param == ' ') {
+        ++param;
+    }
+    if (std::strlen(param) >= sizeof(ask->param)) {
+        return false;
+    }
+    std::strcpy(ask->param, param);
+    return true;
+}
+
+void ConsoleRoute(const char *arg)
+{
+    RouteAsk ask = {};
+    if (!ParseRoute(arg, &ask)) {
+        std::printf("@route usage: route <id> [param] | back | home\n");
+        return;
+    }
+    bool queued = false;
+    if (lvgl_display::Lock()) {
+        if (s_route_count < kRouteQueue &&
+            (s_route_count > 0 || lv_async_call(RunRoutes, nullptr) == LV_RESULT_OK)) {
+            s_route_queue[s_route_count++] = ask;
+            queued = true;
+        }
+        lvgl_display::Unlock();
+    }
+    if (!queued) {
+        std::printf("@route %s busy\n", ask.id);
+    }
+}
+
 }  // namespace
 
 void Install()
 {
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
+    app_hooks::OnConsoleWord("route", ConsoleRoute);
     app_hooks::OnHomeBuilt(home::Build);
     app_hooks::OnHomeEntered(home::Enter);
     // The first run shows Welcome instead of Home: Home's first entry is inside the shell's SetRoot, before the first refresh (FOLLOUP_UI_PORT §18).

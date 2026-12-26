@@ -342,6 +342,7 @@ bool StartSync(bool asked)
         s_sync_asked = asked;
         s_sync_manual_count = s_manual_count;
     }
+    // Its stack internal: a sync that lands commits the clock's source to NVS (APP_ARCHITECTURE §11).
     if (xTaskCreate(SyncTask, "time_sync", kSyncStackBytes, nullptr, kSyncPriority, nullptr) == pdPASS) {
         return true;
     }

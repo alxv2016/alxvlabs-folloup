@@ -60,6 +60,54 @@ lv_area_t TextInk(const lv_font_t *font, const char *text)
     return ink;
 }
 
+// How far "p" and "q" end below the next deepest glyph of ASCII, in px: what the font's box grew by, since lv_font_conv takes the box's depth from the
+// deepest glyph. Read from the glyph descriptors, once a font; 0 for a font with no "p" (the figures'), or none deeper.
+int32_t PqCell(const lv_font_t *font)
+{
+    static const lv_font_t *seen[24];
+    static int32_t grew[24];
+    static int count = 0;
+    for (int i = 0; i < count; ++i) {
+        if (seen[i] == font) {
+            return grew[i];
+        }
+    }
+    int32_t pq = 0, others = 0;
+    for (uint32_t c = 0x20; c <= 0x7E; ++c) {
+        lv_font_glyph_dsc_t g;
+        if (!lv_font_get_glyph_dsc(font, &g, c, 0) || g.box_h == 0) {
+            continue;
+        }
+        const int32_t depth = g.ofs_y < 0 ? -g.ofs_y : 0;
+        int32_t &deepest = c == 'p' || c == 'q' ? pq : others;
+        deepest = LV_MAX(deepest, depth);
+    }
+    const int32_t grown = LV_MAX(0, pq - others);
+    if (count < 24) {
+        seen[count] = font;
+        grew[count++] = grown;
+    }
+    return grown;
+}
+
+int32_t WordLift(const lv_font_t *font, int32_t line_px)
+{
+    const int32_t cell = PqCell(font);
+    const int32_t height = lv_font_get_line_height(font);
+    if (cell == 0) {
+        return 0;
+    }
+    // FitLineBox's padding above (none with no room to spare), with the font's box as it was before the extra cell and as it is.
+    const int32_t before = line_px > height - cell ? (line_px - (height - cell) + 1) / 2 : 0;
+    const int32_t now = line_px > height ? (line_px - height + 1) / 2 : 0;
+    return before - now;
+}
+
+void SeatWord(lv_obj_t *label, int32_t line_px)
+{
+    lv_obj_set_style_translate_y(label, WordLift(lv_obj_get_style_text_font(label, LV_PART_MAIN), line_px), 0);
+}
+
 int32_t TextWidth(const lv_font_t *font, const char *text)
 {
     lv_point_t size;

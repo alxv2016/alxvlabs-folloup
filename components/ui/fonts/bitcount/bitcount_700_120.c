@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 120 px
  * Bpp: 1
- * Opts: --no-compress --no-prefilter --bpp 1 --size 120 --font BitcountSingle-Bold.ttf -r 0x20,0x2D,0x30-0x3A --format lvgl --force-fast-kern-format --lv-font-name bitcount_700_120 -o bitcount_700_120.c
+ * Opts: --no-compress --no-prefilter --bpp 1 --size 120 --font patched/BitcountSingle-Bold.ttf -r 0x20,0x2D,0x30-0x3A --format lvgl --force-fast-kern-format --lv-font-name bitcount_700_120 -o bitcount_700_120.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

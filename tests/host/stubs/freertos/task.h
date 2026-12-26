@@ -24,6 +24,12 @@ inline BaseType_t xTaskCreate(void (*task)(void *), const char *name, uint32_t, 
     }
     return made;
 }
+// A task with its stack in PSRAM (APP_ARCHITECTURE §11): the same hooks as xTaskCreate and vTaskDelete, the caps unread.
+inline BaseType_t xTaskCreateWithCaps(void (*task)(void *), const char *name, uint32_t depth, void *arg, unsigned priority,
+                                      TaskHandle_t *handle, uint32_t)
+{
+    return xTaskCreate(task, name, depth, arg, priority, handle);
+}
 inline void vTaskDelay(TickType_t ticks)
 {
     if (host_stub::g_task_delay != nullptr) {
@@ -36,6 +42,7 @@ inline void vTaskDelete(TaskHandle_t task)
         host_stub::g_task_delete(task);
     }
 }
+inline void vTaskDeleteWithCaps(TaskHandle_t task) { vTaskDelete(task); }
 inline UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return 0; }
 inline TaskHandle_t xTaskGetHandle(const char *) { return nullptr; }
 inline BaseType_t xTaskNotifyGive(TaskHandle_t task)

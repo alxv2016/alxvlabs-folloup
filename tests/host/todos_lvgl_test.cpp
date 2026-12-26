@@ -329,7 +329,7 @@ void SetWorld(const std::vector<RecordingEntry> &card, bool mounted = true, int 
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-constexpr int kRow = 79, kPitch = 91;
+constexpr int kRow = 81, kPitch = 93;  // 79 and 91 before "p" and "q" went a cell deeper: the words' ink to their descenders is 2 px more
 
 // Home on top, with nothing over it.
 void Home()
@@ -476,18 +476,18 @@ void OpenWaiting()
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
-// Nine to-dos over three days: each row 414 by 79 on a 91 pitch with its 24 px box, the pin only on a follow-up, the done ticked, and the pages' count.
+// Nine to-dos over three days: each row 414 by 81 on a 93 pitch with its 24 px box, the pin only on a follow-up, the done ticked, and the pages' count.
 void TestPages()
 {
     Open(Nine());
     Check(Rows() == 9, "the card's nine to-dos (" + N(Rows()) + ")");
     Check(widgets::TimelinePages(Tl()) == 3, "nine to-dos run to three pages (" + N(widgets::TimelinePages(Tl())) + ")");
-    const int want_y[4] = {182, 273, 364, 511};
+    const int want_y[4] = {182, 275, 368, 517};
     for (int i = 0; i < 4; ++i) {
         const Box b = Coords(RowOf(i));
-        Check(b.x1 == 42 && b.W() == 414 && b.H() == kRow && b.y1 == want_y[i], "page 1, row " + N(i) + " is 414 by 79 at (42, " + N(want_y[i]) + ") (" + N(b.x1) + ", " + N(b.y1) + ")");
+        Check(b.x1 == 42 && b.W() == 414 && b.H() == kRow && b.y1 == want_y[i], "page 1, row " + N(i) + " is 414 by 81 at (42, " + N(want_y[i]) + ") (" + N(b.x1) + ", " + N(b.y1) + ")");
     }
-    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 91 px pitch");
+    Check(Coords(RowOf(1)).y1 - Coords(RowOf(0)).y1 == kPitch, "rows stand on a 93 px pitch");
     Check(CounterWords() == "1 of 9", "the counter says 1 of 9, no word after it (" + CounterWords() + ")");
     // The shared steps (timeline_page.h): the rows the days hold, and where a to-do stands across every day, the walk's index.
     const folloup::FollowupsData &list = folloup::Todos().list;
@@ -500,7 +500,7 @@ void TestPages()
     // The box: a row holds the box, the record line and the words; the box is 24 by 24 at the row's inset and takes no stop and no touch.
     Check(lv_obj_get_child_count(RowOf(0)) == 3, "a row holds the box, the record line and the words (" + N(static_cast<int>(lv_obj_get_child_count(RowOf(0)))) + ")");
     const Box mark = Coords(Mark(RowOf(0)));
-    Check(mark.W() == 24 && mark.H() == 24 && mark.x1 == 50 && mark.y1 == 194, "the box is 24 by 24 at (50, 194)");
+    Check(mark.W() == 24 && mark.H() == 24 && mark.x1 == 50 && mark.y1 == 193, "the box is 24 by 24 at (50, 193)");
     Check(lv_obj_get_group(Mark(RowOf(0))) == nullptr && !lv_obj_has_flag(Mark(RowOf(0)), LV_OBJ_FLAG_CLICKABLE), "the box is no stop and takes no touch");
     const Box row = Coords(RowOf(0)), line = Coords(Line(RowOf(0))), body = Coords(BodyOf(RowOf(0)));
     Check(line.x1 == row.x1 + 8 + 24 + 8 && body.x1 == line.x1, "the record line and the words stand 8 px after the box");
@@ -513,11 +513,11 @@ void TestPages()
     Check(Coords(PinOf(RowOf(1))).x2 < Coords(TagOf(RowOf(1))).x1, "the pin stands before the tag");
     Check(TextOf(BodyOf(RowOf(3))) == "No transcript", "an audio-only to-do says No transcript");
     // A done to-do keeps its place and its look: nothing is greyed or struck through.
-    Check(Coords(RowOf(2)).y1 == 364 && lv_obj_get_style_opa(RowOf(2), LV_PART_MAIN) == LV_OPA_COVER, "a done to-do keeps its place and is never greyed");
+    Check(Coords(RowOf(2)).y1 == 368 && lv_obj_get_style_opa(RowOf(2), LV_PART_MAIN) == LV_OPA_COVER, "a done to-do keeps its place and is never greyed");
     // The pages: four rows each at the 26 px scale, so Sat 28 Nov runs onto page 2 ("continued") and Thu 26 Nov onto page 3.
     Ring(4);
     Check(widgets::TimelinePage(Tl()) == 1 && CounterWords() == "5 of 9" && Coords(RowOf(4)).y1 == 182, "focus on row 4 turns to page 2 and says 5 of 9");
-    Check(Coords(RowOf(7)).y1 == 511 && lv_obj_is_visible(RowOf(7)) && !lv_obj_is_visible(RowOf(8)), "page 2 holds rows 4 to 7: Sat 28 Nov continued, then Thu 26 Nov's first");
+    Check(Coords(RowOf(7)).y1 == 517 && lv_obj_is_visible(RowOf(7)) && !lv_obj_is_visible(RowOf(8)), "page 2 holds rows 4 to 7: Sat 28 Nov continued, then Thu 26 Nov's first");
     Ring(8);
     Check(widgets::TimelinePage(Tl()) == 2 && CounterWords() == "9 of 9" && Coords(RowOf(8)).y1 == 182, "focus on row 8 turns to page 3 and says 9 of 9");
     Ring(0);
@@ -836,7 +836,7 @@ void TestTranscribing()
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(3))) == "Order the compost a..." && lv_group_get_focused(G()) == RowOf(3), "the to-do shows its words and the focus stays on it (" + TextOf(BodyOf(RowOf(3))) + ")");
     Check(OnCard("20261128-163000-t004") != nullptr && OnCard("20261128-163000-t004")->has_transcript, "the card holds the transcript beside the recording");
-    Check(Rows() == 9 && Coords(RowOf(3)).y1 == 511, "nothing moved");
+    Check(Rows() == 9 && Coords(RowOf(3)).y1 == 517, "nothing moved");
     SaveFrame("d5_saved");
     // A failure, told by To-dos built again while the request runs (Home, then To-dos): To-dos' own words, never a save's.
     Open(Nine());

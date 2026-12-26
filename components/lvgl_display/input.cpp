@@ -16,6 +16,7 @@
 #include "lvgl_display.h"
 #include "lvgl_display_priv.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -553,8 +554,10 @@ esp_err_t StartInput(bool *touch_ok)
         *touch_ok = s_touch_ready;
     }
     // Above LVGL's task (esp_lvgl_port's 4), so a press is read and ticked while a refresh holds LVGL's.
-    ESP_RETURN_ON_FALSE(xTaskCreate(WatchTask, "eink_input", 3072, nullptr, 5, nullptr) == pdPASS, ESP_ERR_NO_MEM, kTag,
-                        "input task");
+    // Its stack in PSRAM: GPIO and the GT911 over I2C, and callbacks that only queue; never flash (APP_ARCHITECTURE §11).
+    ESP_RETURN_ON_FALSE(xTaskCreateWithCaps(WatchTask, "eink_input", 3072, nullptr, 5, nullptr,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS,
+                        ESP_ERR_NO_MEM, kTag, "input task");
     return ESP_OK;
 }
 

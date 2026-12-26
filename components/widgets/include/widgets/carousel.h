@@ -39,6 +39,7 @@ struct CarouselIllustration {
     bool centred;
     const CarouselLabel *labels;
     int label_count;
+    int16_t drop = 0;  // px the picture and its labels stand lower than the card's inner foot, for a card whose words ran longer than the room left
 };
 
 struct CarouselCard {

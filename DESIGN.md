@@ -253,7 +253,7 @@ spacing:
   status-mark-slot: 73px  # the status block's mark slot: the widest compiled mark (clock, link-off), the art flush left; words stand `edge` + slot + `lg` in
   overlay-offset: 6px  # how far an offset stands from its box, at every elevation level
   key-gap: 12px  # between the keyboard's keys, across and down: a key's 4 px ring 4 px out leaves 4 px
-  # The gaps by role, each a step of the scale. A pair's gap is measured between the two texts' own boxes (the font's height, no leading).
+  # The gaps by role, each a step of the scale. A pair's gap is measured between the two texts' own boxes (the font's height, no leading, less the cell only "p" and "q" use).
   pair-sm: "{spacing.sm}"  # a row's label over its one line
   pair-md: "{spacing.md}"  # a title over a wrapped description; a headline over body
   pair-lg: "{spacing.lg}"  # a display or a hero over body
@@ -923,6 +923,18 @@ When two pull against each other, the earlier wins — between options that both
 - **Glyphs are drawn at one bit a pixel** on every refresh, so a stroke is solid black, never a grey edge that
   thresholds into a ragged one — a disabled control's words are the one text in a dither (`text-disabled`), and
   still one bit a pixel: every stroke pixel is the pattern, with no grey edge.
+- **"p" and "q" are one cell deeper than the typeface draws them** — Bitcount gives "p", "q", "g", "y" and "j" one cell below the
+  baseline. On a thin "p" that stub, 3 px at 26 and 30 px, reads as a backwards "a" on a V1.0 (the person, 2026-12-25: "the bottom of
+  the letter "p" on the device is clipped making it look like a backwards "a"").
+
+  `deepen_descenders.py` adds one more cell under the stem of "p" and of "q" in copies of the three TTFs before `make_fonts.sh`
+  compiles them. Those two then go a cell below "g", "y" and "j" (the person, 2026-12-25, on `preview_pq_label_x4.png` and `preview_settings_before_after.png`: "I think the change looks good lets go with
+  that extended stem"). The cost is in the line. A compiled font's height and baseline come from its deepest glyph, so every size's
+  `line_height` and `base_line` grow, by 2 to 3 px at 26 and 30 px (STICKY_DESIGN_TOKENS §3). FitLineBox centres the font's box in the
+  role's line, so it seats a word higher: 1 px for `label`, `caption`, `title` and `body`, 2 for `headline` and `display`, 3 for `hero`.
+  `ui::SeatWord` lowers the words of a list row (the menu rows, the network rows) by that lift, so the count badge and the glyphs beside
+  them keep their centre. What is placed by a word's ink elsewhere (the timeline's box and glyphs, the record line) follows the word. No
+  token or role changes; the roles' line pitches stay.
 
 ### Scale and roles
 
@@ -1004,7 +1016,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 ### Spacing
 
 - **A 4 px base** — `xs` 4, `sm` 8, `md` 16, `lg` 24, `xl` 32, `2xl` 48 px. Related things sit closer than groups.
-- **A pair's gap is measured between the two texts' own boxes**, the font's height with no leading. It scales with the larger
+- **A pair's gap is measured between the two texts' own boxes**, the font's height with no leading, less the cell under the
+  baseline that only "p" and "q" use (Typography → Face). It scales with the larger
   text: about 0.3 to 0.5 em, rounded to the scale. A row's label over its one line is `pair-sm`, 8. A title over a wrapped
   description, or a `headline` over `body`, is `pair-md`, 16. A `display` or `hero` over `body` is `pair-lg`, 24. A modal's title
   over its message is a title over a wrapped description, so `pair-md` too. `pair-xl`, 32, has no use now. A pair's gap is always under the gap to the next group.
@@ -1420,7 +1433,7 @@ serves, reached and used by the keys and by touch.
   runs onto the next page is headed again with its header and "continued" beside it, and the rail stands on every day but the timeline's last. A
   page holds the whole rows that fit the 530 px window under the title — four at 26 px — and the band is cut to its last row, so the next
   page's first never shows. Day headers, the rail and the counter are no stops.
-  - **A row** is `rounded.md` and 79 px high — `spacing.sm` to the ink on every side: the record line, `spacing.xs`, one line of words — and 414 wide,
+  - **A row** is `rounded.md` and 81 px high — `spacing.sm` to the ink on every side: the record line, `spacing.xs`, one line of words — and 414 wide,
     its ring 8 px clear of the rail. Rows are `spacing.step-gap` apart. It carries the checkbox's mark at `spacing.lg` (Checkbox mark, below),
     then the record line, then one line of the transcript cut with LVGL's three full stops; "Transcribing…" or "No transcript" stands in its place.
     The row has no pressed look: a vertical drag that starts on it is the page's swipe. A tap on it is OK on it. It opens the actions sheet.
@@ -2339,17 +2352,17 @@ A day's rows stand beside a rail in the light dither.
 
 ### The timeline's row
 
-A recording's row is `rounded.md`, 79 px high, and 12 px from the next, beside the kit's `rounded.lg` rows.
+A recording's row is `rounded.md`, 81 px high, and 12 px from the next, beside the kit's `rounded.lg` rows.
 
 - **What:**
   - `timeline-row` is at `rounded.md` (its ring 16 outside, 12 inside), against `list-row`'s `rounded.lg` and the kit's 20 and 16.
-  - It keeps `spacing.sm` to the ink on every side, so it is 79 px high — 8, the record line's 32, `spacing.xs`, the words' ink to its descenders, 8 —
+  - It keeps `spacing.sm` to the ink on every side, so it is 81 px high — 8, the record line's 32, `spacing.xs`, the words' ink to its descenders, 8 —
     against `list-row-height`'s 80.
   - Rows stand `spacing.step-gap` apart, against `item`'s 16.
   - The day header is black, neither the kit's chip nor a stop.
   - The transcript's one line is cut at 22 characters.
 - **Why:** the approved timeline (the person, 2026-11-29) draws it so: four rows and two headers fit a page, the ring clears the rail by 8, and the
-  rows read as one thread. The row is 79 high because the transcript's line is 32 and its ink runs 27 down to the descenders: 8 + 32 + 4 + 27 + 8.
+  rows read as one thread. The row is 81 high because the transcript's line is 32 and its ink runs 29 down to the descenders: 8 + 32 + 4 + 29 + 8.
 - **Where it stops:** the timeline's rows and headers; the kit's other rows keep `rounded.lg`, and whether they move to `md` is the person's (open).
 
 ### Glyphs without a word on a follow-up
@@ -2478,7 +2491,9 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
 - **What:** running words in `caption` under a `label` title, against the type table's `caption-loose` for lines a person follows back, and against Typography's 1.43 to 1.5 line height for body
   text (`caption`'s is 1.23). The title and words are `label` 30 over `caption` 26, a size ratio of 1.15, with `spacing.pair-md` between them.
 - **Why:** at the 26 px scale the longest words take six lines on cards 2 and 3 and five on card 6, 24 characters a line (an advance of 16 px in 392). In `caption-loose` the six lines end at y 346, past the first ink of card 3's illustration
-  at y 330, and card 6 leaves 5 px. In `caption` card 3 clears the ink by 24 px, `spacing.pair-lg`, card 6 by 38 and card 2 by 58, each from the row under the words' last line. The person chose it over smaller art: "Tighter lines, 32 px" (2026-12-07).
+  at y 330, and card 6 leaves 5 px. In `caption` card 3 clears the ink by 24 px, `spacing.pair-lg`, card 6 by 33 and card 2 by 53, each from the row under the words' last line. The person chose it over smaller art: "Tighter lines, 32 px" (2026-12-07).
+  Card 3's picture stands 5 px below the card's inner foot (y 624, in the card's 20 px inset, its edge clear at 639) to keep the 24 under its words, which end 5 px
+  lower with the deeper "p" and "q" (Typography → Face); the person chose "Lower picture 5 px" (2026-12-25).
 - **Where it stops:** Welcome's cards, through `CarouselOptions`. The words read right on a V1.0 and a V2.0 (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §18).
 
 ## Open items

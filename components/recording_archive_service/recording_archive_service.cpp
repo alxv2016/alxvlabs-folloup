@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -958,7 +959,7 @@ void RefreshWorkerTask(void *)
 {
     (void)ScanAndApply(false);
     s_refresh_in_flight.store(false, std::memory_order_release);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace
@@ -1111,8 +1112,9 @@ void RefreshAsync()
     if (!s_refresh_in_flight.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return;  // a scan is already running
     }
-    if (xTaskCreate(RefreshWorkerTask, kRefreshTaskName, kRefreshTaskStack, nullptr, kRefreshTaskPriority, nullptr) !=
-        pdPASS) {
+    // Its stack in PSRAM: it scans the SD card, never the flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(RefreshWorkerTask, kRefreshTaskName, kRefreshTaskStack, nullptr, kRefreshTaskPriority,
+                            nullptr, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         s_refresh_in_flight.store(false, std::memory_order_release);
         ESP_LOGW(kTag, "Failed to start archive refresh worker");
     }

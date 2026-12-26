@@ -19,6 +19,7 @@
 
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -437,7 +438,7 @@ void AuthenticationTask(void *arg)
     ESP_LOGI(kTag, "gemini_auth: %u bytes of its stack never used",
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     CompleteAuthentication(generation, result);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 // --- Audio transcription: the old's upload and request ---------------------------------------------------------------
@@ -955,6 +956,27 @@ std::string GetEffectiveModelName()
     return kDefaultModelName;
 }
 
+namespace {
+
+// The check's task did not start: the key's copy wiped, and the failure told if this check is still the latest.
+void AuthenticationNotStarted(AuthTaskContext *context, uint32_t generation)
+{
+    Wipe(context->api_key);
+    delete context;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (generation == s_auth_generation) {
+            s_request_in_flight = false;
+            s_last_status_message = "Failed to start Gemini authentication";
+            SetLastErrorLocked("task_start_failed", "Failed to start Gemini authentication task");
+        }
+    }
+    ESP_LOGE(kTag, "the check did not start: no task");
+    Notify();
+}
+
+}  // namespace
+
 bool BeginAuthentication()
 {
     auto *context = new (std::nothrow) AuthTaskContext{};
@@ -997,19 +1019,11 @@ bool BeginAuthentication()
     Notify();
     ESP_LOGI(kTag, "checking the key with Google");
     const uint32_t generation = context->generation;
-    if (xTaskCreate(AuthenticationTask, "gemini_auth", kAuthStackBytes, context, kAuthPriority, nullptr) != pdPASS) {
-        Wipe(context->api_key);
-        delete context;
-        {
-            std::lock_guard<std::mutex> lock(s_mutex);
-            if (generation == s_auth_generation) {
-                s_request_in_flight = false;
-                s_last_status_message = "Failed to start Gemini authentication";
-                SetLastErrorLocked("task_start_failed", "Failed to start Gemini authentication task");
-            }
-        }
-        ESP_LOGE(kTag, "the check did not start: no task");
-        Notify();
+    // Its stack in PSRAM: the check reads the key from the context's RAM copy and never touches flash
+    // (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(AuthenticationTask, "gemini_auth", kAuthStackBytes, context, kAuthPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        AuthenticationNotStarted(context, generation);
         return false;
     }
     return true;

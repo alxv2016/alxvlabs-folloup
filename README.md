@@ -151,6 +151,8 @@ The firmware keeps a small serial console for the bench. Type a word into a moni
 | `welcome [unset]` | Prints the first-run flag; `unset` makes the next boot a first run |
 | `wifi`, `gemini` | Join a network and store the Gemini key from the console, for a bench with no screen walk |
 | `mic` | Prints the microphone's status |
+| `route <screen>\|back\|home` | Opens a screen, or goes back or home, with no key presses |
+| `heap [mark]`, `stacks` | Print free memory and each task's stack room, for the stress test |
 | `help` | Lists them |
 
 A bench build adds the hardware test, with its own screens and the words `bench`, `anim`, `pages`, `stop` and `speed`; the shipped firmware holds none of it. Build it with

@@ -395,6 +395,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Partial, kept waveform, at commit `9b02df8` | — | — | 545 ms | `[MEAS]` on 2026-12-07 |
 | Scans 3 x 10, at commit `9b02df8` | — | — | 106 ms | `[MEAS]` on 2026-12-07 |
 | Scans 4 x 10, at commit `9b02df8` | — | — | 122 ms | `[MEAS]` on 2026-12-07 |
+| Every refresh of a stress walk, frame buffers in PSRAM (APP_ARCHITECTURE §11) | Partial: 73, median 517 ms, longest 673 ms; full: 1583 ms. The baseline build with them internal: median 515, longest 666, full 1581 | — | — | `[MEAS]` on 2026-12-25, `stress_walk.py`, 10 loops over every screen |
 
 - **The measurements at commit `9b02df8` agree with the ranges above within 4 ms** `[MEAS]`.
   - The full is 1580 ms against 1572–1579.

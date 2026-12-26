@@ -23,8 +23,7 @@ using rules::Stage;
 using rules::Step;
 
 constexpr const char *kTag = "folloup_sleep";
-constexpr uint32_t kTaskStack = 8 * 1024;  // internal RAM, as xTaskCreate gives: the light sleep is entered from it; as
-                                           // live_status's, which makes the same SetStatusBars call
+constexpr uint32_t kTaskStack = 8 * 1024;  // internal RAM, as xTaskCreate gives: the light sleep is entered from it
 constexpr UBaseType_t kTaskPriority = 3;
 
 const Device *s_device = nullptr;
@@ -149,6 +148,8 @@ void Hook()
     if (s_device == nullptr) {
         return;
     }
+    // Its stack internal: light sleep is entered from it, with the cache suspended, and esp_light_sleep_start checks the
+    // caller's stack is usable with the cache off (APP_ARCHITECTURE §11).
     if (xTaskCreate(PollTask, "auto_sleep", kTaskStack, nullptr, kTaskPriority, &s_task) != pdPASS) {
         s_task = nullptr;
         ESP_LOGE(kTag, "no task: the Sticky never sleeps on its own");

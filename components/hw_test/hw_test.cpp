@@ -1489,7 +1489,7 @@ void PagesTask(void *arg)
     }
     ESP_LOGI(kTag, "pages: done");
     s_pages_running = false;
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 void StartPages(const char *arg)
@@ -1500,8 +1500,10 @@ void StartPages(const char *arg)
     }
     const long n = arg[0] != '\0' ? std::strtol(arg, nullptr, 0) : 40;
     s_pages_stop = false;
-    if (xTaskCreate(PagesTask, "hw_test_pages", 4096, reinterpret_cast<void *>(static_cast<intptr_t>(n > 0 ? n : 40)),
-                    2, nullptr) != pdPASS) {
+    // Its stack in PSRAM: it pushes and pops screens under LVGL's lock and never touches flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(PagesTask, "hw_test_pages", 4096,
+                            reinterpret_cast<void *>(static_cast<intptr_t>(n > 0 ? n : 40)), 2, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         s_pages_running = false;
         ESP_LOGE(kTag, "pages: no memory for the walk's task");
     }

@@ -13,6 +13,9 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_USE_MALLOC=y
+# PSRAM by default, as Byte 90's: a malloc over 512 B goes to PSRAM, and a buffer that must be internal asks for it by
+# capability — DMA, an interrupt handler's data or a stack that touches flash (APP_ARCHITECTURE §11).
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
 # Zero-initialized variables move to PSRAM: lwip's, the Wi-Fi's and Bluetooth's own when those are linked, about 15 KB
 # the scarce internal RAM keeps for the radio (STICKY_HARDWARE_SPECS §2), and any marked EXT_RAM_BSS_ATTR.
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
@@ -34,6 +37,14 @@ CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=4
 # server's four open ones and the three it keeps, the DNS's one and Gemini's up to two, with room to spare.
 CONFIG_LWIP_MAX_SOCKETS=16
 
+# TLS to Gemini, as Byte 90's: mbedTLS's buffers in PSRAM, sized to each record and freed between records, and the
+# configuration and the CA certificate freed once the handshake is done, so a request takes little internal RAM
+# (APP_ARCHITECTURE §11).
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
+
 # Flash and PSRAM at 80 MHz, quad flash — Seeed's settings for this module.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
@@ -47,6 +58,9 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # A 1 ms tick, so LVGL's timers and the input reads keep time; a larger main stack for the boot sequence.
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# Each task's stack and where it lives, for the bench console's stacks word and the stress walk, as Byte 90's
+# (APP_ARCHITECTURE §11).
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 
 # LVGL on the glass (STICKY_DESIGN_TOKENS §5, §6): 8-bit grey; its allocations in PSRAM first, by lvgl_display's own
 # allocator (lv_mem_psram.cpp), so screens leave internal RAM to the drivers; fonts compiled at one bit a pixel, so no

@@ -518,13 +518,17 @@ const std::vector<std::string> kLabels[kCards] = {
 };
 // The gap each card's labels stand apart, box to box, where the person ruled one exactly (card 3: `md`, 2026-12-07); 0 where only `sm` at least is asked (FOLLOUP_UI_PORT §18).
 constexpr int kLabelGapExact[kCards] = {0, 0, dt::kSpacingMd, 0, 0, 0};
-// The words' lines and the box's last row on the 26 px scale: `caption`'s 32 px a line, a last line 24 high (the golden of the build).
+// The words' lines and the box's last row on the 26 px scale: `caption`'s 32 px a line, a last line 26 high (the golden of the build). The
+// bottoms were 241, 305, 305, 241, 241 and 309 before "p" and "q" went a cell deeper: `label`'s font box is 3 px taller and `caption`'s last line 2.
 constexpr int kWordLines[kCards] = {4, 6, 6, 4, 4, 5};
 constexpr int kTitleLines[kCards] = {1, 1, 1, 1, 1, 2};
-constexpr int kWordsBottom[kCards] = {241, 305, 305, 241, 241, 309};
+constexpr int kWordsBottom[kCards] = {246, 310, 310, 246, 246, 314};
 // Each illustration's size, as the kit's generator cut it (mock 5's scales).
 constexpr int kArtW[kCards] = {392, 345, 392, 373, 382, 367};
 constexpr int kArtH[kCards] = {329, 290, 329, 313, 321, 308};
+// Px each picture stands below the card's inner foot: card 3's words end 5 px lower since "p" and "q" went a cell deeper, so its picture drops 5 to keep `pair-lg` under them
+// (the person, 2026-12-25, "Lower picture 5 px"; DESIGN → Exceptions → Welcome).
+constexpr int kArtDrop[kCards] = {0, 0, 5, 0, 0, 0};
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
@@ -551,11 +555,11 @@ void TestLayout()
         lv_obj_t *holder = Holder(card);
         Check(holder != nullptr, who + "it has an illustration");
         const Box h = Coords(holder), pic = Coords(Child(holder, 0));
-        Check(h.x1 == 44 && h.W() == 392 && h.y2 == 619 && h.H() == kArtH[card], who + "the illustration's holder is the room wide and ends on the card's inner foot, y 619 (" + N(h.x1) + " " + N(h.W()) + "x" + N(h.H()) + " to " + N(h.y2) + ")");
-        Check(pic.W() == kArtW[card] && pic.H() == kArtH[card] && pic.y2 == 619, who + "the picture is " + N(kArtW[card]) + " by " + N(kArtH[card]) + ", the kit's cut");
+        Check(h.x1 == 44 && h.W() == 392 && h.y2 == 619 + kArtDrop[card] && h.H() == kArtH[card], who + "the illustration's holder is the room wide and ends on the card's inner foot, y 619, card 3's 5 lower ("+ N(h.x1) + " " + N(h.W()) + "x" + N(h.H()) + " to " + N(h.y2) + ")");
+        Check(pic.W() == kArtW[card] && pic.H() == kArtH[card] && pic.y2 == 619 + kArtDrop[card], who + "the picture is " + N(kArtW[card]) + " by " + N(kArtH[card]) + ", the kit's cut");
         const bool centred = card == 0 || card == 5;
         Check(centred ? pic.x1 == 44 + (392 - kArtW[card]) / 2 : pic.x1 == 44, who + (centred ? "the picture stands centred in the room" : "the picture stands at the room's left"));
-        const Box room = {44, 80, 435, 619};
+        const Box room = {44, 80, 435, 619 + kArtDrop[card]};
         const std::vector<uint8_t> art = InkOf(Part::kPicture, room);
         const int top = FirstInkRow(art, room);
         Check(top - (words.y2 + 1) >= dt::kSpacingPairLg, who + "the picture's first ink is at least `pair-lg` 24 under the words (" + N(top - (words.y2 + 1)) + ")");
@@ -601,7 +605,7 @@ bool Overlaps(const Box &b, const std::pair<int, int> &rows, int least)
 // button, "OK: press" above OK's; card 4's two arrows stand 53 px apart, so "On" is centred on its arrow, "Off" stands 8 px under it with its arrow at its first line (FOLLOUP_UI_PORT §5, §18).
 void TestLabelPlaces()
 {
-    const Box room = {44, 80, 435, 619};
+    const Box room = {44, 80, 435, 619 + 5};  // card 3's picture stands 5 lower (kArtDrop)
     OpenCard(1);
     std::vector<std::pair<int, int>> arrow = InkRuns(InkOf(Part::kPicture, room), room, 44 + 195);
     Box hold = Coords(Child(Holder(1), 1));
@@ -671,7 +675,7 @@ void TestLabels()
         if (want.empty()) {
             continue;
         }
-        const Box room = {44, 80, 435, 619};
+        const Box room = {44, 80, 435, 619 + kArtDrop[card]};
         const std::vector<uint8_t> art = InkOf(Part::kPicture, room), words = InkOf(Part::kLabels, room);
         const int clear = Clearance(words, art, room, 12);
         Check(clear >= 8, who + "no label's ink is within 8 px of the picture's (" + N(clear) + ")");

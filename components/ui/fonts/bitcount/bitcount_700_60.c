@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 60 px
  * Bpp: 1
- * Opts: --no-compress --no-prefilter --bpp 1 --size 60 --font BitcountSingle-Bold.ttf -r 0x20-0x7E,0xB0,0xB7,0xD7,0x2013,0x2014,0x2019,0x2022,0x2026 --format lvgl --force-fast-kern-format --lv-font-name bitcount_700_60 -o bitcount_700_60.c
+ * Opts: --no-compress --no-prefilter --bpp 1 --size 60 --font patched/BitcountSingle-Bold.ttf -r 0x20-0x7E,0xB0,0xB7,0xD7,0x2013,0x2014,0x2019,0x2022,0x2026 --format lvgl --force-fast-kern-format --lv-font-name bitcount_700_60 -o bitcount_700_60.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -1607,7 +1607,10 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0x7f, 0xfd, 0xf7, 0xc0, 0x3f, 0xe0, 0x0, 0x0,
     0x1f, 0xf0, 0x0, 0x0, 0xf, 0xf8, 0x0, 0x0,
     0x7, 0xfc, 0x0, 0x0, 0x1, 0xfc, 0x0, 0x0,
-    0x0, 0x7c, 0x0, 0x0, 0x0,
+    0x1, 0xff, 0x0, 0x0, 0x0, 0xff, 0x80, 0x0,
+    0x0, 0x7f, 0xc0, 0x0, 0x0, 0x3f, 0xe0, 0x0,
+    0x0, 0x1f, 0xf0, 0x0, 0x0, 0x7, 0xf0, 0x0,
+    0x0, 0x1, 0xf0, 0x0, 0x0, 0x0,
 
     /* U+0071 "q" */
     0x0, 0xfb, 0xef, 0xbe, 0x0, 0xff, 0xff, 0xff,
@@ -1630,7 +1633,10 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0x0, 0x7d, 0xf0, 0x7f, 0xc0, 0x0, 0x0, 0x3f,
     0xe0, 0x0, 0x0, 0x1f, 0xf0, 0x0, 0x0, 0xf,
     0xf8, 0x0, 0x0, 0x7, 0xfc, 0x0, 0x0, 0x1,
-    0xfc, 0x0, 0x0, 0x0, 0x7c,
+    0xfc, 0x0, 0x0, 0x1, 0xff, 0x0, 0x0, 0x0,
+    0xff, 0x80, 0x0, 0x0, 0x7f, 0xc0, 0x0, 0x0,
+    0x3f, 0xe0, 0x0, 0x0, 0x1f, 0xf0, 0x0, 0x0,
+    0x7, 0xf0, 0x0, 0x0, 0x1, 0xf0,
 
     /* U+0072 "r" */
     0x3e, 0xf8, 0xf, 0xbe, 0x3f, 0xfe, 0xf, 0xff,
@@ -2041,29 +2047,29 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 10551, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
     {.bitmap_index = 10692, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
     {.bitmap_index = 10833, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 10974, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -8},
-    {.bitmap_index = 11139, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -8},
-    {.bitmap_index = 11304, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 11445, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 11586, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 11751, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 11892, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 12033, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 12174, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 12315, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -8},
-    {.bitmap_index = 12480, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 12621, .adv_w = 576, .box_w = 27, .box_h = 46, .ofs_x = 4, .ofs_y = -8},
-    {.bitmap_index = 12777, .adv_w = 576, .box_w = 9, .box_h = 46, .ofs_x = 10, .ofs_y = -8},
-    {.bitmap_index = 12829, .adv_w = 576, .box_w = 27, .box_h = 46, .ofs_x = -2, .ofs_y = -8},
-    {.bitmap_index = 12985, .adv_w = 576, .box_w = 27, .box_h = 15, .ofs_x = -2, .ofs_y = 23},
-    {.bitmap_index = 13036, .adv_w = 576, .box_w = 21, .box_h = 21, .ofs_x = 4, .ofs_y = 17},
-    {.bitmap_index = 13092, .adv_w = 576, .box_w = 15, .box_h = 15, .ofs_x = 10, .ofs_y = 11},
-    {.bitmap_index = 13121, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
-    {.bitmap_index = 13262, .adv_w = 576, .box_w = 27, .box_h = 9, .ofs_x = -2, .ofs_y = 11},
-    {.bitmap_index = 13293, .adv_w = 576, .box_w = 33, .box_h = 9, .ofs_x = -2, .ofs_y = 11},
-    {.bitmap_index = 13331, .adv_w = 576, .box_w = 15, .box_h = 22, .ofs_x = 4, .ofs_y = 16},
-    {.bitmap_index = 13373, .adv_w = 576, .box_w = 21, .box_h = 21, .ofs_x = 4, .ofs_y = 5},
-    {.bitmap_index = 13429, .adv_w = 576, .box_w = 33, .box_h = 10, .ofs_x = -2, .ofs_y = -2}
+    {.bitmap_index = 10974, .adv_w = 576, .box_w = 33, .box_h = 46, .ofs_x = -2, .ofs_y = -14},
+    {.bitmap_index = 11164, .adv_w = 576, .box_w = 33, .box_h = 46, .ofs_x = -2, .ofs_y = -14},
+    {.bitmap_index = 11354, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 11495, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 11636, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 11801, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 11942, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 12083, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 12224, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 12365, .adv_w = 576, .box_w = 33, .box_h = 40, .ofs_x = -2, .ofs_y = -8},
+    {.bitmap_index = 12530, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 12671, .adv_w = 576, .box_w = 27, .box_h = 46, .ofs_x = 4, .ofs_y = -8},
+    {.bitmap_index = 12827, .adv_w = 576, .box_w = 9, .box_h = 46, .ofs_x = 10, .ofs_y = -8},
+    {.bitmap_index = 12879, .adv_w = 576, .box_w = 27, .box_h = 46, .ofs_x = -2, .ofs_y = -8},
+    {.bitmap_index = 13035, .adv_w = 576, .box_w = 27, .box_h = 15, .ofs_x = -2, .ofs_y = 23},
+    {.bitmap_index = 13086, .adv_w = 576, .box_w = 21, .box_h = 21, .ofs_x = 4, .ofs_y = 17},
+    {.bitmap_index = 13142, .adv_w = 576, .box_w = 15, .box_h = 15, .ofs_x = 10, .ofs_y = 11},
+    {.bitmap_index = 13171, .adv_w = 576, .box_w = 33, .box_h = 34, .ofs_x = -2, .ofs_y = -2},
+    {.bitmap_index = 13312, .adv_w = 576, .box_w = 27, .box_h = 9, .ofs_x = -2, .ofs_y = 11},
+    {.bitmap_index = 13343, .adv_w = 576, .box_w = 33, .box_h = 9, .ofs_x = -2, .ofs_y = 11},
+    {.bitmap_index = 13381, .adv_w = 576, .box_w = 15, .box_h = 22, .ofs_x = 4, .ofs_y = 16},
+    {.bitmap_index = 13423, .adv_w = 576, .box_w = 21, .box_h = 21, .ofs_x = 4, .ofs_y = 5},
+    {.bitmap_index = 13479, .adv_w = 576, .box_w = 33, .box_h = 10, .ofs_x = -2, .ofs_y = -2}
 };
 
 /*---------------------
@@ -2131,8 +2137,8 @@ lv_font_t bitcount_700_60 = {
 #endif
     .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,    /*Function pointer to get glyph's data*/
     .get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,    /*Function pointer to get glyph's bitmap*/
-    .line_height = 52,          /*The maximum line height required by the font*/
-    .base_line = 8,             /*Baseline measured from the bottom of the line*/
+    .line_height = 58,          /*The maximum line height required by the font*/
+    .base_line = 14,             /*Baseline measured from the bottom of the line*/
 #if !(LVGL_VERSION_MAJOR == 6 && LVGL_VERSION_MINOR == 0)
     .subpx = LV_FONT_SUBPX_NONE,
 #endif

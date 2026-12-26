@@ -48,7 +48,9 @@ the rule. You never fix.
 3. [`.agents/skills/esp-idf-app/SKILL.md`](../skills/esp-idf-app/SKILL.md) — its Do and Never lists and Traps.
 4. [`.agents/skills/sticky-hardware/SKILL.md`](../skills/sticky-hardware/SKILL.md) — its Never list and the Do it
    names for any change that touches a pin, the shared bus, the panel, the latch or sleep; its Task lookup finds the
-   one section of STICKY_HARDWARE_SPECS to read.
+   one section of STICKY_HARDWARE_SPECS to read; for a task, its stack, a buffer or a screen's timers,
+   [`.agents/skills/render-perf/SKILL.md`](../skills/render-perf/SKILL.md) — its Do and Never lists, with
+   APP_ARCHITECTURE §11's placement tables.
 5. [`.agents/rubrics/app-reviewer.md`](../rubrics/app-reviewer.md) — its verdict, evidence rules and every item, the
    Learned ones too.
 6. `python3 .agents/skills/harness/scripts/verify.py status` — each `decision` is the person's word for this task,

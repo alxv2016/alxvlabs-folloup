@@ -118,7 +118,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot; then the folloup feature's words — sleep, clock, welcome, gemini, wifi and mic; the bench build adds bench, anim, pages, stop and speed
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi and mic; the bench build adds bench, anim, pages, stop, speed and wifi ap on|off
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)

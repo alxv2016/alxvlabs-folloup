@@ -48,7 +48,9 @@ constexpr widgets::CarouselLabel kSummariesLabels[] = {{"Transcribe", 210, 198},
 constexpr widgets::CarouselIllustration kIllustrations[kCards] = {
     {widgets::Illustration::kWelcome, true, nullptr, 0},
     {widgets::Illustration::kRecord, false, kRecordLabels, 2},
-    {widgets::Illustration::kButtons, false, kButtonsLabels, 4},
+    // Card 3's six lines of words end 5 px lower since "p" and "q" went a cell deeper (DESIGN → Typography → Face), so its picture stands 5 px
+    // lower to keep `pair-lg` under them (the person, 2026-12-25, "Lower picture 5 px"; DESIGN → Exceptions → Welcome).
+    {widgets::Illustration::kButtons, false, kButtonsLabels, 4, 5},
     {widgets::Illustration::kPower, false, kPowerLabels, 2},
     {widgets::Illustration::kSummaries, false, kSummariesLabels, 2},
     {widgets::Illustration::kLists, true, nullptr, 0},

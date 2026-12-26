@@ -7,6 +7,12 @@ in `main/` and `components/`; this doc says why it is shaped so.
 
 **Stability.** Code comments cite this doc's `§n`. Do not renumber; add new material under the next free number.
 
+| Tag | Meaning |
+| --- | --- |
+| `[P]` | The person's decision, with its date and their words |
+| `[MEAS]` | Measured on a Sticky or by `idf.py size`, with the date, the board and the build given beside it |
+| `[HOST]` | Read from the host build's frames or tests |
+
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [The shape](#1-the-shape) | The parts, and which may depend on which |
@@ -19,6 +25,8 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 8 | [Browser flashing](#8-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, what NVS keeps, which way erases, the public repo |
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 | 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
+| 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
+
 ---
 
 ## 1. The shape
@@ -58,7 +66,7 @@ down at the board — never at a feature.**
 | `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
 | `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/` and `GET /api/state`, and a captive DNS on its address. Its tasks are the server's `httpd` and the DNS's `portal_dns`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service`; ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
 | `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag) |
-| `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot` and `help`; every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `heap`, `mbedtls`, `freertos`, `log` |
+| `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot`, `help`, `heap [mark]` and `stacks` (§11, Measuring); every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `esp_hw_support`, `heap`, `mbedtls`, `freertos`, `log` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `folloup`, FolloUp's screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
@@ -104,6 +112,9 @@ E1–E5.**
    stops the boot.
 4. The `kReady` steps — features start their services and tasks.
 5. The `kLate` steps — the core logs the firmware's name, version and ESP-IDF version.
+
+After steps 2, 3, 4 and 5 the shell logs internal RAM's free, largest block and least, and PSRAM's free, then the
+main task's stack never used (§11, Measuring).
 
 ## 4. Adding a feature
 
@@ -206,8 +217,8 @@ A screen is entered when it becomes the top one and exited when it stops being t
 - **`OnCreate` builds and starts nothing.** A factory may build a screen that a full stack then refuses.
 - **The stack stops at `router::kMaxDepth`, four** — home, a screen, a sub-screen and one over it.
   LVGL allocates in PSRAM first, by `lvgl_display`'s own allocator (`lv_mem_psram.cpp`, `CONFIG_LV_USE_CUSTOM_MALLOC`):
-  the C library's `malloc` gave its blocks under 16 KB internal RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 16384),
-  so screens filled it and left the Wi-Fi driver none (FOLLOUP_UI_PORT §19, Wi-Fi's memory). Each push logs the internal
+  the C library's `malloc` gives its blocks under `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` internal RAM first, and at
+  ESP-IDF's 16,384 screens filled it and left the Wi-Fi driver none (FOLLOUP_UI_PORT §19, Wi-Fi's memory; §11). Each push logs the internal
   heap's free bytes and its largest block, and a push past four is refused. A popped or replaced screen's objects outlive it
   until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call, holds the old
   screens and the new one together for that moment.
@@ -577,10 +588,117 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
 - **No watcher task**: the Wi-Fi service tells each change by an event, and the start and stop run on that event's
   task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_UI_PORT §19, The
   setup page's server).
-- **Internal RAM is its cost**: the server's and the DNS task's stacks and their sockets, while the access point is up
-  (their sizes: FOLLOUP_UI_PORT §19, The setup page's server). The sockets' slots cost no internal RAM at rest:
+- **Its sockets are its internal RAM cost**, while the access point is up; the server's and the DNS task's stacks are
+  in PSRAM (§11; their sizes: FOLLOUP_UI_PORT §19, The setup page's server). The sockets' slots cost no internal RAM at rest:
   lwIP keeps them in PSRAM, and a connection's buffers are taken when it opens. `sdkconfig.defaults` raises
   `LWIP_MAX_SOCKETS` to 16, as Byte 90's: the server's four open sockets and three of its own, the DNS's one and
   Gemini's up to two. A request's headers keep ESP-IDF's 1,024-byte limit, and a longer one gets a 431.
 - **Secrets are write-only**: the state says whether a key is saved and never holds a password. The write routes to
   come wipe each body before it is freed (`portal_wipe.h`; SECRETS §5).
+
+## 11. Memory placement
+
+**Everything goes in PSRAM unless it is a buffer DMA reads, data an interrupt handler reads, or a stack that must be
+internal.** Internal RAM is the ESP32-S3's scarce memory, about 300 KB that the radio, TLS, lwIP, every interrupt and
+every internal stack share, while PSRAM holds 8 MB. The glass draws a still frame and animates nothing, so speed alone
+is not a reason to stay internal. The rule is Byte 90's, a firmware on the same ESP32-S3, and it is the person's
+decision for this repo (`[P]` 2026-12-25,
+"it does not make sense on an e ink screen not even running animations to have less free internal memory").
+
+### Where an allocation goes
+
+**Each kind of allocation has one place, asked for by one capability, as the table gives.**
+
+| What | Where | How |
+| --- | --- | --- |
+| A buffer DMA reads — the panel bus's two 4,096-byte chunks | Internal | `MALLOC_CAP_DMA \| MALLOC_CAP_INTERNAL`, with a comment saying why |
+| Data an interrupt handler reads, and code in IRAM | Internal | `IRAM_ATTR`, `DRAM_ATTR` |
+| A stack that must be internal (next table) | Internal | `xTaskCreate`, with a comment saying why |
+| The frame buffers: the render, the one-bit frame, the scan's masks and counts | PSRAM | `display.cpp`'s `Allocate`; the bus copies a chunk at a time into its DMA chunks |
+| Every other task stack | PSRAM | `xTaskCreateWithCaps(..., MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT)`; a task that ends itself calls `vTaskDeleteWithCaps(nullptr)` |
+| LVGL's objects, styles, text and decoded images | PSRAM first | `lv_mem_psram.cpp` (§7) |
+| TLS: mbedTLS's buffers and its certificates | PSRAM | `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`; `DYNAMIC_BUFFER`, `DYNAMIC_FREE_CONFIG_DATA` and `DYNAMIC_FREE_CA_CERT` free them once a handshake ends |
+| A large static | PSRAM | `EXT_RAM_BSS_ATTR` (§7) |
+| Any other `malloc` or `new` of 512 bytes or more | PSRAM first | `CONFIG_SPIRAM_USE_MALLOC`, `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512` |
+
+- **Ask for internal RAM by its capability, never by "internal if there is room"** — a fallback hides the cost until
+  the day internal RAM runs short.
+- **Every explicit internal allocation says why in a comment** that cites this section.
+
+### Task stacks
+
+**A stack goes in PSRAM unless its task writes or reads flash or enters light or deep sleep.** A flash operation, an
+NVS read or write among them, suspends the cache that PSRAM is read through, and so does a sleep; ESP-IDF checks the
+caller's stack before each (`esp_task_stack_is_sane_cache_disabled`), so a task that makes one needs an internal
+stack. A flash read counts as a write here. Reading the app's own rodata, such as the setup page's files and the
+fonts, is an ordinary cache read and is safe.
+
+| Task | Stack | Where | Why |
+| --- | --- | --- | --- |
+| LVGL's (`esp_lvgl_port`) | 8,192 | Internal | The screens' actions save to NVS on it, and power-off's deep sleep starts on it |
+| `bench_console` | 4,096 | Internal | `clock set`, `welcome unset` and `gemini key` write NVS |
+| `wifi_transition` | 8,192 | Internal | Saves and forgets networks in NVS |
+| `wifi_callbacks` | 6,144 | Internal | Runs the listeners' code; none writes NVS today, and internal keeps a listener free to save |
+| `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
+| `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |
+| `main` | 8,192 | Internal | ESP-IDF's; the boot reads NVS on it |
+| `live_status` | 8,192 | PSRAM | The card, the battery and the screens under LVGL's lock |
+| `gemini_auth` | 8,192 | PSRAM | The key is a RAM copy |
+| `transcription`, `summary` | 8,192 each | PSRAM | The key is a RAM copy; the clip is in PSRAM, the summaries on the card |
+| `storage`, `arc_refresh` | 6,144 each | PSRAM | The SD card, never the flash |
+| `record_capture`, `mic_record` | 4,096 each | PSRAM | I2S into PSRAM |
+| `epaper_scan` | 4,096 | PSRAM | The panel bus, through its DMA chunks |
+| `eink_input` | 3,072 | PSRAM | GPIO and the GT911 over I2C |
+| `buzzer` | 2,560 | PSRAM | LEDC and `esp_timer` |
+| `httpd`, `portal_dns` | 8,192, 3,072 | PSRAM | RAM state and the page's rodata; a route that saves must hand its write to an internal task |
+| `hw_test_pages` | 4,096 | PSRAM | The bench build only: pushes and pops screens under LVGL's lock |
+
+- **A task in PSRAM that ends itself costs a little internal RAM at its end** — `vTaskDeleteWithCaps(nullptr)` makes a
+  short-lived cleanup task in internal RAM to free the stack, and aborts if it cannot (ESP-IDF 6.1.1's
+  `idf_additions.c`). The stress walk's low shows whether that moment ever comes near the floor.
+
+- **A driver's interrupt must not be IRAM-flagged while a PSRAM-stack task keeps that driver's transactions on its
+  stack.** The shared SPI bus is the case: `epaper_scan`, `storage` and `arc_refresh` hold `spi_transaction_t`s on
+  PSRAM stacks, and the SPI master's interrupt reads them. With no `ESP_INTR_FLAG_IRAM` it is masked during a flash
+  write, so `InitSharedSpi` never sets the flag.
+
+ESP-IDF's own tasks keep ESP-IDF's placement: `esp_timer`, the Wi-Fi driver, lwIP's `tcpip`, the IPC tasks and the
+default event loop.
+
+### Measuring
+
+**The boot log, two bench console words and the stress walk read internal RAM and every stack.**
+
+- **The boot logs internal RAM after each phase**: `heap after the board|the glass|the services|the boot: internal N
+  B free, largest block N B, least N B; PSRAM N B free`, then the main task's stack never used.
+- **The bench console reads it at any time**: `heap` prints internal RAM's free, its largest block and its least,
+  since boot or since `heap mark`, with PSRAM's free. `stacks` prints every task's stack never used and where it lives
+  (`CONFIG_FREERTOS_USE_TRACE_FACILITY`).
+- **The least since boot is the sum of each region's own low** (`heap_caps_get_minimum_free_size`), so it reads lower
+  than any one moment. `heap mark` opens a window
+  (`heap_caps_monitor_local_minimum_free_size_start`) for the least of one walk.
+- **`tests/bench/stress_walk.py` walks it on the device**: every screen by `route`, keys on each, the access point
+  on and off, `heap` after each loop and `stacks` at the end. It fails on a panic, a leak or a floor crossed
+  (the render-perf skill's RENDER_PERF §9).
+
+### What the placement gives back
+
+**On a V1.0 joined to Wi-Fi, internal RAM keeps about 170 KB more free than a baseline build that put buffers and
+stacks internal first, and its largest block is seven times larger** (`[MEAS]` 2026-12-25, the same `stress_walk.py`
+walk on both builds, shipping configuration, 10 loops).
+
+| Internal RAM | Baseline build, internal first | This placement |
+| --- | --- | --- |
+| Free after the glass starts | 133,563 B | 290,335 B |
+| Free after the boot, least since boot | 58,179 B, 39,720 B | 227,199 B, 195,168 B |
+| Free after the join, least since boot | 65,707 B, 6,160 B | 235,619 B, 192,808 B |
+| Largest block, through the walk | 20,480 B | 151,552 B |
+| Least over the walk's 10 loops | 62,343 B | 232,635 B |
+| Free after loop 10 against loop 1 | 696 B lower | 396 B lower |
+
+- **Refresh times are unchanged within 7 ms** — partial median 517 ms against 515, longest 673 against 666, full
+  1,583 against 1,581: the frame buffers in PSRAM cost the glass nothing a person sees.
+- **The access point and its setup page take about 3.5 KB more off the walk's least** — 229,159 B on the bench build's
+  walk with the access point cycled every 3 loops, the largest block still 151,552 B.
+- **The tightest stacks are ESP-IDF's and LVGL's** — `ipc0` 388 B never used, the idle tasks 752 B, LVGL's task 840 B
+  after the walk (864 B on the baseline build), each where this section puts it.

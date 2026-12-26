@@ -49,6 +49,8 @@ esp_err_t Bus::Init(const BusConfig &config)
 
     ESP_RETURN_ON_ERROR(AddDevice(config.host, config.read_hz, &read_), kTag, "read device");
     ESP_RETURN_ON_ERROR(AddDevice(config.host, config.write_hz, &write_), kTag, "write device");
+    // Internal: the SPI master's DMA reads these, and the frames in PSRAM are copied in a chunk at a time
+    // (APP_ARCHITECTURE §11).
     for (uint8_t *&chunk : chunks_) {
         chunk = static_cast<uint8_t *>(heap_caps_malloc(kChunkBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
         ESP_RETURN_ON_FALSE(chunk != nullptr, ESP_ERR_NO_MEM, kTag, "stream buffers");

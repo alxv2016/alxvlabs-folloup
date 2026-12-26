@@ -185,8 +185,9 @@ def config_problem(name: str, text: str) -> str | None:
         return f"{name} turns on flash encryption or secure boot, which burns eFuses on first boot"
     bench = BENCH_SWITCH.search(text)
     if bench:
-        return (f"{name} turns on the bench switch {bench[1]}, which takes a secret over the serial line — build a "
-                "release from build/ and sdkconfig.defaults alone (secrets-handling)")
+        return (f"{name} turns on the bench switch {bench[1]}, a bench-only console word (one takes a secret over "
+                "the serial line, another sets the person's access point) — build a release from build/ and "
+                "sdkconfig.defaults alone (secrets-handling)")
     hit = KCONFIG_CREDENTIAL.search(text)
     if hit:  # the value is never printed
         return (f"{name} sets a Wi-Fi name or password in a Kconfig value ({hit[0].split('=')[0]}) — a secret "
