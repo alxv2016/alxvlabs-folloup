@@ -39,6 +39,11 @@
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
 
+// The toast's three marks, to tell a done, an info and an error apart.
+extern "C" const lv_image_dsc_t widgets_mark_glyph_toast_info;
+extern "C" const lv_image_dsc_t widgets_mark_glyph_toast_done;
+extern "C" const lv_image_dsc_t widgets_mark_glyph_toast_warning;
+
 namespace dt = design_tokens;
 namespace fs = folloup::settings;
 
@@ -1241,6 +1246,300 @@ void TestAccessPointFailed()
     TestAccessPointFailedFormat();
 }
 
+// --- The Gemini key's news (FOLLOUP_UI_PORT §19, The Gemini key's news) -------------------------------------------------------------------------------
+//
+// The setup page stores or erases the key through gemini_service (its stand-in here is the service's own in what it sets and tells), Google answers the check, and live_gemini raises the news on
+// LVGL's next pass; Settings tells it as the kit's Toast, with the toast's own sound. Everything is driven through those services, never by calling Settings.
+
+const std::string kKeySaved = "Gemini key saved";
+const std::string kKeyDeleted = "Gemini key deleted";
+const std::string kKeyRefused = "Gemini didn\xE2\x80\x99t accept the key. Check it on the setup page.";
+
+const void *ToastMark() { return widgets::ToastNow().mark != nullptr ? lv_image_get_src(widgets::ToastNow().mark) : nullptr; }
+bool ToastIsDone() { return ToastMark() == &widgets_mark_glyph_toast_done; }
+bool ToastIsInfo() { return ToastMark() == &widgets_mark_glyph_toast_info; }
+bool ToastIsWarning() { return ToastMark() == &widgets_mark_glyph_toast_warning; }
+
+// The setup page saves a key, the page deletes it, Google answers the check: the service tells each, and LVGL's passes run.
+void KeySaves()
+{
+    (void)gemini_service::SetApiKey("a key");
+    Settle();
+}
+void KeyDeletes()
+{
+    (void)gemini_service::ClearStoredApiKey();
+    Settle();
+}
+void GoogleAnswers(world::GeminiAnswer answer)
+{
+    world::GeminiAnswers(answer);
+    Settle();
+}
+
+// The key erased, under another screen so the news is dropped, and the world back to no key, so the next scenario starts as the first did (live_gemini keeps what it saw of the key across Ready()).
+void KeyForgotten()
+{
+    if (widgets::DialogOpen()) widgets::CloseDialog();
+    router::PushRoute("cover");
+    Settle();
+    if (world::gemini_configured) {
+        KeyDeletes();
+    }
+    router::PopToRoot();
+    Settle();
+}
+
+// A key already stored when a scene opens, with no toast standing and no ring: stored under another screen, where the news is dropped, and Settings on top again. `accepted`: Google has answered yes.
+void KeyStoredQuietly(bool accepted)
+{
+    router::PushRoute("cover");
+    Settle();
+    KeySaves();
+    if (accepted) {
+        GoogleAnswers(world::GeminiAnswer::kAccepted);
+    }
+    router::Pop();
+    Settle();
+}
+
+// What a key's news did on the glass since `Marks`: the toast drawn, the sounds.
+struct Marks {
+    int ok = s_success, bad = s_error, draws = widgets::ToastDraws();
+    int Ok() const { return s_success - ok; }
+    int Bad() const { return s_error - bad; }
+    int Draws() const { return widgets::ToastDraws() - draws; }
+};
+
+void TestKeySaved()
+{
+    Ready();
+    AccessPointByTap(true);  // the phone is on the access point: the only state a key arrives in
+    SaveFrame("key_rest");
+    const Marks before;
+    ResetDirty();
+    KeySaves();
+    Check(widgets::ToastShowing() && ToastWords() == kKeySaved && ToastIsDone(), "a key stored: the done toast \"" + kKeySaved + "\" (" + ToastWords() + ")");
+    Check(before.Draws() == 1 && before.Ok() == 1 && before.Bad() == 0, "told once, with one success sound (draws " + N(before.Draws()) + ", +" + N(before.Ok()) + " success, +" + N(before.Bad()) + " error)");
+    const Box box = Coords(widgets::ToastNow().box);
+    Check(box.x1 == 16 && box.y1 == 632 && box.x2 == 463 && box.y2 == 695 && widgets::ToastLinesFor(ToastWords().c_str()) == 1,
+          "one line, where the draft stands: 448 by 64 at 16,632 (" + N(box.x1) + "," + N(box.y1) + " to " + N(box.x2) + "," + N(box.y2) + ")");
+    Check(s_refreshes == 1 && s_dirty_y2 >= box.y2, "the news and the bar's star going out with the key are ONE refresh of the glass (" + N(s_refreshes) + ")");
+    Check(!folloup::Status().gemini_ready && folloup::Settings().key.kind == folloup::KeyNewsKind::kSaved && folloup::Settings().key.told, "the star is off until Google answers, and the news is told");
+    SaveFrame("key_saved_checking");
+    // Google accepts: the star shows, and nothing is told or sounded.
+    const Marks accepted;
+    GoogleAnswers(world::GeminiAnswer::kAccepted);
+    Check(folloup::Status().gemini_ready && ToastWords() == kKeySaved && accepted.Draws() == 0 && accepted.Ok() == 0 && accepted.Bad() == 0, "Google accepting the key shows the star only: no toast, no sound");
+    SaveFrame("key_saved");
+    KeyDown();
+    Check(!widgets::ToastShowing(), "a press takes the toast away");
+    // A key stored over a key stored is news again.
+    const Marks again;
+    KeySaves();
+    Check(ToastWords() == kKeySaved && again.Draws() == 1 && again.Ok() == 1, "a key stored over a key stored is told again, once, with its sound");
+    KeyForgotten();
+}
+
+void TestKeyDeleted()
+{
+    Ready();
+    AccessPointByTap(true);
+    KeyStoredQuietly(true);
+    Check(!widgets::ToastShowing() && folloup::Status().gemini_ready && folloup::Settings().key.kind == folloup::KeyNewsKind::kSaved && folloup::Settings().key.told, "a key stands, accepted, and no toast");
+    const Marks before;
+    ResetDirty();
+    KeyDeletes();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyDeleted && ToastIsInfo(), "a key erased: the info toast \"" + kKeyDeleted + "\" (" + ToastWords() + ")");
+    Check(before.Draws() == 1 && before.Ok() == 1 && before.Bad() == 0, "told once, with the success sound (info sounds success) (+" + N(before.Ok()) + " success, +" + N(before.Bad()) + " error)");
+    const Box box = Coords(widgets::ToastNow().box);
+    Check(box.x1 == 16 && box.y1 == 632 && box.x2 == 463 && box.y2 == 695 && widgets::ToastLinesFor(ToastWords().c_str()) == 1, "one line, 448 by 64 at 16,632");
+    Check(s_refreshes == 1, "one refresh of the glass (" + N(s_refreshes) + ")");
+    Check(!folloup::Status().gemini_ready, "the star goes with the key");
+    SaveFrame("key_deleted");
+    // Erasing with no key stored tells nothing.
+    KeyDown();
+    const Marks none;
+    KeyDeletes();
+    Check(!widgets::ToastShowing() && none.Draws() == 0 && none.Ok() == 0, "erasing no key is no news");
+    KeyForgotten();
+}
+
+void TestKeyRefused()
+{
+    Ready();
+    AccessPointByTap(true);
+    KeyStoredQuietly(false);
+    const Marks before;
+    ResetDirty();
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && ToastIsWarning(), "Google refuses the key: the error toast, the warning mark (" + ToastWords() + ")");
+    Check(before.Draws() == 1 && before.Bad() == 1 && before.Ok() == 0, "told once, with the error sound (+" + N(before.Bad()) + " error, +" + N(before.Ok()) + " success)");
+    const Box box = Coords(widgets::ToastNow().box);
+    Check(box.x1 == 16 && box.y1 == 568 && box.x2 == 463 && box.y2 == 695 && widgets::ToastLinesFor(ToastWords().c_str()) == 3,
+          "three lines, where the draft stands: 448 by 128 at 16,568 (" + N(box.x1) + "," + N(box.y1) + " to " + N(box.x2) + "," + N(box.y2) + ")");
+    Check(s_refreshes == 1, "one refresh of the glass (" + N(s_refreshes) + ")");
+    SaveFrame("key_refused");
+    // The same refusal heard again is not told again; a press takes it away and nothing returns.
+    const Marks again;
+    world::GeminiEvent();
+    Settle();
+    Check(again.Draws() == 0 && again.Bad() == 0, "the same refusal in another event is not told twice");
+    KeyDown();
+    Check(!widgets::ToastShowing(), "a press takes it away");
+    // The ring on Format SD, which the three-line toast covers, comes off while it stands and the focus stays (the kit's rule).
+    KeyDeletes();
+    KeySaves();
+    KeyDown();
+    Ring(P().format);
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && lv_group_get_focused(G()) == P().format && !Ringed(P().format), "the ring on Format SD comes off under the toast, the focus stays");
+    KeyDown();
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format, "and the press takes the toast away, the focus where it was");
+    KeyForgotten();
+}
+
+// A no-answer, a 429 or a 5xx says nothing of the key, and Google accepting is the star's alone.
+void TestKeyNoNews()
+{
+    Ready();
+    AccessPointByTap(true);
+    KeySaves();
+    KeyDown();
+    const Marks marks;
+    GoogleAnswers(world::GeminiAnswer::kNone);
+    Check(!widgets::ToastShowing() && marks.Draws() == 0 && marks.Ok() == 0 && marks.Bad() == 0, "no answer, a 429 or a 5xx: no toast, no sound");
+    GoogleAnswers(world::GeminiAnswer::kAccepted);
+    Check(!widgets::ToastShowing() && folloup::Status().gemini_ready && marks.Draws() == 0 && marks.Ok() == 0 && marks.Bad() == 0, "accepted: the star, no toast, no sound");
+    KeyForgotten();
+}
+
+// Under another screen, a saved and a deleted are dropped and a refusal is held and told once, when Settings is next on top.
+void TestKeyCovered()
+{
+    Ready();
+    Open();
+    router::PushRoute("cover");
+    Settle();
+    Marks marks;
+    KeySaves();
+    Check(!widgets::ToastShowing() && marks.Draws() == 0 && marks.Ok() == 0 && marks.Bad() == 0, "under another screen a saved key is silent");
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && marks.Draws() == 0 && marks.Ok() == 0, "and back on Settings it is not told: dropped");
+    router::PushRoute("cover");
+    Settle();
+    KeyDeletes();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && marks.Draws() == 0 && marks.Ok() == 0, "an erased key under another screen is dropped too");
+
+    KeySaves();  // on top again: told
+    KeyDown();
+    marks = Marks();
+    router::PushRoute("cover");
+    Settle();
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(!widgets::ToastShowing() && marks.Bad() == 0, "under another screen a refusal is silent");
+    router::Pop();
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && ToastIsWarning() && marks.Bad() == 1, "back on Settings the held refusal is told, with its sound (+" + N(marks.Bad()) + ")");
+    KeyDown();
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && marks.Bad() == 1, "and once: the next return tells nothing");
+    Open();
+    Check(!widgets::ToastShowing() && marks.Bad() == 1, "nor does Settings built again");
+    KeyForgotten();
+
+    // Settings not built at all: Home on top. The refusal waits for the first time Settings opens.
+    Ready();
+    KeySaves();
+    marks = Marks();
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(fs::Root() == nullptr && marks.Bad() == 0 && marks.Ok() == 0, "with Settings not built the refusal is silent");
+    Open();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1, "Settings opened tells the held refusal, once");
+    KeyForgotten();
+
+    // A refusal held, then the key erased: the news of a key that is gone is dropped, and nothing is told when Settings opens.
+    Ready();
+    KeySaves();
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    marks = Marks();
+    KeyDeletes();
+    Open();
+    Check(!widgets::ToastShowing() && marks.Bad() == 0 && marks.Ok() == 0, "a key erased after its refusal was held: nothing is told, the news is the key gone");
+    KeyForgotten();
+}
+
+// Under a dialog Settings is not on top: a saved is dropped, and a refusal waits and is told when the dialog closes.
+void TestKeyUnderDialog()
+{
+    Ready();
+    Open();
+    fs::OpenFormatDialog();
+    Settle();
+    Marks marks;
+    KeySaves();
+    Check(widgets::DialogOpen() && !widgets::ToastShowing() && marks.Ok() == 0, "under a dialog a saved key is silent");
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(widgets::DialogOpen() && !widgets::ToastShowing() && marks.Bad() == 0, "under a dialog a refusal is silent");
+    widgets::CloseDialog();
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1, "the dialog closed: the held refusal is told, once");
+    KeyForgotten();
+    // A dialog closed after a dropped saved tells nothing.
+    Ready();
+    Open();
+    fs::OpenFormatDialog();
+    Settle();
+    marks = Marks();
+    KeySaves();
+    widgets::CloseDialog();
+    Settle();
+    Check(!widgets::ToastShowing() && marks.Ok() == 0, "the dialog closed after a saved key: nothing told");
+    KeyForgotten();
+}
+
+// A format running or its outcome standing keeps the glass: the key's refusal waits, told once the press takes the
+// outcome away, and a saved is dropped.
+void TestKeyDuringFormat()
+{
+    Ready();
+    Open();
+    StartFormatByTouch();
+    Check(ToastWords() == kWait25 && Disabled(P().format), "a format runs, its wait told");
+    Marks marks;
+    KeySaves();
+    Check(ToastWords() == kWait25 && marks.Ok() == 0, "a key stored during the format: the wait stays, nothing sounds");
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(ToastWords() == kWait25 && marks.Bad() == 0 && Disabled(P().format), "a refusal during the format waits: the wait stays, no error sound");
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted" && marks.Ok() == 1 && marks.Bad() == 0, "the format's outcome is told, once, and the refusal still waits");
+    KeyDown();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "the press that takes the outcome away tells the held refusal in its place, with the error sound");
+    KeyDown();
+    Check(!widgets::ToastShowing() && marks.Bad() == 1, "the next press takes it away, and it is told no more");
+    Open();
+    Check(!widgets::ToastShowing() && marks.Bad() == 1, "Settings opened again tells nothing");
+    KeyForgotten();
+}
+
+void TestKeyNews()
+{
+    TestKeySaved();
+    TestKeyDeleted();
+    TestKeyRefused();
+    TestKeyNoNews();
+    TestKeyCovered();
+    TestKeyUnderDialog();
+    TestKeyDuringFormat();
+}
+
 void RunChecks()
 {
     TestBootWindow();
@@ -1249,6 +1548,7 @@ void RunChecks()
     TestRings();
     TestAccessPoint();
     TestAccessPointFailed();
+    TestKeyNews();
     TestPasswordLeavesTheGlass();
     TestToggles();
     TestStorage();

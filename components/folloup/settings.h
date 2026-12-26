@@ -31,6 +31,10 @@ bool ShowIfStale();
 // drawn later as StorageChanged's is, silent, and a screen come back to shows no toast. A format's outcome standing keeps the glass: drawn Off, not told. No raiser: any press
 // takes it away. Under the display's lock; returns whether it told.
 bool AccessPointFailed();
+// The Gemini key's news was raised (live_gemini's Draw, on LVGL's task): told once as the Toast, with its sound — "Gemini key saved" (done), "Gemini key deleted" (info), or "Gemini didn’t accept the
+// key. Check it on the setup page." (error) — only while Settings is the screen on top with no overlay over it, and not while a format runs or a format's outcome stands. A saved or a deleted not told
+// then is dropped by the model; a refusal is held, and told when Settings is next on top (at Enter, or when an overlay closes). Under the display's lock; returns whether Settings was on top and drawn.
+bool KeyNewsChanged();
 
 // The Format SD dialog: for the tests.
 void OpenFormatDialog();

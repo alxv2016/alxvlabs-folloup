@@ -844,6 +844,13 @@ void MarkFormatTold()
     }
 }
 
+void MarkKeyTold()
+{
+    if (s_live_settings != nullptr && s_live_settings->key_told != nullptr) {
+        s_live_settings->key_told();
+    }
+}
+
 // --- Wi-Fi ------------------------------------------------------------------------------------------------------------
 
 namespace {

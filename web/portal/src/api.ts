@@ -15,6 +15,8 @@ export interface NearbyNetwork {
   secure: boolean
   signal: number
 }
+/** Google's word on the saved key: none stored, no verdict yet, in flight, accepted, or refused (400, 401, 403). */
+export type KeyCheck = "none" | "unchecked" | "checking" | "accepted" | "refused"
 export interface State {
   api: number
   time: {
@@ -35,8 +37,8 @@ export interface State {
     saved: SavedNetwork[]
     nearby: NearbyNetwork[]
   }
-  /** Whether the Gemini key is saved; never any of the key. */
-  agents: { keys: { gemini: boolean } }
+  /** Whether the Gemini key is saved, and Google's verdict on it; never any of the key. */
+  agents: { keys: { gemini: boolean }; checks: { gemini: KeyCheck } }
 }
 
 /** The API version this page speaks; a state with another one means the page came from a different firmware. */

@@ -39,7 +39,7 @@ small.err { color: var(--color-portal-destructive); }
 .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-portal-row);
        padding: var(--space-portal-row) max(var(--space-portal-page), calc((100% - var(--size-portal-page-width)) / 2 + var(--space-portal-page)));
        background: var(--color-portal-page); }
-.logo svg { height: var(--size-portal-icon); width: auto; fill: var(--color-portal-foreground); }
+.logo svg { height: var(--size-portal-logo); width: auto; fill: var(--color-portal-foreground); }
 .status { margin-left: auto; display: flex; gap: var(--space-portal-compact); }
 .badge { display: inline-flex; align-items: center; gap: var(--space-portal-tight); height: var(--size-portal-header-badge);
          padding: 0 var(--space-portal-inline); border-radius: var(--radius-portal-pill); background: var(--color-portal-card);
@@ -194,6 +194,7 @@ ui-switch-thumb[data-checked] { translate: calc(var(--size-portal-switch-width) 
 .radio-row { cursor: pointer; }
 .radio-row .status { flex: none; color: var(--color-portal-muted-foreground); }  /* an agent's state, on the row's right edge */
 .radio-row .status.ok { color: var(--color-portal-success); }
+.radio-row .status.err { color: var(--color-portal-destructive); }  /* a refused key; written after the row's own rule, which would outrank a bare .err */
 ui-radio { display: grid; place-items: center; flex: none; width: var(--size-portal-icon); height: var(--size-portal-icon); border-radius: 50%;
            box-shadow: inset 0 0 0 var(--stroke-portal-radio) var(--color-portal-control); cursor: pointer; }
 ui-radio[data-checked] { background: var(--color-portal-primary); box-shadow: none; }
@@ -366,6 +367,25 @@ ui-drawer-content[data-scrolled] .glass-head { box-shadow: 0 1px 0 var(--color-p
 .nearby-sheet > .sheet-actions.glass-foot { margin: 0; padding: var(--space-portal-stack) var(--space-portal-card) var(--space-portal-card); }
 .nearby-sheet > .form.glass-foot { flex: none; margin: 0; padding: var(--space-portal-stack) var(--space-portal-card) var(--space-portal-card); box-shadow: 0 -1px 0 var(--color-portal-border); }
 .nearby-sheet > [hidden] { display: none; }
+
+/* Toast — the page's own, one slot under the sticky header: a white card, a mark and its words, centred and no wider than 400 px.
+   The wrapper is a popover (the top layer, over a drawer that is closing) kept rendered while empty, so its two live regions
+   exist before a toast is put in them; it takes no touch. */
+#toasts { display: block; position: fixed; inset: auto; left: 50%; translate: -50% 0; z-index: 4; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none;
+          top: calc(var(--space-portal-row) * 2 + max(var(--size-portal-logo), var(--size-portal-header-badge)) + var(--space-portal-inline));  /* the header's foot (its padding twice and its tallest, the logo) and 8 px */
+          width: min(calc(100vw - 2 * var(--space-portal-page)), var(--size-portal-toast-width)); }
+.toast { display: flex; align-items: flex-start; gap: var(--space-portal-row); padding: var(--space-portal-row) var(--space-portal-stack);
+         border-radius: var(--radius-portal-card); background: var(--color-portal-card); color: var(--color-portal-foreground);
+         box-shadow: var(--shadow-portal-popover), 0 0 0 1px var(--color-portal-border); font: var(--type-portal-body); }
+.toast [data-icon] { margin-top: var(--space-portal-line); }
+.toast[data-type="success"] [data-icon] { color: var(--color-portal-success); }
+.toast[data-type="info"] [data-icon] { color: var(--color-portal-muted-foreground); }
+.toast[data-type="error"] [data-icon] { color: var(--color-portal-destructive); }
+.toast-text { display: grid; gap: var(--space-portal-line); min-width: 0; }
+.toast-text strong { font: var(--type-portal-label); }
+.toast-text span { font: var(--type-portal-caption); color: var(--color-portal-muted-foreground); }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in var(--duration-portal-switch) ease-out; } }
+@keyframes toast-in { from { opacity: 0; } }
 
 /* Last, so no earlier rule (all: unset, outline: none) takes it away.
    Focus: one mark on every interactive element — a 2 px blue outline, 2 px off its edge, following its corners. */

@@ -378,10 +378,14 @@ void TestStoreKey()
     // Wi-Fi is not joined here: a new key is stored and waits for a join.
     const int checks = static_cast<int>(s_task_names.size());
     const int wipes = s_key_wipes;
+    const uint32_t stores = gs::GetSnapshot().settings.stores;
     Check(gs::SetApiKey(("  " + kOtherKey + " ").c_str()) == gs::KeyResult::kStored,
           "a 53-character key, not AIza, is stored");
     Check(s_nvs["gemini/api_key"] == kOtherKey, "trimmed, under the old's namespace and key");
     Check(!gs::GetSnapshot().runtime.ready && !s_last.runtime.ready, "a new key is not ready until Google says so");
+    // The live Gemini takes a key stored over a key stored by the count of stores moving, the one mark the event carries.
+    Check(s_last.settings.stores == stores + 1 && !s_last.runtime.key_refused,
+          "the event of a key stored counts one store more, and carries no refusal");
     Check(static_cast<int>(s_task_names.size()) == checks, "with no Wi-Fi it waits");
     Check(s_key_wipes == wipes + 1, "the trimmed copy is wiped");
 

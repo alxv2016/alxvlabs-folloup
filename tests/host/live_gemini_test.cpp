@@ -60,6 +60,13 @@ std::vector<bool> s_bar;
 
 void OnBar(bool star) { s_bar.push_back(star); }
 
+// The status message the service sets when it stores a key; the news reads the count of stores, never this.
+constexpr const char *kStoredStatus = "Gemini API key stored";
+
+// The key's news: each time the hook is called, the record as it stood then.
+std::vector<folloup::KeyNews> s_news_raised;
+void OnNews() { s_news_raised.push_back(folloup::live_gemini::News()); }
+
 }  // namespace
 
 namespace gemini_service {
@@ -132,7 +139,7 @@ void Pass()
 
 void TestStart()
 {
-    folloup::live_gemini::Start(OnBar);
+    folloup::live_gemini::Start(OnBar, OnNews);
     Check(s_bar.size() == 1 && !s_bar.back(), "Start hands the bar no star");
     Check(s_inits == 1 && s_handler_before_init, "the service is heard before it starts");
 }
@@ -198,7 +205,7 @@ void TestInitRefused()
     // A second Start, as a service that would not start: the star stays off and the bar is told so.
     s_init_err = ESP_FAIL;
     const size_t bars = s_bar.size();
-    folloup::live_gemini::Start(OnBar);
+    folloup::live_gemini::Start(OnBar, OnNews);
     Check(s_bar.size() == bars + 1 && !s_bar.back(), "a service that does not start leaves the star off");
 }
 
@@ -212,10 +219,129 @@ void TestStartReady()
     s_async = nullptr;
     const int calls = s_async_calls;
     const size_t bars = s_bar.size();
-    folloup::live_gemini::Start(OnBar);
+    folloup::live_gemini::Start(OnBar, OnNews);
     Check(s_bar.size() == bars + 2 && !s_bar[bars] && s_bar.back(),
           "a service already ready and joined: Start hands the bar no star, then the star, with no event");
     Check(s_async_calls == calls && s_async == nullptr, "and asks nothing of LVGL for it");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The service's state as it stands when a key is stored, erased or answered for, and the event it sends.
+void KeyState(bool configured, bool refused, const char *status, bool store = false)
+{
+    s_snapshot.settings.configured = configured;
+    s_snapshot.settings.stores += store ? 1 : 0;
+    s_snapshot.runtime.key_refused = refused;
+    s_snapshot.runtime.last_status_message = status;
+    if (s_handler != nullptr) {
+        s_handler(gs::Event{s_snapshot}, nullptr);
+    }
+}
+
+// A key stored: the service counts it, as SetApiKey does, and says so.
+void Store()
+{
+    KeyState(true, false, kStoredStatus, true);
+}
+
+folloup::KeyNewsKind Raised()
+{
+    Pass();
+    return s_news_raised.empty() ? folloup::KeyNewsKind::kNone : s_news_raised.back().kind;
+}
+
+// The key's news (FOLLOUP_UI_PORT §19, The Gemini key's news): raised once for each change, on LVGL's pass, from the
+// state the pass reads; a key stored at the boot is none. The parts run in order, each from where the last left off.
+void TestKeyNewsBoot()
+{
+    // A service holding a key at the boot, refused before: no news at Start.
+    s_init_err = ESP_OK;
+    s_snapshot = {};
+    s_snapshot.settings.configured = true;
+    s_snapshot.runtime.key_refused = true;
+    s_snapshot.runtime.last_status_message = "Gemini API key available";
+    s_news_raised.clear();
+    folloup::live_gemini::Start(OnBar, OnNews);
+    s_async = nullptr;
+    Check(s_news_raised.empty() && folloup::live_gemini::News().kind == folloup::KeyNewsKind::kNone, "a key stored and refused at the boot is no news");
+    KeyState(true, true, "Authentication failed");
+    Check(Raised() == folloup::KeyNewsKind::kNone && s_news_raised.empty(), "an event over the same key and the same refusal is no news");
+
+    // Erased: deleted. Stored: saved. Both once, each with its own generation, untold until Settings tells it.
+    KeyState(false, false, "Gemini API key cleared");
+    Check(s_news_raised.empty(), "an event asks LVGL's pass and raises nothing on its own task");
+    Check(Raised() == folloup::KeyNewsKind::kDeleted && s_news_raised.size() == 1, "the key erased: deleted news, once");
+    const folloup::KeyNews deleted = folloup::live_gemini::News();
+    Check(deleted.kind == folloup::KeyNewsKind::kDeleted && !s_news_raised.back().told, "the record holds it, untold when the hook is called");
+    Check(deleted.told, "and a deleted Settings did not take is dropped as the hook returns: told");
+    KeyState(false, false, "Gemini API key cleared");
+    Check(Raised() == folloup::KeyNewsKind::kDeleted && s_news_raised.size() == 1, "the same state again is no new news");
+    Store();
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 2, "a key stored: saved news");
+    Check(folloup::live_gemini::News().generation == deleted.generation + 1 && folloup::live_gemini::News().told, "its generation is the next, and a saved not taken is dropped");
+}
+
+void TestKeyNewsStores()
+{
+    // A key stored over a key stored: the service's count of stores moves, whatever its status says, and it is saved again.
+    KeyState(true, false, "Authenticating with Gemini");
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 2, "the check's own events are no news");
+    Store();
+    KeyState(true, false, "Authenticating with Gemini");  // the check starts before LVGL's pass: the earlier event kept what the store said
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 3, "a key stored over a key stored is saved again, though the check began before LVGL's pass");
+    Store();
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 4, "a key stored over a key stored, the check not yet begun: saved again");
+    KeyState(true, false, kStoredStatus);  // a Wi-Fi event while the status still says stored, no store counted
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 4, "an event while the status still says stored is not a second store");
+    Store();  // offline, a key stored over a key stored and unchecked: nothing but the count of stores changes
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 5, "a key stored over an unchecked one, offline, is saved again");
+}
+
+void TestKeyNewsRefusal()
+{
+    // Google's answer: a refusal is news, once, and held (untold) for Settings; accepting is none.
+    KeyState(true, false, "Gemini 2.5 Flash");  // accepted: the star's alone
+    Check(Raised() == folloup::KeyNewsKind::kSaved && s_news_raised.size() == 5, "Google accepting the key is no news");
+    KeyState(true, true, "Authentication failed");
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 6, "Google refusing the key: refused news");
+    Check(!folloup::live_gemini::News().told && !s_news_raised.back().told, "a refusal Settings did not take is held, untold");
+    KeyState(true, true, "Authentication failed");
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 6, "the same refusal is not told twice");
+    folloup::live_gemini::MarkNewsTold();
+    Check(folloup::live_gemini::News().told, "Settings marks it told");
+
+    // The refusal clears at a join and returns with the next check: news again. A no-answer is none (the service leaves key_refused false).
+    KeyState(true, false, "Authenticating with Gemini");
+    Pass();
+    KeyState(true, false, "Authentication failed");  // 429, 5xx or no answer: key_refused false
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 6, "a no-answer, a 429 or a 5xx is no news");
+    KeyState(true, true, "Authentication failed");
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 7, "a refusal after Wi-Fi joined again is news again");
+    Check(!folloup::live_gemini::News().told, "held, untold, for Settings");
+    KeyState(true, false, "Authenticating with Gemini");  // Wi-Fi joined again: the service clears the refusal
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 7 && folloup::live_gemini::News().told,
+          "a held refusal that clears before Settings tells it is dropped, and raises nothing");
+}
+
+void TestKeyNewsReplaced()
+{
+    // Stored over a refused key, and refused again before LVGL's pass: the refusal is the news.
+    folloup::live_gemini::MarkNewsTold();
+    Store();
+    KeyState(true, true, "Authentication failed");
+    Check(Raised() == folloup::KeyNewsKind::kRefused && s_news_raised.size() == 8 && !folloup::live_gemini::News().told,
+          "a key stored and refused before LVGL's pass: the refusal is the news, once");
+
+    // Erased while a refusal is held: deleted replaces it, since the key it was about is gone.
+    KeyState(false, false, "Gemini API key cleared");
+    Check(Raised() == folloup::KeyNewsKind::kDeleted && s_news_raised.size() == 9 && folloup::live_gemini::News().kind == folloup::KeyNewsKind::kDeleted, "erasing the key replaces the held refusal");
+
+    // A lock refused: nothing is asked, and nothing is raised until an event does.
+    s_lock_ok = false;
+    const size_t raised = s_news_raised.size();
+    KeyState(true, false, kStoredStatus, true);
+    s_lock_ok = true;
+    Check(Raised() == folloup::KeyNewsKind::kDeleted && s_news_raised.size() == raised, "no lock: nothing raised");
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -228,6 +354,10 @@ int main()
     TestWords();
     TestInitRefused();
     TestStartReady();
+    TestKeyNewsBoot();
+    TestKeyNewsStores();
+    TestKeyNewsRefusal();
+    TestKeyNewsReplaced();
     std::printf("live_gemini: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

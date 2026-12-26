@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "FolloUp's setup page API: every path, shape and error code the page and the firmware's handlers share. Change it first; then the fixtures, the page and the handlers. Every write answers with the whole new state. Secrets are write-only: the state says whether the Gemini key is saved, never any of it. \"errors\" gives each code its HTTP status, for the handlers and the mock alike; not_json (a write that is not JSON) and timeout (a body that stopped coming) may answer any write, so no endpoint lists them; a write past its endpoint's max_body is refused too_large before it is read, so no endpoint lists that either; a value the page branches on is listed with $enum.",
+  "about": "FolloUp's setup page API: every path, shape and error code the page and the firmware's handlers share. Change it first; then the fixtures, the page and the handlers. Every write answers with the whole new state. Secrets are write-only: the state says whether the Gemini key is saved and Google's answer to it, never any of it. \"errors\" gives each code its HTTP status, for the handlers and the mock alike; not_json (a write that is not JSON) and timeout (a body that stopped coming) may answer any write, so no endpoint lists them; a write past its endpoint's max_body is refused too_large before it is read, so no endpoint lists that either; a value the page branches on is listed with $enum.",
   "errors": {
     "bad_value": 400,
     "bad_shape": 400,
@@ -72,6 +72,17 @@
       "agents": {
         "keys": {
           "gemini": true
+        },
+        "checks": {
+          "gemini": {
+            "$enum": [
+              "none",
+              "unchecked",
+              "checking",
+              "accepted",
+              "refused"
+            ]
+          }
         }
       }
     }

@@ -144,6 +144,9 @@
     </ui-drawer-content>
   </ui-drawer>
 
+  <!-- The key's toast (src/ui.ts): one slot under the page header; a screen reader hears an error from the alert and the rest from the status. -->
+  <div id="toasts" popover="manual"><div id="toast-status" role="status"></div><div id="toast-alert" role="alert"></div></div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

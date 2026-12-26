@@ -2,11 +2,12 @@
 // Wi-Fi's event task or the console's — and draw nothing there: each asks LVGL's next pass (lv_async_call), which
 // reads the service's state as it is then, on LVGL's own stack under the display's lock, and hands the star to the bar
 // when it changed. Two events built on two tasks may arrive in either order, so the pass never trusts an event's own
-// snapshot.
+// snapshot. The same pass raises the key's news (model.h's KeyNews) from the state it reads, against what it last saw: a key stored or erased, or refused by Google.
 
 #include "live_gemini.h"
 
 #include <cstring>
+#include <string>
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -44,12 +45,62 @@ void ShowStar()
     }
 }
 
+// The key's news, under the display's lock: the record Settings reads, the hook that asks Settings to tell it, and
+// what the last pass saw of the key (a key stored, the service's count of stores, a key refused).
+void (*s_news_hook)() = nullptr;
+KeyNews s_news = {KeyNewsKind::kNone, 0, true};
+bool s_configured = false;
+uint32_t s_stores = 0;
+bool s_refused = false;
+
+// On LVGL's task, under the display's lock: the key as the service holds it now, against what the last pass saw. A refusal outranks a store that came with it, since it is the news of the key
+// that stands; a refusal is news again for a key stored again or after Wi-Fi joined (the service clears it at each).
+void ShowKeyNews()
+{
+    const gemini_service::Snapshot snapshot = gemini_service::GetSnapshot();
+    const bool configured = snapshot.settings.configured;
+    const bool refused = snapshot.runtime.key_refused;
+    // A store since the last pass, the first or one over a key stored, that still stands.
+    const bool stored = configured && snapshot.settings.stores != s_stores;
+    s_stores = snapshot.settings.stores;
+    if (stored) {
+        s_refused = false;
+    }
+    KeyNewsKind kind = KeyNewsKind::kNone;
+    if (refused && !s_refused) {
+        kind = KeyNewsKind::kRefused;
+    } else if (configured && (!s_configured || stored)) {
+        kind = KeyNewsKind::kSaved;
+    } else if (!configured && s_configured) {
+        kind = KeyNewsKind::kDeleted;
+    }
+    // A refusal that stood and has cleared (Wi-Fi joined again, the key checked again): one still held is no longer true.
+    const bool cleared = s_refused && !refused;
+    s_configured = configured;
+    s_refused = refused;
+    if (kind == KeyNewsKind::kNone) {
+        if (cleared && s_news.kind == KeyNewsKind::kRefused) {
+            s_news.told = true;
+        }
+        return;
+    }
+    s_news = {kind, s_news.generation + 1, false};
+    if (s_news_hook != nullptr) {
+        s_news_hook();
+    }
+    // Told only on Settings, on top: a saved or a deleted Settings did not take is dropped here, and a refusal waits for it.
+    if (kind != KeyNewsKind::kRefused) {
+        s_news.told = true;
+    }
+}
+
 // On LVGL's task, under the display's lock. The flag is cleared before the read, so an event after the read asks for
 // another pass.
 void Draw(void *)
 {
     s_draw_due = false;
     ShowStar();
+    ShowKeyNews();
 }
 
 // If LVGL refuses the call, the star waits for the service's next event.
@@ -120,10 +171,21 @@ bool BenchWord(const char *)
 
 }  // namespace
 
-void Start(void (*bar)(bool star))
+KeyNews News()
+{
+    return s_news;
+}
+
+void MarkNewsTold()
+{
+    s_news.told = true;
+}
+
+void Start(void (*bar)(bool star), void (*news)())
 {
     if (lvgl_display::Lock()) {
         s_bar = bar;
+        s_news_hook = news;
         s_star = false;
         if (s_bar != nullptr) {
             s_bar(false);
@@ -139,6 +201,12 @@ void Start(void (*bar)(bool star))
     // event; one sent meanwhile asks its own pass, which reads the same state. Its pending flag is left as it is.
     if (lvgl_display::Lock()) {
         ShowStar();
+        // A key stored at the boot, or a refusal standing, is no news: what a pass sees from here on is measured against this.
+        const gemini_service::Snapshot snapshot = gemini_service::GetSnapshot();
+        s_configured = snapshot.settings.configured;
+        s_stores = snapshot.settings.stores;
+        s_refused = snapshot.runtime.key_refused;
+        s_news = {KeyNewsKind::kNone, s_news.generation, true};
         lvgl_display::Unlock();
     }
 }

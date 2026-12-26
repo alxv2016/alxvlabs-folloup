@@ -9,8 +9,9 @@
 // and a join answer 202 at once and the page polls the state, the join's radio work starting after the answer; a
 // disconnect and a forget are queued to the service's worker, whose stack is internal (SECRETS §6), and waited for at
 // most kSettleMs so the answer shows them done. The key's save and delete run on a task of their own with an internal
-// stack (portal_flash.cpp), waited for, so the answer says whether NVS took them. Nothing sounds on the glass when the
-// page writes (the person's decision, FOLLOUP_UI_PORT §19); the glass follows the services' events. A password or a
+// stack (portal_flash.cpp), waited for, so the answer says whether NVS took them. Nothing sounds on the glass for Wi-Fi's
+// writes (the person's decision, FOLLOUP_UI_PORT §19); the glass follows the services' events, and tells the key's
+// save, delete and refusal from gemini_service's. A password or a
 // key is read from the body, handed to its service and wiped; it is never logged, never part of an answer, and never
 // in a query. The log lines here name a code only.
 

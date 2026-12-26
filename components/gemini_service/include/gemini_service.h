@@ -27,6 +27,7 @@ constexpr size_t kApiKeyMax = 128;
 
 struct SettingsSnapshot {
     bool configured = false;  // a key is stored
+    uint32_t stores = 0;      // keys stored since boot: the one mark of a key stored over a key stored
     std::string model_name;
 };
 
@@ -37,6 +38,7 @@ struct RuntimeSnapshot {
     bool request_in_flight = false;
     bool auth_checked = false;  // Google answered the last check, or it failed on the way
     bool authenticated = false;
+    bool key_refused = false;  // Google answered 400, 401 or 403 for this key since it was stored or Wi-Fi last joined
     int last_http_status = 0;  // 0: no answer (no check yet, or it failed before Google answered)
     std::string last_status_message;
     std::string last_model_display_name;

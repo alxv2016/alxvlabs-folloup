@@ -48,6 +48,10 @@ constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Ins
 constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
 // The access point's start failed (the person's yes, option B of `ap_fail_strings.md`, 2026-12-24; FOLLOUP_UI_PORT §19, The access point).
 constexpr const char *kAccessPointFailed = "Access point didn\xE2\x80\x99t start. Try again.";
+// The Gemini key's news (the person's yes, `key_toast_strings2.md`, 2026-12-26; FOLLOUP_UI_PORT §19, The Gemini key's news).
+constexpr const char *kKeySaved = "Gemini key saved";
+constexpr const char *kKeyDeleted = "Gemini key deleted";
+constexpr const char *kKeyRefused = "Gemini didn\xE2\x80\x99t accept the key. Check it on the setup page.";
 
 // The column is Settings' own, `edge` 24 in from the glass's sides, 432 wide (the person, 2026-11-30); the status bar and the footer stand as Home's. The title stands `md` under the bar at the column's
 // x, and the page under it runs to the footer's top. Everything below is placed from the page's own top.
@@ -107,11 +111,19 @@ const char *WaitWords(const FormatRequest &request)
 
 // An outcome toast that replaced the wait has gone, at a press, and the format still runs: the wait shows again and is Format SD's linked reason again, so a busy Format SD
 // always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's).
+void TellKey(const SettingsData &data);
+
+// Or, no format running, a refusal of the key held while the format's outcome stood is told now, in its place.
 void OnToastGone()
 {
-    if (s.p.root != nullptr && s.active && Busy(Settings())) {
+    if (s.p.root == nullptr || !s.active) {
+        return;
+    }
+    if (Busy(Settings())) {
         ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(Settings().format), kFooterToastLowest);
         LinkReason(Settings());
+    } else if (OnTop(s.p.root)) {
+        TellKey(Settings());
     }
 }
 
@@ -399,7 +411,45 @@ bool FormatOutcomeShowing()
     return false;
 }
 
+// The Gemini key's news as the Toast, once: the model keeps `told`, so a screen built again after it shows nothing and sounds nothing, and a refusal that came while Settings was covered is told
+// here, the first time it is on top. While a format runs, or its outcome (told only once) stands on the glass, the news waits: told then it would take that toast's place.
+void TellKey(const SettingsData &data)
+{
+    const KeyNews &news = data.key;
+    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || FormatOutcomeShowing()) {
+        return;
+    }
+    switch (news.kind) {
+    case KeyNewsKind::kNone:
+        return;
+    case KeyNewsKind::kSaved:
+        ShowNews(s.p.root, widgets::ToastKind::kDone, kKeySaved, kFooterToastLowest);
+        break;
+    case KeyNewsKind::kDeleted:
+        ShowNews(s.p.root, widgets::ToastKind::kInfo, kKeyDeleted, kFooterToastLowest);
+        break;
+    case KeyNewsKind::kRefused:
+        ShowNews(s.p.root, widgets::ToastKind::kError, kKeyRefused, kFooterToastLowest);
+        break;
+    }
+    MarkKeyTold();
+}
+
 }  // namespace
+
+bool KeyNewsChanged()
+{
+    if (s.p.root == nullptr) {
+        return false;
+    }
+    if (!OnTop(s.p.root)) {
+        // Not on top: a saved or a deleted is dropped by the model; a refusal waits, and is told when an overlay closes over Settings, as the card's change is.
+        s.stale = s.stale || Settings().key.kind == KeyNewsKind::kRefused;
+        return false;
+    }
+    Apply(Settings(), Status());
+    return true;
+}
 
 bool AccessPointFailed()
 {
@@ -454,6 +504,7 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
         TellFormat(data.format);
     }
     if (s.active) {
+        TellKey(data);  // after the format's news, which it never takes the place of
         LinkReason(data);  // the wait toast's words exist only once it is told, on the screen on top
     }
 }

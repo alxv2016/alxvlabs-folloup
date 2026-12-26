@@ -3,9 +3,9 @@ import "@ui-sdk/web/drawer"
 import "@ui-sdk/web/password-input"
 import logo from "./logo.svg?raw"
 import { API_VERSION, Refused, TimedOut, Unreachable, read, write } from "./api"
-import type { NearbyNetwork, SavedNetwork, State } from "./api"
+import type { KeyCheck, NearbyNetwork, SavedNetwork, State } from "./api"
 import { icon, paint } from "./icons"
-import { $, $$, esc, isTouched, say, touch } from "./ui"
+import { $, $$, esc, isTouched, say, toast, touch } from "./ui"
 import type { DrawerEl, RadioGroupEl } from "./ui"
 import * as words from "./words"
 
@@ -87,8 +87,10 @@ function accept(s: State): void {
       // No storage in some sheets: carry on with this page.
     }
   }
+  const was = state?.agents.checks.gemini
   state = s
   render(s)
+  tellVerdict(was, s.agents.checks.gemini)
   scanOnOpen(s)
   // The first state lands without the switches sliding into place.
   if (booting) {
@@ -502,14 +504,24 @@ $("#hand-save").addEventListener("click", async () => {
 })
 
 // ---- Gemini and its key
-// One agent: its row is always the one picked, and says whether its key is saved (W6).
+// One agent: its row is always the one picked, and says where its key stands: none, saved and not checked, being
+// checked, accepted by Google or not (W6). The row is the state; a toast tells a change the page has just seen.
 const agentGroup = $<RadioGroupEl>("#agent-group")
 function renderAgents(s: State): void {
   const el = $('[data-agent-state="gemini"]')
-  const ok = s.agents.keys.gemini
-  el.textContent = ok ? "Saved" : "No key"
-  el.classList.toggle("ok", ok)
+  const check = s.agents.checks.gemini
+  el.textContent = words.keyState[check]
+  el.classList.toggle("ok", check === "accepted")
+  el.classList.toggle("err", check === "refused")
   agentGroup.value = "gemini"
+}
+
+/** Google's verdict, told once when this page sees it arrive: a first read, a wait and a no-answer say nothing, since
+    the row does. It updates the key's toast in place, so a save's toast is replaced by it while it still shows. */
+function tellVerdict(was: KeyCheck | undefined, now: KeyCheck): void {
+  if (was === undefined || was === "none" || was === now) return
+  if (now === "accepted") toast("success", words.keyAccepted)
+  else if (now === "refused") toast("error", words.keyNotAccepted, words.keyNotAcceptedNext)
 }
 
 const keyList = $("#key-list")
@@ -557,6 +569,9 @@ $("#key-save").addEventListener("click", async () => {
     // The row's button became Delete when the state came in: focus goes back to that one.
     opener.set(drawer("key-add"), keyList.querySelector<HTMLElement>("[data-key-act]"))
     closeDrawer("key-add")
+    // Saved is told in the write's own answer; with no Wi-Fi to check it, the toast says why there is no verdict yet.
+    const waiting = state?.agents.checks.gemini === "unchecked" && state.wifi.state !== "connected"
+    toast("success", words.keySaved, waiting ? words.keySavedWifi : "")
   }
 })
 $("#key-delete-go").addEventListener("click", async () => {
@@ -564,6 +579,7 @@ $("#key-delete-go").addEventListener("click", async () => {
   if (ok) {
     opener.set(drawer("key-delete"), keyList.querySelector<HTMLElement>("[data-key-act]"))
     closeDrawer("key-delete")
+    toast("info", words.keyDeleted)
   }
 })
 

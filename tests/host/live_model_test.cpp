@@ -185,6 +185,7 @@ int s_format_requests = 0;
 storage_service::EventHandler s_storage_handler = nullptr;
 int s_archive_resets = 0;
 int s_settings_changes = 0;
+int s_key_news_calls = 0;
 // The display's next frame and the hold on input: the test draws the frame (DrawFrame), and reads the hold.
 void (*s_after_frame)() = nullptr;
 bool s_input_held = false;
@@ -637,17 +638,22 @@ void Console(const char *) { ++s_wifi_words; }
 // Slice 5's Gemini is its own file, live_gemini.cpp, with its own test: the stand-in keeps what the live model hands it.
 namespace {
 void (*s_gemini_bar)(bool) = nullptr;
+void (*s_gemini_news)() = nullptr;
+folloup::KeyNews s_key_news = {folloup::KeyNewsKind::kNone, 0, true};  // the news the key's record holds, as live_gemini keeps it
 int s_gemini_starts = 0;
 int s_gemini_started_at = -1;
 std::string s_gemini_word = "(none)";
 }  // namespace
 namespace folloup::live_gemini {
-void Start(void (*bar)(bool))
+void Start(void (*bar)(bool), void (*news)())
 {
     s_gemini_bar = bar;
+    s_gemini_news = news;
     ++s_gemini_starts;
     s_gemini_started_at = s_starts++;
 }
+KeyNews News() { return s_key_news; }
+void MarkNewsTold() { s_key_news.told = true; }
 void Console(const char *arg) { s_gemini_word = arg != nullptr ? arg : ""; }
 }  // namespace folloup::live_gemini
 
@@ -708,6 +714,11 @@ namespace folloup::settings {
 bool StorageChanged()
 {
     ++s_settings_changes;
+    return true;
+}
+bool KeyNewsChanged()
+{
+    ++s_key_news_calls;
     return true;
 }
 }  // namespace folloup::settings
@@ -1231,6 +1242,18 @@ void CheckGeminiStarted()
         s_gemini_bar(false);
         Check(!folloup::Status().gemini_ready, "and follows each change");
     }
+    // The key's news: the hook live_gemini raises it by is Settings', and Settings() reads and marks the record live_gemini keeps.
+    Check(s_gemini_news != nullptr, "kReady hands Gemini the hook that raises the key's news");
+    if (s_gemini_news != nullptr) {
+        const int calls = s_key_news_calls;
+        s_gemini_news();
+        Check(s_key_news_calls == calls + 1, "the key's news is raised on Settings");
+    }
+    s_key_news = {folloup::KeyNewsKind::kRefused, 7, false};
+    Check(folloup::Settings().key.kind == folloup::KeyNewsKind::kRefused && folloup::Settings().key.generation == 7 && !folloup::Settings().key.told, "Settings() carries the key's news");
+    folloup::MarkKeyTold();
+    Check(s_key_news.told && folloup::Settings().key.told, "MarkKeyTold marks it told in live_gemini's record");
+    s_key_news = {folloup::KeyNewsKind::kNone, 0, true};
     Check(app_hooks::RunConsoleWord("gemini") && s_gemini_word.empty(), "`gemini` is a word, answered by live_gemini");
     Check(app_hooks::RunConsoleWord("gemini check") && s_gemini_word == "check", "with what follows it handed on");
 }

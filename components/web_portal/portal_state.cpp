@@ -192,8 +192,13 @@ void AddKeys(Builder &b, cJSON *state)
 {
     cJSON *agents = b.Object(state, "agents");
     cJSON *keys = b.Object(agents, "keys");
-    // Whether one is saved, never any of it (SECRETS §5).
-    b.Flag(keys, "gemini", gemini_service::HasApiKey());
+    // Whether one is saved, never any of it (SECRETS §5), and Google's answer to it: one snapshot, so the two agree.
+    const gemini_service::Snapshot gemini = gemini_service::GetSnapshot();
+    b.Flag(keys, "gemini", gemini.settings.configured);
+    cJSON *checks = b.Object(agents, "checks");
+    b.Text(checks, "gemini",
+           KeyCheck(gemini.settings.configured, gemini.runtime.request_in_flight, gemini.runtime.authenticated,
+                    gemini.runtime.key_refused));
 }
 
 }  // namespace

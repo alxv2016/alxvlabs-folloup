@@ -132,6 +132,9 @@
     "agents": {
       "keys": {
         "gemini": true
+      },
+      "checks": {
+        "gemini": "accepted"
       }
     }
   },

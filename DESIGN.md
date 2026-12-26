@@ -1734,7 +1734,8 @@ serves, reached and used by the keys and by touch.
     outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
     stands over the view's last lines (Exceptions → The toast covers what is under it).
   - **Kinds:** a wait and an info (the info mark), a done (the task mark) and an error (the warning mark; Exceptions → The toast's marks). A done says a thing worked;
-    an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network and "Recording discarded". The mark is
+    an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network, "Recording discarded" and "Gemini
+    key deleted". The mark is
     centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
   - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
     and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30). Nothing times out, so no refresh happens without a press
@@ -2398,8 +2399,8 @@ A toast carries one of three marks, the person's own art, against Components →
   Trimmed, they are info 28 × 28, task 28 × 28 and warning 28 × 25. So 2 px of the slot stand either side, and the ink is 14 px from the words. The sizes follow the art:
   replacing the PNGs re-cuts them.
   The strokes run 3 to 4 px, and the warning's exclamation stem 2 px, the floor.
-- **Why:** the person chose them (2026-12-25): the three kinds read apart at arm's length by their shapes, and the cross is Close alone. The info kind and its mark go on the three toasts that tell the thing asked for is done, not that it worked: "Disconnected from" a network,
-  "Forgot" a network and "Recording discarded". An info sounds `sound.success` (the person: "Info icon, success sound").
+- **Why:** the person chose them (2026-12-25): the three kinds read apart at arm's length by their shapes, and the cross is Close alone. The info kind and its mark go on the toasts that tell the thing asked for is done, not that it worked: "Disconnected from" a network,
+  "Forgot" a network, "Recording discarded" and "Gemini key deleted". An info sounds `sound.success` (the person: "Info icon, success sound").
 - **Where it stops:** the toast. The check and the cross as controls stay Save and Close.
 
 ### The toast covers what is under it

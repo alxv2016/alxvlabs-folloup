@@ -96,6 +96,7 @@ bool s_network_connected = false;
 bool s_request_in_flight = false;
 bool s_auth_checked = false;
 bool s_authenticated = false;
+uint32_t s_key_stores = 0;  // keys stored since boot (SettingsSnapshot::stores)
 bool s_key_refused = false;  // Google answered 400, 401 or 403 for this key since it was stored or Wi-Fi last joined
 // After any other failed answer, the time before which a Wi-Fi event starts no check: scans and other events while
 // joined do not repeat a check Google just turned away for its quota or its own fault. 0 with none.
@@ -249,6 +250,7 @@ Snapshot BuildSnapshotLocked()
 {
     Snapshot snapshot;
     snapshot.settings.configured = s_api_key[0] != '\0';
+    snapshot.settings.stores = s_key_stores;
     snapshot.settings.model_name = kDefaultModelName;
     snapshot.runtime.initialized = s_initialized;
     snapshot.runtime.ready = snapshot.settings.configured && s_authenticated;
@@ -256,6 +258,7 @@ Snapshot BuildSnapshotLocked()
     snapshot.runtime.request_in_flight = s_request_in_flight;
     snapshot.runtime.auth_checked = s_auth_checked;
     snapshot.runtime.authenticated = s_authenticated;
+    snapshot.runtime.key_refused = s_key_refused;
     snapshot.runtime.last_http_status = s_last_http_status;
     snapshot.runtime.last_status_message = s_last_status_message;
     snapshot.runtime.last_model_display_name = s_last_model_display_name;
@@ -902,6 +905,7 @@ KeyResult SetApiKey(const char *api_key)
         std::lock_guard<std::mutex> lock(s_mutex);
         if (err == ESP_OK) {
             std::memcpy(s_api_key, trimmed, sizeof s_api_key);
+            ++s_key_stores;
             ResetAuthenticationLocked("Gemini API key stored");
             should_start = ShouldStartAuthenticationLocked();
         } else {

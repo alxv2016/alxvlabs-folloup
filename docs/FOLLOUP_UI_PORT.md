@@ -600,7 +600,7 @@ None in the glass.
 | `kWait` | info | none | every wait |
 | `kDone` | task | `sound.success` | every success |
 | `kError` | warning | `sound.error` | every failure |
-| `kInfo` | info | `sound.success` | "Disconnected from …", "Forgot …" (`wifi.cpp`), "Recording discarded" (`record.cpp`) |
+| `kInfo` | info | `sound.success` | "Disconnected from …", "Forgot …" (`wifi.cpp`), "Recording discarded" (`record.cpp`), "Gemini key deleted" (`settings.cpp`) |
 
 - **Against the status line:** `MakeStatusLine` is unchanged; the screens that use the band keep it, and a screen uses one or the other (DESIGN → Components → The kit → Toast).
 - **Words** are the string table's; the table's header records the life rules, US spelling and curly apostrophes.
@@ -2178,8 +2178,8 @@ server: the key's writes); the time's comes next.
 
 - **The checks, in order:** the `Host`, the body's size and type (`WriteRefusal`), a bounded read, the nesting, the
   parse. The body's text is wiped as soon as it is parsed, and the parsed tree after (`portal_wipe.h`).
-- **Nothing sounds on the glass** (`[P]` 2026-12-24). The glass's Wi-Fi follows the service's events, as it does its
-  own.
+- **Nothing sounds for Wi-Fi's writes** (`[P]` 2026-12-24): the glass follows the service's events. The key's news
+  sounds (The Gemini key's news).
 - **A scan** answers 202 and the page polls. It is `busy` while a join is in flight, since a scan would end it, and
   `unavailable` with the radio off. The page's own scan as it opens (`?auto=1`) is also `busy` while the saved
   network is being rejoined: a scan stands that retrying down, and nobody asked for this one.
@@ -2214,8 +2214,14 @@ server: the key's writes); the time's comes next.
 ### The setup page's server: the key's writes
 
 **`PUT /api/key` stores the Gemini key through `gemini_service::SetApiKey`, and `DELETE /api/key?agent=gemini` erases
-it through `ClearStoredApiKey`; the state says only whether one is saved.** The page's key drawer sends both, so the
-glass draws nothing new: its star follows the service's events, as it does the bench word's.
+it through `ClearStoredApiKey`; the state says whether one is saved and Google's answer to it, never any of it.** The
+page's key drawer sends both.
+
+- **The state's `agents.checks.gemini` is Google's answer** (`KeyCheck`, `portal_logic.h`, from one
+  `gemini_service::GetSnapshot`): `none` with no key; `checking` while a request is in flight; `accepted`; `refused`
+  once Google answered 400, 401 or 403 (`RuntimeSnapshot::key_refused`); else `unchecked` — Wi-Fi not joined, a check
+  about to start, or no answer about the key, which the service asks again. The page's Gemini row and its toasts
+  follow it (`[P]` 2026-12-26, "Add it").
 
 - **The key is judged by Google, never by its shape** (SECRETS §4). A wrong key is stored, and its check with Google,
   started once Wi-Fi is joined, refuses it. The route refuses only what no key could be (`KeyRefusal`): another
@@ -2328,6 +2334,35 @@ again, and Google accepted it** (`[FW]` 2026-12-26, the bench build's `wifi ap o
 - **No panic or reset;** after the check the internal least since boot was 183,772 bytes and the largest block 151,552
   (`[MEAS]`).
 - **Not yet seen:** a save while the glass refreshes; a V2.0.
+
+### The Gemini key's news
+
+**A key saved, deleted or refused by Google is told on the page and on the glass, each as a toast; the glass's
+carries its sound** (`[P]` 2026-12-26: the briefs `key_toast_ux2.md`, the words `key_toast_strings2.md`, the drafts
+`key_toast_page_sheet1.png` and `key_toast_glass_sheet1.png`).
+
+- **On the glass, on Settings:** the done toast "Gemini key saved", the info toast "Gemini key deleted", and the error
+  toast "Gemini didn’t accept the key. Check it on the setup page." for a 400, 401 or 403 only. A no-answer, a 429 or
+  a 5xx says nothing, and Google accepting the key lights only the star. Each sounds as its kind does
+  (`ToastSoundOf`); nothing sounds without a toast.
+- **Raised on LVGL's task** by `live_gemini.cpp`'s pass, from the service's snapshot against what the last pass saw:
+  `configured` changing, or `SettingsSnapshot::stores` moving for a key stored over a key stored, or `key_refused`
+  turning on. A key stored or refused at the boot is no news. The record (`KeyNews`: kind, generation, told) is the
+  model's.
+- **Settings covered:** a saved or a deleted is dropped; a refusal is held and told once, when Settings is next on
+  top, and dropped if it clears first. A format running, or its outcome standing, counts as covered, so the format's
+  toast is never replaced; the press that takes the outcome away tells a held refusal in its place (`OnToastGone`).
+- **On the page:** its own small toast under the header (`ui.ts`; no ui-sdk toast, the person's choice: +928 B
+  gzipped against the SDK's +10,595 B, `[MEAS]` 2026-12-26, `embed.py`). It stays 5 s, an update restarting the
+  timer; an error is announced as an alert, the rest as a status; it takes no touch or focus. It is updated in place: "Gemini key saved", with "FolloUp checks it with Gemini once it
+  joins Wi-Fi." while `checks.gemini` is `unchecked` and Wi-Fi is not joined; then "Gemini accepted the key", or
+  "Gemini didn't accept the key" with "Delete it, then add it again."; "Gemini key deleted". A verdict is told only
+  when a poll sees it change, never on the first read. The Gemini row's word follows `checks.gemini`: No key, Saved,
+  not checked, Checking…, Accepted, Not accepted. Refusals stay inline.
+- **Tests:** `live_gemini_test` (each change once, an offline store over an unchecked one, a no-answer silent),
+  `settings_lvgl_test` (each toast's kind, mark, sound and lines, the held refusal, the drops), `portal_state_test`
+  (`TestKeyCheck`), and the page's `key_toast.spec.ts`.
+- **Not yet seen:** any of it on a Sticky or a phone.
 
 ### Gemini
 

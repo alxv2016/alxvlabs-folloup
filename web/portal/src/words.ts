@@ -51,6 +51,21 @@ export const disconnectRefusal = (code: string): string =>
 export const agentName = "Gemini"
 export const keyDeleteDesc = `${product} can't talk with ${agentName} until you add a key again.`
 
+/** The Gemini row's word for Google's verdict on the key, and the toasts that tell a change of it (one slot for the key). */
+export const keyState = {
+  none: "No key",
+  unchecked: "Saved, not checked",
+  checking: "Checking…",
+  accepted: "Accepted",
+  refused: "Not accepted",
+} as const
+export const keySaved = `${agentName} key saved`
+export const keySavedWifi = `${product} checks it with ${agentName} once it joins Wi-Fi.`
+export const keyAccepted = `${agentName} accepted the key`
+export const keyNotAccepted = `${agentName} didn't accept the key`
+export const keyNotAcceptedNext = "Delete it, then add it again."
+export const keyDeleted = `${agentName} key deleted`
+
 export const signalWord = ["No signal", "Weak", "Good", "Strong"]
 export const signalName = ["no signal", "weak signal", "good signal", "strong signal"]
 

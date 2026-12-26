@@ -83,6 +83,9 @@
     "agents": {
       "keys": {
         "gemini": false
+      },
+      "checks": {
+        "gemini": "none"
       }
     }
   }

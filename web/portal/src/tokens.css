@@ -42,6 +42,7 @@
   --radius-portal-pill: 999px;
   --radius-portal-avatar: 38px;
   --size-portal-icon: 18px;
+  --size-portal-logo: 32px;  /* the FolloUp mark's height in the header, its own role: not an icon's */
   --icon-portal-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");  /* the alert mark, a triangle-alert as a mask: painted in color.portal-destructive on the glass foot */
   --size-portal-icon-small: 14px;
   --size-portal-icon-empty: 40px;
@@ -110,6 +111,7 @@
   --size-portal-key-button: 72px;
   --size-portal-drawer-width: 480px;
   --size-portal-drawer-height: 90dvh;
+  --size-portal-toast-width: 400px;
   --shadow-portal-switch-thumb: 0 1px 2px rgb(0 0 0 / .2);
   --shadow-portal-slider-thumb: 0 0 0 1px rgb(0 0 0 / .1), 0 4px 6px -1px rgb(0 0 0 / .1);
   --shadow-portal-segment: 0 1px 2px rgb(0 0 0 / .1), 0 0 0 1px var(--color-portal-border);

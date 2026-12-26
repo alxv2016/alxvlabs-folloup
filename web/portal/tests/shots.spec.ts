@@ -11,6 +11,16 @@ test.beforeEach(async ({ page }) => {
   page.on("console", (m) => void (m.type() === "error" && errors.push(m.text())))
   page.on("pageerror", (e) => void errors.push(String(e)))
   await page.emulateMedia({ reducedMotion: "reduce" })
+  // KEY_STILLS_OLD_LOGO=1: the logo at its old 18 px, so the key's stills stand in the 48 px header the key toast's draft was
+  // drawn in, to measure the toast alone against it (written as key_old_*).
+  if (process.env.KEY_STILLS_OLD_LOGO)
+    await page.addInitScript(() =>
+      document.addEventListener("DOMContentLoaded", () => {
+        const s = document.createElement("style")
+        s.textContent = ":root{--size-portal-logo:18px}"
+        document.head.append(s)
+      }),
+    )
 })
 test.afterEach(() => expect(errors).toEqual([]))
 
@@ -24,22 +34,23 @@ for (const fixture of ["default", "first-boot", "wrong-password"]) {
   })
 }
 
-// W8's other choice: the FolloUp logo at Byte 90's logo width (its 214 × 32 mark at the 18 px icon height, about
-// 120 px), not at its height. Injected for the still only; styles.css is Byte 90's, unchanged.
-test("still: the page, default, logo at Byte 90's width", async ({ page }, info) => {
+// The logo has its own token, --size-portal-logo (32 px): the mark 32 px tall, about 89 px wide, in a 56 px header
+// (its 12 px padding twice and the mark). Before, it shared the 18 px icon token and stood 18 px tall, 50 px wide.
+test("still: the page, default, logo at its own token", async ({ page }, info) => {
   test.skip(info.project.name !== "light", "light only")
   await open(page, info)
-  await page.addStyleTag({ content: ".logo svg { height: calc(18px * 214 / 32 * 93 / 260); }" })
-  const box = await page.locator(".logo svg").boundingBox()
-  console.log(`wide logo: ${box?.width.toFixed(1)} × ${box?.height.toFixed(1)} px`)
-  await still(page, "page_default_logo_wide", info.project.name)
+  await still(page, "page_default_logo_token", info.project.name)
 })
 
-test("still: the logo at Byte 90's height", async ({ page }, info) => {
+test("the logo is 32 px tall in a 56 px header, and the icon token is not its size", async ({ page }, info) => {
   test.skip(info.project.name !== "light", "light only")
   await open(page, info)
-  const box = await page.locator(".logo svg").boundingBox()
-  console.log(`logo: ${box?.width.toFixed(1)} × ${box?.height.toFixed(1)} px`)
+  const box = (await page.locator(".logo svg").boundingBox())!
+  console.log(`logo: ${box.width.toFixed(1)} × ${box.height.toFixed(1)} px`)
+  expect(box.height).toBeCloseTo(32, 1)
+  expect((await page.locator("header.top").boundingBox())!.height).toBeCloseTo(56, 1)
+  const token = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size-portal-logo").trim())
+  expect(token).toBe("32px")
 })
 
 const drawers: [string, (page: Page) => Promise<void>][] = [
@@ -77,4 +88,63 @@ test("still: the nearby drawer, many networks and one picked", async ({ page }, 
   await sheet.getByRole("radio", { name: /Workshop/ }).click()
   await expect(sheet.getByRole("button", { name: "Join" })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: `shots/drawer_nearby_picked_${info.project.name}.png`, animations: "disabled" })
+})
+
+// The Gemini key's toasts and the row's five words, one still each, at the foot of the page where the key's card is
+// (the toast stands under the header whatever the scroll).
+const keyStill = async (page: Page, name: string, project: string) => {
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: `shots/key_${process.env.KEY_STILLS_OLD_LOGO ? "old_" : ""}${name}_${project}.png`, animations: "disabled" })
+}
+const addKey = async (page: Page, key: string) => {
+  await page.getByRole("button", { name: "Add Gemini key" }).click()
+  await page.locator("#key-input").fill(key)
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+}
+const keyRow = (page: Page) => page.locator('[data-agent-state="gemini"]')
+test("still: the key saved, Wi-Fi not joined", async ({ page }, info) => {
+  await open(page, info, "no-key-no-wifi")
+  await addKey(page, "AIza-sample-key")
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Gemini key saved")
+  await expect(keyRow(page)).toHaveText("Saved, not checked")
+  await keyStill(page, "1_saved_wifi", info.project.name)
+})
+test("still: the key saved, Wi-Fi joined", async ({ page }, info) => {
+  await open(page, info, "no-key")
+  await addKey(page, "AIza-sample-key")
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Gemini key saved")
+  await expect(keyRow(page)).toHaveText("Checking…")
+  await keyStill(page, "1b_saved_checking", info.project.name)
+})
+test("still: the key accepted", async ({ page }, info) => {
+  await open(page, info, "no-key")
+  await addKey(page, "AIza-sample-key")
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Gemini accepted the key")
+  await expect(keyRow(page)).toHaveText("Accepted")
+  await keyStill(page, "2_accepted", info.project.name)
+})
+test("still: the key not accepted", async ({ page }, info) => {
+  await open(page, info, "no-key")
+  await addKey(page, "AIza-refused-key")
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Gemini didn't accept the key")
+  await expect(keyRow(page)).toHaveText("Not accepted")
+  await keyStill(page, "3_not_accepted", info.project.name)
+})
+test("still: the key deleted", async ({ page }, info) => {
+  await open(page, info)
+  await page.getByRole("button", { name: "Delete Gemini key" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Gemini key deleted")
+  await keyStill(page, "4_deleted", info.project.name)
+})
+test("still: the key's row while the check runs, and when a load finds a refusal", async ({ page }, info) => {
+  await open(page, info, "key-checking")
+  await expect(keyRow(page)).toHaveText("Checking…")
+  await keyStill(page, "5_checking", info.project.name)
+  await open(page, info, "key-refused")
+  await expect(keyRow(page)).toHaveText("Not accepted")
+  await keyStill(page, "6_refused_on_load", info.project.name)
 })

@@ -1,6 +1,6 @@
 // Lucide's icons, inlined at build time: only the ones named here reach the bundle (WEB_PORTAL §8).
 const icons = import.meta.glob(
-  "/node_modules/lucide-static/icons/{wifi,wifi-lock,globe-check,info,chevron-right,chevron-down,clock,astroid,key-round,check,triangle-alert,eye,eye-off}.svg",
+  "/node_modules/lucide-static/icons/{wifi,wifi-lock,globe-check,info,circle-check,chevron-right,chevron-down,clock,astroid,key-round,check,triangle-alert,eye,eye-off}.svg",
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>
 

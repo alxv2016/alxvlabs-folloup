@@ -361,6 +361,24 @@ inline const char *KeyRefusal(const char *agent, const char *key, size_t key_max
     return std::strlen(key) > key_max ? "too_long" : "bad_shape";
 }
 
+// The state's agents.checks.gemini, Google's answer to the key saved, from gemini_service's snapshot; one value, in
+// this order: none with no key; checking while a request is in flight; accepted once Google accepted it; refused once
+// it answered 400, 401 or 403; else unchecked — Wi-Fi not joined, a check about to start, or no answer about the key
+// (no reply, 408, 429, 5xx), which the service asks again. The page shows the row's word and its toasts from it.
+inline const char *KeyCheck(bool configured, bool in_flight, bool authenticated, bool key_refused)
+{
+    if (!configured) {
+        return "none";
+    }
+    if (in_flight) {
+        return "checking";
+    }
+    if (authenticated) {
+        return "accepted";
+    }
+    return key_refused ? "refused" : "unchecked";
+}
+
 // ---- Time --------------------------------------------------------------------------------------------------------
 
 inline bool Leap(int y)

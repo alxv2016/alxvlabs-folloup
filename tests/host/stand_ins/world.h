@@ -135,6 +135,14 @@ void WifiEvent(wifi_service::State state, const char *detail = "");
 // gemini_ready and gemini_network afresh on LVGL's next pass, and the bar's star follows.
 void GeminiEvent();
 
+// The key stored (gemini_service::SetApiKey) and erased (ClearStoredApiKey) are the stand-in's own, as the service's: each sets the three below as the service does, and tells its event. Google's
+// answer to the check of the stored key: accepted (ready), refused (a 400, 401 or 403: `key_refused`), or none (no answer, a 429 or a 5xx: neither).
+extern bool gemini_configured, gemini_refused;
+extern uint32_t gemini_stores;  // keys stored since the world began, as the service counts them
+extern std::string gemini_status;
+enum class GeminiAnswer { kAccepted, kRefused, kNone };
+void GeminiAnswers(GeminiAnswer answer);
+
 // The clock's sync ends, as timezone_service's sync task tells it (SetSyncHandler): `asked` when Save's RequestSync
 // started it, not a join's. A sync that succeeded has set the clock first: set `now` to the network's time before.
 void SyncEnds(bool succeeded, bool asked);

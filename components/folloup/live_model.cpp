@@ -824,6 +824,7 @@ void ReadSettingsStorage(SettingsData *data)
     data->free_words = s_storage.card ? s_storage.free_words : nullptr;
     data->used_percent = s_storage.card ? s_storage.used_percent : 0;
     data->format = s_format;
+    data->key = live_gemini::News();
 }
 
 // The card is asked to format only once Settings' wait is whole on the glass (lvgl_display::AfterNextFrame): the
@@ -925,7 +926,7 @@ void FormatTold()
     s_format.told = true;
 }
 
-constexpr LiveSettings kLiveSettings = {ReadSettingsStorage, StartFormatLive, FormatTold};
+constexpr LiveSettings kLiveSettings = {ReadSettingsStorage, StartFormatLive, FormatTold, live_gemini::MarkNewsTold};
 
 // The card's state changed, on the task that changed it — the format's worker, or LVGL's inside a request — never
 // under the display's lock: a format's outcome is noted for the status task, and nothing is drawn here.
@@ -1710,6 +1711,12 @@ void ShowGemini(bool star)
     (void)vibe::DeckChanged();
 }
 
+// The key's news from live_gemini, under the display's lock on LVGL's task: Settings tells it when it is on top (the person, 2026-12-26).
+void KeyNewsRaised()
+{
+    (void)settings::KeyNewsChanged();
+}
+
 // kReady, after the recorder: the summaries kept on the card, and Summarize through the ported summary_service
 // (FOLLOUP_UI_PORT §19, slice 5 part 3).
 void StartSummary()
@@ -1720,7 +1727,7 @@ void StartSummary()
 // kReady, before Wi-Fi starts: the stored key is loaded, and the first join checks it (FOLLOUP_UI_PORT §19, slice 5).
 void StartGemini()
 {
-    live_gemini::Start(ShowGemini);
+    live_gemini::Start(ShowGemini, KeyNewsRaised);
 }
 
 void StartStatus()

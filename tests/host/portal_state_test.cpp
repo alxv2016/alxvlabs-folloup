@@ -76,6 +76,7 @@ struct World {
     ws::UiState ui;
     ws::ScanSnapshot scan;
     bool key = true;
+    gemini_service::RuntimeSnapshot gemini;  // the check's facts; the key saved is `key`
     bool clock_set = true;
     std::tm local = {};
     int zone = 3;
@@ -104,6 +105,8 @@ void Reset()
     s.scan.state = ws::ScanState::kComplete;
     s.scan.networks = {Net("Home", -48), Net("Studio", -65), Net("Cafe", -72, false), Net("Home", -80), Net("", -40)};
     s.key = true;
+    s.gemini = {};
+    s.gemini.authenticated = true;
     s.clock_set = true;
     s.local = {};
     s.local.tm_year = 2026 - 1900;
@@ -125,6 +128,13 @@ ScanSnapshot GetScanSnapshot() { return s.scan; }
 
 namespace gemini_service {
 bool HasApiKey() { return s.key; }
+Snapshot GetSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.settings.configured = s.key;
+    snapshot.runtime = s.gemini;
+    return snapshot;
+}
 }  // namespace gemini_service
 
 namespace timezone_service {
@@ -305,7 +315,37 @@ void TestJoined()
               Number(At(time, "latest_year")) == folloup::time_rules::kLastYear,
           "the years are the glass's Year roller's");
     Check(cJSON_IsTrue(At(At(state, "agents"), "keys", "gemini")), "a key saved: true, and nothing of it");
+    Check(Text(At(At(state, "agents"), "checks", "gemini")) == "accepted", "Google accepted it: accepted");
     cJSON_Delete(state);
+}
+
+// Google's answer to the key, each value from the service's snapshot in KeyCheck's order.
+void TestKeyCheck()
+{
+    struct Case {
+        bool key, in_flight, authenticated, refused;
+        const char *want, *what;
+    };
+    const Case cases[] = {
+        {false, false, false, false, "none", "no key: none"},
+        {false, true, true, true, "none", "no key, whatever the runtime says: none"},
+        {true, false, false, false, "unchecked", "a key with no answer yet: unchecked"},
+        {true, true, false, false, "checking", "a request in flight: checking"},
+        {true, true, false, true, "checking", "a refused key checked again on a join: checking"},
+        {true, false, true, false, "accepted", "accepted"},
+        {true, false, false, true, "refused", "Google answered 400, 401 or 403: refused"},
+    };
+    for (const Case &c : cases) {
+        Reset();
+        s.key = c.key;
+        s.gemini = {};
+        s.gemini.request_in_flight = c.in_flight;
+        s.gemini.authenticated = c.authenticated;
+        s.gemini.key_refused = c.refused;
+        cJSON *state = Built(c.what);
+        Check(Text(At(At(state, "agents"), "checks", "gemini")) == c.want, c.what);
+        cJSON_Delete(state);
+    }
 }
 
 // The zones: timezone_service's 15 names, in its order, with the glass's labels from Time's dropdown.
@@ -508,6 +548,7 @@ int main()
     TestContractRead();
     TestJoined();
     TestZones();
+    TestKeyCheck();
     TestJoinedUnlisted();
     TestNotJoined();
     TestFailure();

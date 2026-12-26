@@ -462,6 +462,17 @@ struct FormatRequest {
     uint16_t wait_seconds = 0;  // while started: the wait's estimate from the card's size (live_rules::FormatWaitSeconds), set once at the start
 };
 
+// The Gemini key's news, told on Settings as a Toast (the person, 2026-12-26): the key stored ("Gemini key saved"), erased ("Gemini key deleted") or turned away by Google
+// ("Gemini didn’t accept the key…", for a 400, 401 or 403 alone). Raised by live_gemini on LVGL's task, one record, the latest: a saved or deleted is told only while Settings is on top and
+// dropped otherwise; a refusal is held until Settings is on top. `told`: Settings has shown this generation's news (or it was dropped).
+enum class KeyNewsKind : uint8_t { kNone, kSaved, kDeleted, kRefused };
+
+struct KeyNews {
+    KeyNewsKind kind;
+    uint32_t generation;  // bumps at each news
+    bool told;
+};
+
 struct SettingsData {
     bool wifi;                  // the Wi-Fi toggle (`s_wifi_enabled`)
     bool access_point;          // the Access point toggle (`s_access_point_mode`)
@@ -472,6 +483,7 @@ struct SettingsData {
     const char *free_words;     // "28.4 GB free": the old's `%.1f GB free`, or MB, KB and B; used only with a card
     int8_t used_percent;        // the bar's fill, 0 to 100; 0 with no card
     FormatRequest format;
+    KeyNews key = {KeyNewsKind::kNone, 0, true};  // the Gemini key's latest news, from live_gemini
 };
 
 // Settings reads this, and Status(), and nothing else: the radio and the access point from LiveWifi, the card and the format's request from LiveSettings.
@@ -483,13 +495,16 @@ void SetAccessPoint(bool on);
 // the screen, and never starts one). MarkFormatTold: the screen has shown the outcome of the current generation as a toast, once for each outcome, whatever the screen's rebuilds.
 bool StartFormat();
 void MarkFormatTold();
+// The screen has shown the key's current news as a toast, or it was dropped: `told`, once for each news, whatever the screen's rebuilds.
+void MarkKeyTold();
 // The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
 // bar's fill and the format's request from `storage`; StartFormat asks the card through `start_format` and
 // MarkFormatTold goes to `told`. The card's worker sends the outcome.
 struct LiveSettings {
-    void (*storage)(SettingsData *data);  // fills card, free_words, used_percent and format
+    void (*storage)(SettingsData *data);  // fills card, free_words, used_percent, format and the key's news
     bool (*start_format)();
     void (*told)();
+    void (*key_told)() = nullptr;  // MarkKeyTold goes here
 };
 void SetLiveSettings(const LiveSettings *live);
 

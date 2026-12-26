@@ -17,6 +17,9 @@
 // network the signal it found, none if it found none, except the network in use, whose live signal no scan sets; and
 // the network in use is listed in the scan's list first even when the scan did not find it, as the unit lists it.
 //
+// The Gemini key's check: a saved key is "checking" for 2.5 s (or the `verdict` query's ms) and then "accepted", or
+// "refused" when the key contains "refused"; with no WiFi joined it stays "unchecked". A delete is "none".
+//
 // No body is logged, and a key is validated and dropped: the mock never keeps one either.
 import { readFileSync, existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -176,16 +179,27 @@ function applyWrite(s: Json, key: string, query: URLSearchParams, b: Json, fixtu
       if (b.agent !== "gemini" || typeof b.key !== "string" || !b.key) bad()
       const length = b.key.length
       const spaced = /\s/.test(b.key)
+      const refused = b.key.includes("refused") // a key that says so is the one Google refuses (400, 401, 403)
       b.key = undefined // validated and dropped: never stored, never logged
       if (length >= 256) throw new Refusal("too_long") // kKeyMax in components/ai_keys/include/ai_keys_logic.h: CheckKey refuses 256 or more
       if (spaced) throw new Refusal("bad_shape")
       s.agents.keys[b.agent] = true
+      // Google's check: with no Wi-Fi the unit cannot ask yet; with it the check is in flight for a moment (the query's
+      // `verdict`, in ms) and then answers, and a poll sees the answer.
+      if (s.wifi.state !== "connected") s.agents.checks[b.agent] = "unchecked"
+      else {
+        s.agents.checks[b.agent] = "checking"
+        later(Number(query.get("verdict") ?? 2500), () => {
+          if (s.agents.checks[b.agent] === "checking") s.agents.checks[b.agent] = refused ? "refused" : "accepted"
+        })
+      }
       return 200
     }
     case "DELETE /api/key": {
       const agent = query.get("agent") ?? ""
       if (agent !== "gemini") bad()
       s.agents.keys[agent] = false
+      s.agents.checks[agent] = "none"
       return 200
     }
     case "POST /api/wifi/scan": {

@@ -35,6 +35,9 @@ esp_err_t battery_err;
 uint8_t onboarded_value;
 recording_session_service::Snapshot session;
 bool press_down_ok, long_press_ok, tag_saves, transcription_in_flight, gemini_ready, gemini_network;
+bool gemini_configured, gemini_refused;
+uint32_t gemini_stores;
+std::string gemini_status;
 bool summary_request_ok;
 bool tag_writes_card, tag_transcribes;
 std::string transcribing_id;
@@ -201,6 +204,9 @@ void Reset()
     transcribing_id.clear();
     gemini_ready = false;
     gemini_network = false;
+    gemini_configured = false;
+    gemini_refused = false;
+    gemini_status = "No Gemini API key configured";
     summary_request_ok = true;
     summaries = {};
     wifi = {};
@@ -294,6 +300,14 @@ void GeminiEvent()
         event.snapshot = gemini_service::GetSnapshot();
         s_gemini_handler(event, nullptr);
     }
+}
+
+void GeminiAnswers(GeminiAnswer answer)
+{
+    gemini_ready = answer == GeminiAnswer::kAccepted;
+    gemini_refused = answer == GeminiAnswer::kRefused;
+    gemini_status = answer == GeminiAnswer::kAccepted ? "Gemini 2.5 Flash" : "Authentication failed";
+    GeminiEvent();
 }
 
 void SyncEnds(bool succeeded, bool asked)
@@ -697,12 +711,34 @@ void SetEventHandler(EventHandler handler, void *) { world::s_gemini_handler = h
 Snapshot GetSnapshot()
 {
     Snapshot snapshot;
+    snapshot.settings.configured = gemini_configured;
+    snapshot.settings.stores = gemini_stores;
     snapshot.runtime.ready = gemini_ready;
     snapshot.runtime.network_connected = gemini_network;
+    snapshot.runtime.key_refused = gemini_refused;
+    snapshot.runtime.last_status_message = gemini_status;
     return snapshot;
 }
-KeyResult SetApiKey(const char *) { return KeyResult::kStored; }
-bool ClearStoredApiKey() { return true; }
+// As the service's own: a key stored, or erased, starts the check again from nothing and tells it; the key's text is never kept.
+KeyResult SetApiKey(const char *)
+{
+    gemini_configured = true;
+    ++gemini_stores;
+    gemini_ready = false;
+    gemini_refused = false;
+    gemini_status = "Gemini API key stored";
+    world::GeminiEvent();
+    return KeyResult::kStored;
+}
+bool ClearStoredApiKey()
+{
+    gemini_configured = false;
+    gemini_ready = false;
+    gemini_refused = false;
+    gemini_status = "Gemini API key cleared";
+    world::GeminiEvent();
+    return true;
+}
 bool BeginAuthentication() { return false; }
 void SetNetworkState(bool connected) { gemini_network = connected; }
 }  // namespace gemini_service
