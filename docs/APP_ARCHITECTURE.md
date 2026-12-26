@@ -597,7 +597,8 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   wipes its body before it is freed (`portal_wipe.h`; SECRETS §5).
 - **A write never touches flash on the server's task**, whose stack is in PSRAM (§11): it calls the owning service,
   which saves from its own internal-stack task. Wi-Fi's forget is queued to the service's worker (`ForgetNetwork`,
-  SECRETS §6).
+  SECRETS §6). The Gemini key's save and delete run on `portal_save`, a task with an internal stack made for the one
+  save (`portal_flash.cpp`), which the route waits for.
 
 ## 11. Memory placement
 
@@ -641,6 +642,7 @@ fonts, is an ordinary cache read and is safe.
 | LVGL's (`esp_lvgl_port`) | 8,192 | Internal | The screens' actions save to NVS on it, and power-off's deep sleep starts on it |
 | `bench_console` | 4,096 | Internal | `clock set`, `welcome unset` and `gemini key` write NVS |
 | `wifi_transition` | 8,192 | Internal | Saves and forgets networks in NVS |
+| `portal_save` | 4,096 | Internal | The setup page's key save and delete write NVS; made for one save and gone after it |
 | `wifi_callbacks` | 6,144 | Internal | Runs the listeners' code; none writes NVS today, and internal keeps a listener free to save |
 | `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
 | `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |

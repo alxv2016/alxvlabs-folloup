@@ -246,6 +246,18 @@ void TestWifiRefusals()
               Is(ForgetRefusal("cafe", "home"), "not_found") && Is(ForgetRefusal("home", ""), "not_found") &&
               ForgetRefusal("home", "home") == nullptr,
           "a forget: no name, then a network not saved, else forgotten");
+    Check(KeyAgent("gemini") && !KeyAgent("Gemini") && !KeyAgent("openai") && !KeyAgent(nullptr),
+          "Gemini's key alone, by its exact name");
+    const std::string long_key(129, 'k');
+    Check(Is(KeyRefusal("openai", "key", 128, true), "bad_value") &&
+              Is(KeyRefusal(nullptr, "key", 128, true), "bad_value") &&
+              Is(KeyRefusal("gemini", nullptr, 128, false), "bad_value") &&
+              Is(KeyRefusal("gemini", "", 128, false), "bad_value"),
+          "a key: another agent, or none, or an empty one, is bad_value");
+    Check(Is(KeyRefusal("gemini", long_key.c_str(), 128, false), "too_long") &&
+              Is(KeyRefusal("gemini", "a key", 128, false), "bad_shape") &&
+              KeyRefusal("gemini", "AnyKeyText123", 128, true) == nullptr,
+          "then text past the limit is too_long, other text no key could be is bad_shape, and a key's text passes");
 
     Check(JoinFieldsValid("home", false, 0) && JoinFieldsValid("12345678901234567890123456789012", false, 64),
           "a name of up to 32 bytes, and a password of up to 64");

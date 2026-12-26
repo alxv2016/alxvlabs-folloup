@@ -44,11 +44,17 @@ bool HostIsPortal(httpd_req_t *req);
 // before: the measure kServerStack is held to (portal_server.cpp).
 void NoteServerStack();
 
+// ---- saves, portal_flash.cpp ----------------------------------------------------------------------------------
+
+// Runs `run(arg)` on a task of its own with an internal-RAM stack, and returns once it has: a route's flash write,
+// which the server's PSRAM stack must not make (SECRETS §6). False, and nothing run, when no task could be made.
+bool RunOnInternalStack(void (*run)(void *arg), void *arg);
+
 // ---- the handlers, portal_api.cpp -----------------------------------------------------------------------------
 
 // Registers every API route of web/portal/contract.json the firmware has so far on `server`.
 esp_err_t RegisterApi(httpd_handle_t server);
-// The routes RegisterApi registers: the server's table has room for them, the catch-all and the later slices'.
-inline constexpr size_t kApiRoutes = 5;
+// The routes RegisterApi registers: the server's table has room for them, the catch-all and the later slice's.
+inline constexpr size_t kApiRoutes = 7;
 
 }  // namespace web_portal

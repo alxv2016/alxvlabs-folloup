@@ -1287,7 +1287,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget; its key and time routes still to come (§19, The setup page's server) |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget and the Gemini key's save and delete; its time route still to come (§19, The setup page's server: the key's writes) |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -2157,6 +2157,8 @@ setup page's draft approved in light and dark). How the page is built and embedd
   - `GET /api/state`, answered only to a `Host` of the access point's address, else `not_found`;
   - Wi-Fi's four writes, `POST /api/wifi/scan`, `POST /api/wifi/join`, `POST /api/wifi/disconnect` and
     `DELETE /api/wifi/saved?ssid=` (§19, The setup page's server: writes);
+  - the Gemini key's two, `PUT /api/key` and `DELETE /api/key?agent=gemini` (§19, The setup page's server: the key's
+    writes);
   - a 302 to the page for the phones' probes and every other unknown path, and a JSON `not_found` under `/api/`.
 - **The state holds Wi-Fi, the Gemini key and the time**, from `wifi_service`, `gemini_service` and
   `timezone_service`:
@@ -2171,8 +2173,8 @@ setup page's draft approved in light and dark). How the page is built and embedd
 ### The setup page's server: writes
 
 **Each of Wi-Fi's four writes is checked in Byte 90's order, then calls `wifi_service`'s own function and answers the
-whole new state, or the contract's error.** The Gemini key's writes and the time's come with the next slices, through
-the same `Write` in `portal_api.cpp`.
+whole new state, or the contract's error.** The key's writes share `portal_api.cpp`'s `Write` (The setup page's
+server: the key's writes); the time's comes next.
 
 - **The checks, in order:** the `Host`, the body's size and type (`WriteRefusal`), a bounded read, the nesting, the
   parse. The body's text is wiped as soon as it is parsed, and the parsed tree after (`portal_wipe.h`).
@@ -2209,6 +2211,22 @@ the same `Write` in `portal_api.cpp`.
 - **A join turns the radio on**, as the glass's does. The page refuses one with the radio off, so only a switch turned
   off in the instant between the two is undone.
 
+### The setup page's server: the key's writes
+
+**`PUT /api/key` stores the Gemini key through `gemini_service::SetApiKey`, and `DELETE /api/key?agent=gemini` erases
+it through `ClearStoredApiKey`; the state says only whether one is saved.** The page's key drawer sends both, so the
+glass draws nothing new: its star follows the service's events, as it does the bench word's.
+
+- **The key is judged by Google, never by its shape** (SECRETS §4). A wrong key is stored, and its check with Google,
+  started once Wi-Fi is joined, refuses it. The route refuses only what no key could be (`KeyRefusal`): another
+  agent, or no key, is `bad_value`; text no key could be is `too_long` when it runs past 128 characters as sent, and
+  `bad_shape` otherwise (a space inside, or a character outside printable ASCII). Spaces round a key are trimmed.
+- **Each runs on `portal_save`, a task with an internal stack made for the one save** (`RunOnInternalStack`,
+  `portal_flash.cpp`; SECRETS §6), since the server's stack is in PSRAM. The route waits for it, so the answer says
+  whether NVS took it: `save_failed` when NVS refused or no task could be made. Its 4,096 B stack logs what it never
+  used.
+- **A delete with no key saved is no refusal**: the state shows none either way.
+
 ### The setup page's server: tests
 
 - **`portal_logic_test`** checks each error's status against `web/portal/contract.json`, the `Host` check, a write's
@@ -2226,6 +2244,9 @@ the same `Write` in `portal_api.cpp`.
   is read closes the connection; one after keeps it. It covers each write's answers and refusals, the page's own scan
   while rejoining, a join's three steps with the password handed on and never logged, each started after the reply,
   the disconnect's and the forget's bounded wait, and the forget's name decoded from the query.
+  - Its `TestKey` and `TestKeyDelete` run the real `portal_flash.cpp` over a stand-in of `gemini_service`. Every save
+    and delete runs on `portal_save`, never the server's task, and the key is handed on unchanged and never logged.
+    They also check each refusal, NVS's refusal, and no task made.
 - **`portal_state_test`** builds the state from stand-ins of the three services and holds it to the contract's
   shape, with no key the contract does not name. It covers joined, joining, idle and the radio off, the network
   joined missed by the scan, thirty networks heard, and each failure with the saved network rejected only for its own
@@ -2292,6 +2313,21 @@ the stress walk's least with APP_ARCHITECTURE §11's placement.**
 - **No panic or reset;** the internal least since boot was 180,612 bytes (`[MEAS]`).
 - **Not yet seen:** a forget and a join to a new network, which would lose the home network; a join on another channel
   than the access point's; a V2.0.
+
+### The setup page's server: the key's writes walked
+
+**The key's routes work on a V1.0 with the Mac on the access point: the page deleted the person's key and saved it
+again, and Google accepted it** (`[FW]` 2026-12-26, the bench build's `wifi ap on`).
+
+- **Every refusal answered its code, and the saved key stayed:** another agent, an empty key and one that is not a
+  string `bad_value`; a space inside `bad_shape`; 129 characters `413 too_long`; a delete for another agent or for
+  none `bad_value`. The state and the `gemini` word still showed the key saved and accepted after them.
+- **The person's delete and save on the page landed:** the state showed no key, then a key, and the service checked the
+  new one with Google over TLS at once: accepted, the star on.
+- **`portal_save` left 2,312 of its 4,096 bytes unused** at its deepest, the save; the delete left 2,552 (`[MEAS]`).
+- **No panic or reset;** after the check the internal least since boot was 183,772 bytes and the largest block 151,552
+  (`[MEAS]`).
+- **Not yet seen:** a save while the glass refreshes; a V2.0.
 
 ### Gemini
 

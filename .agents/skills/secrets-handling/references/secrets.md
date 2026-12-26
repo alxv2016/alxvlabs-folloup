@@ -196,6 +196,10 @@ and no copy lives longer than its use.
   network with `wifi_service::ForgetNetwork`, which queues the erase to `wifi_transition`. The server waits half a
   second at most to answer the state (APP_ARCHITECTURE §10). A password the page sends is only read there and handed
   on; the service saves it from its worker once the join lands.
+- **A service with no worker of its own is called from a short task with an internal stack.** The page's Gemini key
+  is saved and deleted on `portal_save`, made for the one save by `web_portal`'s `RunOnInternalStack` and waited for,
+  so the answer says whether NVS took it. `gemini_service::SetApiKey` copies the key onto that stack, trimmed, before
+  the write, and wipes it after.
 
 Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement).
 

@@ -1,8 +1,9 @@
 // What the setup page's server decides, with no ESP-IDF, so the host compiles it as it is (tests/host/portal_logic_test):
 // a refusal's HTTP status, which Host may reach the API, a write's refusals before its body is read and its nesting, a
 // query's percent-decoding, a moment in the page's form, the signal's bars, the Wi-Fi routes' refusals and a join's
-// step, a failure's name, the captive DNS's answer, the phones' probes, and which half Start tries and whether its
-// retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's page has no use for left out (APP_ARCHITECTURE §10).
+// step, the key's refusal, a failure's name, the captive DNS's answer, the phones' probes, and which half Start tries
+// and whether its retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's page has no use for left
+// out (APP_ARCHITECTURE §10).
 //
 // Each value here is web/portal/contract.json's: the errors' statuses are its "errors" table. A change to one starts in
 // the contract.
@@ -335,6 +336,29 @@ inline const char *ForgetRefusal(const char *ssid, const char *saved_ssid)
         return "bad_value";
     }
     return saved_ssid == nullptr || std::strcmp(ssid, saved_ssid) != 0 ? "not_found" : nullptr;
+}
+
+// ---- The Gemini key ----------------------------------------------------------------------------------------------
+
+// An agent the API keeps a key for: Gemini's alone, the page's one row.
+inline bool KeyAgent(const char *agent)
+{
+    return agent != nullptr && std::strcmp(agent, "gemini") == 0;
+}
+
+// PUT /api/key's refusal before the service sees the key, null for none: another agent, or no key or an empty one, is
+// bad_value; then a key that is not a key's text (`is_key_text`, gemini_service::IsApiKeyText's answer, which trims)
+// is too_long when its text runs past `key_max`, else bad_shape. The key is judged by Google once stored, never by its
+// shape (SECRETS §4): printable ASCII with no space, kApiKeyMax at most, is all this refuses.
+inline const char *KeyRefusal(const char *agent, const char *key, size_t key_max, bool is_key_text)
+{
+    if (!KeyAgent(agent) || key == nullptr || key[0] == '\0') {
+        return "bad_value";
+    }
+    if (is_key_text) {
+        return nullptr;
+    }
+    return std::strlen(key) > key_max ? "too_long" : "bad_shape";
 }
 
 // ---- Time --------------------------------------------------------------------------------------------------------

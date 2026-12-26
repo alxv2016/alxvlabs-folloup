@@ -31,8 +31,8 @@ constexpr const char *kTag = "web_portal";
 constexpr size_t kServerStack = 8192;
 // Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_UI_PORT §19, The setup page's server).
 constexpr unsigned kServerPriority = 3;
-// The API's routes and the catch-all, with room for the later slices' three writes: the key's two and the time's.
-constexpr size_t kMaxUriHandlers = kApiRoutes + 1 + 3;
+// The API's routes and the catch-all, with room for the later slice's one write: the time's.
+constexpr size_t kMaxUriHandlers = kApiRoutes + 1 + 1;
 // A phone opens two or three sockets at once, and the keep-alives of a closed page go stale: four, and the oldest is
 // purged for a fifth (lru_purge_enable), as Byte 90's. lwIP's sockets are sdkconfig.defaults' LWIP_MAX_SOCKETS.
 constexpr size_t kMaxOpenSockets = 4;

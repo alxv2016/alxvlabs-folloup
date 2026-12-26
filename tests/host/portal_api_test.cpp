@@ -5,8 +5,10 @@
 // route registered is one of web/portal/contract.json's; a write's refusals before its body is read close the
 // connection, and after it keep it; the scan's 202 and its refusals, the page's own ask busy while the saved network is
 // rejoined; a join's three steps and the password handed on unchanged and never logged; the disconnect's and the
-// forget's wait for the service, bounded at half a second; and the forget's name decoded from the query.
-// host-sources: components/web_portal/portal_api.cpp managed_components/espressif__cjson/cJSON/cJSON.c
+// forget's wait for the service, bounded at half a second; the forget's name decoded from the query; and the Gemini
+// key's save and delete run on a task of their own (portal_flash.cpp, real), the key handed on and never logged, with
+// their refusals.
+// host-sources: components/web_portal/portal_api.cpp components/web_portal/portal_flash.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Run: bash tests/host/run.sh portal_api
 
 #include <cstdio>
@@ -21,6 +23,7 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "freertos/task.h"
+#include "gemini_service.h"
 #include "wifi_service.h"
 
 namespace ws = wifi_service;
@@ -92,6 +95,32 @@ void Worker(TickType_t)
         s.ui.ssid.clear();
     }
     s.pending = Service::Pending::kNone;
+}
+
+// --- The Gemini service, and the save's own task -------------------------------------------------------------------
+
+struct Gemini {
+    bool key = false;  // one is stored
+    std::string stored;
+    gemini_service::KeyResult result = gemini_service::KeyResult::kStored;
+    bool clear_ok = true;
+    int saves = 0;
+    int clears = 0;
+    bool on_save_task = true;  // every save and clear ran on the task portal_flash.cpp made
+};
+Gemini g;
+
+bool s_task_fails = false;
+std::string s_running;  // the task running now, "" for the server's
+BaseType_t RunTask(void (*task)(void *), const char *name, void *arg)
+{
+    if (s_task_fails) {
+        return pdFAIL;
+    }
+    s_running = name;
+    task(arg);  // to its end: the host runs one thread
+    s_running.clear();
+    return pdPASS;
 }
 
 std::vector<std::string> s_log;
@@ -223,6 +252,41 @@ bool ForgetNetwork(const std::string &ssid)
     return s.queue_ok;
 }
 }  // namespace wifi_service
+
+namespace gemini_service {
+// The service's own rule, restated: 1 to kApiKeyMax characters of printable ASCII with no space, once trimmed.
+bool IsApiKeyText(const char *text)
+{
+    std::string t = text;
+    t.erase(0, t.find_first_not_of(' '));
+    t.erase(t.find_last_not_of(' ') + 1);
+    bool printable = !t.empty() && t.size() <= kApiKeyMax;
+    for (const char c : t) {
+        printable = printable && c > ' ' && c < 0x7f;
+    }
+    return printable;
+}
+KeyResult SetApiKey(const char *api_key)
+{
+    ++g.saves;
+    g.on_save_task = g.on_save_task && s_running == "portal_save";
+    if (g.result == KeyResult::kStored) {
+        g.stored = api_key;
+        g.key = true;
+    }
+    return g.result;
+}
+bool ClearStoredApiKey()
+{
+    ++g.clears;
+    g.on_save_task = g.on_save_task && s_running == "portal_save";
+    if (g.clear_ok) {
+        g.stored.clear();
+        g.key = false;
+    }
+    return g.clear_ok;
+}
+}  // namespace gemini_service
 
 namespace {
 
@@ -434,6 +498,74 @@ void TestForget()
     host_stub::g_task_delay = nullptr;
 }
 
+// The key's save: on the save's own task, the key handed on unchanged and never logged; its refusals before the
+// service, and the service's own answers.
+void TestKey()
+{
+    Reset();
+    g = Gemini{};
+    host_stub::g_task_create = RunTask;
+    host_stub::g_log_hook = Heard;
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"secret-key-0123456789\"}");
+    Check(Answered(200) && g.stored == "secret-key-0123456789" && g.saves == 1, "a key: stored as sent, 200");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"openai\",\"key\":\"secret-key-0123456789\"}");
+    Check(Refused("bad_value", false), "another agent: bad_value");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"\"}");
+    Check(Refused("bad_value", false), "an empty key: bad_value");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":42}");
+    Check(Refused("bad_value", false), "a key that is not a string: bad_value");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"secret key with spaces\"}");
+    Check(Refused("bad_shape", false), "a key with a space in it: bad_shape");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"" + std::string(129, 'k') + "\"}");
+    Check(Refused("too_long", false), "a key past kApiKeyMax: too_long");
+    Check(g.saves == 1, "none of them reached the service");
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"  secret-key-trimmed  \"}");
+    Check(Answered(200) && g.saves == 2 && g.stored == "  secret-key-trimmed  ",
+          "spaces round a key: handed on as sent, for the service to trim");
+    g.result = gemini_service::KeyResult::kNotStored;
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"secret-key-refused-by-nvs\"}");
+    Check(Refused("save_failed", false), "NVS refused: save_failed");
+    g.result = gemini_service::KeyResult::kStored;
+    s_task_fails = true;
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"secret-key-no-task\"}");
+    Check(Refused("save_failed", false) && g.saves == 3, "no task for the save: save_failed, nothing saved");
+    s_task_fails = false;
+    Check(g.on_save_task, "every save ran on the save's own task, never the server's");
+    bool quiet = true;
+    for (const std::string &line : s_log) {
+        quiet = quiet && line.find("secret") == std::string::npos;
+    }
+    Check(quiet, "no key in the log");
+    host_stub::g_log_hook = nullptr;
+    host_stub::g_task_create = nullptr;
+}
+
+// The key's delete: ?agent=gemini, on the save's own task; none saved is no refusal; NVS's refusal told.
+void TestKeyDelete()
+{
+    Reset();
+    g = Gemini{};
+    g.key = true;
+    host_stub::g_task_create = RunTask;
+    Call("/api/key", HTTP_DELETE, "", "agent=gemini");
+    Check(Answered(200) && !g.key && g.clears == 1 && g.on_save_task, "deleted on the save's own task: 200");
+    Call("/api/key", HTTP_DELETE, "", "agent=gemini");
+    Check(Answered(200) && g.clears == 2, "none saved: 200, the state shows none");
+    Call("/api/key", HTTP_DELETE);
+    Check(Refused("bad_value", false), "no agent: bad_value");
+    Call("/api/key", HTTP_DELETE, "", "agent=openai");
+    Check(Refused("bad_value", false) && g.clears == 2, "another agent: bad_value, nothing cleared");
+    g.clear_ok = false;
+    Call("/api/key", HTTP_DELETE, "", "agent=gemini");
+    Check(Refused("save_failed", false), "NVS refused: save_failed");
+    g.clear_ok = true;
+    s_task_fails = true;
+    Call("/api/key", HTTP_DELETE, "", "agent=gemini");
+    Check(Refused("save_failed", false) && g.clears == 3, "no task for it: save_failed");
+    s_task_fails = false;
+    host_stub::g_task_create = nullptr;
+}
+
 }  // namespace
 
 int main()
@@ -444,6 +576,8 @@ int main()
     TestJoin();
     TestDisconnect();
     TestForget();
+    TestKey();
+    TestKeyDelete();
     std::printf("portal_api: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
