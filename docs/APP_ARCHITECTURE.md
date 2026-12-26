@@ -568,6 +568,15 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   (`fill="currentColor"`).
 - **A change to how it looks is the person's call on a new draft**, at a phone's width in both themes, like the first
   draft. The UI skills' gates for the glass do not judge it.
+- **A button waiting on its request shows a spinner** (`[P]` 2026-12-26, the person's yes on the draft's stills
+  `spinner_1_scan_again` to `spinner_6_sync_time`, light and dark): Lucide's `loader-circle` at `--size-portal-icon`,
+  resting at 45°, leading the unchanged label by the button's own gap, `aria-hidden`. The button reads `aria-busy` and
+  `aria-disabled`, keeps full strength and takes `cursor: progress`. The buttons beside it in the row are disabled and
+  dim as any disabled one does. It turns once a second (`--duration-portal-spin`, linear) only under
+  `prefers-reduced-motion: no-preference`, and holds still otherwise.
+- **The buttons that wait** are Scan again, Join and Disconnect (while the unit joins or lets go), Forget, the key's
+  Save and Delete, Sync time, and Save in the Set by hand drawer. `ui.ts` sets the spinner (`setBusy`, `whileBusy`), and
+  a second press while it waits sends no second write. Escape still closes a drawer whose write waits.
 
 ### Building and embedding
 
@@ -580,9 +589,9 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   print the gzipped total against `budget.json` and exit 1 over it. `embed.py --test` is its self-test.
 - **`www/` is managed, never edited by hand** — `MANAGED` in `.agents/project.py` lists it, by the person's decision
   (`[P]` 2026-12-25, "Commit built page"). A change to the page is built, embedded and committed with its source.
-- **Its size:** 89,315 bytes gzipped of the 120,000 budget, 74 % (`[MEAS]` 2026-12-26, `embed.py`). With it and the
-  server the app is 2,108,960 bytes in its 32 MB slot, and 94 % of the slot is free (`[MEAS]` 2026-12-26,
-  `idf.py build`).
+- **Its size:** 89,748 bytes gzipped of the 120,000 budget, 74 % (`[MEAS]` 2026-12-26, `embed.py`); the buttons'
+  spinners added 433. With it, the server and the wake word the app is 2,351,024 bytes in its 32 MB slot, and 93 % of
+  the slot is free (`[MEAS]` 2026-12-26, `idf.py build`).
 - **The mock and the stills:** `npm run dev` serves the page on the mock. `npx playwright test` takes the stills into
   `web/portal/shots/`, ignored, with the Mac's own Chrome.
 

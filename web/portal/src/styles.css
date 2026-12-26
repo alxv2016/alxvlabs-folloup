@@ -131,7 +131,14 @@ ui-drawer-content > .desc { margin-bottom: var(--space-portal-row); }
 .btn:active:not(:disabled) { translate: 0 1px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .chip:disabled { opacity: .5; cursor: default; }
-.btn.primary[aria-busy="true"] { opacity: 1; }  /* Saving…: the button doing the work keeps its fill, so its word holds 4.5:1; the controls round it dim */
+.btn[aria-busy="true"] { opacity: 1; cursor: progress; }  /* Saving…: the button doing the work keeps its fill, so its word holds 4.5:1; the controls round it dim */
+/* Its spinner leads the label by the button's own gap: Lucide's loader-circle at the icon token, held 45° round (an
+   eighth of a turn) at rest, as drafted. It turns once a second, only where motion is welcome; otherwise it holds
+   still (APP_ARCHITECTURE §10, The page's look). */
+.btn .spin { display: inline-flex; flex: none; width: var(--size-portal-icon); height: var(--size-portal-icon); }
+.btn .spin svg { width: 100%; height: 100%; transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) { .btn .spin svg { animation: spin var(--duration-portal-spin) linear infinite; } }
+@keyframes spin { to { transform: rotate(405deg); } }
 .btn.sm { --btn-h: var(--size-portal-button-small); padding: 0 var(--space-portal-button-small); }
 .btn.icon { width: var(--btn-h); padding: 0; }
 .btn.icon::after { inset: calc((var(--btn-h) - var(--size-portal-hit)) / 2 - 1px); }

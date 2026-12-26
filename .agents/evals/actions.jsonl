@@ -1755,3 +1755,7 @@
 {"at": "2026-12-26T15:34:30", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
 {"at": "2026-12-26T15:35:16", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
 {"at": "2026-12-26T15:35:34", "agent": "claude", "kind": "action", "what": "drove the board from its console", "program": "console_word.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-26T16:18:05", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-26T16:18:12", "agent": "claude", "kind": "action", "what": "wrote the board's flash: the bootloader, the partition table and the app", "program": "flash.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-26T16:18:57", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}
+{"at": "2026-12-26T16:19:19", "agent": "claude", "kind": "action", "what": "reset the board and read its boot", "program": "boot_check.py", "args": "--port /dev/cu.wchusbserial5B790524561"}

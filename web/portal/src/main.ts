@@ -5,7 +5,7 @@ import logo from "./logo.svg?raw"
 import { API_VERSION, Refused, TimedOut, Unreachable, read, write } from "./api"
 import type { KeyCheck, NearbyNetwork, SavedNetwork, State } from "./api"
 import { icon, paint } from "./icons"
-import { $, $$, esc, isTouched, say, toast, touch } from "./ui"
+import { $, $$, esc, isTouched, say, setBusy, setLabel, toast, touch, whileBusy } from "./ui"
 import type { DrawerEl, RadioGroupEl } from "./ui"
 import * as words from "./words"
 
@@ -218,8 +218,12 @@ async function startJoin(ssid: string, password: string | undefined, line: HTMLE
   say($("#err-wifi"), null)
   const fromSheet = drawer("wifi-sheet").open
   joining = { ssid, since: Date.now(), fromSheet }
+  markGo()
   const ok = await commit(() => write("POST", "/api/wifi/join", password === undefined ? { ssid } : { ssid, password }), line)
-  if (!ok) joining = null
+  if (!ok) {
+    joining = null
+    markGo()
+  }
 }
 function settleJoin(s: State): void {
   if (!joining) return
@@ -239,6 +243,7 @@ function settleJoin(s: State): void {
     say($("#err-wifi"), words.joinFailure.other!)
     joining = null
   }
+  markGo()
 }
 
 // ---- the scan the page asks for when it opens
@@ -326,6 +331,8 @@ const canJoin = (): boolean => {
   return !!n && (!n.secure || isSaved(state, n.ssid) || pw.value.length > 0) && !joining
 }
 const actionReady = (): boolean => (leavingPick(state) ? !leaving || leaving.done : canJoin())
+/** The action's button turns while the unit joins or lets go: the wait its "Joining…" or "Disconnecting…" line also says. */
+const markGo = (): void => setBusy(goButton, !!joining || (!!leaving && !leaving.done))
 
 function renderNearby(s: State): void {
   if (!drawer("wifi-sheet").open) return
@@ -342,8 +349,10 @@ function renderNearby(s: State): void {
     $("#nearby-empty-hint").textContent = scanFailed ? words.scanFailedHint : scanning ? "" : words.nearbyNoneHint
     $("#nearby-empty-hint").hidden = scanning && !scanFailed
     $<HTMLButtonElement>("#scan-again").disabled = scanning && !scanFailed
+    setBusy($("#scan-again"), scanning && !scanFailed)
     return
   }
+  setBusy($("#scan-again"), false)
   const now = inUse(s)
   const chosen = pick(s)
   const sig = JSON.stringify([list, chosen, now])
@@ -366,9 +375,10 @@ function renderNearby(s: State): void {
   const hint = $("#join-hint")
   hint.hidden = !now || leave
   hint.textContent = now ? `Joining drops ${now}.` : ""
-  goButton.textContent = leave ? "Disconnect" : "Join"
+  setLabel(goButton, leave ? "Disconnect" : "Join")
   say($("#join-status"), joining ? `Joining ${joining.ssid}…` : leaving ? (leaving.done ? words.disconnected(leaving.ssid) : words.disconnecting(leaving.ssid)) : null)
   goButton.disabled = !actionReady()
+  markGo()
 }
 nearby.addEventListener("click", (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-pick]")
@@ -431,11 +441,13 @@ function renderDetails(s: State): void {
   if (n.connected && n.ip) rows.push(["IP address", n.ip])
   $("#net-rows").innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")
 }
-$("#forget-go").addEventListener("click", async () => {
+$("#forget-go").addEventListener("click", (ev) => {
   const ssid = detailsFor
   if (!ssid) return
-  const ok = await commit(() => write("DELETE", `/api/wifi/saved?ssid=${encodeURIComponent(ssid)}`), $("#err-forget"), (c) => (c === "not_found" ? "Already forgotten" : "Could not forget"))
-  if (ok) closeDrawer("net-details")
+  void whileBusy(ev.currentTarget as HTMLElement, async () => {
+    const ok = await commit(() => write("DELETE", `/api/wifi/saved?ssid=${encodeURIComponent(ssid)}`), $("#err-forget"), (c) => (c === "not_found" ? "Already forgotten" : "Could not forget"))
+    if (ok) closeDrawer("net-details")
+  })
 })
 
 // ---- time
@@ -474,10 +486,10 @@ zoneSelect.addEventListener("change", () => {
   void commit(() => write("PUT", "/api/time", { zone: zoneSelect.value }), timeLine)
 })
 const pad = (n: number): string => String(n).padStart(2, "0")
-$("#sync-time").addEventListener("click", () => {
+$("#sync-time").addEventListener("click", (ev) => {
   const d = new Date()
   const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  void commit(() => write("PUT", "/api/time", { local }), timeLine)
+  void whileBusy(ev.currentTarget as HTMLElement, () => commit(() => write("PUT", "/api/time", { local }), timeLine))
 })
 const handDate = $<HTMLInputElement>("#hand-date")
 const handClock = $<HTMLInputElement>("#hand-clock")
@@ -491,7 +503,7 @@ $("#hand-time").addEventListener("click", (ev) => {
   say($("#err-hand"), null)
   openDrawer("time-hand", ev.currentTarget as Element)
 })
-$("#hand-save").addEventListener("click", async () => {
+$("#hand-save").addEventListener("click", (ev) => {
   if (!state) return
   const t = state.time
   const year = Number(handDate.value.slice(0, 4))
@@ -500,7 +512,9 @@ $("#hand-save").addEventListener("click", async () => {
     return
   }
   const local = `${handDate.value}T${handClock.value}:00`
-  if (await commit(() => write("PUT", "/api/time", { local }), $("#err-hand"))) closeDrawer("time-hand")
+  void whileBusy(ev.currentTarget as HTMLElement, async () => {
+    if (await commit(() => write("PUT", "/api/time", { local }), $("#err-hand"))) closeDrawer("time-hand")
+  })
 })
 
 // ---- Gemini and its key
@@ -560,27 +574,31 @@ keyList.addEventListener("click", (ev) => {
 })
 const keyInput = $<HTMLInputElement>("#key-input")
 keyInput.addEventListener("input", () => void ($<HTMLButtonElement>("#key-save").disabled = keyInput.value.trim() === ""))
-$("#key-save").addEventListener("click", async () => {
+$("#key-save").addEventListener("click", (ev) => {
   const key = keyInput.value.trim()
   if (!key) return
-  const ok = await commit(() => write("PUT", "/api/key", { agent: "gemini", key }), $("#err-key"), (code) => words.keyRefusal(service, "key", code))
-  if (ok) {
-    keyInput.value = ""
-    // The row's button became Delete when the state came in: focus goes back to that one.
-    opener.set(drawer("key-add"), keyList.querySelector<HTMLElement>("[data-key-act]"))
-    closeDrawer("key-add")
-    // Saved is told in the write's own answer; with no Wi-Fi to check it, the toast says why there is no verdict yet.
-    const waiting = state?.agents.checks.gemini === "unchecked" && state.wifi.state !== "connected"
-    toast("success", words.keySaved, waiting ? words.keySavedWifi : "")
-  }
+  void whileBusy(ev.currentTarget as HTMLElement, async () => {
+    const ok = await commit(() => write("PUT", "/api/key", { agent: "gemini", key }), $("#err-key"), (code) => words.keyRefusal(service, "key", code))
+    if (ok) {
+      keyInput.value = ""
+      // The row's button became Delete when the state came in: focus goes back to that one.
+      opener.set(drawer("key-add"), keyList.querySelector<HTMLElement>("[data-key-act]"))
+      closeDrawer("key-add")
+      // Saved is told in the write's own answer; with no Wi-Fi to check it, the toast says why there is no verdict yet.
+      const waiting = state?.agents.checks.gemini === "unchecked" && state.wifi.state !== "connected"
+      toast("success", words.keySaved, waiting ? words.keySavedWifi : "")
+    }
+  })
 })
-$("#key-delete-go").addEventListener("click", async () => {
-  const ok = await commit(() => write("DELETE", "/api/key?agent=gemini"), $("#err-key-delete"), (c) => (c === "save_failed" ? "Could not delete" : (words.refusal[c] ?? "Could not delete")))
-  if (ok) {
-    opener.set(drawer("key-delete"), keyList.querySelector<HTMLElement>("[data-key-act]"))
-    closeDrawer("key-delete")
-    toast("info", words.keyDeleted)
-  }
+$("#key-delete-go").addEventListener("click", (ev) => {
+  void whileBusy(ev.currentTarget as HTMLElement, async () => {
+    const ok = await commit(() => write("DELETE", "/api/key?agent=gemini"), $("#err-key-delete"), (c) => (c === "save_failed" ? "Could not delete" : (words.refusal[c] ?? "Could not delete")))
+    if (ok) {
+      opener.set(drawer("key-delete"), keyList.querySelector<HTMLElement>("[data-key-act]"))
+      closeDrawer("key-delete")
+      toast("info", words.keyDeleted)
+    }
+  })
 })
 
 // ---------------------------------------------------------------- go

@@ -88,6 +88,7 @@
   --shadow-portal-popover: 0 20px 25px -5px rgb(0 0 0 / .1), 0 8px 10px -6px rgb(0 0 0 / .1);
   --duration-portal-switch: 150ms;
   --duration-portal-drawer: 250ms;
+  --duration-portal-spin: 1s;
   --space-portal-line: 2px;
   --space-portal-tight: 4px;
   --space-portal-compact: 6px;

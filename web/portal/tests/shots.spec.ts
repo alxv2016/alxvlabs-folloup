@@ -148,3 +148,45 @@ test("still: the key's row while the check runs, and when a load finds a refusal
   await expect(keyRow(page)).toHaveText("Not accepted")
   await keyStill(page, "6_refused_on_load", info.project.name)
 })
+
+// A button's spinner while its request waits, one still each at the phone's width, with the motion held still (reduced
+// motion): the page, and a zoom on the button's row. The writes are held back by the mock's `x-delay`.
+const waits: [string, string, (p: Page) => Promise<void>, string][] = [
+  ["1_scan_again", "scanning", (p) => p.getByRole("button", { name: /Scan networks/ }).click(), "#scan-again"],
+  ["2_join", "many-nearby", async (p) => {
+    await p.getByRole("button", { name: /Scan networks/ }).click()
+    await p.getByRole("dialog").getByRole("radio", { name: /Workshop/ }).click()
+    await p.locator("#pw").fill("sample-pass")
+  }, "#join-go"],
+  ["3_forget", "default", (p) => p.getByRole("button", { name: "Home network details" }).click(), "#forget-go"],
+  ["4_key_save", "no-key", async (p) => {
+    await p.getByRole("button", { name: "Add Gemini key" }).click()
+    await p.locator("#key-input").fill("AIza-sample-key")
+  }, "#key-save"],
+  ["5_key_delete", "default", (p) => p.getByRole("button", { name: "Delete Gemini key" }).click(), "#key-delete-go"],
+  ["6_sync_time", "default", async () => {}, "#sync-time"],
+]
+for (const [name, fixture, openIt, sel] of waits) {
+  test(`still: the spinner in ${name}`, async ({ page }, info) => {
+    await open(page, info, fixture)
+    await openIt(page)
+    await page.waitForTimeout(500)
+    await page.route("**/api/**", (route) => {
+      const req = route.request()
+      return req.method() === "GET" ? route.continue() : route.continue({ headers: { ...req.headers(), "x-delay": "20000" } })
+    })
+    if (name !== "1_scan_again") await page.locator(sel).click()
+    await expect(page.locator(sel)).toHaveAttribute("aria-busy", "true")
+    await page.mouse.move(0, 0) // the pointer off the button: a hover fill is the pointer's, not the wait's
+    await page.locator(sel).scrollIntoViewIfNeeded()
+    await page.waitForTimeout(150)
+    await page.screenshot({ path: `shots/spinner_${name}_${info.project.name}.png`, animations: "disabled" })
+    const box = (await page.locator(sel).boundingBox())!
+    const x = Math.max(0, box.x - 120)
+    await page.screenshot({
+      path: `shots/spinner_${name}_${info.project.name}_zoom.png`,
+      animations: "disabled",
+      clip: { x, y: box.y - 16, width: Math.min(box.width + 140, 390 - x), height: box.height + 32 },
+    })
+  })
+}
