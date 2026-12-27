@@ -22,3 +22,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 ## From the person
 
 - **2026-12-23, good** (T1) — ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action."
+- **2026-12-27, poor** (T3) — "Why are we calling it "save" you're toggling a hardware feature not saving a file, why did the UX content recommended this?"

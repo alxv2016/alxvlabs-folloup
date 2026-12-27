@@ -14,12 +14,16 @@ namespace dt = design_tokens;
 namespace {
 
 constexpr const char *kTag = "toast";
+// How far a focused control's ring reaches beyond its box at its widest, `focus-offset` and the ring open for reading.
+constexpr int32_t kRingReach = dt::kSpacingFocusOffset + dt::kSpacingStrokeEdit;
 
 ToastState s_state;
 ToastParts s_parts;
 bool s_observing = false;
 lv_obj_t *s_raiser = nullptr;  // the control whose press raised the toast showing, or nullptr; held until LVGL deletes it
-int s_draws = 0;               // boxes built, for a test
+lv_obj_t *s_tap_target = nullptr;  // what a finger presses to press the raiser: itself, or the row round it
+lv_obj_t *s_unringed = nullptr;    // the focused control whose ring this toast took, owed back to it, or nullptr
+int s_draws = 0;                   // boxes built, for a test
 
 const lv_image_dsc_t *MarkOf(ToastKind kind)
 {
@@ -32,15 +36,69 @@ const lv_image_dsc_t *MarkOf(ToastKind kind)
     return &widgets_mark_glyph_toast_warning;
 }
 
-// The box goes, and nothing else: the state is the caller's to have moved already.
+lv_obj_t *Focused()
+{
+    lv_group_t *group = lvgl_display::Group();
+    return group != nullptr ? lv_group_get_focused(group) : nullptr;
+}
+
+// Whether the box stands over `control` or the reach of its ring; only a control of the box's own screen can be under it.
+bool Covers(lv_obj_t *control)
+{
+    if (s_parts.box == nullptr || control == nullptr) {
+        return false;
+    }
+    lv_obj_t *screen = lv_obj_get_parent(s_parts.box);
+    lv_obj_t *o = control;
+    while (o != nullptr && o != screen) {
+        o = lv_obj_get_parent(o);
+    }
+    if (o == nullptr) {
+        return false;
+    }
+    lv_obj_update_layout(screen);
+    lv_area_t under{}, at{};
+    lv_obj_get_coords(s_parts.box, &under);
+    lv_obj_get_coords(control, &at);
+    return at.x1 - kRingReach <= under.x2 && at.x2 + kRingReach >= under.x1 && at.y1 - kRingReach <= under.y2 && at.y2 + kRingReach >= under.y1;
+}
+
+// The focused control under the toast is not focused while it stands: its ring comes off, so none peeks out round the box, and is owed back to it.
+// A control open for editing keeps its ring, as router::ClearRing has it (DESIGN → Exceptions → The toast covers what is under it).
+void TakeRing()
+{
+    lv_obj_t *focused = Focused();
+    if (focused == nullptr || !lv_obj_has_state(focused, LV_STATE_FOCUS_KEY) || !Covers(focused)) {
+        return;
+    }
+    router::ClearRing();
+    if (!lv_obj_has_state(focused, LV_STATE_FOCUS_KEY)) {
+        router::Hold(&s_unringed, focused);
+    }
+}
+
+// The ring goes back to the control it was taken from, in the pass that takes the toast down, while the focus still rests there and the buttons
+// are the input: after a touch no ring shows (DESIGN → Exceptions → The toast covers what is under it).
+void GiveRingBack()
+{
+    lv_obj_t *control = s_unringed;
+    router::Hold(&s_unringed, nullptr);
+    if (control != nullptr && control == Focused() && router::LastInputWasKeys() && !lv_obj_has_state(control, LV_STATE_DISABLED)) {
+        router::Ring(control);
+    }
+}
+
+// The box goes, and the ring it took comes back: the state is the caller's to have moved already.
 void Remove()
 {
     lv_obj_t *box = s_parts.box;
     s_parts = ToastParts{};
     router::Hold(&s_raiser, nullptr);
+    router::Hold(&s_tap_target, nullptr);
     if (box != nullptr) {
         lv_obj_delete(box);
     }
+    GiveRingBack();
 }
 
 void (*s_gone)() = nullptr;  // the screen's word that an outcome was taken away by a press
@@ -60,6 +118,8 @@ void OnBoxDelete(lv_event_t *e)
     if (s_parts.box != nullptr && lv_event_get_target_obj(e) == s_parts.box) {
         s_parts = ToastParts{};
         router::Hold(&s_raiser, nullptr);
+        router::Hold(&s_tap_target, nullptr);
+        router::Hold(&s_unringed, nullptr);
         s_state.Gone();
     }
 }
@@ -69,18 +129,22 @@ void OnBoxDelete(lv_event_t *e)
 void OnRaiserDefocus(lv_event_t *e)
 {
     if (s_raiser != nullptr && lv_event_get_target_obj(e) == s_raiser && s_state.Retract().draw == ToastDraw::kRemove) {
+        if (s_unringed == s_raiser) {
+            router::Hold(&s_unringed, nullptr);  // the focus is leaving it: the group still names it here, and it gets no ring back
+        }
         Dismiss();
     }
 }
 
-// The control that raised the toast: kept while it stands, with a hook on its losing the focus.
-void RaisedBy(lv_obj_t *control)
+// The control that raised the toast, and what a finger presses to press it: kept while it stands, with a hook on the control's losing the focus.
+void RaisedBy(lv_obj_t *control, lv_obj_t *tap_target)
 {
     if (control != nullptr) {
         lv_obj_remove_event_cb(control, OnRaiserDefocus);
         lv_obj_add_event_cb(control, OnRaiserDefocus, LV_EVENT_DEFOCUSED, nullptr);
     }
     router::Hold(&s_raiser, control);
+    router::Hold(&s_tap_target, tap_target != nullptr ? tap_target : control);
 }
 
 void Cue(ToastSound sound)
@@ -92,12 +156,38 @@ void Cue(ToastSound sound)
     }
 }
 
-// A button went down or a finger landed: an outcome goes, in the same pass as the press's own work; a wait stays.
+// Whether the press being made is on the control that raised the toast: for a button, the control has the focus and the toast does not stand over
+// it, which leaves it no focus to press; for a finger, it landed on the control or inside what presses it — read from where the finger is, since
+// LVGL moves no focus before this.
+bool OnRaiser()
+{
+    if (s_raiser == nullptr) {
+        return false;
+    }
+    if (router::LastInputWasKeys()) {
+        lv_group_t *group = lv_obj_get_group(s_raiser);
+        return group != nullptr && lv_group_get_focused(group) == s_raiser && !Covers(s_raiser);
+    }
+    for (lv_obj_t *o = router::PressedObject(); o != nullptr; o = lv_obj_get_parent(o)) {
+        if (o == s_tap_target) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A button went down or a finger landed: an outcome goes, in the same pass as the press's own work; a wait stays, and so does an outcome whose own
+// control is the one pressed. A finger that landed on the card itself presses nothing under it, whatever the kind: the card may go now, so LVGL,
+// which has yet to look for what the finger is on, is told to forget the contact until it lifts (DESIGN → Components → The kit → Toast).
 void OnPress()
 {
-    lv_group_t *group = s_raiser != nullptr ? lv_obj_get_group(s_raiser) : nullptr;
-    const bool on_raiser = group != nullptr && router::LastInputWasKeys() && lv_group_get_focused(group) == s_raiser;
-    if (s_state.Press(on_raiser).draw == ToastDraw::kRemove) {
+    if (!router::LastInputWasKeys() && s_parts.box != nullptr && router::PressedObject() == s_parts.box) {
+        lv_indev_wait_release(lv_indev_active());
+    }
+    if (s_state.Press(OnRaiser()).draw == ToastDraw::kRemove) {
+        // A press rings nothing here: with no ring on the glass the router rings the focused control after this and presses nothing, so a
+        // button's press that takes a covering toast down does only that; a finger takes the ring anyway.
+        router::Hold(&s_unringed, nullptr);
         Dismiss();
     }
 }
@@ -125,6 +215,7 @@ void Build(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_t
     lv_obj_t *box = detail::Bare(screen);
     lv_obj_add_flag(box, LV_OBJ_FLAG_FLOATING);  // out of the screen's flow; the foot is where the screen says
     lv_obj_add_flag(box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // its offset stands outside the box
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);  // no stop and no action: it is found under a finger, which OnPress then drops
     lv_obj_set_style_radius(box, dt::kRoundedMd, 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(box, ui::Level(dt::kColorBackground), 0);
@@ -166,7 +257,7 @@ void Build(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_t
 
 }  // namespace
 
-void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by)
+void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by, lv_obj_t *tap_target)
 {
     if (screen == nullptr) {
         return;
@@ -183,7 +274,8 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
     Cue(step.sound);
     if (step.draw == ToastDraw::kNothing) {
         if (s_state.Showing()) {
-            RaisedBy(raised_by);  // the same news again, from this control
+            RaisedBy(raised_by, tap_target);  // the same news again, from this control
+            TakeRing();                       // a ring a press showed over a wait comes off again
         }
         return;
     }
@@ -193,7 +285,8 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
     }
     Remove();
     Build(screen, kind, words, lowest_top);
-    RaisedBy(raised_by);
+    RaisedBy(raised_by, tap_target);
+    TakeRing();
 }
 
 void SetToastGone(void (*gone)())
@@ -228,6 +321,11 @@ bool ToastWaiting()
 ToastParts ToastNow()
 {
     return s_parts;
+}
+
+bool ToastHoldsRing(const lv_obj_t *control)
+{
+    return control != nullptr && control == s_unringed && router::LastInputWasKeys();
 }
 
 int ToastDraws()

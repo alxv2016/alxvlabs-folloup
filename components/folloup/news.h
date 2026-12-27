@@ -1,5 +1,5 @@
-// The news a screen tells with the kit's Toast when the toast covers a control the focus rests on (FOLLOUP_UI_PORT §10, §11, §12): one copy, so Vibe check, Notes and To-dos cannot
-// drift. Notes and To-dos also share the transcription's news below, one copy of when it shows and in what words.
+// The news a screen tells with the kit's Toast, held while the lock screen covers that screen (FOLLOUP_UI_PORT §10, §11, §12): one copy, so the screens cannot drift. Notes and
+// To-dos also share the transcription's news below, one copy of when it shows and in what words.
 
 #pragma once
 
@@ -22,9 +22,8 @@ inline constexpr int32_t kFooterToastLowest = widgets::FooterTilesTop(kGlassH);
 // whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_UI_PORT §16, §17).
 inline constexpr int32_t kFootButtonToastLowest = kFooterToastLowest - design_tokens::kSpacingXl + design_tokens::kSpacingLg;
 
-// Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast). The toast covers what is under it, and a ring left showing round
-// a control it hides would peek out above it, so the ring comes off while the toast covers the focused control, which keeps the focus; the next press takes an
-// outcome away and shows the ring again, and presses nothing. News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews). Under the LVGL lock.
+// Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast, which takes the ring off a focused control the toast covers and gives
+// it back). News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews). Under the LVGL lock.
 void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top);
 
 // The transcription's news, once, as the Toast in the words the string table gives: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first

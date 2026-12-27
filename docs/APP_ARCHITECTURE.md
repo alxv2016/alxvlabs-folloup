@@ -288,7 +288,8 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
 | `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
 | `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)) |
-| `LastInputWasKeys()` | Whether the press an observer is told of came from the buttons or a finger — how the toast tells a button on the control that raised it from any other press |
+| `LastInputWasKeys()` | Whether the press an observer is told of came from the buttons or a finger — which of the two tests the toast uses for a press on the control that raised it: the group's focus for a button (a control the toast stands over has none to press), the object under the finger for a touch |
+| `PressedObject()` | What the finger that is down landed on, `nullptr` with none or on nothing that takes a press; noted before the press observer runs, since LVGL moves the focus only after. The observer can still drop the contact with LVGL's `lv_indev_wait_release`, as the toast does for a finger on its card |
 | `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
 | `DeleteHandingFocus(obj, next)` | The same, then deletes `obj` |
 | `Hold(&slot, obj)` | Keeps `obj` in `slot` until LVGL deletes it, when the slot becomes nullptr; the slot outlives the object, or lets go of it first |

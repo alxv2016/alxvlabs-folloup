@@ -1,8 +1,9 @@
-// A section view: a column of whole sections of different heights, taller than its view, that turns by section and
-// never scrolls by pixel — the list view's turn, scroll indicator and swipe over content that mixes headings, rows, a
-// block and buttons, which a list view's equal rows cannot hold. A position holds the sections that fit the view,
-// whole, from its first section's top. UP and DOWN walk the sections' own controls and the view turns when the focus
-// leaves it, at once; a swipe up or down turns one position (DESIGN → Components → The kit; DESIGN → Layout → Paging).
+// A section view: a column of sections taller than its view, that moves by items and never scrolls by pixel — the list
+// view's scroll indicator and swipe over content that mixes headings, rows, a block and buttons, which a list view's equal
+// rows cannot hold. An item is a section's own child; the view stands at 0 or at an item's top, as far as the first that
+// shows the end whole. UP and DOWN walk the sections' own controls and the view moves as far as it needs to keep the
+// ringed control whole, with the stop on each side of it; a swipe moves a screenful less one row. What has gone off the
+// top is not drawn, and a control cut at the foot takes no touch (DESIGN → Components → The kit; DESIGN → Layout → Paging).
 
 #pragma once
 
@@ -24,15 +25,16 @@ struct SectionView {
 // the lane, centred on the view, and shows while there is more than one position.
 SectionView MakeSectionView(lv_obj_t *parent, int32_t height);
 // The next section, after those already there: a bare full-width holder, its height the caller's to set, its controls
-// its children, placed by hand. A control's ring is let out of it.
+// its children, placed by hand. A control's ring is let out of it. Its children are the view's items: each one's top is a
+// step, but a label's, which is words under the item above, and a rule's.
 lv_obj_t *MakeSection(const SectionView &view);
-// After the sections' contents and heights are set, and after every change of either: stands each position's sections,
-// gives every control in them its turn (a control that takes the focus off the view turns it), and shows the position
-// that holds the section the view showed first. Controls join the focus group before the first call.
+// After the sections' contents and heights are set, and after every change of either: stands the sections one under the
+// other, finds the positions, gives every control in them its turn (a key's focus on a control moves the view to it), and
+// shows the last position at or above where the view stood. Controls join the focus group before the first call.
 void UpdateSectionView(const SectionView &view);
-int SectionViewPosition(const SectionView &view);  // 0-based
+int SectionViewPosition(const SectionView &view);  // 0-based: which of the places the view can stand at it stands at
 int SectionViewPositions(const SectionView &view);
-// The room UpdateSectionView adds under a band's last section so the last position is as tall as the view, or 0 when
+// The room UpdateSectionView adds under a band's last section so the view can stand at its last position, or 0 when
 // `band` is not a section view's `root`. For the screen audit.
 int32_t SectionViewSpare(lv_obj_t *band);
 

@@ -283,7 +283,7 @@ void LinkReason(const TimeData &data)
 }
 
 // A sync that ended in failure gives back the rollers' edit that Sync took off them: nothing replaced it, so Save can still keep it. Only the rollers' edit: Sync kept the zone before it asked, so a zone
-// pick alone is no longer pending, and the rollers follow the clock again. Or-ed, so a roller edited while the sync ran stays edited, and the network's time that waited for an open roller waits still.
+// pick alone is no longer pending, and the rollers follow the next Sync again. Or-ed, so a roller edited while the sync ran stays edited, and the network's time that waited for an open roller waits still.
 void RestoreEdits(const TimeData &data)
 {
     if (s.sync_took_edits && data.sync.phase != TimePhase::kStarted) {
@@ -299,7 +299,7 @@ void RestoreEdits(const TimeData &data)
 // --- What a press does ------------------------------------------------------------------------------------------------------------------------
 
 // Save keeps the zone and, when a roller was edited or the clock was never set, the rollers' time, with Wi-Fi or without; it never asks the network. A zone alone leaves a set clock running.
-// What was edited is kept, so the rollers follow the clock again; a failed save leaves the rollers' time edited, so Save again tries it again.
+// What was edited is kept, so the rollers follow the next Sync again; a failed save leaves the rollers' time edited, so Save again tries it again.
 void OnSave(lv_event_t *)
 {
     if (s.p.root == nullptr || SyncBusy(Time())) {

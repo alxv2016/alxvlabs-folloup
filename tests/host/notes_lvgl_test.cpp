@@ -689,7 +689,7 @@ void TestTranscribing()
     SaveFrame("n5_wait");
     const Box toast = Coords(widgets::ToastNow().box);
     Check(toast.x1 == 16 && toast.W() == 448 && toast.H() == 64 && toast.y2 + 1 == 720 - 24, "the toast stands 16 in, 448 wide, its foot 24 over the footer's tiles (" + N(toast.y1) + ".." + N(toast.y2) + ")");
-    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr && !lv_obj_has_flag(widgets::ToastNow().box, LV_OBJ_FLAG_CLICKABLE), "the toast is no stop and takes no touch");
+    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr, "the toast is no stop");
     Check(widgets::ToastShowing() && lv_obj_has_state(RowOf(2), LV_STATE_FOCUS_KEY), "a press does not take a wait away and the ring over it stays");
     KeyDown();
     Check(widgets::ToastShowing(), "a press leaves the wait up");

@@ -88,9 +88,9 @@ public:
         step.draw = ToastDraw::kShow;
         return step;
     }
-    // A button went down or a finger landed: an outcome goes, a wait stays. `on_raiser` is a button pressed while the control that raised the
-    // toast has the focus: its own job says the same news again, or moves the focus off it (which retracts the toast then), so the toast
-    // stands through the key-down and is neither taken away nor drawn again — one refresh, no blink.
+    // A button went down or a finger landed: an outcome goes, a wait stays. `on_raiser` is a press on the control that raised the toast — a button
+    // while it has the focus, or a finger on it: its own job says the same news again, or moves the focus off it (which retracts the toast
+    // then), so the toast stands and is neither taken away nor drawn again — no refresh, no blink.
     ToastStep Press(bool on_raiser = false)
     {
         if (showing_ && ToastLeavesOnPress(kind_) && !on_raiser) {

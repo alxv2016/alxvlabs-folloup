@@ -733,8 +733,9 @@ bool AskNetworkTime()
     return timezone_service::RequestSync();
 }
 
-// A sync's end, on LVGL's task under the display's lock: Time's news when Sync asked for it, and on success every bar,
-// Home's date line and Time's rollers follow the clock, as the minute's tick and `tnet` do.
+// A sync's end, on LVGL's task under the display's lock: Time's news when Sync asked for it, and on success every bar
+// and Home's date line follow the clock, as the minute's tick and `tnet` do; Time's rollers only when Sync asked
+// (FOLLOUP_UI_PORT §17).
 constexpr uintptr_t kSyncSucceeded = 1;
 constexpr uintptr_t kSyncAsked = 2;
 

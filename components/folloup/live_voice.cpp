@@ -39,15 +39,13 @@ void Load(VoiceData *data)
 }
 
 // From Settings' toggle, on LVGL's task, whose stack is internal: NVS writes to flash (APP_ARCHITECTURE §11).
-void Store(const VoiceData &data)
+// Only the flipped setting's key is written, so a refused write leaves both kept values as they were.
+bool Store(VoiceSetting which, bool on)
 {
     nvs_handle_t handle;
     esp_err_t err = nvs_open(kNamespace, NVS_READWRITE, &handle);
     if (err == ESP_OK) {
-        err = nvs_set_u8(handle, kMicKey, data.mic ? 1 : 0);
-        if (err == ESP_OK) {
-            err = nvs_set_u8(handle, kWakeKey, data.wake_word ? 1 : 0);
-        }
+        err = nvs_set_u8(handle, which == VoiceSetting::kMic ? kMicKey : kWakeKey, on ? 1 : 0);
         if (err == ESP_OK) {
             err = nvs_commit(handle);
         }
@@ -56,6 +54,7 @@ void Store(const VoiceData &data)
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "voice: not kept: %s", esp_err_to_name(err));
     }
+    return err == ESP_OK;
 }
 
 // The longest a hold waits for the listener to let the microphone go, on LVGL's task. Listening, it lets go within one

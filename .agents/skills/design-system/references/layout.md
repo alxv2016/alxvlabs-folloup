@@ -86,8 +86,8 @@ Does not apply on the Sticky: one glass at one size, no rotation, no window — 
   once (DESIGN → Layout → Regions).
 - **The content's height is what the regions leave** — 800 − 44 − 96 = 660 px with the bar and the footer `[D]`; every
   page of a list, a text or a section view is that tall or less.
-- **One thing turns per screen** — a list or a text view turns its pages, a section view its sections. A list inside a
-  turning page would fight the buttons for which one moves.
+- **One thing turns per screen** — a list or a text view turns its pages, a section view moves by its items (DESIGN →
+  Layout → Paging). A list inside a turning page would fight the buttons for which one moves.
 - **A footer holds no legend of what UP, DOWN and OK do**, ever — not on a roller, not on a sheet (DESIGN → Layout →
   Regions).
 - **LVGL: the regions are objects on the screen in a column** — the bar and the footer fixed heights, the content

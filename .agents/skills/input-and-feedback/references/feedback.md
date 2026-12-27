@@ -124,8 +124,9 @@ never wonders whether FolloUp heard them.**
 | The outcome | A toast or the status line in words, with `sound.success` or `sound.error` as the words are set | The words are the record; the sound says it landed |
 | A view of data | Each of its states drawn — empty, loading, error | A blank view says nothing |
 
-- **A toast's outcome stays until the next press or touch retracts it** — nothing leaves on a timer (DESIGN → Motion
-  → Waits and things that update on their own).
+- **A toast's outcome stays until the next press or touch retracts it**, except a press on the control that raised it.
+  Nothing leaves on a timer (DESIGN → Motion → Waits and things that update on their own; DESIGN → Components → The
+  kit → Toast).
 - **The status line's news is one partial of its 80 px band**, and the same words again draw nothing but sound again,
   so a press always hears its outcome (STICKY_DESIGN_TOKENS §5).
 - **News under an overlay waits** — it is drawn and sounded as the overlay closes.

@@ -88,7 +88,7 @@ both scripts' self-tests and the accessibility check on the UI files.
 19. **Say a change that appears without moving focus in the status line, with its sound** — `sound.success` or
     `sound.error` as the words are set, info silent (WCAG 4.1.3; ACCESSIBILITY §10).
 20. **Time nothing to leave** — a status line stays until the next change of screen or its caller retracts it, a
-    toast's outcome until the next press; a password's last character is the one exception (WCAG 2.2.1;
+    toast's outcome until the next press not on its raiser; a password's last character is the one exception (WCAG 2.2.1;
     ACCESSIBILITY §8).
 21. **Name each error in words where the person is, with what to do next; ask for an entry in the fewest presses**
     (WCAG 3.3.1, 3.3.3, 3.3.8; ACCESSIBILITY §9).

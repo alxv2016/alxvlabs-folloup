@@ -17,6 +17,7 @@ a skill or the agent.
 | Item | Since | From the person | Looks for |
 | --- | --- | --- | --- |
 | L1 | 2026-12-23 | ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action." | A confirm button labelled "Ok" scored down although its title names the action and its message asks the question (T1; DESIGN.md → Labels and states); a bare "OK" fails only where neither says what it does |
+| L2 | 2026-12-27 | "Why are we calling it "save" you're toggling a hardware feature not saving a file, why did the UX content recommended this?" | A string that says "save" or "saved" about a control that switches a device feature — a Mic or Wake word flip, refused or kept — where nothing the person made is being kept; the words name the switch's own act, "turn on" or "turn off" (T3) |
 
 ## Quality
 
@@ -49,3 +50,4 @@ a row is recorded and promoted.
 | --- | --- | --- | --- | --- |
 | T1 | 2026-12-23 | ""Ok" this is still a clear word, the title of the modal already tells the user it's Shut down process the description is a question the user clicks OK to confirm the action." (good) | `clear` | [.agents/evals/anchors/ux-designer/clear.md](../evals/anchors/ux-designer/clear.md) |
 | T2 | 2026-12-23 | "Up + Ok is not hidden as it's part of the onboarding screen that teaches the user the button interaction." (good) | `learnability` | [.agents/evals/anchors/ux-designer/learnability.md](../evals/anchors/ux-designer/learnability.md) |
+| T3 | 2026-12-27 | "Why are we calling it "save" you're toggling a hardware feature not saving a file, why did the UX content recommended this?" (poor; a miss — the judge had scored it 4) | `clear` | [.agents/evals/anchors/ux-designer/clear.md](../evals/anchors/ux-designer/clear.md) |

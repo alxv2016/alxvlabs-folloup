@@ -77,8 +77,6 @@ constexpr int32_t kFirstRowY = kHeadingBlock;
 constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
 constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
 constexpr int32_t kDescH = 3 * kCaptionLine;
-// A toggle row with a disabled reason: the name's line, `xs` and the reason's (widgets/src/internal/setting_row.cpp).
-constexpr int32_t kReasonRowH = dt::kTypographyLabel.line_px + dt::kSpacingXs + kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
 // line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
 constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
@@ -90,10 +88,8 @@ constexpr int32_t kStorageH = kSetupY + kRowH;
 
 static_assert(kPageY == 108 && kPageH == 596, "the page stands from the title's foot to the footer's top");
 static_assert(kDescY == 186 && kCaptionLine == 32, "the description stands under the name's line box in the 26 px scale");
-// The section view turns by whole sections: Network and Voice are the first position at their tallest, and Storage
-// never fits under them.
-static_assert(kDescY + kDescH + kSecondRowY + kReasonRowH <= kPageH, "Network and Voice fit one view");
-static_assert(2 * (kSecondRowY + kRowH) + kStorageH > kPageH, "Storage is the second position");
+// The page is taller than its view at every state, so the section view steps it, by rows (widgets/section_view.h).
+static_assert(2 * (kSecondRowY + kRowH) + kStorageH > kPageH, "the page is taller than its view");
 
 struct State {
     Parts p;
@@ -182,24 +178,61 @@ void OnAccessPointToggled(lv_event_t *e)
     }
 }
 
+// A refused write left the model as it was, so `Apply` has turned the switch back; the error toast says so in the same
+// pass on LVGL's task, so the glass is refreshed once, as for the access point's failed start. The switch raised it: OK
+// on it again, or a tap on its row, leaves it standing, and a second refusal in the same words draws nothing.
+void TellNotKept(const widgets::ToggleRow &row, const char *words)
+{
+    widgets::ShowToast(s.p.root, widgets::ToastKind::kError, words, kFooterToastLowest, row.toggle, row.root);
+}
+
+// Whether the toast standing says `words`.
+bool ToastSays(const char *words)
+{
+    const lv_obj_t *label = widgets::ToastShowing() ? widgets::ToastNow().words : nullptr;
+    return label != nullptr && std::strcmp(lv_label_get_text(label), words) == 0;
+}
+
+// The flip was kept, so a toast still saying this switch did not turn goes: its own press left it standing.
+void DropNotKept(const char *turn_on, const char *turn_off)
+{
+    if (ToastSays(turn_on) || ToastSays(turn_off)) {
+        widgets::ClearToast();
+    }
+}
+
 // Mic and Wake word are kept at once (FOLLOUP_UI_PORT §20). Mic also says so on the footer's mic of every screen that
 // stands, in the same frame.
 void OnMicToggled(lv_event_t *e)
 {
     if (s.p.root != nullptr) {
-        SetMic(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
-        RefreshFooterMics();
+        const bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+        const bool kept = SetMic(on);
+        if (kept) {
+            DropNotKept(words::kMicTurnOnFailed, words::kMicTurnOffFailed);
+            RefreshFooterMics();
+        }
         const SettingsData &data = Settings();
         Apply(data, Status());
+        if (!kept) {
+            TellNotKept(s.p.mic, on ? words::kMicTurnOnFailed : words::kMicTurnOffFailed);
+        }
     }
 }
 
 void OnWakeWordToggled(lv_event_t *e)
 {
     if (s.p.root != nullptr) {
-        SetWakeWord(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+        const bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+        const bool kept = SetWakeWord(on);
+        if (kept) {
+            DropNotKept(words::kWakeWordTurnOnFailed, words::kWakeWordTurnOffFailed);
+        }
         const SettingsData &data = Settings();
         Apply(data, Status());
+        if (!kept) {
+            TellNotKept(s.p.wake_word, on ? words::kWakeWordTurnOnFailed : words::kWakeWordTurnOffFailed);
+        }
     }
 }
 
@@ -218,8 +251,11 @@ void OnFormat(lv_event_t *)
         return;
     }
     if (!Settings().card) {
-        widgets::ShowToast(s.p.root, widgets::ToastKind::kError, kFormatNoCard, kFooterToastLowest, s.p.format);  // raised by Format SD: a second OK says it again and draws nothing
+        widgets::ShowToast(s.p.root, widgets::ToastKind::kError, kFormatNoCard, kFooterToastLowest, s.p.format);  // raised by Format SD: a second OK or tap says it again and draws nothing
         return;
+    }
+    if (ToastSays(kFormatNoCard)) {
+        widgets::ClearToast();  // a card has gone in: this press asks to format it, so the news it raised before is no longer true
     }
     OpenFormatDialog();
 }
@@ -423,8 +459,8 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
     s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kSettings);
 
-    // The page, from the title's foot to the footer's top: its sections turn by position, never by pixel, with the
-    // kit's scroll indicator.
+    // The page, from the title's foot to the footer's top: it moves by rows, never by pixel, with the kit's scroll
+    // indicator.
     s.p.view = widgets::MakeSectionView(root, kPageH);
     lv_obj_add_flag(s.p.view.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.view.frame, kColumnX, kPageY);
@@ -490,17 +526,7 @@ namespace {
 // Whether the toast standing is a format's outcome, told once and never again.
 bool FormatOutcomeShowing()
 {
-    const lv_obj_t *words = widgets::ToastShowing() ? widgets::ToastNow().words : nullptr;
-    const char *text = words != nullptr ? lv_label_get_text(words) : nullptr;
-    if (text == nullptr) {
-        return false;
-    }
-    for (const char *outcome : {kFormatDone, kFormatFailed, kFormatGone}) {
-        if (std::strcmp(text, outcome) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone);
 }
 
 // The Gemini key's news as the Toast, once: the model keeps `told`, so a screen built again after it shows nothing and sounds nothing, and a refusal that came while Settings was covered is told

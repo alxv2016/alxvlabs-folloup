@@ -135,6 +135,9 @@ void ClearRing();
 void SetPressObserver(void (*seen)());
 // Whether the press the observer is being told of came from the buttons (true) or a finger (false): the last input given, noted before the observer runs.
 bool LastInputWasKeys();
+// What the finger that is down landed on, as LVGL finds it — nullptr with no finger down, or on nothing that takes a press. Noted before the observer
+// runs, so it can tell a tap on one control from a tap elsewhere.
+lv_obj_t *PressedObject();
 // Hides or shows `obj`. Hiding it when the focused control is `obj` or inside it hands focus to `next` first — ringed only if
 // the focused control was — or, with no `next`, takes the ring and the focus state off it, its group still naming it. Showing
 // moves nothing.

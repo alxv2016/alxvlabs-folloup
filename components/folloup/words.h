@@ -53,6 +53,12 @@ inline constexpr const char *kTooShort = "Recording too short to keep. Hold AI l
 inline constexpr const char *kNoSpeech = "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer.";
 // A hold while Settings' Mic is off (FOLLOUP_UI_PORT §20).
 inline constexpr const char *kMicOff = "Mic is off. Turn it on in Settings.";
+// A flip of Settings' Mic or Wake word whose write was refused: the switch is back where it was
+// (`voice_toast_strings3.md`, "A"; FOLLOUP_UI_PORT §20).
+inline constexpr const char *kMicTurnOffFailed = "Mic didn\xE2\x80\x99t turn off. Try again.";
+inline constexpr const char *kMicTurnOnFailed = "Mic didn\xE2\x80\x99t turn on. Try again.";
+inline constexpr const char *kWakeWordTurnOffFailed = "Wake word didn\xE2\x80\x99t turn off. Try again.";
+inline constexpr const char *kWakeWordTurnOnFailed = "Wake word didn\xE2\x80\x99t turn on. Try again.";
 inline constexpr const char *kSavedNoTranscriptLimit = "Saved, no transcript. Gemini\xE2\x80\x99s at its limit; try later.";
 inline constexpr const char *kSavedNoTranscript = "Saved, no transcript. Open it to try again.";
 

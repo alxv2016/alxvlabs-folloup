@@ -1,8 +1,8 @@
 // Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15, §20). The title, then a
 // section view of three sections: Network (the Wi-Fi and Access point toggles, and under the access point's row the
 // network to join and the setup page's address while it is on), Voice (the Mic and Wake word toggles) and Storage (the
-// SD card's status, Format SD and Setup guide); Network and Voice are one position and Storage the next. Under it the
-// global footer, whose Settings tile is its own. Format SD asks first, and its outcome comes as the kit's Toast.
+// SD card's status, Format SD and Setup guide); the page is taller than its view and moves by rows. Under it the global
+// footer, whose Settings tile is its own. Format SD asks first, and its outcome comes as the kit's Toast.
 
 #pragma once
 

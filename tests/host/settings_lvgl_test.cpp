@@ -1,8 +1,8 @@
 // Host test of Settings (components/folloup/settings.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast and Dialog, on the computer with no
-// board: every state the approved draft draws — at rest, the Wi-Fi toggle ringed, Wi-Fi off, the access point on with its network and address under its row, Mic off, Storage's position,
+// board: every state the approved draft draws — at rest, the Wi-Fi toggle ringed, Wi-Fi off, the access point on with its network and address under its row, Mic off, the page at its end,
 // no card, each button ringed, the confirm dialog, the wait, each outcome — drawn as the glass draws it, partial and full, to build/host/settings/*.pgm for the gate-2 sheet beside the
 // approved mock, and what must hold of them: the column and its gaps, the walk (the old Settings' controls and Voice's two, then the footer) and where it opens, the two Network toggles and
-// their coupling, the Voice toggles and what Mic off disables (TestVoice), the page's turn by key and by swipe with its indicator (TestTurn), the storage status, Format SD
+// their coupling, the Voice toggles and what Mic off disables (TestVoice), the page's move by rows, by key and by swipe, with its indicator (TestTurn), the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
 // Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
 // and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19). The access point's failed start: the toggle Off and the error toast in one refresh,
@@ -62,6 +62,7 @@ bool s_finger = false;
 int s_success = 0, s_error = 0, s_at_end = 0;
 int s_voice_stores = 0;                          // how many times Settings had the voice settings kept
 folloup::VoiceData s_voice_stored = {true, true};  // what was kept last
+bool s_voice_refuses = false;                      // the store answers false and keeps nothing, as a refused NVS write
 }  // namespace
 
 namespace lvgl_display {
@@ -328,6 +329,7 @@ void Ready()
     folloup::sticky::Close();
     router::PopToRoot();
     Settle();
+    s_voice_refuses = false;
     folloup::SetMic(true);  // a new Sticky's
     folloup::SetWakeWord(true);
     world::Reset();
@@ -569,12 +571,14 @@ std::unique_ptr<router::Screen> StandIn()
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
+// Which of the places the page can stand at it stands at, and how far down the page that is, px.
 int Position() { return widgets::SectionViewPosition(P().view); }
+int Offset() { return lv_obj_get_scroll_y(P().view.root); }
 // The scroll indicator's black thumb and the glass's lane, in the glass's coordinates.
 Box Thumb() { return Coords(P().view.indicator.thumb); }
 
-// The column at rest: the title at the column's x `md` under the bar, the page under it to the footer; at the top position Network's and Voice's two toggle rows each, each by its gap, with nothing
-// under Wake word; the lane.
+// The column at rest: the title at the column's x `md` under the bar, the page under it to the footer; at the top Network's and Voice's two toggle rows each, each by its gap, Storage under
+// them with Setup guide cut at the foot; the lane.
 void TestLayout()
 {
     Ready();
@@ -606,33 +610,43 @@ void TestLayout()
           "the rows read Mic On and Wake word On, a new Sticky's");
     Check(vrule.x1 == 28 && vrule.x2 == 451 && vrule.H() == 2 && vrule.y1 == wake.y1 - 1, "the same hairline stands between them (y " + N(vrule.y1) + ")");
     Check(Hidden(p.wake_word.reason), "no reason under Wake word while Mic is on");
-    // Read left of the lane: the page under the Wake word row is white to the footer.
-    const Box under = Ink(0, wake.y2 + 1, 466, band.y2);
-    Check(under.x2 < under.x1, "nothing stands under Wake word, down to the footer (ink x " + N(under.x1) + ".." + N(under.x2) + ")");
+    // Storage follows at once: the page is one column, and Setup guide is cut by its foot.
+    Check(Coords(p.h_storage).y1 == 476 && Coords(p.format).y1 == 608 && Coords(p.setup_guide).y1 == 684 && Coords(p.setup_guide).y2 > band.y2,
+          "Storage stands under Voice, from y 476, Format SD at 608, Setup guide from 684 and cut at the foot (" + N(Coords(p.h_storage).y1) + ", " + N(Coords(p.format).y1) + ", " + N(Coords(p.setup_guide).y1) + ")");
     Check(mic.y1 - ap.y2 - 1 == 56 && Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
           "the toggle is 72 by 32 at the column's right edge, 16 over and under it");
-    // The lane: two positions, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
+    // The lane: two places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
     const Box lane = Coords(p.view.indicator.lane);
-    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0 && !Hidden(p.view.indicator.lane), "two positions, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
-    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().H() == 124,
-          "the lane at x 467, 248 long from y 282, the thumb the view's half at its top (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "+" + N(Thumb().H()) + ")");
-    Check(Coords(p.h_storage).y1 >= Coords(p.footer).y1, "Storage is off the top position");
+    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0 && Offset() == 0 && !Hidden(p.view.indicator.lane), "two places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
+    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().y2 == 507,
+          "the lane at x 467, 248 long from y 282, the thumb at y 282-507 (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
     SaveFrame("g1_rest");
 }
 
-// Storage's position: its heading where Network's stood, 12 to the status, 16 to Format SD, 12 to Setup guide.
+// The rows of the glass from the title's foot up to the page's top: the ring's room over the view, where nothing of the page may show.
+std::vector<uint8_t> OverPage()
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    return std::vector<uint8_t>(s_l8 + 100 * kW, s_l8 + 108 * kW);
+}
+
+// The end of the page, one row step down: the Network heading has left, Storage stands whole with 12 px of white under Setup guide: 12 to the status, 16 to Format SD, 12 to Setup guide.
 void TestLayoutStorage()
 {
     Ready();
     Open();
     const fs::Parts p = P();
     const Box band = Coords(p.view.frame), lane = Coords(p.view.indicator.lane);
+    const std::vector<uint8_t> over = OverPage();
     Swipe(+1);
-    Check(Position() == 1 && Thumb().y2 == lane.y2 && Thumb().y1 == 282 + 248 - 124, "a swipe up turns to Storage, the thumb at the lane's foot (" + N(Thumb().y1) + ")");
+    Check(Position() == 1 && Offset() == 56 && Thumb().y1 == 304 && Thumb().y2 == lane.y2, "a swipe up stands the page at its end, 56 down, the thumb at y 304-529 (" + N(Offset()) + ", " + N(Thumb().y1) + ")");
     const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), fmt = Coords(p.format), setup = Coords(p.setup_guide);
-    Check(hs.y1 == 108 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg, "the Storage heading's words stand `lg` 24 under the view's top (" + N(hs.y1) + ")");
-    Check(Coords(p.wake_word.root).y2 < 108, "nothing of Voice shows at Storage");
-    Check(fmt.y1 == 240 && setup.y1 == 316 && setup.y2 == 379, "Format SD at y 240 and Setup guide at 316 to 379, the draft's places");
+    Check(hs.y1 == 420 && hs.y1 == Coords(p.wake_word.root).y2 + 1 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg,
+          "the Storage heading stands `lg` 24 under the Wake word row, from y 420 (" + N(hs.y1) + ")");
+    Check(lv_obj_get_style_opa(p.h_network, LV_PART_MAIN) == LV_OPA_TRANSP && OverPage() == over, "what has gone off the top is not drawn: the title's foot is as at the top");
+    Check(Coords(p.wifi.root).y1 == 108 && lv_obj_get_style_opa(lv_obj_get_parent(p.wifi.root), LV_PART_MAIN) == LV_OPA_COVER, "the Wi-Fi row stands at the page's top");
+    Check(fmt.y1 == 552 && setup.y1 == 628 && setup.y2 == 691, "Format SD at y 552 and Setup guide at 628 to 691, 12 px over the footer");
     const int status_y = hs.y2 + 1 + dt::kSpacingStepGap;
     Check(bar.y1 == status_y && bar.x1 == 24 + 44 + 4 && bar.x2 == 455 && bar.H() == 12, "the bar stands `step-gap` 12 under the heading, `xs` after the glyph's 44 px box, to the column's right edge (" + N(bar.x1) + ".." + N(bar.x2) + ", y " + N(bar.y1) + ")");
     Check(icon.W() == 26 && icon.H() == 34 && icon.x1 == 24 + (44 - 26) / 2 && icon.y1 == status_y + (48 - 34) / 2, "the SD card glyph, 26 by 34, is centred in its 44 box and the status's 48 (" + N(icon.x1) + ", " + N(icon.y1) + ")");
@@ -644,7 +658,31 @@ void TestLayoutStorage()
     Check(setup.y2 + dt::kFocusRingReach < band.y2, "Setup guide and its ring end inside the page");
     SaveFrame("g1_store");
     Swipe(-1);
-    Check(Position() == 0, "a swipe down turns back to the top");
+    Check(Position() == 0 && Offset() == 0 && lv_obj_get_style_opa(p.h_network, LV_PART_MAIN) == LV_OPA_COVER, "a swipe down stands the page at its top again, the Network heading back");
+}
+
+// A button the page cuts at its foot takes no tap until it is whole; a swipe that starts on it still moves the page.
+void TestCutButton()
+{
+    Ready();
+    Open();
+    const fs::Parts p = P();
+    Box setup = Coords(p.setup_guide);
+    lv_obj_t *focused = lv_group_get_focused(G());
+    ResetDirty();
+    Finger(240, setup.y1 + 10, true);
+    Settle();
+    Finger(240, setup.y1 + 10, false);
+    Settle();
+    Check(router::Depth() == 2 && lv_group_get_focused(G()) == focused && !lv_obj_has_state(p.setup_guide, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
+          "a tap on the cut Setup guide does nothing: no screen, no focus, no pressed look, no refresh (" + N(s_frames) + " frames)");
+    Swipe(+1, setup.y1 + 10);
+    Check(router::Depth() == 2 && Offset() == 56, "a swipe starting on it moves the page and opens nothing");
+    setup = Coords(p.setup_guide);
+    Tap(setup);
+    Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root(), "whole, it takes the tap");
+    Click(folloup::welcome::PartsNow().carousel.skip);
+    Check(router::Depth() == 2 && Offset() == 56, "and Settings keeps its place");
 }
 
 // The walk is the old Settings' controls with Voice's two between them, then the five tiles; it opens on the Wi-Fi toggle with no ring.
@@ -716,13 +754,15 @@ void TestAccessPoint()
           "the mock's places: the description y 294-389, the Voice heading from 390, Mic at 446, Wake word at 510 (" + N(desc.y1) + ", " + N(hv.y1) + ", " + N(mic.y1) + ", " + N(Coords(p.wake_word.root).y1) + ")");
     Check(desc.y1 == ap.y1 + (64 + 36) / 2 + dt::kSpacingPairMd && desc.y1 > ap.y2, "it stands `pair-md` 16 under the name's line box, below the row's own box (y " + N(desc.y1) + ", the row ends " + N(ap.y2) + ")");
     Check(hv.y1 == desc.y2 + 1, "the Voice heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hv.y1) + " against " + N(desc.y2 + 1) + ")");
-    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0, "Network and Voice still make the top position, Storage the next");
+    Check(widgets::SectionViewPositions(p.view) == 4 && Position() == 0 && Thumb().y1 == 282 && Thumb().y2 == 449,
+          "with the access point on the page has four places to stand, the thumb at y 282-449 (" + N(widgets::SectionViewPositions(p.view)) + ", " + N(Thumb().y2) + ")");
     Check(lv_obj_get_group(p.description) == nullptr, "the description is no stop");
     SaveFrame("g3_ap_on");
     Ring(p.access_point.toggle);
     SaveFrame("g3_ring_ap");
     Ring(p.format);
-    Check(Position() == 1 && Coords(p.format).y1 == 240, "with the access point on too, Format SD's position is Storage's, at its place (y " + N(Coords(p.format).y1) + ")");
+    Check(Position() == 3 && Offset() == 282 && Coords(p.format).y1 == 424 && Coords(p.setup_guide).y2 == 563,
+          "Setup guide, the stop after Format SD, whole: the page stands 282 down, its end (" + N(Offset()) + ", Format SD at " + N(Coords(p.format).y1) + ")");
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup && folloup::Status().gemini_ready, "the bar's Wi-Fi glyph says phone setup, and the star stays");
@@ -834,12 +874,12 @@ void TestStorage()
     CardIn(true);
     Check(TextOf(q.sd_free) == "28.4 GB free" && s_frames == 1, "the card put back is drawn in one frame (" + N(s_frames) + ")");
     Check(std::string(widgets::NavFooterMicName(q.footer)) == "Ready to record", "and the footer's mic is ready again");
-    // At Storage's position a card change moves nothing.
+    // With the page at its end, on Format SD, a card change moves nothing.
     Ring(q.format);
     const int storage_y = Coords(q.h_storage).y1;
     CardIn(false);
     Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format && Ringed(q.format),
-          "the card taken out at Storage leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
+          "the card taken out with the page at its end leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
     CardIn(true);
     Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
     // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
@@ -854,8 +894,8 @@ void TestStorage()
     SaveFrame("g7_extremes");
 }
 
-// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page turns when the focus leaves it, to
-// Storage at Format SD and back at Wake word, and stays on Storage while the tiles are walked, until Wi-Fi.
+// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page moves by rows, as far
+// as keeps the stop on each side of the ring whole: to its end at Format SD, where it stays while the tiles are walked, and to its top at Wi-Fi.
 void TestWalk()
 {
     Ready();
@@ -876,14 +916,49 @@ void TestWalk()
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 1, "UP from the tiles reaches Setup guide on Storage's position");
+    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 1, "UP from the tiles reaches Setup guide at the page's end");
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 0, "UP from Format SD turns back to the top and reaches Wake word");
+    Up();
+    Up();
+    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1, "UP to the Access point row finds every stop whole, and the page stays");
+    Up();
+    Check(lv_group_get_focused(G()) == p.wifi.toggle && Position() == 0, "UP to Wi-Fi, the first stop, stands the page at its top, the Network heading shown");
 }
 
-// The turn by key and by swipe: one refresh a turn, the ring in the same frame; a swipe turns one position and drops the ring, the next key rings the first control in view; at an end it sounds
-// at-end and turns nothing; a swipe that starts on a control neither presses nor flips it.
+// The walk with the access point on, the page's four places: one stop is kept whole ahead of the ring, down and up, and the page moves as far as that needs.
+void TestWalkAccessPoint()
+{
+    Ready();
+    AccessPointByTap(true);
+    const fs::Parts p = P();
+    lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.format, p.setup_guide};
+    const int down_at[] = {0, 0, 0, 120, 282, 282};
+    for (size_t i = 1; i < 6; ++i) {
+        Down();
+        Check(lv_group_get_focused(G()) == down[i] && Offset() == down_at[i], "access point on, DOWN step " + N(static_cast<int>(i)) + " stands the page " + N(down_at[i]) + " down (" + N(Offset()) + ")");
+    }
+    const int up_at[] = {282, 282, 120, 56, 0};
+    for (size_t i = 0; i < 5; ++i) {
+        Up();
+        Check(lv_group_get_focused(G()) == down[4 - i] && Offset() == up_at[i], "access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" + N(Offset()) + ")");
+    }
+    // A swipe is a screenful less one row, so from the top it reaches the end; the focus, gone off the top, goes to the first control whole in view with no ring.
+    Swipe(+1);
+    Check(Offset() == 282 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle), "a swipe up reaches the end, the focus on Mic, the first control whole in view (" + N(Offset()) + ")");
+    Swipe(-1, 130);  // from the Voice heading: a finger that lands on a control moves the focus to it
+    Check(Offset() == 0 && lv_group_get_focused(G()) == p.mic.toggle, "a swipe down reaches the top, the focus where it was, still whole");
+    // With Mic off the keys skip Wake word, so the stop kept ahead of Mic is Format SD.
+    folloup::SetMic(false);
+    Open();
+    Ring(P().mic.toggle);
+    Check(Offset() == 120 && Coords(P().format).y2 <= Coords(P().view.frame).y2, "with Mic off, Mic ringed keeps Format SD whole, the stop after it (" + N(Offset()) + ")");
+    folloup::SetMic(true);
+    Open();
+}
+
+// The page moving by key and by swipe: one refresh a step, the ring in the same frame; a swipe drops the ring and leaves the focus on a control still whole, the next key ringing it; a focus
+// the swipe takes off the glass goes to the first control whole in view; at an end it sounds at-end and moves nothing; a swipe that starts on a control neither presses nor flips it.
 void TestTurn()
 {
     Ready();
@@ -893,50 +968,50 @@ void TestTurn()
     Settle();
     ResetDirty();
     PressKey(LV_KEY_NEXT);
-    Check(Position() == 1 && lv_group_get_focused(G()) == p.format && Ringed(p.format) && s_refreshes == 1,
-          "DOWN from Wake word turns to Storage and rings Format SD in ONE refresh (" + N(s_refreshes) + ")");
-    Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 379, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
+    Check(Offset() == 56 && lv_group_get_focused(G()) == p.format && Ringed(p.format) && s_refreshes == 1,
+          "DOWN from Wake word rings Format SD and steps the page in ONE refresh (" + N(s_refreshes) + ")");
+    Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 691, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("turn_key");
     ResetDirty();
     PressKey(LV_KEY_PREV);
-    Check(Position() == 0 && lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && s_refreshes == 1, "UP turns back in one refresh, Wake word ringed (" + N(s_refreshes) + ")");
+    Check(Offset() == 56 && lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && s_refreshes == 1,
+          "UP back to Wake word moves the ring alone: every stop beside it is whole (" + N(s_refreshes) + ")");
 
-    // A swipe up from the blank room under Voice turns to Storage; the ring goes, and the next key rings Format SD, pressing nothing.
+    // A swipe down stands the page at its top; the ring goes, and the focus, still whole, stays on Wake word.
     const int at_end = s_at_end;
     ResetDirty();
-    Swipe(+1, 640);
-    // Two frames that differ: the finger down takes the ring, the lift turns. The display sends no frame identical to the glass.
-    Check(Position() == 1 && !Ringed(p.wake_word.toggle) && !Ringed(p.format) && s_at_end == at_end && s_frames == 2,
-          "a swipe up drops the ring and turns one position, two frames (" + N(s_frames) + " frames, position " + N(Position()) + ")");
-    Check(lv_group_get_focused(G()) == p.format, "the swipe hands the focus to Format SD, the new position's first control");
+    // From y 440, the Storage heading at the end and the Wake word row at the top: no button, so no pressed look is drawn.
+    Swipe(-1, 440);
+    // Two frames that differ: the finger down takes the ring, the lift moves the page. The display sends no frame identical to the glass.
+    Check(Offset() == 0 && !Ringed(p.wake_word.toggle) && s_at_end == at_end && s_frames == 2 && lv_group_get_focused(G()) == p.wake_word.toggle,
+          "a swipe drops the ring and moves the page, two frames, the focus where it was (" + N(s_frames) + " frames, " + N(Offset()) + ")");
     ResetDirty();
-    Swipe(-1, 640);
-    Check(Position() == 0 && s_frames == 1, "with no ring a swipe is the turn's one frame (" + N(s_frames) + ")");
-    Check(lv_group_get_focused(G()) == p.wifi.toggle && !Ringed(p.wifi.toggle), "the swipe back hands the focus to Wi-Fi, no ring");
-    Swipe(+1, 640);
-    Check(lv_group_get_focused(G()) == p.format && !Ringed(p.format), "a swipe up hands the focus to Format SD before any key, no ring");
+    Swipe(+1, 440);
+    Check(Offset() == 56 && s_frames == 1, "with no ring a swipe is the page's one frame (" + N(s_frames) + ")");
     KeyDown();
-    Check(lv_group_get_focused(G()) == p.format && Ringed(p.format) && !widgets::DialogOpen(), "the next key rings Format SD, the first control in view, and presses nothing");
+    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && !widgets::DialogOpen(), "the next key rings the focus where it is and presses nothing");
+    // A focus the swipe leaves cut or gone goes to the first control whole in view.
+    Ring(p.setup_guide);
     Swipe(-1, 250);
-    Check(Position() == 0 && !Ringed(p.wifi.toggle), "a swipe down turns back, no ring");
+    Check(Offset() == 0 && lv_group_get_focused(G()) == p.wifi.toggle && !Ringed(p.wifi.toggle), "Setup guide, cut at the top position, hands the focus to Wi-Fi, no ring");
     KeyDown();
-    Check(lv_group_get_focused(G()) == p.wifi.toggle && Ringed(p.wifi.toggle), "the next key rings Wi-Fi, the first control in view");
+    Check(lv_group_get_focused(G()) == p.wifi.toggle && Ringed(p.wifi.toggle), "the next key rings Wi-Fi");
 
-    // At each end: at-end, no turn, and nothing wraps.
+    // At each end: at-end, no move, and nothing wraps.
     Swipe(-1);
-    Check(Position() == 0 && s_at_end == at_end + 1, "a swipe down at the top turns nothing and sounds at-end");
+    Check(Offset() == 0 && s_at_end == at_end + 1, "a swipe down at the top moves nothing and sounds at-end");
     Swipe(+1);
     Swipe(+1, 640);
-    Check(Position() == 1 && s_at_end == at_end + 2, "a swipe up at Storage turns nothing and sounds at-end");
+    Check(Offset() == 56 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
 
     // A drag that starts on a control is the swipe's, not a press.
     const Box setup = Coords(p.setup_guide);
     Swipe(-1, (setup.y1 + setup.y2) / 2);
-    Check(Position() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe starting on Setup guide turns and opens nothing");
+    Check(Offset() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe starting on Setup guide moves the page and opens nothing");
     const bool mic_was = folloup::Voice().mic;
     const Box mic = Coords(p.mic.toggle);
     Swipe(+1, (mic.y1 + mic.y2) / 2, (mic.x1 + mic.x2) / 2);
-    Check(Position() == 1 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle turns and flips nothing");
+    Check(Offset() == 56 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle moves the page and flips nothing");
     Swipe(-1, 250);
 
     // With focus on a tile the swipe leaves it there.
@@ -993,8 +1068,8 @@ void TestVoice()
     PressKey(LV_KEY_NEXT);
     Check(lv_group_get_focused(G()) == r.format && Position() == 1, "DOWN from Mic skips Wake word to Format SD");
     PressKey(LV_KEY_PREV);
-    Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 0,
-          "UP from Format SD skips Wake word back to Mic, the ring on it");
+    Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 1,
+          "UP from Format SD skips Wake word back to Mic, the ring on it, the page as it stood");
     SaveFrame("v_micoff_ring_mic");
     Flip(r.mic.toggle);
     Check(folloup::Voice().mic && !Disabled(r.wake_word.toggle) && Hidden(r.wake_word.reason) && Coords(r.wake_word.root).H() == 64, "Mic on again brings Wake word back as it was");
@@ -1043,17 +1118,158 @@ void TestFormatNoCard()
     Ready();
     CardIn(false);
     Open();
+    const std::string no_card = "No SD card. Insert one to format it.";
     const int bad0 = s_error;
     Ring(P().format);
-    Click(P().format);
-    Check(!widgets::DialogOpen() && widgets::ToastShowing() && ToastWords() == "No SD card. Insert one to format it." && s_error == bad0 + 1, "Format SD with no card tells so, with the error sound and no dialog (" + ToastWords() + ")");
-    Check(Ringed(P().format) && !Disabled(P().format), "the ring stays on Format SD, which stays enabled");
+    ResetDirty();
+    PressKey(LV_KEY_ENTER);
+    Check(!widgets::DialogOpen() && widgets::ToastShowing() && ToastWords() == no_card && s_error == bad0 + 1, "Format SD with no card tells so, with the error sound and no dialog (" + ToastWords() + ")");
+    Check(s_refreshes == 1, "the toast and the ring going are ONE refresh (" + N(s_refreshes) + ")");
+    const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
+    Check(card.y1 <= format.y2 && !Ringed(P().format) && lv_group_get_focused(G()) == P().format && !Disabled(P().format),
+          "the card stands over Format SD, so no ring shows and none peeks out above it; Format SD stays enabled and keeps its place (card y " + N(card.y1) + ", Format SD " +
+              N(format.y1) + ".." + N(format.y2) + ")");
     SaveFrame("g4_nocard_press");
-    const int draws = widgets::ToastDraws();
-    Click(P().format);
-    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws, "a second OK on Format SD says it again and draws nothing");
-    Down();
-    Check(!widgets::ToastShowing(), "the focus moving off Format SD takes the error away at once (" + ToastWords() + ")");
+    // OK, UP or DOWN: the press takes the card down and rings Format SD again, and does nothing else.
+    for (const uint32_t key : {uint32_t{LV_KEY_ENTER}, uint32_t{LV_KEY_NEXT}, uint32_t{LV_KEY_PREV}}) {
+        const std::string name = key == LV_KEY_ENTER ? "OK" : key == LV_KEY_NEXT ? "DOWN" : "UP";
+        if (!widgets::ToastShowing()) {
+            PressKey(LV_KEY_ENTER);
+            Check(widgets::ToastShowing() && !Ringed(P().format), "OK on the ringed Format SD tells it again, the ring off (" + name + ")");
+        }
+        const int draws = widgets::ToastDraws(), bad = s_error;
+        ResetDirty();
+        PressKey(key);
+        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format), name + " takes the card down and rings Format SD, the focus where it was");
+        Check(s_error == bad && widgets::ToastDraws() == draws && !widgets::DialogOpen(), name + " does nothing else: no second try, no error sound");
+        Check(s_refreshes == 1, "the card going and the ring coming back are ONE refresh (" + N(s_refreshes) + ")");
+    }
+    SaveFrame("g4_nocard_gone");
+    PressKey(LV_KEY_NEXT);
+    Check(lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "with the card gone, DOWN steps on to Setup guide");
+    // A card taken away with no press: the ring comes back with it.
+    Ring(P().format);
+    PressKey(LV_KEY_ENTER);
+    Check(widgets::ToastShowing() && !Ringed(P().format), "the card over Format SD again");
+    widgets::ClearToast();
+    Settle();
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format), "a card taken down with no press gives Format SD its ring back");
+    // By touch: no ring at any point, a finger on Format SD leaves the card standing, a finger anywhere else takes it down.
+    Open();
+    ShowStorageBySwipe();
+    Tap(Coords(P().format));
+    Check(widgets::ToastShowing() && !Ringed(P().format), "a tap on Format SD with no card tells so, with no ring");
+    const int tap_draws = widgets::ToastDraws(), bad1 = s_error;
+    Tap(Coords(P().format));
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == tap_draws && s_error == bad1 + 1 && !widgets::DialogOpen(),
+          "a second tap on Format SD says it again: one error sound, nothing drawn anew (" + N(s_error - bad1) + ")");
+    Tap(Coords(P().title));
+    Check(!widgets::ToastShowing() && !Ringed(P().format), "a tap elsewhere takes it away, with no ring");
+    // Tapped, then a button: the card goes and Format SD is ringed, and OK did not press it.
+    Tap(Coords(P().format));
+    const int bad2 = s_error;
+    PressKey(LV_KEY_ENTER);
+    Check(!widgets::ToastShowing() && Ringed(P().format) && s_error == bad2, "after a tap, OK takes the card down and rings Format SD, and presses nothing");
+    // With the access point on the page ends lower, and Format SD stands clear above the card: the ring stays, and OK on it says it again.
+    AccessPointByTap(true);
+    Ring(P().setup_guide);
+    Ring(P().format);
+    PressKey(LV_KEY_ENTER);
+    Check(widgets::ToastShowing() && Coords(P().format).y2 + 8 < Coords(widgets::ToastNow().box).y1 && Ringed(P().format),
+          "where the card does not reach Format SD, its ring stays (Format SD ends " + N(Coords(P().format).y2) + ", card y " + N(Coords(widgets::ToastNow().box).y1) + ")");
+    const int draws = widgets::ToastDraws(), bad3 = s_error;
+    PressKey(LV_KEY_ENTER);
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_error == bad3 + 1 && Ringed(P().format), "a second OK there says it again and draws nothing");
+    PressKey(LV_KEY_NEXT);
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "DOWN there moves to Setup guide and takes the card away at once");
+    AccessPointByTap(false);
+}
+
+// The dialog Format SD opened is closed by Cancel: no card stands, then or after.
+void CancelWithNoCardNews(const std::string &how)
+{
+    Check(widgets::DialogOpen() && !widgets::ToastShowing(), how + "Format SD asks, and the stale \"No SD card\" card is gone");
+    Click(DialogStop(0));
+    Check(!widgets::DialogOpen() && !widgets::ToastShowing() && lv_group_get_focused(G()) == P().format, how + "Cancel leaves no card, the focus on Format SD");
+}
+
+// The card says there is no SD card, and one has gone in since. The card stands until a press; a press on Format SD now asks to format, so it takes
+// the card down with it.
+void TestFormatStaleNoCard()
+{
+    const std::string no_card = "No SD card. Insert one to format it.";
+    for (const bool access_point : {false, true}) {
+        const std::string how = std::string("by key, access point ") + (access_point ? "on: " : "off: ");
+        Ready();
+        if (access_point) {
+            AccessPointByTap(true);
+        }
+        CardIn(false);
+        Open();
+        Ring(P().format);
+        PressKey(LV_KEY_ENTER);
+        CardIn(true);
+        Check(ToastWords() == no_card && Ringed(P().format) == access_point, how + "the card goes in and the news stands until a press");
+        if (!access_point) {
+            // Under the card Format SD has no focus to press: the first OK only takes the card down.
+            PressKey(LV_KEY_ENTER);
+            Check(!widgets::ToastShowing() && Ringed(P().format) && !widgets::DialogOpen(), how + "OK takes the card down and rings Format SD");
+        }
+        PressKey(LV_KEY_ENTER);
+        CancelWithNoCardNews(how);
+        Check(Ringed(P().format), how + "and ringed again");
+    }
+    AccessPointByTap(false);
+    Ready();
+    CardIn(false);
+    Open();
+    ShowStorageBySwipe();
+    Tap(Coords(P().format));
+    CardIn(true);
+    const Box format = Coords(P().format), card = Coords(widgets::ToastNow().box);
+    Check(ToastWords() == no_card && format.y1 < card.y1 && card.y1 <= format.y2, "by touch: the card stands over Format SD's lower part");
+    Tap({format.x1, format.y1, format.x2, card.y1 - 1});
+    CancelWithNoCardNews("by touch: ");
+}
+
+// A tap on a card only takes it away. At the page's top a refused Mic flip's card stands over Format SD, which the tap must not press, and a swipe
+// that starts on the card moves nothing.
+void TestTapOnToast()
+{
+    for (const bool by_keys : {false, true}) {
+        const std::string how = by_keys ? "raised by key: " : "raised by touch: ";
+        Ready();
+        Open();
+        s_voice_refuses = true;
+        if (by_keys) {
+            Ring(P().mic.toggle);
+            PressKey(LV_KEY_ENTER);
+        } else {
+            Tap(Coords(P().mic.root));
+        }
+        const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
+        Check(widgets::ToastShowing() && format.y1 > card.y1 && format.y2 < card.y2, how + "the card stands over the whole of Format SD");
+        const int stores = s_voice_stores, draws = widgets::ToastDraws(), bad = s_error;
+        const lv_obj_t *focus = lv_group_get_focused(G());  // the Mic toggle after a key, Wi-Fi's after taps
+        Tap(format);
+        Check(!widgets::ToastShowing() && !widgets::DialogOpen() && router::Depth() == 2 && s_voice_stores == stores && s_error == bad && widgets::ToastDraws() == draws,
+              how + "a tap on the card over Format SD takes it away and opens nothing");
+        Check(!Ringed(P().mic.toggle) && !Ringed(P().format) && lv_group_get_focused(G()) == focus, how + "with no ring, the focus where it was");
+        Tap(format);
+        Check(widgets::DialogOpen(), how + "the next tap presses Format SD");
+        widgets::CloseDialog();
+        Settle();
+    }
+    Ready();
+    Open();
+    s_voice_refuses = true;
+    Tap(Coords(P().mic.root));
+    const Box card = Coords(widgets::ToastNow().box);
+    Swipe(+1, (card.y1 + card.y2) / 2);
+    Check(!widgets::ToastShowing() && Offset() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe that starts on the card takes it away and moves nothing");
+    Swipe(+1, (card.y1 + card.y2) / 2);
+    Check(Offset() == 56, "the next swipe from there moves the page (" + N(Offset()) + ")");
+    Ready();
 }
 
 // With a card Format SD asks first, on Cancel, and Cancel changes nothing. The dialog is opened by a key, so Cancel carries the ring in the frame.
@@ -1107,7 +1323,47 @@ void TestFormatWait()
     Check(!widgets::DialogOpen(), "a press on the disabled Format SD opens nothing");
 }
 
-// The outcome lands: the card is empty again, the button enabled and the ring back where it was; the wait of TestFormatWait is still running.
+// A format asked by keys with OK on Format SD, and its end: the ring waits on Setup guide, under the wait's card, and is Format SD's again when the
+// format ends. Where the outcome's card reaches Format SD it holds that ring, and the next button takes the card down, rings it and presses nothing.
+void FormatByKeysEnds(bool access_point, bool succeeds)
+{
+    const std::string how = std::string(access_point ? "access point on, " : "access point off, ") + (succeeds ? "success: " : "failure: ");
+    Ready();
+    if (access_point) {
+        AccessPointByTap(true);
+    }
+    Open();
+    Ring(P().format);
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_NEXT);
+    PressKey(LV_KEY_ENTER);
+    world::DrawFrame();
+    Settle();
+    Check(Disabled(P().format) && lv_group_get_focused(G()) == P().setup_guide && !Ringed(P().setup_guide),
+          how + "the focus waits on Setup guide, its ring held by the wait's card");
+    if (succeeds) {
+        FormatSucceeds();
+    } else {
+        FormatEnds(storage_service::OperationPhase::kFailed, ESP_FAIL);
+    }
+    const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
+    const bool covered = card.y1 <= format.y2 + dt::kFocusRingReach;
+    Check(lv_group_get_focused(G()) == P().format && !Ringed(P().setup_guide),
+          how + "the focus is back on Format SD (Format SD " + N(format.y1) + ".." + N(format.y2) + ", card y " + N(card.y1) + ")");
+    Check(Ringed(P().format) == !covered, how + (covered ? "the outcome's card reaches it, so it has no ring yet" : "the card is clear of it, so it is ringed at once"));
+    // The page ends 56 down with the access point off: only the failure's two lines reach Format SD there.
+    Check(covered == (!access_point && !succeeds), how + "the card reaches Format SD only for a failure with the access point off");
+    if (covered) {
+        const int bad = s_error, ok = s_success;
+        ResetDirty();
+        PressKey(LV_KEY_ENTER);
+        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format) && !widgets::DialogOpen() && s_error == bad && s_success == ok && s_refreshes == 1,
+              how + "the next OK takes the card down and rings Format SD, in one refresh, and presses nothing");
+    }
+}
+
+// The outcome lands: the card is empty again and the button enabled; the wait of TestFormatWait is still running. Then the focus and ring a format
+// asked by keys ends with (FormatByKeysEnds).
 void TestFormatDone()
 {
     const int ok0 = s_success;
@@ -1119,6 +1375,12 @@ void TestFormatDone()
     SaveFrame("g5_done");
     KeyDown();
     Check(!widgets::ToastShowing(), "the next press takes the outcome away");
+    for (const bool access_point : {false, true}) {
+        for (const bool succeeds : {true, false}) {
+            FormatByKeysEnds(access_point, succeeds);
+        }
+    }
+    AccessPointByTap(false);
 }
 
 // A failure for no reason the logic knows leaves the card as it was; a screen built after it tells nothing.
@@ -1171,9 +1433,9 @@ void TestFormatCardGone()
     FormatSucceeds();
 }
 
-// With Storage turned into view, Setup guide stands high above the three-line toast, so its ring stays while the toast shows (the kit takes a ring
-// off only where a toast covers it; other screens' tests hold that case); a press takes the toast away and the focus stays.
-void TestToastClearOfSetupGuide()
+// At the page's end Setup guide stands over the footer, where a three-line toast reaches its ring: the ring comes off while the toast covers it (DESIGN → Exceptions → The toast covers
+// what is under it), and the next press takes the toast away and shows the ring again, the focus where it was.
+void TestToastOverSetupGuide()
 {
     Ready();
     AccessPointByTap(true);
@@ -1185,10 +1447,11 @@ void TestToastClearOfSetupGuide()
     Check(lv_group_get_focused(G()) == P().setup_guide, "Setup guide keeps the focus while the format runs");
     FormatLosesCard();
     const Box toast = Coords(widgets::ToastNow().box), setup = Coords(P().setup_guide);
-    Check(toast.y1 > setup.y2 + 8 && Ringed(P().setup_guide), "the toast stays clear of Setup guide's ring, and the ring stays (toast y " + N(toast.y1) + ", Setup guide ends " + N(setup.y2) + ")");
+    Check(toast.y1 <= setup.y2 + 8 && !Ringed(P().setup_guide) && lv_group_get_focused(G()) == P().setup_guide,
+          "the toast reaches Setup guide's ring, so the ring is off and the focus stays (toast y " + N(toast.y1) + ", Setup guide ends " + N(setup.y2) + ")");
     SaveFrame("g3_gone_toast");
     KeyDown();
-    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide, "the next press takes the toast away and the focus stays");
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "the next press takes the toast away and rings Setup guide again");
 }
 
 // An outcome that lands while a screen pushed over Settings covers it is not told on the hidden screen: it stays untold, and Settings tells it once, when it
@@ -1919,12 +2182,256 @@ void TestKeyNews()
     TestKeyDuringFormat();
 }
 
+// --- A Mic or Wake word flip whose write is refused (FOLLOUP_UI_PORT §20) ---------------------------------------
+
+struct Refusal {
+    bool mic_row;  // the Mic row's flip, else Wake word's
+    bool was;      // where the switch stands before the flip
+    const char *words;
+    const char *what;
+};
+const Refusal kRefusals[] = {
+    {true, true, "Mic didn\xE2\x80\x99t turn off. Try again.", "Mic on to off"},
+    {true, false, "Mic didn\xE2\x80\x99t turn on. Try again.", "Mic off to on"},
+    {false, true, "Wake word didn\xE2\x80\x99t turn off. Try again.", "Wake word on to off"},
+    {false, false, "Wake word didn\xE2\x80\x99t turn on. Try again.", "Wake word off to on"},
+};
+
+std::vector<uint8_t> Frame() { return std::vector<uint8_t>(s_l8, s_l8 + sizeof s_l8); }
+
+// The pixels of the glass that differ from `before` outside the toast: its box and the offset below and right of it.
+int ChangedOutsideToast(const std::vector<uint8_t> &before)
+{
+    const Box box = Coords(widgets::ToastNow().box);
+    int changed = 0;
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            const bool in_x = x >= box.x1 && x <= box.x2 + dt::kSpacingSm;
+            const bool in_y = y >= box.y1 && y <= box.y2 + dt::kSpacingSm;
+            changed += !(in_x && in_y) && s_l8[y * kW + x] != before[y * kW + x];
+        }
+    }
+    return changed;
+}
+
+// One refused flip under test: its row, pressed by OK or by a finger on it, and the words a failed check names it by.
+struct Flipping {
+    const Refusal &c;
+    bool by_keys;
+    fs::Parts p;
+    const widgets::ToggleRow &Row() const { return c.mic_row ? p.mic : p.wake_word; }
+    std::string How() const { return std::string(c.what) + (by_keys ? " by key" : " by touch") + ": "; }
+    void Press() const
+    {
+        if (by_keys) {
+            PressKey(LV_KEY_ENTER);
+        } else {
+            Tap(Coords(Row().root));
+        }
+    }
+};
+
+// The first refused press: the switch goes back, nothing else on the page changes, and the error toast says so with its one sound, in one frame. Returns
+// the frame before the press.
+std::vector<uint8_t> CheckRefused(const Flipping &f, const folloup::VoiceData &voice)
+{
+    const Refusal &c = f.c;
+    const bool by_keys = f.by_keys;
+    const fs::Parts &p = f.p;
+    const widgets::ToggleRow &row = f.Row();
+    const std::string how = f.How();
+    const folloup::VoiceData kept = s_voice_stored;
+    const std::string state = TextOf(row.state), name = widgets::NavFooterMicName(p.footer);
+    const std::string home_name = widgets::NavFooterMicName(folloup::home::Footer());
+    const int thumb = Coords(Child(row.toggle, 0)).x1, wake_h = Coords(p.wake_word.root).H(), stores = s_voice_stores;
+    const bool wake_off = Disabled(p.wake_word.toggle), no_reason = Hidden(p.wake_word.reason);
+    Check(On(row) == c.was && state == (c.was ? "On" : "Off") && wake_off == !voice.mic,
+          how + "the scene stands as asked");
+    lv_refr_now(nullptr);
+    const std::vector<uint8_t> before = Frame();
+
+    s_voice_refuses = true;
+    const Marks marks;
+    ResetDirty();
+    f.Press();
+    Check(s_voice_stores == stores + 1 && s_voice_stored.mic == kept.mic && s_voice_stored.wake_word == kept.wake_word,
+          how + "the store is asked once and keeps what it had");
+    Check(folloup::Voice().mic == voice.mic && folloup::Voice().wake_word == voice.wake_word,
+          how + "Voice() is unchanged");
+    Check(On(row) == c.was && TextOf(row.state) == state && Coords(Child(row.toggle, 0)).x1 == thumb,
+          how + "the switch, its thumb and its word are back (" + TextOf(row.state) + ")");
+    Check(widgets::ToastShowing() && ToastWords() == c.words && ToastIsWarning(),
+          how + "the error toast says \"" + c.words + "\" (" + ToastWords() + ")");
+    Check(marks.Draws() == 1 && marks.Bad() == 1 && marks.Ok() == 0,
+          how + "told once, with one error sound (+" + N(marks.Bad()) + " error, +" + N(marks.Ok()) + " success)");
+    Check(s_frames == 1, how + "one frame to the glass (" + N(s_frames) + ")");
+    Check(widgets::NavFooterMicName(P().footer) == name &&
+              widgets::NavFooterMicName(folloup::home::Footer()) == home_name,
+          how + "both footers' mics are as they were");
+    Check(Disabled(p.wake_word.toggle) == wake_off && Hidden(p.wake_word.reason) == no_reason &&
+              Coords(p.wake_word.root).H() == wake_h,
+          how + "the Wake word row is enabled or disabled as it was");
+    if (widgets::ToastShowing()) {
+        const Box toast = Coords(widgets::ToastNow().box), toggle = Coords(row.toggle);
+        Check(toast.x1 == 16 && toast.x2 == 463 && toast.y1 == 600 && toast.y2 == 695,
+              how + "the card stands where the access point's does, 448 by 96 at y 600-695 (y " + N(toast.y1) + ".." +
+                  N(toast.y2) + ")");
+        Check(toggle.y2 + dt::kFocusRingReach < toast.y1, how + "the card is clear of the toggle and its ring");
+        const int changed = ChangedOutsideToast(before);
+        Check(changed == 0, how + "outside the card the glass is as before the press (" + N(changed) + " px differ)");
+    }
+    Check(Ringed(row.toggle) == by_keys && (!by_keys || lv_group_get_focused(G()) == row.toggle),
+          how + "the ring is as the input left it");
+    if (by_keys && !c.mic_row && c.was) {
+        SaveFrame("v_wake_fail");
+    }
+    return before;
+}
+
+// The card goes as the focus leaves the switch, or as a finger lands elsewhere; the glass is then `before`, the one before the flip, to the pixel.
+void CheckCardGoes(const Flipping &f, const std::vector<uint8_t> &before)
+{
+    const std::string how = f.How();
+    // UP and back, not DOWN: the step after Wake word, or after Mic with Wake word skipped, moves the page to keep Setup guide whole.
+    if (f.by_keys) {
+        PressKey(LV_KEY_PREV);
+        Check(!widgets::ToastShowing(), how + "UP moves off the switch and takes the toast away");
+        PressKey(LV_KEY_NEXT);
+        Check(!widgets::ToastShowing() && Frame() == before,
+              how + "back on the switch the glass is as before the flip");
+    } else {
+        Tap(Coords(f.p.title));
+        Check(!widgets::ToastShowing() && On(f.Row()) == f.c.was,
+              how + "a tap elsewhere takes the toast away, the switch where it was");
+    }
+    f.Press();  // refused, so the card stands again
+    Check(On(f.Row()) == f.c.was && ToastWords() == f.c.words, how + "a refused flip after that is told again");
+}
+
+// The switch raised the card, so the same press again, by OK or by a finger on its row, leaves it standing: the kit draws nothing and sounds the
+// kind again.
+void CheckPressAgain(const Flipping &f)
+{
+    const Refusal &c = f.c;
+    const bool by_keys = f.by_keys;
+    const widgets::ToggleRow &row = f.Row();
+    const std::string how = f.How();
+    const Marks again;
+    ResetDirty();
+    f.Press();
+    Check(On(row) == c.was && widgets::ToastShowing() && ToastWords() == c.words && again.Bad() == 1 && again.Ok() == 0,
+          how + "a second refused press on it says the same, with one error sound (+" + N(again.Bad()) + ")");
+    Check(again.Draws() == 0 && s_frames == 0, how + "the toast stands and nothing redraws (draws " + N(again.Draws()) +
+                                                   ", frames " + N(s_frames) + ")");
+    if (!by_keys) {
+        // On the switch itself, not the row's name: the same.
+        const Marks on_switch;
+        ResetDirty();
+        Tap(Coords(row.toggle));
+        Check(widgets::ToastShowing() && on_switch.Draws() == 0 && on_switch.Bad() == 1 && s_frames == 0,
+              how + "a tap on the switch leaves it standing too, drawing nothing (frames " + N(s_frames) + ")");
+    }
+}
+
+// The store takes the next flip: the switch turns and the card goes, in one frame. `voice` is what stood before the refusals.
+void CheckKept(const Flipping &f, const folloup::VoiceData &voice)
+{
+    const Refusal &c = f.c;
+    const widgets::ToggleRow &row = f.Row();
+    const std::string how = f.How();
+    s_voice_refuses = false;
+    const Marks works;
+    ResetDirty();
+    f.Press();
+    Check(s_frames == 1, how + "the flip that is kept redraws the switch and drops the toast in one frame (" + N(s_frames) + ")");
+    const bool mic = c.mic_row ? !c.was : voice.mic, wake = c.mic_row ? voice.wake_word : !c.was;
+    Check(On(row) == !c.was && TextOf(row.state) == (c.was ? "Off" : "On"), how + "the next flip turns the switch");
+    Check(folloup::Voice().mic == mic && folloup::Voice().wake_word == wake && s_voice_stored.mic == mic &&
+              s_voice_stored.wake_word == wake,
+          how + "and is in use and kept");
+    Check(!widgets::ToastShowing() && works.Draws() == 0 && works.Bad() == 0 && works.Ok() == 0,
+          how + "with no toast and no sound");
+}
+
+// A refused flip, start to end: told, gone, told again, standing through the same press, and at last kept.
+void TestRefusedFlip(const Refusal &c, bool by_keys)
+{
+    Ready();
+    folloup::SetMic(c.mic_row ? c.was : true);
+    folloup::SetWakeWord(c.mic_row ? true : c.was);
+    folloup::RefreshFooterMics();
+    Open();
+    const Flipping f{c, by_keys, P()};
+    if (by_keys) {
+        Ring(f.Row().toggle);
+    }
+    const folloup::VoiceData voice = folloup::Voice();
+    const std::vector<uint8_t> before = CheckRefused(f, voice);
+    CheckCardGoes(f, before);
+    CheckPressAgain(f);
+    CheckKept(f, voice);
+}
+
+void TestVoiceRefused()
+{
+    for (const Refusal &c : kRefusals) {
+        TestRefusedFlip(c, true);
+        TestRefusedFlip(c, false);
+    }
+    // Mic's card standing, then a Wake word refusal: one card, in Wake word's words. First with no press to take Mic's
+    // away, then as a person gets there, by key and by touch.
+    const std::string mic_off = kRefusals[0].words, wake_off = kRefusals[2].words;
+    Ready();
+    Open();
+    Ring(P().mic.toggle);
+    s_voice_refuses = true;
+    PressKey(LV_KEY_ENTER);
+    Check(ToastWords() == mic_off, "Mic's refusal stands (" + ToastWords() + ")");
+    const Marks replace;
+    Flip(P().wake_word.toggle);
+    Check(ToastWords() == wake_off && replace.Draws() == 1 && replace.Bad() == 1,
+          "a Wake word refusal while it stands replaces the words, with one error sound (" + ToastWords() + ")");
+
+    Ready();
+    Open();
+    Ring(P().mic.toggle);
+    s_voice_refuses = true;
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_NEXT);
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().wake_word.toggle,
+          "DOWN to Wake word takes Mic's toast away");
+    PressKey(LV_KEY_ENTER);
+    Check(ToastWords() == wake_off, "and OK there tells Wake word's (" + ToastWords() + ")");
+
+    Ready();
+    Open();
+    s_voice_refuses = true;
+    Tap(Coords(P().mic.root));
+    Tap(Coords(P().wake_word.root));
+    Check(ToastWords() == wake_off && On(P().mic) && On(P().wake_word),
+          "by touch, Wake word's refusal stands in Mic's place (" + ToastWords() + ")");
+
+    // With the access point on, Wake word stands lowest, at y 510: the card stays clear of it and its ring is kept.
+    Ready();
+    AccessPointByTap(true);
+    Ring(P().wake_word.toggle);
+    s_voice_refuses = true;
+    PressKey(LV_KEY_ENTER);
+    const bool clear = widgets::ToastShowing() &&
+                       Coords(P().wake_word.toggle).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1;
+    const lv_obj_t *wake = P().wake_word.toggle;
+    Check(clear && Ringed(P().wake_word.toggle) && lv_group_get_focused(G()) == wake && On(P().wake_word),
+          "with the access point on the card is clear of Wake word, its ring kept and its switch On");
+    Ready();
+}
+
 void RunChecks()
 {
     TestBootWindow();
     TestAccessPointNeedsRadio();
     TestLayout();
     TestLayoutStorage();
+    TestCutButton();
     TestStops();
     TestRings();
     TestAccessPoint();
@@ -1934,17 +2441,21 @@ void RunChecks()
     TestToggles();
     TestStorage();
     TestWalk();
+    TestWalkAccessPoint();
     TestTurn();
     TestVoice();
     TestVoiceFocus();
+    TestVoiceRefused();
     TestRows();
     TestFormatNoCard();
+    TestFormatStaleNoCard();
+    TestTapOnToast();
     TestFormatConfirm();
     TestFormatWait();
     TestFormatDone();
     TestFormatFailed();
     TestFormatCardGone();
-    TestToastClearOfSetupGuide();
+    TestToastOverSetupGuide();
     TestOutcomeUnderCover();
     TestFooterTile();
     TestModel();
@@ -2004,7 +2515,14 @@ int main()
     world::Boot();
     // A live voice that keeps what Settings writes, as live_voice.cpp keeps it in NVS; its listener is never asked here.
     static constexpr folloup::LiveVoice kVoice = {[](folloup::VoiceData *) {},
-                                                  [](const folloup::VoiceData &v) { ++s_voice_stores; s_voice_stored = v; },
+                                                  [](folloup::VoiceSetting which, bool on) {
+                                                      ++s_voice_stores;
+                                                      if (!s_voice_refuses) {
+                                                          const bool mic = which == folloup::VoiceSetting::kMic;
+                                                          (mic ? s_voice_stored.mic : s_voice_stored.wake_word) = on;
+                                                      }
+                                                      return !s_voice_refuses;
+                                                  },
                                                   [](bool) { return true; },
                                                   [] { return false; },
                                                   [] { return static_cast<uint16_t>(0); },

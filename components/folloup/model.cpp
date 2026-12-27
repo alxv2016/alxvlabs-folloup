@@ -826,20 +826,22 @@ const VoiceData &Voice()
     return s_voice;
 }
 
-void SetMic(bool on)
+bool SetMic(bool on)
 {
-    s_voice.mic = on;
-    if (s_live_voice != nullptr) {
-        s_live_voice->store(s_voice);
+    if (s_live_voice != nullptr && !s_live_voice->store(VoiceSetting::kMic, on)) {
+        return false;  // refused: the mic stays as it was, kept and in use
     }
+    s_voice.mic = on;
+    return true;
 }
 
-void SetWakeWord(bool on)
+bool SetWakeWord(bool on)
 {
-    s_voice.wake_word = on;
-    if (s_live_voice != nullptr) {
-        s_live_voice->store(s_voice);
+    if (s_live_voice != nullptr && !s_live_voice->store(VoiceSetting::kWakeWord, on)) {
+        return false;
     }
+    s_voice.wake_word = on;
+    return true;
 }
 
 // The kept settings are read once, as the live voice is set at boot.
@@ -1072,15 +1074,17 @@ bool LandNetworkTime(bool succeeded, bool asked)
         return false;
     }
     bool changed = false;
-    if (asked && s_time.sync.phase == TimePhase::kStarted) {
+    const bool pressed = asked && s_time.sync.phase == TimePhase::kStarted;  // the person's Sync asked for this time
+    if (pressed) {
         s_time.sync = {succeeded ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.sync.generation + 1, false};
         changed = true;
     }
-    if (succeeded) {
-        ++s_time_revision;  // the clock Time() reads moved: the rollers follow it, unless the page is edited
-        changed = true;
+    // Time's rollers move only on entering the page and on a Sync the person pressed (FOLLOUP_UI_PORT §17): a network
+    // time that lands unasked, as at a Wi-Fi join, sets the clock and leaves them where they stand.
+    if (succeeded && pressed) {
+        ++s_time_revision;
     }
-    return changed;
+    return changed || succeeded;
 }
 
 void MarkTimeSaveTold()

@@ -1,6 +1,7 @@
 #include "request_button.h"
 
 #include "router/router.h"
+#include "widgets/toast.h"
 
 namespace folloup {
 
@@ -21,9 +22,12 @@ void SetButtonOff(lv_obj_t *button, bool off, bool busy, lv_obj_t *beside, lv_ob
         lv_obj_add_state(button, LV_STATE_DISABLED);
     } else if (!off && was) {
         lv_obj_remove_state(button, LV_STATE_DISABLED);
-        if (parked != nullptr && lv_group_get_focused(group) == parked) {
-            if (lv_obj_has_state(parked, LV_STATE_FOCUS_KEY)) {
-                router::Ring(button);  // the ring was showing beside, as it was left: it goes back to the button
+        // Opened for editing, the control the ring waited on is the person's act, not a wait: the ring stays with it.
+        if (parked != nullptr && lv_group_get_focused(group) == parked && !lv_group_get_editing(group)) {
+            // Beside, the ring shows, or a toast over that control holds it: either way it was left there, and it goes back to the button. With
+            // `park_unringed` a held ring is not asked about: the focus goes back below, unringed.
+            if (lv_obj_has_state(parked, LV_STATE_FOCUS_KEY) || (!park_unringed && widgets::ToastHoldsRing(parked))) {
+                router::Ring(button);
             } else if (park_unringed) {
                 lv_group_focus_obj(button);  // the ring was off under a toast: the focus goes back, and the next press shows the ring there
             }

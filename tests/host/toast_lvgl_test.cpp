@@ -1,9 +1,9 @@
 // Host test of the kit's Toast (components/widgets/src/toast.cpp) on LVGL's real objects, the real fonts, the real widgets and the real router, on the
 // computer with no board: the toast over Home — a wait, a done, a one-line, a two-line and a three-line error — each drawn as the glass draws it, partial and
 // full, to build/host/toast/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the box `md` in from the glass's sides, its foot
-// `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop and no touch of its own,
+// `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop of its own,
 // a new one replacing the one showing, the same news again drawing nothing and sounding again, an outcome leaving on the next button or touch and a wait
-// staying, a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
+// staying, a tap on the card pressing nothing under it (TestTapOnCard), a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
 // Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_UI_PORT §6, step 3b).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh toast_lvgl
@@ -48,6 +48,9 @@ lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+lv_indev_t *s_touch = nullptr;  // the panel, as LVGL reads it: for the taps that must reach a control, or not
+lv_point_t s_point = {0, 0};
+bool s_finger = false;
 int s_success = 0, s_error = 0;
 }  // namespace
 
@@ -176,13 +179,39 @@ void KeyDown()
     s_key_hook(s_keys, &up);
 }
 
-void TouchDown()
+// A finger lands at (x, y) and lifts: the two reads the router's hook sees. The default is a corner of the status bar, on no control.
+void TouchDown(int32_t x = 0, int32_t y = 0)
 {
     lv_indev_data_t down{}, up{};
+    down.point = {x, y};
+    up.point = {x, y};
     down.state = LV_INDEV_STATE_PRESSED;
     up.state = LV_INDEV_STATE_RELEASED;
     s_touch_hook(s_keys, &down);
     s_touch_hook(s_keys, &up);
+}
+
+// The panel's read, through the router's hook as the shell feeds it.
+void ReadTouch(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->point = s_point;
+    data->state = s_finger ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_touch_hook != nullptr) {
+        s_touch_hook(indev, data);
+    }
+}
+
+// A finger down and up at (x, y) on a real pointer device, so LVGL looks for what is under it and presses it, as on the board.
+void Tap(int32_t x, int32_t y)
+{
+    s_point = {x, y};
+    for (const bool down : {true, false}) {
+        s_finger = down;
+        s_ms += 10;
+        lv_indev_read(s_touch);
+        lv_timer_handler();
+    }
+    Settle();
 }
 
 // The world Home is drawn from: Sunday 29 November 2026 at 10:42 AM, the gauge at 82 % off USB, and a card holding
@@ -256,8 +285,8 @@ void TestBox()
     Check(box.y2 + 1 == foot - 24, "its foot is `lg` 24 above the lowest controls (" + N(box.y2 + 1) + " against " + N(foot) + ")");
     Check(lv_obj_get_parent(t.box) == lv_screen_active(), "the box is a child of the screen, so the screen takes it when it goes");
     Check(lv_obj_has_flag(t.box, LV_OBJ_FLAG_FLOATING), "it floats: out of the screen's flow");
-    Check(!lv_obj_has_flag(t.box, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(t.box) == nullptr && lv_group_get_obj_count(g) == stops,
-          "the box is no stop and takes no touch: the group is as it was");
+    Check(lv_obj_has_flag(t.box, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(t.box) == nullptr && lv_group_get_obj_count(g) == stops,
+          "the box is no stop, the group as it was; a finger finds it, so that the tap is the card's (TestTapOnCard)");
     const Box words = Coords(t.words);
     Check(words.x1 == box.x1 + 4 + 12 + 32 + 12 && words.W() == 372, "the words stand after the padding, the 32 px mark and `step-gap` 12, 372 wide (" + N(words.x1 - box.x1) + ", " + N(words.W()) + ")");
     const Box mark = Coords(t.mark);
@@ -399,6 +428,30 @@ void TestGoneTold(int foot)
     lv_group_focus_obj(other);
     Settle();
     Check(!widgets::ToastShowing() && s_gone_calls == 1, "the focus leaving the raiser takes the outcome away and tells the screen once (" + N(s_gone_calls) + ")");
+
+    // A finger on the control that raised it leaves it standing, wherever the keys' focus is; a finger on another control takes it away.
+    s_gone_calls = 0;
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);
+    Settle();
+    const Box on = Coords(raiser), off = Coords(other);
+    lv_obj_t *box = widgets::ToastNow().box;
+    TouchDown((on.x1 + on.x2) / 2, (on.y1 + on.y2) / 2);
+    Settle();
+    Check(lv_group_get_focused(g) == other && widgets::ToastShowing() && widgets::ToastNow().box == box && s_gone_calls == 0,
+          "a finger on the raiser leaves the toast standing, the focus elsewhere");
+    TouchDown((off.x1 + off.x2) / 2, (off.y1 + off.y2) / 2);
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 1, "a finger on another control takes it away (" + N(s_gone_calls) + ")");
+    // With a tap target round the raiser, a finger anywhere on the target counts, and one on a control outside it does not.
+    s_gone_calls = 0;
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser, lv_obj_get_parent(raiser));
+    Settle();
+    TouchDown((off.x1 + off.x2) / 2, (off.y1 + off.y2) / 2);  // another tile, inside the same footer
+    Settle();
+    Check(widgets::ToastShowing() && s_gone_calls == 0, "a finger inside the tap target leaves it standing");
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing() && s_gone_calls == 1, "a finger outside it takes it away");
 }
 
 void TestGoneNotTold(int foot)
@@ -428,6 +481,158 @@ void TestGoneNotTold(int foot)
     Settle();
     Check(widgets::ToastShowing() && s_gone_calls == 0, "a wait left standing by a button and a finger does not tell the screen (" + N(s_gone_calls) + ")");
     widgets::ClearToast();
+    Settle();
+}
+
+bool Ringed(lv_obj_t *o) { return lv_obj_has_state(o, LV_STATE_FOCUS_KEY); }
+
+// A button of the test's own, floating on Home with its top at `y`, a stop of the screen's group.
+lv_obj_t *StopAt(int32_t y)
+{
+    lv_obj_t *button = widgets::MakeButton(lv_screen_active(), "Stop", widgets::ButtonVariant::kAction, 200);
+    lv_obj_add_flag(button, LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_pos(button, 24, y);
+    lv_group_add_obj(lvgl_display::Group(), button);
+    Settle();
+    return button;
+}
+
+// A focused control the toast stands over is not focused while it stands: its ring comes off as the toast comes and is back on the same control when
+// the toast goes, and a button's press that takes an outcome down does nothing else. A control the toast does not reach keeps its ring.
+void TestCovered()
+{
+    const int foot = HomeFoot();
+    lv_group_t *g = lvgl_display::Group();
+    const char *one = "Transcript saved";
+    const char *three = "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.";
+    // `low` is under a one-line card, `high` only under a three-line one, `clear` under none.
+    lv_obj_t *low = StopAt(foot - 24 - 64);
+    lv_obj_t *high = StopAt(foot - 24 - 64 - 16 - 64);  // its ring ends over a one-line card
+    lv_obj_t *clear = StopAt(100);
+    lv_group_focus_obj(low);
+    KeyDown();  // the keys are the input acting, and the ring is on the focused control
+    Check(Ringed(low), "the focused control is ringed");
+    Show(widgets::ToastKind::kError, one, foot);
+    Check(!Ringed(low) && lv_group_get_focused(g) == low, "a card over the focused control takes its ring off and keeps its place");
+    widgets::ClearToast();
+    Settle();
+    Check(Ringed(low) && lv_group_get_focused(g) == low, "the card gone with no press, the same control has its ring back");
+    Show(widgets::ToastKind::kError, one, foot);
+    s_gone_calls = 0;
+    widgets::SetToastGone(OnGone);
+    KeyDown();
+    Settle();
+    widgets::SetToastGone(nullptr);
+    Check(!widgets::ToastShowing() && Ringed(low) && s_gone_calls == 1, "a button takes the card down and rings the control again");
+    // A wait: the press rings over it, as before; the same wait told again takes the ring off; its outcome keeps it off; gone, the ring is back.
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(!Ringed(low), "a wait over the focused control takes its ring off");
+    KeyDown();
+    Settle();
+    Check(widgets::ToastShowing() && Ringed(low), "a wait stays through a press, which rings the control over it");
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(!Ringed(low), "the same wait told again takes the ring off again");
+    Show(widgets::ToastKind::kDone, one, foot);
+    Check(!Ringed(low), "the outcome in the wait's place keeps it off");
+    widgets::ClearToast();
+    Settle();
+    Check(Ringed(low), "and gives it back as it goes");
+    // A card that no longer reaches the control gives its ring back in its place.
+    lv_group_focus_obj(high);
+    lv_obj_add_state(high, LV_STATE_FOCUS_KEY);
+    Show(widgets::ToastKind::kError, three, foot);
+    Check(!Ringed(high), "a three-line card reaches the higher control");
+    Show(widgets::ToastKind::kDone, one, foot);
+    Check(Ringed(high), "a one-line card in its place does not, and the ring is back");
+    widgets::ClearToast();
+    Settle();
+    // Not reached: the ring stays.
+    lv_group_focus_obj(clear);
+    lv_obj_add_state(clear, LV_STATE_FOCUS_KEY);
+    Show(widgets::ToastKind::kError, three, foot);
+    Check(Ringed(clear), "a control no card reaches keeps its ring");
+    widgets::ClearToast();
+    Settle();
+    // After a finger no ring comes back.
+    lv_group_focus_obj(low);
+    lv_obj_add_state(low, LV_STATE_FOCUS_KEY);
+    Show(widgets::ToastKind::kError, one, foot);
+    TouchDown();
+    Settle();
+    Check(!widgets::ToastShowing() && !Ringed(low), "a finger takes the card down, and no ring shows after a touch");
+    // The raiser under its own card: it has no ring, and a button takes the card down and rings it. A finger is TestTapOnCard's.
+    KeyDown();
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, low);
+    Settle();
+    Check(!Ringed(low), "the raiser under its own card has no ring");
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && Ringed(low) && lv_group_get_focused(g) == low, "a button on the covered raiser takes the card down and rings it");
+    // The focus moved off the covered raiser by the screen: the card goes, and the control that lost the focus gets no ring.
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, low);
+    Settle();
+    router::Focus(clear);
+    Settle();
+    Check(!widgets::ToastShowing() && !Ringed(low) && Ringed(clear), "the focus moving off the covered raiser takes the card down, and the ring is the new control's alone");
+    lv_obj_delete(low);
+    lv_obj_delete(high);
+    lv_obj_delete(clear);
+    Settle();
+}
+
+int s_clicks = 0;
+void OnClick(lv_event_t *) { ++s_clicks; }
+
+// A tap at the middle of `obj`.
+void TapOn(lv_obj_t *obj)
+{
+    const Box b = Coords(obj);
+    Tap((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
+}
+
+// A finger on the card is the card's: an outcome goes and nothing under it is pressed; a wait stays, and still nothing under it is pressed.
+void TestTapOnCard()
+{
+    const int foot = HomeFoot();
+    lv_obj_t *under = StopAt(foot - 24 - 64);  // whole under a one-line card
+    lv_obj_add_event_cb(under, OnClick, LV_EVENT_CLICKED, nullptr);
+    widgets::SetToastGone(OnGone);
+    s_clicks = 0;
+    TapOn(under);
+    Check(s_clicks == 1, "with no card a tap presses the control");
+    for (const widgets::ToastKind kind : {widgets::ToastKind::kDone, widgets::ToastKind::kError, widgets::ToastKind::kInfo}) {
+        Show(kind, "Transcript saved", foot);
+        s_clicks = s_gone_calls = 0;
+        TapOn(under);
+        Check(!widgets::ToastShowing() && s_clicks == 0 && s_gone_calls == 1 && !Ringed(under),
+              "a tap on an outcome takes it away and presses nothing under it (" + N(s_clicks) + " clicks, told " + N(s_gone_calls) + ")");
+        TapOn(under);
+        Check(s_clicks == 1, "the next tap presses the control (" + N(s_clicks) + ")");
+    }
+    Show(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    const int draws = widgets::ToastDraws();
+    s_clicks = s_gone_calls = 0;
+    TapOn(under);
+    TapOn(under);
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_clicks == 0 && s_gone_calls == 0,
+          "a wait stays through a tap on it, which presses nothing under it (" + N(s_clicks) + " clicks)");
+    widgets::ClearToast();
+    Settle();
+    // The raiser, half under its own card: what shows of it keeps the card and presses the raiser; where the card is, the tap is the card's.
+    lv_obj_t *raiser = StopAt(foot - 24 - 64 - 32);
+    lv_obj_add_event_cb(raiser, OnClick, LV_EVENT_CLICKED, nullptr);
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);
+    Settle();
+    const Box on = Coords(raiser), card = Coords(widgets::ToastNow().box);
+    Check(on.y1 < card.y1 && on.y2 > card.y1, "the card covers the raiser's lower half");
+    s_clicks = s_gone_calls = 0;
+    Tap((on.x1 + on.x2) / 2, (on.y1 + card.y1) / 2);
+    Check(widgets::ToastShowing() && s_clicks == 1 && s_gone_calls == 0, "a finger on what shows of the raiser leaves the card standing");
+    Tap((on.x1 + on.x2) / 2, (card.y1 + on.y2) / 2);
+    Check(!widgets::ToastShowing() && s_clicks == 1 && s_gone_calls == 1, "a finger on the card over the raiser takes it away and presses nothing (" + N(s_clicks) + ")");
+    widgets::SetToastGone(nullptr);
+    lv_obj_delete(under);
+    lv_obj_delete(raiser);
     Settle();
 }
 
@@ -467,6 +672,10 @@ int main()
     s_keys = lv_indev_create();
     lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
     lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    s_touch = lv_indev_create();
+    lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(s_touch, ReadTouch);
+    lv_indev_set_mode(s_touch, LV_INDEV_MODE_EVENT);
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);
@@ -501,6 +710,8 @@ int main()
     TestMarks();
     TestLife();
     TestGone();
+    TestCovered();
+    TestTapOnCard();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

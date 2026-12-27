@@ -570,7 +570,7 @@ This section says how the message reads.**
 - **A toast holds three lines of about 23 characters**, its mark beside the first (DESIGN → Components → The kit →
   Toast).
 - **Nothing leaves on a timer** — a status stays until the next change of screen or its caller retracts it; a toast's
-  outcome until the next press — so a message is never missed for being slow to read.
+  outcome until the next press not on its raiser — so a message is never missed for being slow to read.
 
 ### 6.4 Cognitive accessibility
 

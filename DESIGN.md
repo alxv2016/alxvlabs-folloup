@@ -1057,9 +1057,12 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   turn like any other.
 - **A page with nothing to focus is still a stop** — a page of facts takes UP and DOWN as a page of rows does, one press
   a page, and the ring round it shows where the person is. Focus wraps over it like any other stop.
-- **A screen of sections turns by whole sections** — headings and their controls taller than the room between the title
-  and the footer make positions, each holding as many whole sections as fit; a section is never cut, and nothing of the
-  next position shows. Settings has two: Network and Voice, then Storage (Components → The kit → Section view).
+- **A screen of sections moves by rows, never by pixel** — headings and their controls taller than the room between the
+  title and the footer move an item at a time. An item is a heading, a row with the words under it, a status block or a
+  button. The view always starts on an item's top. It moves only as far as the ring needs, keeping the next stop whole ahead of it
+  in both directions, and the first stop shows the page from its top. A swipe moves a screenful less one row. What has
+  gone off the top is not drawn; what comes next shows cut at the foot (the person, 2026-12-27; Components → The kit →
+  Section view). A list view still turns by whole pages.
 
 ## Elevation & Depth
 
@@ -1200,7 +1203,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A covered screen stops updating itself** — while a sheet, a dialog or the keyboard stands over it, its own updates wait,
   and when it is uncovered it reads again at once.
 - **Nothing leaves on a timer** — a message stays until the next change of screen or its caller retracts it; a toast's outcome is retracted by the
-  next button or touch (Components → The kit → Toast). One exception: a masked field's last
+  next button or touch not on the control that raised it (Components → The kit → Toast). One exception: a masked field's last
   typed character (Exceptions → A password's last character, `motion.password-reveal`).
 
 ### Sound
@@ -1747,13 +1750,19 @@ serves, reached and used by the keys and by touch.
     key deleted". The mark is
     centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
   - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
-    and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30). Nothing times out, so no refresh happens without a press
-    behind it. The same kind and words again draw nothing and still sound. It is no stop, takes no press and no focus. A hold of OK is a press for this: it takes an
+    and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30); a press on the control that raised it keeps it (below). Nothing times out, so no refresh happens without a press
+    behind it. The same kind and words again draw nothing and still sound. It is no stop and takes no focus. A hold of OK is a press for this: it takes an
     outcome away and leaves a wait, which a busy control's linked reason needs.
-  - **A press on the control that raised it** — Summarize's cause toast, raised by pressing Summarize — leaves it standing through the key-down. OK's job comes
-    at the release and says the same news again, which draws nothing and sounds again: one draw for the toast and no refresh for the second OK, where taking it
-    away at the key-down and drawing it again at the release would refresh twice and blink. Chosen: the toast leaves, in the press's own work, when the focus moves
-    off that control (UP, DOWN) or a finger lands; a button on any other control takes it away at the key-down as before.
+  - **A finger on the toast** only takes an outcome away, as a button's press does: nothing under it is pressed or swiped. A wait stays, and nothing
+    under it is reached either. The box has no action and no pressed look (the person, 2026-12-27: a tap on a toast only takes the toast away).
+  - **A press on the control that raised it** — Summarize's cause toast, raised by pressing Summarize — leaves it standing, by OK's key-down or a finger
+    landing on it (on a toggle, anywhere on its row). The press's job comes at the release and says the same news again, which draws nothing and sounds again.
+    So there is one draw for the toast and no refresh for the second press. Taking it away as the press begins and drawing it again at the release would
+    refresh twice and blink (the person, 2026-12-27, "Toast stays on tap"). It leaves, in the press's own work, when the focus moves off that control (UP, DOWN) or a finger
+    lands anywhere else; a button on any other control takes it away at the key-down as before. Where the toast stands over the control that raised it, the control has no focus
+    for a button to press: any button takes the toast away, rings the control and presses nothing. A finger on whatever part of it still shows leaves the toast up; a finger on the toast is
+    the toast's (Exceptions → The toast covers what is under it). A press on it that now does a different job takes the toast down: Format SD's,
+    once a card is in, asks to format.
   - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
     lasts (FOLLOUP_UI_PORT §9).
   - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
@@ -1776,13 +1785,15 @@ serves, reached and used by the keys and by touch.
   row chosen again sends nothing (a radio never unchooses itself), and the programmatic set sends nothing. A many-choice
   card is a group of one and sends it on each flip. Moving the focus never chooses. A choice that is the screen's one task
   applies at once: the screen stays, its status line says what is set, and there is no Save. Choosing another is the undo.
-- **List view, section view, text view, scroll indicator** — rows, sections or text taller than their band, no box, that turn a page and never scroll by pixel.
+- **List view, section view, text view, scroll indicator** — rows, sections or text taller than their band, no box, that turn a page, or a section view its rows, and never scroll by pixel.
   - **A list view's band** holds whole rows `spacing.md` apart and turns when the focus leaves it.
-  - **A section view** holds a screen's sections, each a heading with its controls, which may differ in height, and turns by
-    whole sections (Layout → Paging): when the focus goes to a control of another position, the view turns in the same
-    refresh as the ring. A swipe turns one position and drops the ring; the next key rings the first control in view, unless the focus is on
-    a footer tile, where it stays. It
-    draws the scroll indicator, never the page in words. Settings is the one screen with it.
+  - **A section view** holds a screen's sections, each a heading with its controls, which may differ in height, and moves by
+    rows (Layout → Paging). The keys' focus moves the view only as far as keeps the ringed control and the stop on each side
+    of it whole, in the same refresh as the ring; a finger's focus never moves it. A swipe moves a screenful less one row,
+    stops at the ends with `sound.at-end`, and drops the ring; the focus stays on its control if that is still whole in
+    view, else goes to the first control whole in view, and a footer tile keeps it. A control the view cuts at its foot
+    takes no tap until it is whole. It draws the scroll indicator, never the page in words. Settings is the one screen with
+    it.
   - **A text view** is `caption-loose` text, or a role and a width a screen gives it: the Sticky's is `title`, 408 wide, thirteen lines; Vibe check's is `title`, 408 wide, nine lines with 20 px spare under the last. Summary's is
     `caption-loose`, 448 wide, nine lines and `spacing.sm` round them (376 px) in a view 404 px high. It ends `spacing.md` over Summarize, as the approved draft has
     it. The 28 px the whole lines leave stay inside it, blank, under the last line, with its ring reaching to the foot. A page is still nine whole lines, the next
@@ -1939,7 +1950,8 @@ serves, reached and used by the keys and by touch.
   `motion.key-repeat-period`, 500 ms, each step only once the last one is on the glass and no refresh is running, so the
   walk never runs ahead of what is drawn. Letting go stops it at once; no step is kept for later. Each step ticks, as a
   press does. A control open for editing steps its value the same way. OK never repeats: held, it is a hold, which records.
-- **A swipe up or down on a list view, a section view or a text view turns one page, as DOWN and UP do.** It is decided
+- **A swipe up or down on a list view, a section view or a text view turns one page, as DOWN and UP do** — on a section
+  view a screenful less one row (Components → The kit → Section view). It is decided
   when the finger lifts: 64 px of travel (`kTouchSwipeDistance`, one target), or a flick at the end of a drag of 24 px or
   more. One swipe turns one page, however far or fast. A drag pulled back, or a finger that rested before lifting,
   places and turns nothing.
@@ -2425,13 +2437,17 @@ The toast floats over the page and covers whatever stands under it — content, 
 
 - **What:** a focusable control, or part of its ring, can be hidden by the toast while it stands, against the kit's rule that a ring is never covered by anything
   pinned (Accessibility; WCAG 2.2's 2.4.11). On Summary the toast stands over the view's last lines and its ring's lower edge, 26 px type and nine lines
-  with no room spared for it. On Vibe check it stands over the foot's buttons. While it covers the focused control, that screen takes the ring off it and keeps
-  the focus (the person, 2026-12-06). An outcome goes at the next press, so no ring peeks out above it; a wait stays, and a press shows the ring over it. On
+  with no room spared for it. On Vibe check it stands over the foot's buttons. A focused control the toast stands over, or whose ring it reaches, is not focused while
+  it stands, unless it is open for editing. The toast takes the ring off it as it comes and keeps its place. It gives the ring back to the same control in
+  the refresh that takes the toast away
+  (the person, 2026-12-06; 2026-12-27: "while the toast is up no ring is shown because button is no longer focused until the toast hides the button gets refocused").
+  A button that takes an outcome away only rings that control and presses nothing. A finger takes the ring as it does anywhere, so none comes back after a touch.
+  A wait stays, and a press shows the ring over it. On
   Home it stands over the rows above the footer. The toast's foot stands `spacing.lg` above the lowest controls, so those stay clear, and the layout does not
   move for it. Over Welcome the lowest controls are Back and Next, which stay clear; the toast covers Skip, the counter and the dots, which stand above them. A focused Skip loses its ring while the toast covers it, as a focused note does on Summary and Vibe check; the focus stays, and the next press takes an outcome away and shows the ring again (the person, 2026-12-07, "Match Summary").
 - **Why:** the person accepted it (2026-12-06) rather than move the layout or shorten the approved words. The news is transient and nothing times out: a wait ends
-  with its outcome, an outcome ends at the next press, which is also the press that moves focus, so an outcome never hides a ring past the person's next act
-  (on Summary a wait can, until its outcome lands). The toast takes no focus and no press, so the walk is unchanged, and its words are whole on the glass.
+  with its outcome, an outcome ends at the next press (one on the control that raised it keeps it: Components → The kit → Toast), which brings the ring back, so an outcome never hides a ring past the person's next act
+  (on Summary a wait can, until its outcome lands). The toast takes no focus, so the walk is unchanged, and a finger on it reaches nothing under it. Its words are whole on the glass.
 - **Where it stops:** the toast, on every screen that uses it. The status line, a band, still never covers a control or a ring.
 
 ### A recording's news covers a screen's foot buttons

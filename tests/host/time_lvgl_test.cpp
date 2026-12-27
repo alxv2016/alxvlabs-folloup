@@ -2,8 +2,11 @@
 // computer with no board: every state the approved draft draws — at rest, the zone ringed and its sheet, each roller focused and open, Sync and Save focused, the toasts, the clock never set — drawn
 // as the glass draws it, partial and full, to build/host/time/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the column, each box at its y and x, the
 // walk and where it opens, each roller's open, step and keep, the circular wrap and the stop at an end, the Day roller's length by month and year with leap years, the zone's sheet, Save
-// with and without Wi-Fi (never a sync), Sync with Wi-Fi, and disabled with no network joined (stepped over by the keys, following a drop and a join while the page is open), the sync's wait with Sync and Save disabled and their reason, news that lands under a covering screen, the rollers following the network's time and leaving an edited or an open
-// roller, the clock never set, the footer's tile and the model's writes (FOLLOUP_UI_PORT §17). Every state is drawn
+// with and without Wi-Fi (never a sync), Sync with Wi-Fi, and disabled with no network joined (stepped over by the
+// keys, following a drop and a join while the page is open), the sync's wait with Sync and Save disabled and their
+// reason, news that lands under a covering screen, the rollers following the network's time only on a Sync pressed,
+// never a join's, and leaving an edited or an open roller, the clock never set, the footer's tile and the model's
+// writes (FOLLOUP_UI_PORT §17). Every state is drawn
 // from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the
 // clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save and Sync, a refused clock write and the network's
 // answer go through the live clock, and Wi-Fi is turned off and on by Settings' own toggle.
@@ -1284,7 +1287,8 @@ void TestSaveAfterFailThenSync()
     Check(D().save.phase == TimePhase::kSucceeded && D().clock.hour == 3 && D().clock.minute == 7, "and a Save after it writes no clock: the edit was spent on the Sync");
 }
 
-// A failed Sync gives back only the rollers' edit. A zone picked alone was kept by Sync, so it is no longer pending: the rollers follow the network's time. A roller edited while the sync ran
+// A failed Sync gives back only the rollers' edit. A zone picked alone was kept by Sync, so it is no longer pending,
+// and a join's network time leaves the rollers. A roller edited while the sync ran
 // stays edited when it fails, and Save writes it.
 void TestFailedSyncRestore()
 {
@@ -1298,8 +1302,11 @@ void TestFailedSyncRestore()
     NetworkAnswers(false, true);
     AnyPress();
     Check(D().sync.phase == TimePhase::kFailed && D().zone == 1 && TextOf(p.zone->value) == "Central Time", "the sync failed, the zone stays kept");
+    const std::string before = ShownClock();
     NetworkAnswers(true, false);  // a join's sync brings the network's time
-    Check(ShownClock() == "03:07 PM 12/01/2026", "after a failed Sync of a zone-only pick the rollers follow the network's time (" + ShownClock() + ")");
+    Check(ShownClock() == before && D().clock.hour == 3,
+          "after a failed Sync of a zone-only pick a join's network time sets the clock and leaves the rollers (" +
+              ShownClock() + ")");
     // A roller edited during the sync.
     Open(Rest());
     p = P();
@@ -1379,30 +1386,41 @@ void TestWaitComesBack()
     Check(!widgets::ToastShowing(), "once the sync has ended nothing comes back");
 }
 
-// The network's time arrives with no press: the rollers and the bar follow it, and nothing is told.
+// The network's time arrives with no press: the bar follows it, the rollers stand where the page opened, and nothing is
+// told (the person, 2026-12-27: "should only sync once on page enter or when users clicks on sync"). A Sync pressed
+// then brings the rollers onto it.
 void FollowShown()
 {
     Open(Rest());
     tp::Parts p = P();
     const int ok0 = s_success;
     const uint32_t generation = D().sync.generation;
-    NetworkAnswers(true, false);  // a join's sync, which no Save asked for
-    Check(D().sync.generation == generation && D().clock.hour == 3, "the network's time arrives, with no sync of Save's landing");
-    Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM", "the rollers and the bar follow it: 03:07 PM 12/01/2026 (" + ShownClock() + ")");
-    Check(Rows(p.day) == ",01,02", "the Day roller follows too: 01 with a blank row above it (" + Rows(p.day) + ")");
+    NetworkAnswers(true, false);  // a join's sync, which no Sync asked for
+    Check(D().sync.generation == generation && D().clock.hour == 3,
+          "the network's time arrives, with no sync of Sync's landing");
+    Check(ShownClock() == "10:42 AM 11/29/2026" && TextOf(Child(p.bar, 0)) == "3:07 PM",
+          "the bar follows it and the rollers stay where the page opened (" + ShownClock() + ")");
+    Check(widgets::RollerCount(p.day) == 30, "the Day roller stays a November's 30");
     Check(!widgets::ToastShowing() && s_success == ok0, "a time that arrives with no press shows no toast");
+    SyncByKey();
+    NetworkAnswers(true, true);
+    Check(ShownClock() == "03:07 PM 12/01/2026",
+          "a Sync pressed brings the rollers onto the network's time (" + ShownClock() + ")");
+    Check(Rows(p.day) == ",01,02", "the Day roller follows too: 01 with a blank row above it (" + Rows(p.day) + ")");
     Check(widgets::RollerCount(p.day) == 31, "December's Day roller holds 31");
 }
 
-// The Hour roller open for editing is never overwritten, and what waited for it shows when it closes unchanged.
+// The Hour roller open for editing when a Sync's answer lands is never overwritten, and what waited for it shows when
+// it closes unchanged. The rollers stay live while the sync runs, so Sync is pressed first and the roller opened after.
 void FollowOpenHour()
 {
     Open(Rest());
     tp::Parts p = P();
+    SyncByKey();
     Ring(p.hour.root);
     Ok();
     StepDown();  // 11, not kept yet
-    NetworkAnswers(true, false);
+    NetworkAnswers(true, true);
     Check(widgets::RollerOpen(p.hour) && HourV() == 11, "an open Hour roller keeps what the person is on, 11");
     Check(MinuteV() == 7 && PmV() && MonthV() == 12 && DayV() == 1, "and every other roller follows the network (" + ShownClock() + ")");
     Ok();  // keeps 11: a change, so the page is edited
@@ -1410,15 +1428,17 @@ void FollowOpenHour()
     // An unchanged roller that was open: the network's time shows when it closes.
     Open(Rest());
     p = P();
+    SyncByKey();
     Ring(p.hour.root);
     Ok();
-    NetworkAnswers(true, false);
+    NetworkAnswers(true, true);
     Check(HourV() == 10 && MinuteV() == 7, "the Hour roller is open and stays on 10 while the others follow");
     Ok();
     Check(!widgets::RollerOpen(p.hour) && HourV() == 3 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, it shows the network's time too (" + ShownClock() + ")");
 }
 
-// Each other roller, open when the network's time arrives, keeps its own value and the rest follow; closed with no change it shows the network's time too.
+// Each other roller, open when a Sync's answer arrives, keeps its own value and the rest follow; closed with no change
+// it shows the network's time too.
 void FollowOpenOthers()
 {
     tp::Parts p;
@@ -1434,40 +1454,44 @@ void FollowOpenOthers()
     for (const auto &c : open_cases) {
         Open(std::string(c.name) == "Year" ? Extremes() : Rest());
         p = P();
+        SyncByKey();
         Ring((p.*c.roller).root);
         Ok();
-        NetworkAnswers(true, false);
+        NetworkAnswers(true, true);
         Check(widgets::RollerOpen(p.*c.roller) && ShownClock() == c.own, std::string("an open ") + c.name + " roller keeps its value and the rest follow (" + ShownClock() + ")");
         Ok();
         Check(!widgets::RollerOpen(p.*c.roller) && ShownClock() == c.closed, std::string("closed with no change, ") + c.name + " shows the network's time (" + ShownClock() + ")");
     }
 }
 
-// Month open when the network's time arrives: the Day roller's length follows the month that is shown.
+// Month open when a Sync's answer arrives: the Day roller's length follows the month that is shown.
 void FollowOpenMonth()
 {
     // Month open on November's value: the Day roller keeps November's 30 while it is open, and holds December's 31 once it closes unchanged.
     Open(Rest());
     tp::Parts p = P();
+    SyncByKey();
     Ring(p.month.root);
     Ok();
-    NetworkAnswers(true, false);
+    NetworkAnswers(true, true);
     Check(widgets::RollerOpen(p.month) && MonthV() == 11 && widgets::RollerCount(p.day) == 30 && DayV() == 1, "an open Month roller keeps 11 and the Day roller stays a November's 30 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
     Ok();
     Check(MonthV() == 12 && widgets::RollerCount(p.day) == 31 && ShownClock() == "03:07 PM 12/01/2026", "closed with no change, the pending month shows and the Day roller holds December's 31 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
     // Month open and stepped to February: the person's choice stands, the rest follow, and the Day roller is February's 28 once it is kept.
     Open(Rest());
     p = P();
+    SyncByKey();
     Ring(p.month.root);
     Ok();
     for (int i = 0; i < 9; ++i) StepUp();  // 11 up to 02
-    NetworkAnswers(true, false);
+    NetworkAnswers(true, true);
     Check(widgets::RollerOpen(p.month) && MonthV() == 2 && DayV() == 1, "an open Month roller stepped to 02 keeps it while the rest follow (" + ShownClock() + ")");
     Ok();
     Check(MonthV() == 2 && DayV() == 1 && widgets::RollerCount(p.day) == 28, "kept, February's Day roller holds 28 and the day stays 01 (" + ShownClock() + ", " + N(widgets::RollerCount(p.day)) + ")");
 }
 
-// An edited, unsaved page is not overwritten, a chosen zone counts as an edit, and Save lets the rollers follow again.
+// An edited, unsaved page is not overwritten and a chosen zone counts as an edit. A Sync pressed lets the rollers follow again; Save keeps the edit,
+// and after it they still wait for a Sync pressed, never a join's.
 void FollowEdited()
 {
     Open(Rest());
@@ -1489,7 +1513,7 @@ void FollowEdited()
     Check(world::zone == 1 && D().zone == 1, "Sync keeps the zone that was chosen and not saved");
     NetworkAnswers(true, true);
     Check(ShownClock() == "03:07 PM 12/01/2026" && TextOf(p.zone->value) == "Central Time", "after Sync the rollers follow the network again, the zone kept (" + ShownClock() + ")");
-    // Save keeps the edit as well: the rollers follow the clock again, and a join's sync brings the network's time.
+    // Save keeps the edit as well: a join's sync then leaves the rollers, and a Sync pressed brings the network's time.
     Open(Rest());
     p = P();
     Ring(p.zone->field);
@@ -1499,7 +1523,11 @@ void FollowEdited()
     Ok();
     AnyPress();
     NetworkAnswers(true, false);
-    Check(ShownClock() == "03:07 PM 12/01/2026", "after Save the rollers follow the network again (" + ShownClock() + ")");
+    Check(ShownClock() == "10:42 AM 11/29/2026",
+          "after Save a join's network time leaves the rollers (" + ShownClock() + ")");
+    SyncByKey();
+    NetworkAnswers(true, true);
+    Check(ShownClock() == "03:07 PM 12/01/2026", "and a Sync pressed brings them onto it (" + ShownClock() + ")");
     // A join's sync that fails moves nothing and tells nothing.
     Open(Rest());
     const int told = s_error;
@@ -1511,7 +1539,8 @@ void FollowEdited()
     Check(ShownClock() == "10:42 AM 11/29/2026", "a screen applied again with no change leaves the rollers");
 }
 
-// While Wi-Fi is connected the rollers follow the network's time; an open roller and an edited, unsaved page are left alone, and the network's time that waited for an open roller shows when it closes.
+// The rollers follow the network's time only when the person's Sync brings it, never a join's; an open roller and an
+// edited, unsaved page are left alone, and the network's time that waited for an open roller shows when it closes.
 void TestFollowNetwork()
 {
     FollowShown();

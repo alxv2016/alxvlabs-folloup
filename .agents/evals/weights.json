@@ -30,27 +30,27 @@
     "ux-designer": {
       "flow": {
         "label": "Flow",
-        "weight": 15
+        "weight": 14.6
       },
       "learnability": {
         "label": "Learnability",
-        "weight": 15
+        "weight": 14.6
       },
       "errors": {
         "label": "Errors",
-        "weight": 15
+        "weight": 14.6
       },
       "feedback": {
         "label": "Feedback",
-        "weight": 10
+        "weight": 9.8
       },
       "model": {
         "label": "Model",
-        "weight": 10
+        "weight": 9.8
       },
       "clear": {
         "label": "Clear",
-        "weight": 10
+        "weight": 12
       },
       "short": {
         "label": "Short",
@@ -62,7 +62,7 @@
       },
       "next-step": {
         "label": "Next step",
-        "weight": 15
+        "weight": 14.6
       }
     },
     "code-reviewer": {
@@ -1159,6 +1159,26 @@
         "balance": 11.7,
         "state": 5,
         "medium": 5
+      }
+    },
+    {
+      "at": "2026-12-27T08:43:47",
+      "judge": "ux-designer",
+      "dimension": "clear",
+      "from": 10,
+      "to": 12,
+      "why": "taste miss",
+      "words": "Why are we calling it \"save\" you're toggling a hardware feature not saving a file, why did the UX content recommended this?",
+      "weights": {
+        "flow": 14.6,
+        "learnability": 14.6,
+        "errors": 14.6,
+        "feedback": 9.8,
+        "model": 9.8,
+        "clear": 12,
+        "short": 5,
+        "human": 5,
+        "next-step": 14.6
       }
     }
   ]

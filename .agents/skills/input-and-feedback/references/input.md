@@ -164,7 +164,7 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 
 | Timed or path input | Untimed path |
 | --- | --- |
-| A swipe up or down on a list, a text or a section view | DOWN and UP turn the same page or position |
+| A swipe up or down on a list, a text or a section view | DOWN and UP turn the same page, or move a section view by its items |
 | A held UP or DOWN | Single presses, one step each |
 | OK and UP held together, to turn off | None: Settings has no Turn off (FOLLOUP_UI_PORT §5), though DESIGN → Focus and input says it can — a chord with no single-key path, for the person to decide |
 | OK held, to record | Press-to-start recording is an open decision (DESIGN → Open items) |

@@ -822,9 +822,10 @@ bool s_wanted = false;  // what it was last asked
 int s_start_at_release = -1;  // the start cues counted when a hold last released the microphone: before its recording starts
 const folloup::LiveVoice kFakeVoice = {
     [](folloup::VoiceData *voice) { *voice = s_kept; },
-    [](const folloup::VoiceData &voice) {
-        s_kept = voice;
+    [](folloup::VoiceSetting which, bool on) {
+        (which == folloup::VoiceSetting::kMic ? s_kept.mic : s_kept.wake_word) = on;
         ++s_stored;
+        return true;
     },
     [](bool want) {
         ++s_asked;

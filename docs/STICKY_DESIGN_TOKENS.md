@@ -1055,15 +1055,23 @@ their value on each refresh — the design check reads them (§7).
 
 ### 10.4 A section view's positions
 
-**A section view turns by whole sections, which may differ in height** (`section_view.cpp`, DESIGN → Layout → Paging).
+**A section view moves by rows, never by pixel** (`section_view.cpp`, DESIGN → Layout → Paging).
 
-- The sections are the band's children, their heights set by the screen. A position takes the sections that fit the view.
-- Positions stand a view and two ring reaches apart, so nothing of a neighbour shows, and the last is padded to the view's
-  height (`SectionViewSpare`, which the screen audit leaves out of a padding).
-- A stop's focus turns the view in the ring's refresh (`OnStopFocused`); `ui::ShowWhenFocused` only keeps LVGL from
-  scrolling to it on its own. A swipe turns one position and sounds `sound.at-end` at an end. With focus in the view, it
-  goes to the new position's first control with no ring; with focus on a footer tile, it stays there.
-- Unlike a list view's, the band is never cut short, so a swipe starts anywhere in it `[HOST]`: `settings_lvgl_test.cpp`.
+- The sections are the band's children, stacked, and a section's own children are its items, their heights set by the
+  screen. A position is an offset that is an item's top: 0, then each item's top in turn, up to the first that shows the
+  end whole. A label straight in a section and a rule are no step: they belong to the item above. The band is padded to
+  let the last position stand (`SectionViewSpare`, which the screen audit leaves out of a padding).
+- A stop's focus moves the view in the ring's refresh (`OnStopFocused`), only as far as keeps it and the stop on each side
+  of it whole; the first stop goes to 0, the last to the last position, and a disabled or hidden stop is passed over. The
+  view never moves for a finger's focus. `ui::ShowWhenFocused` only keeps LVGL from scrolling to a stop on its own.
+- A swipe moves the view to the furthest item's top within a screenful less one toggle row (`spacing.target`, 64 px;
+  532 px on Settings, which reaches its end or its top), clamped, and
+  sounds `sound.at-end` at an end. With focus in the view, it stays if its control is still whole, else goes to the first
+  enabled control whole in view, with no ring; with focus on a footer tile, it stays there.
+- An item whose top has gone off the view is not drawn (opacity 0), so nothing of it shows in the ring's reach under the
+  title. A control the view cuts at its foot takes no tap until whole (`LV_EVENT_HIT_TEST`).
+- Unlike a list view's, the band is never cut short: what comes next shows cut at the foot, and a swipe starts anywhere in
+  it `[HOST]`: `settings_lvgl_test.cpp`.
 
 ## 11. The keyboard
 

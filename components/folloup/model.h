@@ -521,16 +521,21 @@ struct VoiceData {
     bool wake_word;  // Wake word: "Hey Sticky" starts a recording while the Sticky can listen; kept while Mic is off, and acts only with it on
 };
 const VoiceData &Voice();
-// The writes Settings makes: each is kept at once.
-void SetMic(bool on);
-void SetWakeWord(bool on);
-// The live voice: `load` fills the settings kept at the last write, `store` keeps them; `listen` asks the listener to listen (true) or to stop (false),
+// The writes Settings makes: each is kept at once, and acts only once it is kept. False when the write was refused: the
+// setting stays as it was, and Settings flips the switch back and says so (FOLLOUP_UI_PORT §20).
+bool SetMic(bool on);
+bool SetWakeWord(bool on);
+// The two settings the live voice keeps, each under its own key.
+enum class VoiceSetting : uint8_t { kMic, kWakeWord };
+// The live voice: `load` fills the settings kept at the last write; `store` keeps one setting under its own key, and
+// answers false when the write was refused, leaving the kept value as it was; `listen` asks the listener to listen
+// (true) or to stop (false),
 // and answers false when it cannot start — no model, no memory; `heard` is true once for each time the phrase was heard; `swing` is the microphone's last
 // block's swing about its mean in raw samples, which a hands-free recording's pause is read from (record_rules::Pause); `release` asks the listener to stop
 // and returns once it has let the microphone go, for a recording about to take it (FOLLOUP_UI_PORT §20).
 struct LiveVoice {
     void (*load)(VoiceData *data);
-    void (*store)(const VoiceData &data);
+    bool (*store)(VoiceSetting which, bool on);
     bool (*listen)(bool want);
     bool (*heard)();
     uint16_t (*swing)();
@@ -665,7 +670,7 @@ struct TimeData {
     int8_t zone;               // the zone the service holds: an index into TimeZoneNames()
     bool clock_set;            // false: the clock was never set, the bar says --:-- and the rollers start on 12:00 AM, 01/01/2020 (`clock` holds those)
     TimeClock clock;           // the device's clock
-    uint32_t clock_revision;   // bumps whenever the clock changes under the screen: the network's time arrives
+    uint32_t clock_revision;   // the person's Sync landed the network's time: the only change the open rollers follow
     bool connected;            // Wi-Fi is connected: the radio is on and a network is joined (the shared state Settings' toggle and the Wi-Fi screen keep)
     TimeRequest save;          // Save: the zone and the rollers' time
     TimeRequest sync;          // Sync: the network's time
@@ -694,7 +699,8 @@ struct LiveClock {
 };
 void SetLiveClock(const LiveClock *clock);
 // The live clock's sync ended (LiveClock::sync's, or a join's): `asked` lands the outcome of the sync Sync started,
-// and a sync that `succeeded` moves the rollers and the bars to the clock. True when Time's data changed. With the live
+// and a sync that `succeeded` moves the bars to the clock, the rollers only when `asked` (FOLLOUP_UI_PORT §17). True
+// when Time's data changed. With the live
 // clock on only; under the display's lock.
 bool LandNetworkTime(bool succeeded, bool asked);
 // The screen has shown the outcome of the current save, or the current sync, as a toast.

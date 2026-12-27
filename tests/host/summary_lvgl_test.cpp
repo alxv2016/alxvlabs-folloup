@@ -489,9 +489,12 @@ void KeyDown()
     KeyEdge(false);
 }
 
-void TouchDown()
+// A finger lands at (x, y) and lifts: the two reads the router's hook sees. The default is a corner of the status bar, on no control.
+void TouchDown(int32_t x = 0, int32_t y = 0)
 {
     lv_indev_data_t down{}, up{};
+    down.point = {x, y};
+    up.point = {x, y};
     down.state = LV_INDEV_STATE_PRESSED;
     up.state = LV_INDEV_STATE_RELEASED;
     s_touch_hook(s_keys, &down);
@@ -733,11 +736,11 @@ void TestRequest()
     TouchDown();
     Settle();
     Check(widgets::ToastShowing(), "a press or a touch leaves a wait where it is");
-    // The toast is no stop and takes no press: it covers content and never a control.
+    // The toast is no stop. On Summary it stands clear of Summarize and the segment; it covers the view's last lines.
     const Box toast = Coords(widgets::ToastNow().box);
     Check(toast.y2 + 1 == kButtonY - 24 && toast.x1 == 16 && toast.W() == 448, "the toast's foot is `lg` 24 above Summarize, `md` in from the glass's sides (" + N(toast.y2 + 1) + ")");
     Check(toast.y1 >= kViewY, "it covers the view's last lines, never the segment (" + N(toast.y1) + ")");
-    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr && !lv_obj_has_flag(widgets::ToastNow().box, LV_OBJ_FLAG_CLICKABLE), "the toast is no stop and takes no touch");
+    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr, "the toast is no stop");
     SaveFrame("u1_wait");
     // The outcome replaces the wait, and sounds as its words are drawn.
     Outcome(true);
@@ -757,6 +760,30 @@ void TestRequest()
     KeyDown();
     Settle();
     Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "the next press takes an outcome away");
+}
+
+// The toast stands over the view's lower edge: the focused view has no ring while it does, and has it back when the toast goes (DESIGN →
+// Exceptions → The toast covers what is under it). Summarize, which the toast's foot stands clear of, keeps its ring.
+void TestViewUnderToast()
+{
+    Open(kU1);
+    Ring(Button());
+    Click(Button());
+    Ring(View().root);
+    KeyDown();  // the keys are the input acting
+    Check(widgets::ToastShowing() && lv_obj_has_state(View().root, LV_STATE_FOCUS_KEY), "walked to during a wait, the view is ringed over it");
+    Outcome(true);
+    Check(!lv_obj_has_state(View().root, LV_STATE_FOCUS_KEY) && lv_group_get_focused(lvgl_display::Group()) == View().root,
+          "the done toast covers the focused view: no ring, and the view keeps its place");
+    KeyDown();
+    Settle();
+    Check(!widgets::ToastShowing() && lv_obj_has_state(View().root, LV_STATE_FOCUS_KEY), "the next press takes it away and rings the view again");
+    Ring(Button());
+    widgets::ShowToast(folloup::summary::Root(), widgets::ToastKind::kDone, "Notes summarized", kButtonY);
+    Settle();
+    Check(lv_obj_has_state(Button(), LV_STATE_FOCUS_KEY), "Summarize, clear of the toast, keeps its ring");
+    widgets::ClearToast();
+    Settle();
 }
 
 // A failure's error stays until a touch, sounds once and leaves the old summary where it was.
@@ -909,7 +936,7 @@ void TestCauseToast()
 }
 
 // A second OK on Summarize while its cause toast stands: the key-down leaves the toast where it is, the press's own job says the same news again, and nothing
-// is drawn — no refresh, no blink; the toast leaves when the focus moves off Summarize or a finger lands.
+// is drawn — no refresh, no blink; a finger on Summarize the same. The toast leaves when the focus moves off Summarize or a finger lands elsewhere.
 void TestPressAgain()
 {
     Open(kU12);
@@ -933,13 +960,21 @@ void TestPressAgain()
     Settle();
     KeyEdge(false);
     Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr, "UP moves the focus off Summarize and takes the toast away at once");
-    // A finger takes it away, wherever it lands.
+    // A finger on Summarize leaves it standing, nothing drawn; a finger elsewhere takes it away.
     lv_group_focus_obj(Button());
     Click(Button());
     Check(widgets::ToastShowing(), "Summarize pressed again shows it");
+    Settle();
+    const Box at = Coords(Button());
+    const int touched = widgets::ToastDraws(), bad1 = s_error;
+    TouchDown((at.x1 + at.x2) / 2, (at.y1 + at.y2) / 2);
+    Click(Button());
+    Settle();
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == touched && s_error == bad1 + 1,
+          "a finger on Summarize leaves its toast standing: nothing built anew, and the cause sounds again");
     TouchDown();
     Settle();
-    Check(!widgets::ToastShowing(), "a finger takes it away");
+    Check(!widgets::ToastShowing(), "a finger elsewhere takes it away");
     // A button elsewhere: the toast raised by Summarize is not kept for a press on another control.
     lv_group_focus_obj(Button());
     Click(Button());
@@ -1231,6 +1266,7 @@ void RunChecks()
     TestBusyThenCause();
     TestCauseToast();
     TestPressAgain();
+    TestViewUnderToast();
     TestToastLife();
     TestToldOnce();
     TestWordsFit();

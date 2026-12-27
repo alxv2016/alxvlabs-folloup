@@ -780,7 +780,7 @@ void TestFollowUp()
     Check(s_success == ok0 + 1 && s_error == bad0, "a done sounds `sound.success` once");
     const Box toast = Coords(widgets::ToastNow().box), card = Coords(P().card);
     Check(toast.y2 + 1 == card.y2 + 1 - kInset && toast.x1 == 16 && toast.W() == 448, "the toast stands in the foot's place: its foot on the card's inner foot (" + N(toast.y2 + 1) + ", the card's " + N(card.y2 + 1 - kInset) + ")");
-    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr && !lv_obj_has_flag(widgets::ToastNow().box, LV_OBJ_FLAG_CLICKABLE), "the toast is no stop and takes no touch");
+    Check(lv_obj_get_group(widgets::ToastNow().box) == nullptr, "the toast is no stop");
     // The toast covers the foot, so the ring comes off the focused button under it and the focus stays.
     Check(lv_group_get_focused(lvgl_display::Group()) == P().follow_up && !lv_obj_has_state(P().follow_up, LV_STATE_FOCUS_KEY),
           "the ring is off Follow up while the toast covers it, and the focus is still on it");

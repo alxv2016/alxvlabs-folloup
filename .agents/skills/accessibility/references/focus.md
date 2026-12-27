@@ -75,7 +75,7 @@ a finger.**
 | Job | Keys | Touch |
 | --- | --- | --- |
 | Move focus one stop | UP and DOWN — `LV_KEY_PREV` and `LV_KEY_NEXT` | — |
-| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page, or on a section view, one position (STICKY_DESIGN_TOKENS §10) |
+| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page, or on a section view, a screenful less one row (STICKY_DESIGN_TOKENS §10) |
 | Activate what is focused | OK — `LV_KEY_ENTER` | A tap on the control, acting on the lift |
 | Change a value inside one stop | UP and DOWN, while it is open for editing; OK opens and closes it | A tap or a horizontal drag on a slider's track; a tap on a roller's row |
 | Close the top overlay, one level | OK on its Cancel — or, for the save sheet, a row | A tap on Cancel |
@@ -141,7 +141,9 @@ pressed, else the focused control when it is in view, else the first control in 
 | A ring is showing | Steps, as always | Steps |
 
 - **A control wholly in view comes first**; a partly visible one only when nothing is wholly in view. On the Sticky a
-  page shows only its own rows (DESIGN → Layout → Paging), so a stop is in view or it is not.
+  list's or a text view's page shows only its own rows (DESIGN → Layout → Paging), so a stop is in view or it is not;
+  a section view can cut a control at its foot, and that control is not wholly in view and takes no tap until it is
+  whole.
 - **A swipe is not a selection, and leaves no starting point** — where the finger went down says nothing about where
   the page is now; the next press rings what is in view.
 - **A swipe drops the ring.** The contact that starts it takes the ring off as any touch does (§3), and nothing during
@@ -276,12 +278,16 @@ another step and another refresh on the way to the one that matters.
 does (§5).**
 
 - **The status line and the toast are in no group and trap nothing** — the person walking a list never finds the keys
-  steering a line of news. The toast's outcome goes at the next press, by key or touch (`SetPressObserver`,
-  APP_ARCHITECTURE §7 → Moving focus by hand).
+  steering a line of news. The toast's outcome goes at the next press, by key or touch, except a press on the control
+  that raised it (`SetPressObserver`, APP_ARCHITECTURE §7 → Moving focus by hand). A toast standing over the focused
+  control takes its focus and ring while it stands; a key press then takes an outcome down, rings the control again and
+  presses nothing, while a wait stays and the press rings over it (DESIGN → Exceptions, "The toast covers what is
+  under it").
 - **Nothing leaves on a timer** — the status line stays until the next change of screen or its caller retracts it
   (ACCESSIBILITY §8); being seen and heard without focus is ACCESSIBILITY §10.
 - **News the person must acknowledge is a one-button dialog**, never a toast.
-- **A toast is not on the overlay stack** (§11); a tap on it is a tap on what is under it.
+- **A toast is not on the overlay stack** (§11); a tap on its box only takes an outcome away and never reaches what is
+  under it, and a wait stays (DESIGN → Components → The kit → Toast).
 
 ## 10. Who takes an input
 

@@ -208,7 +208,7 @@ void OnSummarize(lv_event_t *)
         return;
     }
     if (const char *cause = CauseOf(data, s.kind)) {
-        widgets::ShowToast(s.root, widgets::ToastKind::kError, cause, kButtonY, s.button);  // raised by Summarize: a second OK says it again and draws nothing
+        widgets::ShowToast(s.root, widgets::ToastKind::kError, cause, kButtonY, s.button);  // raised by Summarize: a second OK or tap says it again and draws nothing
         return;
     }
     if (RequestSummary(s.kind)) {
