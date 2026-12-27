@@ -57,7 +57,7 @@ lv_obj_t *MakeToggle(lv_obj_t *parent)
     // The thumb follows the track's disabled and checked states.
     lv_obj_add_flag(toggle, LV_OBJ_FLAG_STATE_TRICKLE);
 
-    // Touches across spacing.target: the 44 px track padded 10 px above and below.
+    // Touches across spacing.target: the 32 px track padded 16 px above and below.
     lv_obj_set_ext_click_area(toggle, (dt::kSpacingTarget - dt::kSpacingToggleHeight) / 2);
     // The ring outside the track, 4 px clear of it, black on the white glass whether the toggle is on or off.
     ui::RingOutside(toggle);

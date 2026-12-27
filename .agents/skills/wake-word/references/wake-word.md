@@ -35,7 +35,6 @@ next free number.
 | `[FW]` | Read from FolloUp's firmware as it is |
 | `[EX]` | Byte 90's measurement, on its ESP32-S3 with a speaker and an ICS-43434 microphone — never the Sticky's figure |
 | `[D]` | Derived from cited values, not measured |
-| `[PLAN]` | Designed in FOLLOUP_UI_PORT §20 and not built yet |
 | `[?]` | Unverified: what would settle it is named beside it |
 
 A section closes with **Learned building it** where building it taught something, setting each technique beside its
@@ -72,8 +71,8 @@ OK does.** A small model runs on the Sticky alone; nothing it hears leaves it.
   with no speech, on any press or touch, or at the 10 s cap (`recording_service::kMaxRecordingMs`). The "Save recording
   as" sheet follows (§6). Walked on a V1.0, 9 of 9 `[M]` (§11; FOLLOUP_UI_PORT §20).
 - **Mic off mutes the microphone everywhere** `[FW]`: no listening, a hold of OK refused with a toast, the footer's
-  mic slashed. Both settings are kept, Wake word on by default; Settings' rows that flip them are `[PLAN]`
-  (FOLLOUP_UI_PORT §20).
+  mic slashed. Both settings are kept, Wake word on by default, and Settings' Voice rows flip them `[FW]`
+  (FOLLOUP_UI_PORT §15, §20).
 - **The model is the pack's** `[FW]`: the person's own "Hey Sticky", trained with microWakeWord. A build without the
   pack compiles a stand-in, so `Available()` is false and nothing listens (§7.4).
 
@@ -105,7 +104,7 @@ From the microphone to a recording:
 | The model's seam and its stand-in | `Model`, `PackModel()`, the stand-in, `WAKE_WORD_PACK` | §7.4 | Built `[FW]` |
 | The bench word and the stress walk | `wake listen <s> [measure]`, `tests/bench/wake_walk.py` | §2.3, §11 | Built `[FW]` |
 | The trigger on LVGL's task | When to listen, and a phrase heard as a hold of OK | §2.2 | Built `[FW]` |
-| Settings' Voice section | Mic and Wake word: kept and obeyed; the rows that flip them | FOLLOUP_UI_PORT §20 | Settings kept `[FW]`; rows `[PLAN]` |
+| Settings' Voice section | Mic and Wake word: kept and obeyed; the rows that flip them | FOLLOUP_UI_PORT §15, §20 | Built `[FW]` |
 | The hands-free recording's end | 1.5 s of pause, 4 s with no speech, a press or touch, the 10 s cap | §6; FOLLOUP_UI_PORT §20 | Built `[FW]` |
 
 ---

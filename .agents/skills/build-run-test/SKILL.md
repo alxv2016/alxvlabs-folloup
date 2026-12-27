@@ -32,8 +32,8 @@ win if this skill and a doc disagree — fix the skill.
    leaves a line in `.agents/evals/actions.jsonl`; git holds no trace of a board. Write
    no more than the work needs, say what was flashed, to which port and what you checked, and put the shipping build
    back before the hand-over. An erase or a write over `nvs` at `0x9000` loses what NVS holds — the time
-   zone, which goes back to Eastern Time, and the saved Wi-Fi network, which the person joins again on the glass
-   (APP_ARCHITECTURE §8) — so say so after one. "Build only" or "don't flash"
+   zone, which goes back to Eastern Time, the saved Wi-Fi network, which the person joins again on the glass, and Settings' Mic and
+   Wake word, which turn back on (APP_ARCHITECTURE §8) — so say so after one. "Build only" or "don't flash"
    from the person wins.
 4. **Let a walk by the bench scripts that passed stand for the person's sign-off** — `flash.py`, then `boot_check.py`
    exiting 0 with the panel line and every device `ok`, then `console_word.py`'s key presses to the changed screen and

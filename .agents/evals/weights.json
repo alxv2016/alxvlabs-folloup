@@ -4,19 +4,19 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 19
+        "weight": 22.8
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 25
+        "weight": 23.7
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 33.6
+        "weight": 31.8
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 12.4
+        "weight": 11.7
       },
       "state": {
         "label": "Clarity of state and feedback",
@@ -1140,6 +1140,23 @@
         "spacing": 25,
         "consistency": 33.6,
         "balance": 12.4,
+        "state": 5,
+        "medium": 5
+      }
+    },
+    {
+      "at": "2026-12-26T20:18:58",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 19,
+      "to": 22.8,
+      "why": "taste miss",
+      "words": "Just remove helper line no need for that",
+      "weights": {
+        "hierarchy": 22.8,
+        "spacing": 23.7,
+        "consistency": 31.8,
+        "balance": 11.7,
         "state": 5,
         "medium": 5
       }

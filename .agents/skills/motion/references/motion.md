@@ -66,7 +66,7 @@ change jumps to its end state in one frame.**
 
   | LVGL default | What it would draw on the glass | FolloUp's setting |
   | --- | --- | --- |
-  | A scroll called with `LV_ANIM_ON` | A run of partials, one per step of the scroll | Every scroll is `LV_ANIM_OFF` — the list view's, text view's, timeline's and pager's page turns, the swipe's put-back |
+  | A scroll called with `LV_ANIM_ON` | A run of partials, one per step of the scroll | Every scroll is `LV_ANIM_OFF` — the list view's, text view's, section view's, timeline's and pager's page turns, the swipe's put-back |
   | `LV_OBJ_FLAG_SCROLL_ON_FOCUS`, on by default | Focus scrolling the page with `LV_ANIM_ON` | Removed; `ui::ShowWhenFocused` scrolls the page at once (`ui.cpp`) |
   | A switch's knob (`anim_duration` on its style) | The knob sliding across | `lv_obj_set_style_anim_duration(toggle, 0, 0)` (`toggle.cpp`) |
   | Scroll momentum and elastic, on by default | A throw and a bounce after the finger lifts | Momentum removed on every band a finger drags; a swipe turns one page on lift (STICKY_DESIGN_TOKENS §10) |

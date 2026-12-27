@@ -81,7 +81,7 @@ FolloUp, and each time is a DESIGN.md token or a named constant.**
 | Repeat | A held UP or DOWN stepping again | After `motion.key-repeat-delay`, 600 ms, then every `motion.key-repeat-period`, 500 ms, each step drawn first |
 | OK twice | Two presses of OK | Locks the screen, and unlocks it (DESIGN → Focus and input) |
 | OK and UP together | Held together | Turns FolloUp off; on USB, off restarts it (STICKY_HARDWARE_SPECS §5.3) |
-| Swipe | A drag on a list view, a text view or a pager | On the lift, by distance or a flick (§7) |
+| Swipe | A drag on a list view, a text view, a section view or a pager | On the lift, by distance or a flick (§7) |
 
 - **A click acts on the release, never on the press** — the press cannot know yet whether it becomes a hold or a drag,
   and a press held across a screen change must be able to do nothing.
@@ -164,7 +164,7 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 
 | Timed or path input | Untimed path |
 | --- | --- |
-| A swipe up or down on a list or a text view | DOWN and UP turn the same page |
+| A swipe up or down on a list, a text or a section view | DOWN and UP turn the same page or position |
 | A held UP or DOWN | Single presses, one step each |
 | OK and UP held together, to turn off | None: Settings has no Turn off (FOLLOUP_UI_PORT §5), though DESIGN → Focus and input says it can — a chord with no single-key path, for the person to decide |
 | OK held, to record | Press-to-start recording is an open decision (DESIGN → Open items) |
@@ -177,7 +177,7 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 
 ## 7. Touch on the glass
 
-**Nothing follows the finger: a drag on a list view, a text view or a pager is read on the lift and turns one page,
+**Nothing follows the finger: a drag on a list view, a text view, a section view or a pager is read on the lift and turns one page,
 since every pixel a drag moved would be a refresh (DESIGN → Layout → Paging; STICKY_DESIGN_TOKENS §10).**
 
 - **A swipe turns one page, decided by `widgets::detail::ClaimSwipe` and the pure rule `PageTurn` in

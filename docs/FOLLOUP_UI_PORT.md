@@ -46,7 +46,7 @@ the port, and where the temporary pieces are.
 | 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, and what the 26 px scale forced |
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, and what differs from the approved draw |
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, and what differs from the approved draw |
-| 15 | [How Settings is built](#15-how-settings-is-built) | The one page, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
+| 15 | [How Settings is built](#15-how-settings-is-built) | The page that turns by sections, Voice, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
 | 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, and what differs from the approved draw |
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, and what differs from the approved draw |
 | 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, and what differs from the approved draw |
@@ -101,7 +101,7 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen, drafted and approved
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; seen on a V2.0 |
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; seen on a V1.0, one To-do page, and a V2.0 |
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; seen on a V2.0 |
-| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0 |
+| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0. The Voice section, the 72 × 32 toggle and the turning page (§15, §20) are built on the host from `settings_mock2`, not yet seen as built or on a board |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; seen on a V2.0 |
 | Network details | `settings.wifi.network` | OK or a tap on Wi-Fi's network in use | An addition the person asked for (§5): built from network details mock 2 on the host, 0 px against its 24 frames on both refreshes (§16) |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
@@ -185,7 +185,7 @@ flowchart TD
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
-| `settings.cpp`, `settings.h` | The Settings screen: the one page, the toggles, the storage status, Format SD with its dialog and news (§15), and the live card drawn when it changes (§19) |
+| `settings.cpp`, `settings.h` | The Settings screen: the page that turns by sections, the toggles, Voice, the storage status, Format SD with its dialog and news (§15), and the live card drawn when it changes (§19) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `network_details.cpp`, `network_details.h` | The network details page over Wi-Fi: the network in use's five facts, Back, and Forget with its dialog and error news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
@@ -354,7 +354,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The wait says how long and that nothing responds: "Formatting SD card… About N seconds. Nothing responds.", N estimated from the card's size (§19); every press is dropped until the outcome | `[P]` 2026-12-22 | The person: "The message should indicate formating and the duration … Keys should be ignored during this time frame", and of the words: "Use the UX Content writer for this". The writer's pick: "About" for an estimate, "Nothing responds." for keys and touch alike |
 | Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", with the wait toast as its linked reason; the ring waits on Setup guide beside it | `[R]` | Summarize's busy button (§9), and the approved words' "Formatting…" for a busy label |
 | Setup guide pushes `welcome` and Welcome opens on its first card | `[R]` | The earlier firmware's Settings button raised the onboarding page again (`app_shell.cpp`); Welcome is built (§18) |
-| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
+| Settings ports the old Settings and nothing more: one page, Network, Storage and Setup guide. The person added Voice on 2026-12-26 (§20) | `[P]` 2026-12-07 | The person: "The settings page should be a port from the folloup-sticky repo's settings, not our hardware test that's just a demo", then "Yes, strip it back". The source is the old repo's `settings_page.cpp` |
 | Wi-Fi ports the old Wi-Fi page and nothing more: the title, the list, the count, Scan and Connect (Disconnect for the network in use) and the keyboard; the rows below are the changes | `[R]` | §1 Do 7. The source is the old repo's `wifi_page.cpp`, `network_list.cpp`, `network_item.cpp` and `main/wifi_page_*.cpp` |
 | Five networks a page, each one line; the password field leaves the screen: a secured network chosen opens the kit's keyboard with the password input, and the foot keeps Scan and Connect | `[P]` 2026-11-30 | The person's answer to mock 2, quoted in the next row |
 | The icons smaller, five rows a page, no password input on the page, the keyboard for the password, and the two foot buttons kept | `[P]` 2026-11-30 | The person, in `wifi_mock3.md`'s opening line: "reduce the wifi icon sizes, fit 5 rows per page, remove the password input, click on a network would bring up the keyboard with the password input… keep the two buttons scan and disconnect or connect" |
@@ -952,16 +952,25 @@ None in the glass.
 
 ## 15. How Settings is built
 
-**Settings is a routed screen, `settings`, the earlier firmware's one page over the live model, at the 26 px type scale (§5).** It follows mock 2's first page, which is mock 1 with the access point's description under its row. The footer's Settings tile `GoToRoute`s to it. Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it; its values are mock 1's values file. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
+**Settings is a routed screen, `settings`, the earlier firmware's page over the live model with a Voice section added, at the 26 px type scale (§5).** Network, Voice and Storage stand in a column that turns by whole sections. Its Network and Storage follow mock 2's first page, which is mock 1 with the access point's description under its row; its Voice section, the 72 × 32 toggle and the turning page follow `settings_mock2` of the voice work (`[P]` 2026-12-26). The footer's Settings tile `GoToRoute`s to it. Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it, and `voice_strings1.md` for Voice; its values are mock 1's values file and `settings_mock2.md`. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
 
 ### The screen
 
-- **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title "Settings" in `headline` at x 24, `md` under the status bar at y 60, and under it the page, from y 108 to the footer's top, 596 px. Nothing scrolls and nothing turns.
-- **Network, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
+- **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title "Settings" in `headline` at x 24, `md` under the status bar at y 60, and under it the page, from y 108 to the footer's top, 596 px.
+- **Network, Voice, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
   - **While the access point is on, its network, password and address stand as their own block under the row**: `caption` on three 32 px lines at the name's x, `pair-md` under the name's line box: "Join" and the name, "Password" and the password, "Then open" and the address. The words are option A of the access point's description strings, and the host frame `g3_ap_on` is 0 px against mock `ap_password_mock1`. The longest line is 21 characters of the 27 the column holds. The password shows in clear while the access point is on, and the lines go with it off. The logic's side is in The access point, below.
-  - **Storage and its buttons stand lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
-- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Format SD, a primary button the column wide, stands `md` under the status, and Setup guide, a secondary one, `step-gap` under it.
-- **The walk** is Wi-Fi, Access point, Format SD, Setup guide, then the footer's five tiles, wrapping. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description and the status are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+  - **Voice stands lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
+- **Storage** is its heading `lg` under what is above it, the view's top once the page has turned to it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Format SD, a primary button the column wide, stands `md` under the status, and Setup guide, a secondary one, `step-gap` under it.
+- **The walk** is Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+
+### Voice and the page's turn
+
+**Settings turns by whole sections, and Voice stands between Network and Storage.**
+
+- **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 348 and 412 with the access point off.
+- **While Mic is off**, Wake word is disabled and shows its remembered On or Off in the disabled face with "Mic is off" under its name.
+- **The page turns by whole sections** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging) between two positions: Network and Voice, then Storage with its buttons. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282, the thumb its half.
+- **Keys and swipes turn it as any section view turns** (DESIGN → Layout → Paging; STICKY_DESIGN_TOKENS §10.4). Settings opens at the top; a pop back keeps the position it left.
 
 ### What each control does
 
@@ -974,7 +983,7 @@ None in the glass.
 
 ### The data the model holds
 
-**Settings reads `Settings()` and `Status()` and nothing else.**
+**Settings reads `Settings()`, `Status()` and `Voice()` and nothing else.** Its Voice toggles write `SetMic` and `SetWakeWord`, which keep at once (§20).
 
 - **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest` (phase, failure, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`; a format lands as a success, a failure or no card.
 - **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag are the model's own (§4), and the access point is live (§19, The access point).
@@ -985,10 +994,11 @@ None in the glass.
 
 **The 26 px scale changes sizes, never roles or tokens**, measured on the host:
 
-- **Each caption line is 32 px, shorter in the draw.** The description block's three lines are 96 px, so with the access point on, Storage and the buttons stand 98 px lower than at rest, and Setup guide ends at y 661, inside the page with 34 px to spare under its ring's reach (703 less 661 and 8).
+- **Each caption line is 32 px, shorter in the draw.** The description block's three lines are 96 px, so with the access point on, Voice stands 98 px lower than at rest, and its Wake word row ends at y 573, inside the page.
 - **The SD card glyph stands in the token's 44 px box**, against the draw's 40 (its ink is DESIGN's, Components → Icons).
 - **The dialog's message wraps by the new scale**, and the dialog is the kit's, as the toasts are (DESIGN → Components → The kit).
-- **The page 2 of the draw is not built**: the earlier firmware's Settings has one page (§5).
+- **The page 2 of the draw is not built**: the earlier firmware's Settings has one page (§5). Settings turns between two positions, and Storage is the second because Voice stands above it.
+- **Voice is the person's addition**, not the earlier firmware's (`[P]` 2026-12-26), and the toggle is 72 × 32, smaller than the draw's (DESIGN → Components → Toggle). The helper line under Wake word in `settings_mock2` is not built, by the person's later word (§20).
 - **The words differ from mock 2's**: the build says "Wi-Fi" and "Access point" where the draw has "WiFi" and "Access Point", and "SD card" and "Setup guide" where it has "Ext storage" and "Manual" (§5).
 - **The footer and the status bar are Home's.** The status bar here reads "10:42 AM", 82 %, with the Wi-Fi glyph the toggles set.
 
@@ -2907,7 +2917,7 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 
 ## 20. Hands-free and the Voice settings
 
-**"Hey Sticky" begins a recording exactly as a hold of OK does; Mic and Wake word are two kept settings, and Settings' rows for them are not built yet.** The phrase is heard by `components/wake_word`; FolloUp decides when it listens and what hearing it does. The wake word's own model, listener and trial are [WAKE_WORD](../.agents/skills/wake-word/references/wake-word.md)'s.
+**"Hey Sticky" begins a recording exactly as a hold of OK does; Mic and Wake word are two kept settings, switched on Settings.** The phrase is heard by `components/wake_word`; FolloUp decides when it listens and what hearing it does. The wake word's own model, listener and trial are [WAKE_WORD](../.agents/skills/wake-word/references/wake-word.md)'s.
 
 ### Hands-free
 
@@ -2949,7 +2959,8 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 - **Mic off mutes everything that records.** It stops the listener and refuses a hold (`RecordStart::kMicOff`) with the toast "Mic is off. Turn it on in Settings." (`words::kMicOff`, an error toast, so `sound.error` is its only sound). Only a hold that would otherwise start is told it; a hold that no card or a busy recorder refuses keeps its own answer (§14). No other control turns Mic back on: a mute that another toggle can undo is not one.
 - **The footer's mic is slashed on every screen while Mic is off** (`footer.cpp`, `Shown`; `RefreshFooterMics` redraws every footer that stands, with no screen rebuilt). Its name, never drawn, is "Can’t record: mic is off" (`widgets::MicState::kMuted`, the same slashed glyph). With no card in, the slash says "Can’t record: no SD card": that reason comes first. A recording under way keeps its black tile until it ends, even if Mic is turned off meanwhile.
 - **Wake word off stops the listener alone.** Its setting is kept while Mic is off, and acts only with Mic on.
-- **Settings' Voice rows are not built.** Nothing in Settings flips either setting yet; the model, the footer and the listener are ready for them (§15). Their mock, `settings_mock2`, is a scrolling Settings page with Network, Voice and Storage, and a toggle 72 × 32 (`[P]` 2026-12-26, "B, 72 × 32"); it waits for the person's yes, and the rows are built after it.
+- **Settings' Voice section switches both** (§15; `settings_mock2`, `[P]` 2026-12-26: the toggle "B, 72 × 32"). No helper line stands under Wake word (`[P]` 2026-12-26: "Just remove helper line no need for that"). A flip redraws the row and, for Mic, the footer's mic and Wake word's face in one partial. Focus on a Wake word that Mic off disables goes to Mic. No toast follows a flip: the row's word and the footer's mic say it. `settings_lvgl_test.cpp`'s `TestVoice` and `TestTurn` check the rows, the walk and the page's turns `[HOST]`.
+- **A listener that cannot start says nothing**: the draft's toast, "Wake word didn’t start. Try again." (`voice_strings1.md` #7), is not built, since it needs the listener to report the failure.
 
 ### The model, the bench word and the pack
 
@@ -3009,5 +3020,6 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 
 - **The pause's values wait on a person's voice too** `[?]`: 250, 4 times the floor, 1.5 s and 4 s ended every synthetic try as it should, and a person speaking from across a room may swing less.
 - **The cutoff waits on the person's own voice** `[?]`: 0.90 hears 6 of 17 synthetic voices, and a person's may differ either way. The person's voice test is deferred.
-- **Settings' Voice rows and their mock** `[?]`: `settings_mock2` waits for the person's yes. The rows (Mic, Wake word, the toggle 72 × 32), the page's scroll, how Wake word looks while Mic is off and a toast for a listener that cannot start are decided there.
+- **The toast for a listener that cannot start** `[?]`: "Wake word didn’t start. Try again." waits on the listener telling its failure to FolloUp.
+- **Settings' Voice section on the glass** `[?]`: the built frames are on the host only; whether the scroll indicator's 8 px thumb and track read at one bit, the disabled Wake word row and the turn's pace wait on a walk on both boards.
 - **A V2.0 and the false-trigger rate** `[?]`: nothing here has run on a V2.0, and the false-trigger rate is measured on synthetic voices only.

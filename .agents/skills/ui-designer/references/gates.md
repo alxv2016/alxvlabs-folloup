@@ -62,6 +62,9 @@ it, the glass.**
 **Only the person's own yes approves, and it names the draft it approves.**
 
 - **A yes covers exactly the draft it names** — a changed draft needs a new yes; an unchanged draft keeps it.
+- **An approved design changes only where the person says** — their word to change one part of it moves that part
+  and nothing else. A gap, a position or a value it would move is reported and left as approved until they say
+  otherwise. The person, 2026-12-26: "Don't make any design changes to designs that's already approved".
 - **Never a yes**: a request to build, silence, a yes to something else, a reviewer's pass, a check that passed, or the
   agent's own reading of the draft.
 - **The kinds of draft** are six:
@@ -121,8 +124,12 @@ holds how a mock is drawn, its states, its values file and its overlays. This se
   turn — and name any value the render had to set.
 - **Both refreshes, every time** — the partial form (one bit a pixel; greys as their dithers, a grey text or line drawn
   solid) beside the full form; a screen that reads only in the full form fails.
+- **Caption the full form as what it is.** A product screen's partial and ordinary full refresh are both one bit; only
+  the bench build's hardware test asks for greyscale (STICKY_DESIGN_TOKENS §5). Label the one-bit half "on the Sticky"
+  and the grey half a host greyscale render, never "full refresh".
 - **A built sheet and a review specimen get the overlays too**, on a copy of the built frame: overlays on the mock's
-  side alone measure the draft, not the build.
+  side alone measure the draft, not the build. They carry every band the draft's overlays carry, the footer's
+  included, and a sheet for a kit page gets them as well.
 - **Change and input are drafted as themselves** — the refresh brief (the `motion` skill); the input spec,
   `<screen>_input<n>.md`, and a prototype on the Sticky (`input-and-feedback`, INPUT §8).
 - **With no precedent, options come before the draft** — when no FolloUp screen and no convention of the Sticky already

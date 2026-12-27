@@ -29,6 +29,11 @@ constexpr const char *kNetwork = "Network";
 constexpr const char *kStorage = "Storage";
 constexpr const char *kWifi = "Wi-Fi";
 constexpr const char *kAccessPoint = "Access point";
+// The Voice section's words (the person's yes, settings_mock2 with voice_strings1.md, 2026-12-26; FOLLOUP_UI_PORT §20).
+constexpr const char *kVoice = "Voice";
+constexpr const char *kMic = "Mic";
+constexpr const char *kWakeWord = "Wake word";
+constexpr const char *kMicIsOff = "Mic is off";  // the disabled Wake word row's reason
 constexpr const char *kOn = "On";    // the toggle row's own state words (widgets/toggle_row.cpp)
 constexpr const char *kOff = "Off";
 constexpr const char *kSdCard = "SD card";
@@ -58,26 +63,37 @@ constexpr const char *kKeyRefused = "Gemini didn\xE2\x80\x99t accept the key. Ch
 constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
 constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
 constexpr int32_t kTitleY = widgets::TitleY(widgets::TitleSpot::kSettings);
-constexpr int32_t kPageW = kColumnW + 2 * kColumnX;
 constexpr int32_t kPageY = kTitleY + dt::kTypographyHeadline.line_px;
 constexpr int32_t kPageH = kGlassH - dt::kSpacingFooter - kPageY;
 constexpr int32_t kCaptionLine = dt::kTypographyCaption.line_px;
 constexpr int32_t kRowH = dt::kSpacingTarget;
 // A section heading stands `lg` under what is above it (the earlier firmware's 24 between sections and under the title, the approved draft's) and its rows straight under it.
 constexpr int32_t kHeadingBlock = dt::kSpacingLg + kCaptionLine;
-// Network: the Wi-Fi row, the Access point row under it, and while the access point is on its description, its own block `pair-md` under the name's line box (the person: "this description
-// should sit below the toggle row"), three lines of `caption`: the network, the password and the address.
-constexpr int32_t kWifiY = kHeadingBlock;
-constexpr int32_t kApY = kWifiY + kRowH;
-constexpr int32_t kDescY = kApY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
+// The page is a column of three sections, each placed from its own top: Network, Voice and Storage. Network and Voice
+// are two toggle rows under a heading. While the access point is on, Network has a block under its second row,
+// `pair-md` under that row's name line box (the person: "this description should sit below the toggle row"): three
+// lines of `caption`, the network, the password and the address.
+constexpr int32_t kFirstRowY = kHeadingBlock;
+constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
+constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
 constexpr int32_t kDescH = 3 * kCaptionLine;
+// A toggle row with a disabled reason: the name's line, `xs` and the reason's (widgets/toggle_row.cpp).
+constexpr int32_t kReasonRowH = dt::kTypographyLabel.line_px + dt::kSpacingXs + kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
 // line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
 constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
 constexpr int32_t kBarX = dt::kSpacingIcon + dt::kSpacingXs;
+constexpr int32_t kStatusY = kHeadingBlock + dt::kSpacingStepGap;
+constexpr int32_t kFormatY = kStatusY + kStatusH + dt::kSpacingMd;
+constexpr int32_t kSetupY = kFormatY + kRowH + dt::kSpacingStepGap;
+constexpr int32_t kStorageH = kSetupY + kRowH;
 
 static_assert(kPageY == 108 && kPageH == 596, "the page stands from the title's foot to the footer's top");
 static_assert(kDescY == 186 && kCaptionLine == 32, "the description stands under the name's line box in the 26 px scale");
+// The section view turns by whole sections: Network and Voice are the first position at their tallest, and Storage
+// never fits under them.
+static_assert(kDescY + kDescH + kSecondRowY + kReasonRowH <= kPageH, "Network and Voice fit one view");
+static_assert(2 * (kSecondRowY + kRowH) + kStorageH > kPageH, "Storage is the second position");
 
 struct State {
     Parts p;
@@ -86,8 +102,9 @@ struct State {
     bool generation_seen = false;  // this screen has looked at the format's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
-    lv_obj_t *storage = nullptr;   // the Storage heading's holder
-    lv_obj_t *status = nullptr;    // the SD card's status: the glyph, the bar and its two words
+    lv_obj_t *network = nullptr, *voice = nullptr;  // the two toggle sections, as tall as what they show
+    lv_obj_t *wake_host = nullptr;  // Wake word's row's holder, as tall as the row: taller while its reason shows
+    lv_obj_t *status = nullptr;                     // the SD card's status: the glyph, the bar and its two words
     char description[96] = {};  // "Join <name>\nPassword <password>\nThen open <address>": 65 characters with the 12-character password and the 15-character name
     char wait[72] = {};  // the wait's words, with the request's seconds
 };
@@ -135,11 +152,12 @@ void OnRootDelete(lv_event_t *e)
     }
 }
 
-// A section heading in a holder of its own, so it is the first in it and stands `lg` under the holder's top (widgets/section_heading.h).
-lv_obj_t *Heading(lv_obj_t *page, const char *words, widgets::HeadingX x, int32_t y)
+// A section heading in a holder of its own at the section's top, so it is the first in it and stands `lg` under the
+// holder's top (widgets/section_heading.h).
+lv_obj_t *Heading(lv_obj_t *section, const char *words)
 {
-    lv_obj_t *holder = widgets::MakePlaced(page, kColumnX, y, kColumnW, kHeadingBlock, false);
-    widgets::MakeSectionHeading(holder, words, x);
+    lv_obj_t *holder = widgets::MakePlaced(section, 0, 0, kColumnW, kHeadingBlock, false);
+    widgets::MakeSectionHeading(holder, words, widgets::HeadingX::kEdge);
     return holder;
 }
 
@@ -159,6 +177,27 @@ void OnAccessPointToggled(lv_event_t *e)
 {
     if (s.p.root != nullptr) {
         SetAccessPoint(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+// Mic and Wake word are kept at once (FOLLOUP_UI_PORT §20). Mic also says so on the footer's mic of every screen that
+// stands, in the same frame.
+void OnMicToggled(lv_event_t *e)
+{
+    if (s.p.root != nullptr) {
+        SetMic(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+        RefreshFooterMics();
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+void OnWakeWordToggled(lv_event_t *e)
+{
+    if (s.p.root != nullptr) {
+        SetWakeWord(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
         const SettingsData &data = Settings();
         Apply(data, Status());
     }
@@ -200,16 +239,33 @@ void SetToggle(const widgets::ToggleRow &row, bool on)
     lv_label_set_text(row.state, on ? kOn : kOff);
 }
 
-// The Access point's description and everything under it: the description is its own block under the row while the access point is on, and Storage and its buttons follow it up and down.
+// Mic's and Wake word's rows. With Mic off Wake word is disabled: it keeps and shows its state, dimmed, with the
+// reason under its name, and the keys skip it. Focus that stands on it, as a finger leaves it, goes to Mic first
+// (FOCUS §8).
+void ShowVoice(const VoiceData &voice)
+{
+    SetToggle(s.p.mic, voice.mic);
+    SetToggle(s.p.wake_word, voice.wake_word);
+    lv_group_t *group = lv_obj_get_group(s.p.wake_word.toggle);
+    if (!voice.mic && group != nullptr && lv_group_get_focused(group) == s.p.wake_word.toggle) {
+        const bool ringed = lv_obj_has_state(s.p.wake_word.toggle, LV_STATE_FOCUS_KEY);
+        lv_group_focus_obj(s.p.mic.toggle);
+        lv_obj_set_state(s.p.mic.toggle, LV_STATE_FOCUS_KEY, ringed);
+    }
+    widgets::SetToggleRowEnabled(s.p.wake_word, voice.mic, kMicIsOff);
+}
+
+// What stands under Network's second row, and Network and Voice each as tall as what it shows: the section view moves
+// the rest.
 void Layout(const SettingsData &data)
 {
-    int32_t y = kApY + kRowH;
+    int32_t network_h = kSecondRowY + kRowH;
     if (data.access_point) {
         std::snprintf(s.description, sizeof s.description, "Join %s\nPassword %s\nThen open %s", data.ap_name, data.ap_password, data.ap_address);
         lv_label_set_text(s.p.description, s.description);
         lv_obj_set_y(s.p.description, kDescY);
         lv_obj_remove_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
-        y = kDescY + kDescH;
+        network_h = kDescY + kDescH;
     } else {
         lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
         // The password leaves RAM with the glass: this copy and the label's own are wiped, not only hidden (SECRETS §5).
@@ -220,13 +276,13 @@ void Layout(const SettingsData &data)
         }
         mbedtls_platform_zeroize(s.description, sizeof s.description);
     }
-    lv_obj_set_y(s.storage, y);
-    y += kHeadingBlock + dt::kSpacingStepGap;
-    lv_obj_set_y(s.status, y);
-    y += kStatusH + dt::kSpacingMd;
-    lv_obj_set_y(s.p.format, y);
-    y += kRowH + dt::kSpacingStepGap;
-    lv_obj_set_y(s.p.setup_guide, y);
+    lv_obj_set_height(s.network, network_h);
+
+    // Wake word's row is taller while its reason shows, and its holder and Voice with it.
+    lv_obj_update_layout(s.p.wake_word.root);
+    const int32_t wake_h = lv_obj_get_height(s.p.wake_word.root);
+    lv_obj_set_height(s.wake_host, wake_h);
+    lv_obj_set_height(s.voice, kSecondRowY + wake_h);
 }
 
 void ShowStorage(const SettingsData &data)
@@ -276,44 +332,76 @@ void TellFormat(const FormatRequest &request)
     }
 }
 
-lv_obj_t *Button(lv_obj_t *page, const char *words, widgets::ButtonVariant variant, lv_event_cb_t on_click)
+lv_obj_t *Button(lv_obj_t *section, const char *words, widgets::ButtonVariant variant, int32_t y,
+                 lv_event_cb_t on_click)
 {
-    lv_obj_t *button = widgets::MakeButton(page, words, variant, kColumnW);
+    lv_obj_t *button = widgets::MakeButton(section, words, variant, kColumnW);
     lv_obj_add_flag(button, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_x(button, kColumnX);
+    lv_obj_set_pos(button, 0, y);
     lv_obj_add_event_cb(button, on_click, LV_EVENT_CLICKED, nullptr);
     return button;
 }
 
-void BuildPage(lv_obj_t *page)
+// A toggle row 64 tall in its holder at `y`; the ring is round the toggle alone.
+widgets::ToggleRow SettingRow(lv_obj_t *section, int32_t y, const char *name, bool on, lv_event_cb_t on_toggle)
 {
-    s.p.h_network = Heading(page, kNetwork, widgets::HeadingX::kEdge, 0);
+    lv_obj_t *host = widgets::MakePlaced(section, 0, y, kColumnW, kRowH, true);
+    const widgets::ToggleRow row = widgets::MakeToggleRow(host, name, on);
+    lv_obj_add_event_cb(row.toggle, on_toggle, LV_EVENT_VALUE_CHANGED, nullptr);
+    return row;
+}
 
-    // The Wi-Fi row and the Access point row, each a toggle row 64 tall; the ring is round the toggle alone.
-    lv_obj_t *wifi_host = widgets::MakePlaced(page, kColumnX, kWifiY, kColumnW, kRowH, true);
-    s.p.wifi = widgets::MakeToggleRow(wifi_host, kWifi, true);
-    lv_obj_add_event_cb(s.p.wifi.toggle, OnWifiToggled, LV_EVENT_VALUE_CHANGED, nullptr);
-    // The earlier firmware's rule between the two rows, as Home's: a hairline in the light dither, `xs` in from either side, over the rows' shared edge.
-    s.p.rule = ui::NewRule(page, ui::RuleLook::kDither);
-    lv_obj_add_flag(s.p.rule, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.rule, kColumnX + dt::kSpacingXs, kApY - 1);
-    lv_obj_set_width(s.p.rule, kColumnW - 2 * dt::kSpacingXs);
-    lv_obj_t *ap_host = widgets::MakePlaced(page, kColumnX, kApY, kColumnW, kRowH, true);
-    s.p.access_point = widgets::MakeToggleRow(ap_host, kAccessPoint, false);
-    lv_obj_add_event_cb(s.p.access_point.toggle, OnAccessPointToggled, LV_EVENT_VALUE_CHANGED, nullptr);
+// The earlier firmware's rule between a section's two rows, as Home's: a hairline in the light dither, `xs` in from
+// either side, over the rows' shared edge.
+lv_obj_t *RowRule(lv_obj_t *section)
+{
+    lv_obj_t *rule = ui::NewRule(section, ui::RuleLook::kDither);
+    lv_obj_add_flag(rule, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(rule, dt::kSpacingXs, kSecondRowY - 1);
+    lv_obj_set_width(rule, kColumnW - 2 * dt::kSpacingXs);
+    return rule;
+}
 
-    // The access point's network and address: its own block under the row, `caption` in the name's x, shown only while the access point is on.
-    s.p.description = ui::NewLabel(page, ui::Type::kCaption, "");
-    ui::FitLineBox(s.p.description, ui::Type::kCaption);
-    lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.description, kColumnX, kDescY);
-    lv_obj_set_width(s.p.description, kColumnW);
-    lv_obj_add_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
+// The access point's block under its row: `caption` in the name's x, its words and its place Layout's.
+lv_obj_t *Description(lv_obj_t *section)
+{
+    lv_obj_t *label = ui::NewLabel(section, ui::Type::kCaption, "", false);
+    ui::FitLineBox(label, ui::Type::kCaption);
+    lv_obj_add_flag(label, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(label, 0, kDescY);
+    lv_obj_set_width(label, kColumnW);
+    lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+    return label;
+}
 
-    // Storage: the heading, the SD card's status, then Format SD and Setup guide. Their places are Layout's.
-    s.storage = Heading(page, kStorage, widgets::HeadingX::kEdge, 0);
-    s.p.h_storage = s.storage;
-    s.status = widgets::MakePlaced(page, kColumnX, 0, kColumnW, kStatusH, false);
+void BuildNetwork()
+{
+    s.network = widgets::MakeSection(s.p.view);
+    s.p.h_network = Heading(s.network, kNetwork);
+    s.p.wifi = SettingRow(s.network, kFirstRowY, kWifi, true, OnWifiToggled);
+    s.p.rule = RowRule(s.network);
+    s.p.access_point = SettingRow(s.network, kSecondRowY, kAccessPoint, false, OnAccessPointToggled);
+    // The access point's network and address, shown only while the access point is on.
+    s.p.description = Description(s.network);
+}
+
+void BuildVoice()
+{
+    s.voice = widgets::MakeSection(s.p.view);
+    s.p.h_voice = Heading(s.voice, kVoice);
+    s.p.mic = SettingRow(s.voice, kFirstRowY, kMic, true, OnMicToggled);
+    s.p.voice_rule = RowRule(s.voice);
+    s.p.wake_word = SettingRow(s.voice, kSecondRowY, kWakeWord, true, OnWakeWordToggled);
+    s.wake_host = lv_obj_get_parent(s.p.wake_word.root);
+}
+
+// Storage: the heading, the SD card's status, then Format SD and Setup guide.
+void BuildStorage()
+{
+    lv_obj_t *section = widgets::MakeSection(s.p.view);
+    lv_obj_set_height(section, kStorageH);
+    s.p.h_storage = Heading(section, kStorage);
+    s.status = widgets::MakePlaced(section, 0, kStatusY, kColumnW, kStatusH, false);
     s.p.sd_icon = widgets::MakeGlyphImage(s.status, widgets::Glyph::kSdCard);
     lv_obj_update_layout(s.status);
     lv_obj_set_pos(s.p.sd_icon, (dt::kSpacingIcon - lv_obj_get_width(s.p.sd_icon)) / 2, (kStatusH - lv_obj_get_height(s.p.sd_icon)) / 2);
@@ -322,8 +410,8 @@ void BuildPage(lv_obj_t *page)
     s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, kSdCard);
     lv_obj_set_pos(s.p.sd_label, kBarX, dt::kSpacingProgress + dt::kSpacingXs);
     s.p.sd_free = ui::NewLine(s.status, ui::Type::kCaption, "");
-    s.p.format = Button(page, kFormatSd, widgets::ButtonVariant::kAction, OnFormat);
-    s.p.setup_guide = Button(page, kSetupGuide, widgets::ButtonVariant::kOutline, OnSetupGuide);
+    s.p.format = Button(section, kFormatSd, widgets::ButtonVariant::kAction, kFormatY, OnFormat);
+    s.p.setup_guide = Button(section, kSetupGuide, widgets::ButtonVariant::kOutline, kSetupY, OnSetupGuide);
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
@@ -337,9 +425,16 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
     s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kSettings);
 
-    // The one page, from the title's foot to the footer's top; nothing scrolls and nothing turns.
-    s.p.page = widgets::MakePlaced(root, 0, kPageY, kPageW, kPageH, false);
-    BuildPage(s.p.page);
+    // The page, from the title's foot to the footer's top: its sections turn by position, never by pixel, with the
+    // kit's scroll indicator.
+    s.p.view = widgets::MakeSectionView(root, kPageH);
+    s.p.page = s.p.view.frame;
+    lv_obj_add_flag(s.p.page, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.page, kColumnX, kPageY);
+    lv_obj_set_width(s.p.page, kColumnW);
+    BuildNetwork();
+    BuildVoice();
+    BuildStorage();
 
     s.p.footer = MakeFooterAtFoot(root, Here::kSettings);
 
@@ -491,7 +586,9 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
     widgets::SetStatusBar(s.p.bar, status);
     SetToggle(s.p.wifi, data.wifi);
     SetToggle(s.p.access_point, data.access_point);
+    ShowVoice(Voice());
     Layout(data);
+    widgets::UpdateSectionView(s.p.view);  // the sections stand as tall as they now are; the position shown stays
     ShowStorage(data);
     ShowFormatButton(data);
     s.stale = false;  // the card as it is now is drawn

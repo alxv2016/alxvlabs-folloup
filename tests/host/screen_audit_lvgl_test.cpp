@@ -879,8 +879,9 @@ Box SpacingExtent(const View &v, const Node &n)
     Collect(n.obj, all);
     for (lv_obj_t *c : all) {
         if (c == n.obj || Hidden(c) || !lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE) || !v.nodes.count(c)) continue;
-        // Only the rows of a list: a clickable control standing inside a scrollable ancestor (below `n`) is read as a row of a paged list's band, which is the
-        // only scrollable the kit puts controls in (widgets::ListView's band). A heuristic: a control in any other scrolling box would count too, so a block that
+        // Only the rows of a list: a clickable control standing inside a scrollable ancestor (below `n`) is read as a
+        // row of a paged list's band, the only scrollable the kit puts controls in (widgets::ListView's band, and
+        // widgets::SectionView's). A heuristic: a control in any other scrolling box would count too, so a block that
         // holds one is measured by its controls' boxes rather than its ink.
         bool in_band = false;
         for (lv_obj_t *p = lv_obj_get_parent(c); p != nullptr && p != n.obj; p = lv_obj_get_parent(p)) in_band = in_band || lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE);
@@ -948,9 +949,10 @@ void CheckOneOffs(View &v)
         const int border = lv_obj_get_style_border_width(o, LV_PART_MAIN);
         const std::vector<const Node *> kids = Kids(v, o);
         const bool room = lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-        // A list view's band pads its last page out to a whole page's height (widgets::ListViewSpare): that filler is the
-        // page's room, not a gap, so its bottom padding is read without it — the designed `spacing.sm` alone.
-        const int filler = static_cast<int>(widgets::ListViewSpare(o));
+        // A list view's band pads its last page out to a whole page's height (widgets::ListViewSpare), and a section
+        // view's its last position (widgets::SectionViewSpare): that filler is the view's room, not a gap, so the
+        // bottom padding is read without it — the designed `spacing.sm` alone.
+        const int filler = static_cast<int>(widgets::ListViewSpare(o) + widgets::SectionViewSpare(o));
         const int pads[4] = {lv_obj_get_style_pad_top(o, LV_PART_MAIN),
                              lv_obj_get_style_pad_bottom(o, LV_PART_MAIN) - filler,
                              lv_obj_get_style_pad_left(o, LV_PART_MAIN), lv_obj_get_style_pad_right(o, LV_PART_MAIN)};

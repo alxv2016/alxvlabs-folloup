@@ -1,7 +1,8 @@
 // Host test of Settings (components/folloup/settings.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast and Dialog, on the computer with no
-// board: every state the approved draft draws — at rest, the Wi-Fi toggle ringed, Wi-Fi off, the access point on with its network and address under its row, no card, each button
-// ringed, the confirm dialog, the wait, each outcome — drawn as the glass draws it, partial and full, to build/host/settings/*.pgm for the gate-2 sheet beside the approved mock, and what
-// must hold of them: the column and its gaps, the walk (exactly the old Settings' controls, then the footer) and where it opens, the two toggles and their coupling, the storage status, Format SD
+// board: every state the approved draft draws — at rest, the Wi-Fi toggle ringed, Wi-Fi off, the access point on with its network and address under its row, Mic off, Storage's position,
+// no card, each button ringed, the confirm dialog, the wait, each outcome — drawn as the glass draws it, partial and full, to build/host/settings/*.pgm for the gate-2 sheet beside the
+// approved mock, and what must hold of them: the column and its gaps, the walk (the old Settings' controls and Voice's two, then the footer) and where it opens, the two Network toggles and
+// their coupling, the Voice toggles and what Mic off disables (TestVoice), the page's turn by key and by swipe with its indicator (TestTurn), the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
 // Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
 // and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19). The access point's failed start: the toggle Off and the error toast in one refresh,
@@ -58,7 +59,9 @@ void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 lv_indev_t *s_touch = nullptr;
 lv_point_t s_point = {0, 0};
 bool s_finger = false;
-int s_success = 0, s_error = 0;
+int s_success = 0, s_error = 0, s_at_end = 0;
+int s_voice_stores = 0;                          // how many times Settings had the voice settings kept
+folloup::VoiceData s_voice_stored = {true, true};  // what was kept last
 }  // namespace
 
 namespace lvgl_display {
@@ -83,6 +86,7 @@ void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
+    s_at_end += cue == Cue::kAtEnd;
 }
 }  // namespace lvgl_display
 
@@ -106,17 +110,25 @@ std::string N(int v) { return std::to_string(v); }
 // The rows the display was asked to flush since `ResetDirty`: the partial refresh's reach, which a person sees redrawn.
 int s_dirty_y1 = kH, s_dirty_y2 = -1;
 int s_refreshes = 0;  // the refresh cycles the display ran since `ResetDirty`: each ends in one flush that is the last, and is one refresh of the glass
+int s_frames = 0;     // of those, the cycles whose frame differs from the one before: the display sends no frame identical to the glass
+uint8_t s_sent[kW * kH];
 void ResetDirty()
 {
     s_dirty_y1 = kH;
     s_dirty_y2 = -1;
     s_refreshes = 0;
+    s_frames = 0;
+    std::memcpy(s_sent, s_l8, sizeof s_sent);
 }
 void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *)
 {
     s_dirty_y1 = std::min<int>(s_dirty_y1, area->y1);
     s_dirty_y2 = std::max<int>(s_dirty_y2, area->y2);
     s_refreshes += lv_display_flush_is_last(display) ? 1 : 0;
+    if (lv_display_flush_is_last(display) && std::memcmp(s_l8, s_sent, sizeof s_sent) != 0) {
+        ++s_frames;
+        std::memcpy(s_sent, s_l8, sizeof s_sent);
+    }
     lv_display_flush_ready(display);
 }
 uint32_t Ticks() { return s_ms; }
@@ -203,6 +215,18 @@ void SaveBoxes(const std::string &name)
     boxes.Add("title", p.title);
     boxes.Add("page", p.page);
     boxes.Add("h_network", p.h_network);
+    boxes.Add("h_voice", p.h_voice);
+    boxes.Add("mic", p.mic.root);
+    boxes.Add("mic_label", p.mic.label);
+    boxes.Add("mic_state", p.mic.state);
+    boxes.Add("mic_toggle", p.mic.toggle);
+    boxes.Add("voice_rule", p.voice_rule);
+    boxes.Add("wake", p.wake_word.root);
+    boxes.Add("wake_label", p.wake_word.label);
+    boxes.Add("wake_state", p.wake_word.state);
+    boxes.Add("wake_toggle", p.wake_word.toggle);
+    boxes.Add("wake_reason", p.wake_word.reason);
+    boxes.Add("lane", p.view.indicator.lane);
     boxes.Add("h_storage", p.h_storage);
     boxes.Add("wifi", p.wifi.root);
     boxes.Add("wifi_label", p.wifi.label);
@@ -304,6 +328,8 @@ void Ready()
     folloup::sticky::Close();
     router::PopToRoot();
     Settle();
+    folloup::SetMic(true);  // a new Sticky's
+    folloup::SetWakeWord(true);
     world::Reset();
     world::clock_valid = true;
     world::now = world::At(2026, 11, 29, 10, 42);
@@ -354,10 +380,32 @@ void AccessPointByTap(bool on)
     Open();
 }
 
+// A finger dragged up (`dir` +1, the next position) or down (-1) across the page from `y`, and lifted.
+void Finger(int32_t x, int32_t y, bool down);
+void Swipe(int dir, int32_t y = 500, int32_t x = 240)
+{
+    const int32_t travel = -dir * 220;
+    Finger(x, y, true);
+    for (int i = 1; i <= 8; ++i) {
+        Finger(x, y + travel * i / 8, true);
+    }
+    Finger(x, y + travel, false);
+    Settle();
+}
+
+// The page at Storage, as a finger turns to it; nothing when it stands there.
+void ShowStorageBySwipe()
+{
+    if (widgets::SectionViewPosition(fs::PartsNow().view) == 0) {
+        Swipe(+1);
+    }
+}
+
 // Format SD pressed and its dialog's Format, as touch presses them (no ring), and the wait's frame drawn, so the card is
 // asked: a format runs.
 void StartFormatByTouch()
 {
+    ShowStorageBySwipe();
     Click(fs::PartsNow().format);
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     world::DrawFrame();
@@ -449,6 +497,29 @@ void KeyDown()
     Settle();
 }
 
+// DOWN (LV_KEY_NEXT) or UP (LV_KEY_PREV) pressed and released through the keypad, as the buttons are: the router's hook reads it first, then
+// LVGL moves the focus, so a move shows the ring as a key's move does.
+uint32_t s_key = 0;
+bool s_key_down = false;
+void ReadKey(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->key = s_key;
+    data->state = s_key_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_key_hook != nullptr) {
+        s_key_hook(indev, data);
+    }
+}
+void PressKey(uint32_t key)
+{
+    s_key = key;
+    for (const bool down : {true, false}) {
+        s_key_down = down;
+        s_ms += 10;
+        lv_indev_read(s_keys);
+    }
+    Settle();
+}
+
 // DOWN and UP as the walk takes them.
 void Down()
 {
@@ -498,8 +569,12 @@ std::unique_ptr<router::Screen> StandIn()
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
-// The column at rest: the title at the column's x `md` under the bar, the page under it to the footer, Network's two toggle rows, the storage status and its two buttons, each by its
-// gap; the walk and where it opens.
+int Position() { return widgets::SectionViewPosition(P().view); }
+// The scroll indicator's black thumb and the glass's lane, in the glass's coordinates.
+Box Thumb() { return Coords(P().view.indicator.thumb); }
+
+// The column at rest: the title at the column's x `md` under the bar, the page under it to the footer; at the top position Network's and Voice's two toggle rows each, each by its gap, with nothing
+// under Wake word; the lane.
 void TestLayout()
 {
     Ready();
@@ -508,7 +583,7 @@ void TestLayout()
     Check(router::Depth() == 2 && p.root != nullptr, "Settings is on top of Home");
     const Box title = Coords(p.title), band = Coords(p.page);
     Check(TextOf(p.title) == "Settings" && title.x1 == 24 && title.y1 == 60 && title.H() == 48, "the title stands at the column's x, 24, `md` under the status bar at y 60 (" + N(title.x1) + ", " + N(title.y1) + ")");
-    Check(band.x1 == 0 && band.y1 == 108 && band.W() == 480 && band.y2 + 1 == Coords(p.footer).y1 && band.y1 == title.y2 + 1, "the page stands from the title's foot, 108, to the footer's top (" + N(band.y1) + ".." + N(band.y2) + ")");
+    Check(band.x1 == 24 && band.y1 == 108 && band.W() == 432 && band.y2 + 1 == Coords(p.footer).y1 && band.y1 == title.y2 + 1, "the page stands from the title's foot, 108, to the footer's top (" + N(band.y1) + ".." + N(band.y2) + ")");
     // The Network group: the heading `lg` under the title, the rows straight under it.
     const Box hn = Coords(p.h_network), wifi = Coords(p.wifi.root), ap = Coords(p.access_point.root);
     Check(TextOf(Child(p.h_network, 0)) == "Network" && hn.x1 == 24 && hn.y1 == 108 && hn.H() == 56, "the Network heading stands at x 24, its room `lg` 24 under the title and its line 32 (y " + N(hn.y1) + ", " + N(hn.H()) + " tall)");
@@ -522,9 +597,42 @@ void TestLayout()
     const Box rule = Coords(p.rule);
     Check(rule.x1 == 28 && rule.x2 == 451 && rule.H() == 2 && rule.y1 == ap.y1 - 1, "the rule is a hairline `xs` in from the column's sides, over the rows' shared edge (" + N(rule.x1) + ".." + N(rule.x2) + ", y " + N(rule.y1) + ")");
     Check(Hidden(p.description), "the access point is off, so its description is not shown");
-    // Storage: 24 under the rows, 12 to the status, 16 to Format SD, 12 to Setup guide.
+    // Voice: its heading `lg` under the Access point row, the two rows straight under it.
+    const Box hv = Coords(p.h_voice), mic = Coords(p.mic.root), wake = Coords(p.wake_word.root), vrule = Coords(p.voice_rule);
+    Check(TextOf(Child(p.h_voice, 0)) == "Voice" && hv.x1 == 24 && hv.y1 == ap.y2 + 1 && hv.y1 == 292 && lv_obj_get_style_pad_top(Child(p.h_voice, 0), LV_PART_MAIN) == dt::kSpacingLg,
+          "the Voice heading stands `lg` 24 under the Access point row, from y 292 (" + N(hv.y1) + ")");
+    Check(mic.x1 == 24 && mic.W() == 432 && mic.H() == 64 && mic.y1 == 348 && wake.W() == 432 && wake.H() == 64 && wake.y1 == 412, "Mic stands at y 348 and Wake word at 412, each 432 by 64 (" + N(mic.y1) + ", " + N(wake.y1) + ")");
+    Check(TextOf(p.mic.label) == "Mic" && TextOf(p.mic.state) == "On" && On(p.mic) && TextOf(p.wake_word.label) == "Wake word" && TextOf(p.wake_word.state) == "On" && On(p.wake_word),
+          "the rows read Mic On and Wake word On, a new Sticky's");
+    Check(vrule.x1 == 28 && vrule.x2 == 451 && vrule.H() == 2 && vrule.y1 == wake.y1 - 1, "the same hairline stands between them (y " + N(vrule.y1) + ")");
+    Check(Hidden(p.wake_word.reason), "no reason under Wake word while Mic is on");
+    // Read left of the lane: the page under the Wake word row is white to the footer.
+    const Box under = Ink(0, wake.y2 + 1, 466, band.y2);
+    Check(under.x2 < under.x1, "nothing stands under Wake word, down to the footer (ink x " + N(under.x1) + ".." + N(under.x2) + ")");
+    Check(mic.y1 - ap.y2 - 1 == 56 && Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
+          "the toggle is 72 by 32 at the column's right edge, 16 over and under it");
+    // The lane: two positions, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
+    const Box lane = Coords(p.view.indicator.lane);
+    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0 && !Hidden(p.view.indicator.lane), "two positions, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
+    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().H() == 124,
+          "the lane at x 467, 248 long from y 282, the thumb the view's half at its top (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "+" + N(Thumb().H()) + ")");
+    Check(Coords(p.h_storage).y1 >= Coords(p.footer).y1, "Storage is off the top position");
+    SaveFrame("g1_rest");
+}
+
+// Storage's position: its heading where Network's stood, 12 to the status, 16 to Format SD, 12 to Setup guide.
+void TestLayoutStorage()
+{
+    Ready();
+    Open();
+    const fs::Parts p = P();
+    const Box band = Coords(p.page), lane = Coords(p.view.indicator.lane);
+    Swipe(+1);
+    Check(Position() == 1 && Thumb().y2 == lane.y2 && Thumb().y1 == 282 + 248 - 124, "a swipe up turns to Storage, the thumb at the lane's foot (" + N(Thumb().y1) + ")");
     const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), fmt = Coords(p.format), setup = Coords(p.setup_guide);
-    Check(hs.y1 == ap.y2 + 1 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg, "the Storage heading's words stand `lg` 24 under the Access point row (" + N(Coords(Child(p.h_storage, 0)).y1) + " against " + N(hs.y1) + ")");
+    Check(hs.y1 == 108 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg, "the Storage heading's words stand `lg` 24 under the view's top (" + N(hs.y1) + ")");
+    Check(Coords(p.wake_word.root).y2 < 108, "nothing of Voice shows at Storage");
+    Check(fmt.y1 == 240 && setup.y1 == 316 && setup.y2 == 379, "Format SD at y 240 and Setup guide at 316 to 379, the draft's places");
     const int status_y = hs.y2 + 1 + dt::kSpacingStepGap;
     Check(bar.y1 == status_y && bar.x1 == 24 + 44 + 4 && bar.x2 == 455 && bar.H() == 12, "the bar stands `step-gap` 12 under the heading, `xs` after the glyph's 44 px box, to the column's right edge (" + N(bar.x1) + ".." + N(bar.x2) + ", y " + N(bar.y1) + ")");
     Check(icon.W() == 26 && icon.H() == 34 && icon.x1 == 24 + (44 - 26) / 2 && icon.y1 == status_y + (48 - 34) / 2, "the SD card glyph, 26 by 34, is centred in its 44 box and the status's 48 (" + N(icon.x1) + ", " + N(icon.y1) + ")");
@@ -534,27 +642,40 @@ void TestLayout()
     Check(setup.x1 == 24 && setup.W() == 432 && setup.H() == 64 && setup.y1 == fmt.y2 + 1 + dt::kSpacingStepGap, "Setup guide stands `step-gap` 12 under it (y " + N(setup.y1) + ")");
     Check(Label(p.format) == "Format SD" && Label(p.setup_guide) == "Setup guide" && !Disabled(p.format), "the buttons read Format SD and Setup guide, Format SD enabled");
     Check(setup.y2 + dt::kFocusRingReach < band.y2, "Setup guide and its ring end inside the page");
-    // The walk is exactly the old Settings' controls, then the five tiles: Wi-Fi, Access point, Format SD, Setup guide; it opens on the Wi-Fi toggle with no ring.
-    Check(lv_group_get_obj_count(G()) == 9, "nine stops: the four controls and the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
-    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.format, p.setup_guide};
-    for (uint32_t i = 0; i < 4; ++i) {
+    SaveFrame("g1_store");
+    Swipe(-1);
+    Check(Position() == 0, "a swipe down turns back to the top");
+}
+
+// The walk is the old Settings' controls with Voice's two between them, then the five tiles; it opens on the Wi-Fi toggle with no ring.
+void TestStops()
+{
+    Ready();
+    Open();
+    const fs::Parts q = P();
+    Check(lv_group_get_obj_count(G()) == 11, "eleven stops: the six controls and the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
+    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle, q.format, q.setup_guide};
+    for (uint32_t i = 0; i < 6; ++i) {
         Check(lv_group_get_obj_by_index(G(), i) == order[i], "stop " + N(static_cast<int>(i)) + " is the screen's own, in the walk's order");
     }
     for (uint32_t i = 0; i < 5; ++i) {
-        Check(lv_group_get_obj_by_index(G(), 4 + i) == Tile(i), "stop " + N(static_cast<int>(4 + i)) + " is footer tile " + N(static_cast<int>(i)));
+        Check(lv_group_get_obj_by_index(G(), 6 + i) == Tile(i), "stop " + N(static_cast<int>(6 + i)) + " is footer tile " + N(static_cast<int>(i)));
     }
-    Check(lv_obj_get_scroll_bottom(p.page) <= 0 && lv_obj_get_scroll_top(p.page) <= 0, "the page holds nothing beyond the glass: nothing scrolls");
-    Check(lv_group_get_focused(G()) == p.wifi.toggle && !Ringed(p.wifi.toggle), "Settings opens on the Wi-Fi toggle with no ring");
-    Check(lv_obj_get_group(p.title) == nullptr && lv_obj_get_group(p.h_network) == nullptr && lv_obj_get_group(p.sd_icon) == nullptr && lv_obj_get_group(p.description) == nullptr,
-          "the title, the headings, the status and the description are no stops");
-    SaveFrame("g1_rest");
-    Ring(p.wifi.toggle);
+    Check(lv_group_get_focused(G()) == q.wifi.toggle && !Ringed(q.wifi.toggle) && Position() == 0, "Settings opens at the top, on the Wi-Fi toggle with no ring");
+    Check(lv_obj_get_group(q.title) == nullptr && lv_obj_get_group(q.h_network) == nullptr && lv_obj_get_group(q.h_voice) == nullptr && lv_obj_get_group(q.sd_icon) == nullptr && lv_obj_get_group(q.description) == nullptr &&
+              lv_obj_get_group(q.view.indicator.lane) == nullptr,
+          "the title, the headings, the status, the description and the lane are no stops");
+    Ring(q.wifi.toggle);
     SaveFrame("g1_ring_wifi");
-    Ring(p.access_point.toggle);
+    Ring(q.access_point.toggle);
     SaveFrame("g1_ring_ap");
-    Ring(p.format);
+    Ring(q.mic.toggle);
+    SaveFrame("g1_ring_mic");
+    Ring(q.wake_word.toggle);
+    SaveFrame("g1_ring_wake");
+    Ring(q.format);
     SaveFrame("g1_ring_format");
-    Ring(p.setup_guide);
+    Ring(q.setup_guide);
     SaveFrame("g1_ring_setup");
 }
 
@@ -563,18 +684,19 @@ void TestRings()
 {
     Ready();
     Open();
+    // The ink is read up to the lane, x 467: the ring ends at x 463, 3 px clear of it (the draft, L8).
+    constexpr int kBeforeLane = 466;
     Ring(P().wifi.toggle);
     const Box toggle = Coords(P().wifi.toggle);
-    constexpr int kGlassRight = kW - 1;
-    const Box ring = Ink(toggle.x2 + 1, toggle.y1 - 12, kGlassRight, toggle.y2 + 12);
-    Check(ring.x2 == toggle.x2 + dt::kFocusRingReach, "the Wi-Fi toggle's ring stands out its whole 8 px, ink to x " + N(ring.x2) + " from the toggle's " + N(toggle.x2));
+    const Box ring = Ink(toggle.x2 + 1, toggle.y1 - 12, kBeforeLane, toggle.y2 + 12);
+    Check(ring.x2 == toggle.x2 + dt::kFocusRingReach && ring.x2 == 463, "the Wi-Fi toggle's ring stands out its whole 8 px, ink to x " + N(ring.x2) + " from the toggle's " + N(toggle.x2));
     Ring(P().format);
     const Box fmt = Coords(P().format);
-    const Box ring_f = Ink(fmt.x2 + 1, fmt.y1, kGlassRight, fmt.y2);
+    const Box ring_f = Ink(fmt.x2 + 1, fmt.y1, kBeforeLane, fmt.y2);
     Check(ring_f.x2 == fmt.x2 + dt::kFocusRingReach, "Format SD's ring stands out its whole 8 px, ink to x " + N(ring_f.x2));
     Ring(P().setup_guide);
     const Box setup = Coords(P().setup_guide);
-    const Box ring_s = Ink(setup.x2 + 1, setup.y1, kGlassRight, setup.y2);
+    const Box ring_s = Ink(setup.x2 + 1, setup.y1, kBeforeLane, setup.y2);
     Check(ring_s.x2 == setup.x2 + dt::kFocusRingReach, "Setup guide's ring stands out its whole 8 px, ink to x " + N(ring_s.x2));
 }
 
@@ -585,22 +707,22 @@ void TestAccessPoint()
     Ready();
     AccessPointByTap(true);
     const fs::Parts p = P();
-    const Box ap = Coords(p.access_point.root), desc = Coords(p.description), hs = Coords(p.h_storage), fmt = Coords(p.format), setup = Coords(p.setup_guide);
+    const Box ap = Coords(p.access_point.root), desc = Coords(p.description), hv = Coords(p.h_voice), mic = Coords(p.mic.root);
     Check(!Hidden(p.description) && TextOf(p.description) == "Join Followup-A1B2C3\nPassword k7m2x9pq4rtn\nThen open 192.168.4.1",
           "the description reads the network, the password and the address on three lines (" + TextOf(p.description) + ")");
     Check(TextOf(p.access_point.state) == "On" && On(p.access_point) && ap.H() == 64, "the Access point row reads On and stays 64 tall");
     Check(desc.x1 == 24 && desc.W() == 432 && desc.H() == 96, "the description stands in the name's x, 24, in three lines of 32 (" + N(desc.x1) + ", " + N(desc.W()) + " by " + N(desc.H()) + ")");
-    Check(desc.y1 == 294 && desc.y2 == 389 && hs.y1 == 390 && fmt.y1 == 522 && setup.y1 == 598 && setup.y2 == 661,
-          "the mock's places: the description y 294-389, the Storage heading from 390, Format SD at 522, Setup guide 598-661 (" + N(desc.y1) + ", " + N(hs.y1) + ", " + N(fmt.y1) + ", " + N(setup.y1) + ")");
+    Check(desc.y1 == 294 && desc.y2 == 389 && hv.y1 == 390 && mic.y1 == 446 && Coords(p.wake_word.root).y1 == 510,
+          "the mock's places: the description y 294-389, the Voice heading from 390, Mic at 446, Wake word at 510 (" + N(desc.y1) + ", " + N(hv.y1) + ", " + N(mic.y1) + ", " + N(Coords(p.wake_word.root).y1) + ")");
     Check(desc.y1 == ap.y1 + (64 + 36) / 2 + dt::kSpacingPairMd && desc.y1 > ap.y2, "it stands `pair-md` 16 under the name's line box, below the row's own box (y " + N(desc.y1) + ", the row ends " + N(ap.y2) + ")");
-    Check(hs.y1 == desc.y2 + 1, "the Storage heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hs.y1) + " against " + N(desc.y2 + 1) + ")");
-    Check(fmt.y1 > Coords(p.sd_bar.root).y2 && setup.y2 + dt::kFocusRingReach <= 703, "Storage, Format SD and Setup guide follow it down and end inside the band");
-    Check(setup.y1 == 500 + (desc.y2 + 1 - (ap.y2 + 1)), "Setup guide stands as far down from its place at rest as the description is tall and `pair-md` from the row (y " + N(setup.y1) + ")");
+    Check(hv.y1 == desc.y2 + 1, "the Voice heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hv.y1) + " against " + N(desc.y2 + 1) + ")");
+    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0, "Network and Voice still make the top position, Storage the next");
     Check(lv_obj_get_group(p.description) == nullptr, "the description is no stop");
     SaveFrame("g3_ap_on");
     Ring(p.access_point.toggle);
     SaveFrame("g3_ring_ap");
     Ring(p.format);
+    Check(Position() == 1 && Coords(p.format).y1 == 240, "with the access point on too, Format SD's position is Storage's, at its place (y " + N(Coords(p.format).y1) + ")");
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup && folloup::Status().gemini_ready, "the bar's Wi-Fi glyph says phone setup, and the star stays");
@@ -662,7 +784,7 @@ void TestToggles()
     Check(!On(P().wifi) && !folloup::Settings().wifi && !folloup::Settings().access_point, "turning Wi-Fi off turns the access point off with it");
     Check(!On(P().access_point) && TextOf(P().access_point.state) == "Off" && TextOf(P().wifi.state) == "Off" && Hidden(P().description), "both rows read Off and the description goes");
     Check(folloup::Status().wifi == widgets::WifiState::kOff && !folloup::Status().gemini_ready, "the bar says Wi-Fi off and shows no star");
-    Check(Coords(P().format).y1 == 424 && Coords(P().setup_guide).y1 == 500, "Storage and its buttons return to their places (Format SD at y " + N(Coords(P().format).y1) + ")");
+    Check(Coords(P().h_voice).y1 == 292 && Coords(P().mic.root).y1 == 348, "Voice returns to its place (the heading at y " + N(Coords(P().h_voice).y1) + ")");
     SaveFrame("g2_wifi_off");
     Ring(P().access_point.toggle);
     Flip(P().access_point.toggle);
@@ -693,9 +815,31 @@ void TestStorage()
     Check(folloup::Status().wifi == widgets::WifiState::kConnected && widgets::NavFooterMicName(p.footer) != nullptr && std::string(widgets::NavFooterMicName(p.footer)) == "Can\xE2\x80\x99t record: no SD card",
           "the footer's mic is slashed with no card");
     Check(!Disabled(p.format), "Format SD stays enabled with no card (the earlier firmware's logic)");
+    Check(folloup::Voice().mic && folloup::Voice().wake_word && On(p.wake_word) && TextOf(p.wake_word.state) == "On" &&
+              !Disabled(p.wake_word.toggle),
+          "with no card Wake word is still On and enabled");
     SaveFrame("g4_nocard");
     Ring(p.format);
     SaveFrame("g4_ring_format");
+    // The card goes and comes back while Settings stands: the storage status and the footer's mic follow it in one frame
+    // (FOLLOUP_UI_PORT §19).
+    Ready();
+    Open();
+    const fs::Parts q = P();
+    ResetDirty();
+    CardIn(false);
+    Check(TextOf(q.sd_free) == "No card" && s_frames == 1, "the card taken out is drawn in one frame (" + N(s_frames) + ")");
+    ResetDirty();
+    CardIn(true);
+    Check(TextOf(q.sd_free) == "28.4 GB free" && s_frames == 1, "the card put back is drawn in one frame (" + N(s_frames) + ")");
+    // At Storage's position a card change moves nothing.
+    Ring(q.format);
+    const int storage_y = Coords(q.h_storage).y1;
+    CardIn(false);
+    Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format && Ringed(q.format),
+          "the card taken out at Storage leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
+    CardIn(true);
+    Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
     // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
     Ready();
     world::free_bytes = 512 * kMiB;
@@ -708,21 +852,165 @@ void TestStorage()
     SaveFrame("g7_extremes");
 }
 
-// The walk, one page: DOWN goes Wi-Fi, Access point, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. Nothing else takes the focus, and nothing scrolls.
+// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page turns when the focus leaves it, to
+// Storage at Format SD and back at Wake word, and stays on Storage while the tiles are walked, until Wi-Fi.
 void TestWalk()
 {
     Ready();
     Open();
     const fs::Parts p = P();
-    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
+    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
+    const int position[] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0};
     Check(lv_group_get_focused(G()) == order[0], "Settings opens on the Wi-Fi toggle");
     for (size_t i = 1; i < sizeof order / sizeof order[0]; ++i) {
         Down();
-        Check(lv_group_get_focused(G()) == order[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Format SD, Setup guide and the five tiles, and wraps at the end");
+        Check(lv_group_get_focused(G()) == order[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide and the five tiles, and wraps");
+        Check(Position() == position[i], "DOWN step " + N(static_cast<int>(i)) + " leaves the page at position " + N(position[i]) + " (" + N(Position()) + ")");
     }
     Up();
-    Check(lv_group_get_focused(G()) == Tile(4), "UP from the Wi-Fi toggle wraps to Home");
-    Check(lv_obj_get_scroll_y(p.page) == 0, "no step scrolled the page");
+    Check(lv_group_get_focused(G()) == Tile(4) && Position() == 0, "UP from the Wi-Fi toggle wraps to Home, turning nothing");
+    Up();
+    Up();
+    Up();
+    Up();
+    Up();
+    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 1, "UP from the tiles reaches Setup guide on Storage's position");
+    Up();
+    Up();
+    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 0, "UP from Format SD turns back to the top and reaches Wake word");
+}
+
+// The turn by key and by swipe: one refresh a turn, the ring in the same frame; a swipe turns one position and drops the ring, the next key rings the first control in view; at an end it sounds
+// at-end and turns nothing; a swipe that starts on a control neither presses nor flips it.
+void TestTurn()
+{
+    Ready();
+    Open();
+    const fs::Parts p = P();
+    Ring(p.wake_word.toggle);
+    Settle();
+    ResetDirty();
+    PressKey(LV_KEY_NEXT);
+    Check(Position() == 1 && lv_group_get_focused(G()) == p.format && Ringed(p.format) && s_refreshes == 1,
+          "DOWN from Wake word turns to Storage and rings Format SD in ONE refresh (" + N(s_refreshes) + ")");
+    Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 379, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
+    SaveFrame("turn_key");
+    ResetDirty();
+    PressKey(LV_KEY_PREV);
+    Check(Position() == 0 && lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && s_refreshes == 1, "UP turns back in one refresh, Wake word ringed (" + N(s_refreshes) + ")");
+
+    // A swipe up from the blank room under Voice turns to Storage; the ring goes, and the next key rings Format SD, pressing nothing.
+    const int at_end = s_at_end;
+    ResetDirty();
+    Swipe(+1, 640);
+    // Two frames that differ: the finger down takes the ring, the lift turns. The display sends no frame identical to the glass.
+    Check(Position() == 1 && !Ringed(p.wake_word.toggle) && !Ringed(p.format) && s_at_end == at_end && s_frames == 2,
+          "a swipe up drops the ring and turns one position, two frames (" + N(s_frames) + " frames, position " + N(Position()) + ")");
+    Check(lv_group_get_focused(G()) == p.format, "the swipe hands the focus to Format SD, the new position's first control");
+    ResetDirty();
+    Swipe(-1, 640);
+    Check(Position() == 0 && s_frames == 1, "with no ring a swipe is the turn's one frame (" + N(s_frames) + ")");
+    Check(lv_group_get_focused(G()) == p.wifi.toggle && !Ringed(p.wifi.toggle), "the swipe back hands the focus to Wi-Fi, no ring");
+    Swipe(+1, 640);
+    Check(lv_group_get_focused(G()) == p.format && !Ringed(p.format), "a swipe up hands the focus to Format SD before any key, no ring");
+    KeyDown();
+    Check(lv_group_get_focused(G()) == p.format && Ringed(p.format) && !widgets::DialogOpen(), "the next key rings Format SD, the first control in view, and presses nothing");
+    Swipe(-1, 250);
+    Check(Position() == 0 && !Ringed(p.wifi.toggle), "a swipe down turns back, no ring");
+    KeyDown();
+    Check(lv_group_get_focused(G()) == p.wifi.toggle && Ringed(p.wifi.toggle), "the next key rings Wi-Fi, the first control in view");
+
+    // At each end: at-end, no turn, and nothing wraps.
+    Swipe(-1);
+    Check(Position() == 0 && s_at_end == at_end + 1, "a swipe down at the top turns nothing and sounds at-end");
+    Swipe(+1);
+    Swipe(+1, 640);
+    Check(Position() == 1 && s_at_end == at_end + 2, "a swipe up at Storage turns nothing and sounds at-end");
+
+    // A drag that starts on a control is the swipe's, not a press.
+    const Box setup = Coords(p.setup_guide);
+    Swipe(-1, (setup.y1 + setup.y2) / 2);
+    Check(Position() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe starting on Setup guide turns and opens nothing");
+    const bool mic_was = folloup::Voice().mic;
+    const Box mic = Coords(p.mic.toggle);
+    Swipe(+1, (mic.y1 + mic.y2) / 2, (mic.x1 + mic.x2) / 2);
+    Check(Position() == 1 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle turns and flips nothing");
+    Swipe(-1, 250);
+
+    // With focus on a tile the swipe leaves it there.
+    Ring(Tile(2));
+    Swipe(+1, 500);
+    Check(Position() == 1 && lv_group_get_focused(G()) == Tile(2), "a swipe leaves the focus on the footer where it was");
+}
+
+// Mic and Wake word: each kept at once; Mic off disables Wake word, which keeps and shows its state with the reason under its name, is
+// skipped by the keys and takes no tap, and slashes the footer's mic.
+void TestVoice()
+{
+    Ready();
+    Open();
+    const fs::Parts p = P();
+    const auto Name = [&] { return std::string(widgets::NavFooterMicName(P().footer)); };
+    Check(Name() == "Ready to record", "with Mic on the footer's mic is ready (" + Name() + ")");
+
+    // Wake word off: kept.
+    Ring(p.wake_word.toggle);
+    int stores = s_voice_stores;
+    Flip(p.wake_word.toggle);
+    Check(!folloup::Voice().wake_word && s_voice_stores == stores + 1 && !s_voice_stored.wake_word && s_voice_stored.mic, "OK on Wake word turns it off and keeps it at once");
+    Check(TextOf(p.wake_word.state) == "Off" && !On(p.wake_word) && Ringed(p.wake_word.toggle), "the row reads Off, the ring kept");
+    SaveFrame("v_wake_off");
+    Flip(p.wake_word.toggle);
+    Check(folloup::Voice().wake_word && On(p.wake_word) && TextOf(p.wake_word.state) == "On", "on again, the row reads On");
+
+    // Mic off, by a tap on its row: one refresh for the row, Wake word's and the footer's mic.
+    Ready();
+    Open();
+    const fs::Parts q = P();
+    stores = s_voice_stores;
+    ResetDirty();
+    Tap(Coords(q.mic.root));
+    Check(!folloup::Voice().mic && folloup::Voice().wake_word && s_voice_stores == stores + 1 && !s_voice_stored.mic && s_voice_stored.wake_word, "a tap on the Mic row turns Mic off and keeps it; Wake word is remembered");
+    Check(TextOf(q.mic.state) == "Off" && !On(q.mic), "the Mic row reads Off");
+    Check(Disabled(q.wake_word.toggle) && TextOf(q.wake_word.state) == "On" && On(q.wake_word) && !Hidden(q.wake_word.reason) && TextOf(q.wake_word.reason) == "Mic is off",
+          "Wake word is disabled, shows its remembered On, and says Mic is off (" + TextOf(q.wake_word.reason) + ")");
+    Check(Name() == "Can\xE2\x80\x99t record: mic is off", "the footer's mic is slashed, named for Mic off (" + Name() + ")");
+    Check(Coords(q.wake_word.root).H() == 72 && Coords(q.wake_word.root).y1 == 412, "the Wake word row grows to 72 to hold its reason (" + N(Coords(q.wake_word.root).H()) + ")");
+    Check(s_dirty_y1 <= Coords(q.mic.root).y1 + 16 && s_dirty_y2 >= Coords(q.footer).y1 + 40, "the tap's frames reach the Mic row and the footer's mic (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
+    SaveFrame("v_micoff");
+    Tap(Coords(q.wake_word.root));
+    Check(folloup::Voice().wake_word && On(q.wake_word), "a tap on the disabled Wake word row does nothing");
+    Open();
+    const fs::Parts r = P();
+    Check(!On(r.mic) && Disabled(r.wake_word.toggle) && std::string(widgets::NavFooterMicName(r.footer)) == "Can\xE2\x80\x99t record: mic is off", "built with Mic off, Settings shows it from the start");
+    // The keys skip it: DOWN from Mic reaches Format SD, and UP from Format SD reaches Mic, ringed.
+    Ring(r.mic.toggle);
+    PressKey(LV_KEY_NEXT);
+    Check(lv_group_get_focused(G()) == r.format && Position() == 1, "DOWN from Mic skips Wake word to Format SD");
+    PressKey(LV_KEY_PREV);
+    Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 0,
+          "UP from Format SD skips Wake word back to Mic, the ring on it");
+    SaveFrame("v_micoff_ring_mic");
+    Flip(r.mic.toggle);
+    Check(folloup::Voice().mic && !Disabled(r.wake_word.toggle) && Hidden(r.wake_word.reason) && Coords(r.wake_word.root).H() == 64, "Mic on again brings Wake word back as it was");
+    Check(std::string(widgets::NavFooterMicName(r.footer)) == "Ready to record", "and the footer's mic is ready");
+}
+
+// Focus left on Wake word by a finger goes to Mic as Wake word is disabled; with Mic off and no card, the card's reason names the slash.
+void TestVoiceFocus()
+{
+    Ready();
+    Open();
+    const fs::Parts s = P();
+    lv_group_focus_obj(s.wake_word.toggle);
+    Tap(Coords(s.mic.root));
+    Check(lv_group_get_focused(G()) == s.mic.toggle && !Ringed(s.mic.toggle), "focus on a Wake word just disabled goes to Mic, with no ring after a touch");
+    // Mic off with no card: the card's reason comes first.
+    CardIn(false);
+    Check(std::string(widgets::NavFooterMicName(P().footer)) == "Can\xE2\x80\x99t record: no SD card", "with no card the slash says no card");
+    CardIn(true);
+    folloup::SetMic(true);
+    Open();
 }
 
 // Setup guide opens Welcome over Settings, on its first card, and Skip comes back; the controls take touch.
@@ -730,16 +1018,18 @@ void TestRows()
 {
     Ready();
     Open();
+    Tap(Coords(P().wifi.root));
+    Check(!On(P().wifi), "a tap on the Wi-Fi row flips it");
+    ShowStorageBySwipe();
     Tap(Coords(P().format));
     Check(widgets::DialogOpen(), "a tap on Format SD opens its dialog");
     Click(DialogStop(0));
-    Tap(Coords(P().wifi.root));
-    Check(!On(P().wifi), "a tap on the Wi-Fi row flips it");
-    Click(P().setup_guide);
+    Tap(Coords(P().setup_guide));
     Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root() && !widgets::ToastShowing() && !widgets::DialogOpen(), "Setup guide opens Welcome over Settings, and says nothing");
     Check(folloup::Welcome().from_settings && folloup::Welcome().card == 0 && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opened from Setup guide stands on card 1");
     Click(folloup::welcome::PartsNow().carousel.skip);
     Check(router::Depth() == 2 && lv_screen_active() == P().root, "Skip on Welcome returns to Settings");
+    Check(Position() == 1, "on the Storage position it left");
 }
 
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
@@ -876,7 +1166,8 @@ void TestFormatCardGone()
     FormatSucceeds();
 }
 
-// The toast covers Setup guide when three lines stand over it, and the ring then comes off it as Summary's does; a press takes the toast away and shows the ring again.
+// With Storage turned into view, Setup guide stands high above the three-line toast, so its ring stays while the toast shows (the kit takes a ring
+// off only where a toast covers it; other screens' tests hold that case); a press takes the toast away and the focus stays.
 void TestRingUnderToast()
 {
     Ready();
@@ -889,8 +1180,7 @@ void TestRingUnderToast()
     Check(lv_group_get_focused(G()) == P().setup_guide, "Setup guide keeps the focus while the format runs");
     FormatLosesCard();
     const Box toast = Coords(widgets::ToastNow().box), setup = Coords(P().setup_guide);
-    const bool covers = toast.y1 <= setup.y2 + 8;
-    Check(covers == !Ringed(P().setup_guide), "the ring is off Setup guide exactly while the toast reaches its ring (toast y " + N(toast.y1) + ", Setup guide ends " + N(setup.y2) + ")");
+    Check(toast.y1 > setup.y2 + 8 && Ringed(P().setup_guide), "the toast stays clear of Setup guide's ring, and the ring stays (toast y " + N(toast.y1) + ", Setup guide ends " + N(setup.y2) + ")");
     SaveFrame("g3_gone_toast");
     KeyDown();
     Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide, "the next press takes the toast away and the focus stays");
@@ -1387,15 +1677,17 @@ void TestKeyRefused()
     Check(again.Draws() == 0 && again.Bad() == 0, "the same refusal in another event is not told twice");
     KeyDown();
     Check(!widgets::ToastShowing(), "a press takes it away");
-    // The ring on Format SD, which the three-line toast covers, comes off while it stands and the focus stays (the kit's rule).
+    // Wake word, the lowest stop of the top position with the access point on, ends over the three-line toast: its ring stays.
     KeyDeletes();
     KeySaves();
     KeyDown();
-    Ring(P().format);
+    Ring(P().wake_word.toggle);
     GoogleAnswers(world::GeminiAnswer::kRefused);
-    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && lv_group_get_focused(G()) == P().format && !Ringed(P().format), "the ring on Format SD comes off under the toast, the focus stays");
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && Coords(P().wake_word.toggle).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1 &&
+              lv_group_get_focused(G()) == P().wake_word.toggle && Ringed(P().wake_word.toggle),
+          "the toast stands clear of Wake word, its ring kept");
     KeyDown();
-    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format, "and the press takes the toast away, the focus where it was");
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().wake_word.toggle, "and the press takes the toast away, the focus where it was");
     KeyForgotten();
 }
 
@@ -1545,6 +1837,8 @@ void RunChecks()
     TestBootWindow();
     TestAccessPointNeedsRadio();
     TestLayout();
+    TestLayoutStorage();
+    TestStops();
     TestRings();
     TestAccessPoint();
     TestAccessPointFailed();
@@ -1553,6 +1847,9 @@ void RunChecks()
     TestToggles();
     TestStorage();
     TestWalk();
+    TestTurn();
+    TestVoice();
+    TestVoiceFocus();
     TestRows();
     TestFormatNoCard();
     TestFormatConfirm();
@@ -1567,9 +1864,8 @@ void RunChecks()
     TestLiveCard();
 }
 
-}  // namespace
-
-int main()
+// LVGL's memory, the host display and the two input devices bound to one group.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -1577,7 +1873,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("settings test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -1588,7 +1884,7 @@ int main()
     lv_display_set_theme(display, nullptr);
     s_keys = lv_indev_create();
     lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
-    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    lv_indev_set_read_cb(s_keys, ReadKey);
     s_touch = lv_indev_create();
     lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_touch, ReadTouch);
@@ -1596,6 +1892,16 @@ int main()
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl()) {
+        return 1;
+    }
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("settings test: ui or the router did not start\n");
         return 1;
@@ -1608,6 +1914,14 @@ int main()
     world::Reset();
     world::board_up_only = true;
     world::Boot();
+    // A live voice that keeps what Settings writes, as live_voice.cpp keeps it in NVS; its listener is never asked here.
+    static constexpr folloup::LiveVoice kVoice = {[](folloup::VoiceData *) {},
+                                                  [](const folloup::VoiceData &v) { ++s_voice_stores; s_voice_stored = v; },
+                                                  [](bool) { return true; },
+                                                  [] { return false; },
+                                                  [] { return static_cast<uint16_t>(0); },
+                                                  [] {}};
+    folloup::SetLiveVoice(&kVoice);
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("settings test: home did not build\n");

@@ -226,13 +226,13 @@ spacing:
   status-bar: 44px
   footer: 96px  # buttons 64 px high, 16 over and under, so a ring leaves 8 px to the glass's edge
   list-row-height: 80px
-  toggle-height: 44px
-  toggle-width: 96px
-  toggle-thumb-width: 52px
+  toggle-height: 32px
+  toggle-width: 72px
+  toggle-thumb-width: 40px
   slider-height: 52px
   button-width: 212px  # the standard button; a compact one is as wide as its words
   card-inset: 20px  # a choice card's and radio row's words in from the edge; the Sticky's and Vibe check's panel inset
-  check-size: 44px  # a checkbox's and a radio's control: the toggle's height
+  check-size: 44px  # a checkbox's and a radio's control
   check-dot: 16px  # a radio's dot on its black disc
   icon: 44px  # the art box of a glyph, its ink up to 44 px and no stroke under `stroke.hairline`; the footer's glyphs are drawn at it 1:1
   mark: 42px
@@ -1007,8 +1007,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   Time, Sticky and Home, `spacing.sm` apart — on every screen but Welcome. A screen's own action buttons stand in its content, above
   it, two at most. The tile of the screen the person is on only ticks; Home pressed on Home is a manual clear of the glass, a full
   refresh (Motion). The mic is a status and never a stop: the plain microphone when ready to record, a black tile while recording, the
-  slashed microphone only when recording cannot happen (no SD card). The tile is the icon button's 64 px, `rounded.lg`, `surface-chosen`, in the mic's own place (x 16–79, y 720–783),
-  the microphone in white on it, with no ring. The names the mic carries are "Ready to record", "Recording" and "Can’t record: no SD card". Welcome's carousel footer holds Back and the action button side
+  slashed microphone only when recording cannot happen (no SD card, or Mic switched off on Settings). The tile is the icon button's 64 px, `rounded.lg`, `surface-chosen`, in the mic's own place (x 16–79, y 720–783),
+  the microphone in white on it, with no ring. The names the mic carries are "Ready to record", "Recording", "Can’t record: no SD card" and "Can’t record: mic is off"; with both, the card's. Welcome's carousel footer holds Back and the action button side
   by side at its right end, `spacing.md` apart, the action button last at the right edge; with Back absent, the action button stays
   where it stands. A bottom sheet covers the footer, and its own foot,
   Cancel, stands in the footer's place, but the save sheet's, which has none; so does an overlay that covers it, the Sticky's card, whose foot is Close, Previous and Next. A footer holds no legend of what UP, DOWN and OK do, ever — not on a roller, not on a sheet; a draft never draws one (Accessibility). An open roller leaves the footer as it is.
@@ -1028,7 +1028,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A section heading's words start at `edge`** over boxes and controls, and over the setting rows whose words stand there. They
   start `md` in over rows whose words stand 16 in: value rows, detail rows, list rows, network rows, dropdowns and status blocks.
 - **Every touch target is `spacing.target`, 64 px — 6.9 mm.** A control may draw smaller and pad its hit area — a
-  toggle draws `spacing.toggle-height`, 44 px, a checkbox or radio `spacing.check-size`, 44 px, and each takes touches
+  toggle draws `spacing.toggle-height`, 32 px, a checkbox or radio `spacing.check-size`, 44 px, and each takes touches
   across 64.
 - **Focus stops sit `spacing.md` apart or more**, side by side and stacked: a ring reaches 8 px, so no ring touches a
   neighbour, and a container that holds a stop lets its ring out or pads it.
@@ -1057,6 +1057,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   turn like any other.
 - **A page with nothing to focus is still a stop** — a page of facts takes UP and DOWN as a page of rows does, one press
   a page, and the ring round it shows where the person is. Focus wraps over it like any other stop.
+- **A screen of sections turns by whole sections** — headings and their controls taller than the room between the title
+  and the footer make positions, each holding as many whole sections as fit; a section is never cut, and nothing of the
+  next position shows. Settings has two: Network and Voice, then Storage (Components → The kit → Section view).
 
 ## Elevation & Depth
 
@@ -1234,6 +1237,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Idea, To-do, Note** — the three kinds of capture; **Follow-up** — one kept in view; **Sticky** — a follow-up shown
   as a card; **Vibe check** — deciding whether an idea is still worth keeping; **Summary** — Gemini's short version.
 - **Record**, never "capture" or "dictate", on a button.
+- **Mic** — the switch that lets the Sticky record and listen, never "Microphone", "Mute", "Audio" or "Sound"; in a
+  sentence, "Mic is off". **Wake word** — the phrase that starts a recording without a hand, never "Hotword" or "Voice
+  trigger"; **Voice** is Settings' section for the two. **"Hey Sticky"** — the phrase, with no quotes on the glass.
 - **Forget** — leave a Wi-Fi network and remove its saved password, never "Remove", "Delete" or "Unsave"; **Disconnect**
   leaves it and keeps the password.
 - **Sync** — ask the network for the time, never "Update" or "Refresh". **Save** on Time keeps the time set by hand.
@@ -1283,13 +1289,13 @@ serves, reached and used by the keys and by touch.
 - **Layout pieces** (`components/widgets/include/widgets/layout.h`, `ui::NewRule`) — what every screen is laid out from, built once, from the
   approved screens as they stand, so the screens and the kit page cannot drift apart. Nothing in `components/folloup` or the kit page
   writes a margin, a gap, a rule, a surface or a title's place of its own: the layout check's G7 flags `pad_*`, `margin_*`,
-  `bg_color`, `border_*`, `radius`, `text_align`, `lv_obj_set_flex_flow` and an `lv_obj_create` object placed by `lv_obj_set_pos` there,
-  and a number handed to `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap where a spacing token belongs; a line
-  that keeps one says `kit-exception` and why. The pieces:
-  - **Rule** (`ui::NewRule`) — `spacing.stroke.hairline` high, the parent's width unless the screen sets one, in three looks: `Divider`, the
-    solid rule between rows and under the status line; `Dither`, the light dither between a menu list's rows and between Settings' two
-    toggle rows (Exceptions → The dithered row divider); `Ink`, `text-primary`, the short rule `spacing.lg` wide between Home's
-    weekday and its day. A rule is drawn and never pressed: it takes no touch, so a tap on its pixel goes to the control under it.
+  `bg_color`, `border_*`, `radius`, `text_align`, `lv_obj_set_flex_flow` and an `lv_obj_create` object placed by `lv_obj_set_pos` there.
+  It also flags a number handed to `SpaceAbove`, `SpaceBelow` or a `MakeStack` top, bottom or gap where a spacing token
+  belongs. A line that keeps one says `kit-exception` and why. The pieces:
+  - **Rule** (`ui::NewRule`) — `spacing.stroke.hairline` high, the parent's width unless the screen sets one, in three looks.
+    The `Divider` look is the solid rule between rows and under the status line. The `Dither` look is the light dither
+    between a menu list's rows and between Settings' paired toggle rows (Exceptions → The dithered row divider). The `Ink`
+    look, `text-primary`, is the short rule `spacing.lg` wide between Home's weekday and its day. A rule is drawn and never pressed: it takes no touch, so a tap on its pixel goes to the control under it.
   - **Stack** (`widgets::MakeStack`) — a column or a row of flex children with a side margin, `spacing.port` (`kPort`, the earlier firmware's:
     Exceptions → The port's side margin) or `spacing.edge` (`kEdge`: Welcome, the kit page), a top and a bottom, a gap, filling its parent or not, letting the rings of its stops
     out or not; a row may wrap, its lines the same gap apart. **Plain** and **Placed** (`MakePlain`, `MakePlaced`) are the bare container and the one placed
@@ -1397,17 +1403,20 @@ serves, reached and used by the keys and by touch.
   `spacing.toggle-thumb-width` wide inset `spacing.xs`: off is the light dither with a black thumb left, on a black
   track with a white thumb right. Its state also in words beside it. A toggle row is its name, the state in `body` words and
   the toggle at the content's right edge, and the whole row toggles. A disabled row shows its reason in words under the name,
-  `spacing.xs` below it, and grows to hold it (a line of `caption` is 32 px, so one line makes the row 72 and two, beside the toggle's
-  96 px, 104), `spacing.target` high at the least.
-- **Checkbox row, radio button row** — the toggle's look as a square or a disc, `spacing.check-size` across (the toggle's
-  height, so a column of toggles and boxes shares one right edge and one height): a checkbox `rounded.md`, a radio
+  `spacing.xs` below it, and grows to hold it (a line of `caption` is 32 px, so one line makes the row 72 px high and two
+  lines 104 px), `spacing.target` high at the least.
+  - **Settings' Voice section** — Mic and Wake word, under Network. Mic off keeps every recording off and slashes the
+    footer's mic; Wake word is then disabled, showing its remembered On or Off dimmed with "Mic is off" under its name, and
+    the keys skip it.
+- **Checkbox row, radio button row** — the toggle's look as a square or a disc, `spacing.check-size` across (44 px, where the
+  toggle's track is 32 high; a column of toggles and boxes shares one right edge): a checkbox `rounded.md`, a radio
   `rounded.full`. Off is the light dither inside a `spacing.stroke.default` outline — the one place it parts from the
   toggle, whose black thumb is the part that identifies it: a dither alone is 1.3 : 1 on the white glass and could not be
   found. On is black with a white mark in `thumb-on` — the check of the glyph set, or a dot of `spacing.check-dot`, small
   enough to read as chosen (a larger white dot in a black disc reads as an empty ring). The ring is round the control
-  alone, not the row. A row is its name in `label`, left, growing and wrapping to 20 characters a line, never cut, and
-  the control at the content's right edge `spacing.lg` after it, `spacing.target` high at least with the control
-  centred in it, and **no state words**: a check and a dot are shapes, so the state is never a grey alone. The whole row
+  alone, not the row. A row is its name in `label`, left, growing and wrapping to 20 characters a line, never cut. The
+  control stands at the content's right edge, `spacing.lg` after the name, centred in a row `spacing.target` high at
+  least. A row has **no state words**: a check and a dot are shapes, so the state is never a grey alone. The whole row
   acts: a tap anywhere on it, or OK on the control, flips a checkbox, or chooses a radio and clears the other rows of
   its group — a group is rows sharing one parent, `spacing.target` apart, its name in `caption` over it; a radio never
   unchooses itself. A disabled row shows its reason as a toggle row does. A choice that is one setting among settings,
@@ -1767,15 +1776,20 @@ serves, reached and used by the keys and by touch.
   row chosen again sends nothing (a radio never unchooses itself), and the programmatic set sends nothing. A many-choice
   card is a group of one and sends it on each flip. Moving the focus never chooses. A choice that is the screen's one task
   applies at once: the screen stays, its status line says what is set, and there is no Save. Choosing another is the undo.
-- **List view, text view, scroll indicator** — rows or text taller than their band, no box, that turn a page and never scroll by pixel.
+- **List view, section view, text view, scroll indicator** — rows, sections or text taller than their band, no box, that turn a page and never scroll by pixel.
   - **A list view's band** holds whole rows `spacing.md` apart and turns when the focus leaves it.
+  - **A section view** holds a screen's sections, each a heading with its controls, which may differ in height, and turns by
+    whole sections (Layout → Paging): when the focus goes to a control of another position, the view turns in the same
+    refresh as the ring. A swipe turns one position and drops the ring; the next key rings the first control in view, unless the focus is on
+    a footer tile, where it stays. It
+    draws the scroll indicator, never the page in words. Settings is the one screen with it.
   - **A text view** is `caption-loose` text, or a role and a width a screen gives it: the Sticky's is `title`, 408 wide, thirteen lines; Vibe check's is `title`, 408 wide, nine lines with 20 px spare under the last. Summary's is
     `caption-loose`, 448 wide, nine lines and `spacing.sm` round them (376 px) in a view 404 px high. It ends `spacing.md` over Summarize, as the approved draft has
     it. The 28 px the whole lines leave stay inside it, blank, under the last line, with its ring reaching to the foot. A page is still nine whole lines, the next
     page's first line never showing in the spare. The lane stands 4 px inside its right edge as the Sticky's does, with no box.
     - The ring alone shows it. Its words stand `spacing.sm` inside the view on every side, so the first glyph is 12 px from the ring's inner edge and a page never shows a part of the line beside it.
     - It turns when OK has opened it for reading and UP or DOWN is pressed, the last line of one page the first of the next.
-  - **A swipe up or down** turns one page in either, and the page behind does not move.
+  - **A swipe up or down** turns one page of the list view or the text view, and the page behind does not move.
   - **A page with no row that takes focus** — a page of detail rows or plain text — is **one stop**.
     - The ring, as every control's, stands round the page's rows from the first row's top to the last row's bottom, in the screen's focus order beside the real rows.
     - UP or DOWN leaving it turns the page as leaving a row does; OK on it ticks and does nothing; it is no mode and takes no press and no touch.
@@ -1925,12 +1939,13 @@ serves, reached and used by the keys and by touch.
   `motion.key-repeat-period`, 500 ms, each step only once the last one is on the glass and no refresh is running, so the
   walk never runs ahead of what is drawn. Letting go stops it at once; no step is kept for later. Each step ticks, as a
   press does. A control open for editing steps its value the same way. OK never repeats: held, it is a hold, which records.
-- **A swipe up or down on a list view or a text view turns one page, as DOWN and UP do** — decided when the finger
-  lifts: 64 px of travel (`kTouchSwipeDistance`, one target), or a flick at the end of a drag of 24 px or more; one swipe,
-  one page, however far or fast; a drag pulled back, or a finger that rested before lifting, places and turns nothing.
+- **A swipe up or down on a list view, a section view or a text view turns one page, as DOWN and UP do.** It is decided
+  when the finger lifts: 64 px of travel (`kTouchSwipeDistance`, one target), or a flick at the end of a drag of 24 px or
+  more. One swipe turns one page, however far or fast. A drag pulled back, or a finger that rested before lifting,
+  places and turns nothing.
   Nothing follows the finger, the page behind never moves, and at either end nothing wraps (the buttons wrap) — the
   press's tick is the answer. A vertical drag that starts on a slider is the page's, never the slider's: the slider has
-  no drag of its own, so the page takes it and the slider ignores the release after it; a horizontal drag lands the
+  no drag of its own, so the page takes it and the slider ignores the release after it. A horizontal drag lands the
   slider's value on lift, and the buttons do everything a swipe does (the thresholds and the rules as built are
   STICKY_DESIGN_TOKENS §10).
 - **A text input is a stop and its button the next, on a page and in the keyboard alike** — the field's ring alone, then the
@@ -2312,7 +2327,8 @@ A menu's rows have a dotted rule between them.
 - **Why:** the earlier firmware's rows are separated by a dotted rule, and the person kept it (2026-11-29). It carries no meaning and
   nothing is drawn on it. It lies under the stroke of a focused row's ring (the gap's two rows share the band the ring covers), so it is
   never seen inside a ring.
-- **Where it stops:** the menu list's rows and the rule between Settings' Wi-Fi and Access point rows (the kit's `Dither` rule), and nowhere else.
+- **Where it stops:** the menu list's rows and the rules between Settings' Wi-Fi and Access point rows and between its Mic and Wake word rows (the
+  kit's `Dither` rule), and nowhere else.
 
 ### The port's side margin
 

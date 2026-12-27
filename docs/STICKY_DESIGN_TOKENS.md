@@ -39,7 +39,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 | 7 | [Enforcement](#7-enforcement) | The design check on this doc, Google's linter on DESIGN.md, what is checked by hand |
 | 8 | [Open items](#8-open-items) | What is still unverified, and what settles it |
 | 9 | [The ring outside and the ported widgets](#9-the-ring-outside-and-the-ported-widgets) | What the agent deck is and where its source lives; the one focus ring and the editing ring, a segment's ring in its track, every ported widget's sizes against the deck's |
-| 10 | [Paging and the swipe](#10-paging-and-the-swipe) | How a list view, a text view and a horizontal pager turn a page: the pages, the swipe's thresholds and window, the lift, the ends and who owns a drag |
+| 10 | [Paging and the swipe](#10-paging-and-the-swipe) | How a list view, a section view, a text view and a horizontal pager turn a page: the pages, the swipe's thresholds and window, the lift, the ends and who owns a drag |
 | 11 | [The keyboard](#11-the-keyboard) | The pages and keys, the key-by-key walk, how a press types, the typing-only partial count, and what the field component will take over |
 | 12 | [The select sheet](#12-the-select-sheet) | The bottom sheet a dropdown opens: its height, how many rows a page, and the overlay that takes and gives back focus |
 | 13 | [The follow-up glyphs and the timeline](#13-the-follow-up-glyphs-and-the-timeline) | The glyph boxes Follow-ups and the Sticky add, the record line's centring, the timeline's pages and the actions sheet in code |
@@ -418,7 +418,7 @@ their value on each refresh — the design check reads them (§7).
 | `kRefreshPartialLimit` | 20 | Counts partial refreshes; the next update after 20 is drawn full, and a full one resets the count — proven on the SSD1677, and on the SSD2677 no ghost seen before it `[HW]` `[SEEN]`; while the keyboard is open only the frames a typing press or a page switch caused count, and `kUncountedPartialLimit` (60) caps the rest (below) |
 | `kFeedbackTickMs` | 100 ms | The buzzer tick sounds as the input watcher reads a press — one poll, 10 ms (`kWatchMs`), after it — even during a refresh: `devices::Tick` plays `sound.tick` (`kSoundTick`), 30 ms of the full square at 4 kHz, through the buzzer's note player, whose task runs above the watcher and cuts whatever sound is playing, so a tick never waits behind another sound ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)) |
 | `kSoundTick` | 4 kHz, the full square, 30 ms | `sound.tick`: every press and every repeated step — `devices::Tick`, which `lvgl_display::SetPressFeedback` runs |
-| `kSoundAtEnd` | 2637 Hz twice, 25 ms each, 45 ms apart | `sound.at-end`: a step that can go no further — `lvgl_display::PlayCue(Cue::kAtEnd)` from the list view, the text view, the horizontal pager and the range slider (below) |
+| `kSoundAtEnd` | 2637 Hz twice, 25 ms each, 45 ms apart | `sound.at-end`: a step that can go no further — `lvgl_display::PlayCue(Cue::kAtEnd)` from the list view, the section view, the text view, the horizontal pager and the range slider (below) |
 | `kSoundError` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms | `sound.error`: that did not work — `devices::Play(sound::Word::kError)`, and the status line's error news (`Cue::kError`) |
 | `kSoundSuccess` | 3136 then 4186 Hz on the 25 % pulse; 260 ms | `sound.success`: only once the action succeeded — `devices::Play(sound::Word::kSuccess)`, and the status line's success news (`Cue::kSuccess`) |
 | `kSoundRecordingStart` | 3520, then 5274 Hz on the 25 % pulse; 235 ms | `sound.recording-start` — before the recording, never in it |
@@ -443,9 +443,9 @@ their value on each refresh — the design check reads them (§7).
   `devices::Play(Word::kLock)` and `kUnlock`, as the second OK of the double press is let go of. The second OK's tick is held back at its press and given up only if the press turns out a pair (`OkPairTick`, FOLLOUP_UI_PORT §19), so the lock sound stands where the tick would, as `sound.at-end` stands in a step's. `tests/host/sound_rules_test.cpp` holds
   their notes, lengths, band and that unlock is lock's pair turned round `[HOST]`; the glass's sound is the person's ear `[FW]` (V1.0, 2026-12-24).
 - **A widget asks the at-end sound by cue, never the buzzer** — `lvgl_display::PlayCue(Cue::kAtEnd)`, which the shell
-  sets to `devices::Play(Word::kAtEnd)` (`SetCuePlayer`). The list view and the horizontal pager ask it when a swipe would
-  turn past the last or the first page; the text view, open for reading, when UP or DOWN or a swipe would; the range
-  slider, open for editing, when a step would pass its end — each repeated step of a held key too. A key's tick has
+  sets to `devices::Play(Word::kAtEnd)` (`SetCuePlayer`). The list view, the section view and the horizontal pager ask it
+  when a swipe would turn past the last or the first page. So do the text view, open for reading, when UP or DOWN or a
+  swipe would, and the range slider, open for editing, when a step would pass its end — each repeated step of a held key too. A key's tick has
   sounded already, from the input watcher; the at-end sound follows within one read of the keypad and cuts it, so the
   person hears the tick's start and then the double tick. A swipe's tick sounded at the contact; its at-end sounds at the
   lift. UP and DOWN that walk a list's rows leave it at its end for the next control, as the group wraps, and ask nothing.
@@ -694,7 +694,7 @@ their value on each refresh — the design check reads them (§7).
 
 | Widget | Deck px `[DECK]` | Scaled `[D]` | FolloUp px | Token |
 | --- | --- | --- | --- | --- |
-| Toggle | track 66 × 30, thumb 36 × 24 inset 3 | 93 × 42, 51 × 34, 4 | 96 × 44, 52 × 36 inset 4 | `toggle-width`, `toggle-height`, `toggle-thumb-width`, `xs` |
+| Toggle | track 66 × 30, thumb 36 × 24 inset 3 | 93 × 42, 51 × 34, 4 | 72 × 32, 40 × 24 inset 4 — the person's pick, 2026-12-26, smaller than the scaled 96 × 44 | `toggle-width`, `toggle-height`, `toggle-thumb-width`, `xs` |
 | Segment | track 252 × 48 → 357 × 68, items inset and apart 6 | 8.5 | 64 high, items 48, 8 round and between | `target`, `sm`, `rounded.md` / `xl` |
 | Range slider | 36 high, fill 30, knob 6 × 24 | 51, 42, 8.5 × 34 | 52, 44, 8 × 36 | `slider-height`, `xs`, `sm` |
 | Standard button | 150 × 44, edge 2 reserved on every variant, words 12 in | 212 × 62, 2.8, 17 | 212 × 64, edge 3, padding 16 | `button-width`, `target`, `stroke.default`, `md` |
@@ -742,7 +742,7 @@ their value on each refresh — the design check reads them (§7).
   A toggle row takes `spacing.xs` between its name and its reason only while the reason shows, so the row is 64 px with it, and
   there is no gap when it hides.
 - **Heights on the host render** `[HOST]`: a row is 80 and a toggle row 64, its name, state word and toggle centred in it, the
-  toggle 10 px above and below. A choice card is 116 with a name over two detail lines (16 + 36 + 2 × 24 + 16) and 140 with a
+  toggle 16 px above and below. A choice card is 116 with a name over two detail lines (16 + 36 + 2 × 24 + 16) and 140 with a
   name of three lines. A detail row is 76 (8 + 24 + 36 + 8). A status block's text is 119, a heading over two `body` lines
   (36 − 5 + 16 + 80 − 8), at 432 px wide with or without a mark. A free label on a screen, `ui::NewLabel` alone, stays the font's
   height.
@@ -959,7 +959,7 @@ their value on each refresh — the design check reads them (§7).
   - **Progress and choice:** progress, step and page dots, radio rows, choice cards and sliders.
   - **Lists and text:** a paged list view and text view, and Wi-Fi network rows.
   - **Overlays:** the failed-join dialog, the keyboard opened from two buttons, and dropdowns that open the select sheet (three options, eight with a long one, and a disabled one).
-  - **Pickers and pagers:** rollers (Count stops, Hour and Minute go round, the footer unchanged while one is open) and a horizontal pager of chips; the carousel has its own Welcome screen.
+  - **Pickers and pagers:** rollers (Count stops, Hour and Minute go round, the footer unchanged while one is open) and a horizontal pager of chips; the carousel has its own Welcome screen, and the section view (§10.4) its Settings.
   - **Status blocks.**
   - **Checks:** `tests/` has no check of the widgets, only of the dither's words (§4) `[D]`; the host render of each beside the draft is the gate-2 picture.
 
@@ -1052,6 +1052,18 @@ their value on each refresh — the design check reads them (§7).
   any other.
 - **A slider's release is not a tap after a drag** — a touch that scrolled anything leaves the track's value alone
   (`lv_indev_get_scroll_obj`), so a vertical drag that began on a slider never sets it.
+
+### 10.4 A section view's positions
+
+**A section view turns by whole sections, which may differ in height** (`section_view.cpp`, DESIGN → Layout → Paging).
+
+- The sections are the band's children, their heights set by the screen. A position takes the sections that fit the view.
+- Positions stand a view and two ring reaches apart, so nothing of a neighbour shows, and the last is padded to the view's
+  height (`SectionViewSpare`, which the screen audit leaves out of a padding).
+- A stop's focus turns the view in the ring's refresh (`OnStopFocused`); `ui::ShowWhenFocused` only keeps LVGL from
+  scrolling to it on its own. A swipe turns one position and sounds `sound.at-end` at an end. With focus in the view, it
+  goes to the new position's first control with no ring; with focus on a footer tile, it stays there.
+- Unlike a list view's, the band is never cut short, so a swipe starts anywhere in it `[HOST]`: `settings_lvgl_test.cpp`.
 
 ## 11. The keyboard
 

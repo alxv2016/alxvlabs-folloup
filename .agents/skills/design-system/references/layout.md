@@ -85,8 +85,8 @@ Does not apply on the Sticky: one glass at one size, no rotation, no window — 
 - **A region keeps its place on every screen it appears on** — the person learns where the clock and the footer are
   once (DESIGN → Layout → Regions).
 - **The content's height is what the regions leave** — 800 − 44 − 96 = 660 px with the bar and the footer `[D]`; every
-  page of a list or a text view is that tall or less.
-- **One thing turns per screen** — a list or a text view turns its pages; a list inside a turning page would fight the
+  page of a list, a text or a section view is that tall or less.
+- **One thing turns per screen** — a list or a text view turns its pages, a section view its sections; a list inside a turning page would fight the
   buttons for which one moves.
 - **A footer holds no legend of what UP, DOWN and OK do**, ever — not on a roller, not on a sheet (DESIGN → Layout →
   Regions).
@@ -244,7 +244,7 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   8 px past the control (`kFocusRingReach`); open for editing, the 6 px ring reaches 10 px. Two stops are `item` 16
   apart or more, so two rings never touch, and the header asserts it; a container that holds a stop lets its ring out
   (`ui::LetRingOut`) or pads it (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §6, §9).
-- **A touch target may exceed the drawing** — every target is `spacing.target`, 64 px, 6.9 mm; a toggle drawn 44 px high
+- **A touch target may exceed the drawing** — every target is `spacing.target`, 64 px, 6.9 mm; a toggle drawn 32 px high
   takes touches across 64 (DESIGN → Layout → Spacing; the `accessibility` skill).
 - **Space like elements alike** — one token per relationship, otherwise designs "appear haphazard" (And-layout).
 
@@ -425,7 +425,7 @@ Does not apply on the Sticky: the glass's active area is a rectangle with square
   brought into view as one (`ui::ShowWhenFocused`).
 - **Focus wraps across pages** — DOWN on the last row of the last page goes to the first row of the first page, a page
   turn like any other; a page with nothing to focus is still a stop (DESIGN → Layout → Paging).
-- **Show where the person is** — a scroll indicator in its lane beside a list or a text view, a page count, the footer
+- **Show where the person is** — a scroll indicator in its lane beside a list, a text or a section view, a page count, the footer
   tile of the screen the person is on.
 - **No legend of the buttons** — UP, DOWN and OK are the device's habit, never drawn in the footer (DESIGN → Layout →
   Regions).

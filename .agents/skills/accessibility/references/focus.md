@@ -75,7 +75,7 @@ a finger.**
 | Job | Keys | Touch |
 | --- | --- | --- |
 | Move focus one stop | UP and DOWN — `LV_KEY_PREV` and `LV_KEY_NEXT` | — |
-| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page (STICKY_DESIGN_TOKENS §10) |
+| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page, or on a section view, one position (STICKY_DESIGN_TOKENS §10) |
 | Activate what is focused | OK — `LV_KEY_ENTER` | A tap on the control, acting on the lift |
 | Change a value inside one stop | UP and DOWN, while it is open for editing; OK opens and closes it | A tap or a horizontal drag on a slider's track; a tap on a roller's row |
 | Close the top overlay, one level | OK on its Cancel — or, for the save sheet, a row | A tap on Cancel |

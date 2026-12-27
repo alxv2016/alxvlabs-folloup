@@ -417,8 +417,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds six settings of FolloUp's** — the time zone, the time override, the Wi-Fi network, the access point's
-  password, the Gemini key and Welcome's first-run flag, each below.
+- **NVS holds eight settings of FolloUp's** — the time zone, the time override, the Wi-Fi network, the access point's
+  password, the Gemini key, Welcome's first-run flag, and Settings' Mic and Wake word, each below.
   `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
   board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
@@ -455,6 +455,9 @@ packaged, `dist/` does not exist and the section holds only its marks.
   (FOLLOUP_UI_PORT §19, Welcome's first-run flag). Plain NVS is the person's decision (`[P]` 2026-12-23, "Plain NVS,
   old's names"); it is no secret. It is set when Welcome is finished or skipped at the first run. An erase, or the
   bench's `welcome unset`, shows Welcome at the next boot.
+- **Settings' Mic and Wake word are in plain NVS** — the `folloup` feature's `live_voice` keeps them under namespace
+  `voice`, keys `mic` and `wake`, a `u8` each, 1 on and 0 off, written when a Voice row is flipped (FOLLOUP_UI_PORT §20).
+  They are no secret. A key never written reads on, so an erase turns both back on.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial

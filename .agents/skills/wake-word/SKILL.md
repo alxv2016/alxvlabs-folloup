@@ -246,8 +246,9 @@ Open items — known gaps, not rules:
 - **`[?]` A V2.0 is unwalked** (WAKE_WORD §11.5).
 - **`[?]` Internal RAM while listening, a refresh's time while listening, `Disable()`'s time and the flash the wake
   word takes are unmeasured** (WAKE_WORD §2, §3).
-- **`[PLAN]` Settings' Voice rows, which flip Mic and Wake word, are designed, not built**; the trigger on LVGL's task,
-  the kept settings and the hands-free recording's end are built and walked (FOLLOUP_UI_PORT §20).
+- **`[?]` Settings' Voice rows, which flip Mic and Wake word, are built and tested on the host, not yet walked on the
+  glass**; the trigger on LVGL's task, the kept settings and the hands-free recording's end are built and walked
+  (FOLLOUP_UI_PORT §15, §20).
 - **`[?]` The pause's values and the cutoff wait on a person's voice**: run E's 9 of 9 and run D are synthetic voices
   (FOLLOUP_UI_PORT §20).
 

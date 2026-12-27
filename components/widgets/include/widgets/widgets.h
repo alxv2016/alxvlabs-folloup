@@ -42,6 +42,7 @@
 #include "widgets/roller.h"            // Roller, RollerSpec, MakeRoller, MakeNumberRoller, RollerSelected, RollerValue, SetRoller, SetRollerValue, SetRollerCount, RollerCount, RollerOpen
 #include "widgets/scroll_indicator.h"  // ScrollIndicator, MakeScrollIndicator, UpdateScrollIndicator
 #include "widgets/section_heading.h"   // MakeSectionHeading
+#include "widgets/section_view.h"      // SectionView, MakeSectionView, MakeSection, UpdateSectionView, SectionViewSpare
 #include "widgets/select_sheet.h"      // OpenSelectSheet, OpenActionsSheet, ActionsSheet, CloseSelectSheet, SelectSheetOpen, SelectSheetRowsPerPage
 #include "widgets/segment.h"           // MakeSegment, SegmentChosen, SetSegmentChosen, SetSegmentEnabled
 #include "widgets/status_bar.h"        // DeviceStatus, WifiState, MakeStatusBar, MakeStatusRow, SetStatusBar

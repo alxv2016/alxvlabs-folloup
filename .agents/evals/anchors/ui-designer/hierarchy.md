@@ -40,3 +40,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-11-30, poor** (T41) — "on the empty state we don't need the additional "No networks found" on top of the scan button." — [2026-11-30-ui-designer-hierarchy-29.png](../img/2026-11-30-ui-designer-hierarchy-29.png)
 - **2026-11-30, poor** (T52) — "Also reduce the font sizes the title and body font is too big"
 - **2026-11-30, poor** (T55) — "Title needs to be smaller font"
+- **2026-12-26, poor** (T62) — "Just remove helper line no need for that"

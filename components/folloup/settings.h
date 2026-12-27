@@ -1,6 +1,8 @@
-// Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15). One page: the title, the Network group (the Wi-Fi and Access point toggles, and under the access
-// point's row the network to join and the setup page's address while it is on), the Storage group (the SD card's status, Format SD and Setup guide), and the global footer, whose Settings tile is its
-// own. Format SD asks first, and its outcome comes as the kit's Toast.
+// Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15, §20). The title, then a
+// section view of three sections: Network (the Wi-Fi and Access point toggles, and under the access point's row the
+// network to join and the setup page's address while it is on), Voice (the Mic and Wake word toggles) and Storage (the
+// SD card's status, Format SD and Setup guide); Network and Voice are one position and Storage the next. Under it the
+// global footer, whose Settings tile is its own. Format SD asks first, and its outcome comes as the kit's Toast.
 
 #pragma once
 
@@ -10,6 +12,7 @@
 #include "model.h"
 #include "router/screen.h"
 #include "widgets/progress_bar.h"
+#include "widgets/section_view.h"
 #include "widgets/toggle_row.h"
 
 namespace folloup::settings {
@@ -44,10 +47,11 @@ struct Parts {
     lv_obj_t *root = nullptr;
     lv_obj_t *bar = nullptr;
     lv_obj_t *title = nullptr;
-    lv_obj_t *page = nullptr;           // the page's holder, the glass wide from the title's foot to the footer's top
-    lv_obj_t *h_network = nullptr, *h_storage = nullptr;
-    widgets::ToggleRow wifi{}, access_point{};
-    lv_obj_t *rule = nullptr;           // the hairline between the two toggle rows
+    lv_obj_t *page = nullptr;  // the section view's frame, the column wide from the title's foot to the footer's top
+    widgets::SectionView view{};
+    lv_obj_t *h_network = nullptr, *h_voice = nullptr, *h_storage = nullptr;
+    widgets::ToggleRow wifi{}, access_point{}, mic{}, wake_word{};
+    lv_obj_t *rule = nullptr, *voice_rule = nullptr;  // the hairline between each section's two toggle rows
     lv_obj_t *description = nullptr;    // the access point's network and address, its own block under the row; hidden while the access point is off
     lv_obj_t *sd_icon = nullptr;
     widgets::ProgressBar sd_bar{};

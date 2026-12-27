@@ -94,3 +94,4 @@ The ui-designer reads every row below before it scores; [HARNESS §12.3](../HARN
 | T59 | 2026-12-24 | "Yes let's go with B" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
 | T60 | 2026-12-25 | "I think the change looks good lets go with that extended stem" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
 | T61 | 2026-12-26 | "Yes — the person, asked how Settings' smaller toggles and the new Voice section (Mic, Wake word) look and feel on the glass" (good) | `balance` | [.agents/evals/anchors/ui-designer/balance.md](../evals/anchors/ui-designer/balance.md) |
+| T62 | 2026-12-26 | "Just remove helper line no need for that" (poor; a miss — the judge had scored it 3) | `hierarchy` | [.agents/evals/anchors/ui-designer/hierarchy.md](../evals/anchors/ui-designer/hierarchy.md) |
