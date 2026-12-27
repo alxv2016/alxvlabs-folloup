@@ -418,7 +418,7 @@ their value on each refresh — the design check reads them (§7).
 | `kRefreshPartialLimit` | 20 | Counts partial refreshes; the next update after 20 is drawn full, and a full one resets the count — proven on the SSD1677, and on the SSD2677 no ghost seen before it `[HW]` `[SEEN]`; while the keyboard is open only the frames a typing press or a page switch caused count, and `kUncountedPartialLimit` (60) caps the rest (below) |
 | `kFeedbackTickMs` | 100 ms | The buzzer tick sounds as the input watcher reads a press — one poll, 10 ms (`kWatchMs`), after it — even during a refresh: `devices::Tick` plays `sound.tick` (`kSoundTick`), 30 ms of the full square at 4 kHz, through the buzzer's note player, whose task runs above the watcher and cuts whatever sound is playing, so a tick never waits behind another sound ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)) |
 | `kSoundTick` | 4 kHz, the full square, 30 ms | `sound.tick`: every press and every repeated step — `devices::Tick`, which `lvgl_display::SetPressFeedback` runs |
-| `kSoundAtEnd` | 2637 Hz twice, 25 ms each, 45 ms apart | `sound.at-end`: a step that can go no further — `lvgl_display::PlayCue(Cue::kAtEnd)` from the list view, the section view, the text view, the horizontal pager and the range slider (below) |
+| `kSoundAtEnd` | 2637 Hz twice, 25 ms each, 45 ms apart | `sound.at-end`: a step that can go no further — `lvgl_display::PlayCue(Cue::kAtEnd)` from the list view, the section view, the text view, the horizontal pager, the range slider, the carousel, the roller and the timeline (below) |
 | `kSoundError` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms | `sound.error`: that did not work — `devices::Play(sound::Word::kError)`, and the status line's error news (`Cue::kError`) |
 | `kSoundSuccess` | 3136 then 4186 Hz on the 25 % pulse; 260 ms | `sound.success`: only once the action succeeded — `devices::Play(sound::Word::kSuccess)`, and the status line's success news (`Cue::kSuccess`) |
 | `kSoundRecordingStart` | 3520, then 5274 Hz on the 25 % pulse; 235 ms | `sound.recording-start` — before the recording, never in it |
@@ -473,7 +473,7 @@ their value on each refresh — the design check reads them (§7).
   again in full at once — and the next frame after a failed refresh, settle or standby, since the glass is then
   unknown. In order, with the code that sets each:
   [STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets). A greyscale full refresh is
-  for a still screen showing an image (DESIGN → Colors → The four levels); no screen draws one.
+  for a still screen showing an image (DESIGN → Colors → The four levels). No product screen draws one.
 - **DESIGN.md also keeps a full refresh for closing a full-glass overlay and for the first frame after waking** (DESIGN →
   Motion → Nothing animates): the router sets one as a full-glass overlay closes — the keyboard is the one —
   (`router::CloseOverlay` calls `lvgl_display::RequestFull`). Going to sleep is no full refresh: the sleep mark (`DeviceStatus.asleep`) is drawn by

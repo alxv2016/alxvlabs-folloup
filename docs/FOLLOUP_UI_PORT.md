@@ -3023,3 +3023,4 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 - **The toast for a listener that cannot start** `[?]`: "Wake word didn’t start. Try again." waits on the listener telling its failure to FolloUp.
 - **Settings' Voice section on the glass** `[?]`: the built frames are on the host only; whether the scroll indicator's 8 px thumb and track read at one bit, the disabled Wake word row and the turn's pace wait on a walk on both boards.
 - **A V2.0 and the false-trigger rate** `[?]`: nothing here has run on a V2.0, and the false-trigger rate is measured on synthetic voices only.
+- **A Mic or Wake word flip that NVS refuses to keep** `[?]`: `live_voice.cpp` logs "voice: not kept" and nothing more. The glass shows the flip, and the next boot reads the old value. Whether the person is told, and how, is theirs to decide; a toast would be a new state and needs a draft.

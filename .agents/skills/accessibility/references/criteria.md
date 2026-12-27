@@ -62,8 +62,8 @@ procurement rules cite (the EU's EN 301 549, the US Section 508, the European Ac
   that must read black on white or white on black is 21 : 1 by the levels (§2). Nothing is under `caption`, 26 px (§3).
   Nothing is timed to leave but a password's last character (§8).
 - **Conformance is per screen and per state, on both refreshes.** A screen passes only when its focused, open for
-  editing, pressed, chosen, disabled, busy, error and empty states pass too, in its partial-refresh form and its
-  full-refresh form, on a V1.0 and a V2.0.
+  editing, pressed, chosen, disabled, busy, error and empty states pass too. Each is checked after a partial and after a
+  full refresh, both one bit a pixel, on a V1.0 and a V2.0.
 
 ## 2. Contrast and colour
 

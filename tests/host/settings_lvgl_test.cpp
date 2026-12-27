@@ -213,7 +213,7 @@ void SaveBoxes(const std::string &name)
     Boxes boxes{"{\"name\":\"" + name + "\""};
     boxes.Add("bar", p.bar);
     boxes.Add("title", p.title);
-    boxes.Add("page", p.page);
+    boxes.Add("page", p.view.frame);
     boxes.Add("h_network", p.h_network);
     boxes.Add("h_voice", p.h_voice);
     boxes.Add("mic", p.mic.root);
@@ -581,7 +581,7 @@ void TestLayout()
     Open();
     const fs::Parts p = P();
     Check(router::Depth() == 2 && p.root != nullptr, "Settings is on top of Home");
-    const Box title = Coords(p.title), band = Coords(p.page);
+    const Box title = Coords(p.title), band = Coords(p.view.frame);
     Check(TextOf(p.title) == "Settings" && title.x1 == 24 && title.y1 == 60 && title.H() == 48, "the title stands at the column's x, 24, `md` under the status bar at y 60 (" + N(title.x1) + ", " + N(title.y1) + ")");
     Check(band.x1 == 24 && band.y1 == 108 && band.W() == 432 && band.y2 + 1 == Coords(p.footer).y1 && band.y1 == title.y2 + 1, "the page stands from the title's foot, 108, to the footer's top (" + N(band.y1) + ".." + N(band.y2) + ")");
     // The Network group: the heading `lg` under the title, the rows straight under it.
@@ -626,7 +626,7 @@ void TestLayoutStorage()
     Ready();
     Open();
     const fs::Parts p = P();
-    const Box band = Coords(p.page), lane = Coords(p.view.indicator.lane);
+    const Box band = Coords(p.view.frame), lane = Coords(p.view.indicator.lane);
     Swipe(+1);
     Check(Position() == 1 && Thumb().y2 == lane.y2 && Thumb().y1 == 282 + 248 - 124, "a swipe up turns to Storage, the thumb at the lane's foot (" + N(Thumb().y1) + ")");
     const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), fmt = Coords(p.format), setup = Coords(p.setup_guide);
@@ -829,9 +829,11 @@ void TestStorage()
     ResetDirty();
     CardIn(false);
     Check(TextOf(q.sd_free) == "No card" && s_frames == 1, "the card taken out is drawn in one frame (" + N(s_frames) + ")");
+    Check(std::string(widgets::NavFooterMicName(q.footer)) == "Can\xE2\x80\x99t record: no SD card", "and the footer's mic is slashed for no card");
     ResetDirty();
     CardIn(true);
     Check(TextOf(q.sd_free) == "28.4 GB free" && s_frames == 1, "the card put back is drawn in one frame (" + N(s_frames) + ")");
+    Check(std::string(widgets::NavFooterMicName(q.footer)) == "Ready to record", "and the footer's mic is ready again");
     // At Storage's position a card change moves nothing.
     Ring(q.format);
     const int storage_y = Coords(q.h_storage).y1;
@@ -975,6 +977,9 @@ void TestVoice()
     Check(Disabled(q.wake_word.toggle) && TextOf(q.wake_word.state) == "On" && On(q.wake_word) && !Hidden(q.wake_word.reason) && TextOf(q.wake_word.reason) == "Mic is off",
           "Wake word is disabled, shows its remembered On, and says Mic is off (" + TextOf(q.wake_word.reason) + ")");
     Check(Name() == "Can\xE2\x80\x99t record: mic is off", "the footer's mic is slashed, named for Mic off (" + Name() + ")");
+    const char *home_mic = widgets::NavFooterMicName(folloup::home::Footer());
+    Check(home_mic != nullptr && std::string(home_mic) == "Can\xE2\x80\x99t record: mic is off",
+          "Home's footer under Settings is slashed too, with no screen rebuilt (RefreshFooterMics)");
     Check(Coords(q.wake_word.root).H() == 72 && Coords(q.wake_word.root).y1 == 412, "the Wake word row grows to 72 to hold its reason (" + N(Coords(q.wake_word.root).H()) + ")");
     Check(s_dirty_y1 <= Coords(q.mic.root).y1 + 16 && s_dirty_y2 >= Coords(q.footer).y1 + 40, "the tap's frames reach the Mic row and the footer's mic (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("v_micoff");
@@ -1168,7 +1173,7 @@ void TestFormatCardGone()
 
 // With Storage turned into view, Setup guide stands high above the three-line toast, so its ring stays while the toast shows (the kit takes a ring
 // off only where a toast covers it; other screens' tests hold that case); a press takes the toast away and the focus stays.
-void TestRingUnderToast()
+void TestToastClearOfSetupGuide()
 {
     Ready();
     AccessPointByTap(true);
@@ -1233,6 +1238,88 @@ void TestFooterTile()
     Click(Tile(1));
     Check(router::Depth() == 2, "Wi-Fi replaces Settings with its own screen (a stand-in route here)");
     router::PopToRoot();
+    Settle();
+}
+
+// A section view and a list view deleted with the focus on one of their controls: LVGL sends the view's delete before it
+// deletes its controls, and a control leaving the group can move the focus to another, so the view's state is gone by
+// then and its user data says so; the focus callbacks read nullptr and do nothing. A list's page stops are the frame's,
+// so they outlive the band: they let go of it as it goes.
+bool s_stop_calls_band = false;
+const lv_obj_t *s_deleted_band = nullptr;  // a static, so the probe's own user data never names the band
+
+// A stop being deleted counts the callbacks it still holds that name the band: none may be left once the band is gone.
+void StopProbe(lv_event_t *e)
+{
+    lv_obj_t *stop = lv_event_get_target_obj(e);
+    for (uint32_t i = 0; i < lv_obj_get_event_count(stop); ++i) {
+        if (lv_event_dsc_get_user_data(lv_obj_get_event_dsc(stop, i)) == s_deleted_band) {
+            s_stop_calls_band = true;
+        }
+    }
+}
+
+// A list of facts, one a page, in `holder`: each page is a stop, a child of the frame that outlives the band. Each stop
+// gets StopProbe, the first takes the screen group's focus, and the count of stops comes back in `stops`.
+widgets::ListView FactsWithProbedStops(lv_obj_t *holder, int &stops)
+{
+    const widgets::ListView facts = widgets::MakeListView(holder, 1, dt::kSpacingTarget);
+    lv_obj_create(facts.root);
+    lv_obj_create(facts.root);
+    widgets::UpdateListView(facts);
+    stops = 0;
+    for (uint32_t i = 0; i < lv_group_get_obj_count(G()); ++i) {
+        lv_obj_t *obj = lv_group_get_obj_by_index(G(), i);
+        if (lv_obj_get_parent(obj) == facts.frame) {
+            lv_obj_add_event_cb(obj, StopProbe, LV_EVENT_DELETE, nullptr);
+            if (stops++ == 0) {
+                lv_group_focus_obj(obj);
+            }
+        }
+    }
+    return facts;
+}
+
+void TestViewTeardown()
+{
+    Ready();
+    const auto Probe = [](lv_event_t *e) {
+        *static_cast<bool *>(lv_event_get_user_data(e)) = lv_obj_get_user_data(lv_event_get_target_obj(e)) == nullptr;
+    };
+    lv_obj_t *holder = lv_obj_create(lv_screen_active());
+    // Each view's controls have a group of their own, and the first holds the focus: deleting it moves the focus back, which
+    // wraps to the second, inside a view whose state LVGL has already freed.
+    lv_group_t *own = lv_group_create();
+    lv_group_t *rows = lv_group_create();
+    const widgets::SectionView sections = widgets::MakeSectionView(holder, 300);
+    lv_obj_t *first = lv_button_create(widgets::MakeSection(sections));
+    lv_obj_t *second = lv_button_create(widgets::MakeSection(sections));
+    lv_obj_set_height(lv_obj_get_parent(first), 300);
+    lv_group_add_obj(own, first);
+    lv_group_add_obj(own, second);
+    widgets::UpdateSectionView(sections);
+    const widgets::ListView list = widgets::MakeListView(holder, 1, dt::kSpacingTarget);
+    lv_obj_t *row_a = lv_button_create(list.root);
+    lv_obj_t *row_b = lv_button_create(list.root);
+    lv_group_add_obj(rows, row_a);
+    lv_group_add_obj(rows, row_b);
+    widgets::UpdateListView(list);
+    int stops = 0;
+    const widgets::ListView facts = FactsWithProbedStops(holder, stops);
+    lv_group_focus_obj(first);
+    lv_group_focus_obj(row_a);
+    bool sections_cleared = false, list_cleared = false, facts_cleared = false;
+    s_stop_calls_band = false;
+    s_deleted_band = facts.root;
+    lv_obj_add_event_cb(sections.root, Probe, LV_EVENT_DELETE, &sections_cleared);
+    lv_obj_add_event_cb(list.root, Probe, LV_EVENT_DELETE, &list_cleared);
+    lv_obj_add_event_cb(facts.root, Probe, LV_EVENT_DELETE, &facts_cleared);
+    lv_obj_delete(holder);
+    lv_group_delete(own);
+    lv_group_delete(rows);
+    Check(stops == 2, "a list of facts on two pages has two stops");
+    Check(sections_cleared && list_cleared && facts_cleared, "a deleted section view and list view leave no pointer to their freed state");
+    Check(!s_stop_calls_band, "a list's page stops call back into no deleted band");
     Settle();
 }
 
@@ -1857,11 +1944,12 @@ void RunChecks()
     TestFormatDone();
     TestFormatFailed();
     TestFormatCardGone();
-    TestRingUnderToast();
+    TestToastClearOfSetupGuide();
     TestOutcomeUnderCover();
     TestFooterTile();
     TestModel();
     TestLiveCard();
+    TestViewTeardown();
 }
 
 // LVGL's memory, the host display and the two input devices bound to one group.

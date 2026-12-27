@@ -177,8 +177,9 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 
 ## 7. Touch on the glass
 
-**Nothing follows the finger: a drag on a list view, a text view, a section view or a pager is read on the lift and turns one page,
-since every pixel a drag moved would be a refresh (DESIGN → Layout → Paging; STICKY_DESIGN_TOKENS §10).**
+**Nothing follows the finger: a drag on a list view, a text view, a section view or a pager is read on the lift. It
+turns one page, since every pixel a drag moved would be a refresh (DESIGN → Layout → Paging;
+STICKY_DESIGN_TOKENS §10).**
 
 - **A swipe turns one page, decided by `widgets::detail::ClaimSwipe` and the pure rule `PageTurn` in
   `swipe_rules.h`**:

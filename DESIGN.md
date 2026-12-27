@@ -21,10 +21,10 @@ colors:
   surface-pressed: "{colors.black}"  # the face of a control a finger holds, touch only, for the length of the press (Components → States → Pressed)
   surface-on: "{colors.black}"  # a toggle that is on, a slider's fill, a scroll indicator's thumb
   text-primary: "{colors.black}"  # every word that must read
-  text-secondary: "{colors.scale.primary.1}"  # supporting words and timestamps; black after a partial refresh
+  text-secondary: "{colors.scale.primary.1}"  # supporting words and timestamps; black on every product refresh
   text-on-fill: "{colors.white}"  # words on any black surface
   outline: "{colors.black}"  # control and card edges
-  divider: "{colors.scale.primary.1}"  # the rule between rows; black after a partial refresh
+  divider: "{colors.scale.primary.1}"  # the rule between rows; black on every product refresh
   focus-ring: "{colors.black}"  # where the buttons' focus is, outside every control, black on the white glass
   band: "{colors.scale.primary.2}"  # a light-dither fill: a control's track, a chip, a card, decoration; black words only, each with the keyline
   chrome: "{colors.scale.sparse.eighth-diamond}"  # the device's own surfaces: the status bar and the footer's tiles, a sparse dither; black words and glyphs only, each with the keyline
@@ -860,8 +860,8 @@ When two pull against each other, the earlier wins — between options that both
   States → Pressed). A press is its own job, so it has its own role and can change without the others; it is black because a white
   face says nothing is happening, and a control whose black already says something takes the edge look instead.
 - **`text-on-fill`** — white: words on any black surface.
-- **`text-secondary`, `divider`** — dark grey: supporting words, timestamps, the rule between rows. Black after a
-  partial refresh, so never the only difference between two things.
+- **`text-secondary`, `divider`** — dark grey: supporting words, timestamps, the rule between rows. Black on every
+  product refresh, so never the only difference between two things.
 - **`band`** — light grey as a dither fill: a toggle's, segment's or slider's track, a chip's, card's or tonal button's
   fill, a progress bar's track, decoration, on every refresh. Words on it are `text-primary`, black, only; never an
   edge, never the only sign of a state.
@@ -1334,7 +1334,7 @@ serves, reached and used by the keys and by touch.
     mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
   - **The lock screen's row** is the bar's right group alone, on the glass's white: no `chrome` band and no clock, since the lock screen says the time itself, the star, the Wi-Fi glyph, the battery and the percentage at the bar's places and height, and the sleep mark at its left while asleep. It is the same bar, set with every bar and redrawn only when a glyph or the percentage changed, so the minute's tick leaves it alone.
 - **Lock screen** (`lock-clock`) — a full-glass overlay shown by OK pressed twice (Focus and input) and closed by the same, drawn full both ways.
-  - **The figures:** the hour over the minute in `scale-160-bold`, 12-hour and two digits, the font boxes (106 px each) `spacing.xs` apart; then `spacing.2xl` under the minute's font box the weekday in `label`, and one line box (36) under it the date in `label` and `text-secondary`, a dither on a full refresh and black on a partial.
+  - **The figures:** the hour over the minute in `scale-160-bold`, 12-hour and two digits, the font boxes (106 px each) `spacing.xs` apart; then `spacing.2xl` under the minute's font box the weekday in `label`, and one line box (36) under it the date in `label` and `text-secondary`. The date draws black, since every product refresh is one bit (STICKY_DESIGN_TOKENS §5).
   - **The block:** the hour's box to the date's line box, is centred on the glass, and each line is centred by its ink.
   - **Clock not set:** "--" over "--" and no weekday or date.
   - **What it has:** no stop, no control and no instruction.
@@ -1998,7 +1998,7 @@ serves, reached and used by the keys and by touch.
   met is declared in the conformance table below, not worked round.
 - **Every outcome in words, and the ones Motion → Sound lists in sound too** — a success, a failure, a wait and a
   recording's start and stop each have words on the glass, and so has a status line's news, in the band a screen that
-  can get it reserves. Sounding today: every press's tick; the end of a list, text view, pager and slider; a recording's
+  can get it reserves. Sounding today: every press's tick; the end of a list, text view, section view, pager, slider, carousel, roller and timeline; a recording's
   start and stop and its failure; and a status line's or a toast's success and failure — reading the card's, on the bench. A wait's sound
   is an open item, and the product's own outcomes — a capture saved, a sync — have none until they exist.
 - **The status line is a fixed band under the title, not near the focused control** — it keeps a ring from being covered
@@ -2323,7 +2323,7 @@ A focused row of Home's menu list is black with white words, and the focus ring 
 A menu's rows have a dotted rule between them.
 
 - **What:** `components.row-divider` is the light dither, `spacing.stroke.hairline` high — against `divider`'s solid line, which is
-  `text-secondary`, black on a partial refresh.
+  `text-secondary`, black on every product refresh.
 - **Why:** the earlier firmware's rows are separated by a dotted rule, and the person kept it (2026-11-29). It carries no meaning and
   nothing is drawn on it. It lies under the stroke of a focused row's ring (the gap's two rows share the band the ring covers), so it is
   never seen inside a ring.

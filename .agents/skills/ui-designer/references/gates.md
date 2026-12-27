@@ -14,7 +14,8 @@ the floors, the tokens, layout, type, change on the glass, input and the mock co
 
 **The target.** The Sticky's 3.97-inch e-paper glass, 480 × 800 portrait, one to one, at 235 ppi (DESIGN → Layout → The
 one glass) — the 800 × 480 panel turned on its side. Every screen is designed in its partial-refresh form first, one bit
-a pixel with greys as dithers, and in its full-refresh form beside it (DESIGN → Colors → The four levels). It is driven
+a pixel with greys as dithers, and in a host greyscale render beside it, which no product refresh draws (DESIGN →
+Colors → The four levels). It is driven
 by UP, DOWN, OK and GT911 touch, answered by the buzzer, and there are two boards: a V1.0 on the SSD1677 and a V2.0 on
 the SSD2677, one image for both.
 

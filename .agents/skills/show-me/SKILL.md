@@ -1,7 +1,7 @@
 ---
 name: show-me
 description: >-
-  Makes every picture FolloUp's work needs, at the lowest fidelity that answers the question — a diagram (a Mermaid flow, sequence or state diagram drawn in one small HTML page and opened, or a text view for code: pseudocode, a call tree, a file tree, a short diff), a sketch (a screen as labelled grey boxes beside the real frames already on disk — the host frames in build/host/** and the glass's frames from tests/bench/screenshot.py), or a mock (a screen at the reTerminal Sticky's 480 × 800, one to one, in its partial-refresh form at one bit a pixel and its full-refresh form in four levels, rendered on LVGL's real widgets from a scratch copy of the code in DESIGN.md's tokens and Bitcount compiled at one bit a pixel, with a spacing-overlay copy and a values file, and an approved mock kept in .cache/mocks/<screen>/). The one place the ux-designer and the ui-designer draw from, and the person can ask it for a diagram or a mock at any time. A picture approves nothing by itself; whether a mock needs the person's yes is the ui-designer's gates' to say. Use when the person says /show-me, "show me", "draw it", "mock it up" or "what does that look like", when the ux-designer maps a flow or a new feature, when the ui-designer drafts a screen for gate 1, or when a flow, a structure or a change would be judged quicker as a picture than as prose.
+  Makes every picture FolloUp's work needs, at the lowest fidelity that answers the question — a diagram (a Mermaid flow, sequence or state diagram drawn in one small HTML page and opened, or a text view for code: pseudocode, a call tree, a file tree, a short diff), a sketch (a screen as labelled grey boxes beside the real frames already on disk — the host frames in build/host/** and the glass's frames from tests/bench/screenshot.py), or a mock (a screen at the reTerminal Sticky's 480 × 800, one to one, at one bit a pixel, as every product refresh paints it, and as a host greyscale render in four levels, rendered on LVGL's real widgets from a scratch copy of the code in DESIGN.md's tokens and Bitcount compiled at one bit a pixel, with a spacing-overlay copy and a values file, and an approved mock kept in .cache/mocks/<screen>/). The one place the ux-designer and the ui-designer draw from, and the person can ask it for a diagram or a mock at any time. A picture approves nothing by itself; whether a mock needs the person's yes is the ui-designer's gates' to say. Use when the person says /show-me, "show me", "draw it", "mock it up" or "what does that look like", when the ux-designer maps a flow or a new feature, when the ui-designer drafts a screen for gate 1, or when a flow, a structure or a change would be judged quicker as a picture than as prose.
 metadata:
   scope: project
 ---
@@ -18,7 +18,8 @@ already renders, never from this skill. When a mock needs the person's yes is th
 when a flow needs it, the `ux-designer`'s brief.
 
 **The glass.** 480 × 800 portrait, one to one, at 235 ppi — the 800 × 480 panel turned on its side (DESIGN → Layout →
-The one glass). A partial refresh paints one bit a pixel, greys as their dithers; a full refresh paints four levels.
+The one glass). Every product refresh, partial or full, paints one bit a pixel, greys as their dithers; only the bench
+build's greyscale refresh paints four levels (STICKY_DESIGN_TOKENS §5).
 
 ## When to use
 
@@ -40,7 +41,7 @@ The one glass). A partial refresh paints one bit a pixel, greys as their dithers
    | --- | --- | --- | --- |
    | Diagram | How it works, in what order, who calls whom, which file holds what | Text views in the reply for code; a Mermaid diagram drawn in the page for flows | Seconds |
    | Sketch | Where something new goes, beside what exists | The page: real frames from disk, the new part as a labelled grey box | A minute |
-   | Mock | How a screen will look on the glass | The screen at 480 × 800 in its partial and full forms, on LVGL's real widgets, in DESIGN.md's tokens and Bitcount, a spacing-overlay copy, a values file | Minutes |
+   | Mock | How a screen will look on the glass | The screen at 480 × 800, one bit a pixel and a host greyscale render, on LVGL's real widgets, in DESIGN.md's tokens and Bitcount, a spacing-overlay copy, a values file | Minutes |
 
 2. **Pick the view inside a diagram by the question** — pseudocode for logic, a call tree for who calls what, a
    shallow file tree with notes for where things live, a short `diff` for what a code change moves, a Mermaid
@@ -55,9 +56,9 @@ The one glass). A partial refresh paints one bit a pixel, greys as their dithers
    plain words. A diagram or sketch never draws a screen that does not exist yet as a design; that is a mock.
 6. **Use only frames already on disk** in a diagram or a sketch — the host frames in `build/host/**`, the glass's
    frames from `tests/bench/screenshot.py`, a mock in `.cache/mocks/` — each named in its caption.
-7. **Make a mock as the glass shows it** (Making a mock, below) — at 480 × 800 in its partial and full forms, on LVGL's
-   real widgets, in DESIGN.md's tokens and Bitcount compiled, every state that changes the layout, a values file beside
-   it, and the spacing overlays on a copy.
+7. **Make a mock as the glass shows it** (Making a mock, below) — at 480 × 800, one bit a pixel and a host greyscale
+   render, on LVGL's real widgets, in DESIGN.md's tokens and Bitcount compiled, every state that changes the layout, a
+   values file beside it, and the spacing overlays on a copy.
 8. **Keep every picture outside the tracked tree** — the session's scratchpad, or `build/` where it is ignored. A
    diagram's or sketch's footer says "Explains; approves nothing." **A mock the person approves is copied, with its
    values file and sources, to `.cache/mocks/<screen>/`, which is ignored and outlives the session** — the system
@@ -107,10 +108,10 @@ The one glass). A partial refresh paints one bit a pixel, greys as their dithers
    change to the product: a host program on LVGL that builds the screen from the kit's real widgets and DESIGN.md's
    tokens in Bitcount compiled at one bit a pixel, and writes the frame at 480 × 800, one to one, as the glass would
    receive it — the way the `host` tests in `tests/host/` draw theirs. Write each state as the partial form (one bit a
-   pixel; greys as their dithers, a grey text or line solid) and the full form (four levels). Reach each state by the
-   keys or the widget's own call, never by a value forced on a widget, and name any value the render had to set
-   (DESIGN_GATES §4). For viewing, a copy scaled up by a whole factor, nearest neighbour; judge it also at the glass's
-   physical size, from where the Sticky hangs.
+   pixel; greys as their dithers, a grey text or line solid) and a host greyscale render (four levels, which no product
+   refresh draws). Reach each state by the keys or the widget's own call, never by a value forced on a widget, and name
+   any value the render had to set (DESIGN_GATES §4). For viewing, a copy scaled up by a whole factor, nearest
+   neighbour; judge it also at the glass's physical size, from where the Sticky hangs.
 3. **Draw every state that changes the layout** — empty, waiting, error, success, the longest string, the large-text
    room, a list on its first and a later page, the ring on a stop at each edge.
 4. **Write the values file beside it** — `<screen>_mock<n>.md`: each element's widget, its tokens (grey role, type role,
@@ -130,9 +131,9 @@ The one glass). A partial refresh paints one bit a pixel, greys as their dithers
 - [ ] The fidelity is the lowest that answers the question, and the person asked for the picture or said yes to it
 - [ ] A diagram: one idea, about 15 boxes at most, an overview before detail; drawn in the page and opened
 - [ ] Anything new is drawn as new; every frame shown is on disk and named
-- [ ] A mock: 480 × 800, partial and full forms, rendered on LVGL's real widgets in DESIGN.md's tokens and Bitcount
-      compiled, every layout state, a values file, an overlay copy beside the clean frame, contrast fixed on both
-      refreshes before it was shown
+- [ ] A mock: 480 × 800, one bit a pixel and a host greyscale render, rendered on LVGL's real widgets in DESIGN.md's
+      tokens and Bitcount compiled, every layout state, a values file, an overlay copy beside the clean frame,
+      contrast fixed on both refreshes before it was shown
 - [ ] An approved mock copied with its values and sources to `.cache/mocks/<screen>/`
 - [ ] Every picture is outside the tracked tree, handed over as a link with its absolute path
 
@@ -145,8 +146,8 @@ The one glass). A partial refresh paints one bit a pixel, greys as their dithers
   "New — sketch", and keep the footer.
 - **A mock looks right on the monitor and small at the Sticky** → it was judged scaled up → judge it at the glass's
   physical size too.
-- **A mock reads in grey and the glass shows it broken** → only the full form was drawn → draw the partial form beside
-  it, one bit a pixel; a screen that reads only in the full form fails.
+- **A mock reads in grey and the glass shows it broken** → only the greyscale render was drawn → draw the one-bit
+  form beside it, as every product refresh paints; a screen that reads only in greyscale fails.
 - **The mock's words fit and the glass's wrap** → the mock was drawn in another font or size → render on LVGL with
   Bitcount compiled at its size.
 - **The approved mock is gone when the build starts** → it stayed in a temp scratchpad the system emptied → copy it to

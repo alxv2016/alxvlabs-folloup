@@ -15,7 +15,6 @@ constexpr int32_t kReach = dt::kSpacingSm;  // the ring's reach: spacing.focus-o
 
 struct State {
     ScrollIndicator indicator;
-    lv_obj_t *frame;
     int32_t view;                    // what a position holds, px
     std::vector<int> first_section;  // each position's first section, by index
     int position = 0;
@@ -88,6 +87,9 @@ void Show(lv_obj_t *band, int position)
 void OnStopFocused(lv_event_t *e)
 {
     lv_obj_t *band = static_cast<lv_obj_t *>(lv_event_get_user_data(e));
+    if (Of(band) == nullptr) {
+        return;  // the view is being deleted: LVGL frees its state before its controls, whose removal can move the focus
+    }
     const int index = SectionOf(band, lv_event_get_target_obj(e));
     if (index >= 0 && PositionOfSection(Of(band), index) != Of(band)->position) {
         Show(band, PositionOfSection(Of(band), index));
@@ -119,11 +121,15 @@ void Turn(lv_obj_t *band, int32_t dir)
             return;
         }
     }
+    // A position with no enabled control keeps the focus where it was, out of view and with no ring, since the finger took
+    // it: the next key rings the first control in view, as after any touch (router's RingFromNone).
 }
 
 void OnDelete(lv_event_t *e)
 {
-    delete Of(lv_event_get_target_obj(e));
+    lv_obj_t *band = lv_event_get_target_obj(e);
+    delete Of(band);
+    lv_obj_set_user_data(band, nullptr);
 }
 }  // namespace
 
@@ -141,7 +147,7 @@ SectionView MakeSectionView(lv_obj_t *parent, int32_t height)
     lv_obj_set_style_pad_all(view.root, kReach, 0);
     detail::ClaimSwipe(view.root, Turn);
     view.indicator = MakeScrollIndicator(view.frame, height);
-    lv_obj_set_user_data(view.root, new State{view.indicator, view.frame, height, {}});
+    lv_obj_set_user_data(view.root, new State{view.indicator, height, {}});
     lv_obj_add_event_cb(view.root, OnDelete, LV_EVENT_DELETE, nullptr);
     return view;
 }

@@ -47,8 +47,7 @@ struct Parts {
     lv_obj_t *root = nullptr;
     lv_obj_t *bar = nullptr;
     lv_obj_t *title = nullptr;
-    lv_obj_t *page = nullptr;  // the section view's frame, the column wide from the title's foot to the footer's top
-    widgets::SectionView view{};
+    widgets::SectionView view{};  // its frame is the page, the column wide from the title's foot to the footer's top
     lv_obj_t *h_network = nullptr, *h_voice = nullptr, *h_storage = nullptr;
     widgets::ToggleRow wifi{}, access_point{}, mic{}, wake_word{};
     lv_obj_t *rule = nullptr, *voice_rule = nullptr;  // the hairline between each section's two toggle rows

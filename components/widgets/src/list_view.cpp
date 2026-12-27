@@ -139,6 +139,9 @@ void ShowPage(lv_obj_t *band, int page, bool tell)
 void OnRowFocused(lv_event_t *e)
 {
     lv_obj_t *band = static_cast<lv_obj_t *>(lv_event_get_user_data(e));
+    if (Of(band) == nullptr) {
+        return;  // the view is being deleted: LVGL frees its state before its rows, whose removal can move the focus
+    }
     const int index = static_cast<int>(lv_obj_get_index(lv_event_get_target_obj(e)));
     const int page = PageOfRow(Of(band), index);
     if (page != Of(band)->page) {
@@ -150,7 +153,7 @@ void OnRowFocused(lv_event_t *e)
 void OnStopFocused(lv_event_t *e)
 {
     lv_obj_t *band = static_cast<lv_obj_t *>(lv_event_get_user_data(e));
-    const State *s = Of(band);
+    const State *s = Of(band);  // never freed here: OnDelete takes this callback off every stop first
     const lv_obj_t *target = lv_event_get_target_obj(e);
     for (const Stop &stop : s->stops) {
         if (stop.obj == target && stop.page != s->page) {
@@ -229,7 +232,14 @@ void TurnPage(lv_obj_t *band, int32_t dir)
 
 void OnDelete(lv_event_t *e)
 {
-    delete Of(lv_event_get_target_obj(e));
+    lv_obj_t *band = lv_event_get_target_obj(e);
+    // A page's stop is the frame's child, not the band's, so it outlives the band while the frame is deleted: it must not
+    // call back into the band once the band is gone.
+    for (const Stop &stop : Of(band)->stops) {
+        lv_obj_remove_event_cb_with_user_data(stop.obj, OnStopFocused, band);
+    }
+    delete Of(band);
+    lv_obj_set_user_data(band, nullptr);
 }
 
 int IndexInGroup(lv_group_t *group, const lv_obj_t *obj)

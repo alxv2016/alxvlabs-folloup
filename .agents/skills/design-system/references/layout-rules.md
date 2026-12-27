@@ -37,8 +37,8 @@ button, a tap and a swipe do. `verify.py run` runs the check.
 
 ### Do
 
-1. **Lay out for the one glass** — 480 × 800 portrait at 235 ppi, one to one; a mock at that size, in its partial- and
-   full-refresh forms (LAYOUT §1, §16).
+1. **Lay out for the one glass** — 480 × 800 portrait at 235 ppi, one to one. Draw a mock at that size. Draw it at one
+   bit a pixel and as a host greyscale render (LAYOUT §1, §16).
 2. **Show one primary item per screen, in one column inside `spacing.edge` margins** — `spacing.content`, 432 px wide
    (LAYOUT §1, §6, §11.1).
 3. **Build every screen from the same regions in the same places** — the status bar, the optional status band, the

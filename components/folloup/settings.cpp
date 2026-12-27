@@ -77,7 +77,7 @@ constexpr int32_t kFirstRowY = kHeadingBlock;
 constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
 constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
 constexpr int32_t kDescH = 3 * kCaptionLine;
-// A toggle row with a disabled reason: the name's line, `xs` and the reason's (widgets/toggle_row.cpp).
+// A toggle row with a disabled reason: the name's line, `xs` and the reason's (widgets/src/internal/setting_row.cpp).
 constexpr int32_t kReasonRowH = dt::kTypographyLabel.line_px + dt::kSpacingXs + kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
 // line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
@@ -248,9 +248,7 @@ void ShowVoice(const VoiceData &voice)
     SetToggle(s.p.wake_word, voice.wake_word);
     lv_group_t *group = lv_obj_get_group(s.p.wake_word.toggle);
     if (!voice.mic && group != nullptr && lv_group_get_focused(group) == s.p.wake_word.toggle) {
-        const bool ringed = lv_obj_has_state(s.p.wake_word.toggle, LV_STATE_FOCUS_KEY);
-        lv_group_focus_obj(s.p.mic.toggle);
-        lv_obj_set_state(s.p.mic.toggle, LV_STATE_FOCUS_KEY, ringed);
+        router::Focus(s.p.mic.toggle);  // ringed only while the keys are the input acting, never after a touch
     }
     widgets::SetToggleRowEnabled(s.p.wake_word, voice.mic, kMicIsOff);
 }
@@ -428,10 +426,9 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     // The page, from the title's foot to the footer's top: its sections turn by position, never by pixel, with the
     // kit's scroll indicator.
     s.p.view = widgets::MakeSectionView(root, kPageH);
-    s.p.page = s.p.view.frame;
-    lv_obj_add_flag(s.p.page, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_pos(s.p.page, kColumnX, kPageY);
-    lv_obj_set_width(s.p.page, kColumnW);
+    lv_obj_add_flag(s.p.view.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_pos(s.p.view.frame, kColumnX, kPageY);
+    lv_obj_set_width(s.p.view.frame, kColumnW);
     BuildNetwork();
     BuildVoice();
     BuildStorage();
