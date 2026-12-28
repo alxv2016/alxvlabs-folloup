@@ -901,6 +901,17 @@ bool StartFormat()
     return s_live_settings != nullptr && s_live_settings->start_format();
 }
 
+// Read into a copy of its own, so a screen's reference to Settings()' data is left as it was.
+bool Formatting()
+{
+    if (s_live_settings == nullptr) {
+        return false;
+    }
+    SettingsData data = {};
+    s_live_settings->storage(&data);
+    return data.format.phase == FormatPhase::kStarted;
+}
+
 void MarkFormatTold()
 {
     if (s_live_settings != nullptr) {
@@ -993,9 +1004,10 @@ constexpr const char *kZones[kTimeZoneCount] = {
 
 constexpr TimeClock kNeverSet = {2020, 1, 1, 12, 0, false};  // the rollers' start when the clock was never set: 12:00 AM, 01/01/2020 (the person, 2026-11-30)
 
-TimeData s_time = {0, false, kNeverSet, 0, false, {TimePhase::kIdle, 0, false}, {TimePhase::kIdle, 0, false}};  // the save and the sync are the model's
+TimeData s_time = {0, false, kNeverSet, 0, false, {TimePhase::kIdle, 0, false}, {TimePhase::kIdle, 0, false}, 0};  // the save and the sync are the model's
 TimeData s_time_view;
 uint32_t s_time_revision = 0;
+uint32_t s_page_time_revision = 0;
 
 // A network joined on the live Wi-Fi.
 bool WifiConnected()
@@ -1026,6 +1038,7 @@ const TimeData &Time()
         s_time_view.clock = kNeverSet;  // the rollers start where a clock never set starts
     }
     s_time_view.clock_revision = s_time_revision;
+    s_time_view.page_revision = s_page_time_revision;
     return s_time_view;
 }
 
@@ -1039,9 +1052,9 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited)
     if (s_live_clock == nullptr || s_time.sync.phase == TimePhase::kStarted) {
         return false;
     }
-    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
+    const bool picked = zone >= 0 && zone < kTimeZoneCount;  // none picked: the zone as it is, never written back
     time_edited = time_edited || !now.clock_set;  // a clock never set has no time to leave running: the rollers' is kept
-    bool written = s_live_clock->write_zone(kept);
+    bool written = !picked || s_live_clock->write_zone(static_cast<int8_t>(zone));
     written = written && (!time_edited || s_live_clock->write(rollers));
     s_time.save = {written ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.save.generation + 1, false};
     return true;
@@ -1057,8 +1070,8 @@ bool SyncTime(int zone)
         s_time.sync = {TimePhase::kOffline, s_time.sync.generation + 1, false};
         return true;
     }
-    const int8_t kept = zone >= 0 && zone < kTimeZoneCount ? static_cast<int8_t>(zone) : now.zone;
-    const bool asked = s_live_clock->write_zone(kept) && s_live_clock->sync();
+    const bool picked = zone >= 0 && zone < kTimeZoneCount;  // none picked: the zone as it is, never written back
+    const bool asked = (!picked || s_live_clock->write_zone(static_cast<int8_t>(zone))) && s_live_clock->sync();
     s_time.sync = {asked ? TimePhase::kStarted : TimePhase::kFailed, s_time.sync.generation + 1, false};
     return true;
 }
@@ -1085,6 +1098,11 @@ bool LandNetworkTime(bool succeeded, bool asked)
         ++s_time_revision;
     }
     return changed || succeeded;
+}
+
+void LandPageTime()
+{
+    ++s_page_time_revision;
 }
 
 void MarkTimeSaveTold()

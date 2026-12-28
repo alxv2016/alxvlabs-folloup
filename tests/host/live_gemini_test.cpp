@@ -65,7 +65,12 @@ constexpr const char *kStoredStatus = "Gemini API key stored";
 
 // The key's news: each time the hook is called, the record as it stood then.
 std::vector<folloup::KeyNews> s_news_raised;
-void OnNews() { s_news_raised.push_back(folloup::live_gemini::News()); }
+bool s_news_held = false;  // what the hook answers: Settings, on top, holds the news behind a toast standing on it
+bool OnNews()
+{
+    s_news_raised.push_back(folloup::live_gemini::News());
+    return s_news_held;
+}
 
 }  // namespace
 
@@ -345,6 +350,22 @@ void TestKeyNewsReplaced()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
+// Settings on top holds a saved or a deleted behind a toast standing on it ("Show it after", the person, 2026-12-28): the hook says so, and the news
+// is kept untold for Settings to tell, not dropped. The latest still replaces it.
+void TestKeyNewsHeld()
+{
+    s_news_held = true;
+    Store();
+    Check(Raised() == folloup::KeyNewsKind::kSaved && !folloup::live_gemini::News().told, "a saved Settings holds is kept, untold");
+    KeyState(false, false, "Gemini API key cleared");
+    Check(Raised() == folloup::KeyNewsKind::kDeleted && !folloup::live_gemini::News().told, "a deletion after it replaces it, kept untold too");
+    folloup::live_gemini::MarkNewsTold();
+    Check(folloup::live_gemini::News().told, "Settings marks it told when it tells it");
+    s_news_held = false;
+    Store();
+    Check(Raised() == folloup::KeyNewsKind::kSaved && folloup::live_gemini::News().told, "not held: a saved is dropped as the hook returns");
+}
+
 }  // namespace
 
 int main()
@@ -358,6 +379,7 @@ int main()
     TestKeyNewsStores();
     TestKeyNewsRefusal();
     TestKeyNewsReplaced();
+    TestKeyNewsHeld();
     std::printf("live_gemini: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

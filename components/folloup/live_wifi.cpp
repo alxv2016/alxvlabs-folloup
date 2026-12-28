@@ -1,7 +1,7 @@
 // The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): the Wi-Fi screen's WifiData, Settings' Wi-Fi toggle and the access
 // point's name and address, from wifi_service. Ported from the earlier firmware's Wi-Fi page coordinator: the scan's
 // networks, then the one joined when the scan missed it; a join told as it starts and as it lands; a Disconnect that
-// keeps the saved network.
+// keeps the saved network. The setup page's own join is followed to its outcome too, for its sound (NotePageJoin).
 //
 // Every field here is read and written under the display's lock: the screen's calls arrive on LVGL's task, which holds
 // it, and the service's events take it on the service's handler task. The handler draws only the status bars, and Time's
@@ -85,6 +85,14 @@ DisconnectNews s_disconnect = {nullptr, 0, false, false};
 char s_disconnect_ssid[kNameBytes] = "";
 WifiData s_view;
 
+// The setup page's own join, while its outcome is owed: the service's count it began with. Its outcome waits for
+// LVGL's next pass, which tells it to `s_page_join_cue` (FOLLOUP_UI_PORT §19, The setup page's cue).
+bool s_page_join = false;
+uint32_t s_page_join_generation = 0;
+enum class PageJoinDue : uint8_t { kNone, kJoined, kFailed };
+PageJoinDue s_page_join_due = PageJoinDue::kNone;
+void (*s_page_join_cue)(bool joined) = nullptr;
+
 void (*s_bar)(widgets::WifiState) = nullptr;
 widgets::WifiState s_bar_state = widgets::WifiState::kNotConnected;
 bool s_draw_due = false;
@@ -157,6 +165,26 @@ void Draw(void *)
     } else if (s_settings_due) {
         s_settings_due = false;
         (void)settings::StorageChanged();
+    }
+    if (s_page_join_due != PageJoinDue::kNone) {
+        const bool joined = s_page_join_due == PageJoinDue::kJoined;
+        s_page_join_due = PageJoinDue::kNone;
+        if (s_page_join_cue != nullptr) {
+            s_page_join_cue(joined);
+        }
+    }
+}
+
+// The page's join as the service now tells it: its outcome kept for LVGL's next pass, or its end untold. Under the
+// display's lock.
+void TakePageJoin(live_rules::PageJoinNews news)
+{
+    if (!s_page_join || news == live_rules::PageJoinNews::kNone) {
+        return;
+    }
+    s_page_join = false;
+    if (news == live_rules::PageJoinNews::kJoined || news == live_rules::PageJoinNews::kFailed) {
+        s_page_join_due = news == live_rules::PageJoinNews::kJoined ? PageJoinDue::kJoined : PageJoinDue::kFailed;
     }
 }
 
@@ -292,6 +320,9 @@ void OnEvent(const wifi_service::Event &event, void *)
         s_connect.told = false;
         ESP_LOGI(kTag, "join %s: %s", joined ? "landed" : "failed", event.detail.c_str());
     }
+    TakePageJoin(live_rules::PageJoinNewsOf(s_page_join_generation, ui.join_generation, ui.joining, ui.wifi_enabled,
+                                            event.state == State::kConnected, event.state == State::kDisconnected,
+                                            !ui.failure.empty()));
     RebuildList();
     ShowBar();
     DrawSoon();
@@ -339,6 +370,7 @@ void SetRadio(bool on)
             if (s_connect.phase == ConnectPhase::kStarted) {
                 s_connect.phase = ConnectPhase::kIdle;  // the radio's toggle ends a join, untold
             }
+            s_page_join = false;  // the page's too
             RebuildList();
         }
     }
@@ -354,6 +386,13 @@ bool Scan()
     }
     if (!wifi_service::StartNetworkScan()) {
         return false;
+    }
+    // The service ends a join in flight for the scan, with no failure and no event of its end: the page's join, if it
+    // was the one, ends silent here (FOLLOUP_UI_PORT §19, The setup page's cue). One that already landed or failed,
+    // its event still on the way, is kept: a join's begin clears the failure, so one noted now is its own.
+    const wifi_service::UiState ui = wifi_service::GetUiState();
+    if (!ui.joining && !ui.connected && ui.failure.empty()) {
+        s_page_join = false;
     }
     s_scan = ScanPhase::kRunning;
     s_found_count = 0;
@@ -545,7 +584,20 @@ const char *PhaseName(ConnectPhase phase)
 
 }  // namespace
 
-void Start(void (*bar)(widgets::WifiState state))
+void NotePageJoin(uint32_t generation)
+{
+    s_page_join = true;
+    s_page_join_generation = generation;
+    // Its outcome may have come before this: read as the service holds it now, as if its last event were told again.
+    const wifi_service::UiState ui = wifi_service::GetUiState();
+    TakePageJoin(live_rules::PageJoinNewsOf(generation, ui.join_generation, ui.joining, ui.wifi_enabled, ui.connected,
+                                            !ui.connected, !ui.failure.empty()));
+    if (s_page_join_due != PageJoinDue::kNone) {
+        DrawSoon();
+    }
+}
+
+void Start(void (*bar)(widgets::WifiState state), void (*page_join)(bool joined))
 {
     // A service that did not start leaves the radio off on every screen, with no network listed: the toggle then turns
     // nothing on, since the service refuses it.
@@ -559,6 +611,7 @@ void Start(void (*bar)(widgets::WifiState state))
         s_radio = err == ESP_OK;
         Copy(s_saved, wifi_service::GetUiState().saved_ssid);
         s_bar = bar;
+        s_page_join_cue = page_join;
         s_bar_state = BarState();
         if (s_bar != nullptr) {
             s_bar(s_bar_state);

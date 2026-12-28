@@ -14,6 +14,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <utility>
 
 #include "app_hooks.h"
 #include "board.h"
@@ -53,6 +54,7 @@
 #include "todos.h"
 #include "transcription_service.h"
 #include "vibe.h"
+#include "web_portal.h"
 #include "widgets/status_bar.h"
 #include "words.h"
 
@@ -765,6 +767,96 @@ void OnNetworkTime(bool succeeded, bool asked)
     lvgl_display::Unlock();
 }
 
+// --- The setup page's writes (FOLLOUP_UI_PORT §19, The setup page's cue) -------------------------------------------
+// Each write the page makes is heard on the Sticky as it lands: sound.success once its outcome has happened,
+// sound.error when it failed, with its words on the page and no new toast on the glass (DESIGN → Exceptions). A
+// write's outcome comes from web_portal on the server's task (in a bench build, `page`'s on the console's task too)
+// and is landed on LVGL's next pass, where the recording and Settings are read; a join's comes later, from live_wifi.
+
+// A page write's outcome, heard: none while a recording is open, start sound to stop sound, since a buzzer in a
+// recording is never allowed and the page shows the outcome. The lock screen lets it play. On LVGL's task. Each is
+// logged `page cue: …` in every build, so a walk, or a person's own log, tells which sound played; it names no secret.
+void PageCue(bool succeeded)
+{
+    if (Record().phase == RecordPhase::kRecording) {
+        ESP_LOGI(kTag, "page cue: silent (recording)");
+        return;
+    }
+    ESP_LOGI(kTag, "page cue: %s", succeeded ? "success" : "error");
+    lvgl_display::PlayCue(succeeded ? lvgl_display::Cue::kSuccess : lvgl_display::Cue::kError);
+}
+
+// The page's own join landed or failed (live_wifi::NotePageJoin), on LVGL's task under the display's lock.
+void PageJoinCue(bool joined)
+{
+    PageCue(joined);
+}
+
+// Settings' key toast and the page's key cue never both sound as the write lands. KeyNewsRaised keeps whether Settings
+// told the latest news as its toast, a saved or a deleted (whose toast sounds); the page's key write, landed after it,
+// then sounds only when no toast did. Each toast is spent by one write. News Settings held — behind a format, a toast
+// standing on it, a press still at work or the unlock sound — sounded no toast: the cue plays, and the toast sounds when
+// it is told later. Under the display's lock.
+bool s_key_toast_sounded = false;
+
+bool KeyToastSounded()
+{
+    live_gemini::CatchUp();  // the news this write raised, told by Settings, held or dropped, before the cue is chosen
+    return std::exchange(s_key_toast_sounded, false);
+}
+
+// The outcome rides in the call's argument: the write in the low byte, then a bit each.
+constexpr uintptr_t kPageWriteMask = 0xFF;
+constexpr uintptr_t kPageFailed = 1u << 8;
+constexpr uintptr_t kPageZoneMoved = 1u << 9;
+constexpr uintptr_t kPageClockSet = 1u << 10;
+
+// On LVGL's task under the display's lock. A time write that moved the zone or set the clock lands first, as Time's
+// Save does: every bar and Home's date line follow, the rows' times when the zone moved (WriteTimeZone), and an open
+// Time's zone field unless the person picked a zone, its rollers unless they hold an edit (FOLLOUP_UI_PORT §17).
+// Then the cue.
+void LandPageWrite(void *outcome)
+{
+    using web_portal::PageWrite;
+    const uintptr_t bits = reinterpret_cast<uintptr_t>(outcome);
+    const auto write = static_cast<PageWrite>(bits & kPageWriteMask);
+    const bool failed = (bits & kPageFailed) != 0;
+    if (write == PageWrite::kTime && (bits & (kPageZoneMoved | kPageClockSet)) != 0) {
+        if ((bits & kPageZoneMoved) != 0) {
+            MarkListsDue();
+        }
+        LandPageTime();
+        ShowStatus(FillClock());
+        time_page::Apply(Time(), Status());
+    }
+    if ((write == PageWrite::kKeySave || write == PageWrite::kKeyDelete) && !failed && KeyToastSounded()) {
+        ESP_LOGI(kTag, "page cue: silent (toast sounded)");
+        return;  // Settings' toast sounded for it: one sound
+    }
+    PageCue(!failed);
+}
+
+// A page write decided (web_portal::SetWriteHandler), on the server's task, or in a bench build on the console's for
+// `page` (web_portal::BenchTimeWrite): a join started is noted for its outcome,
+// to come on Wi-Fi's events; any other outcome goes to LVGL's next pass, on LVGL's own stack.
+void OnPageWrite(const web_portal::WriteOutcome &outcome)
+{
+    if (!lvgl_display::Lock()) {
+        return;
+    }
+    if (outcome.result == web_portal::WriteResult::kStarted) {
+        live_wifi::NotePageJoin(outcome.join_generation);
+    } else {
+        const uintptr_t bits = static_cast<uintptr_t>(outcome.write) |
+                               (outcome.result == web_portal::WriteResult::kFailed ? kPageFailed : 0) |
+                               (outcome.zone_moved ? kPageZoneMoved : 0) | (outcome.clock_set ? kPageClockSet : 0);
+        if (lv_async_call(LandPageWrite, reinterpret_cast<void *>(bits)) != LV_RESULT_OK) {
+            ESP_LOGW(kTag, "the setup page's write not landed: LVGL refused the call");
+        }
+    }
+    lvgl_display::Unlock();
+}
+
 constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone, AskNetworkTime};
 static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the service's zones, one for one");
 
@@ -830,15 +922,16 @@ void ReadSettingsStorage(SettingsData *data)
 
 // The card is asked to format only once Settings' wait is whole on the glass (lvgl_display::AfterNextFrame): the
 // format holds the SPI bus the glass shares for all of its ~20 s, and asked at once it left the confirm dialog's frame
-// standing that long. From the yes to the outcome every press is dropped (HoldInput), so nothing acts behind the wait;
-// a format with no outcome past its bound lets presses act again, so a worker that never tells one cannot leave the
-// board deaf to every key (FOLLOUP_UI_PORT §19).
+// standing that long. From the yes to the outcome every press is dropped (HoldInput), so nothing acts behind the wait,
+// and nothing locks, leaves Settings or covers it (folloup::Formatting). Once the card is asked, the Sticky waits for
+// its outcome however long it takes: it cannot tell a slow card from a stuck one ("Wait for the card", the person,
+// 2026-12-28). Only a format whose card was never asked by its bound is given up as failed (FOLLOUP_UI_PORT §19).
 constexpr int64_t kFormatHoldLeastUs = 120LL * 1000 * 1000;  // the bound: three times the wait's estimate, at least this
 std::atomic<bool> s_format_due = false;  // confirmed, not yet asked of the card; changed under the display's lock
 std::atomic<bool> s_format_holds_input = false;  // changed under the display's lock
 int64_t s_format_hold_until_us = 0;      // under the display's lock
 
-// Under the display's lock: presses act again, once, whoever releases first — the outcome or the bound.
+// Under the display's lock: presses act again, once — with the outcome, or with a format never asked given up.
 void ReleaseFormatHold()
 {
     if (s_format_holds_input) {
@@ -869,7 +962,8 @@ void AskCardToFormat()
 // A recording waiting for its frame to be saved (SaveRecordingLive to WriteRecording), on LVGL's task only.
 // lvgl_display::AfterNextFrame holds one piece of work, and Record's save and Format SD's request both wait in it: a
 // format confirmed while a recording waits to be saved is refused, so it never replaces the save. The other way round
-// cannot happen: from the format's yes every press is dropped, so no recording starts.
+// cannot happen: from the format's yes every press is dropped and Record starts nothing (Formatting), so no recording
+// starts, by a hold or by the wake word.
 bool s_record_save_due = false;
 
 // Format SD, the person's yes in its dialog, on LVGL's task with the lock held: the request starts here, and the card
@@ -881,8 +975,6 @@ bool StartFormatLive()
     if (!s_storage.card || s_format.phase == FormatPhase::kStarted) {
         return false;
     }
-    s_format_outcome = kNoOutcome;
-    s_format_start_us = esp_timer_get_time();
     const storage_service::Snapshot card = storage_service::GetSnapshot();
     if (s_record_save_due) {
         ESP_LOGW(kTag, "Format SD: refused: a recording is waiting to be saved");
@@ -890,6 +982,8 @@ bool StartFormatLive()
         return true;
     }
     if (card.inserted && card.mode == storage_service::Mode::kAppMounted) {
+        s_format_outcome = kNoOutcome;
+        s_format_start_us = esp_timer_get_time();
         const uint16_t wait_s = s_storage.wait_seconds;
         ESP_LOGI(kTag, "Format SD: confirmed, about %u s; the card is asked once the wait is on the glass",
                  static_cast<unsigned>(wait_s));
@@ -907,19 +1001,28 @@ bool StartFormatLive()
     return true;
 }
 
-// On the status task: a format with no outcome past its bound lets presses act again. The request stays started, its
-// wait and Format SD disabled shown, until an outcome ends it.
-void BoundFormatHold()
+// On the status task: a format whose card was never asked by its bound — the wait's frame never whole — is given up as
+// failed, the card never asked after: nothing was erased, so the failure's toast and sound are true, Format SD is
+// enabled and presses act again, and the person can try again or move on ("It should fail and give up", the person,
+// 2026-12-28; FOLLOUP_UI_PORT §19). A format whose card was asked is never given up: AskCardToFormat clears the ask
+// under the same lock, so the card's outcome alone ends it ("Wait for the card", the person, 2026-12-28). This lock
+// waits only behind a frame already waiting on the bus. True when Settings was drawn.
+bool GiveUpFormat()
 {
-    if (!s_format_holds_input || !lvgl_display::Lock()) {
-        return;
+    if (!s_format_due || !lvgl_display::Lock()) {
+        return false;
     }
-    if (s_format_holds_input && esp_timer_get_time() >= s_format_hold_until_us) {
-        ESP_LOGE(kTag, "Format SD: no outcome in %lld s; presses act again",
+    bool drawn = false;
+    if (s_format_due && esp_timer_get_time() >= s_format_hold_until_us) {
+        ESP_LOGE(kTag, "Format SD: the card not asked in %lld s; given up as failed",
                  static_cast<long long>((s_format_hold_until_us - s_format_start_us) / 1000000));
+        s_format_due = false;
+        s_format = {FormatPhase::kFailed, FormatFailure::kGeneric, s_format.generation + 1, false};
         ReleaseFormatHold();
+        drawn = settings::StorageChanged();
     }
     lvgl_display::Unlock();
+    return drawn;
 }
 
 void FormatTold()
@@ -963,7 +1066,7 @@ bool FormatRunning()
 // and its event relists the card and redraws Home, and the summaries go, as the old's app_shell reset both. A failed
 // format may have wiped the card all the same, so the archive is scanned again: the old kept its counts. A failure
 // with the card not found is no card, the old's mapping. No other format can start meanwhile: the request stays
-// started until this ends it. True when Settings was drawn.
+// started until this ends it, however long the card takes. True when Settings was drawn.
 bool FinishFormatLive()
 {
     const int outcome = s_format_outcome;
@@ -1134,9 +1237,9 @@ void StatusTask(void *)
             since_battery_ms = 0;
         }
         // Settings drawn on this task, with a format's toast and sound: its stack's mark, as after the lists.
-        BoundFormatHold();
+        const bool given_up = GiveUpFormat();
         const bool formatted = FinishFormatLive();
-        if (RefreshStorage() || formatted) {
+        if (RefreshStorage() || formatted || given_up) {
             ESP_LOGI(kTag, "live_status: %u bytes of stack never used, after Settings",
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         }
@@ -1676,6 +1779,7 @@ void StartClock()
     FillClock();
     SetLiveClock(&kLiveClock);
     timezone_service::SetSyncHandler(OnNetworkTime);  // before kReady starts Wi-Fi, whose first join asks the network
+    web_portal::SetWriteHandler(OnPageWrite);         // and before it can raise the access point the page is served on
 }
 
 // The bar's Wi-Fi glyph from live_wifi, under the display's lock: every bar redrawn, as the clock's tick does.
@@ -1693,7 +1797,7 @@ void ShowWifi(widgets::WifiState state)
 // slice 4).
 void StartWifi()
 {
-    live_wifi::Start(ShowWifi);
+    live_wifi::Start(ShowWifi, PageJoinCue);
 }
 
 // The bar's Gemini star from live_gemini, under the display's lock, as the Wi-Fi glyph. The star's rule is Details'
@@ -1713,9 +1817,17 @@ void ShowGemini(bool star)
 }
 
 // The key's news from live_gemini, under the display's lock on LVGL's task: Settings tells it when it is on top (the person, 2026-12-26).
-void KeyNewsRaised()
+// Whether its toast sounded is kept for the setup page's key cue (KeyToastSounded): Settings marks the news told as
+// it shows the toast, and live_gemini marks a dropped one only after this returns. Returns whether Settings, on top, holds
+// it untold — behind a toast standing on it, the lock screen's news, the unlock sound or a press still at work ("Show it
+// after", the person, 2026-12-28; FOLLOUP_UI_PORT §19, What holds the key's news): live_gemini then keeps a saved or a
+// deleted for Settings to tell once that has gone, and the page's cue sounds now, since no toast did.
+bool KeyNewsRaised()
 {
-    (void)settings::KeyNewsChanged();
+    const bool on_top = settings::KeyNewsChanged();
+    const KeyNews news = live_gemini::News();
+    s_key_toast_sounded = on_top && news.told && news.kind != KeyNewsKind::kRefused;
+    return on_top && !news.told;
 }
 
 // kReady, after the recorder: the summaries kept on the card, and Summarize through the ported summary_service

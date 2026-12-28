@@ -16,6 +16,7 @@
 #include "live_sleep.h"
 #include "live_voice.h"
 #include "mic_bench.h"
+#include "page_bench.h"
 #include "wake_bench.h"
 #define FOLLOUP_LIVE_MODEL 1
 #endif
@@ -77,11 +78,16 @@ RouteAsk s_route_queue[kRouteQueue];
 size_t s_route_count = 0;
 
 // On LVGL's task, as a key's press would run it: a screen is built on LVGL's 8 KB stack, never the console's 4 KB.
+// While a format runs it is dropped as a press is, `busy`: nothing leaves Settings until the outcome (FOLLOUP_UI_PORT §19).
 void RunRoutes(void *)
 {
     for (size_t i = 0; i < s_route_count; ++i) {
         const RouteAsk &ask = s_route_queue[i];
         esp_err_t err = ESP_OK;
+        if (Formatting()) {
+            std::printf("@route %s busy\n", ask.id);
+            continue;
+        }
         if (std::strcmp(ask.id, "back") == 0) {
             router::Pop();
         } else if (std::strcmp(ask.id, "home") == 0) {
@@ -161,6 +167,9 @@ void Install()
     live_voice::Install();  // Mic and Wake word kept, the listener (FOLLOUP_UI_PORT §20)
     mic_bench::Install();   // slice 3: the bench word `mic`, on the device with the live model (FOLLOUP_UI_PORT §19)
     wake_bench::Install();  // the bench word `wake`, the wake word's trial (FOLLOUP_UI_PORT §20)
+#ifdef CONFIG_FOLLOUP_BENCH_PAGE_WORD
+    page_bench::Install();  // the bench build's word `page`, the setup page's time writes (FOLLOUP_UI_PORT §19)
+#endif
 #endif
 }
 

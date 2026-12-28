@@ -5,5 +5,7 @@
 CONFIG_FOLLOUP_BENCH_GEMINI_KEY=y
 # The console's wifi ap on|off word, for the stress walk's access point cycles (RENDER_PERF §9).
 CONFIG_FOLLOUP_BENCH_AP_WORD=y
+# The console's page word, the setup page's time writes run on the Sticky with no phone (FOLLOUP_UI_PORT §19).
+CONFIG_FOLLOUP_BENCH_PAGE_WORD=y
 # The features in main/bench_features.def, the hardware test among them (APP_ARCHITECTURE §4).
 CONFIG_FOLLOUP_BENCH_FEATURES=y

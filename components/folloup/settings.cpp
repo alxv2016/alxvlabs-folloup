@@ -9,6 +9,7 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "lock_screen.h"
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -105,6 +106,12 @@ struct State {
     char wait[72] = {};  // the wait's words, with the request's seconds
 };
 State s;
+// TellKeyAfterPress, waiting for the press that took a toast away or closed an overlay over Settings to finish its own work, or for the unlock sound
+// to end; nullptr when nothing waits. Outside State: the router deletes a retired Settings late, after a new one may have been built, so the new one's
+// Create deletes it.
+lv_timer_t *s_key_after = nullptr;
+// Its period: a run after a press is made ready (StartKeyAfterPress), a finger down pauses it, and while the unlock sound plays it runs again a period later.
+constexpr uint32_t kKeyAfterPressMs = 20;
 
 bool Busy(const SettingsData &data)
 {
@@ -122,11 +129,69 @@ const char *WaitWords(const FormatRequest &request)
     return s.wait;
 }
 
-// An outcome toast that replaced the wait has gone, at a press, and the format still runs: the wait shows again and is Format SD's linked reason again, so a busy Format SD
-// always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's).
 void TellKey(const SettingsData &data);
 
-// Or, no format running, a refusal of the key held while the format's outcome stood is told now, in its place.
+bool KeyNewsHeld();
+
+void StopKeyAfterPress()
+{
+    if (s_key_after != nullptr) {
+        lv_timer_delete(s_key_after);
+        s_key_after = nullptr;
+    }
+}
+
+// A finger is down on the glass: its press does its own work at the lift.
+bool FingerDown()
+{
+    for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev)) {
+        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The press that took an outcome away, or closed an overlay over Settings, has done its own work — a button's in the same read, a finger's at its
+// lift; an outcome that left by itself had no press. The key's news held is told now if Settings is still on top, and kept for the next time it is if
+// that press left Settings or covered it. A toast that press raised itself — Format SD with no card, a refused Mic or Wake word flip, the format's
+// wait after its dialog's Format — keeps it held too (TellKey), and its own going tells it. While the unlock sound plays TellKey starts it again, so it
+// runs a period later, until the sound has played.
+void TellKeyAfterPress(lv_timer_t *)
+{
+    if (FingerDown()) {
+        lv_timer_pause(s_key_after);  // the finger's lift starts it again (OnLift)
+        return;
+    }
+    StopKeyAfterPress();
+    if (s.p.root != nullptr && s.active && OnTop(s.p.root)) {
+        TellKey(Settings());
+    }
+}
+
+// TellKeyAfterPress, made ready: LVGL starts its pass over the timers again when one is created, so it runs in this same pass, before the frame.
+void StartKeyAfterPress()
+{
+    StopKeyAfterPress();
+    s_key_after = lv_timer_create(TellKeyAfterPress, kKeyAfterPressMs, nullptr);
+    if (s_key_after != nullptr) {
+        lv_timer_ready(s_key_after);
+    }
+}
+
+// A finger lifted (router::SetLiftObserver), told before LVGL acts on the lift: a TellKeyAfterPress paused for it runs once the lift's own work is
+// done and ahead of the frame that draws it, so a swipe's turn and the key's news are one refresh, as a tap's lift and the news are.
+void OnLift()
+{
+    if (s_key_after != nullptr) {
+        StartKeyAfterPress();
+    }
+}
+
+// An outcome toast has gone, at a press, the focus leaving its raiser or after its 5 s. A format still running shows its wait again, Format SD's
+// linked reason again, so a busy Format SD always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's). Or, no format running, the
+// key's news held while the toast stood — a refusal, a saved or a deleted — is told in its place, once the press that took the toast away has done its
+// own work (TellKeyAfterPress): the toast going and the news coming are one refresh after a button or the 5 s.
 void OnToastGone()
 {
     if (s.p.root == nullptr || !s.active) {
@@ -135,8 +200,8 @@ void OnToastGone()
     if (Busy(Settings())) {
         ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(Settings().format), kFooterToastLowest);
         LinkReason(Settings());
-    } else if (OnTop(s.p.root)) {
-        TellKey(Settings());
+    } else if (OnTop(s.p.root) && KeyNewsHeld() && s_key_after == nullptr) {
+        StartKeyAfterPress();
     }
 }
 
@@ -144,6 +209,7 @@ void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.p.root) {
         widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
+        StopKeyAfterPress();
         s = State{};
     }
 }
@@ -178,7 +244,7 @@ void OnAccessPointToggled(lv_event_t *e)
     }
 }
 
-// A refused write left the model as it was, so `Apply` has turned the switch back; the error toast says so in the same
+// A refused write left the model as it was: the error toast says so, and `Apply` then turns the switch back, in the same
 // pass on LVGL's task, so the glass is refreshed once, as for the access point's failed start. The switch raised it: OK
 // on it again, or a tap on its row, leaves it standing, and a second refusal in the same words draws nothing.
 void TellNotKept(const widgets::ToggleRow &row, const char *words)
@@ -211,12 +277,11 @@ void OnMicToggled(lv_event_t *e)
         if (kept) {
             DropNotKept(words::kMicTurnOnFailed, words::kMicTurnOffFailed);
             RefreshFooterMics();
+        } else {
+            TellNotKept(s.p.mic, on ? words::kMicTurnOnFailed : words::kMicTurnOffFailed);
         }
         const SettingsData &data = Settings();
         Apply(data, Status());
-        if (!kept) {
-            TellNotKept(s.p.mic, on ? words::kMicTurnOnFailed : words::kMicTurnOffFailed);
-        }
     }
 }
 
@@ -227,12 +292,11 @@ void OnWakeWordToggled(lv_event_t *e)
         const bool kept = SetWakeWord(on);
         if (kept) {
             DropNotKept(words::kWakeWordTurnOnFailed, words::kWakeWordTurnOffFailed);
+        } else {
+            TellNotKept(s.p.wake_word, on ? words::kWakeWordTurnOnFailed : words::kWakeWordTurnOffFailed);
         }
         const SettingsData &data = Settings();
         Apply(data, Status());
-        if (!kept) {
-            TellNotKept(s.p.wake_word, on ? words::kWakeWordTurnOnFailed : words::kWakeWordTurnOffFailed);
-        }
     }
 }
 
@@ -450,9 +514,13 @@ void BuildStorage()
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
+    StopKeyAfterPress();  // a retired Settings' wait, which its late delete has not stopped yet
     s = State{};
     s.p.root = root;
     widgets::SetToastGone(OnToastGone);
+    // Settings' alone, and set for good: OnLift reads only s_key_after, which no Settings but the one up holds, so it is never cleared — a retired
+    // Settings deleted late would clear the new one's.
+    router::SetLiftObserver(OnLift);
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
@@ -498,12 +566,18 @@ void Exit(void *)
     s.active = false;
 }
 
-// An overlay closed over Settings: what the card changed under it is drawn now.
+// An overlay closed over Settings: what the card changed under it is drawn now. The key's news held is told only once the press that closed it has done
+// its own work (TellKeyAfterPress): a dialog closes before it answers, so its answer — Format, which raises the format's wait — comes after this,
+// and news told here would sound and be covered at once, never seen.
 void OnCovered(bool covered, void *)
 {
-    if (!covered) {
-        ShowIfStale();
+    if (covered) {
+        return;
     }
+    if (KeyNewsHeld()) {
+        StartKeyAfterPress();  // before the redraw: its TellKey finds the wait and tells nothing
+    }
+    ShowIfStale();
 }
 }  // namespace
 
@@ -529,12 +603,51 @@ bool FormatOutcomeShowing()
     return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone);
 }
 
+// Whether a toast stands on Settings that is not the key's own news: a format's wait or outcome, any news a recording or its transcription ends with,
+// or the error a press raised. It covers Settings for the key's news as an overlay does, so a redraw while it stands — the card's free space, a Wi-Fi
+// change — tells nothing over it. Read from the toast itself, so a new outcome needs no list here.
+bool OtherToastShowing()
+{
+    const widgets::ToastParts toast = widgets::ToastNow();
+    if (!widgets::ToastShowing() || lv_obj_get_parent(toast.box) != s.p.root) {
+        return false;
+    }
+    return !ToastSays(kKeySaved) && !ToastSays(kKeyDeleted) && !ToastSays(kKeyRefused);
+}
+
+// The key's news waits untold: a refusal held while Settings was covered, or any news TellKey held on top (a saved or a deleted Settings did not take
+// is marked told by live_gemini, so only one TellKey held is untold). Told by OnToastGone or TellKeyAfterPress, or the next time Settings is on top.
+bool KeyNewsHeld()
+{
+    const KeyNews &news = Settings().key;
+    return news.kind != KeyNewsKind::kNone && !news.told;
+}
+
+// A recording open, from its start sound to its stop sound, and its save after it — the save sheet and "Saving recording…": the key's news counts
+// Settings covered, so no toast and no sound lands in the clip, and a held refusal is never told just as the sheet closes, to be covered at once by the
+// save's wait. It is told when the save's outcome goes (OnToastGone), or when Settings is next on top with nothing recording ("Fix it",
+// FOLLOUP_UI_PORT §5; §19, The setup page's cue).
+bool Recording()
+{
+    return Record().phase != RecordPhase::kIdle;
+}
+
 // The Gemini key's news as the Toast, once: the model keeps `told`, so a screen built again after it shows nothing and sounds nothing, and a refusal that came while Settings was covered is told
-// here, the first time it is on top. While a format runs, or its outcome (told only once) stands on the glass, the news waits: told then it would take that toast's place.
+// here, the first time it is on top. Nothing is told while a format runs, a recording is open or being saved, or another toast stands on Settings
+// (OtherToastShowing): told then it would take that toast's place. Nor while TellKeyAfterPress waits — for the press that took a toast away or closed
+// an overlay (OnCovered's redraw among them) to do its own work, or for the unlock sound to end — whose run tells it. The lock screen's own news is
+// told as that sound ends, before the wait's next run, so it stands first and holds the key's news as any toast does. The news waits, a saved or a
+// deleted as a refusal does ("Show it after", the person, 2026-12-28; FOLLOUP_UI_PORT §19, What holds the key's news), and is told when that toast
+// goes (OnToastGone), after the press, or the next time Settings is on top ("Show it on return").
 void TellKey(const SettingsData &data)
 {
     const KeyNews &news = data.key;
-    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || FormatOutcomeShowing()) {
+    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || OtherToastShowing() || Recording() || s_key_after != nullptr) {
+        return;
+    }
+    if (lock_screen::UnlockSounding()) {
+        // Not made ready: TellKeyAfterPress asks again a period later, until the sound has played.
+        s_key_after = lv_timer_create(TellKeyAfterPress, kKeyAfterPressMs, nullptr);
         return;
     }
     switch (news.kind) {
@@ -560,11 +673,13 @@ bool KeyNewsChanged()
     if (s.p.root == nullptr) {
         return false;
     }
-    if (!OnTop(s.p.root)) {
-        // Not on top: a saved or a deleted is dropped by the model; a refusal waits, and is told when an overlay closes over Settings, as the card's change is.
-        s.stale = s.stale || Settings().key.kind == KeyNewsKind::kRefused;
+    if (!OnTop(s.p.root) || Recording()) {
+        // Not on top, or a recording open or being saved: a saved or a deleted is dropped by the model; a refusal waits, and
+        // is told when Settings is on top again (Enter, OnCovered), or when the recording's outcome toast goes (OnToastGone).
         return false;
     }
+    // On top: told now, or held while something holds it (TellKey) — a format, a toast standing on Settings, a press still at work or the
+    // unlock sound — whatever its kind.
     Apply(Settings(), Status());
     return true;
 }
@@ -614,7 +729,6 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
     widgets::UpdateSectionView(s.p.view);  // the sections stand as tall as they now are; the position shown stays
     ShowStorage(data);
     ShowFormatButton(data);
-    s.stale = false;  // the card as it is now is drawn
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.p.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     // News is told only while Settings is the screen on top; one that lands under another screen waits for `Enter`, untold.
@@ -627,6 +741,7 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
         TellKey(data);  // after the format's news, which it never takes the place of
         LinkReason(data);  // the wait toast's words exist only once it is told, on the screen on top
     }
+    s.stale = false;  // the card as it is now is drawn
 }
 
 void OpenFormatDialog()

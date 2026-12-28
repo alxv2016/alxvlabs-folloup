@@ -51,6 +51,7 @@ lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 int s_success = 0, s_error = 0;
 }  // namespace
 
@@ -68,7 +69,7 @@ void ClearGroup()
     lv_group_remove_all_objs(s_bound);
 }
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
-void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
@@ -679,6 +680,73 @@ void TestTranscribe()
     TranscriptionEnds("");  // the second try fails too, told here: no request runs into the next test
 }
 
+// LVGL's clock run on by `ms`, its timers with it.
+void WaitMs(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+// A finger lands on `obj` and lifts: the two reads the router's touch hook sees, as the shell feeds them.
+void TouchOn(lv_obj_t *obj)
+{
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    for (const bool down : {true, false}) {
+        lv_indev_data_t data{};
+        data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        data.point = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+        s_touch_hook(nullptr, &data);
+    }
+}
+
+// Transcribe pressed by the buttons, the ring on it, a press during the wait or none, and the transcription failed: the error stands over the foot with the focus
+// back on Transcribe, no ring, and the ring owed to it.
+void FailTranscribeByKeys(const std::string &what, bool press_in_wait)
+{
+    Open("detail-03");
+    KeyDown();  // the buttons are the input
+    Ring(P().transcribe);
+    Click(P().transcribe);
+    if (press_in_wait) {
+        KeyDown();  // the ring shows on the parked Back, over which the wait stands
+    }
+    TranscriptionEnds("");
+    Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && lv_group_get_focused(G()) == P().transcribe && !Ringed(P().transcribe) &&
+              widgets::ToastHoldsRing(P().transcribe),
+          what + "the error stands over the foot, the focus back on Transcribe, with no ring and the ring owed to it");
+}
+
+// The error toast over the Transcribe the focus came back to: when it goes, by its 5 s or by a press, the ring is back on Transcribe if the buttons were the input, and
+// after a finger none shows (FOLLOUP_UI_PORT §5; DESIGN → Components → The kit → Toast).
+void TestTranscribeRingBack()
+{
+    for (const bool press_in_wait : {false, true}) {
+        const std::string in_wait = press_in_wait ? ", a press in the wait" : "";
+        FailTranscribeByKeys("by its 5 s" + in_wait + ": ", press_in_wait);
+        WaitMs(dt::kMotionToastDwellDelayMs);
+        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().transcribe && Ringed(P().transcribe),
+              "by its 5 s" + in_wait + ": the error leaves by itself and the ring is back on Transcribe");
+        FailTranscribeByKeys("by a press" + in_wait + ": ", press_in_wait);
+        KeyDown();
+        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().transcribe && Ringed(P().transcribe),
+              "by a press" + in_wait + ": the press takes the error and the ring is back on Transcribe");
+    }
+    // A finger: Transcribe tapped, the failure, the 5 s: no ring anywhere.
+    Open("detail-03");
+    TouchOn(P().transcribe);
+    lv_group_focus_obj(P().transcribe);  // a finger's focus, never ringed
+    Click(P().transcribe);
+    TranscriptionEnds("");
+    Check(widgets::ToastShowing() && !Ringed(P().transcribe), "a finger: the error stands, no ring");
+    WaitMs(dt::kMotionToastDwellDelayMs);
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().transcribe && !Ringed(P().transcribe),
+          "a finger: the error leaves at 5 s and no ring comes back");
+}
+
 // Gemini's limit takes three lines, and an outcome is told once: a screen built again after it shows nothing.
 void TestTranscribeLimit()
 {
@@ -1201,6 +1269,7 @@ void RunChecks()
     TestAudioOnly();
     TestBack();
     TestTranscribe();
+    TestTranscribeRingBack();
     TestTranscribeLimit();
     TestRequestSurvivesBack();
     TestListTellsOutcome();

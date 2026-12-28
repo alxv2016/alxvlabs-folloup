@@ -156,7 +156,7 @@ Input: a described screen, component or flow. Everything here is written in the 
 5. **Settle the accessibility decisions** — the `accessibility` skill's "Deciding a screen's accessibility, before it
    is built": contrast pairs on both refreshes (its `contrast.py` for a new one), focus on open and close, a word on
    every control, the 64 px targets, the key path to everything, what is said on the glass and in sound, and that
-   nothing times out.
+   nothing leaves on a timer but a toast's outcome and a password's last character, and no control or entry times out.
 6. **Settle the layout at 480 × 800** — the `design-system` skill's layout rules (`references/layout-rules.md`),
    "Deciding a screen's layout": the status bar, the optional status band, the content inside `spacing.edge`, the
    footer, pages in place of scroll, spacing tokens by role, room for the ring's 8 px reach — written into the values

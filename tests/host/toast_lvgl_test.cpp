@@ -4,6 +4,9 @@
 // `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop of its own,
 // a new one replacing the one showing, the same news again drawing nothing and sounding again, an outcome leaving on the next button or touch and a wait
 // staying, a tap on the card pressing nothing under it (TestTapOnCard), a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
+// An outcome left alone leaves by itself after `motion.toast-dwell`, as a press takes it down, and a wait does not
+// (TestDwell); never while OK's key is down, whose press comes at its release (TestDwellOkHeld), the first toast of all included
+// (TestFirstToastUnderOk); held, an outcome is unseen until it goes, a wait never is, and released, its 5 s run from the frame that shows it.
 // Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_UI_PORT §6, step 3b).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh toast_lvgl
@@ -17,6 +20,7 @@
 
 #include "app_hooks.h"
 #include "design_tokens.h"
+#include "key_rules.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
@@ -96,8 +100,22 @@ void Check(bool ok, const std::string &what)
 
 std::string N(int v) { return std::to_string(v); }
 
-void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+int s_frames = 0;  // frames drawn: the last flush of each, as the panel would take one refresh
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
+{
+    s_frames += lv_display_flush_is_last(display) ? 1 : 0;
+    lv_display_flush_ready(display);
+}
 uint32_t Ticks() { return s_ms; }
+
+// `ms` of LVGL's clock, its timers run every 20 ms.
+void Wait(uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; i += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+}
 
 void Settle()
 {
@@ -636,6 +654,321 @@ void TestTapOnCard()
     Settle();
 }
 
+constexpr uint32_t kDwell = dt::kMotionToastDwellDelayMs;
+
+// A toast told with no pass of LVGL's clock, so the next Wait counts from its showing.
+void Tell(widgets::ToastKind kind, const char *words, int foot, lv_obj_t *raiser = nullptr)
+{
+    widgets::ShowToast(lv_screen_active(), kind, words, foot, raiser);
+}
+
+constexpr const char *kDwellNews = "Transcript saved";
+
+// Each outcome kind leaves by itself at 5 s: one frame, the screen told once, nothing built or sounded.
+void TestDwellOutcomes(int foot)
+{
+    using Kind = widgets::ToastKind;
+    for (const Kind kind : {Kind::kDone, Kind::kError, Kind::kInfo}) {
+        s_gone_calls = 0;
+        Tell(kind, kDwellNews, foot);
+        const std::string what = "outcome " + N(static_cast<int>(kind)) + ": ";
+        Wait(kDwell - 20);
+        Check(widgets::ToastShowing() && widgets::ToastTimed() && s_gone_calls == 0,
+              what + "it stands just short of 5 s");
+        s_success = s_error = 0;
+        const int draws = widgets::ToastDraws(), frames = s_frames;
+        Wait(20);
+        Check(!widgets::ToastShowing() && widgets::ToastNow().box == nullptr && !widgets::ToastTimed(),
+              what + "it leaves at 5 s");
+        Wait(2000);
+        Check(s_gone_calls == 1 && widgets::ToastDraws() == draws && s_success == 0 && s_error == 0,
+              what + "the screen is told once, nothing is built or sounded (" + N(s_gone_calls) + ")");
+        Check(s_frames == frames + 1, what + "its leaving is one frame (" + N(s_frames - frames) + ")");
+    }
+}
+
+// A wait has no dwell; the outcome in its place gets a whole one; a new toast starts it again, and a wait stops it.
+void TestDwellWaits(int foot)
+{
+    s_gone_calls = 0;
+    Tell(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(!widgets::ToastTimed(), "a wait runs no dwell");
+    Wait(12 * kDwell);
+    Check(widgets::ToastShowing() && widgets::ToastWaiting() && s_gone_calls == 0, "a wait stands through a minute");
+
+    // The outcome that replaces the wait gets its own whole dwell.
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing(), "the outcome in the wait's place stands its own 5 s");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "and leaves at 5 s");
+
+    // A new toast starts the dwell again; a wait in an outcome's place stops it.
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(3000);
+    Tell(widgets::ToastKind::kError, "Couldn\xE2\x80\x99t record. Try again.", foot);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing(), "a new toast has its own 5 s, not what the last had left");
+    Tell(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Wait(2 * kDwell);
+    Check(widgets::ToastShowing() && widgets::ToastWaiting(),
+          "the wait that took an outcome's place keeps no timer of it");
+}
+
+// The same news again sounds again and stands its 5 s again, with no frame.
+void TestDwellSameNews(int foot)
+{
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(3000);
+    const int drawn = widgets::ToastDraws();
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == drawn,
+          "the same news again stands 5 s from then, not built again");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "then leaves");
+}
+
+// A press before 5 s takes it as ever, once: no second frame and no second word to the screen when the 5 s would have
+// ended.
+void TestDwellPress(int foot)
+{
+    for (const bool keys : {true, false}) {
+        const std::string what = keys ? "a button: " : "a finger: ";
+        s_gone_calls = 0;
+        Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+        Wait(1000);
+        keys ? KeyDown() : TouchDown();
+        Settle();
+        Check(!widgets::ToastShowing() && !widgets::ToastTimed() && s_gone_calls == 1,
+              what + "it takes the outcome at 1 s, and no dwell is left");
+        const int frames = s_frames;
+        Wait(2 * kDwell);
+        Check(s_gone_calls == 1 && s_frames == frames,
+              what + "nothing more at 5 s (" + N(s_frames - frames) + " frames)");
+        // The next outcome is not cut short by the one a press took.
+        Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+        Wait(kDwell - 20);
+        Check(widgets::ToastShowing(), what + "the next outcome has its whole 5 s");
+        widgets::ClearToast();
+        Settle();
+        Check(!widgets::ToastTimed(), what + "ClearToast leaves no dwell");
+    }
+}
+
+// A press on the control that raised it keeps the toast, and its 5 s start again: by OK, and by a finger.
+void TestDwellRaiser(int foot)
+{
+    lv_obj_t *raiser = widgets::NavFooterTile(folloup::home::Footer(), 0);
+    lv_group_focus_obj(raiser);
+    for (const bool keys : {true, false}) {
+        const std::string what = keys ? "OK on the raiser: " : "a finger on the raiser: ";
+        const Box on = Coords(raiser);
+        KeyDown();  // the keys' ring is on the raiser
+        Tell(widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);
+        Wait(4000);
+        keys ? KeyDown() : TouchDown((on.x1 + on.x2) / 2, (on.y1 + on.y2) / 2);
+        Wait(kDwell - 20);
+        Check(widgets::ToastShowing(), what + "it stands 5 s from the press");
+        Wait(20);
+        Check(!widgets::ToastShowing(), what + "then leaves");
+    }
+}
+
+// The ring the toast took comes back on the same control as its 5 s end; after a finger none does.
+void TestDwellRing(int foot)
+{
+    lv_group_t *g = lvgl_display::Group();
+    lv_obj_t *low = StopAt(foot - 24 - 64);
+    lv_group_focus_obj(low);
+    KeyDown();
+    Check(Ringed(low), "the focused control is ringed");
+    s_gone_calls = 0;
+    Tell(widgets::ToastKind::kError, kDwellNews, foot);
+    Check(!Ringed(low), "the card over it takes its ring");
+    Wait(kDwell);
+    Check(!widgets::ToastShowing() && Ringed(low) && lv_group_get_focused(g) == low && s_gone_calls == 1,
+          "5 s later the ring is back on it, with no press");
+    TouchDown();
+    Tell(widgets::ToastKind::kError, kDwellNews, foot);
+    Wait(kDwell);
+    Check(!widgets::ToastShowing() && !Ringed(low), "after a finger no ring comes back");
+    lv_obj_delete(low);
+}
+
+// The screen deleted takes its toast's dwell with it; held, the glass not live, no dwell runs, and released, a whole one.
+void TestDwellScreenAndHold(int foot)
+{
+    lv_obj_t *other_screen = lv_obj_create(nullptr);
+    widgets::ShowToast(other_screen, widgets::ToastKind::kDone, kDwellNews, foot);
+    Check(widgets::ToastTimed(), "a toast on a screen of its own is timed");
+    s_gone_calls = 0;
+    lv_obj_delete(other_screen);
+    Check(!widgets::ToastTimed(), "the screen deleted leaves no dwell");
+    Wait(2 * kDwell);
+    Check(s_gone_calls == 0, "and nothing is told");
+
+    // Held, the glass not live: an outcome that lands is unseen, and goes unseen no more when a press takes it down, or when its screen is deleted with it;
+    // a wait on the held glass is never unseen, so a waking press acts (FOLLOUP_UI_PORT §19).
+    widgets::HoldToastDwell(true);
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Check(widgets::ToastUnseen(), "held, an outcome that lands is unseen");
+    KeyDown();
+    Check(!widgets::ToastShowing() && !widgets::ToastUnseen(), "a press takes it down: unseen no more");
+    lv_obj_t *held_screen = lv_obj_create(nullptr);
+    widgets::ShowToast(held_screen, widgets::ToastKind::kError, kDwellNews, foot);
+    Check(widgets::ToastUnseen(), "held, an outcome on a screen of its own is unseen");
+    lv_obj_delete(held_screen);
+    Check(!widgets::ToastUnseen(), "its screen deleted with it: unseen no more");
+    Tell(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", foot);
+    Check(widgets::ToastShowing() && !widgets::ToastUnseen(), "held, a wait is never unseen");
+
+    // Held, the glass not live: no dwell runs; released, a whole one from the frame that shows it — the wake's full refresh, which takes its time.
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(2 * kDwell);
+    Check(widgets::ToastShowing() && !widgets::ToastTimed(), "held, no dwell runs");
+    widgets::HoldToastDwell(false);
+    Check(widgets::ToastTimed(), "released, it is timed: it waits for the frame that shows it");
+    s_ms += 1600;  // the wake's full refresh on a V1.0, LVGL's task in the panel's call all the while
+    lv_refr_now(nullptr);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing() && widgets::ToastTimed(), "released, it has its whole 5 s from the frame that shows it");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "then leaves");
+
+    // Only the wake's frame starts the 5 s: its listener goes with it, so a frame drawn later in the dwell — a clock tick, a card read — starts none again.
+    widgets::HoldToastDwell(true);
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    widgets::HoldToastDwell(false);
+    lv_refr_now(nullptr);
+    Wait(2000);
+    const int frames = s_frames;
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    Check(s_frames == frames + 1, "a frame is drawn 2 s into the dwell");
+    Wait(kDwell - 2000 - 20);
+    Check(widgets::ToastShowing(), "the later frame changes nothing: it stands to its 5 s");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "and leaves 5 s after the wake's frame, not 5 s after the later one");
+}
+
+// OK as the keypad's read takes it (lvgl_display::SetOkKeyHook, wired to the router as the shell wires it): the key-down told at once; at the release the
+// key-up, then — unless the OK was a hold, which presses nothing — the press LVGL is given, through the router's hook. True when that press reached LVGL:
+// the hook left it pressed, rather than taking it for the ring.
+void OkKeyDown() { router::OkKeyChanged(true); }
+bool OkKeyUp(bool hold = false)
+{
+    router::OkKeyChanged(false);
+    if (hold) {
+        return false;
+    }
+    lv_indev_data_t down{}, up{};
+    down.state = LV_INDEV_STATE_PRESSED;
+    up.state = LV_INDEV_STATE_RELEASED;
+    s_key_hook(s_keys, &down);
+    const bool pressed = down.state == LV_INDEV_STATE_PRESSED;
+    s_key_hook(s_keys, &up);
+    return pressed;
+}
+
+// OK down when the 5 s end: its press comes only at its release, so the outcome waits for it (DESIGN → Components → The kit → Toast). On the raiser the
+// release keeps it and starts its 5 s again, drawn once; over a covered control the release takes it down and presses nothing; a hold, which presses
+// nothing, starts the 5 s again at its release.
+void TestDwellOkHeld(int foot)
+{
+    const uint32_t kAcross = 2000;  // OK down at 4 s and up at 6 s: across the 5 s
+    lv_obj_t *raiser = widgets::NavFooterTile(folloup::home::Footer(), 0);
+    lv_group_focus_obj(raiser);
+    KeyDown();  // the keys' ring is on the raiser
+    s_gone_calls = 0;
+    Tell(widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);
+    const int draws = widgets::ToastDraws();
+    Wait(4000);
+    OkKeyDown();
+    Wait(kAcross);
+    Check(widgets::ToastShowing() && s_gone_calls == 0, "OK down on the raiser across the 5 s: the toast stands under it");
+    Check(widgets::ToastTimed(), "and counts as timed while OK is down, so auto-sleep waits for it: it has yet to leave by itself");
+    OkKeyUp();
+    Tell(widgets::ToastKind::kError, "Nothing to summarize.", foot, raiser);  // the raiser's job, at the release, says the same news again
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_gone_calls == 0,
+          "the release on the raiser keeps it, drawn once: no blink (" + N(widgets::ToastDraws() - draws) + " more draws)");
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing(), "it stands 5 s from the release");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "then leaves");
+
+    lv_group_t *g = lvgl_display::Group();
+    lv_obj_t *low = StopAt(foot - 24 - 64);
+    lv_group_focus_obj(low);
+    KeyDown();
+    Tell(widgets::ToastKind::kError, kDwellNews, foot);
+    Wait(4000);
+    OkKeyDown();
+    Wait(kAcross);
+    Check(widgets::ToastShowing() && !Ringed(low), "OK down over a covered control across the 5 s: the toast stands, the ring still off");
+    const bool pressed = OkKeyUp();
+    Settle();
+    Check(!widgets::ToastShowing() && !pressed && Ringed(low) && lv_group_get_focused(g) == low,
+          "the release takes the toast down, rings the control and presses nothing");
+    lv_obj_delete(low);
+    Settle();
+
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    Wait(4000);
+    OkKeyDown();
+    Wait(static_cast<uint32_t>(lvgl_display::kOkHoldUs / 1000) + kAcross);
+    Check(widgets::ToastShowing(), "OK held past the hold across the 5 s: the toast stands");
+    OkKeyUp(true);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing(), "the hold presses nothing, and the 5 s start again at its release");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "then it leaves");
+
+    // Held, the glass not live, OK's key down: the hold alone counts, so the outcome is not timed.
+    widgets::HoldToastDwell(true);
+    Tell(widgets::ToastKind::kDone, kDwellNews, foot);
+    OkKeyDown();
+    Check(widgets::ToastShowing() && !widgets::ToastTimed(), "held, an outcome under OK's key is not timed: no 5 s run until the wake");
+    OkKeyUp(true);
+    widgets::ClearToast();
+    widgets::HoldToastDwell(false);
+    Settle();
+}
+
+// The first toast of a fresh toast state lands while OK's key is already down — Mic off, OK held on Home, "Mic is off" told as the hold began: its 5 s
+// wait for the key-up, though no toast before it heard the key go down (router::OkKeyIsDown). Run first, before any other toast.
+void TestFirstToastUnderOk()
+{
+    const int foot = HomeFoot();
+    OkKeyDown();
+    Tell(widgets::ToastKind::kInfo, kDwellNews, foot);
+    Wait(2 * kDwell);
+    Check(widgets::ToastShowing() && widgets::ToastTimed(), "the first toast, told with OK already down, stands while the key is down");
+    OkKeyUp(true);
+    Wait(kDwell - 20);
+    Check(widgets::ToastShowing(), "its 5 s start at the key-up");
+    Wait(20);
+    Check(!widgets::ToastShowing(), "then it leaves");
+}
+
+// `motion.toast-dwell` (DESIGN → Components → The kit → Toast): an outcome left alone leaves by itself 5 s after it
+// shows, as a press takes it down — one frame, the screen told once, the ring back — and a wait never does.
+void TestDwell()
+{
+    Check(kDwell == 5000, "the dwell is 5 s");
+    const int foot = HomeFoot();
+    widgets::SetToastGone(OnGone);
+    TestDwellOutcomes(foot);
+    TestDwellWaits(foot);
+    TestDwellSameNews(foot);
+    TestDwellPress(foot);
+    TestDwellRaiser(foot);
+    TestDwellRing(foot);
+    TestDwellScreenAndHold(foot);
+    TestDwellOkHeld(foot);
+    widgets::SetToastGone(nullptr);
+}
+
 void TestGone()
 {
     const int foot = HomeFoot();
@@ -650,9 +983,9 @@ void TestGone()
     Check(!widgets::ToastShowing() && s_gone_calls == 0, "with the callback cleared a press takes the outcome away and nothing is called");
 }
 
-}  // namespace
-
-int main()
+// LVGL with its memory, the glass, the keys bound to their group and the finger; false, said, if LVGL took no more
+// memory.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 128;
@@ -660,7 +993,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("toast test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -679,6 +1012,16 @@ int main()
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl()) {
+        return 1;
+    }
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("toast test: ui or the router did not start\n");
         return 1;
@@ -706,12 +1049,14 @@ int main()
     }
     mkdir("build/host/toast", 0755);
     s_geo = std::fopen("build/host/toast/geometry.jsonl", "w");
+    TestFirstToastUnderOk();  // first: no toast has been told yet
     TestBox();
     TestMarks();
     TestLife();
     TestGone();
     TestCovered();
     TestTapOnCard();
+    TestDwell();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

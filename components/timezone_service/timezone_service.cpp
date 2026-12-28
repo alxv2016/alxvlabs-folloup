@@ -68,9 +68,10 @@ constexpr UBaseType_t kSyncPriority = 2;  // under LVGL's task and the input wat
 
 std::atomic<bool> s_time_valid = false;
 // A manual time's two writes, the RTC's and the system's, as one, and a zone's NVS write, its TZ and the system clock
-// it moves: Time's Save on LVGL's task and the bench's `clock set` on the console's could otherwise interleave and
-// leave the clocks apart until the next boot. A read of the local time takes it too, so the status task never reads
-// the old instant in the new zone, a wall time off by the zones' offset. Lock order: the display's lock, then this.
+// it moves: Time's Save on LVGL's task, the setup page's on portal_save and the bench's `clock set` on the console's
+// could otherwise interleave and leave the clocks apart until the next boot. A read of the local time takes it too,
+// so the status task never reads the old instant in the new zone, a wall time off by the zones' offset. Lock order:
+// the display's lock, then this.
 std::mutex s_write_mutex;
 std::atomic<TimeSource> s_time_source = TimeSource::kUnknown;
 std::atomic<int> s_zone = kDefaultZone;
@@ -405,10 +406,15 @@ bool LocalTimeOf(std::time_t when, std::tm *out)
     return localtime_r(&when, out) != nullptr;
 }
 
-bool SetManualDateTime(const std::tm &local)
+namespace {
+
+// A wall time set by a person: the RTC first, then the system clock, from source manual. Held by hand, it overrides
+// the network; from the phone's clock it leaves the network on, and ends an override that held.
+bool SetLocalDateTime(const std::tm &local, bool by_hand)
 {
+    // Its seconds kept (FOLLOUP_UI_PORT §19, The setup page's server: the time's writes): the page sends them, Time's
+    // Save and `clock set` send 0.
     std::tm value = local;
-    value.tm_sec = 0;
     value.tm_isdst = -1;
     const std::lock_guard<std::mutex> lock(s_write_mutex);  // before mktime, so a zone change cannot land between
     const time_t epoch = mktime(&value);  // normalises `value` too: its weekday is set for the RTC
@@ -420,9 +426,23 @@ bool SetManualDateTime(const std::tm &local)
         ESP_LOGW(kTag, "manual time refused: the RTC was not written");
         return false;
     }
-    StoreOverride(true);  // the flag first, so a join from now on asks nothing
-    ++s_manual_count;     // and a sync waiting now drops its answer: this time is the later word
+    StoreOverride(by_hand);  // the flag first, so a join from now on asks nothing, or asks again
+    if (by_hand) {
+        ++s_manual_count;  // and a sync waiting now drops its answer: this time is the later word
+    }
     return SetSystemEpoch(epoch, TimeSource::kManual);
+}
+
+}  // namespace
+
+bool SetManualDateTime(const std::tm &local)
+{
+    return SetLocalDateTime(local, true);
+}
+
+bool SetPhoneDateTime(const std::tm &local)
+{
+    return SetLocalDateTime(local, false);
 }
 
 bool IsOverridden()

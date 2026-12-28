@@ -464,7 +464,8 @@ no band, and a sound by its kind** (DESIGN → Components → The kit → Status
 - **Specific and worth a refresh** — every word drawn is a partial refresh; news that asks nothing and changes nothing
   is not drawn.
 - **Something the person must decide now is a dialog**, never a status line or a toast.
-- **A sound alone never carries the news** — the words are on the glass too (`ACCESSIBILITY §2`).
+- **A sound alone never carries the news** — the words are on the glass too (`ACCESSIBILITY §2`). A setup page
+  write's words are on the page (DESIGN → Exceptions → A setup page write sounds on the Sticky).
 
 ### 5.12 Permission requests
 
@@ -518,7 +519,7 @@ has.
 | 1.3.1 Info and Relationships | A | A meaning shown by layout, the ring or the inversion is also in words where it matters | `ACCESSIBILITY §4` |
 | 1.3.3 Sensory Characteristics | A | Keys are named, "UP", "OK", never by position or shape | `ACCESSIBILITY §13` |
 | 1.4.1 Use of Color | A | A state the dither or the inversion shows is also said: a disabled control's reason in words | `ACCESSIBILITY §2` |
-| 2.2.1 Timing Adjustable | A | Nothing leaves on a timer, so no words warn of one — but a password's last character (DESIGN → Exceptions) | `ACCESSIBILITY §8` |
+| 2.2.1 Timing Adjustable | A | Only a toast's outcome and a password's last character leave on a timer (DESIGN → Exceptions), and no words warn of it | `ACCESSIBILITY §8` |
 | 2.4.2 Page Titled | A | Every screen has a `headline` that says what it is | `ACCESSIBILITY §4` |
 | 2.4.4 Link Purpose (In Context) | A | A row's words say where it goes | `ACCESSIBILITY §13` |
 | 2.4.6 Headings and Labels | AA | Headings and labels describe their topic or purpose | `ACCESSIBILITY §4` |
@@ -569,8 +570,9 @@ This section says how the message reads.**
   spill a third before the cap (DESIGN → Components → The kit → Status line).
 - **A toast holds three lines of about 23 characters**, its mark beside the first (DESIGN → Components → The kit →
   Toast).
-- **Nothing leaves on a timer** — a status stays until the next change of screen or its caller retracts it; a toast's
-  outcome until the next press not on its raiser — so a message is never missed for being slow to read.
+- **A toast's outcome is read in 5 s** — it leaves that long after it shows, or at the next press not on its raiser, so
+  its first words say the outcome. A status stays until the next change of screen or its caller retracts it, and a
+  toast's wait until its outcome (DESIGN → Exceptions → The toast's outcome leaves by itself).
 
 ### 6.4 Cognitive accessibility
 

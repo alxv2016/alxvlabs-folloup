@@ -419,18 +419,19 @@ their value on each refresh — the design check reads them (§7).
 | `kFeedbackTickMs` | 100 ms | The buzzer tick sounds as the input watcher reads a press — one poll, 10 ms (`kWatchMs`), after it — even during a refresh: `devices::Tick` plays `sound.tick` (`kSoundTick`), 30 ms of the full square at 4 kHz, through the buzzer's note player, whose task runs above the watcher and cuts whatever sound is playing, so a tick never waits behind another sound ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)) |
 | `kSoundTick` | 4 kHz, the full square, 30 ms | `sound.tick`: every press and every repeated step — `devices::Tick`, which `lvgl_display::SetPressFeedback` runs |
 | `kSoundAtEnd` | 2637 Hz twice, 25 ms each, 45 ms apart | `sound.at-end`: a step that can go no further — `lvgl_display::PlayCue(Cue::kAtEnd)` from the list view, the section view, the text view, the horizontal pager, the range slider, the carousel, the roller and the timeline (below) |
-| `kSoundError` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms | `sound.error`: that did not work — `devices::Play(sound::Word::kError)`, and the status line's error news (`Cue::kError`) |
-| `kSoundSuccess` | 3136 then 4186 Hz on the 25 % pulse; 260 ms | `sound.success`: only once the action succeeded — `devices::Play(sound::Word::kSuccess)`, and the status line's success news (`Cue::kSuccess`) |
+| `kSoundError` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms | `sound.error`: that did not work — `devices::Play(sound::Word::kError)`, the status line's error news (`Cue::kError`), and a setup page write that failed (`PageCue`, [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic), The setup page's cue) |
+| `kSoundSuccess` | 3136 then 4186 Hz on the 25 % pulse; 260 ms | `sound.success`: only once the action succeeded — `devices::Play(sound::Word::kSuccess)`, the status line's success news (`Cue::kSuccess`), and a setup page write that took (`PageCue`, [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic), The setup page's cue) |
 | `kSoundRecordingStart` | 3520, then 5274 Hz on the 25 % pulse; 235 ms | `sound.recording-start` — before the recording, never in it |
 | `kSoundRecordingStop` | 5274, then 3520 Hz on the 25 % pulse; 235 ms | `sound.recording-stop` |
 | `kSoundLock`, `kSoundUnlock` | 4186 then 3136 Hz, and the pair rising, on the full square; 45 ms notes round a 15 ms rest, 105 ms | `sound.lock`, `sound.unlock`: the Sticky locks or unlocks — `lvgl_display::PlayCue(Cue::kLock)` and `Cue::kUnlock` from the lock screen (below) |
 | `kSoundBandLowHz`, `kSoundBandHighHz` | 2000, 6000 Hz | `sound.band-low`, `sound.band-high`: every pitch between, round the buzzer's 4 kHz resonance; the header's `static_assert`s hold the eight to it as it compiles (§6), and `tests/host/sound_rules_test.cpp` checks the sounds as played `[HOST]` |
 | `kSoundTickMaxMs`, `kSoundMaxMs` | 40, 600 ms | `sound.tick-max`, `sound.max`: a tick's longest and any other sound's, held by the same two |
 | `kWaitIndicatorDelayMs` | 1000 ms | Declared for DESIGN.md's rule — a wait's indicator drawn only once the wait has run this long, `motion.wait-indicator`; no screen has a wait indicator yet |
-| `kSelfUpdateMinMs` | 5000 ms | Declared for DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`; no code uses or enforces it, since no screen redraws itself on a timer |
+| `kSelfUpdateMinMs` | 5000 ms | Declared for DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`; no code enforces it. Two repeating timers run at it: the bench build's sensor and power pages refresh at `kSelfUpdateMinMs` (`hw_test.cpp`), and on Wi-Fi a focused network row pages a long name at `kMotionSelfUpdateDelayMs`, the same 5 s (`network_row.cpp`). Two one-shot timers redraw once each and never repeat: a toast's outcome leaving after `motion.toast-dwell` and a password's last character hiding after `motion.password-reveal` |
 | `kClockTickMs` | 60000 ms | Declared for DESIGN.md's clock redraw, `motion.clock-tick`: the live model redraws the bars when the clock's minute turns, read every 2 s, not on a timer of this period, so the tick stays on the minute (docs/FOLLOUP_UI_PORT.md §19) |
 | `kMotionKeyRepeatDelayMs` | 600 ms | How long UP or DOWN is held before it steps again, `motion.key-repeat-delay` — `kKeyRepeatDelayUs` in `key_rules.h`, which also lets a step that drew nothing be followed this long after it |
 | `kMotionKeyRepeatPeriodMs` | 500 ms | How often a held UP or DOWN steps after that, `motion.key-repeat-period` — `kKeyRepeatPeriodUs` in `key_rules.h` |
+| `kMotionToastDwellDelayMs` | 5000 ms | How long a toast's outcome stands before it leaves by itself, `motion.toast-dwell` — `ToastDwellMs` in `toast_rules.h`, 0 for a wait, timed by an LVGL timer in `toast.cpp` ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)) |
 
 - **The eight sound words are DESIGN.md's `sound.*` tokens, and `devices` plays them by word** (`sounds.h`: `kSounds`, in
   `sound::Word`'s order, `devices::Play(Word)`); the
@@ -1213,8 +1214,8 @@ their value on each refresh — the design check reads them (§7).
 ## 12. The select sheet
 
 - **The sheet is the dropdown's open hook**: `widgets::MakeDropdown` installs `OpenSelectSheet` as the field's opener, so OK or a tap
-  on the field opens the sheet; `SetDropdownOpener` swaps in another. A choice is `ChooseDropdown`, which sends
-  `LV_EVENT_VALUE_CHANGED` once and only for a change.
+  on the field opens the sheet; `SetDropdownOpener` swaps in another. A choice is `ChooseDropdown` (The choice's events,
+  below).
 - **Its height is a token sum** (`components/widgets/src/internal/sheet_rules.h`): 4 outline, 16, the title's 36 line box, 16, the
   rows' band (64 n + 16 (n − 1)), 16 and the foot's 96 — 488 px for four rows (top at y 312), 408 for three, 328 for two. A list of
   fewer options than a page draws only its rows. It is `spacing.content` + 2 × `spacing.edge` wide plus 4 px each side
@@ -1241,6 +1242,11 @@ their value on each refresh — the design check reads them (§7).
   buttons back to the sheet's chosen row, ringed if it was.
 - **The kit page** shows a dropdown of three options, one of eight whose last option is two lines, and a disabled one; opening
   the sheet and walking it is a gate 3 look for the scrolled page behind and the partial refreshes.
+
+### The choice's events
+
+`ChooseDropdown` sends `LV_EVENT_VALUE_CHANGED` once and only for a change, then `LV_EVENT_READY` for any row chosen,
+the checked one too, so a page can tell the person picked it (Time's zone, FOLLOUP_UI_PORT §17). Cancel sends neither.
 
 ### The save sheet
 

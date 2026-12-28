@@ -93,11 +93,18 @@ void SetDropdownSelected(Dropdown *dropdown, int index)
 
 void ChooseDropdown(Dropdown *dropdown, int index)
 {
-    if (index < 0 || index >= dropdown->count || index == dropdown->selected) {
+    if (index < 0 || index >= dropdown->count) {
         return;
     }
-    SetDropdownSelected(dropdown, index);
-    lv_obj_send_event(dropdown->field, LV_EVENT_VALUE_CHANGED, nullptr);
+    // The field, kept: a handler that deletes it frees `dropdown` too (OnDelete), and the send then says so.
+    lv_obj_t *field = dropdown->field;
+    if (index != dropdown->selected) {
+        SetDropdownSelected(dropdown, index);
+        if (lv_obj_send_event(field, LV_EVENT_VALUE_CHANGED, nullptr) == LV_RESULT_INVALID) {
+            return;
+        }
+    }
+    lv_obj_send_event(field, LV_EVENT_READY, nullptr);  // every row the person chose, the checked one too
 }
 
 void SetDropdownEnabled(Dropdown *dropdown, bool enabled, const char *reason)

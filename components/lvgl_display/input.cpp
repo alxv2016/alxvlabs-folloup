@@ -69,6 +69,7 @@ void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (
 std::atomic<bool (*)()> s_double_live{nullptr};   // whether OK pressed twice means something now: asked on the input task and on LVGL's, so it must be safe from either
 std::atomic<void (*)()> s_double_pressed{nullptr};  // OK pressed twice: runs on LVGL's task
 std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_UI_PORT §19)
+void (*s_ok_key)(bool down) = nullptr;  // SetOkKeyHook: OK's key down and up, on LVGL's task
 
 // Whether OK pressed twice means something now: the lock's answer, asked on the input task at a press and on LVGL's at a release.
 bool DoubleLive()
@@ -441,6 +442,9 @@ void TakeKeyEvent(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
         pad.repeat.Release();  // the release stops the stepping at once
     }
     if (e.key == LV_KEY_ENTER) {
+        if (s_ok_key != nullptr) {
+            s_ok_key(e.pressed);  // the key-down at once; the key-up before the release's own press, read next
+        }
         if (!e.pressed) {
             TakeOkRelease(pad, e);
         }
@@ -589,6 +593,11 @@ void SetOkHoldHandlers(void (*began)(), void (*ended)())
 void SetUpOkChordHandler(void (*chord)())
 {
     s_chord = chord;
+}
+
+void SetOkKeyHook(void (*hook)(bool down))
+{
+    s_ok_key = hook;
 }
 
 void SetOkDoublePressHandlers(bool (*live)(), void (*pressed)())

@@ -7,12 +7,16 @@
 // rejoined; a join's three steps and the password handed on unchanged and never logged; the disconnect's and the
 // forget's wait for the service, bounded at half a second; the forget's name decoded from the query; and the Gemini
 // key's save and delete run on a task of their own (portal_flash.cpp, real), the key handed on and never logged, with
-// their refusals.
+// their refusals; and the time's zone and moment, over a stand-in of timezone_service, on that same task, the zone
+// first, a refusal leaving the zone as it was. Every write but a scan tells its outcome through SetWriteHandler, on the
+// server's task, once the route decided it — done, a join started with its count, or failed — and a request refused
+// before the route read it tells nothing (TestOutcomes).
 // host-sources: components/web_portal/portal_api.cpp components/web_portal/portal_flash.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Run: bash tests/host/run.sh portal_api
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -24,7 +28,17 @@
 #include "esp_log.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "timezone_service.h"
+#include "web_portal.h"
 #include "wifi_service.h"
+#ifdef PORTAL_API_BENCH_TEST
+#include <functional>
+#include <unistd.h>
+
+#include "../../components/folloup/page_bench.h"
+#include "../../components/web_portal/portal_logic.h"
+#include "app_hooks.h"
+#endif
 
 namespace ws = wifi_service;
 
@@ -125,6 +139,40 @@ BaseType_t RunTask(void (*task)(void *), const char *name, void *arg)
 
 std::vector<std::string> s_log;
 void Heard(const char *, const char *line) { s_log.emplace_back(line); }
+
+// --- The time service, and who hears the page's time -----------------------------------------------------------------
+
+struct Clock {
+    int zone = 0;              // North_America_Eastern
+    int zone_writes_ok = 99;   // how many more zone writes NVS takes
+    int zone_writes = 0;
+    bool clock_ok = true;      // the RTC and NVS take a time set by hand
+    int clock_writes = 0;
+    std::tm set = {};          // the last time set, as handed on
+    bool from_phone = false;   // and whether it went as the phone's clock (SetPhoneDateTime), else by hand
+    std::string steps;         // "zone " and "clock " in the order they were asked
+    bool on_save_task = true;  // every write ran on the task portal_flash.cpp made
+    std::vector<bool> told;    // each time write told that moved the zone or set the clock: whether the zone moved
+    bool told_on_server = true;  // and each on the server's task, after the save's task ended
+};
+Clock c;
+
+// Every write's outcome the handler was told, in order, whether each came on the server's task, and whether its
+// answer had already gone when it was told.
+std::vector<web_portal::WriteOutcome> s_outcomes;
+bool s_outcomes_on_server = true;
+std::vector<bool> s_told_after_answer;
+
+void Told(const web_portal::WriteOutcome &outcome)
+{
+    s_outcomes.push_back(outcome);
+    s_outcomes_on_server = s_outcomes_on_server && s_running.empty();
+    s_told_after_answer.push_back(s_answer.status != 0 || !s_answer.error.empty());
+    if (outcome.write == web_portal::PageWrite::kTime && (outcome.zone_moved || outcome.clock_set)) {
+        c.told.push_back(outcome.zone_moved);
+        c.told_on_server = c.told_on_server && s_running.empty();
+    }
+}
 
 // --- The routes, as RegisterApi gives them ---------------------------------------------------------------------------
 
@@ -287,6 +335,51 @@ bool ClearStoredApiKey()
     return g.clear_ok;
 }
 }  // namespace gemini_service
+
+namespace timezone_service {
+// The service's catalogue, in its order (timezone_service.cpp's kZones).
+const char *ZoneName(int index)
+{
+    static const char *const kNames[kZoneCount] = {
+        "North_America_Eastern", "North_America_Central", "North_America_Mountain", "North_America_Pacific",
+        "North_America_Alaska",  "North_America_Hawaii",  "UTC",                    "UK",
+        "Central_Europe",        "Eastern_Europe",        "Japan",                  "China",
+        "Australia_Eastern",     "Australia_Central",     "Australia_Western",
+    };
+    return index >= 0 && index < kZoneCount ? kNames[index] : nullptr;
+}
+int ZoneIndex() { return c.zone; }
+bool SetZone(int index)
+{
+    ++c.zone_writes;
+    c.steps += "zone ";
+    c.on_save_task = c.on_save_task && s_running == "portal_save";
+    if (index == c.zone) {
+        return true;  // already the zone: no write, as the service
+    }
+    if (c.zone_writes_ok-- <= 0) {
+        return false;
+    }
+    c.zone = index;
+    return true;
+}
+namespace {
+bool SetClock(const std::tm &local, bool from_phone)
+{
+    ++c.clock_writes;
+    c.steps += "clock ";
+    c.on_save_task = c.on_save_task && s_running == "portal_save";
+    c.from_phone = from_phone;
+    if (!c.clock_ok) {
+        return false;
+    }
+    c.set = local;
+    return true;
+}
+}  // namespace
+bool SetManualDateTime(const std::tm &local) { return SetClock(local, false); }
+bool SetPhoneDateTime(const std::tm &local) { return SetClock(local, true); }
+}  // namespace timezone_service
 
 namespace {
 
@@ -466,7 +559,14 @@ void TestDisconnect()
     Reset();
     s.settle_after = -1;
     Call("/api/wifi/disconnect", HTTP_POST, "{}");
-    Check(Answered(200) && s.delays == 50, "a service that never answers: the state after half a second, 50 steps");
+    Check(Refused("busy", false) && s.delays == 50,
+          "a station still joined after half a second, 50 steps: busy, never a success");
+    Reset();
+    s.settle_after = -1;
+    s.ui.connected = false;
+    s.ui.joining = true;
+    Call("/api/wifi/disconnect", HTTP_POST, "{}");
+    Check(Refused("busy", false), "a join still running after half a second: busy");
     Reset();
     s.ui.wifi_enabled = false;
     Call("/api/wifi/disconnect", HTTP_POST, "{}");
@@ -489,6 +589,11 @@ void TestForget()
     Check(Refused("bad_value", false), "no name: bad_value");
     Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=bad%2");
     Check(Refused("bad_value", false), "a name badly escaped: bad_value");
+    Reset();
+    s.settle_after = -1;  // the erase failed: the service keeps the name saved
+    Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=Home");
+    Check(Refused("save_failed", false) && s.forgot == "Home" && s.delays == 50,
+          "still saved after half a second: save_failed, never a success");
     Reset();
     s.queue_ok = false;
     Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=Home");
@@ -566,6 +671,565 @@ void TestKeyDelete()
     host_stub::g_task_create = nullptr;
 }
 
+// The glass was told these zone moves, in order, each on the server's task.
+bool ToldOnServer(const std::vector<bool> &want)
+{
+    return c.told == want && c.told_on_server;
+}
+
+// The time: a zone, a moment set by hand, or both, the zone first, on the save's own task, as Time's Save does; the
+// glass told once on the server's task when the clock was set or the zone moved.
+void TestTime()
+{
+    Reset();
+    c = Clock{};
+    host_stub::g_task_create = RunTask;
+    web_portal::SetWriteHandler(Told);
+    const auto told = ToldOnServer;
+
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"North_America_Pacific\"}");
+    Check(Answered(200) && c.zone == 3 && c.clock_writes == 0 && told({true}),
+          "a zone alone: kept, the clock left running, the glass told the zone moved, 200");
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"North_America_Pacific\"}");
+    Check(Answered(200) && c.zone == 3 && told({true}), "the zone it already is: 200, nothing to tell");
+
+    c.told.clear();
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2026-12-20T14:32:07\"}");
+    Check(Answered(200) && c.clock_writes == 1 && c.set.tm_year == 126 && c.set.tm_mon == 11 &&
+              c.set.tm_mday == 20 && c.set.tm_hour == 14 && c.set.tm_min == 32 && c.set.tm_sec == 7 &&
+              c.zone == 3 && !c.from_phone && told({false}),
+          "a moment alone, no source: set by hand as the wall time sent, the zone kept, the glass told, 200");
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2026-12-20T14:33:08\",\"source\":\"phone\"}");
+    Check(Answered(200) && c.clock_writes == 2 && c.from_phone && c.set.tm_sec == 8 && told({false, false}),
+          "source phone: the phone's clock, network time left on, the glass told, 200");
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2026-12-20T14:34:00\",\"source\":\"hand\"}");
+    Check(Answered(200) && c.clock_writes == 3 && !c.from_phone, "source hand: set by hand, 200");
+
+    c = Clock{};
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2027-01-02T03:04:05\",\"zone\":\"Japan\"}");
+    Check(Answered(200) && c.steps == "zone clock " && c.zone == 10 && c.set.tm_year == 127 && told({true}),
+          "both: the zone first, then the moment read in it, told once, 200");
+    Check(c.on_save_task, "every write ran on the save's own task, never the server's");
+
+    web_portal::SetWriteHandler(nullptr);
+    c = Clock{};
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\"}");
+    Check(Answered(200) && c.zone == 7, "with no one to tell: kept all the same");
+    host_stub::g_task_create = nullptr;
+}
+
+// PUT /api/time's refusals: each malformed body refused before the service, and a body over its limit.
+void TestTimeRefused()
+{
+    Reset();
+    host_stub::g_task_create = RunTask;
+    web_portal::SetWriteHandler(Told);
+
+    c = Clock{};
+    const char *refused[] = {
+        "{}",
+        "{\"agent\":\"gemini\"}",
+        "{\"zone\":\"Mars\"}",
+        "{\"zone\":3}",
+        "{\"zone\":null}",
+        "{\"local\":\"2019-12-31T23:59:59\"}",
+        "{\"local\":\"2080-01-01T00:00:00\"}",
+        "{\"local\":\"2026-02-29T10:00:00\"}",
+        "{\"local\":\"2026-12-20T14:32\"}",
+        "{\"local\":20261220}",
+        "{\"zone\":\"Japan\",\"local\":\"2026-12-20 14:32:00\"}",
+        "{\"zone\":\"Atlantis\",\"local\":\"2026-12-20T14:32:00\"}",
+        "{\"local\":\"2026-12-20T14:32:00\",\"source\":\"network\"}",
+        "{\"local\":\"2026-12-20T14:32:00\",\"source\":1}",
+        "{\"local\":\"2026-12-20T14:32:00\",\"source\":null}",
+        "{\"zone\":\"Japan\",\"source\":\"phone\"}",
+    };
+    bool all_bad = true;
+    for (const char *body : refused) {
+        Call("/api/time", HTTP_PUT, body);
+        all_bad = all_bad && Refused("bad_value", false);
+    }
+    Check(all_bad, "no member, another member only, a zone not listed or not text, a moment out of form, of the "
+                   "years or of the calendar, one of two bad, or a source not phone or hand or with no moment: "
+                   "bad_value");
+    Check(c.zone_writes == 0 && c.clock_writes == 0 && c.told.empty(), "none of them reached the service");
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"" + std::string(260, 'z') + "\"}");
+    Check(Refused("too_large", true), "a body over the time's 256 bytes: too_large, closed");
+    web_portal::SetWriteHandler(nullptr);
+    host_stub::g_task_create = nullptr;
+}
+
+// PUT /api/time's failed saves: NVS's, the RTC's and a missing task's, which leave the zone as it was or tell the glass
+// the one it moved.
+void TestTimeFailed()
+{
+    Reset();
+    host_stub::g_task_create = RunTask;
+    web_portal::SetWriteHandler(Told);
+    const auto told = ToldOnServer;
+
+    c = Clock{};
+    c.zone_writes_ok = 0;
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\",\"local\":\"2026-12-20T14:32:00\"}");
+    Check(Refused("save_failed", false) && c.zone == 0 && c.clock_writes == 0 && c.told.empty(),
+          "NVS refused the zone: save_failed, nothing changed, nothing told");
+    c = Clock{};
+    c.clock_ok = false;
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2026-12-20T14:32:00\"}");
+    Check(Refused("save_failed", false) && c.told.empty(), "the RTC refused the moment: save_failed, nothing told");
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\",\"local\":\"2026-12-20T14:32:00\"}");
+    Check(Refused("save_failed", false) && c.zone == 0 && c.steps == "clock zone clock zone " && c.told.empty(),
+          "both, the moment refused: the zone put back as it was, save_failed, nothing told");
+    c = Clock{};
+    c.clock_ok = false;
+    c.zone_writes_ok = 1;
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\",\"local\":\"2026-12-20T14:32:00\"}");
+    Check(Refused("save_failed", false) && c.zone == 7 && told({true}),
+          "both, the moment refused and the zone not put back: save_failed, the glass told the zone moved");
+
+    c = Clock{};
+    s_task_fails = true;
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\"}");
+    Check(Refused("save_failed", false) && c.zone_writes == 0 && c.told.empty(),
+          "no task for the save: save_failed, nothing written, nothing told");
+    s_task_fails = false;
+
+    web_portal::SetWriteHandler(nullptr);
+    host_stub::g_task_create = nullptr;
+}
+
+// Exactly one outcome was told since `from`: `write`'s, as `result`.
+bool ToldOne(size_t from, web_portal::PageWrite write, web_portal::WriteResult result)
+{
+    return s_outcomes.size() == from + 1 && s_outcomes.back().write == write && s_outcomes.back().result == result;
+}
+
+// The outcomes' tests over a fresh Sticky, each heard by Told; OutcomesEnd puts the stand-ins back.
+void OutcomesBegin()
+{
+    Reset();
+    g = Gemini{};
+    c = Clock{};
+    host_stub::g_task_create = RunTask;
+    host_stub::g_task_delay = Worker;
+    s_outcomes.clear();
+    s_told_after_answer.clear();
+    s_outcomes_on_server = true;
+    web_portal::SetWriteHandler(Told);
+}
+void OutcomesEnd()
+{
+    web_portal::SetWriteHandler(nullptr);
+    host_stub::g_task_create = nullptr;
+    host_stub::g_task_delay = nullptr;
+}
+
+// A request the route never read — another Host, too large, not JSON, never sent, no object — tells nothing, and
+// neither does a scan.
+void TestOutcomesUntold()
+{
+    OutcomesBegin();
+    Call("/api/wifi/scan", HTTP_POST, "{}");
+    Call("/api/wifi/scan", HTTP_POST, "{}", "auto=1");
+    s.ui.wifi_enabled = false;
+    Call("/api/wifi/scan", HTTP_POST, "{}");
+    s.ui.wifi_enabled = true;
+    Check(s_outcomes.empty(), "a scan, the page's own or the person's, started or refused: never told");
+
+    CallWith("/api/wifi/join", HTTP_POST, "{\"ssid\":\"Studio\"}", [](Request &r) { r.headers["Host"] = "evil.example"; });
+    CallWith("/api/wifi/join", HTTP_POST, std::string(1025, ' '), [](Request &) {});
+    CallWith("/api/key", HTTP_PUT, "{}", [](Request &r) { r.headers["Content-Type"] = "text/plain"; });
+    CallWith("/api/time", HTTP_PUT, "{\"zone\":\"UK\"}", [](Request &r) { r.recv_fails = true; });
+    Call("/api/wifi/disconnect", HTTP_POST, "[1]");
+    Check(s_outcomes.empty() && c.zone_writes == 0, "a request the route never read: nothing told");
+    OutcomesEnd();
+}
+
+// Wi-Fi's writes: a join started is told with the service's count once its 202 has gone; a disconnect only once the
+// station has left, and a forget only once the network is no longer saved; every refusal is a failure.
+void TestOutcomesWifi()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    OutcomesBegin();
+    size_t n = s_outcomes.size();
+    s.ui.join_generation = 6;
+    Call("/api/wifi/join", HTTP_POST, "{\"ssid\":\"Studio\",\"password\":\"hunter22\"}");
+    Check(Answered(202) && ToldOne(n, PageWrite::kJoin, WriteResult::kStarted) &&
+              s_outcomes.back().join_generation == 6,
+          "a join started: told as started, with the service's count for it, and no outcome yet");
+    Check(s_told_after_answer.back(), "and told after its 202 went, so the display's lock never holds the reply");
+    n = s_outcomes.size();
+    s.ui.joining = true;
+    Call("/api/wifi/join", HTTP_POST, "{\"ssid\":\"Studio\",\"password\":\"hunter22\"}");
+    s.ui.joining = false;
+    Check(Refused("busy", false) && ToldOne(n, PageWrite::kJoin, WriteResult::kFailed), "a join refused busy: failed");
+    Check(!s_told_after_answer.back(), "a refusal is told before its answer");
+    n = s_outcomes.size();
+    Call("/api/wifi/join", HTTP_POST, "{\"ssid\":\"Nowhere\"}");
+    Check(ToldOne(n, PageWrite::kJoin, WriteResult::kFailed), "a join to a network neither saved nor heard: failed");
+
+    n = s_outcomes.size();
+    Call("/api/wifi/disconnect", HTTP_POST, "{}");
+    Check(Answered(200) && ToldOne(n, PageWrite::kDisconnect, WriteResult::kDone) && !s_told_after_answer.back(),
+          "a disconnect: done, told before its answer");
+    n = s_outcomes.size();
+    Call("/api/wifi/disconnect", HTTP_POST, "{}");
+    Check(Refused("not_found", false) && ToldOne(n, PageWrite::kDisconnect, WriteResult::kFailed),
+          "a disconnect with nothing joined: failed");
+    Reset();
+    s.settle_after = -1;
+    n = s_outcomes.size();
+    Call("/api/wifi/disconnect", HTTP_POST, "{}");
+    Check(ToldOne(n, PageWrite::kDisconnect, WriteResult::kFailed), "a station still joined at the wait's end: failed");
+
+    Reset();
+    n = s_outcomes.size();
+    Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=Home");
+    Check(Answered(200) && ToldOne(n, PageWrite::kForget, WriteResult::kDone), "a forget: done");
+    n = s_outcomes.size();
+    Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=Elsewhere");
+    Check(ToldOne(n, PageWrite::kForget, WriteResult::kFailed), "a forget of a network not saved: failed");
+    Reset();
+    s.settle_after = -1;
+    n = s_outcomes.size();
+    Call("/api/wifi/saved", HTTP_DELETE, "", "ssid=Home");
+    Check(ToldOne(n, PageWrite::kForget, WriteResult::kFailed), "a network still saved at the wait's end: failed");
+    OutcomesEnd();
+}
+
+// The key's and the time's writes: done when stored, erased or kept, failed for any refusal; the time's tells what
+// moved. Each on the server's task, never the save's.
+void TestOutcomesKeyAndTime()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    OutcomesBegin();
+    size_t n = s_outcomes.size();
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"AIzaKey\"}");
+    Check(Answered(200) && ToldOne(n, PageWrite::kKeySave, WriteResult::kDone), "a key stored: done");
+    n = s_outcomes.size();
+    g.result = gemini_service::KeyResult::kNotStored;
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"AIzaKey\"}");
+    g.result = gemini_service::KeyResult::kStored;
+    Check(ToldOne(n, PageWrite::kKeySave, WriteResult::kFailed), "a key NVS refused: failed");
+    n = s_outcomes.size();
+    Call("/api/key", HTTP_PUT, "{\"agent\":\"gemini\",\"key\":\"has space\"}");
+    Check(ToldOne(n, PageWrite::kKeySave, WriteResult::kFailed), "a key no key could be: failed");
+    n = s_outcomes.size();
+    Call("/api/key", HTTP_DELETE, "", "agent=gemini");
+    Check(Answered(200) && ToldOne(n, PageWrite::kKeyDelete, WriteResult::kDone), "a key erased: done");
+
+    n = s_outcomes.size();
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\"}");
+    Check(ToldOne(n, PageWrite::kTime, WriteResult::kDone) && s_outcomes.back().zone_moved &&
+              !s_outcomes.back().clock_set,
+          "a zone moved: done, the zone moved and no clock set");
+    n = s_outcomes.size();
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"UK\"}");
+    Check(ToldOne(n, PageWrite::kTime, WriteResult::kDone) && !s_outcomes.back().zone_moved,
+          "the zone it already is: done, nothing moved");
+    n = s_outcomes.size();
+    Call("/api/time", HTTP_PUT, "{\"local\":\"2026-12-20T14:32:07\"}");
+    Check(ToldOne(n, PageWrite::kTime, WriteResult::kDone) && s_outcomes.back().clock_set,
+          "a moment: done, the clock set");
+    n = s_outcomes.size();
+    Call("/api/time", HTTP_PUT, "{\"zone\":\"Mars\"}");
+    Check(ToldOne(n, PageWrite::kTime, WriteResult::kFailed) && !s_outcomes.back().zone_moved,
+          "a zone not listed: failed, nothing moved");
+    Check(s_outcomes_on_server, "each told on the server's task, never the save's");
+    OutcomesEnd();
+}
+
+// Every write but a scan tells the Sticky its outcome once the route decided it, on the server's task: done, a join
+// started with the service's count, or failed for any refusal the route made (FOLLOUP_UI_PORT §19, The setup page's
+// cue).
+void TestOutcomes()
+{
+    TestOutcomesUntold();
+    TestOutcomesWifi();
+    TestOutcomesKeyAndTime();
+}
+
+#ifdef PORTAL_API_BENCH_TEST
+// --- The bench build's time write and its word ------------------------------------------------------------------------
+
+// What one write did, through the route or the bench's way in: its answer, what it told, and what the clock took.
+struct Effect {
+    uint16_t status = 0;
+    std::string refusal;
+    std::vector<web_portal::WriteOutcome> told;
+    Clock clock;
+};
+bool Same(const Effect &a, const Effect &b)
+{
+    bool same = a.status == b.status && a.refusal == b.refusal && a.told.size() == b.told.size() &&
+                a.clock.zone == b.clock.zone && a.clock.steps == b.clock.steps &&
+                a.clock.from_phone == b.clock.from_phone && a.clock.clock_writes == b.clock.clock_writes &&
+                a.clock.on_save_task == b.clock.on_save_task && a.clock.set.tm_year == b.clock.set.tm_year &&
+                a.clock.set.tm_mon == b.clock.set.tm_mon && a.clock.set.tm_mday == b.clock.set.tm_mday &&
+                a.clock.set.tm_hour == b.clock.set.tm_hour && a.clock.set.tm_min == b.clock.set.tm_min &&
+                a.clock.set.tm_sec == b.clock.set.tm_sec;
+    for (size_t i = 0; same && i < a.told.size(); ++i) {
+        same = a.told[i].write == b.told[i].write && a.told[i].result == b.told[i].result &&
+               a.told[i].zone_moved == b.told[i].zone_moved && a.told[i].clock_set == b.told[i].clock_set;
+    }
+    return same;
+}
+
+// The clock and the outcomes as `start` leaves them, then `write` run.
+template <typename Write>
+Effect Run(const Clock &start, Write write)
+{
+    c = start;
+    s_outcomes.clear();
+    Effect e;
+    write(e);
+    e.told = s_outcomes;
+    e.clock = c;
+    return e;
+}
+Effect ByRoute(const Clock &start, const std::string &body)
+{
+    return Run(start, [&body](Effect &e) {
+        Call("/api/time", HTTP_PUT, body);
+        e.status = s_answer.error.empty() ? s_answer.status : web_portal::StatusOf(s_answer.error.c_str());
+        e.refusal = s_answer.error;
+    });
+}
+Effect ByBench(const Clock &start, const std::string &body)
+{
+    return Run(start, [&body](Effect &e) {
+        const web_portal::BenchAnswer answer = web_portal::BenchTimeWrite(body.c_str());
+        e.status = answer.status;
+        e.refusal = answer.refusal != nullptr ? answer.refusal : "";
+    });
+}
+
+// Every body, the route's and the bench's way in run from the same clock: answered, saved and told the same.
+void TestBenchTimeSameAsRoute()
+{
+    Clock refusing_zone;
+    refusing_zone.zone_writes_ok = 0;
+    Clock refusing_clock;
+    refusing_clock.clock_ok = false;
+    Clock half;
+    half.clock_ok = false;
+    half.zone_writes_ok = 1;
+    const struct {
+        const char *body;
+        Clock start;
+    } cases[] = {
+        {"{\"zone\":\"Japan\"}", Clock{}},
+        {"{\"zone\":\"North_America_Eastern\"}", Clock{}},
+        {"{\"local\":\"2026-12-20T14:32:07\",\"source\":\"phone\"}", Clock{}},
+        {"{\"local\":\"2026-12-20T14:32:07\",\"source\":\"hand\"}", Clock{}},
+        {"{\"local\":\"2026-12-20T14:32:07\"}", Clock{}},
+        {"{\"zone\":\"UK\",\"local\":\"2027-01-02T03:04:05\",\"source\":\"phone\"}", Clock{}},
+        {"{}", Clock{}},
+        {"{\"zone\":\"Mars\"}", Clock{}},
+        {"{\"local\":\"bad\",\"source\":\"phone\"}", Clock{}},
+        {"{\"local\":\"2026-02-29T10:00:00\",\"source\":\"hand\"}", Clock{}},
+        {"{\"local\":\"2026-12-20T14:32:00\",\"source\":\"network\"}", Clock{}},
+        {"[1]", Clock{}},
+        {"{\"zone\":", Clock{}},
+        {"{\"a\":{\"b\":{\"c\":{\"d\":{}}}}}", Clock{}},
+        {"{\"zone\":\"UK\",\"local\":\"2026-12-20T14:32:00\"}", refusing_zone},
+        {"{\"local\":\"2026-12-20T14:32:00\"}", refusing_clock},
+        {"{\"zone\":\"UK\",\"local\":\"2026-12-20T14:32:00\"}", half},
+    };
+    bool all_same = true;
+    for (const auto &k : cases) {
+        const Effect route = ByRoute(k.start, k.body);
+        const Effect bench = ByBench(k.start, k.body);
+        if (!Same(route, bench)) {
+            all_same = false;
+            std::printf("      differs: %s (route %u %s, bench %u %s)\n", k.body, route.status, route.refusal.c_str(),
+                        bench.status, bench.refusal.c_str());
+        }
+    }
+    Check(all_same, "every body: answered, saved and told as PUT /api/time answers, saves and tells it");
+}
+
+// The bench's way in by itself: the size cap, a body no object, both writes in order, the task it tells on, no save
+// task, and no one to tell.
+void TestBenchTimeAnswers()
+{
+    const std::string over = "{\"zone\":\"" + std::string(260, 'z') + "\"}";
+    Effect e = ByBench(Clock{}, over);
+    Check(e.status == 413 && e.refusal == "too_large" && e.told.empty() && e.clock.zone_writes == 0,
+          "a body over the time's 256 bytes: 413 too_large, nothing written or told, as the route's");
+    e = ByBench(Clock{}, "[1]");
+    Check(e.status == 400 && e.refusal == "bad_value" && e.told.empty(), "a body no object: bad_value, never told");
+    e = ByBench(Clock{}, "{\"zone\":\"Japan\",\"local\":\"2027-01-02T03:04:05\",\"source\":\"hand\"}");
+    Check(e.status == 200 && e.refusal.empty() && e.clock.steps == "zone clock " && e.clock.on_save_task &&
+              e.told.size() == 1 && e.told[0].zone_moved && e.told[0].clock_set,
+          "both: the zone first, then the moment, each on portal_save, told once");
+    Check(s_outcomes_on_server, "every outcome told on the caller's task, never portal_save's");
+    s_task_fails = true;
+    e = ByBench(Clock{}, "{\"zone\":\"UK\"}");
+    s_task_fails = false;
+    Check(e.status == 500 && e.refusal == "save_failed" && e.clock.zone_writes == 0 && e.told.size() == 1 &&
+              e.told[0].result == web_portal::WriteResult::kFailed,
+          "no task for the save: 500 save_failed, nothing written, told as failed");
+    web_portal::SetWriteHandler(nullptr);
+    e = ByBench(Clock{}, "{\"zone\":\"UK\"}");
+    Check(e.status == 200 && e.clock.zone == 7, "with no one to tell: kept all the same");
+}
+
+// BenchTimeWrite is PUT /api/time with the HTTP hop skipped: every body the route reads answers, saves and tells the
+// same from the same clock, on portal_save, told on its caller's task. One OutcomesBegin spans both parts, so the
+// check of the caller's task covers every case's outcome.
+void TestBenchTime()
+{
+    OutcomesBegin();
+    TestBenchTimeSameAsRoute();
+    TestBenchTimeAnswers();
+    OutcomesEnd();
+}
+
+// Runs `what` and returns what it printed to stdout.
+std::string Capture(const std::function<void()> &what)
+{
+    std::fflush(stdout);
+    char path[] = "/tmp/portal_api_bench_test_XXXXXX";
+    const int fd = mkstemp(path);
+    const int saved = dup(STDOUT_FILENO);
+    dup2(fd, STDOUT_FILENO);
+    what();
+    std::fflush(stdout);
+    dup2(saved, STDOUT_FILENO);
+    close(saved);
+    std::string out;
+    char buf[1024];
+    lseek(fd, 0, SEEK_SET);
+    for (ssize_t n; (n = read(fd, buf, sizeof buf)) > 0;) {
+        out.append(buf, static_cast<size_t>(n));
+    }
+    close(fd);
+    unlink(path);
+    return out;
+}
+std::string Word(const char *line)
+{
+    return Capture([line] { app_hooks::RunConsoleWord(line); });
+}
+
+void InstallPageWord()
+{
+    static bool installed = false;
+    if (!installed) {
+        folloup::page_bench::Install();
+        app_hooks::Seal();
+        installed = true;
+    }
+}
+
+// `page …`: each write it takes is the page's body run through the route's work, answered in one line.
+void TestPageWord()
+{
+    InstallPageWord();
+    OutcomesBegin();
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+
+    Check(Word("page zone 3") == "@page 200\n" && c.zone == 3 && c.clock_writes == 0 &&
+              ToldOne(0, PageWrite::kTime, WriteResult::kDone) && s_outcomes.back().zone_moved,
+          "page zone 3: North_America_Pacific kept, the clock left running, told the zone moved, @page 200");
+    Check(Word("page time phone 2026-12-20T14:32:07") == "@page 200\n" && c.from_phone && c.set.tm_year == 126 &&
+              c.set.tm_mon == 11 && c.set.tm_mday == 20 && c.set.tm_hour == 14 && c.set.tm_min == 32 &&
+              c.set.tm_sec == 7 && s_outcomes.back().clock_set,
+          "page time phone: Sync time's write, the phone's clock with its seconds, network time left on");
+    Check(Word("page time hand 2026-12-20T14:33:08") == "@page 200\n" && !c.from_phone && c.set.tm_sec == 8,
+          "page time hand: Set by hand's write, a time set by hand");
+    c = Clock{};
+    Check(Word("page zone 10 time phone 2027-01-02T03:04:05") == "@page 200\n" && c.steps == "zone clock " &&
+              c.zone == 10 && c.from_phone && c.set.tm_year == 127 && c.on_save_task,
+          "page zone 10 time phone: one write, the zone first, then the moment, on portal_save");
+    Check(Word("page  zone   7 ") == "@page 200\n" && c.zone == 7, "spaces between the words are one");
+
+    size_t n = s_outcomes.size();
+    c = Clock{};
+    Check(Word("page time bad") == "@page 400 bad_value\n" && c.zone_writes == 0 && c.clock_writes == 0 &&
+              ToldOne(n, PageWrite::kTime, WriteResult::kFailed),
+          "page time bad: the route refuses it, 400 bad_value, nothing written, told as failed for the error cue");
+    n = s_outcomes.size();
+    Check(Word("page time hand 2026-02-30T10:00:00") == "@page 400 bad_value\n" && c.clock_writes == 0 &&
+              ToldOne(n, PageWrite::kTime, WriteResult::kFailed),
+          "a moment not in the calendar: the route judges it, 400 bad_value, told as failed");
+    n = s_outcomes.size();
+    Check(Word("page time phone 2026-12-20T14:32") == "@page 400 bad_value\n" &&
+              ToldOne(n, PageWrite::kTime, WriteResult::kFailed),
+          "a moment out of the page's form: the route judges it, 400 bad_value");
+    c.clock_ok = false;
+    n = s_outcomes.size();
+    Check(Word("page time hand 2026-12-20T14:32:00") == "@page 500 save_failed\n" &&
+              ToldOne(n, PageWrite::kTime, WriteResult::kFailed),
+          "the RTC refused the moment: 500 save_failed, told as failed");
+    c.clock_ok = true;
+    Check(s_outcomes_on_server, "every outcome told on the console's task, never portal_save's");
+    Check(s.scans == 0 && s.joined_ssid.empty() && s.saved_joins == 0 && s.disconnects == 0 && s.forgot.empty() &&
+              g.saves == 0 && g.clears == 0,
+          "never a scan, a join, a disconnect, a forget or a key write");
+    OutcomesEnd();
+}
+
+// `page …` lines it cannot read: refused in one line, nothing written, nothing told; and no word for the network's or
+// the key's writes.
+void TestPageWordRefused()
+{
+    InstallPageWord();
+    OutcomesBegin();
+    const char *refused[] = {
+        "page",
+        "page zone",
+        "page zone 15",
+        "page zone 99",
+        "page zone 007",
+        "page zone -1",
+        "page zone x",
+        "page zone 3 time bad",
+        "page zone 3 time",
+        "page zone 3 time phone",
+        "page zone 3 hand 2026-12-20T14:32:07",
+        "page zone 3 time phone 2026-12-20T14:32:07 extra",
+        "page time",
+        "page time phone",
+        "page time now 2026-12-20T14:32:07",
+        "page time phone 2026-12-20T14:32:07 extra",
+        "page time phone 2026-12-20\"T14:32:07",
+        "page time phone 2026-12-20T14:32:07\\",
+        "page time phone 2026-12-20T14:32:07,\"zone\":\"UK\"",
+        "page time bad extra",
+        "page time phone 2026-12-20T14:32:07-2026-12-20T14:32:07-2026",
+        "page join Home",
+        "page disconnect",
+        "page forget Home",
+        "page scan",
+        "page key AIzaKey",
+        "page key",
+        "page wifi join Home hunter22",
+        "page zone 1 time phone a b c d",
+    };
+    bool all_refused = true;
+    for (const char *line : refused) {
+        const std::string out = Word(line);
+        const bool one_line = !out.empty() && out.find('\n') == out.size() - 1;
+        if (out.rfind("@page error ", 0) != 0 || !one_line || out.find("(try: ") == std::string::npos) {
+            all_refused = false;
+            std::printf("      not refused: \"%s\" -> %s", line, out.c_str());
+        }
+    }
+    Check(all_refused, "each line it cannot read: one line, @page error <why> (try: …)");
+    Check(s_outcomes.empty() && c.zone_writes == 0 && c.clock_writes == 0,
+          "none of them reached the route's work or the clock, and nothing was told");
+    Check(s.scans == 0 && s.joined_ssid.empty() && s.saved_joins == 0 && s.disconnects == 0 && s.forgot.empty() &&
+              g.saves == 0 && g.clears == 0,
+          "no word reaches Wi-Fi's writes or the key's");
+    OutcomesEnd();
+}
+#endif
+
 }  // namespace
 
 int main()
@@ -578,6 +1242,17 @@ int main()
     TestForget();
     TestKey();
     TestKeyDelete();
+    TestTime();
+    TestTimeRefused();
+    TestTimeFailed();
+    TestOutcomes();
+#ifdef PORTAL_API_BENCH_TEST
+    TestBenchTime();
+    TestPageWord();
+    TestPageWordRefused();
+    std::printf("portal_api_bench: %d checks, %d failed\n", checks, failures);
+#else
     std::printf("portal_api: %d checks, %d failed\n", checks, failures);
+#endif
     return failures == 0 ? 0 : 1;
 }

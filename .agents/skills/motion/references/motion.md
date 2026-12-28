@@ -225,9 +225,10 @@ refresh — is kept rare and never repeated back to back.**
 - **A full refresh is a flash** — the whole glass through black and white for about 1 s on a V2.0 and 1.6 s on a V1.0.
   It runs only on the occasions DESIGN → Motion → Nothing animates lists, and `WaitAfterFlash` keeps two from running
   back to back, so the glass never flashes more than once in a second (WCAG 2.3.1).
-- **Nothing updates itself faster than every 5 s**, the clock once a minute, and nothing leaves on a timer — a message
-  stays until the next change of screen or its caller retracts it (DESIGN → Motion → Waits and things that update on
-  their own).
+- **Nothing updates itself faster than every 5 s**, the clock once a minute. A toast's outcome leaves once, 5 s after
+  it shows (`motion.toast-dwell`), in one partial refresh with no press behind it, which counts toward the twenty; every
+  other message stays until the next change of screen or its caller retracts it (DESIGN → Motion → Waits and things that
+  update on their own).
 - **Every change's end state carries its meaning on its own**, so nothing is lost by looking away.
 
 ## 9. The refresh brief

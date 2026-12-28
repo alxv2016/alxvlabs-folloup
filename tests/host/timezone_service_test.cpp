@@ -2,7 +2,7 @@
 // computer with no board: the RTC (devices::ReadClock, devices::SetClock) and the system clock's write (settimeofday,
 // turned into host_settimeofday by tests/host/stubs/services/sys/time.h) are stand-ins the test sets. It checks that a
 // never-set or pre-2020 RTC leaves the clock unset; that a set one sets the system clock to its time, read as UTC, from
-// source `rtc`; that a manual time writes the RTC first, with its seconds at 0 and its weekday set, then the system
+// source `rtc`; that a manual time writes the RTC first, with its seconds kept and its weekday set, then the system
 // clock, from source `manual`; that 2020-01-01, where Time's rollers start, saves; and that a time before it, or one
 // the RTC refuses, writes nothing to the system clock. The zone (NVS stand-ins here): the kept one is applied at boot
 // before the RTC is read, the old's default when none is kept or its name is unknown; the floor is the local date, so
@@ -13,7 +13,8 @@
 // sync answered or not, China asks cn.pool.ntp.org, and a task that cannot start leaves nothing running. The override
 // (NVS stand-in "time_override"): a time set by hand turns it on, a restart reads it back, a join asks nothing while it
 // holds, Sync's answer ends it and a failed one keeps it, a time set by hand while a join's sync waits beats its answer
-// with the RTC read back, and Sync pressed after that time is the later word.
+// with the RTC read back, and Sync pressed after that time is the later word. The phone's clock sets the time and ends
+// the override, and a Sync waiting as it lands still succeeds.
 // host-sources: components/timezone_service/timezone_service.cpp
 // Build and run: bash tests/host/run.sh timezone_service
 
@@ -254,17 +255,17 @@ void TestBoot()
 
 void TestManual()
 {
-    // A manual time: the RTC first, its seconds at 0 and its weekday set, then the system clock.
+    // A manual time: the RTC first, its seconds kept and its weekday set, then the system clock.
     s_write_err = ESP_OK;
     s_system_result = 0;
     int rtc_writes = s_rtc_writes;
     int system_sets = s_system_sets;
-    Check(tz::SetManualDateTime(At(2027, 2, 3, 16, 5, 44)), "2027-02-03 16:05 saves");
-    Check(s_rtc_writes == rtc_writes + 1 && s_rtc_written.tm_sec == 0 && s_rtc_written.tm_hour == 16 &&
+    Check(tz::SetManualDateTime(At(2027, 2, 3, 16, 5, 44)), "2027-02-03 16:05:44 saves");
+    Check(s_rtc_writes == rtc_writes + 1 && s_rtc_written.tm_sec == 44 && s_rtc_written.tm_hour == 16 &&
               s_rtc_written.tm_wday == 3,
-          "the RTC is written 16:05:00, a Wednesday");
-    Check(s_system_sets == system_sets + 1 && s_system_epoch == Utc(2027, 2, 3, 16, 5),
-          "then the system clock, at 16:05:00 UTC");
+          "the RTC is written 16:05:44, a Wednesday");
+    Check(s_system_sets == system_sets + 1 && s_system_epoch == Utc(2027, 2, 3, 16, 5) + 44,
+          "then the system clock, at 16:05:44 UTC");
     Check(s_rtc_writes_at_system_set == s_rtc_writes, "the RTC is written before the system clock");
     Check(tz::GetSnapshot().time_source == tz::TimeSource::kManual, "the source is manual");
     Check(tz::IsOverridden() && s_override_kept && s_override_value == 1,
@@ -542,6 +543,49 @@ void TestOverrideRace()
 
 }
 
+// The phone's clock, the setup page's Sync time: the clock set, its seconds kept, and network time left on. It ends an
+// override, a join after it asks the network, and a Sync waiting when it lands still takes the network's answer as its
+// own (FOLLOUP_UI_PORT §19, The time set by hand).
+void TestPhoneTime()
+{
+    Check(tz::SetManualDateTime(At(2027, 3, 3, 8, 0)) && tz::IsOverridden(), "a time set by hand: the override on");
+    const int rtc_writes = s_rtc_writes;
+    Check(tz::SetPhoneDateTime(At(2027, 3, 3, 9, 15, 27)), "the phone's 09:15:27 saves");
+    Check(s_rtc_writes == rtc_writes + 1 && s_rtc_written.tm_sec == 27 &&
+              s_system_epoch == Utc(2027, 3, 3, 9, 15) + 27 && s_rtc_writes_at_system_set == s_rtc_writes,
+          "the RTC, then the system clock, its seconds kept");
+    Check(!tz::IsOverridden() && s_override_value == 0 && tz::GetSnapshot().time_source == tz::TimeSource::kManual,
+          "the override ends, in NVS too; the source is manual");
+    tz::SetNetworkConnected(false);
+    const int tasks = s_tasks_made;
+    tz::SetNetworkConnected(true);
+    Check(s_tasks_made == tasks + 1 && tz::IsSyncInProgress(), "network time on: the next join asks the network");
+    RunHeldTask();
+
+    // Sync pressed on Time, then the phone's clock while it waits: the answer stands, told as Sync's success.
+    const int handled = s_handled;
+    Check(tz::RequestSync() && tz::SetPhoneDateTime(At(2027, 3, 3, 10, 0)), "Sync, then the phone's clock lands");
+    RunHeldTask();
+    Check(s_handled == handled + 1 && s_handled_succeeded && s_handled_asked &&
+              tz::GetSnapshot().time_source == tz::TimeSource::kNtp,
+          "Sync's answer lands as its success, from source ntp");
+
+    // Set by hand, Sync pressed, then the phone's clock: the override ends at once, and Sync's answer still lands.
+    Check(tz::SetManualDateTime(At(2027, 3, 3, 11, 0)) && tz::RequestSync(), "a time set by hand, then Sync");
+    Check(tz::SetPhoneDateTime(At(2027, 3, 3, 11, 5)) && !tz::IsOverridden() && s_override_value == 0,
+          "the phone's clock while Sync waits: the override ends at once");
+    RunHeldTask();
+    Check(s_handled == handled + 2 && s_handled_succeeded && s_handled_asked, "and Sync's answer still lands");
+
+    // Refused: nothing changes, the override included.
+    Check(tz::SetManualDateTime(At(2027, 3, 3, 12, 0)), "a time set by hand");
+    s_write_err = ESP_FAIL;
+    Check(!tz::SetPhoneDateTime(At(2027, 3, 3, 12, 5)) && tz::IsOverridden(), "the RTC refuses: the override holds");
+    s_write_err = ESP_OK;
+    Check(!tz::SetPhoneDateTime(At(2019, 12, 31, 23, 0)) && tz::IsOverridden(), "before the floor: refused");
+    Check(tz::SetPhoneDateTime(At(2027, 3, 3, 12, 10)) && !tz::IsOverridden(), "the phone's clock: network time on");
+}
+
 // NVS is written only when it holds otherwise, and again after a refusal, so a refused clear is kept at the next end;
 // a restart whose RTC lost the time ends the override; a join's sync that finds the override on when its answer lands
 // drops it.
@@ -608,6 +652,7 @@ int main()
     TestSyncRejoin();
     TestOverride();
     TestOverrideRace();
+    TestPhoneTime();
     TestOverrideStore();
     std::printf("timezone service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

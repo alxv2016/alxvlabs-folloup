@@ -36,7 +36,7 @@ void TellWrite(NoteWrite answer, bool leaves, const char *done, const char *fail
     TellDone(s, done);
 }
 
-// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again.
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again.
 void OnToastGone()
 {
     TellWaitAgain(s.root, kFooterToastLowest, Notes().transcribe);

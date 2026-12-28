@@ -5,7 +5,8 @@
 // with and without Wi-Fi (never a sync), Sync with Wi-Fi, and disabled with no network joined (stepped over by the
 // keys, following a drop and a join while the page is open), the sync's wait with Sync and Save disabled and their
 // reason, news that lands under a covering screen, the rollers following the network's time only on a Sync pressed,
-// never a join's, and leaving an edited or an open roller, the clock never set, the footer's tile and the model's
+// never a join's, and leaving an edited or an open roller, the zone field and the rollers following the setup page's
+// writes live with each part's edit kept, the clock never set, the footer's tile and the model's
 // writes (FOLLOUP_UI_PORT §17). Every state is drawn
 // from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the
 // clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save and Sync, a refused clock write and the network's
@@ -251,7 +252,7 @@ void Tap(int32_t x, int32_t y);
 
 // --- The world each state is drawn from ------------------------------------------------------------------------------
 
-constexpr int kPacific = 3, kEasternEurope = 9;  // indexes into the service's zones, as Time lists them
+constexpr int kPacific = 3, kEasternEurope = 9, kJapan = 10;  // indexes into the service's zones, as Time lists them
 
 // What the services hold for one state: the clock (set or never), the zone, and Wi-Fi joined or turned off. The gauge
 // reads 82 % off USB and Gemini's key is accepted, so the bar is the approved one: its star shows while Wi-Fi is joined.
@@ -1410,6 +1411,270 @@ void FollowShown()
     Check(widgets::RollerCount(p.day) == 31, "December's Day roller holds 31");
 }
 
+// The page's clock, by hand: 2:32 PM on 12/20/2026, every roller apart from the rest clock.
+constexpr const char *kPageShown = "02:32 PM 12/20/2026";
+void PageSetsClock()
+{
+    world::now = world::At(2026, 12, 20, 14, 32);
+    world::PageSetsTime(false);
+    Settle();
+}
+void PageSetsZone(int zone)
+{
+    world::zone = zone;  // the wall clock kept
+    world::PageSetsTime(true);
+    Settle();
+}
+// The clock as the services hold it, the rollers' way: what Save wrote, or the page's when Save wrote no time.
+std::string HeldClock()
+{
+    char buf[40];
+    const std::tm &t = world::now;
+    std::snprintf(buf, sizeof buf, "%02d:%02d %s %02d/%02d/%04d", t.tm_hour % 12 == 0 ? 12 : t.tm_hour % 12, t.tm_min,
+                  t.tm_hour >= 12 ? "PM" : "AM", t.tm_mon + 1, t.tm_mday, t.tm_year + 1900);
+    return buf;
+}
+
+// The setup page sets the clock, then the zone, with Time open and nothing edited: the bar, the six rollers and the
+// zone's field follow it in place, with no ring moved and no toast, and each write sounds success; Save then writes
+// nothing the screen does not show (the person, 2026-12-27: "Follow, keep my edits"; FOLLOUP_UI_PORT §17).
+void FollowPage()
+{
+    Open(Rest());
+    tp::Parts p = P();
+    const int ok0 = s_success, bad0 = s_error;
+    const uint32_t saves = D().save.generation, syncs = D().sync.generation;
+    lv_obj_t *const focused = lv_group_get_focused(G());
+    PageSetsClock();
+    Check(ShownClock() == kPageShown && TextOf(Child(p.bar, 0)) == "2:32 PM",
+          "the page's clock: the bar and all six rollers follow it (" + ShownClock() + ")");
+    Check(widgets::RollerCount(p.day) == 31 && widgets::DropdownSelected(p.zone) == kPacific,
+          "the Day roller takes December's 31, and the zone's field stays: the zone did not move");
+    PageSetsZone(kEasternEurope);
+    Check(widgets::DropdownSelected(p.zone) == kEasternEurope && ShownClock() == kPageShown,
+          "the page's zone: the zone's field follows it");
+    Check(!widgets::ToastShowing() && s_success == ok0 + 2 && s_error == bad0 && D().save.generation == saves &&
+              D().sync.generation == syncs,
+          "no toast, one success sound each, and no Save's or Sync's outcome lands");
+    Check(lv_group_get_focused(G()) == focused && !lv_obj_has_state(focused, LV_STATE_FOCUS_KEY),
+          "no ring moves: the focus stays on the zone, unringed");
+
+    // Save and Sync with no zone picked on Time write none: the page's zone is never written back (the person,
+    // 2026-12-27: "Write only a picked zone").
+    SaveByKey();
+    Check(D().save.phase == TimePhase::kSucceeded && world::zone == kEasternEurope && HeldClock() == kPageShown,
+          "Save with nothing edited: done, the page's zone stands and no time is written");
+    SyncByKey();
+    Check(D().sync.phase == TimePhase::kStarted && world::zone == kEasternEurope,
+          "Sync with no zone picked: started, and the page's zone stands");
+    NetworkAnswers(true, true);
+    Check(widgets::DropdownSelected(p.zone) == kEasternEurope, "Sync's answer moves the zone's field to the page's zone");
+}
+
+// The zone on the sheet, by OK.
+void PickZone(int row)
+{
+    Ring(P().zone->field);
+    Ok();
+    Click(lv_group_get_obj_by_index(G(), row));
+}
+
+// A pick lives until Save or Sync takes it: a later zone from the page stands, a re-tapped checked row is a pick, and a
+// failed save keeps the pick for the retry (the person, 2026-12-27: "Write only a picked zone").
+void FollowPagePicked()
+{
+    Open(Rest());
+    const tp::Parts p = P();
+    PickZone(kJapan);
+    SaveByKey();
+    Check(world::zone == kJapan, "a picked zone is saved");
+    world::zone = kEasternEurope;
+    world::PageSetsTime(true);
+    Settle();
+    SaveByKey();
+    Check(world::zone == kEasternEurope && widgets::DropdownSelected(p.zone) == kEasternEurope,
+          "Save took the pick: the field follows the page's later zone, and Save leaves it standing");
+    PickZone(kEasternEurope);  // the checked row, tapped
+    PageSetsZone(kJapan);
+    Check(widgets::DropdownSelected(p.zone) == kEasternEurope, "the checked row tapped is a pick: the field keeps it");
+    SaveByKey();
+    Check(world::zone == kEasternEurope, "and Save writes it over the page's later zone");
+    PickZone(kJapan);
+    SaveByKey();
+    Check(world::zone == kJapan, "another row picked: Save writes it");
+
+    world::zone = kEasternEurope;
+    world::PageSetsTime(true);
+    Settle();
+    PickZone(kJapan);
+    SetBy(p.minute, 30);
+    world::clock_write_ok = false;
+    SaveByKey();
+    world::clock_write_ok = true;
+    Check(D().save.phase == TimePhase::kFailed, "the clock refused: the save fails");
+    world::zone = kEasternEurope;
+    world::PageSetsTime(true);
+    Settle();
+    SaveByKey();
+    Check(D().save.phase == TimePhase::kSucceeded && world::zone == kJapan, "the failed save kept the pick: the retry writes it");
+
+    PickZone(kPacific);
+    SyncByKey();
+    NetworkAnswers(true, true);
+    world::zone = kEasternEurope;
+    world::PageSetsTime(true);
+    Settle();
+    SaveByKey();
+    Check(world::zone == kEasternEurope, "Sync took the pick: the page's later zone stands through the next Save");
+}
+
+// The brief's four rows: each part keeps its own edit. Whatever is unsaved on Time, Save writes nothing the screen
+// does not show (the person, 2026-12-27: "Each on its own").
+void FollowPageEdits()
+{
+    // Rollers edited: the field follows the page's zone and Save writes the rollers' time in it; the page's clock
+    // leaves the rollers, and Save puts the person's time over it.
+    Open(Rest());
+    tp::Parts p = P();
+    SetBy(p.minute, 30);
+    PageSetsZone(kJapan);
+    Check(widgets::DropdownSelected(p.zone) == kJapan && ShownClock() == "10:30 AM 11/29/2026",
+          "rollers edited, the page's zone: the field follows, the rollers keep the edit");
+    PageSetsClock();
+    Check(ShownClock() == "10:30 AM 11/29/2026", "rollers edited, the page's clock: the rollers keep the edit");
+    SaveByKey();
+    Check(world::zone == kJapan && HeldClock() == "10:30 AM 11/29/2026",
+          "Save writes the rollers' time, read in the page's zone, and no zone");
+
+    // A zone picked: the field keeps it against the page's zone, the rollers follow the page's clock, and Save writes
+    // the person's zone and no time.
+    Open(Rest());
+    p = P();
+    PickZone(kJapan);
+    PageSetsZone(kEasternEurope);
+    Check(widgets::DropdownSelected(p.zone) == kJapan, "a zone picked, the page's zone: the field keeps the pick");
+    PageSetsClock();
+    Check(ShownClock() == kPageShown, "a zone picked, the page's clock: the rollers follow it, the pick holds them not");
+    SaveByKey();
+    Check(world::zone == kJapan && HeldClock() == kPageShown, "Save writes the person's zone, and no time");
+
+    // Both: both keep, and Save writes both.
+    Open(Rest());
+    p = P();
+    PickZone(kJapan);
+    SetBy(p.minute, 30);
+    PageSetsZone(kEasternEurope);
+    PageSetsClock();
+    Check(widgets::DropdownSelected(p.zone) == kJapan && ShownClock() == "10:30 AM 11/29/2026",
+          "both edited: the field and the rollers keep");
+    SaveByKey();
+    Check(world::zone == kJapan && HeldClock() == "10:30 AM 11/29/2026", "Save writes both over the page's");
+
+    // A Save that landed ends the edit: the next page write moves both again.
+    PageSetsZone(kEasternEurope);
+    PageSetsClock();
+    Check(widgets::DropdownSelected(p.zone) == kEasternEurope && ShownClock() == kPageShown,
+          "after a Save the field and the rollers follow the page again");
+}
+
+// An open roller is left alone: kept with a change, it is an edit; closed with none, it shows the page's time. The
+// zone's open sheet is left alone, and cancelled the field shows the page's zone.
+void FollowPageOpen()
+{
+    Open(Rest());
+    tp::Parts p = P();
+    Ring(p.hour.root);
+    Ok();
+    StepDown();  // 11, not kept yet
+    PageSetsClock();
+    Check(widgets::RollerOpen(p.hour) && HourV() == 11 && lv_group_get_focused(G()) == p.hour.root,
+          "an open Hour roller keeps what the person is on, 11, and its ring");
+    Check(MinuteV() == 32 && PmV() && MonthV() == 12 && DayV() == 20, "the other five follow the page (" + ShownClock() + ")");
+    Ok();  // keeps 11: an edit
+    Check(ShownClock() == "11:32 PM 12/20/2026", "kept, 11 is the person's edit (" + ShownClock() + ")");
+    world::now = world::At(2026, 12, 21, 9, 5);
+    world::PageSetsTime(false);
+    Settle();
+    Check(ShownClock() == "11:32 PM 12/20/2026", "and the rollers hold it against the page's next clock");
+
+    Open(Rest());
+    p = P();
+    Ring(p.hour.root);
+    Ok();
+    PageSetsClock();
+    Check(widgets::RollerOpen(p.hour) && HourV() == 10 && MinuteV() == 32, "open with no change: it stays on 10");
+    Ok();
+    Check(!widgets::RollerOpen(p.hour) && ShownClock() == kPageShown, "closed with no change, it shows the page's 2 PM");
+
+    // A zone picked holds the field alone: an open roller closed unchanged still shows the page's time.
+    Open(Rest());
+    p = P();
+    PickZone(kJapan);
+    Ring(p.hour.root);
+    Ok();
+    PageSetsClock();
+    Ok();
+    Check(ShownClock() == kPageShown && widgets::DropdownSelected(p.zone) == kJapan,
+          "a zone picked: the roller closed unchanged shows the page's time, the field keeps the pick");
+
+    // The zone's sheet open: left as it is; the field under it follows, so Cancel shows the page's zone.
+    Open(Rest());
+    p = P();
+    Ring(p.zone->field);
+    Ok();
+    PageSetsZone(kEasternEurope);
+    Check(widgets::SelectSheetOpen() && widgets::DropdownSelected(p.zone) == kEasternEurope,
+          "the sheet stays open, and the field under it follows the page");
+    Click(lv_group_get_obj_by_index(G(), lv_group_get_obj_count(G()) - 1));
+    Check(!widgets::SelectSheetOpen() && TextOf(p.zone->value) == "Eastern Europe Time",
+          "cancelled, the field shows the page's zone");
+    SaveByKey();
+    Check(world::zone == kEasternEurope, "and Save writes no zone");
+    Ring(p.zone->field);
+    Ok();
+    PageSetsZone(kJapan);
+    Click(lv_group_get_obj_by_index(G(), kEasternEurope));  // a row kept on the open sheet
+    Check(widgets::DropdownSelected(p.zone) == kEasternEurope, "a row kept on the sheet is a pick");
+    SaveByKey();
+    Check(world::zone == kEasternEurope, "and Save writes it over the page's");
+}
+
+// While a Sync pressed on Time runs, the rollers it took an edit from hold the person's time against the page's, so a
+// failed Sync gives it back; with no edit, the rollers follow the page during the Sync too.
+void FollowPageSync()
+{
+    Open(Rest());
+    tp::Parts p = P();
+    SetBy(p.minute, 30);
+    SyncByKey();
+    Check(D().sync.phase == TimePhase::kStarted, "Sync runs, the rollers' edit taken");
+    PageSetsClock();
+    Check(ShownClock() == "10:30 AM 11/29/2026", "the page's clock during the Sync leaves the person's time");
+    NetworkAnswers(false, true);
+    Check(ShownClock() == "10:30 AM 11/29/2026", "the Sync fails: the person's time is still there");
+    SaveByKey();
+    Check(HeldClock() == "10:30 AM 11/29/2026", "and Save writes it");
+
+    Open(Rest());
+    SyncByKey();
+    PageSetsClock();
+    Check(ShownClock() == kPageShown, "with no edit, the page's clock during a Sync moves the rollers");
+    NetworkAnswers(true, true);
+    Check(ShownClock() == "03:07 PM 12/01/2026", "and the Sync's answer then brings the network's time");
+
+    // The checked row tapped again while the Sync runs is a pick, though it chose no new zone: the page's zone leaves
+    // the field, and so does the Sync's landing, so Save writes the zone the field shows.
+    Open(Rest());
+    p = P();
+    SyncByKey();
+    PickZone(kPacific);  // the checked row
+    PageSetsZone(kJapan);
+    NetworkAnswers(true, true);
+    Check(widgets::DropdownSelected(p.zone) == kPacific, "the Sync's landing keeps the field on the zone picked");
+    SaveByKey();
+    Check(world::zone == kPacific, "and Save writes it over the page's");
+}
+
 // The Hour roller open for editing when a Sync's answer lands is never overwritten, and what waited for it shows when
 // it closes unchanged. The rollers stay live while the sync runs, so Sync is pressed first and the roller opened after.
 void FollowOpenHour()
@@ -1541,9 +1806,16 @@ void FollowEdited()
 
 // The rollers follow the network's time only when the person's Sync brings it, never a join's; an open roller and an
 // edited, unsaved page are left alone, and the network's time that waited for an open roller shows when it closes.
+// The setup page's writes are followed live: the zone field unless a zone was picked, the rollers unless they hold an
+// edit, each part on its own.
 void TestFollowNetwork()
 {
     FollowShown();
+    FollowPage();
+    FollowPagePicked();
+    FollowPageEdits();
+    FollowPageOpen();
+    FollowPageSync();
     FollowOpenHour();
     FollowOpenOthers();
     FollowOpenMonth();

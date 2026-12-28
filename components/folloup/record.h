@@ -20,7 +20,7 @@ void OnHoldBegan();
 void OnHoldEnded();
 
 // The same two steps at once, under the lock: what the deferred calls run, and what a test and the bench call. Begin refuses with the error cue while a clip is being written or a
-// transcription runs; End opens the sheet, and a clip that has no sheet to be answered on is thrown away, told "Recording discarded".
+// transcription runs, and silently while a format runs (Formatting); End opens the sheet, and a clip that has no sheet to be answered on is thrown away, told "Recording discarded".
 void Begin();
 void End();
 

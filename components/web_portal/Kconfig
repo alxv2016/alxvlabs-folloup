@@ -1,0 +1,8 @@
+config WEB_PORTAL_BENCH_WRITE
+    bool
+    default n
+    help
+        Compiles web_portal::BenchTimeWrite, the time route's own work on a body with the HTTP hop skipped, for a bench
+        word that walks the setup page's time writes with no phone (FOLLOUP_UI_PORT §19, The setup page's writes on
+        the bench). It has no prompt: a feature's bench switch selects it, so this component names no feature. Off in
+        every shipped build.

@@ -35,8 +35,11 @@ bool ShowIfStale();
 // takes it away. Under the display's lock; returns whether it told.
 bool AccessPointFailed();
 // The Gemini key's news was raised (live_gemini's Draw, on LVGL's task): told once as the Toast, with its sound — "Gemini key saved" (done), "Gemini key deleted" (info), or "Gemini didn’t accept the
-// key. Check it on the setup page." (error) — only while Settings is the screen on top with no overlay over it, and not while a format runs or a format's outcome stands. A saved or a deleted not told
-// then is dropped by the model; a refusal is held, and told when Settings is next on top (at Enter, or when an overlay closes). Under the display's lock; returns whether Settings was on top and drawn.
+// key. Check it on the setup page." (error) — only while Settings is the screen on top with no overlay over it and no recording open or being saved. On top, any news waits untold while a toast
+// that is not the key's own stands on Settings (a format's wait or outcome, a recording's news, the error a press raised), the lock screen's own news is still to be told after the unlock, the
+// unlock sound plays, or a finger whose press took a toast away is still down; it is told once that has gone, after the press that took it away has done its own work. Covered, a saved or a
+// deleted is dropped by the model, and a refusal is held, told when Settings is next on top (at Enter, or after the press that closed an overlay has done its own work). News still held when
+// Settings is left is told the next time it is on top (FOLLOUP_UI_PORT §19, What holds the key's news). Under the display's lock; returns whether Settings was on top and drawn.
 bool KeyNewsChanged();
 
 // The Format SD dialog: for the tests.

@@ -141,9 +141,8 @@ pressed, else the focused control when it is in view, else the first control in 
 | A ring is showing | Steps, as always | Steps |
 
 - **A control wholly in view comes first**; a partly visible one only when nothing is wholly in view. On the Sticky a
-  list's or a text view's page shows only its own rows (DESIGN → Layout → Paging), so a stop is in view or it is not;
-  a section view can cut a control at its foot, and that control is not wholly in view and takes no tap until it is
-  whole.
+  list's or a text view's page shows only its own rows (DESIGN → Layout → Paging), so a stop is in view or it is not.
+  A section view can cut a control at its foot. That control is not wholly in view, and takes no tap until it is whole.
 - **A swipe is not a selection, and leaves no starting point** — where the finger went down says nothing about where
   the page is now; the next press rings what is in view.
 - **A swipe drops the ring.** The contact that starts it takes the ring off as any touch does (§3), and nothing during
@@ -153,9 +152,9 @@ pressed, else the focused control when it is in view, else the first control in 
 - **The starting point is spent by the next press**, and forgotten when the screen changes or an overlay opens or
   closes.
 - **LVGL steps from the group's focused object wherever it is, on the glass or not.** The router's key read hook
-  (`focus.cpp`) reads each press before LVGL acts on it and, with no ring on the glass (`lv_obj_is_visible`, read after
-  `lv_obj_update_layout` so a screen just pushed counts as laid out), rings the starting point and reports the key up
-  until it comes up (APP_ARCHITECTURE §7 → Focus).
+  (`focus.cpp`) reads each press before LVGL acts on it. With no ring on the glass, it rings the starting point and
+  reports the key up until it comes up (APP_ARCHITECTURE §7 → Focus). It reads "on the glass" by `lv_obj_is_visible`
+  after `lv_obj_update_layout`, so a screen just pushed counts as laid out.
 
 ## 5. Opening and closing screens and overlays
 
@@ -204,10 +203,10 @@ moved by a touch turns nothing.**
   so the page brings the control's box and that reach into view (`ui::ShowWhenFocused`, STICKY_DESIGN_TOKENS §10.1).
 - **Turn at once.** LVGL's own `LV_OBJ_FLAG_SCROLL_ON_FOCUS` scrolls with `LV_ANIM_ON`, which the glass would draw
   frame by frame; the kit clears it and scrolls with `LV_ANIM_OFF` (DESIGN → Motion → Nothing animates).
-- **Nothing pinned covers a focused control** (WCAG 2.4.11): the status bar, the status band and the footer are regions
-  of their own, and content stands between them (DESIGN → Layout → Regions). The toast is the one surface that covers,
-  until its outcome goes at the next press — a declared exception (DESIGN → Exceptions → The toast covers what is under
-  it).
+- **Nothing pinned covers a focused control** (WCAG 2.4.11). The status bar, the status band and the footer are regions
+  of their own, and content stands between them (DESIGN → Layout → Regions). The toast is the one surface that covers.
+  It covers until its outcome goes, after 5 s or at the next press: a declared exception (DESIGN → Exceptions → The
+  toast covers what is under it).
 - **Focus set by code turns the page only when it acts for a key.**
 
 ## 7. The focus ring
@@ -277,14 +276,16 @@ another step and another refresh on the way to the one that matters.
 **A message that asks nothing takes no focus; one that needs an answer is a dialog, and takes focus as an overlay
 does (§5).**
 
-- **The status line and the toast are in no group and trap nothing** — the person walking a list never finds the keys
-  steering a line of news. The toast's outcome goes at the next press, by key or touch, except a press on the control
-  that raised it (`SetPressObserver`, APP_ARCHITECTURE §7 → Moving focus by hand). A toast standing over the focused
-  control takes its focus and ring while it stands; a key press then takes an outcome down, rings the control again and
-  presses nothing, while a wait stays and the press rings over it (DESIGN → Exceptions, "The toast covers what is
+- **The status line and the toast are in no group and trap nothing.** The person walking a list never finds the keys
+  steering a line of news.
+- **The toast's outcome goes 5 s after it shows, or sooner at the next press**, by key or touch. A press on the control
+  that raised it is the exception (`SetPressObserver`, APP_ARCHITECTURE §7 → Moving focus by hand).
+- **A toast standing over the focused control takes its focus and ring while it stands.** Going on its own, the outcome
+  gives the ring back to that control, the keys being the input. A key press takes an outcome down, rings the control
+  again and presses nothing. A wait stays, and the press rings over it (DESIGN → Exceptions, "The toast covers what is
   under it").
-- **Nothing leaves on a timer** — the status line stays until the next change of screen or its caller retracts it
-  (ACCESSIBILITY §8); being seen and heard without focus is ACCESSIBILITY §10.
+- **Of news, only a toast's outcome leaves on a timer.** The status line stays until the next change of screen or its
+  caller retracts it (ACCESSIBILITY §8). Being seen and heard without focus is ACCESSIBILITY §10.
 - **News the person must acknowledge is a one-button dialog**, never a toast.
 - **A toast is not on the overlay stack** (§11); a tap on its box only takes an outcome away and never reaches what is
   under it, and a wait stays (DESIGN → Components → The kit → Toast).

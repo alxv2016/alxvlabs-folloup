@@ -7,6 +7,14 @@ export const product = "FolloUp"
 
 export const saveFailed = "Could not save"
 
+/** Time's Sync time: the toast when the unit's clock is set, and the card's line when it is not, whatever the reason. */
+export const timeSynced = "Time synced"
+export const syncFailed = "Could not sync the time"
+
+/** The time as the Sticky's own bar says it, "7:10 PM": the hour with no leading zero, two-digit minutes, and a no-break
+    space so AM or PM never stands on a line of its own. */
+export const clock12 = (hour: number, minute: string): string => `${hour % 12 || 12}:${minute}\u00a0${hour < 12 ? "AM" : "PM"}`
+
 /** A refused write, by the contract's error code. */
 export const refusal: Record<string, string> = {
   save_failed: saveFailed,

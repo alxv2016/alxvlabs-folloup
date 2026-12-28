@@ -1,6 +1,6 @@
 // Host test of hands-free recording's rules, on the computer with no board and no LVGL (FOLLOUP_UI_PORT §20). When the
 // wake word listens (components/folloup/hands_free_rules.h): only with Mic and Wake word on, the panel awake, no
-// overlay, no lock, no recording or its sheet and a card in; any one of those lost stops it, and a save or a
+// overlay, no lock, no recording or its sheet, a card in and no format running; any one of those lost stops it, and a save or a
 // transcription under way does not (the phrase is refused then with the error sound). How a recording that
 // "Hey Sticky" started ends (record_rules::Pause in components/folloup/record_rules.h): the first kIgnoreMs are passed
 // over, so the phrase's own loud block is no speech; speech then a quiet kPauseMs ends it, and speech again before
@@ -44,7 +44,7 @@ constexpr uint16_t kQuiet = 100;
 constexpr uint16_t kVoice = 2000;
 constexpr uint16_t kPhrase = 3000;
 
-constexpr Moment kReady = {true, true, false, false, false, false, true};
+constexpr Moment kReady = {true, true, false, false, false, false, true, false};
 
 // Feeds `swing` for `ms`, a step at a time, and returns the first verdict that is not kGoOn (or kGoOn), and when.
 PauseVerdict Feed(Pause &pause, uint16_t swing, int32_t ms, int32_t *at_ms = nullptr)
@@ -85,6 +85,9 @@ void TestListen()
     m = kReady;
     m.card = false;
     Check(!Listen(m), "no card: nothing could record");
+    m = kReady;
+    m.formatting = true;
+    Check(!Listen(m), "a format runs: nothing responds until its outcome, a voice no more than a press");
 }
 
 void TestPhraseIgnored()

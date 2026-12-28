@@ -466,8 +466,9 @@ struct FormatRequest {
 };
 
 // The Gemini key's news, told on Settings as a Toast (the person, 2026-12-26): the key stored ("Gemini key saved"), erased ("Gemini key deleted") or turned away by Google
-// ("Gemini didn’t accept the key…", for a 400, 401 or 403 alone). Raised by live_gemini on LVGL's task, one record, the latest: a saved or deleted is told only while Settings is on top and
-// dropped otherwise; a refusal is held until Settings is on top. `told`: Settings has shown this generation's news (or it was dropped).
+// ("Gemini didn’t accept the key…", for a 400, 401 or 403 alone). Raised by live_gemini on LVGL's task, one record, the latest: a saved or deleted is told only while Settings is on top,
+// held there while something holds it (a toast standing on it, the lock screen's news, the unlock sound, a press still at work; FOLLOUP_UI_PORT §19, What holds the key's news),
+// and dropped otherwise; a refusal is held until Settings is on top. `told`: Settings has shown this generation's news (or it was dropped).
 enum class KeyNewsKind : uint8_t { kNone, kSaved, kDeleted, kRefused };
 
 struct KeyNews {
@@ -498,6 +499,11 @@ void SetAccessPoint(bool on);
 // the screen, and never starts one). MarkFormatTold: the screen has shown the outcome of the current generation as a toast, once for each outcome, whatever the screen's rebuilds.
 bool StartFormat();
 void MarkFormatTold();
+// A format runs: from the yes in "Format SD card?" until the card's outcome lands, however long, or until one whose card was never asked is given up
+// as failed past its bound. Meanwhile nothing leaves Settings, covers it, locks the Sticky or sleeps it ("This should not be possible during a SD
+// format", the person, 2026-12-28; FOLLOUP_UI_PORT §19, Settings' storage and Format SD): every press is dropped (lvgl_display::HoldInput), and what no
+// press starts — the wake word, the bench's `route`, auto-sleep and the bench's `sleep now` — asks this. Under the display's lock.
+bool Formatting();
 // The screen has shown the key's current news as a toast, or it was dropped: `told`, once for each news, whatever the screen's rebuilds.
 void MarkKeyTold();
 // The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
@@ -670,10 +676,11 @@ struct TimeData {
     int8_t zone;               // the zone the service holds: an index into TimeZoneNames()
     bool clock_set;            // false: the clock was never set, the bar says --:-- and the rollers start on 12:00 AM, 01/01/2020 (`clock` holds those)
     TimeClock clock;           // the device's clock
-    uint32_t clock_revision;   // the person's Sync landed the network's time: the only change the open rollers follow
+    uint32_t clock_revision;   // the person's Sync landed the network's time: the open rollers follow, unless edited
     bool connected;            // Wi-Fi is connected: the radio is on and a network is joined (the shared state Settings' toggle and the Wi-Fi screen keep)
     TimeRequest save;          // Save: the zone and the rollers' time
     TimeRequest sync;          // Sync: the network's time
+    uint32_t page_revision;    // the setup page set the zone or the clock: the field and the rollers follow it
 };
 
 // Time reads this, and Status(), and nothing else: LiveClock's zone and clock, LiveWifi's connection, and the model's save and sync.
@@ -681,11 +688,13 @@ const TimeData &Time();
 // Save, as the earlier firmware's `ApplySettingsPatch` with no network does, on Wi-Fi too: the zone is kept first, keeping the wall clock, and the save lands at once, as done
 // or failed (a refused zone keeps nothing; a refused clock keeps the zone). The rollers' time becomes the clock only when `time_edited`, a date or time roller kept a change
 // since the last Save, or when the clock was never set; a Save of the zone alone leaves a set clock as it runs (the person, 2026-12-21: "Write only if edited"). A time
-// written overrides the network until Sync (the person, 2026-12-25). False, and nothing changes, while a sync is running or before LiveClock is set.
+// written overrides the network until Sync (the person, 2026-12-25). A `zone` outside the list, -1 when none was picked on Time, writes no zone, so a zone the setup page
+// set while Time stood open is never written back (the person, 2026-12-27: "Write only a picked zone"). False, and nothing changes, while a sync is running or before
+// LiveClock is set.
 bool SaveTime(int zone, const TimeClock &rollers, bool time_edited);
 // Sync: with Wi-Fi connected the zone is kept, keeping the wall clock, and the network is asked for the time (phase kStarted); a zone not kept, or a sync that cannot start,
-// is the sync's failure. With none it lands at once as kOffline and keeps nothing. The rollers' time is never used. False, and nothing changes, while a sync is running or
-// before LiveClock is set.
+// is the sync's failure. With none it lands at once as kOffline and keeps nothing. The rollers' time is never used. A `zone` outside the list writes no zone, as for Save.
+// False, and nothing changes, while a sync is running or before LiveClock is set.
 bool SyncTime(int zone);
 // The live clock (FOLLOUP_UI_PORT §19, slice 2): Time() reads the clock through `read` and the zone through `zone`;
 // Save and Sync keep the zone through `write_zone`, which leaves the wall clock as it reads; Save writes the rollers'
@@ -703,6 +712,9 @@ void SetLiveClock(const LiveClock *clock);
 // when Time's data changed. With the live
 // clock on only; under the display's lock.
 bool LandNetworkTime(bool succeeded, bool asked);
+// The setup page set the zone, the clock or both (FOLLOUP_UI_PORT §17, What follows the setup page): Time's zone field
+// and rollers follow it, each unless the person edited it. No save's or sync's outcome lands. Under the display's lock.
+void LandPageTime();
 // The screen has shown the outcome of the current save, or the current sync, as a toast.
 void MarkTimeSaveTold();
 void MarkTimeSyncTold();

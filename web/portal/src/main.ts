@@ -46,12 +46,14 @@ function send(run: () => Promise<State>): Promise<State> {
 }
 
 /** A write with its refusal: the line says why, and the controls go back to what the device holds. `unreachable` is what
-    to say when the unit cannot be reached (nothing, where another line already says it); `failed` is any other failure. */
+    to say when the unit cannot be reached (nothing, where another line already says it); `failed` is any other failure.
+    The line waits for `after`, so a button that holds its spinner says nothing before the spinner goes; the state a
+    write answers with is drawn at once, whatever it says. */
 async function commit(
   run: () => Promise<State>,
   line: HTMLElement | null,
   say_: (code: string) => string = (c) => words.refusal[c] ?? words.saveFailed,
-  how: { unreachable?: string | null; failed?: string } = {},
+  how: { unreachable?: string | null; failed?: string; after?: Promise<unknown> } = {},
 ): Promise<boolean> {
   say(line, null)
   try {
@@ -60,6 +62,7 @@ async function commit(
   } catch (e) {
     // The controls go back first, so a redraw that clears its card's line can't take the reason away.
     if (state) render(state, true)
+    await how.after
     if (e instanceof Refused) say(line, say_(e.code))
     else if (e instanceof Unreachable && how.unreachable !== undefined) say(line, how.unreachable)
     else say(line, how.failed ?? words.saveFailed)
@@ -471,7 +474,7 @@ function renderTime(s: State, force: boolean): void {
   if (t.known && m) {
     const [, y, mo, d, hh, mm] = m
     const weekday = words.weekdays[new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))).getUTCDay()]
-    $("#time-big").textContent = `${hh}:${mm}`
+    $("#time-big").textContent = words.clock12(Number(hh), mm!)
     $("#time-date").textContent = `${weekday}, ${Number(d)} ${words.months[Number(mo) - 1]} ${y}`
   } else {
     $("#time-big").textContent = "--:--"
@@ -486,10 +489,19 @@ zoneSelect.addEventListener("change", () => {
   void commit(() => write("PUT", "/api/time", { zone: zoneSelect.value }), timeLine)
 })
 const pad = (n: number): string => String(n).padStart(2, "0")
+/** Sync time's spinner stays at least this long from the press, so a unit that answers at once is still seen to work. */
+const SYNC_MIN_MS = 1000
 $("#sync-time").addEventListener("click", (ev) => {
   const d = new Date()
   const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  void whileBusy(ev.currentTarget as HTMLElement, () => commit(() => write("PUT", "/api/time", { local }), timeLine))
+  void whileBusy(ev.currentTarget as HTMLElement, async () => {
+    const held = new Promise((done) => window.setTimeout(done, SYNC_MIN_MS))
+    // The phone's clock: the unit keeps network time on, and ends a time set by hand (contract.json, PUT /api/time).
+    const ok = await commit(() => write("PUT", "/api/time", { local, source: "phone" }), timeLine, () => words.syncFailed, { failed: words.syncFailed, after: held })
+    await held
+    // Told as the spinner goes; the clock has shown the new time since the unit answered.
+    if (ok) toast("success", words.timeSynced)
+  })
 })
 const handDate = $<HTMLInputElement>("#hand-date")
 const handClock = $<HTMLInputElement>("#hand-clock")
@@ -513,7 +525,8 @@ $("#hand-save").addEventListener("click", (ev) => {
   }
   const local = `${handDate.value}T${handClock.value}:00`
   void whileBusy(ev.currentTarget as HTMLElement, async () => {
-    if (await commit(() => write("PUT", "/api/time", { local }), $("#err-hand"))) closeDrawer("time-hand")
+    // Set by hand: the unit holds it against network time until Sync on the Sticky.
+    if (await commit(() => write("PUT", "/api/time", { local, source: "hand" }), $("#err-hand"))) closeDrawer("time-hand")
   })
 })
 

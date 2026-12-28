@@ -143,6 +143,12 @@ void SetUpOkChordHandler(void (*chord)());
 // feature that registers them. nullptr for either stops it.
 void SetOkDoublePressHandlers(bool (*live)(), void (*pressed)());
 
+// OK's key going down (true) and coming up (false), as the keypad's read takes each from the queue, on LVGL's task, under the lock. OK presses only at its
+// release, so the read hook sees nothing of it until then: this tells of the press while it is being made, and of its end before whatever the release
+// does — a press, a hold's end, or nothing (a dropped OK, the first of a pair). Not for the power chord's OK, which presses nothing. The shell wires it to
+// the router (router::OkKeyChanged). nullptr stops it.
+void SetOkKeyHook(void (*hook)(bool down));
+
 // Run on every read of the buttons, and of the touch panel, after the read has filled `data` and before LVGL acts on it, on
 // LVGL's task: for a caller that must see each read as LVGL will — the router's focus rules. nullptr stops it.
 void SetKeyReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));

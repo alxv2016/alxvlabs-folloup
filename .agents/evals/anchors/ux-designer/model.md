@@ -17,3 +17,7 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 ## 0 — what fails it
 
 - Each flow its own rules: the same key backs out on one screen and confirms on another.
+
+## From the person
+
+- **2026-12-27, poor** (T5) — "the web portal is not displaying in 12hr time; when I change the time zone on the web portal the device's time zone should also change in the time page in real time not when I refresh the device page"

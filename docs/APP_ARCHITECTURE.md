@@ -60,13 +60,13 @@ down at the board — never at a feature.**
 | `components/microphone_service` | The earlier firmware's microphone service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): Init, Enable, Disable and ReadSamples over `pdm_mic`, the level of a read and its swing about its mean (`SwingAboutMean`, `LastInputSwing`), and the microphone's one owner — `devices`' listener, the capture and the wake word's listener all go through it, one claim at a time (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_UI_PORT §20). A shared component that names no feature | `pdm_mic`, `board_config`, ESP-IDF's `log` |
 | `components/pdm_mic` | The earlier firmware's PDM microphone driver, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): the I2S PDM RX channel and `PDM_EN`'s level, set and never configured. Reached through `microphone_service` alone. A shared component that names no feature | ESP-IDF's `esp_driver_gpio` and `esp_driver_i2s` |
 | `components/wake_word` | "Hey Sticky": a microWakeWord model run with TensorFlow Lite Micro on the micro frontend's features, and its listener, a task on core 1 that takes `microphone_service`'s one claim and lets it go before it reports the phrase; the model is `pack/`'s, or none with `-DWAKE_WORD_PACK=OFF` (`no_pack/`). A shared component that names no feature: `folloup` decides when it listens (FOLLOUP_UI_PORT §20); a feature may require it | `microphone_service`, `board_config`, `espressif/esp-tflite-micro`, `esphome/esp-micro-speech-features`, ESP-IDF's `esp_timer`, `freertos`, `heap` and `log` |
-| `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time is written to both. Each Wi-Fi join, unless a time set by hand overrides the network, and Time's Sync ask the network by SNTP on a `time_sync` task that ends with the sync (slice 4). A shared component that names no feature | `devices`, ESP-IDF's `esp_netif`, `esp_timer`, `log` and `nvs_flash` |
+| `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time or the setup page is written to both. Each Wi-Fi join, unless a time set by hand overrides the network, and Time's Sync ask the network by SNTP on a `time_sync` task that ends with the sync (slice 4). A shared component that names no feature | `devices`, ESP-IDF's `esp_netif`, `esp_timer`, `log` and `nvs_flash` |
 | `components/wifi_service` | The earlier firmware's Wi-Fi service, its station side ported with its names kept (FOLLOUP_UI_PORT §19, slice 4): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops; and Byte 90's access point beside the station, WPA2 with a password made per board and kept in NVS, switched on and off live from Settings' toggle (FOLLOUP_UI_PORT §19, The access point). One worker task does the radio's work in order and a second hands each change to one handler. `ReadStationMac` gives the station MAC from the eFuse (`esp_read_mac`), and answers before `Init`. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_hw_support` (the MAC), `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
 | `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
 | `components/transcription_service` | The earlier firmware's transcription service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
 | `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
-| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes and the key's save and delete, and a captive DNS on its address. Its tasks are the server's `httpd` and the DNS's `portal_dns`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service`; ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_UI_PORT §20) |
+| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes, the key's save and delete and the time's zone and clock, and a captive DNS on its address. Its tasks are the server's `httpd`, the DNS's `portal_dns` and a save's `portal_save`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A bench build adds `BenchTimeWrite`, the time's write past the HTTP hop (§10). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service` (the clock and the zone, read and set); ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point, and told of each page write but a scan), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_UI_PORT §20) |
 | `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot`, `help`, `heap [mark]` and `stacks` (§11, Measuring); every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `esp_hw_support`, `heap`, `mbedtls`, `freertos`, `log` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `folloup`, FolloUp's screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
@@ -152,6 +152,28 @@ main task's stack never used (§11, Measuring).
   - **Flash it** with `tests/bench/flash.py --build-dir build-bench`; the refresh benchmark runs on `python3 tests/bench/console_word.py --listen 120 bench`.
 - **The line is the whole wiring**: `FEATURE(<name>)` makes the component a requirement of `main` and calls its
   `Install()`; deleting the line removes the feature and, under `MINIMAL_BUILD`, everything only it required (§1).
+
+### Bench words in a shipped feature
+
+**A bench word a shipped image must not hold sits behind a switch of its own in `components/folloup/Kconfig`, which
+defaults to n and is on in `sdkconfig.bench`; its code is compiled only under it.** Such a word takes a secret, drives
+the access point past the person's switch, or makes the setup page's time writes, through its route's own work, with
+no phone. The `folloup` feature's other console words (`route`, `wake`, `mic`, `clock`, `welcome`, `gemini`, `wifi`, `sleep`)
+are in every image with no switch: `clock set` among them, which sets the clock through Time's own write, as the person's
+Save does. Under the three switches below, `gemini key` and `gemini forget` are subwords of
+`gemini`, `wifi ap` a subword of `wifi`, and `page` a word of its own.
+
+| Switch | Words | For |
+| --- | --- | --- |
+| `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` | `gemini key <key>`, `gemini forget` | The Gemini key at the bench (SECRETS §7) |
+| `CONFIG_FOLLOUP_BENCH_AP_WORD` | `wifi ap on\|off` | The stress walk's access point cycles |
+| `CONFIG_FOLLOUP_BENCH_PAGE_WORD` | `page …` | The setup page's time writes, run on the Sticky with no phone (FOLLOUP_UI_PORT §19, The setup page's writes on the bench) |
+
+- **`page` reaches past `web_portal`'s HTTP hop without `web_portal` naming a feature:** its switch selects
+  `CONFIG_WEB_PORTAL_BENCH_WRITE`, which has no prompt and compiles `web_portal::BenchTimeWrite` (§10).
+- **The console words fit `app_hooks::kMaxConsoleWords`, 16:** a shipped image registers 8 (`route`, `wake`, `mic`,
+  `clock`, `welcome`, `gemini`, `wifi`, `sleep`), and the bench build 14, with `hw_test`'s five and `page`. A word
+  past the table is logged and dropped. A word is matched whole, so `page` and `hw_test`'s `pages` never meet.
 
 ## 5. Dependencies and versions
 
@@ -287,7 +309,9 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `Focus(obj)` | Moves the place to `obj`; ringed when the buttons are the input being read, or with none being read were the last given — the sheet's chosen row, the dialog's first button, the keyboard's first key |
 | `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
 | `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
-| `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)) |
+| `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press, before its own 5 s are up ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)). OK presses at its release, so `seen` hears OK only then |
+| `SetLiftObserver(lifted)` | Runs `lifted` at the touch read that sees a finger lift, before LVGL acts on it, so a timer it starts runs after the lift's own work and ahead of its frame; one observer, `nullptr` stops it — Settings', which tells the Gemini key's held news at a finger's lift ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic), The Gemini key's news) |
+| `SetOkKeyObserver(held)`, `OkKeyChanged(down)`, `OkKeyIsDown()` | `held` hears OK's key go down and come up, before whatever the release does; the shell passes `lvgl_display::SetOkKeyHook`'s word to `OkKeyChanged` (`app_shell.cpp`). One observer — the toast's, which runs no 5 s while OK is down ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)). `OkKeyIsDown()` is the key's state as `OkKeyChanged` last told it, kept from boot, so the first toast told under a held OK waits too |
 | `LastInputWasKeys()` | Whether the press an observer is told of came from the buttons or a finger — which of the two tests the toast uses for a press on the control that raised it: the group's focus for a button (a control the toast stands over has none to press), the object under the finger for a touch |
 | `PressedObject()` | What the finger that is down landed on, `nullptr` with none or on nothing that takes a press; noted before the press observer runs, since LVGL moves the focus only after. The observer can still drop the contact with LVGL's `lv_indev_wait_release`, as the toast does for a finger on its card |
 | `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
@@ -320,7 +344,9 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   `lvgl_display::SetUpOkChordHandler` carries, which `folloup` registers at `kReady` to ask "Shut down device?"
   ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)). Every press, touch and touch move also reaches the one gate
   `lvgl_display::SetPressGate` carries, before its tick. `folloup`'s auto-sleep counts it as activity. While the panel
-  sleeps, the gate swallows OK's waking press, which still ticks. `lvgl_display::HoldGlass` keeps every frame off the
+  sleeps, the gate swallows OK's waking press, which still ticks, and UP, DOWN and a touch too while an outcome toast
+  waits unseen (`widgets::ToastUnseen`; [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)).
+  `lvgl_display::HoldGlass` keeps every frame off the
   sleeping panel's glass, and its release draws the screen in one full refresh. An overlay's `dismiss` is only what a screen change calls. OK pressed twice is
   the lock screen's: `lvgl_display::SetOkDoublePressHandlers` carries its two functions (`OkDoublePress`, `key_rules.h`) — whether a double press means
   something now (no overlay but the lock screen itself stands: `router::OverlayCount`), which `folloup` registers at `kReady`, and the double press, which opens or closes the lock
@@ -388,12 +414,12 @@ The kit; DESIGN → Layout → Regions).
 
 ### Who calls it
 
-- **app_shell** calls `Init` and `SetRoot` for home; **features** push and pop their screens, register their routes and say
+- **app_shell** calls `Init` and `SetRoot` for home, and hands `OkKeyChanged` to `lvgl_display::SetOkKeyHook`; **features** push and pop their screens, register their routes and say
   their news (`Say`, `Clear`); **widgets** open and close their overlays and make the status line's band. The router reaches `lvgl_display` to bind a group, set its read hooks, ask a full
   refresh and sound the status line's news, and never `ui` or `widgets`: a screen styles its own root, an overlay builds its own objects.
 - **Never `lvgl_display`, `ui`, `board`, `devices` or `app_hooks`** — `lvgl_display` reaches the router only through the
-  read hooks it is given (`SetKeyReadHook`, `SetTouchReadHook`), and `app_hooks` carries no router
-  type (E2).
+  hooks it is given: the read hooks (`SetKeyReadHook`, `SetTouchReadHook`) and the OK-key hook (`SetOkKeyHook`, which
+  app_shell wires to `OkKeyChanged`). `app_hooks` carries no router type (E2).
 - **Every call holds the LVGL lock** — from an LVGL event or timer, which hold it, or between `lvgl_display::Lock()` and
   `Unlock()` on another task, as the bench console's `key` word does. The router takes no lock of its own.
 
@@ -427,8 +453,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
   default; the RTC keeps the wall clock. The three parts keep NVS, and a feature that stores something more there
   updates `KEPT` in `make_dist.py` and this rule.
 - **The time override is in NVS beside the zone** — `timezone_service` keeps it under namespace `timezone`, key
-  `time_override`, 1 while a time set by hand holds against the network, until Sync (FOLLOUP_UI_PORT §19, The time
-  set by hand). It is FolloUp's own, not a secret, and stored by the person's decision (`[P]` 2026-12-25, "Until
+  `time_override`, 1 while a time set by hand holds against the network, until Time's Sync or the setup page's Sync
+  time (FOLLOUP_UI_PORT §19, The time set by hand). It is FolloUp's own, not a secret, and stored by the person's decision (`[P]` 2026-12-25, "Until
   a re-sync"). An erase ends the override, so the next join sets the clock from the network.
 - **The Wi-Fi password is in plain NVS, readable by anyone with the board and a USB cable** — `wifi_service` keeps
   the network joined under namespace `wifi`, keys `ssid` and `password`, the earlier firmware's, written only after a
@@ -581,6 +607,11 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
 - **The buttons that wait** are Scan again, Join and Disconnect (while the unit joins or lets go), Forget, the key's
   Save and Delete, Sync time, and Save in the Set by hand drawer. `ui.ts` sets the spinner (`setBusy`, `whileBusy`), and
   a second press while it waits sends no second write. Escape still closes a drawer whose write waits.
+- **The Time card reads a 12-hour clock, and Sync time holds its spinner a second at least** (`[P]` 2026-12-27, the
+  person's yes on `setup_time_mock1.png`: "Yes, same size", "Update right away"). The clock is `h:mm AM` or
+  `h:mm PM`, AM/PM in the digits' own type, unset `--:--`. Sync's spinner stays until the Sticky has replied and
+  1000 ms have passed. The clock updates on the reply. Then "Time synced" shows as the page's success toast, or the
+  card's line "Could not sync the time" (`words.ts`).
 
 ### Building and embedding
 
@@ -593,17 +624,20 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   print the gzipped total against `budget.json` and exit 1 over it. `embed.py --test` is its self-test.
 - **`www/` is managed, never edited by hand** — `MANAGED` in `.agents/project.py` lists it, by the person's decision
   (`[P]` 2026-12-25, "Commit built page"). A change to the page is built, embedded and committed with its source.
-- **Its size:** 89,748 bytes gzipped of the 120,000 budget, 74 % (`[MEAS]` 2026-12-26, `embed.py`); the buttons'
-  spinners added 433. With it, the server and the wake word the app is 2,351,024 bytes in its 32 MB slot, and 93 % of
-  the slot is free (`[MEAS]` 2026-12-26, `idf.py build`).
+- **Its size:** 89,881 bytes gzipped of the 120,000 budget, 75 % (`[MEAS]` 2026-12-27, `embed.py`); the buttons'
+  spinners added 433, the Time card's clock and Sync hold 118, the time's source 15. With it, the server and the wake
+  word the app is 2,360,320 bytes in its 32 MB slot, and 93 % of the slot is free (`[MEAS]` 2026-12-27,
+  `idf.py build`).
 - **The mock and the stills:** `npm run dev` serves the page on the mock. `npx playwright test` takes the stills into
   `web/portal/shots/`, ignored, with the Mac's own Chrome.
 
 ### The server's shape
 
 - **`web_portal` is a shared component, not a feature**: it names no feature, and the `folloup` feature calls its
-  `Start` and `Stop` (§1). It reads only the three services' public calls, so it never includes a feature's header
-  (E4). Where it restates a feature's rule, the glass's signal bars, zone labels and years, a host test holds the two
+  `Start` and `Stop` (§1). It calls only the three services' public functions, so it never includes a feature's header
+  (E4). The glass hears of every write but a scan through a handler the feature sets (`SetWriteHandler`), as a
+  service's event handler is set: it is told each write's outcome on the server's task, before the answer, but a
+  join started after its 202 (FOLLOUP_UI_PORT §19, The setup page's cue). Where it restates a feature's rule, the glass's signal bars, zone labels and years, a host test holds the two
   together.
 - **No watcher task**: the Wi-Fi service tells each change by an event, and the start and stop run on that event's
   task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_UI_PORT §19, The
@@ -618,8 +652,13 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   wipes its body before it is freed (`portal_wipe.h`; SECRETS §5).
 - **A write never touches flash on the server's task**, whose stack is in PSRAM (§11): it calls the owning service,
   which saves from its own internal-stack task. Wi-Fi's forget is queued to the service's worker (`ForgetNetwork`,
-  SECRETS §6). The Gemini key's save and delete run on `portal_save`, a task with an internal stack made for the one
-  save (`portal_flash.cpp`), which the route waits for.
+  SECRETS §6). The Gemini key's save and delete, and the time's zone and clock, run on `portal_save`, a task with an
+  internal stack made for the one save (`portal_flash.cpp`), which the route waits for.
+- **A bench build has one public way in past the HTTP hop, for the time alone**: `BenchTimeWrite`, under
+  `CONFIG_WEB_PORTAL_BENCH_WRITE`, which `folloup`'s bench word `page` selects (§4). It runs `PUT /api/time`'s
+  limit, parse, decision, save and outcome on its caller's task, with no access point needed, and `RunOnInternalStack`
+  takes a lock there, as the console and the server may both save (FOLLOUP_UI_PORT §19, The setup page's writes on
+  the bench). A shipped image compiles neither.
 
 ## 11. Memory placement
 
@@ -663,7 +702,7 @@ fonts, is an ordinary cache read and is safe.
 | LVGL's (`esp_lvgl_port`) | 8,192 | Internal | The screens' actions save to NVS on it, and power-off's deep sleep starts on it |
 | `bench_console` | 4,096 | Internal | `clock set`, `welcome unset` and `gemini key` write NVS |
 | `wifi_transition` | 8,192 | Internal | Saves and forgets networks in NVS |
-| `portal_save` | 4,096 | Internal | The setup page's key save and delete write NVS; made for one save and gone after it |
+| `portal_save` | 4,096 | Internal | The setup page's key save and delete, and its time's zone and clock, write NVS; made for one save and gone after it |
 | `wifi_callbacks` | 6,144 | Internal | Runs the listeners' code; none writes NVS today, and internal keeps a listener free to save |
 | `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
 | `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |

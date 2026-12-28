@@ -30,27 +30,27 @@
     "ux-designer": {
       "flow": {
         "label": "Flow",
-        "weight": 14.6
+        "weight": 13.9
       },
       "learnability": {
         "label": "Learnability",
-        "weight": 14.6
+        "weight": 13.9
       },
       "errors": {
         "label": "Errors",
-        "weight": 14.6
+        "weight": 13.9
       },
       "feedback": {
         "label": "Feedback",
-        "weight": 9.8
+        "weight": 11.5
       },
       "model": {
         "label": "Model",
-        "weight": 9.8
+        "weight": 11.5
       },
       "clear": {
         "label": "Clear",
-        "weight": 12
+        "weight": 11.4
       },
       "short": {
         "label": "Short",
@@ -62,7 +62,7 @@
       },
       "next-step": {
         "label": "Next step",
-        "weight": 14.6
+        "weight": 13.9
       }
     },
     "code-reviewer": {
@@ -1179,6 +1179,46 @@
         "short": 5,
         "human": 5,
         "next-step": 14.6
+      }
+    },
+    {
+      "at": "2026-12-27T19:23:48",
+      "judge": "ux-designer",
+      "dimension": "feedback",
+      "from": 9.8,
+      "to": 11.8,
+      "why": "taste miss",
+      "words": "there should be a sound cue on device with any change in the web portal; pressing Sync time in the web portal happens too quick, it's a flash of button change not enough to realize what has happened",
+      "weights": {
+        "flow": 14.3,
+        "learnability": 14.2,
+        "errors": 14.2,
+        "feedback": 11.8,
+        "model": 9.6,
+        "clear": 11.7,
+        "short": 5,
+        "human": 5,
+        "next-step": 14.2
+      }
+    },
+    {
+      "at": "2026-12-27T19:23:48",
+      "judge": "ux-designer",
+      "dimension": "model",
+      "from": 9.6,
+      "to": 11.5,
+      "why": "taste miss",
+      "words": "the web portal is not displaying in 12hr time; when I change the time zone on the web portal the device's time zone should also change in the time page in real time not when I refresh the device page",
+      "weights": {
+        "flow": 13.9,
+        "learnability": 13.9,
+        "errors": 13.9,
+        "feedback": 11.5,
+        "model": 11.5,
+        "clear": 11.4,
+        "short": 5,
+        "human": 5,
+        "next-step": 13.9
       }
     }
   ]

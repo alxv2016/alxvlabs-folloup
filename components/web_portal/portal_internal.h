@@ -52,9 +52,9 @@ bool RunOnInternalStack(void (*run)(void *arg), void *arg);
 
 // ---- the handlers, portal_api.cpp -----------------------------------------------------------------------------
 
-// Registers every API route of web/portal/contract.json the firmware has so far on `server`.
+// Registers every API route of web/portal/contract.json on `server`.
 esp_err_t RegisterApi(httpd_handle_t server);
-// The routes RegisterApi registers: the server's table has room for them, the catch-all and the later slice's.
-inline constexpr size_t kApiRoutes = 7;
+// The routes RegisterApi registers: the server's table has room for them and the catch-all.
+inline constexpr size_t kApiRoutes = 8;
 
 }  // namespace web_portal

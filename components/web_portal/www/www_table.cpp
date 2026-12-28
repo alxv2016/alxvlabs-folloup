@@ -2,12 +2,12 @@
 // Each file is gzipped and embedded by the component's EMBED_FILES (APP_ARCHITECTURE §10); sent as it is.
 #include "../www_files.h"
 
-extern const uint8_t _binary_assets__announce_B18VMSwI_js_gz_start[] asm("_binary_assets__announce_B18VMSwI_js_gz_start");
-extern const uint8_t _binary_assets__announce_B18VMSwI_js_gz_end[] asm("_binary_assets__announce_B18VMSwI_js_gz_end");
-extern const uint8_t _binary_assets__index_L0ApSYa7_js_gz_start[] asm("_binary_assets__index_L0ApSYa7_js_gz_start");
-extern const uint8_t _binary_assets__index_L0ApSYa7_js_gz_end[] asm("_binary_assets__index_L0ApSYa7_js_gz_end");
-extern const uint8_t _binary_assets__sheet_XnSDu5sF_js_gz_start[] asm("_binary_assets__sheet_XnSDu5sF_js_gz_start");
-extern const uint8_t _binary_assets__sheet_XnSDu5sF_js_gz_end[] asm("_binary_assets__sheet_XnSDu5sF_js_gz_end");
+extern const uint8_t _binary_assets__announce_OJFGpcF__js_gz_start[] asm("_binary_assets__announce_OJFGpcF__js_gz_start");
+extern const uint8_t _binary_assets__announce_OJFGpcF__js_gz_end[] asm("_binary_assets__announce_OJFGpcF__js_gz_end");
+extern const uint8_t _binary_assets__index_zofWWh3g_js_gz_start[] asm("_binary_assets__index_zofWWh3g_js_gz_start");
+extern const uint8_t _binary_assets__index_zofWWh3g_js_gz_end[] asm("_binary_assets__index_zofWWh3g_js_gz_end");
+extern const uint8_t _binary_assets__sheet_C22zFHAA_js_gz_start[] asm("_binary_assets__sheet_C22zFHAA_js_gz_start");
+extern const uint8_t _binary_assets__sheet_C22zFHAA_js_gz_end[] asm("_binary_assets__sheet_C22zFHAA_js_gz_end");
 extern const uint8_t _binary_assets__style_BDkBCx_x_css_gz_start[] asm("_binary_assets__style_BDkBCx_x_css_gz_start");
 extern const uint8_t _binary_assets__style_BDkBCx_x_css_gz_end[] asm("_binary_assets__style_BDkBCx_x_css_gz_end");
 extern const uint8_t _binary_index_html_gz_start[] asm("_binary_index_html_gz_start");
@@ -16,12 +16,12 @@ extern const uint8_t _binary_index_html_gz_end[] asm("_binary_index_html_gz_end"
 namespace web_portal {
 
 const WwwFile kWww[] = {
-    {"/assets/announce-B18VMSwI.js", "text/javascript; charset=utf-8",
-     _binary_assets__announce_B18VMSwI_js_gz_start, _binary_assets__announce_B18VMSwI_js_gz_end, true},
-    {"/assets/index-L0ApSYa7.js", "text/javascript; charset=utf-8",
-     _binary_assets__index_L0ApSYa7_js_gz_start, _binary_assets__index_L0ApSYa7_js_gz_end, true},
-    {"/assets/sheet-XnSDu5sF.js", "text/javascript; charset=utf-8",
-     _binary_assets__sheet_XnSDu5sF_js_gz_start, _binary_assets__sheet_XnSDu5sF_js_gz_end, true},
+    {"/assets/announce-OJFGpcF-.js", "text/javascript; charset=utf-8",
+     _binary_assets__announce_OJFGpcF__js_gz_start, _binary_assets__announce_OJFGpcF__js_gz_end, true},
+    {"/assets/index-zofWWh3g.js", "text/javascript; charset=utf-8",
+     _binary_assets__index_zofWWh3g_js_gz_start, _binary_assets__index_zofWWh3g_js_gz_end, true},
+    {"/assets/sheet-C22zFHAA.js", "text/javascript; charset=utf-8",
+     _binary_assets__sheet_C22zFHAA_js_gz_start, _binary_assets__sheet_C22zFHAA_js_gz_end, true},
     {"/assets/style-BDkBCx-x.css", "text/css; charset=utf-8",
      _binary_assets__style_BDkBCx_x_css_gz_start, _binary_assets__style_BDkBCx_x_css_gz_end, true},
     {"/index.html", "text/html; charset=utf-8",

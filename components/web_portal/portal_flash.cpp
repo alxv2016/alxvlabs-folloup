@@ -10,6 +10,11 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "portal_internal.h"
+#include "sdkconfig.h"
+
+#ifdef CONFIG_WEB_PORTAL_BENCH_WRITE
+#include <mutex>
+#endif
 
 namespace web_portal {
 namespace {
@@ -17,7 +22,8 @@ namespace {
 constexpr const char *kTag = "web_portal";
 
 // gemini_service::SetApiKey's trimmed copy of the key (129 B), NVS's write, its event to the glass (a snapshot and the
-// display's lock) and the start of the key's check with Google. NoteJobStack logs what the walk measures.
+// display's lock) and the start of the key's check with Google; or the time's zone and clock: timezone_service's
+// mktime, NVS's write and the RTC's I2C write. JobTask logs what the walk measures.
 constexpr uint32_t kJobStack = 4096;
 // The server's own, so the job runs as soon as the server waits for it (portal_server.cpp's kServerPriority).
 constexpr UBaseType_t kJobPriority = 3;
@@ -25,8 +31,9 @@ constexpr UBaseType_t kJobPriority = 3;
 // The least stack a job has had free, as last logged; the walk reads it.
 std::atomic<unsigned> g_job_stack_least{~0u};
 
-// The done signal's storage, in internal RAM rather than on the server's PSRAM stack. One is enough: the server has one
-// task, so one save runs at a time.
+// The done signal's storage, in internal RAM rather than on the server's PSRAM stack. One is enough: in a shipped image
+// the server has one task, so one save runs at a time; in a bench build the console saves too, and the bench-only lock
+// in RunOnInternalStack keeps it one at a time.
 StaticSemaphore_t g_done_buffer;
 
 struct Job {
@@ -52,6 +59,12 @@ void JobTask(void *context)
 
 bool RunOnInternalStack(void (*run)(void *arg), void *arg)
 {
+#ifdef CONFIG_WEB_PORTAL_BENCH_WRITE
+    // A bench build's BenchTimeWrite saves from the console's task, beside the server's: one save at a time still, so
+    // the one done signal and the services' writes are never shared. A shipped image has one caller and no lock.
+    static std::mutex one_save;
+    const std::lock_guard<std::mutex> hold(one_save);
+#endif
     Job job = {.run = run, .arg = arg, .done = xSemaphoreCreateBinaryStatic(&g_done_buffer)};
     // xTaskCreate takes its stack from internal RAM (SECRETS §6).
     if (xTaskCreate(JobTask, "portal_save", kJobStack, &job, kJobPriority, nullptr) != pdPASS) {
@@ -59,7 +72,8 @@ bool RunOnInternalStack(void (*run)(void *arg), void *arg)
         return false;
     }
     // Unbounded, and it must be: the job reads `job` and the caller's `arg` on this stack, so a wait that gave up would
-    // leave it reading freed memory. It ends: NVS's write is bounded, and the display's lock is held a refresh at most.
+    // leave it reading freed memory. It ends: NVS's and the RTC's writes are bounded, and the display's lock is held a
+    // refresh at most.
     (void)xSemaphoreTake(job.done, portMAX_DELAY);
     return true;
 }

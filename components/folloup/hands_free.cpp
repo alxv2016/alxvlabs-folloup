@@ -27,7 +27,8 @@ hands_free_rules::Moment Now()
             router::OverlayOpen(),
             lock_screen::Locked(),
             record.phase == RecordPhase::kRecording || record.phase == RecordPhase::kChoosing,
-            record.card};
+            record.card,
+            Formatting()};
 }
 
 void OnTimer(lv_timer_t *)

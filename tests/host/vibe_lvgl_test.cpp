@@ -1019,6 +1019,78 @@ void TestTranscribeReturn()
     Check(!widgets::ToastShowing() && s_success == ok1, "a screen built again after the outcome shows no toast and sounds nothing");
 }
 
+// LVGL's clock run on by `ms`, its timers with it.
+void WaitMs(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+// A finger lands on `obj` and lifts: the two reads the router's touch hook sees, as the shell feeds them.
+void TouchOn(lv_obj_t *obj)
+{
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    for (const bool down : {true, false}) {
+        lv_indev_data_t data{};
+        data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        data.point = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+        s_touch_hook(nullptr, &data);
+    }
+}
+
+// Transcribe pressed by the buttons, the ring on it, a press during the wait or none, and the transcription failed: the error stands over the foot with the focus
+// back on Transcribe, no ring, and the ring owed to it.
+void FailTranscribeByKeys(const std::string &what, bool press_in_wait)
+{
+    Open(kV4);
+    KeyDown();  // the buttons are the input
+    Ring(P().transcribe);
+    Click(P().transcribe);
+    if (press_in_wait) {
+        KeyDown();  // the ring shows on the parked Follow up, over which the wait stands
+        Settle();
+    }
+    world::TranscriptionEnds("");  // Gemini gave no words
+    Settle();
+    Check(ToastWords() == "Couldn\xE2\x80\x99t transcribe. Try again." && lv_group_get_focused(lvgl_display::Group()) == P().transcribe &&
+              !lv_obj_has_state(P().transcribe, LV_STATE_FOCUS_KEY) && widgets::ToastHoldsRing(P().transcribe),
+          what + "the error stands over the foot, the focus back on Transcribe, with no ring and the ring owed to it");
+}
+
+// The error toast over the Transcribe the focus came back to: when it goes, by its 5 s or by a press, the ring is back on Transcribe if the buttons were the input, and
+// after a finger none shows (FOLLOUP_UI_PORT §5; DESIGN → Components → The kit → Toast).
+void TestTranscribeRingBack()
+{
+    for (const bool press_in_wait : {false, true}) {
+        const std::string in_wait = press_in_wait ? ", a press in the wait" : "";
+        FailTranscribeByKeys("by its 5 s" + in_wait + ": ", press_in_wait);
+        WaitMs(dt::kMotionToastDwellDelayMs);
+        Check(!widgets::ToastShowing() && lv_group_get_focused(lvgl_display::Group()) == P().transcribe && lv_obj_has_state(P().transcribe, LV_STATE_FOCUS_KEY),
+              "by its 5 s" + in_wait + ": the error leaves by itself and the ring is back on Transcribe");
+        FailTranscribeByKeys("by a press" + in_wait + ": ", press_in_wait);
+        KeyDown();
+        Settle();
+        Check(!widgets::ToastShowing() && lv_group_get_focused(lvgl_display::Group()) == P().transcribe && lv_obj_has_state(P().transcribe, LV_STATE_FOCUS_KEY),
+              "by a press" + in_wait + ": the press takes the error and the ring is back on Transcribe");
+    }
+    // A finger: Transcribe tapped, the failure, the 5 s: no ring anywhere.
+    Open(kV4);
+    TouchOn(P().transcribe);
+    lv_group_focus_obj(P().transcribe);  // a finger's focus, never ringed
+    Click(P().transcribe);
+    world::TranscriptionEnds("");
+    Settle();
+    Check(widgets::ToastShowing() && !lv_obj_has_state(P().transcribe, LV_STATE_FOCUS_KEY), "a finger: the error stands, no ring");
+    WaitMs(dt::kMotionToastDwellDelayMs);
+    lv_obj_t *focused = lv_group_get_focused(lvgl_display::Group());
+    Check(!widgets::ToastShowing() && focused == P().transcribe && !lv_obj_has_state(focused, LV_STATE_FOCUS_KEY),
+          "a finger: the error leaves at 5 s and no ring comes back");
+}
+
 // Transcribe's other outcomes: each failure's toast and the foot after it, and a screen built while a request runs, the wait there from the start.
 void TestTranscribeOutcome()
 {
@@ -1379,6 +1451,7 @@ void RunChecks()
     TestRefused();
     TestTranscribePark();
     TestTranscribeReturn();
+    TestTranscribeRingBack();
     TestTranscribeOutcome();
     TestReasonAfterToast();
     TestWaitAgain();

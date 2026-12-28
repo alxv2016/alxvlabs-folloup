@@ -94,6 +94,7 @@ draw one draft that follows it. For the full draft, return:
    dither's average (any new one proposed for DESIGN.md's floors); 64 px touch targets; anything disabled or decorative
    and why; each control's name in visible words; where the ring goes when an overlay opens and closes; the key path to
    anything touch reaches; what each change's end state shows; what is said on the glass or by sound, and that nothing
+   leaves on a timer but a toast's outcome and a password's last character (DESIGN → Motion), and no control or entry
    times out.
 7. **The refresh**, when the screen changes on its own or under a press — which refresh each change gets on a V1.0 and
    a V2.0, what it costs, and the ghost or print it risks, from `motion` → the refresh brief (`<screen>_refresh<n>.md`).

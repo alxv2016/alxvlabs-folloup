@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input, the UI tested as built and never through mocked data), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound and shot words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input, the UI tested as built and never through mocked data), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound and shot words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them, and the page word that makes the setup page's time writes with no phone; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -118,7 +118,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi and mic; the bench build adds bench, anim, pages, stop, speed and wifi ap on|off
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget and page
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)
@@ -194,6 +194,23 @@ python tests/bench/console_word.py pages 40    # opens each of the list's screen
 python tests/bench/console_word.py speed [n]   # lists the partial refresh's tuning presets, or picks one
 ```
 
+It also carries `wifi ap on|off` and `page`, each behind its own switch in `components/folloup/Kconfig`
+(APP_ARCHITECTURE §4). `page` makes the setup page's time writes inside the Sticky, through the route's own work with
+the HTTP hop skipped, so the page's time and its cue are walked with no phone and the access point need not be up
+(FOLLOUP_UI_PORT §19, The setup page's writes on the bench):
+
+```sh
+python tests/bench/console_word.py --listen 3 page zone 3                    # the zone alone, index 0 to 14
+python tests/bench/console_word.py --listen 3 page time phone 2026-12-27T09:30:00  # Sync time's; `hand`: by hand
+python tests/bench/console_word.py --listen 3 page zone 0 time hand 2026-12-27T09:30:00  # both, one write
+python tests/bench/console_word.py --listen 3 page time bad                  # refused bad_value: the error cue
+```
+
+It answers `@page <status>` or `@page <status> <code>`, and `@page error <why>` for a line it cannot read. The cue is
+the log's `live: page cue: success|error|silent (recording)` line; `clock` reads the clock after. There is no word for
+a join, a disconnect, a forget, a scan or the key: those touch the live network or a secret, and stay walked through a
+phone.
+
 Flash the shipping build back from `build/` before the hand-over.
 
 ### The Gemini key
@@ -254,8 +271,10 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
   outside any wrapped paragraph.
 - **A setup-page walk never reaches the page** → `wifi ap on` is the bench build's alone (a shipped image answers
   `wifi: unknown "ap on"`), and macOS refuses `networksetup -setairportnetwork` for the access point with `-3900`
-  → flash `build-bench` for the walk, have the person join the Mac from the Wi-Fi menu (the password is on the glass)
-  while the script waits, then flash the shipping build back; never take a frame while the access point is on.
+  → for the time's writes and their cue, use the bench build's `page` word, which needs no phone (The bench build);
+  for the page itself or Wi-Fi's and the key's writes, flash `build-bench`, have the person join the Mac from the
+  Wi-Fi menu (the password is on the glass) while the script waits, then flash the shipping build back; never take a
+  frame while the access point is on.
 - **The shot is clean but the glass is not** → the shot is the frame sent, not the ink → judge the glass by eye or a
   photo (STICKY_EPAPER_WAVEFORMS §6).
 - **`speak_record.py` fails on the ratio with a clip that sounds right** → the Mac's volume or the speaker's place

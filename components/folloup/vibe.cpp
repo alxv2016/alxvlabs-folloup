@@ -144,7 +144,8 @@ void LinkReason(const IdeasData &data)
 }
 
 // Shows the news. The toast covers what is under it, and a ring left showing round a control it hides would peek out above it, so the ring comes off while a
-// toast covers the focused control, which keeps the focus; the next press takes the toast away and shows the ring again (FOLLOUP_UI_PORT §10).
+// toast covers the focused control, which keeps the focus. An outcome leaves at the next press or after its 5 s, and the ring shows again; a wait stays
+// until its outcome, and the press rings the control over it (FOLLOUP_UI_PORT §10).
 void Toast(widgets::ToastKind kind, const char *words)
 {
     ShowNews(s.root, kind, words, kToastLowest);
@@ -222,7 +223,7 @@ void ShowFoot(bool shown, bool audio_only)
 // A button disabled for a cause gets no focus back when the cause clears (Summary's Summarize does the same).
 void ShowTranscribe(const IdeasData &data, const IdeaItem &idea)
 {
-    // The focus waits whether or not the ring shows on it: a ring off under a toast is shown again at the next press (SetButtonOff).
+    // The focus waits whether or not the ring shows on it: a ring off under a toast is shown again when the toast goes, by its 5 s or a press (SetButtonOff).
     SetButtonOff(s.transcribe, TranscribeOff(data, idea), Busy(data), s.follow_up_tonal, s.parked, /*park_unringed=*/true);
 }
 
@@ -356,7 +357,7 @@ void OnTranscribe(lv_event_t *)
     }
 }
 
-// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again, so a busy Transcribe has its reason on
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again, so a busy Transcribe has its reason on
 // screen (FOLLOUP_UI_PORT §10).
 void OnToastGone()
 {

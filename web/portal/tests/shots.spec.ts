@@ -149,6 +149,29 @@ test("still: the key's row while the check runs, and when a load finds a refusal
   await keyStill(page, "6_refused_on_load", info.project.name)
 })
 
+// Sync time's two ends, with the Time card's foot 16 px above the screen's: the toast on a set clock, and the card's
+// line on a refusal.
+const syncStill = async (page: Page, name: string, project: string) => {
+  await page.evaluate(() => window.scrollBy(0, document.querySelector("#time")!.getBoundingClientRect().bottom - (window.innerHeight - 16)))
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: `shots/time_${name}_${project}.png`, animations: "disabled" })
+}
+test("still: the time synced", async ({ page }, info) => {
+  await open(page, info)
+  await page.locator("#sync-time").click()
+  await expect(page.locator("#toasts .toast strong")).toHaveText("Time synced")
+  await syncStill(page, "1_synced", info.project.name)
+})
+test("still: the sync refused", async ({ page }, info) => {
+  await open(page, info)
+  await page.route("**/api/time**", (route) => route.continue({ headers: { ...route.request().headers(), "x-fail": "save_failed" } }))
+  errors = []
+  page.removeAllListeners("console") // the refusal's own status is logged as a console error
+  await page.locator("#sync-time").click()
+  await expect(page.locator("#err-time")).toHaveText("Could not sync the time")
+  await syncStill(page, "2_sync_failed", info.project.name)
+})
+
 // A button's spinner while its request waits, one still each at the phone's width, with the motion held still (reduced
 // motion): the page, and a zoom on the button's row. The writes are held back by the mock's `x-delay`.
 const waits: [string, string, (p: Page) => Promise<void>, string][] = [

@@ -43,6 +43,8 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 
 - **The glass says everything in words or a visible state** — an error, a success or news is never told by a sound
   alone. The person may not hear the buzzer, may be in a loud room, or may look away; the words stay on the glass.
+  One exception: a setup page write sounds on the Sticky with its words on the page, where the person is looking
+  (DESIGN → Exceptions → A setup page write sounds on the Sticky).
 - **One event type, one sound, everywhere in FolloUp** — a sound belongs to the kind of event, not to the screen or
   the feature, so a person learns it once. A new event takes one of the eight words before it gets a sound of its own
   (DESIGN → Motion → Sound).
@@ -124,9 +126,10 @@ never wonders whether FolloUp heard them.**
 | The outcome | A toast or the status line in words, with `sound.success` or `sound.error` as the words are set | The words are the record; the sound says it landed |
 | A view of data | Each of its states drawn — empty, loading, error | A blank view says nothing |
 
-- **A toast's outcome stays until the next press or touch retracts it**, except a press on the control that raised it.
-  Nothing leaves on a timer (DESIGN → Motion → Waits and things that update on their own; DESIGN → Components → The
-  kit → Toast).
+- **A toast's outcome leaves 5 s after it shows** (`motion.toast-dwell`), or sooner at the next press or touch, except
+  a press on the control that raised it, which starts the 5 s again. A wait stays until its outcome, and leaving on
+  its own sounds nothing (DESIGN → Motion → Waits and things that update on their own; DESIGN → Components → The kit →
+  Toast).
 - **The status line's news is one partial of its 80 px band**, and the same words again draw nothing but sound again,
   so a press always hears its outcome (STICKY_DESIGN_TOKENS §5).
 - **News under an overlay waits** — it is drawn and sounded as the overlay closes.
@@ -153,7 +156,7 @@ while charging (`STAT`, `VIN_5V`; STICKY_HARDWARE_SPECS §4.2, §9). No firmware
 - **A destructive action confirmed, a disabled press and an ignored press have the tick and nothing else.**
 - **A sound under an overlay waits with its words** — it sounds when they are drawn.
 - **Each channel stands alone** (§1): without sound the glass says it; while the glass refreshes, the sound already
-  has.
+  has. A setup page write is §1's one exception: its words are on the page.
 
 ## 8. The buzzer's one owner
 

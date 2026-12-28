@@ -215,7 +215,8 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 - **The model keeps its own** what the screens share across their rebuilds, none of it a service's:
   - each request's phase, generation and told flag: Summary, Ideas, Notes, To-dos, Details' own, Record, and Time's save and sync;
   - which list Details opened from (`DetailsFrom`, `OwnerOf`) and Details' copy of the recording (`CopyLive`, `FindInLists`, `KeepLiveId`), held in PSRAM (below);
-  - the power-off and sleep marks (`MarkPoweringOff`, `MarkAsleep`) and the network's time landing (`LandNetworkTime`);
+  - the power-off and sleep marks (`MarkPoweringOff`, `MarkAsleep`), the network's time landing (`LandNetworkTime`)
+    and the setup page's (`LandPageTime`);
   - `TimeZoneNames`, and how Welcome opened (`OpenWelcome`, `MarkWelcomeSeen`).
 
 Home's states, as `tests/host/home_lvgl_test.cpp` draws them: the test sets the world stand-ins' data (`world::mounted`, `world::listing` in `tests/host/stand_ins/world.h`) and the live model boots over it:
@@ -281,19 +282,19 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Summarize is disabled while a summary is being made, reading "Summarizing…"; the wait toast is its reason and the ring returns to it when the request ends | `[P]` 2026-12-06 | The person's answer, over the draft's ring on a busy button (§9) |
 | With a summary showing and Wi-Fi or Gemini gone, Summarize stays enabled and a press shows the cause as an error toast, in the view's own line for it | `[P]` 2026-12-06 | The view has no room for a line while it shows the summary, so a press shows the cause (§9) |
 | Summary's spare 28 px goes inside the text view, which ends `md` 16 over Summarize; an outcome toast is told once, and a screen built again shows it quietly; the "nothing to summarize" cause stays a toast with a summary showing | `[P]` 2026-12-06 | The person's rulings on the build (§9) |
-| The toast covers what is under it: a wait until its outcome, an outcome until the next press; the layout does not move | `[P]` 2026-12-06 | DESIGN → Exceptions → The toast covers what is under it (§9) |
+| The toast covers what is under it: a wait until its outcome, an outcome until the next press or its 5 s (the 2026-12-27 row below); the layout does not move | `[P]` 2026-12-06 | DESIGN → Exceptions → The toast covers what is under it (§9) |
 | The toast is three lines, 128 px, rather than the approved strings shortened to 46 characters; nothing is cut with dots | `[P]` 2026-12-06 | Closes the 60-character rule; the longest approved strings take three lines, none four (§9) |
 | Vibe check follows the Sticky's template: the panel, the date and counter row, the header line, the words in a box that pages, the actions in the foot; the foot is Delete in a group of its own at the left, then Refresh, Follow up and Transcribe (black, last) with an audio-only idea | `[P]` 2026-11-30 | The person's answers to Vibe check's draft (§10) |
 | Vibe check's panel date is Bitcount 20 bold (a DESIGN role); the counter reads "6 of 9"; the panel is flat, with the light-dither edge, 2 px, and no offset; the card's corner is concentric with the foot's buttons; the gap above the foot's buttons equals the card's side and bottom padding; its words are `title` | `[P]` 2026-11-30 | The person's answers; the date's size is the 26 px scale's `caption-strong` at the 2026-12-01 ruling (§10) |
 | Vibe check's empty state keeps the whole panel, with the toast at its foot | `[P]` 2026-11-30 | The person's answer (§10) |
 | Vibe check's Follow up flags the idea with a pin and keeps its kind; only "Make it a to-do" changes a kind | `[P]` 2026-11-30 | The person: "old app's model we should not be changing the logic"; a flagged idea leaves the deck, as the earlier firmware's (`vibe_check_page_coordinator.cpp` shows only ideas with no follow-up); "Make it a to-do" is not on this draft |
 | Vibe check's empty panel reads "No ideas to check" alone; the instruction line "Hold AI to record one, then choose Idea." stays out, as on Follow-ups | `[P]` 2026-12-06 | The repo's rule leaves no instruction on any screen but Welcome |
-| While a toast covers Vibe check's focused control, its ring is off it and the focus stays; the next press takes the toast away and shows the ring again | `[P]` 2026-12-06 | No ring peeks above an outcome's toast. A wait stays through a press, so the ring shows over it, kept as built (`[P]` 2026-12-06: "Keep as built"; DESIGN → Exceptions → The toast covers what is under it, §10) |
+| While a toast covers Vibe check's focused control, its ring is off it and the focus stays; the next press, or the outcome's 5 s, takes the toast away and shows the ring again | `[P]` 2026-12-06 | No ring peeks above an outcome's toast. A wait stays through a press, so the ring shows over it, kept as built (`[P]` 2026-12-06: "Keep as built"; DESIGN → Exceptions → The toast covers what is under it, §10) |
 | Vibe check's Refresh with one idea left does nothing and stays enabled | `[P]` 2026-12-06 | The earlier firmware's logic |
 | Vibe check's counter is hidden under two ideas; its entry focus (Refresh, Transcribe on an audio-only idea) and walk (the words, Delete, Refresh, Follow up, Transcribe) and its date in `caption-strong` are settled | `[R]` 2026-12-06 | They follow the approved words' first section, the draft's rings and the 2026-12-01 scale; the `ui-designer` judge confirms each |
 | Vibe check's Transcribe is disabled in the kit's disabled face while a transcription runs (the wait toast its linked reason, the focus waiting on Follow up and going back when it ends) and with no Wi-Fi or Gemini (the cause under "No transcript", "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page.", its linked reason) | `[R]` | The approved words' build notes: "keep it in place, disabled" and "prefer it busy or disabled while the box says Transcribing…"; Summarize's rule (§9) |
 | With no Wi-Fi or Gemini, a half-line gap, about 20 px, stands between "No transcript" and its cause line, in the same type; only the V12 and V13 frames change | `[P]` 2026-12-06 | The person's answer, "Half-line gap (Recommended)": the two lines read as two thoughts. The gap is half of `body`'s 40 px line, so it follows the type (§10) |
-| When an outcome toast of Delete or Follow up replaced the wait and goes at the next press, and the transcription still runs, "Transcribing…" shows again | `[P]` 2026-12-06 | The person's answer, "Show the wait again (Recommended)": a busy Transcribe always has its reason on screen. The ring over a wait stays as built (§10) |
+| When an outcome toast of Delete or Follow up replaced the wait and goes at the next press or after its 5 s, and the transcription still runs, "Transcribing…" shows again | `[P]` 2026-12-06 | The person's answer, "Show the wait again (Recommended)": a busy Transcribe always has its reason on screen. The ring over a wait stays as built (§10) |
 | Vibe check's "No transcript" and "Transcribing…" are the lighter `body`, 30 px regular, under the transcript's `title` | `[R]` | The approved draw sets "Audio only note" lighter than the transcript; `body` is the role a weight under `title` at the 26 px scale (DESIGN → Components → Vibe check) |
 | Vibe check's Delete deletes the idea its dialog asked about, by id | `[R]` | The earlier firmware removes by id, not by "the current idea" |
 | Notes follows the earlier firmware's logic. A follow-up is a pin on any recording, which keeps its kind: Follow up and Remove follow-up set and clear it. Make it a to-do alone changes a kind, and the note leaves Notes for To-dos | `[P]` 2026-11-30 | The person's ruling, over the older idea that Follow up turns a note into a to-do. Follow-ups' Mark complete and Mark incomplete (2026-12-02) do not apply: Notes has no done state (§11) |
@@ -301,8 +302,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A note's row has no checkbox; the record line and the words stand at the row's 8 px inset | `[R]` | The approved draw (§11), which the person approved as a whole |
 | Notes' empty state reads "No notes yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose Note.", "Insert one to see your notes.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Follow-ups and Vibe check (`[P]` 2026-12-06). The person's yes on the words came before that rule was applied |
 | Notes lists the recordings of the kinds Note and Idea, a follow-up among them with its pin | `[R]` | The approved draw's tags show Note and Idea rows; a to-do is not drawn there |
-| Notes tells a transcription as the kit's Toast: a wait, "Transcript saved" or an error. An outcome that replaced the wait goes at the next press, and the wait shows again | `[R]` | The draw shows the wait toast on an audio-only note, and the words give the outcomes. Notes has no Transcribe action, so the request is the logic's. The return of the wait is Vibe check's rule (`[P]` 2026-12-06) |
-| While a toast covers Notes' focused note its ring is off and the focus stays; the next press takes an outcome away and shows the ring again | `[R]` | Vibe check's rule (`[P]` 2026-12-06), which the shared Toast keeps |
+| Notes tells a transcription as the kit's Toast: a wait, "Transcript saved" or an error. An outcome that replaced the wait goes at the next press or after its 5 s, and the wait shows again | `[R]` | The draw shows the wait toast on an audio-only note, and the words give the outcomes. Notes has no Transcribe action, so the request is the logic's. The return of the wait is Vibe check's rule (`[P]` 2026-12-06) |
+| While a toast covers Notes' focused note its ring is off and the focus stays; the next press, or the outcome's 5 s, takes an outcome away and shows the ring again | `[R]` | Vibe check's rule (`[P]` 2026-12-06), which the shared Toast keeps |
 | Notes offers no Transcribe and no retry: its sheet keeps the four approved options, and a failed transcription's retry stays with the ported logic | `[P]` 2026-12-06 | The person's answer, "No, as approved (Recommended)" (§11) |
 | To-dos is built from mock 2 (mock 1 with the 16 × 12 done check) over the approved words, `notes_todos_strings1.md`'s To-dos column. The recovered `todos_mock2.jpg` and `todos_mock1.png` stand for the approved mocks | `[P]` 2026-11-30, 2026-12-06 | The person: "Looks good approve" on mock 1, "new checkmark looks good I approve mock" on mock 2, "yes in all words table", and "let's building these approved screens as how they were approved" |
 | To-dos' actions sheet reads "Mark complete" and "Mark incomplete", and its toasts "Marked complete" and "Marked incomplete" and the errors "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again." | `[P]` 2026-12-06 | The person's "Match Follow-ups (Recommended)", over the table's "Mark done" and "Mark not done". The errors follow the table's own pattern "Couldn’t <action>. Try again.", and the person approved them with the built screen: "Yes, approve To-dos" |
@@ -313,7 +314,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A done to-do keeps its place in the list and is never greyed; the box ticks in place at Mark complete, as Follow-ups' does | `[R]` | The approved draw, and Follow-ups' ruling of 2026-12-02 |
 | To-dos' empty state reads "No to-dos yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose To-do.", "Insert one to see your to-dos.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Notes and Follow-ups, whose rows stand above |
 | To-dos' empty mark is the task mark at a 64 px art box, 59 × 50 of ink, a new cut from the earlier firmware's art | `[R]` | The approved draw's empty page shows it at that size; DESIGN → Exceptions → The empty-state pin names it ahead of its cut |
-| To-dos tells a transcription as Notes does: the kit's Toast with a wait, "Transcript saved" or an error; an outcome that replaced the wait goes at the next press and the wait returns; the ring is off a to-do a toast covers | `[R]` | The draw shows the wait toast on an audio-only to-do. To-dos has no Transcribe action, so the request is the logic's, as on Notes (`[P]` 2026-12-06) |
+| To-dos tells a transcription as Notes does: the kit's Toast with a wait, "Transcript saved" or an error; an outcome that replaced the wait goes at the next press or after its 5 s and the wait returns; the ring is off a to-do a toast covers | `[R]` | The draw shows the wait toast on an audio-only to-do. To-dos has no Transcribe action, so the request is the logic's, as on Notes (`[P]` 2026-12-06) |
 | Details is built from mock 3 (mock 2 without the card, the date as the title) over the approved words, `settings_record_details_strings1.md` §3 with `settings_record_details_strings2.md` over it. The recovered `details_mock3.jpg` stands for the approved mock | `[P]` 2026-12-06 | The person: "let's building these approved screens as how they were approved" |
 | Details' title is the day-header form, "Details" with no date, and Details has no Complete follow-up | `[R]` | `settings_record_details_strings2.md`, table 2's two rules |
 | Details' black tag stands at the right end of the header line for every recording, as approved mock 3 draws it | `[P]` 2026-12-06 | The person: "Back on the header line (Recommended)" (§13) |
@@ -337,8 +338,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A recording's news over Summary covers Summarize; over any screen but Summary, Details, Vibe check, Time and Wi-Fi it stands at the footer's tiles | `[P]` 2026-12-06 | The person: "Cover it, as an exception". DESIGN → Exceptions → A recording's news covers a screen's foot buttons; the tiles' place is `kFooterToastLowest` |
 | A recording's news over Details covers Back, alone or beside Transcribe, as it covers Summarize | `[P]` 2026-12-06 | The person: "Cover Back too". Back stands where Summarize does, so the same place leaves no sliver of it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons) |
 | A recording's news over Vibe check covers its foot buttons whole, at any height of toast | `[P]` 2026-12-07 | The person: "Cover them too". At the footer's tiles a one-line toast leaves the buttons' top showing; the place is DESIGN → Exceptions → A recording's news covers a screen's foot buttons |
-| A hold clears an outcome toast that stands, and leaves a wait | `[R]` | The hold is a press the router does not see; a press takes an outcome away and leaves a wait (DESIGN → Components → The kit → Toast). A wait is a disabled control's reason |
-| A recording's outcome can replace the wait on Summary or Settings. When it goes at the next press and the request still runs, the wait shows again as the busy button's linked reason | `[R]` | Extends the `[P]` 2026-12-06 row "When an outcome toast of Delete or Follow up replaced the wait…", "Show the wait again". Vibe check's own case is §10. Here it covers every busy button whose reason is a wait, under this fix's scope (§9, §15) |
+| A hold that starts a recording clears an outcome toast that stands, and leaves a wait; a refusal that tells nothing leaves the outcome standing and starts its 5 s again, and one that tells an error, Mic off or a recorder that won't start, replaces the outcome with it | `[R]` | The hold is a press the router does not see; a press takes an outcome away and leaves a wait (DESIGN → Components → The kit → Toast). A wait is a disabled control's reason. `record.cpp` clears the toast only after the recording starts; `StartClip` tells "Mic is off. Turn it on in Settings." or "Couldn’t record. Try again." as a new toast |
+| A recording's outcome can replace the wait on Summary or Settings. When it goes, at the next press or after its 5 s, and the request still runs, the wait shows again as the busy button's linked reason | `[R]` | Extends the `[P]` 2026-12-06 row "When an outcome toast of Delete or Follow up replaced the wait…", "Show the wait again". Vibe check's own case is §10. Here it covers every busy button whose reason is a wait, under this fix's scope (§9, §15) |
 | A save sheet that closes with no row chosen, and one that cannot open, discard their clip and tell "Recording discarded", for any close (DESIGN → Exceptions → The save sheet has no Cancel). The next hold's discard of a clip left behind stays as a backstop | `[P]` 2026-12-06 | The person: "Say Recording discarded". The earlier firmware keeps one clip, which a closed sheet cannot answer (§14) |
 | A saved Note or Idea goes into Notes' list, tagged Note or Idea; a To-do into To-dos' list, stored as the kind `kTask` and drawn "To-do" | `[R]` | Notes lists both kinds (§11); the earlier firmware's `RecordingTag::kTask` (§12) |
 | With Gemini ready and no transcription running, a saved recording is transcribed at once, as the model's own request; a failure is told "Saved, no transcript" | `[R]` | The earlier firmware transcribes after a save; the model's request is the one the one-at-a-time guard sees (§14) |
@@ -399,6 +400,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The Day roller stops at the month's last day, leap years counted; a month or a year that shortens it brings the day in to the last; the kit's `SetRollerCount` does it | `[P]` 2026-11-30 | The person's ruling over the old's 1 to 31, which `mktime` rolled over (DESIGN → Components → Roller) |
 | A zone chosen on the sheet marks the page edited, as the old page's does, so the network's time does not move the rollers under it | `[R]` | The old's one `user_edited_` flag covers the zone too; the ruling's words speak of the rollers (§17) |
 | Save with no Wi-Fi writes the clock only when a date or time roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running. No new words | `[P]` 2026-12-21 | The person: "Write only if edited", after the walk on a V1.0 showed a Save step the clock back a minute: the rollers stood a minute behind it. The old wrote the fields every time (§17; §19, The clock) |
+| Save and Sync write only a zone picked in Time's field, the checked row tapped again included, so a zone the setup page set while Time stood open is never written back. No new words, nothing drawn | `[P]` 2026-12-27 | The person: "Write only a picked zone", over the field following the page's zone and over writing the field's zone back as built. The old wrote the field's zone every time (§17; §19, The setup page's server: the time's writes) |
 | The zone is kept in NVS, as the old's was, and applied, so the clock reads real local time and a zone change keeps the wall clock | `[P]` 2026-12-21 | The person: "NVS, apply it". Not a secret (APP_ARCHITECTURE §8; §19, The clock) |
 | The status bar's clock, while it is unset, carries the accessible name "Time not set" in the kit, `widgets::StatusBarClockName` | `[R]` | The bar shows "--:--", which names nothing; the device has no reader, so the name is kept for a tool and never drawn |
 | Welcome ports the old onboarding carousel and nothing more: six cards of a title, words and an illustration, the counter, Back, Next and Done, shown at the first run until finished and from Settings' Setup guide | `[R]` | §1 Do 7. The source is the old repo's `onboarding_page_coordinator.cpp`, `onboarding_page_runtime.cpp`, `onboarding_page_interactions.cpp` and `app_shell.cpp` (`OnboardingViewed`) |
@@ -415,7 +417,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Welcome's words are set in `caption`, 26 on a 32 px line, not mock 5's `caption-loose` | `[P]` 2026-12-07 | The person: "Tighter lines, 32 px", over smaller art. The reasoning and numbers are DESIGN → Exceptions → Welcome's words in `caption` |
 | Welcome's labels beside the art wrap where the 26 px scale forces them, the approved words and the art unchanged | `[P]` 2026-12-07 | The person: "Accept the wrapping", over shorter labels or smaller art (§18) |
 | Card 3's labels stand `spacing.md`, 16 px, apart and card 4's `spacing.sm`, 8 px, each beside its button | `[P]` 2026-12-07 | The person: "Space each label", then "Widen card 3 to 16 px". The rule is written once in §18 |
-| While the toast covers a focused Skip, Skip's ring is off and the focus stays; the next press takes an outcome away and shows the ring again | `[P]` 2026-12-07 | The person: "Match Summary". The Toast does it, as it does on Summary and Vibe check (DESIGN → Exceptions → The toast covers what is under it) |
+| While the toast covers a focused Skip, Skip's ring is off and the focus stays; the next press, or the outcome's 5 s, takes an outcome away and shows the ring again | `[P]` 2026-12-07 | The person: "Match Summary". The Toast does it, as it does on Summary and Vibe check (DESIGN → Exceptions → The toast covers what is under it) |
 | On card 5 the labels keep their move off the slide places: the first above, the second below | `[P]` 2026-12-07 | The person: "Keep the move", on the built card 5; its places are in §18 |
 | Card 4's two arrows are in the art, so "On" is centred on its arrow and "Off" stands 8 px under it with its arrow at its first line | `[R]` | The arrows are 53 px apart and two two-line blocks with `spacing.sm` between them need 72, so both cannot stand at their block's centre. The art stays (§18) |
 | Card 3's "OK: press" stands just above OK's button, not beside it | `[R]` | The two-line "Hold OK: record" takes OK's rows, and 16 px must stand between the labels (§18) |
@@ -423,6 +425,27 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A finger landing on the control that raised a toast leaves it standing, as OK on it does where the toast does not cover the control; a finger anywhere else still takes it down. A press that now does a different job takes the toast down: Format SD's, once a card is in, asks to format. It is the kit's toast, so Settings' refused flips and Format SD's "no card" and Summarize's cause behave alike | `[P]` 2026-12-27 | The person chose "Toast stays on tap", after "Keep the toast standing unless it changed" (§9, §15, §20) |
 | A focused control a toast stands over is not focused while it stands: no ring, and the same control has its ring back when the toast goes. A button's press takes an outcome down, rings the control and presses nothing, on the control that raised it too; a finger on what shows of that control still leaves the toast up. It is the kit's toast, so every screen has it | `[P]` 2026-12-27 | The person, of Format SD under its "No SD card" toast: "It should be C, while the toast is up no ring is shown because button is no longer focused until the toast hides the button gets refocused" (§9, §15) |
 | A finger landing on a toast's box only takes the toast away, as a button's press does: nothing under it is pressed or swiped. A wait's card stays, and nothing under it is reached either. It is the kit's toast, so every screen has it | `[P]` 2026-12-27 | The person chose "A", a tap on a toast only takes the toast away. Without the rule, a tap on the card presses what is under it: after a refused Mic flip at Settings' top, it would open "Format SD card?" (§9, §15) |
+| Every setup page write but a scan sounds on the Sticky once its outcome has happened: `sound.success` when it took, `sound.error` when it failed, with no new toast on the glass. A join sounds once when it lands or fails; a join replaced or ended by Disconnect or Wi-Fi off, the boot's rejoin and later drops sound nothing. With Settings on top its key toast's sound is the only one | `[P]` 2026-12-27 | The person: "There should be a sound cue on device with any change in the web portal", then "Success + error", over 2026-12-24's silent writes (§19, The setup page's cue; DESIGN → Exceptions → A setup page write sounds on the Sticky) |
+| A zone or a clock the setup page sets moves an open Time at once: the zone field unless the person picked a zone, the six rollers unless a roller kept a change, each part on its own; an open roller and the open sheet are left alone, no ring moves and no toast shows | `[P]` 2026-12-27 | The person: "When I change the time zone on the web portal the device's time zone should also change in the time page in real time", then "Follow, keep my edits", and "Each on its own" over one edit for both (§17, What follows the setup page) |
+| Nothing sounds while a recording is open, from its start sound to its stop sound: no page cue. A key saved or deleted from the page shows no toast on Settings from that start sound until the save is done, the save sheet and "Saving recording…" too, as when Settings is covered. The lock screen lets the cue play | `[P]` 2026-12-27 | The person chose "A", no sound during a recording; the page shows the outcome (§19, The setup page's cue) |
+| The setup page shows the time on a 12-hour clock. Its Sync time shows a spinner until the Sticky replies and for at least 1 s, then the toast "Time synced"; its clock updates as soon as the Sticky replies | `[P]` 2026-12-27 | The person approved the page's mock (`setup_time_mock1.png`), with AM/PM "Yes, same size", and "Update right away". The page is built in `web/portal` (APP_ARCHITECTURE §10) |
+| The setup page's Sync time sets the phone's time and leaves network time on, and ends a time set by hand that held. Only Set by hand overrides network time, until Sync on the Sticky | `[P]` 2026-12-27 | The person: "Leave network on", over a Sync time that turned network time off while the page said "Time synced" (§19, The time set by hand) |
+| A forget from the setup page that leaves the network saved sounds `sound.error`, and the page says "Could not forget", words it has | `[P]` 2026-12-27 | The person: "Error when still saved", over a success sound for a failed erase (§19, The setup page's server: writes) |
+| The bench walks the setup page's time writes on the Sticky with a console word in the bench build alone, `page`, through the route's own work with the HTTP hop skipped; it makes no join, disconnect, forget, scan or key write. A shipped image holds none of it | `[P]` 2026-12-27 | The person chose "Bench-only console word": a walk of the page through a phone needs the Mac to leave the person's Wi-Fi for the access point, and an agent reads no access point password (§19, The setup page's writes on the bench) |
+| Every outcome toast (done, info, error) leaves by itself 5 s after it shows, on every screen; a tap or a key press still takes it away sooner. A wait stays until its outcome replaces it, and that outcome has its own 5 s. Leaving is as at a press: one refresh, the ring back, no countdown. A press on the control that raised it starts the 5 s again, as the same news told again does `[R]`; the Sticky does not sleep while the 5 s run `[R]`. This supersedes the 2026-11-30 rule that nothing on the glass leaves on a timer. The rows above that say an outcome goes at the next press say so with its 5 s beside it | `[P]` 2026-12-27 | The person: "The toast should ALWAYS dismiss on it's own after a few seconds. during the time when it's still shown the user can tap the screen or click to dimiss it as now to dismiss it quicker", then "5 seconds" and "Waits stay" (§9; DESIGN → Exceptions → The toast's outcome leaves by itself) |
+| A toast that lands while the panel sleeps keeps its whole 5 s from the wake's frame on the glass, whatever wakes it: a pickup, USB plugged in, or a press. While it waits unseen, the waking press, UP, DOWN, OK or a touch, only wakes and takes nothing away; the next press acts as any press. With no toast waiting, a waking UP, DOWN or touch acts as before | `[P]` 2026-12-27 | The person chose "Keep it for 5 s", asked whether a waking UP, DOWN or tap should still take down a toast that landed while the screen slept, before it was read (§19, Sleep and a toast's 5 s; DESIGN → Components → The kit → Toast) |
+| A refusal of the Gemini key held through a recording waits through the save sheet and "Saving recording…", and is told once, with its sound, when the save's outcome toast goes | `[P]` 2026-12-27 | The person chose "Fix it", asked whether a refusal held through a recording should wait until the save is done rather than be told as the sheet closed and covered at once by "Saving recording…". The question named a Mic or Wake word toggle failing; the refusal that can be held is the Gemini key's, since Mic's and Wake word's are told at once from their toggles. The fix holds it through "Saving recording…" too, until the save's outcome goes (§19, The Gemini key's news) |
+| A "Gemini key saved" or "Gemini key deleted" that lands while another toast stands on Settings waits and is told once, with its sound, when that toast goes, as a held refusal is; only the latest news waits. The page's cue still sounds as the write lands, and the star still changes. Settings covered by another screen, an overlay or a recording still drops it | `[P]` 2026-12-28 | The person chose "Show it after" over dropping it, which kept their 2026-12-26 ruling that both are told on the page and on the glass (§19, What holds the key's news) |
+| A held refusal of the Gemini key is never lost to a toast that comes with the overlay closing: Format on "Format SD card?" holds it through the format's wait and outcome, and an unlock holds it behind the lock screen's own news | `[P]` 2026-12-28 | The person chose "Fix both now", asked about two cases where the error sounds but never stays on the glass: "Formatting SD card…" covers it at once, or the lock's news replaces it after the unlock sound. A host test shows each (§19, When the key's held news is told) |
+| A "Gemini key saved" or "Gemini key deleted" still held behind a toast as Settings is left is told the next time Settings is on top, minutes or hours later; newer key news replaces it, so it is never false | `[P]` 2026-12-28 | The person chose "Show it on return": their "Show it after" was about waiting for the toast, and leaving Settings before it goes keeps the news for the return (§19, What holds the key's news) |
+| Unlocked onto Settings with the Gemini key's news held, the news waits for the unlock sound to play, as the lock screen's own news does, so the unlock is heard; it costs one more partial refresh | `[P]` 2026-12-28 | The person chose "Wait like lock news": told in the unlock's pass, the news's error cue replaced the unlock sound, since the buzzer keeps only the latest request (§19, When the key's held news is told) |
+| While an SD format runs, from the yes to its outcome, nothing leaves Settings, covers it or locks the Sticky: every press is dropped, the wake word does not listen and starts no recording, and the bench's `route` answers busy. "Nothing responds." on the wait is true of every way in. A format whose card was asked lasts until the card's outcome, however long (the row after next); only one whose card was never asked is given up at the bound (the next row) | `[P]` 2026-12-28 | The person, asked about a format's success sound cut short by the unlock sound: "This should not be possible during a SD format the user should not be able to navigate away from the page or be able to lock the screen until formatting is done" (§19, Nothing leaves Settings while a format runs) |
+| A format whose card was never asked by its bound, three times its estimate and at least 2 minutes, is given up as failed: "Couldn’t format the SD card. Try again." with its sound, Format SD enabled and every press acting again, so the person can try again or move on. Nothing was erased, so the failure is true. A format whose card was asked is never given up (the next row) | `[P]` 2026-12-28 | The person, asked what should follow the bound: "It should fail and give up, show a toast and allow the user to ether try again or move on". Its reach, the format never asked, is the person's "Wait for the card" (the next row). No new words: the failure's toast is the one a refused format already shows (§19, A format waits for its card) |
+| Once the card is asked to format, the Sticky waits for the card's own outcome, however long, and tells it with its toast and sound: "SD card formatted" or the matching failure. A failure is never followed by a success. Every hold of the format lasts until that outcome: presses, the wake word, Record, `route` and sleep. A worker that never answers leaves the wait up until a restart. No given-up format holds the card, so the Mic tile never shows a card held by one | `[P]` 2026-12-28 | The person, asked how the bound should work: "How do we tell if it’s a real failure or a slow card, it doesn’t make sense to show error toast then later a success"; asked again, they chose "Wait for the card" (§19, A format waits for its card; Known gaps of slice 1) |
+| After a format never asked is given up, the wake word listens again and Record and `route` act, as after any outcome | `[R]` | The person's words name the toast and the choice to try again or move on; the wake word, Record and `route` following them is the plan's (§19, A format waits for its card) |
+| The format's wait keeps its words, "About N seconds", when a slow card outlives N. No raised number is drawn: the card's FAT step holds the shared bus while it runs, 19622 to 19845 ms of a 21889 to 22558 ms request on a V1.0 with a 32 GB card (`[MEAS]`, 2026-12-22, Known gaps of slice 1), and a card outlives its estimate only inside that step, so a redraw would reach the glass only as the outcome replaces it | `[P]` 2026-12-28 | The person, shown that a raised number cannot reach the glass during that step, chose "Leave it" (Known gaps of slice 1) |
+| Auto-sleep and the bench's `sleep now` wait while a format runs, from the yes on, before the card is asked as after | `[P]` 2026-12-28 | The person chose "Close it", asked about a sleep request in the second between Format and the card's start: it took the format's place in the one slot that waits for the glass, so the card was never asked (§19, Nothing leaves Settings while a format runs) |
+| A transcription's outcome or an access point failure can still replace the format's wait for a moment; the wait comes back after it | `[P]` 2026-12-28 | The person chose "Leave as is": neither leaves Settings nor covers it with a dialog (§15, What each control does) |
 
 ---
 
@@ -467,7 +490,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB | Open | The live list holds every follow-up on the card, with no bound (§19, the lists): past about 100 rows the timeline must build only the pages near the one shown, measured on the board first |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
-| Vibe check's ring off the focused foot button while a toast covers it, and back at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
+| Vibe check's ring off the focused foot button while a toast covers it, and back when an outcome goes: by itself after its 5 s, or at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
 | Vibe check's pressed looks on the glass: the kit's pressed looks apply to its four foot buttons, and the host draws no finger-held frame of them | Open | A look at the glass on a V1.0 and a V2.0 |
 | Notes' ring off a note under a toast, the wait coming back, and the transcription as a background request are not drawn. They are built from Vibe check's rules and the approved words | Open, the person looks | The person's look at the built sheets and on the glass |
 | To-dos' ring off a to-do under a toast, the wait coming back and the transcription as a background request are not drawn. They are built from Notes' rules and mock 2 | Open, the person looks | The person's look at the built sheets and on the glass |
@@ -482,7 +505,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Settings' toast of three lines over Setup guide with its ring off is not drawn by the approved draft's own frames | Open, the person looks | The person's look at the built sheets and on the glass |
 | Time's rollers: the time a partial refresh of a step on a roller `139 × 112` takes on the board; the page itself looks right on both panels | Open | A timed roller step on a V1.0 and a V2.0 |
 | The Day roller's shorter list when the month or the year changes, and the day brought in to the last, by touch and key on the glass | Open | A look at the glass |
-| The ring parked on Year while Save is disabled for the sync, and shown again at the next press when a toast covers it | Open, the person looks | A look on the glass: whether Year is the neighbour a person expects |
+| The ring parked on Year while Save is disabled for the sync, and shown again when a toast that covers it goes, at a press or after an outcome's 5 s | Open, the person looks | A look on the glass: whether Year is the neighbour a person expects |
 | The sync's wait and outcomes on the glass: "Syncing time…" and the failed sync's two lines, over Save with its foot on Save's; and Wi-Fi's toasts over Scan and Connect the same way | Open, the person looks | A look at the built sheets and on the glass |
 | The bar's "--:--" with the name "Time not set" is kept for a tool and never drawn; the device has no reader | Open | A reader on a later device |
 | A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
@@ -513,7 +536,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   - Mark complete and Mark incomplete flip the recording's `checked` in the model, and the row's box follows in place. Nothing is rebuilt and nothing moves.
   - Delete opens the dialog on Cancel. Accepted, it takes the recording, and its day if no other recording is left in it, and the focus lands on the recording that took its place.
   - A completed follow-up is never removed or greyed.
-  - If the model refuses a change, the screen keeps its state and an error toast says why, through `AnswerWrite` as Notes and To-dos do: Delete refused, `words::kDeleteFollowupFailed`; Mark complete or Mark incomplete refused, `words::kCompleteFailed` or `words::kIncompleteFailed`; the card gone, `kDeleteNoCard` or `kNothingChanged`. It sounds `sound.error`, stands over the footer's tiles until the next press, and the focus is back on the recording. A change the model takes tells nothing: the row's box or the row's going is the answer. A recording gone from the model while its sheet is open is refused in the picked option's words, as To-dos' is (§12).
+  - If the model refuses a change, the screen keeps its state and an error toast says why, through `AnswerWrite` as Notes and To-dos do: Delete refused, `words::kDeleteFollowupFailed`; Mark complete or Mark incomplete refused, `words::kCompleteFailed` or `words::kIncompleteFailed`; the card gone, `kDeleteNoCard` or `kNothingChanged`. It sounds `sound.error`, stands over the footer's tiles until the next press or its 5 s, and the focus is back on the recording. A change the model takes tells nothing: the row's box or the row's going is the answer. A recording gone from the model while its sheet is open is refused in the picked option's words, as To-dos' is (§12).
 - **The empty pages** are `widgets::MakeEmptyState`: the pin at a 64 px art box and one line, `step-gap` 12 apart.
 
 ### The Sticky
@@ -579,7 +602,7 @@ None in the glass.
 #### Summarize and the request
 
 - **Summarize** is `MakeButton`, the action, 448 wide. It is disabled for the first three causes while no summary shows, with the view's line linked as its reason (`LinkDisabledReason`); it is enabled for "No SD card" and "none yet".
-  - **While a summary is being made** it is disabled too, and reads "Summarizing…", greyed and unreachable (`[P]` 2026-12-06; the drawn ring on a busy button is not built). The wait toast's words are its linked reason. A recording's outcome can replace the wait, and the next press brings it back while the summary still runs (`OnToastGone`, as Vibe check's, §10). The ring leaves it for the segment's chosen half, as a disabled control's does, and when the request ends in success or failure it is enabled again. The ring returns to it only if the ring is on Summarize at the press and still rests on the segment's half, shown, at the outcome.
+  - **While a summary is being made** it is disabled too, and reads "Summarizing…", greyed and unreachable (`[P]` 2026-12-06; the drawn ring on a busy button is not built). The wait toast's words are its linked reason. A recording's outcome can replace the wait, and when that outcome goes, at the next press or after its 5 s, the wait comes back while the summary still runs (`OnToastGone`, as Vibe check's, §10). The ring leaves it for the segment's chosen half, as a disabled control's does, and when the request ends in success or failure it is enabled again. The ring returns to it only if the ring is on Summarize at the press and still rests on the segment's half, shown, at the outcome.
   - **With a summary showing and Wi-Fi or Gemini gone** (or no notes or to-dos to feed it) it stays enabled, and a press shows the cause as an error toast in the view's own line for it, word for word: "Summaries need Wi-Fi. Connect to a network to get one." and "Summaries need Gemini. Check its key on the FolloUp setup page." (`[P]` 2026-12-06, the table 2 line, §5). The press asks the model nothing. These two lines are the view's reason lines; the `ux-designer`'s read of them as toasts is open (§7).
 - **The request:** a press calls `RequestSummary(kind)` and applies the model: the wait toast and the busy label. The outcome (`FinishSummary`, or the service's news on the device) replaces the wait with its done or error toast, the busy label goes, and on success the kind's new summary stands in the view. A failure leaves the old summary in the view. News is told once for each `request.generation`, and an outcome once in all (`[P]` 2026-12-06). The model's `told` (`MarkSummaryTold`) outlives the screen, so reopening Summary after Home shows the outcome quietly, with no toast and no sound. A wait shows whenever the screen is built while it lasts. An outcome that lands while the screen is away is told once, when it is next built. `told` is the model's own state, kept with the phase and the generation (§4).
 - **The earlier firmware's logic kept:** Notes and To-dos, the empty line's two causes, `RequestSummary` refusing with no change in flight or uninitialized, a failed queue as its own failure, toasts once per generation, summaries saved to the SD card (the logic's, not drawn). Changed by the person: the press without Gemini is no longer a no-op with a summary showing (it shows the cause), and Summarize is disabled while a request is in flight.
@@ -589,15 +612,33 @@ None in the glass.
 
 - **The widget** (`widgets/toast.h`, `toast_rules.h`):
   - `ShowToast(screen, kind, words, lowest_top)` draws one; `ClearToast()` takes it away, with no callback; `ToastShowing()` and `ToastWaiting()` say what stands.
-  - `SetToastGone(gone)` tells a screen that an outcome went at a press, or when the focus left the control that raised it (§10).
+  - `SetToastGone(gone)` tells a screen that an outcome went at a press, when the focus left the control that raised it, or after its 5 s (§10).
+  - `ToastTimed()` says an outcome's 5 s are running, or wait for the wake's frame or OK's key-up. `HoldToastDwell(held)` stops them while the panel sleeps with the glass held. Released, the toast listens for that one frame's refresh-ready and then stops listening, so a later frame starts no 5 s again (§19, Auto-sleep; `TestDwellScreenAndHold` `[HOST]`).
+  - `ToastUnseen()` says an outcome landed on that held glass and has not been drawn. Auto-sleep's press gate reads it from the input task, and from the console's task for a bench press: an atomic (§19, Sleep and a toast's 5 s).
   - `ClearToastGone(gone)` clears that callback only while it is still `gone`. The router deletes a retired screen late, and its delete must not take the next screen's callback.
   - Its rules have no LVGL, and the computer tests them alone (`toast_rules_test.cpp`).
 - **The box** is a child of the screen, floating out of its flow, so a screen change takes it. It is 448 wide at x 16, 64 high on one line, 96 on two and 128 on three (2 × 16 + 3 × 32). Its foot stands `lg` 24 above the screen's lowest controls (Summary's button top, the footer's tile top on Home), so the box and its offset clear those controls' rings and it grows upward. White, `stroke.strong` outline, `rounded.md`, `elevation.1`'s offset down and right. Its 32 px mark is centred by ink on the first line's capitals, `step-gap` 12 before its words (`[P]` 2026-12-25, from 8); its words are 372 wide in `caption`, wrapped to three lines, never ended by dots (`[P]` 2026-12-06). A fourth line would get its room and a log line; no approved string takes one (the host test sets 33 of them, below).
-- **What it covers** (`[P]` 2026-12-06): whatever is under it. A wait covers what is under it until its outcome, and an outcome covers it until the next press. On Summary it stands over the view's last lines and, with three lines, up to y 488; the layout is unchanged. It is registered as DESIGN → Exceptions → The toast covers what is under it, against the rule that a ring is never covered (WCAG 2.4.11).
-- **The ring under it** (`[P]` 2026-12-27, §5): the toast itself (`TakeRing` in `toast.cpp`) takes the ring off the focused control of its screen when the box meets the ring's reach, `focus-offset` and the 6 px ring, and the focus stays. It gives the ring back to that control as the box goes, replaced or cleared, while the buttons are the input; the focus leaving the control that raised the toast takes it away, and that control gets no ring back. A press takes an outcome away first and leaves the ring to the router, which rings the control and presses nothing, so the card going and the ring coming back are one refresh. A control open for editing keeps its ring. On Summary this is the view; Summarize, which the toast's foot stands clear of, keeps its ring (`TestViewUnderToast`).
-- **Its life:** a wait stays until its outcome replaces it, in place. An outcome stays until the next press or touch, which does its own job as well (a touch on the card itself does none, below), or until the screen changes. No timer. The same kind and words again redraw nothing and still sound. A toast raised by a control's press (`raised_by`: Summarize's cause toast) stands through that control's next key-down and a finger landing on it (`[P]` 2026-12-27, "Toast stays on tap", §5). So the second press, whose job says the same news again, draws nothing: one draw in all. Leaving as the press begins and returning at the release would be two refreshes and a blink. The router's `LastInputWasKeys` tells a button from a finger. A button is on the raiser by the group's focus, unless the toast stands over the raiser and leaves it no focus to press (`[P]` 2026-12-27, §5). A finger is on it by what it landed on (`router::PressedObject`): the raiser or its `tap_target`, a toggle's whole row. The focus moving off the control, or a finger anywhere else, takes it away at once; a button on any other control takes it away at the key-down. A screen whose raiser's press now does a different job clears the toast itself (Format SD, §15). `ToastDraws()` counts boxes for the test.
+- **What it covers** (`[P]` 2026-12-06): whatever is under it. A wait covers what is under it until its outcome, and an outcome covers it until it leaves, after 5 s or at the next press. On Summary it stands over the view's last lines and, with three lines, up to y 488; the layout is unchanged. It is registered as DESIGN → Exceptions → The toast covers what is under it, against the rule that a ring is never covered (WCAG 2.4.11).
+- **The ring under it** (`[P]` 2026-12-27, §5): the toast itself (`TakeRing` in `toast.cpp`) takes the ring off the focused control of its screen when the box meets the ring's reach, `focus-offset` and the 6 px ring, and the focus stays. It gives the ring back to that control as the box goes, replaced or cleared, while the buttons are the input; the focus leaving the control that raised the toast takes it away, and that control gets no ring back. A press takes an outcome away first and leaves the ring to the router, which rings the control and presses nothing, so the card going and the ring coming back are one refresh. A control open for editing keeps its ring. On Summary this is the view; Summarize, which the toast's foot stands clear of, keeps its ring (`TestViewUnderToast`). A busy button the focus goes back to as its request ends (Vibe check's and Details' Transcribe, `SetButtonOff` with `park_unringed`) is no exception. LVGL marks a control the group focuses with the keys' state, since the keypad is the group's input, so the outcome toast told next takes that ring and owes it. Transcribe has its ring back when the toast goes, by its 5 s or a press, after the buttons, and none after a finger (`TestTranscribeRingBack` in both screens' tests `[HOST]`).
+- **Its life:**
+  - A wait stays until its outcome replaces it, in place, and runs no timer.
+  - An outcome leaves by itself 5 s after it shows (`motion.toast-dwell`; `[P]` 2026-12-27, §5).
+  - It leaves sooner at the next press or touch, which does its own job as well (a touch on the card itself does none, below), or when the screen changes.
+  - The timer is an LVGL one-shot in `toast.cpp` (`StartDwell`, `OnDwellOver`). It stops as the box goes, by any path.
+  - A new toast starts it again, as do the same news told again and a press the toast stands through.
+  - No 5 s run while OK's key is down, since OK's press reaches LVGL, and the press observer, only at the release (`OnOkKey`, below). The key-up starts a whole 5 s, and the release's press then takes the outcome down or, on the raiser, keeps it and starts them again. So an OK down when the 5 s end loses nothing: on the raiser the toast is drawn once, and over a covered control the release takes it down and presses nothing. A hold presses nothing, and the toast keeps the 5 s its key-up started (`TestDwellOkHeld` `[HOST]`). The key's state is the router's from boot (`router::OkKeyIsDown`), so the first toast told under a held OK waits too, as "Mic is off" does when a hold on Home begins with Mic off (`TestFirstToastUnderOk` `[HOST]`). A finger is told as it lands: one held past 5 s still lets the outcome leave.
+  - At its end the outcome leaves as at a press, through the same removal: one refresh, the ring given back while the buttons are the input, and `SetToastGone` told, so a busy button's wait returns.
+  - The same kind and words again redraw nothing and still sound.
+  - A toast raised by a control's press (`raised_by`: Summarize's cause toast) stands through that control's next key-down and a finger landing on it (`[P]` 2026-12-27, "Toast stays on tap", §5).
+  - So the second press, whose job says the same news again, draws nothing: one draw in all. Leaving as the press begins and returning at the release would be two refreshes and a blink.
+  - The router's `LastInputWasKeys` tells a button from a finger.
+  - A button is on the raiser by the group's focus, unless the toast stands over the raiser and leaves it no focus to press (`[P]` 2026-12-27, §5).
+  - A finger is on the raiser by what it landed on (`router::PressedObject`): the raiser or its `tap_target`, a toggle's whole row.
+  - The focus moving off the raiser, or a finger anywhere else, takes the outcome away at once; a button on any other control takes it away, UP and DOWN at the key-down, OK at its release.
+  - A screen whose raiser's press now does a different job clears the toast itself (Format SD, §15).
+  - `ToastDraws()` counts boxes for the test.
 - **A finger on the card** (`[P]` 2026-12-27, §5) only takes an outcome away: nothing under it is pressed, swiped or focused, and a wait's card stays with nothing under it reached. The box is clickable so that `router::PressedObject` finds it; it is no stop and has no action. `OnPress` then calls `lv_indev_wait_release`, so LVGL forgets the contact until the finger lifts, the card gone or not (`TestTapOnCard`, `TestTapOnToast` `[HOST]`).
-- **The press** is seen through `router::SetPressObserver`, a hook on the router's two read hooks that runs at a button's down edge (the first press with no ring, which only shows it, included) and a finger's landing, before LVGL acts. The router decides nothing by it; the Toast removes an outcome in the same pass, then tells the screen through `SetToastGone`.
+- **The press** is seen through `router::SetPressObserver`, a hook on the router's two read hooks that runs at a button's down edge (the first press with no ring, which only shows it, included) and a finger's landing, before LVGL acts. The router decides nothing by it; the Toast removes an outcome in the same pass, then tells the screen through `SetToastGone`. OK presses at its release, so the observer hears OK then; its key-down and key-up come through `router::SetOkKeyObserver`, which the shell feeds from `lvgl_display::SetOkKeyHook` as the keypad's read takes each from the queue (`app_shell.cpp`).
 - **Kinds, marks and sound:** each mark is cut by `make_marks.py` from the person's PNGs in `marks/source/` (DESIGN → Exceptions → The toast's marks; `[P]` 2026-12-25). The sound plays as the words are drawn (`lvgl_display::PlayCue`).
 
 | `ToastKind` | Mark | Sound | Told by |
@@ -621,7 +662,7 @@ None in the glass.
 
 ### Not drawn by the approved draft
 
-- **The press observer** in the router (`SetPressObserver`) and the `kStarEmpty` glyph are new to the kit; the toast needs the first, the empty view the second.
+- **The press observer** in the router (`SetPressObserver`) and the `kStarEmpty` glyph are new to the kit; the toast needs the first, the empty view the second. The router's lift observer (`SetLiftObserver`) is new too: Settings tells the Gemini key's held news at a finger's lift with it (§19, When the key's held news is told).
 - **Open items** the build raised are in §7: the no-card request and the empty line's wrap. A summary showing with no Wi-Fi or Gemini, and the Gemini-limit sentence, are the person's rulings of 2026-12-06 (above).
 
 ---
@@ -648,7 +689,7 @@ None in the glass.
 - **The walk** is the words, Delete, Refresh, Follow up, Transcribe (audio-only only, and only while it is enabled), then the footer's five, wrapping. The hidden button and the disabled one are out of the group, and the ring moves as the foot changes. It opens on Refresh, on Transcribe for an audio-only idea, on Follow up beside it while Transcribe is disabled, and on the footer's first tile when nothing is left (`[R]` 2026-12-06, §5).
 - **Transcribe is disabled** in the kit's disabled face while a transcription runs, and with no Wi-Fi or no Gemini (`CauseOf`: Wi-Fi first, as Summary's causes run). Its linked reason (`LinkDisabledReason`) is the toast showing while one runs: the wait's, or a Delete or Follow up outcome that replaces it. Otherwise it is the cause, "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page." (`vibe_strings1.md` §2).
 - **The cause** is a label of its own (`s.reason`), not a second line of the words: the same `body` type and width, standing half of `body`'s 40 px line, 20 px, under the "No transcript" line (`[P]` 2026-12-06, §5). It shows when Transcribe is disabled for Wi-Fi or Gemini. The words box holds "No transcript" alone.
-- **The wait comes back.** An outcome that replaced the wait goes at the next press. If the transcription still runs, `OnToastGone` shows "Transcribing…" again; the toast calls it when an outcome goes (`widgets::SetToastGone`). A busy Transcribe has a toast on screen as its reason throughout: the outcome until the press, then the wait (`[P]` 2026-12-06, §5). A request that ended meanwhile leaves no wait to show.
+- **The wait comes back.** An outcome that replaced the wait goes at the next press or after its 5 s. If the transcription still runs, `OnToastGone` shows "Transcribing…" again; the toast calls it when an outcome goes (`widgets::SetToastGone`). A busy Transcribe has a toast on screen as its reason throughout: the outcome until it goes, then the wait (`[P]` 2026-12-06, §5). A request that ended meanwhile leaves no wait to show.
 - **The focus never rests on Transcribe.** A press that starts a request moves it to Follow up beside it; when the request ends, if the person has not moved it nor opened it for editing, it goes back to Transcribe. A Transcribe disabled for a cause gets no focus when the cause clears (`ShowTranscribe`, which is `SetButtonOff` in `request_button.cpp`, shared with Summary's Summarize; §9). The model refuses to start with no Wi-Fi or Gemini and while one runs (`StartTranscribe`).
 
 ### The actions
@@ -657,7 +698,7 @@ None in the glass.
 - **Refresh** puts another idea in the panel, one of the rest and never the one showing; with one idea it does nothing and stays enabled, as the earlier firmware's did (§7).
 - **Follow up** flags the idea with the pin and keeps its kind (`[P]` 2026-11-30: only "Make it a to-do" changes a kind, and it is not on this draft). The toast says "Added to follow-ups", and the idea leaves the deck; another stands in its place. A refusal is "Couldn’t add it to follow-ups. Try again." or the no-SD-card sentence.
 - **Transcribe** (an audio-only idea) starts a request, and the model's `told` count keeps news told once, as Summary's does (§9). The wait toast "Transcribing…" shows while it runs, then "Transcript saved" (the idea shows its words and the foot becomes the transcript's), "Couldn’t transcribe. Try again." or the Gemini-limit sentence, which takes three lines. An outcome that lands while the screen is away is told once, when it is next built; a screen built again shows it quietly.
-- **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, the toast takes its ring off it (§9) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
+- **The toasts** are the kit's (§9): 448 wide, 64, 96 or 128 high, the foot on the card's inner foot at y 684, `lg` over a line 4 px under the card, covering the foot's buttons. While a toast covers the focused control, the toast takes its ring off it (§9) and the focus stays. The next press takes an outcome away and shows the ring again; that press moves nothing and presses nothing (`[P]` 2026-12-06, §5). An outcome left alone leaves after its 5 s with the ring back by itself, and the next press then acts. A Transcribe the focus came back to under a failure's toast is ringed the same way, after the buttons (§9, The ring under it). A wait stays through the press, the ring showing on the focused control again over it. The ten approved strings take at most three lines and none is cut `[HOST]`.
 - **The empty panel** keeps the whole panel (`[P]` 2026-11-30). It holds the bulb at a 64 px art box (`kIdeaEmpty`, 38 × 56, DESIGN → Exceptions → Vibe check's empty bulb), then `step-gap` 12 and one `caption-loose` line, centred in the panel. The line is "No ideas to check", or "No SD card" with no card (`words::kNoCard`).
 
 ### The data the model holds
@@ -707,8 +748,8 @@ None in the glass.
   - Delete opens the dialog "Delete this note?" on Cancel. Accepted, the note goes, and its day too when it held only that note.
 - **The toasts** are the kit's (§9), shown through `ShowNews`: a done in the words of `notes_todos_strings1.md` §6, a refusal as the error for "no reason the logic knows" or, with the card gone, as the no-SD-card sentence. A refusal changes nothing.
   - The foot stands `lg` 24 over the footer's tiles, y 696, so a one-line toast stands at y 632.
-  - A toast of three lines reaches page 1's last note. Its ring is then off and the focus stays, and the next press shows the ring and presses nothing (`[R]`, §5).
-- **The transcription** of an audio-only note is the logic's request, not an action here. A failed one has no retry on Notes: the sheet has no Transcribe action, as the approved draw shows, so a retry belongs to the ported logic (§5). The wait toast "Transcribing…" shows while it runs, the note's line says the same, and an outcome replaces it once ("Transcript saved", an error, Gemini's limit). A screen built again shows it quietly, and an outcome that replaced the wait goes at the next press and the wait returns (`[R]`).
+  - A toast of three lines reaches page 1's last note. Its ring is then off and the focus stays. After an outcome's 5 s the ring returns by itself and the next press acts; a press before then shows the ring and presses nothing (`[R]`, §5).
+- **The transcription** of an audio-only note is the logic's request, not an action here. A failed one has no retry on Notes: the sheet has no Transcribe action, as the approved draw shows, so a retry belongs to the ported logic (§5). The wait toast "Transcribing…" shows while it runs, the note's line says the same, and an outcome replaces it once ("Transcript saved", an error, Gemini's limit). A screen built again shows it quietly, and an outcome that replaced the wait goes at the next press or after its 5 s, and the wait returns (`[R]`).
 
 ### The data the model holds
 
@@ -840,7 +881,7 @@ None in the glass.
 - **The request is the recording's, not the screen's.** A recording opened from Notes or To-dos shares that list's request, so a transcription that runs survives Back and a new Open, an outcome is told once whichever screen is built first, and the list shows the recording transcribing and then transcribed. Follow-ups has no request, so its recordings have Details' own, which an Open keeps. Live, the list says it is the source: Notes and To-dos call `OpenDetailsFrom` before they push `details`, and the next Open takes it once, so any other push has Details' own. An Open on a recording whose transcription already runs under another owner — a save's, Vibe check's, a list's — follows that request: the wait shows and Transcribe is disabled. An Open of another recording shows no told outcome. Gemini's readiness changing redraws Details and Vibe check, since Transcribe and its reason follow it.
 - **Transcribe** starts that request, through `StartDetailsTranscription`, one at a time. The wait is the kit's Toast, "Transcribing…", over the foot, its own foot on Back's, shown through `TellTranscription`; the outcome replaces it, "Transcript saved" or an error, told once for each request. A saved transcript fills the page in place: the words, the glyph and Back alone. The focus moves to the words, ringed, when it was on the words, Back or Transcribe, and stays on a footer tile the person had moved to (`[P]`, §5). A failure leaves Transcribe enabled again with the focus on it.
 - **Details tells the recording on show.** A wait or an outcome shows only when the request is for that recording. One request runs at a time across Notes, To-dos and Details' own, so while another recording's runs, under any owner, Transcribe is disabled and the empty block reads "Another recording is being transcribed. Try again when it’s done.", its linked reason, with no toast; when that request ends Transcribe is enabled and Details says nothing. The line takes three lines of `caption` (`details_lvgl_test.cpp`, `TestOneRequestAcrossOwners`).
-- **While the request runs**, Transcribe is disabled in the kit's disabled face, the toast its linked reason; the focus waits on Back, and the ring is off it while the toast covers it. A press that takes an outcome away shows the ring again and presses nothing, as on Vibe check (§10). Details owns the toast's gone callback while it is on top and clears it when it goes, so the list under it never tells its news on Details' screen. The callback shows the wait again if an outcome replaced it while the request still runs, which nothing in Details does today.
+- **While the request runs**, Transcribe is disabled in the kit's disabled face, the toast its linked reason; the focus waits on Back, and the ring is off it while the toast covers it. A press that takes an outcome away shows the ring again and presses nothing, as on Vibe check (§10); an outcome that leaves after its 5 s gives the ring back too, while the buttons are the input. Details owns the toast's gone callback while it is on top and clears it when it goes, so the list under it never tells its news on Details' screen. The callback shows the wait again if an outcome replaced it while the request still runs, which nothing in Details does today.
 - **With Gemini not ready**, Transcribe is disabled and the empty block says why in table 2's line, linked as its reason, never a toast. The line stands where "No transcript yet" does, and the focus gets no way back to Transcribe when the cause clears.
 - **Back** pops the router to the list that opened Details. The saved transcript is in the list the recording came from, and the list applies its rows when Details pops, so its row shows it at once. A request still running shows its wait on the list again, and an outcome Details told is not told twice (§8, §11, §12).
 - **A list row that says "Transcribing…" while its request is over** starts a new request when Details opens it, and its wait is news. An outcome already told never shows the wait again, and an outcome not yet told is never taken over: the screen that tells it comes first.
@@ -977,16 +1018,16 @@ None in the glass.
 - **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; STICKY_DESIGN_TOKENS §10.4). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
 - **A toast stands over the page's lowest rows and buttons** (DESIGN → Exceptions → The toast covers what is under it), and the focused control it covers has no ring while it does (§9).
   - **Format SD's "no card" toast covers Format SD** at both positions the page has with the access point off: the whole button at the top and its lower part at the end. So there OK on Format SD draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings Format SD again and does nothing else: no second try, no error sound, no step. A tap on what shows of Format SD, its upper part at the end, leaves the toast up and sounds the error again, as before. A tap on the card only takes it away. At the top none of Format SD shows, so a tap there does not press it. Where Format SD stands clear above the toast, at the end of the page with the access point on, its ring stays, a second OK says it again and DOWN steps on (`TestFormatNoCard` `[HOST]`).
-  - **A card put in leaves that toast standing** until a press. A press that then reaches Format SD, a tap on what shows of it or an OK on it where it is clear, asks to format, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard` `[HOST]`).
+  - **A card put in leaves that toast standing** until a press or its 5 s. A press that then reaches Format SD, a tap on what shows of it or an OK on it where it is clear, asks to format, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard` `[HOST]`).
   - **Format SD's wait** takes the ring off the control it covers the same way.
 
 ### What each control does
 
 - **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`set_access_point(on && Radio())`; the toggle is `live_wifi`'s, §19, The access point), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
-- **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK or tap on the button says it again and draws nothing, and the focus moving off takes it away; where the toast covers the button, a second OK only takes the toast down. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A recording's outcome can replace the wait, and the next press brings it back while the format still runs (`OnToastGone`, as Vibe check's, §10).
-- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). Where the outcome's card reaches Format SD, as the failure's two lines do with the access point off, Format SD has no ring until the next button press, which takes the card down and rings it, pressing nothing; elsewhere it is ringed at once (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0; at the page's end with the access point off the wait's three lines stand over the button's lower part.
+- **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK or tap on the button says it again and draws nothing, and the focus moving off takes it away; where the toast covers the button, a second OK only takes the toast down. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A transcription's outcome or an access point failure can replace the wait, and when that toast goes, at the next press or after its 5 s, the wait comes back while the format still runs (`OnToastGone`, as Vibe check's, §10; "Leave as is", §5).
+- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). The outcome's card can reach Format SD, as the failure's two lines do with the access point off. There Format SD has no ring until the card goes. The next button press takes it down and rings Format SD, pressing nothing, and the card's 5 s give the ring back too. Elsewhere it is ringed at once (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0; at the page's end with the access point off the wait's three lines stand over the button's lower part.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
-- **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once.
+- **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once. A format's outcome never lands so: nothing covers Settings while a format runs, and once the card is asked a format ends only with its outcome (§19, A format waits for its card). `TestOutcomeUnderCover` pins the rule by pushing a screen as no press can.
 - **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
 
 ### The data the model holds
@@ -1128,7 +1169,7 @@ None in the glass.
 | The zone dropdown, its sheet "Select timezone" | The kit's dropdown, its label and its sheet's title "Time zone", the old's fifteen zones; the three Australian ones without "Time" |
 | The heading "Set manual time" | Dropped, as the approved strings say |
 | Hour, minute, AM/PM, month, day and year fields with a keypad | Six rollers in two rows of three, no keyboard (§5) |
-| "Sync & Save": with Wi-Fi it stores the zone and asks the network; without it, it stores the zone and the manual time | Two buttons (`[P]` 2026-12-25, "A: beside Save"): "Save" stores the zone and the rollers' time, on Wi-Fi too; "Sync" stores the zone and asks the network |
+| "Sync & Save": with Wi-Fi it stores the zone and asks the network; without it, it stores the zone and the manual time | Two buttons (`[P]` 2026-12-25, "A: beside Save"): "Save" stores a picked zone and the rollers' time, on Wi-Fi too; "Sync" stores a picked zone and asks the network |
 
 - **The old marks the page edited** when a field or the zone changes (`user_edited_`), and does not overwrite what the person has typed with the network's time. The build does the same (§5).
 - **One item is added: Sync, the person's own** (`[P]` 2026-12-25, `time_sync_mock1.png`, kept with its notes in `.cache/mocks/drafts/time_sync/`). A time set by hand overrides the network until Sync, so Save never asks the network, and Sync is the way back to it (§19, The clock from the network). The rollers, the sync's toasts and the Day roller's length are the person's rulings (§5); the bar's "Time not set" name is in the approved strings.
@@ -1143,20 +1184,25 @@ None in the glass.
 
 ### What each control does
 
-- **The zone:** OK or a tap opens the select sheet titled "Time zone", the chosen zone checked; a row chooses it, the field shows it, Cancel changes nothing. The rollers and the model keep their values until Save.
+- **The zone:** OK or a tap opens the select sheet titled "Time zone", the chosen zone checked; a row chooses it, the field shows it, Cancel changes nothing. The rollers and the model keep their values until Save. A zone the setup page sets moves the field unless the person picked a zone (What follows the setup page).
 - **A roller:** OK or a tap opens it, UP and DOWN step it, OK keeps it, and holding OK records. The footer is the same while it is open. Hour, Minute and Month go round with the tick alone; AM/PM and Day and Year stop at their ends with `sound.at-end`. AM/PM shows a blank row beside its one neighbour.
-- **Save, with Wi-Fi or without,** keeps the zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again." On the device the zone is kept first: a zone NVS refuses keeps nothing, and a time the RTC refuses fails the save with the zone already kept (§19, The clock). The rollers' time is written only when a roller kept a change since the last Save, or the clock was never set; a Save of the zone alone keeps the zone and leaves the clock running (`[P]` 2026-12-21, "Write only if edited"). The page knows a roller's change apart from the zone's, and a failed save leaves the rollers' change pending, so Save again writes it. The press clears the page's edited mark before the write, so a failed save leaves the rollers open to the network's time again, as the old page's `MarkSaved` does before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save). A time written overrides the network until Sync (§19, The time set by hand); a Save of the zone alone overrides nothing.
+- **Save, with Wi-Fi or without,** keeps a picked zone and the six rollers' time at once and tells "Time saved", or, when the write fails, "Couldn’t save the time. Try again."
+  - **Only a picked zone is written.** Save and Sync write a zone the person picked in the field since either last took one. A zone the setup page set while Time stood open is never written back (`[P]` 2026-12-27, "Write only a picked zone"). The checked row tapped again is a pick too (`ChooseDropdown`'s `LV_EVENT_READY`), and a failed save keeps the pick.
+  - **On the device the zone is kept first:** a zone NVS refuses keeps nothing, and a time the RTC refuses fails the save with the zone already kept (§19, The clock).
+  - **The rollers' time is written only when a roller kept a change** since the last Save, or while the clock is unset. A Save of the zone alone keeps the zone and leaves the clock running (`[P]` 2026-12-21, "Write only if edited"). The page knows a roller's change apart from the zone's, and a failed save leaves the rollers' change pending, so Save again writes it.
+  - **The press clears the page's edited mark before the write,** so a failed save leaves the rollers open to the network's time again. The old page's `MarkSaved` does the same before it applies the patch (`[R]`, `time_page_runtime.cpp`, Save).
+  - **A time written overrides the network until Sync** (§19, The time set by hand); a Save of the zone alone overrides nothing.
 
 ### Sync
 
 **Sync asks the network while one is joined, and is disabled while none is.**
 
-- **Sync with Wi-Fi connected** keeps the zone, starts the sync and shows the wait "Syncing time…" with no sound. Sync and Save are disabled in the kit's disabled face, still reading their words, the wait their linked reason, and the ring waits on Year before them (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way. Rollers edited and not saved take the network's time: the edit is not kept (`[P]` 2026-12-25, "Yes, keep the zone"). A sync that fails gives back the rollers' edit, so the rollers still show it and Save still keeps it; a zone pick alone is no edit then, as Sync kept it.
+- **Sync with Wi-Fi connected** keeps a picked zone (the Save bullet above), starts the sync and shows the wait "Syncing time…" with no sound. Sync and Save are disabled in the kit's disabled face, still reading their words, the wait their linked reason, and the ring waits on Year before them (`SetButtonOff`). The outcome is "Time synced" with the network's time in the rollers and the bar, or "Couldn’t sync the time. Try again." alone, the zone kept either way. Rollers edited and not saved take the network's time: the edit is not kept (`[P]` 2026-12-25, "Yes, keep the zone"). A sync that fails gives back the rollers' edit, so the rollers still show it and Save still keeps it; a zone pick alone is no edit then, as Sync kept it.
 - **Sync with no network joined is disabled** (`[P]` 2026-12-25, "sync with no wifi saves nothing, should be diabled button"; `time_sync_offline_mock1.png`), in the kit's disabled face with its size, place and words kept, while Save stays enabled, since Save keeps the rollers' time and asks no network. It follows `TimeData.connected`: Wi-Fi off in Settings and Wi-Fi on with none joined both disable it, and a join or a loss while Time is open changes it in the one partial that draws the bar's Wi-Fi mark (`ShowWifi` and `live_wifi`'s drawing call `Apply`; no sound). The keys step over it, as over any disabled control; a ring on Sync when the network goes moves to Year, showing, and is not given back when it returns (`SetButtonOff`, DESIGN → Busy); a touch on it gets the tick alone. Time has no free line for a reason in words (the gap over the buttons is 20 px, a `caption` line 32), so the status bar's Wi-Fi mark is the cause the screen shows, with no toast on a tap (`[P]` 2026-12-25, "yes no tap on disabled elements"; DESIGN → Exceptions → Time's Sync off with no reason in words). The model keeps its guard: a Sync asked with no network lands at once as `kOffline`, which the page tells nothing of; the earlier toast, `kSyncOffline`, is gone.
 
 ### The Day roller's length
 
-**`SetRollerCount` gives a roller a new length** (DESIGN → Components → Roller): a value past the new end comes in to the new last one, a longer list keeps the value, the least count is 2, and no change is reported. The page calls it when the month or the year is kept, and when it follows the network, with `DaysInMonth` from `time_rules.h`. February has 28 days, or 29 in a year divisible by 4, but not a century that is not divisible by 400.
+**`SetRollerCount` gives a roller a new length** (DESIGN → Components → Roller): a value past the new end comes in to the new last one, a longer list keeps the value, the least count is 2, and no change is reported. The page calls it (`ClampDay`) when the month or the year is kept, when it follows the network, and when it follows the setup page's clock, with `DaysInMonth` from `time_rules.h`. February has 28 days, or 29 in a year divisible by 4, but not a century that is not divisible by 400.
 
 ### The network's time
 
@@ -1167,17 +1213,29 @@ None in the glass.
 - **A roller opened while the ring waits on it stays open when the sync ends.** The ring goes back to Sync only from a Year roller that is not open for editing (`SetButtonOff`).
 - **A page the person edited and did not save** is not overwritten; Save clears the mark, and a Sync pressed after it brings the network's time (§5).
 
+### What follows the setup page
+
+**A zone or a clock the setup page sets moves an open Time at once: the zone field unless the person picked a zone, and the six rollers unless they hold the person's time, each on its own** (`[P]` 2026-12-27, "Follow, keep my edits"; §5).
+
+- **The field follows the page's zone** unless the person picked a zone in it since Save or Sync last took one (`zone_picked`). A Sync's landing keeps a pick too, the checked row tapped again during the Sync included.
+- **The rollers follow the page's clock as one moment** unless a roller kept a change that no Save, and no Sync that succeeded, has taken since (`time_edited`). A zone picked leaves the rollers following, and a roller edited leaves the field following, so Save writes nothing the screen does not show.
+- **While a Sync pressed on Time runs, the rollers it took an edit from count as edited** (`RollersHeld`): the page's clock leaves them, and a failed Sync gives the edit back.
+- **An open roller is left as it is,** and the page's time shows when it closes unchanged, unless the rollers hold an edit then. The open sheet is left alone and the field under it follows: Cancel shows the page's zone, and a row is a pick.
+- **No ring moves and no toast shows.** The page's write sounds its outcome (§19, The setup page's cue). The network's own sync still moves nothing (The network's time).
+- **The landing:** the live model's `LandPageWrite` bumps `TimeData.page_revision` (`LandPageTime`) and calls `time_page::Apply`, which follows a new revision (`FollowPage`).
+- **Host tests:** `time_lvgl_test`'s `FollowPage`, `FollowPagePicked`, `FollowPageEdits`, `FollowPageOpen` and `FollowPageSync`, which checks a pick kept through the Sync's landing too.
+
 ### The news
 
 - **A save's and a sync's outcome are the kit's Toast with its foot on the buttons' foot, y 688** (`kFootButtonToastLowest`, `xl` over the tiles). A one-line toast is 64 px, as tall as the buttons, and covers both whole; two lines and three grow upward from the same foot (§5, `[P]` 2026-12-07 "Cover the button, both"). The sounds a toast makes (§5): "Time saved" and "Time synced" (done), "Syncing time…" (a wait), and "Couldn’t save the time. Try again." and "Couldn’t sync the time. Try again." (errors, two lines).
 - **Telling is in `Enter` and `Exit`**, as Settings' and Wi-Fi's are (§15, §16). A wait shows whenever the screen is built while it lasts, an outcome once in all (`MarkTimeSaveTold`, `MarkTimeSyncTold`). An outcome that lands while another screen covers Time is told when Time is on top again.
-- **A recording's outcome can replace the wait:** it goes at the next press, and the wait comes back as the buttons' reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
+- **A recording's outcome can replace the wait:** it goes at the next press or after its 5 s, and the wait comes back as the buttons' reason while the sync runs (`SetToastGone`, as Settings' `OnToastGone`).
 
 ### The data the model holds
 
 **Time reads `Time()` and `Status()` and nothing else.**
 
-- **The model's functions** are `Time()`, `SaveTime`, `SyncTime`, `LandNetworkTime`, `MarkTimeSaveTold`, `MarkTimeSyncTold` and `TimeZoneNames`, the fifteen zones' names. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told. A sync pressed with no network lands at once as `kOffline`. The clock, the zone and the save come through `LiveClock`; the requests' generations and told flags are the model's own (§4).
+- **The model's functions** are `Time()`, `SaveTime`, `SyncTime`, `LandNetworkTime`, `LandPageTime`, `MarkTimeSaveTold`, `MarkTimeSyncTold` and `TimeZoneNames`, the fifteen zones' names. The data is `TimeData`: the zone, whether the clock is set, the clock, a revision, the setup page's revision (`page_revision`), whether Wi-Fi is connected, and the save's and the sync's request with their generations and whether each is told. A sync pressed with no network lands at once as `kOffline`. The clock, the zone and the save come through `LiveClock`; the requests' generations and told flags are the model's own (§4).
 - **The live model gives** the clock the clock and the zone, the save and the sync with their failures, and the network's time (§19, The clock and The clock from the network).
 
 ### Differences from the approved draw
@@ -1194,6 +1252,7 @@ None in the glass.
 
 - The Day roller at 28, 29, 30 and 31, the month and the year that change it, and the day brought in to the last.
 - The rollers following the network's time on a Sync pressed and never on a join's, an open roller left as it is, and the pending time shown when it closes.
+- The zone field and the rollers following the setup page's writes, each part's edit kept, under an open roller and under the sheet.
 - The wait's disabled Sync and Save with the ring parked on Year, the wait coming back after a recording's outcome, and an outcome told on return from a covering screen.
 - **New to the kit:** `widgets::SetRollerCount` and `RollerCount`, and `widgets::StatusBarClockName`. Registered in DESIGN (Components → Roller; Components → Status bar). Two Exceptions are registered with them: Time's gap above Save, and the rollers side by side's three-roller widths.
 
@@ -1310,7 +1369,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget and the Gemini key's save and delete; its time route still to come (§19, The setup page's server: the key's writes) |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget, the Gemini key's save and delete, and the time's zone and clock. The page's zone and Sync time are walked on a V1.0 `[FW]`; the cue, Time following the page and Set by hand are not yet walked (§19, The setup page's server: the time's writes) |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -1375,9 +1434,13 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
   nothing (`[FW]`, 2026-12-22). Not yet seen: a V2.0, touch, and the buzzer staying silent. The SSD1677's clean-up
   pass, due after the wait's scans, waits for the bus behind the format and logs that wait as its refresh time
   (18760 ms, `[MEAS]`, 2026-12-22).
-- **Two hangs still leave Format SD running until a restart**: SSD1677 scans that never end, so the card is never
-  asked, and a worker that never lets the bus go, which blocks LVGL and the bound. The bound releases the keys
-  only for a worker that holds no bus and tells no outcome; "Nothing responds." stays on the wait after it.
+- **A format worker that never answers leaves the wait up until a restart.** Once the card is asked, nothing gives
+  the format up (below, A format waits for its card). Each of the worker's steps (mount, FAT format, label, folders)
+  holds the shared bus and the card's mutex with no timeout above SDSPI's own per command, and nothing cancels it.
+  A worker stuck holding the bus freezes the glass: LVGL's next frame waits on the bus with LVGL's lock held. A
+  worker stuck without the bus leaves the wait standing, and every press is dropped, the power chord's with them, so
+  only the reset button or a loss of power ends it; the glass does not say so. A slow card also outlives the
+  wait's "About N seconds", which stays on the glass until the outcome.
 - **The status task's 8192 bytes of stack are measured only after it drew Follow-ups, Notes and Settings:**
   5064 bytes never used after Follow-ups and after Notes on a V1.0 (the walks of 2026-12-21, `[MEAS]`), and 6176
   to 6184 after Settings with a format's outcome (the walks of 2026-12-22, `[MEAS]`). The marks it logs after a
@@ -1422,9 +1485,9 @@ it.**
   2026-12-21, "Yes, share the tick"); with the clock unset it is read every 60 s. The tick lands within 2 s of the
   minute.
 - **Time's Save** writes the clock itself, with a network joined or not; Sync asks the network (The clock from the
-  network, below). The zone is kept first (`timezone_service::SetZone`), keeping the wall
-  clock; a zone NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone just
-  kept, goes to the RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
+  network, below). A picked zone is kept first (`timezone_service::SetZone`; §17), keeping the wall clock; a zone
+  NVS refuses fails the save and keeps nothing. Then the rollers' time, a wall time in the zone in force, goes to the
+  RTC and then to the system clock (`timezone_service::SetManualDateTime`), when a roller kept a
   change or the clock is unset. Every bar follows at once. A time the RTC refuses fails the save with the zone kept,
   and Save again writes the same rollers. The old writes the system clock first. A Save of the zone
   alone writes no clock (`[P]` 2026-12-21, "Write only if edited"). On a V1.0 a zone-only Save kept the wall clock,
@@ -1462,7 +1525,7 @@ an answer sets the system clock and the RTC, and the bar follows it. Time's roll
   4,756 after a join's sync, on a V1.0 (`[MEAS]` 2026-12-25).
 - **Sync pressed while a join's sync runs joins it**, and that sync's outcome is told as Sync's. A drop and a
   rejoin while a sync runs join it too, so a sync that then ends unanswered leaves the clock for the next join or Sync.
-- **Sync with a network joined** keeps the zone, then asks (`RequestSync`); the rollers are not written, as the old's
+- **Sync with a network joined** keeps a picked zone (§17), then asks (`RequestSync`); the rollers are not written, as the old's
   `ApplySettingsPatch` skipped them. A zone NVS refuses, or a sync whose task cannot start, is told as "Couldn’t sync
   the time. Try again." at once. A sync with no answer in 15 s is told the same. Sync with no network keeps nothing
   and lands as `TimePhase::kOffline`, a guard the page never reaches: its Sync is disabled then and tells nothing (§17).
@@ -1477,15 +1540,25 @@ an answer sets the system clock and the RTC, and the bar follows it. Time's roll
 **A time set by hand overrides the network until Sync** (`[P]` 2026-12-25, "Until a re-sync"; §5). The old had no
 override: its every reconnect moved the clock.
 
-- **Save's time, or the bench's `clock set`, turns the override on** (`timezone_service::SetManualDateTime`). NVS
-  keeps it beside the zone, under namespace `timezone`, key `time_override`, so it holds through a restart, sleep and
-  later joins. NVS refusing the write keeps the override in memory until the next boot.
+- **Save's time, the setup page's Set by hand, or the bench's `clock set`, turns the override on**
+  (`timezone_service::SetManualDateTime`). The page sends its `local` (`PUT /api/time`) with `source` `hand`, or with
+  none. NVS keeps it beside the zone, under namespace `timezone`, key `time_override`, so it holds through a restart,
+  sleep and later joins. NVS refusing the write keeps the override in memory until the next boot.
 - **While it holds, a join asks nothing.** Sync asks all the same, and its answer ends the override; Sync with no
   answer keeps it.
+- **The setup page's Sync time sets the phone's time and leaves network time on** (`[P]` 2026-12-27, "Leave network
+  on"; `SetPhoneDateTime`). It sends `source` `phone`. The clock is written as a time set by hand is, from source
+  `manual`, its seconds kept. But the override ends, in NVS too, so the next join asks the network again.
+- **A phone's time while a sync waits lets the sync land.** It leaves the count of hand-set times alone, so a Sync
+  pressed on Time still takes the network's answer as its outcome: "Time synced", and never a failure caused by the
+  page. A join's sync lands the same way.
 - **A time set by hand while a join's sync waits wins.** SNTP sets the system clock as its answer lands, so the
   service puts back the clock it last set, run on by `esp_timer`, reads and writes no RTC, and tells the sync as
   failed. The count of hand-set times is taken when the sync is asked; Sync pressed after a hand-set time takes it
   again, so Sync's answer stands. A join's answer that finds the override on is dropped the same way.
+- **Set by hand on the page while Time's Sync waits wins too:** Sync then says "Couldn’t sync the time. Try again.",
+  and the page's time stands. A phone's time after that Set by hand ends the override but leaves the count moved, so
+  the answer is still dropped and the phone's time, run on, stands.
 - **Whether Sync asked, and the count, are decided in one step** as the sync closes to joiners (`CloseSync`), once
   its SNTP has stopped. The outcome told and the override's end always agree; a press after that starts a sync of
   its own.
@@ -1508,6 +1581,8 @@ network at each boot and at a press.**
   waits beats its answer, with no RTC read, and Sync pressed after that time is the later word. NVS is written once
   for two hand-set times, a refused clear is kept at the next end, a restart with the RTC's time lost ends the
   override, and a join's answer that finds the override on is dropped.
+- **`TestPhoneTime`** checks the phone's time: its seconds kept, the override ended in NVS, and the next join asking.
+  Sync pressed before it still succeeds, an override included, and a refused one leaves the override on.
 - **`live_model_test`** checks Save on Wi-Fi keeping the rollers' time and asking nothing, Sync asking the network, a
   second Sync and a Save waiting, and Sync with no network landing offline. It checks that nothing is drawn on the
   sync's task, and each outcome reaching Time and the bars on LVGL's pass. `live_wifi_test` checks that each event
@@ -1679,8 +1754,9 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   glass (`lvgl_display::AfterNextFrame`, which draws the screen again if no frame came in 3 s). A card out or not ready at
   the yes fails at once, as no card when it is out (the old's app_shell mapping); one that refuses later fails the
   same way on the status task. The status task ends the worker's outcome once the worker lets the card go, reading
-  the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome, or
-  past three times the estimate, at least 2 min, with the format still shown running.
+  the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome,
+  however long the card takes; only a format that never asked the card is given up at the bound (below). Nothing
+  leaves Settings meanwhile (below).
 - **After a format** the archive is empty, counted with no scan (`ResetForFormat`). Its event lists the card again
   and redraws Home, which invites the first capture. The summaries go with it, as the old's reset of
   `summary_service` did (Summarize, below).
@@ -1694,6 +1770,52 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
 - **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
 - **Access point** is live (The access point, below). `live_model_test`, `TestSettingsStorage`.
+
+#### Nothing leaves Settings while a format runs
+
+**From the yes to the outcome nothing leaves Settings, covers it or locks the Sticky** (`folloup::Formatting`;
+`[P]` 2026-12-28, "This should not be possible during a SD format", §5). The wait says so: "Nothing responds."
+
+- **Every press** is dropped at the watcher with no tick (`HoldInput`, `PressDrop`): the double press that locks,
+  Back and the footer's tiles, a swipe, a hold of OK, and the power chord, whose dialog also refuses while the card
+  formats (`CardBusy`). The bench's `key` words are dropped the same way. A dropped press does nothing and sounds
+  nothing (`TestFormatWait` `[HOST]`; `key_rules_test`'s `TestPressDrop` `[HOST]`; the walk of 2026-12-22 `[FW]`).
+- **The wake word** stops listening, and a phrase heard as the format began is dropped (`hands_free_rules::Listen`).
+  A recording never starts, whatever asks: `record`'s `StartClip` refuses, silent, as for an OK down before the yes
+  and held past it. The card's own rule is not enough: the card reads in before it is asked to format and again
+  once its worker lets it go, before the outcome lands (`TestFormatHoldsVoice` in `settings_lvgl_test`,
+  `hands_free_rules_test` `[HOST]`).
+- **The bench's `route`** answers `@route <id> busy` and moves nothing (`TestRouteWhileFormatting` in `folloup_lvgl_test` `[HOST]`).
+- **Sleep** never comes: auto-sleep and the bench's `sleep now` are held off from the yes (`Formatting()` in
+  `auto_sleep`'s `HeldBy`; `[P]` 2026-12-28, "Close it", §5), and while the card formats by `live_sleep`'s `Busy`
+  too. Before the card is asked, the panel's sleep would take `AfterNextFrame`'s one slot from the ask, and the
+  format would never start; `sleep now` goes through the same hold-off, which drops it (`TestFormatHoldsSleep` in
+  `auto_sleep_lvgl_test` `[HOST]`). Auto-sleep never locks.
+- **Nothing else** raises an overlay or moves the stack on its own: a toast or the status line's news draws over the
+  screen and leaves it on top. A transcription's outcome or an access point failure can replace the wait for a
+  moment, and the wait comes back after it (`[P]` 2026-12-28, "Leave as is", §5).
+- **Not closed:** the hardware's own ways off, the reset button (K4) and the power pulled
+  (STICKY_HARDWARE_SPECS §4.4), and a worker that never answers (above, Known gaps of slice 1).
+
+#### A format waits for its card
+
+**Once the card is asked to format, nothing gives the format up: the Sticky waits for the card's own outcome,
+however long it takes** (`[P]` 2026-12-28, "Wait for the card", §5). While the worker runs, a slow card and a stuck
+one look the same, and a failure told before a later success would be false.
+
+- **The outcome** is told as ever: "SD card formatted" or the matching failure, with its sound. Every hold of the
+  format lasts until it lands: presses, the wake word, `StartClip`, `route` and sleep (above). `AskCardToFormat`
+  clears the ask under the display's lock, and `GiveUpFormat` acts only on an ask still due under the same lock. So
+  a worker that lets the bus go just before it tells, at the bound, is never told as failed
+  (`TestFormatSdWaitsForCard` in `live_model_test`, `TestFormatWaitsForCard` in `settings_lvgl_test` `[HOST]`).
+- **A format that has not asked the card by its bound** is given up as failed (`GiveUpFormat` on the status task;
+  `[P]` 2026-12-28, "It should fail and give up, show a toast and allow the user to ether try again or move on",
+  §5). The bound is three times its estimate after the yes, at least 2 min. The wait's frame never became whole, so
+  the card is untouched. It shows "Couldn’t format the SD card. Try again." with its sound and 5 s, and Format SD is enabled.
+  Every press, the wake word, Record and `route` act again (`Formatting()` false; `[R]`, §5). The card is never
+  asked after, and Format SD runs again at once (`TestFormatSdNeverAsked` in `live_model_test`,
+  `TestFormatGivesUp` in `settings_lvgl_test` `[HOST]`).
+- **The give-up's lock** waits only behind a frame already waiting on the bus: no format worker holds it then.
 
 ### The microphone
 
@@ -2081,7 +2203,8 @@ the first part of the setup page's slice; the page served on it is the next subs
 - **A failed start is told on Settings, and only there** (`[P]` 2026-12-24, option B of the failure words and
   `ap_fail_mock2`). On LVGL's next pass `live_wifi` calls `settings::AccessPointFailed` in place of `StorageChanged`.
   With Settings on top and no overlay, that one call draws the toggle Off and tells the error Toast, `Access point
-  didn’t start. Try again.`, with `sound.error`, in one partial. Any press takes it away. Under another screen or an
+  didn’t start. Try again.`, with `sound.error`, in one partial. Any press takes it away, and it leaves by itself
+  after its 5 s. Under another screen or an
   overlay it is not told, nor over a format's outcome, which is told only once.
 - **The board stays awake while it is on**: auto-sleep's busy holds the chip out of light sleep (the old's
   `kWifiAccessPoint`), as a light sleep would take it off the air under a phone (`live_sleep.cpp`).
@@ -2153,7 +2276,7 @@ stop dropped every device: the Mac on the setup page fell back to home Wi-Fi at 
 
 ### The setup page's server
 
-**While the access point is up, the Sticky serves the approved setup page, its state and Wi-Fi's writes on the access
+**While the access point is up, the Sticky serves the approved setup page, its state and its writes on the access
 point alone: Byte 90's server and captive DNS, ported as the shared component `web_portal`** (`[P]` 2026-12-25, the
 setup page's draft approved in light and dark). How the page is built and embedded is APP_ARCHITECTURE §10.
 
@@ -2182,6 +2305,7 @@ setup page's draft approved in light and dark). How the page is built and embedd
     `DELETE /api/wifi/saved?ssid=` (§19, The setup page's server: writes);
   - the Gemini key's two, `PUT /api/key` and `DELETE /api/key?agent=gemini` (§19, The setup page's server: the key's
     writes);
+  - the time's one, `PUT /api/time` (§19, The setup page's server: the time's writes);
   - a 302 to the page for the phones' probes and every other unknown path, and a JSON `not_found` under `/api/`.
 - **The state holds Wi-Fi, the Gemini key and the time**, from `wifi_service`, `gemini_service` and
   `timezone_service`:
@@ -2196,13 +2320,13 @@ setup page's draft approved in light and dark). How the page is built and embedd
 ### The setup page's server: writes
 
 **Each of Wi-Fi's four writes is checked in Byte 90's order, then calls `wifi_service`'s own function and answers the
-whole new state, or the contract's error.** The key's writes share `portal_api.cpp`'s `Write` (The setup page's
-server: the key's writes); the time's comes next.
+whole new state, or the contract's error.** The key's writes and the time's share `portal_api.cpp`'s `Write` (The
+setup page's server: the key's writes; The setup page's server: the time's writes).
 
 - **The checks, in order:** the `Host`, the body's size and type (`WriteRefusal`), a bounded read, the nesting, the
   parse. The body's text is wiped as soon as it is parsed, and the parsed tree after (`portal_wipe.h`).
-- **Nothing sounds for Wi-Fi's writes** (`[P]` 2026-12-24): the glass follows the service's events. The key's news
-  sounds (The Gemini key's news).
+- **Each write's outcome sounds on the Sticky** (`[P]` 2026-12-27; The setup page's cue); the glass follows the
+  service's events.
 - **A scan** answers 202 and the page polls. It is `busy` while a join is in flight, since a scan would end it, and
   `unavailable` with the radio off. The page's own scan as it opens (`?auto=1`) is also `busy` while the saved
   network is being rejoined: a scan stands that retrying down, and nobody asked for this one.
@@ -2216,15 +2340,23 @@ server: the key's writes); the time's comes next.
   - It is `bad_value` for a network neither saved nor scanned, a password for an open network, a password under its
     security's floor (8, 5 for WEP), or none for a protected network not saved.
   - It is `busy` during another join, and `unavailable` with the radio off.
+
+#### Disconnect, forget and the service's failures
+
 - **A disconnect** leaves the network and keeps it saved, as the glass's Disconnect does. It waits half a second at
   most, so the state it answers shows the network left. It is `not_found` with nothing joined, being joined or
-  retried, and `unavailable` with the radio off.
+  retried, and `unavailable` with the radio off. A station still joined or joining when the wait ends is `busy`: the
+  disconnect is done only once the station has left. The page says "Could not disconnect", words it has.
 - **A forget** of the saved network erases its password, and leaves the network when it is joined, being joined or
   retried, as the glass's Forget does. The server's stack is in PSRAM, so the erase runs on the service's worker
   (`ForgetNetwork`, SECRETS §6), and the answer waits half a second at most for it. Any other name is `not_found`,
   and none is `bad_value`.
+  - **Still saved when the wait ends is `save_failed`** (`[P]` 2026-12-27, "Error when still saved"). The service
+    clears the saved name only once NVS erased it (`ClearCredentialsFromNvs`). The page says "Could not forget".
+  - A worker slower than the half second, a scan's or a join's radio work ahead of it, reads as a failure too. The
+    page's next poll shows the network gone once the erase lands.
 - **A full queue in the Wi-Fi service** refuses a scan, a join or a disconnect as `unavailable`, and a forget as
-  `busy`.
+  `busy`. A slow disconnect is busy as well (above).
 - **The state's join failure is the service's** (`UiState::failure`, `failure_ssid`): how the last join failed,
   whoever started it, or the saved network lost once its ten retries ran out. A join that begins or lands clears it,
   and so does a forget of the network it names.
@@ -2256,6 +2388,132 @@ page's key drawer sends both.
   used.
 - **A delete with no key saved is no refusal**: the state shows none either way.
 
+### The setup page's server: the time's writes
+
+**`PUT /api/time` sets the zone, the clock, or both, as Time's Save does (§17), and answers the whole new state; the
+glass follows it with no toast, an open Time included, and the Sticky sounds its outcome.** The page's zone select
+sends `zone`. Its Sync time sends `local` with `source` `phone`, and Set by hand sends `local` with `source` `hand`.
+
+- **`bad_value` refuses what Time could not save, before anything changes** (`DecideTime`, `portal_logic.h`): neither
+  `zone` nor `local` sent; a zone not among the state's 15, or not text; a `local` not `YYYY-MM-DDTHH:MM:SS`, not a
+  day, or outside `earliest_year` to `latest_year`, Time's Year roller. A `source` that is not `phone` or `hand`, or
+  one sent with no `local`, is refused too. A bad member refuses both.
+- **A `source` left out is `hand`,** so a page built before it keeps its meaning.
+- **The zone goes first, then the moment read in it, on `portal_save`** (`RunOnInternalStack`; SECRETS §6), since
+  both write NVS. The zone's write, `timezone_service::SetZone`, keeps the wall clock, so a zone alone leaves a set
+  clock running.
+- **The moment's write follows its source** (§19, The time set by hand). The phone's, `SetPhoneDateTime`, leaves
+  network time on and ends an override. A time set by hand, `SetManualDateTime`, is written as Time's Save writes it
+  and turns the override on. Both keep the seconds the page sends (`[P]` 2026-12-27, "b let's keep the seconds");
+  Time's Save and `clock set` send none, so they land on the minute.
+- **A failed save answers `save_failed` and leaves both unchanged**: NVS refusing the zone, the RTC refusing the
+  moment, or no task for the save. A refused moment puts back the zone it moved. Time's Save keeps it, but the page
+  never sends both. A zone stays moved only when NVS refuses to put it back, and that is logged.
+- **The glass hears of it through `web_portal::SetWriteHandler`**, told on the server's task whether the zone moved
+  and whether the clock took the moment, since `timezone_service` tells no change of its own (The setup page's cue).
+  - The live model's `LandPageWrite` lands it on LVGL's next pass: every bar and Home's date line follow, and an open
+    Time's zone field and rollers, each unless the person edited it (§17, What follows the setup page). Then its
+    sound plays.
+  - A Time left open never writes the old zone back: Save and Sync write only a zone picked in the field (`[P]`
+    2026-12-27, "Write only a picked zone"; §17).
+  - No outcome of Save's or Sync's lands and no toast shows; a pressed Sync still waits.
+  - A zone moved marks the lists due, as Time's Save does (`WriteTimeZone`), so the rows' times follow.
+- **The log names a refusal's code and nothing of the request;** `portal_save` logs a new low of its stack.
+
+#### The time's writes: tests and walks
+
+- **Host tests of the route:**
+  - `portal_logic_test`'s `TestTimeDecision` checks each refusal, and its `TestTimeSource` each source.
+  - `portal_api_test`'s `TestTime` checks every write on `portal_save`, zone first, each source handed on, and the
+    handler told once on the server's task.
+  - Its `TestTimeRefused` checks each bad body and the 256-byte limit, and `TestTimeFailed` each failed save and what
+    becomes of the zone.
+  - `timezone_service_test`'s `TestPhoneTime` checks the phone's time (§19, The clock from the network: tests and
+    walk).
+- **Host tests of the landing:**
+  - `live_model_test`'s `TestPageTime` and `time_lvgl_test`'s `FollowPage` check that the bar, the rollers and the
+    zone field follow. Each write sounds once, no toast shows, a pressed Sync still waits, and Save and Sync with no
+    zone picked leave the page's zone.
+  - `time_lvgl_test`'s `FollowPagePicked` checks a pick's life: Save or Sync spends it, the checked row tapped again
+    makes a new one, and a failed save keeps it. Each part's edit kept is §17's (What follows the setup page).
+  - On the page, `web/portal/tests/time.spec.ts` checks the 12-hour clock, Sync's 1 s hold on success and on
+    failure, the toast and the failure line. It checks that Sync time sends `phone`, Set by hand `hand` and the zone
+    no source, and that the mock refuses any other source.
+- **Walked on a V1.0** (`[FW]` 2026-12-27, the person at the page): the zone from the page moved the Sticky's zone to
+  Central, then China. Sync time set the clock: the `clock` word read `set=1 source=manual`.
+- **Not yet walked on a Sticky:** the cue, Time following the page, Set by hand, Sync time leaving network time on,
+  `portal_save`'s stack, and a V2.0. The bench build's `page` word makes each of these writes with no phone (The
+  setup page's writes on the bench).
+
+### The setup page's cue
+
+**Every write the setup page makes but a scan sounds on the Sticky once its outcome has happened: `sound.success`
+when it took, `sound.error` when it failed.** Its words are on the page, and no new toast is on the glass (`[P]`
+2026-12-27, "Success + error"; DESIGN → Exceptions → A setup page write sounds on the Sticky).
+
+- **`web_portal` tells the outcome and names no feature.** `SetWriteHandler` takes a `WriteHandler`, called on the
+  server's task after the route's work. It gets a `WriteOutcome`: the write, and `kDone`, `kStarted` (a join's 202)
+  or `kFailed` (the route's refusal), with the join's `join_generation`, `zone_moved` and `clock_set`.
+- **Every outcome is told before its answer, but a join started,** which is told once its 202 has gone. The handler
+  waits for the display's lock, which a refresh holds, and the radio moves 300 ms after the call. An outcome that
+  landed before the note is read at it (below).
+- **Some refusals are no write the page made, and are not told:** the `Host`, the size, the type and a timeout,
+  before the body is read; then a body that does not parse, or is not a JSON object, answered `bad_value` once read
+  (`Write`, `portal_api.cpp`). A scan is never told. The live model registers the handler at the clock's start
+  (APP_ARCHITECTURE §10).
+
+#### How the Sticky lands and sounds it
+
+- **The live model lands it.** `OnPageWrite`, on the server's task under the display's lock, notes a join started
+  with `live_wifi::NotePageJoin`, and hands every other outcome to LVGL's next pass (`lv_async_call`,
+  `LandPageWrite`), packed into the call's argument.
+- **A join sounds once, when it lands or fails, however long it takes.** `live_wifi` keeps the page's join by
+  `wifi_service::UiState::join_generation`, and on each of Wi-Fi's events, on the event's task under the lock,
+  `live_rules::PageJoinNewsOf` decides:
+  - a later join, the glass's or the page's, or the radio turned off, ends it silent;
+  - still joining waits;
+  - connected is a success, and a drop with a failure (`UiState::failure`) an error;
+  - a drop with no failure (Disconnect, Forget) ends it silent;
+  - a scan from the glass, which ends a join in flight with no failure and no event of its end, ends it silent
+    (`live_wifi::Scan`), unless it already landed or failed.
+- **The join's sound plays in `live_wifi`'s next drawing on LVGL's task.** An outcome that came before the note is read
+  from the state at the note. The boot's rejoin, a later drop and the network's time after the join sound nothing. A
+  join the route refuses sounds its error at once.
+- **Disconnect, forget, the key's save and delete, and the time** sound when the route answers: a success for its
+  200, an error for a refusal. A disconnect is a success only once the station has left, and a forget only once the
+  network's name is erased (The setup page's server: writes). The time's write lands first, then its sound (§17,
+  What follows the setup page).
+- **Settings on top makes one sound.** A key saved or deleted raises Settings' toast, which sounds as its kind does,
+  as The Gemini key's news says. First, `LandPageWrite` runs `live_gemini`'s pass (`live_gemini::CatchUp`). So the
+  news the write raised is decided before the cue. No cue plays when Settings told that news as its toast.
+  `KeyNewsRaised` keeps whether it did, and each toast is spent by one write. With Settings covered the toast is dropped, and the page's cue plays alone.
+  With another toast standing on Settings the news waits (What holds the key's news): the cue plays as the write
+  lands, and the key's toast sounds as its kind does when it is told after that toast goes (`[P]` 2026-12-28, "Show it
+  after").
+- **Nothing sounds while a recording is open,** from its start sound to its stop sound (`Record().phase`): a sound
+  would land in the clip, and the page shows the outcome (`[P]` 2026-12-27, "A"). No cue plays, and a recording
+  counts as Settings covered: a key saved or deleted shows no toast, and a refusal waits (`settings.cpp`,
+  `Recording`). The lock screen lets the cue play.
+- **Each cue is logged as it plays or is held,** `page cue: success`, `error`, `silent (recording)` or `silent (toast
+  sounded)`, in every build (The setup page's writes on the bench).
+
+#### How the Sticky lands and sounds it: tests
+
+**The server's outcomes, the join's rule and the landing are host-tested; no cue has been heard on a Sticky yet.**
+
+- **Host tests of the server and the rules:** `portal_api_test`'s `TestOutcomes` runs `TestOutcomesUntold`,
+  `TestOutcomesWifi` and `TestOutcomesKeyAndTime`. They check each route's outcome, a scan and a refusal before the
+  parse never told, and the join's generation, told after its 202. `live_rules_test`'s `TestPageJoinNews` checks the
+  join's rule.
+- **Host tests of the landing:** `live_model_test`'s `TestPageCue` and `TestPageTime`, and `settings_lvgl_test`'s:
+  - `TestPageKeyCue`: one sound with Settings on top, the cue alone under a dialog;
+  - `TestKeyNewsAfterToast`: the cue as the write lands behind another toast, and the key's toast after it;
+  - `TestPageJoinCue`: a join replaced, ended by Disconnect, by Wi-Fi off or by the glass's scan, the boot's rejoin,
+    and a join that landed before its note;
+  - `TestPageCueSilences`: a recording open over Settings, a key's toast dropped with it.
+- **Not yet heard on a Sticky.** The bench build's `page` word walks the time's cue (The setup page's writes on the
+  bench).
+
 ### The setup page's server: tests
 
 - **`portal_logic_test`** checks each error's status against `web/portal/contract.json`, the `Host` check, a write's
@@ -2270,12 +2528,14 @@ page's key drawer sends both.
 - **`portal_wipe_test`** checks that every string of a parsed body is zeroed before cJSON frees it.
 - **`portal_api_test`** calls the real routes through `RegisterApi` with a fake request, over stand-ins of
   `wifi_service` and of the server's answers. Each route is one of the contract's endpoints. A refusal before the body
-  is read closes the connection; one after keeps it. It covers each write's answers and refusals, the page's own scan
-  while rejoining, a join's three steps with the password handed on and never logged, each started after the reply,
-  the disconnect's and the forget's bounded wait, and the forget's name decoded from the query.
+  is read closes the connection; one after keeps it. It covers each write's answers and refusals, and the page's own
+  scan while rejoining. It covers a join's three steps, with the password handed on and never logged, each started
+  after the reply. It covers the disconnect's and the forget's bounded wait, each refused when it ends undone, and the
+  forget's name decoded from the query.
   - Its `TestKey` and `TestKeyDelete` run the real `portal_flash.cpp` over a stand-in of `gemini_service`. Every save
     and delete runs on `portal_save`, never the server's task, and the key is handed on unchanged and never logged.
     They also check each refusal, NVS's refusal, and no task made.
+  - The time's route's tests are listed with it (The setup page's server: the time's writes).
 - **`portal_state_test`** builds the state from stand-ins of the three services and holds it to the contract's
   shape, with no key the contract does not name. It covers joined, joining, idle and the radio off, the network
   joined missed by the scan, thirty networks heard, and each failure with the saved network rejected only for its own
@@ -2358,6 +2618,54 @@ again, and Google accepted it** (`[FW]` 2026-12-26, the bench build's `wifi ap o
   (`[MEAS]`).
 - **Not yet seen:** a save while the glass refreshes; a V2.0.
 
+### The setup page's writes on the bench
+
+**The bench walks the page's time writes and their cue with the console word `page`, in the bench build alone: the
+route's own work runs inside the Sticky, with only the HTTP hop skipped** (`[P]` 2026-12-27, "Bench-only console
+word"). A walk through a phone needs the Mac on the access point, off the person's Wi-Fi, and an agent reads no access
+point password.
+
+| Word | The body it sends | What the Sticky does |
+| --- | --- | --- |
+| `page zone <index>` | `{"zone": <name>}`, the name of `timezone_service`'s zone at 0 to 14 | Moves the zone and keeps the wall clock |
+| `page time phone <YYYY-MM-DDTHH:MM:SS>` | `local` with `source` `phone`, as Sync time sends it | Sets the phone's time; network time stays on |
+| `page time hand <YYYY-MM-DDTHH:MM:SS>` | `local` with `source` `hand`, as Set by hand sends it | Sets a time by hand, which holds against network time |
+| `page zone <index> time phone\|hand <moment>` | Both, as one write | The zone first, then the moment read in it |
+| `page time bad` | `{"local":"bad","source":"phone"}` | Refuses it, `bad_value`, so the error cue plays |
+
+- **The answer is one line:** `@page <status>` for a write kept, `@page <status> <code>` for a refusal, such as
+  `@page 400 bad_value`. A line the word cannot read writes nothing and prints `@page error <why> (try: …)`. A moment
+  goes to the route as typed, and only digits, `-`, `:` and `T` are taken, so it cannot break the JSON. The route
+  judges its form and the calendar, as it does the page's.
+- **The cue is logged in every build:** `page cue: success`, `page cue: error`, `page cue: silent (recording)`, and
+  `page cue: silent (toast sounded)` when Settings' key toast sounded instead (`live_model.cpp`, `PageCue`). A
+  person's own log tells which sound played too, and the line names no secret.
+- **No join, disconnect, forget, scan or key write:** each touches the live network or a secret, and the bench makes
+  none of them. Wi-Fi's and the key's writes stay walked through a phone.
+- **It needs no access point.** The route's work reads none of it, so the word runs with the access point down.
+- **The path, step by step:**
+  - The word runs on `bench_console`'s task, whose stack is internal. It builds the page's body and calls
+    `web_portal::BenchTimeWrite`.
+  - `BenchTimeWrite` applies the route's limit, its parse and `ApplyTime`'s `DecideTime`, as `Write` does after the
+    read. The save runs on `portal_save` (`RunOnInternalStack`), and the outcome is told to the live model's
+    `OnPageWrite` on the console's task. That hands it to LVGL's task, which lands the time and plays the cue.
+  - The `Host`, the type and the socket are the HTTP hop's, and are not checked.
+- **One save at a time still:** in a bench build `RunOnInternalStack` takes a lock, since the console and the server
+  may both save. A shipped image has one caller and no lock.
+- **Two switches, so `web_portal` names no feature:** `CONFIG_FOLLOUP_BENCH_PAGE_WORD` (`components/folloup/Kconfig`)
+  defaults to n and is on in `sdkconfig.bench`. It selects `CONFIG_WEB_PORTAL_BENCH_WRITE`
+  (`components/web_portal/Kconfig`), which has no prompt and compiles `BenchTimeWrite` and the lock. The word lives in
+  `folloup` (`page_bench.cpp`), beside the cue it walks and the other bench words, so `web_portal` needs no console.
+- **A shipped image holds none of it:** `nm` finds no `BenchTimeWrite` or `page_bench` symbol in `build/folloup.elf`,
+  and `strings` finds no `@page` in `build/folloup.bin` (`[D]` 2026-12-27, `idf.py build`). The bench build has both.
+- **Host tests:** `portal_api_bench_test` runs every check of `portal_api_test` against the bench build's
+  `portal_api.cpp`. Then it holds `BenchTimeWrite` to the route: 17 bodies, each answered, saved and told as
+  `PUT /api/time` does it from the same clock. It runs the word through app_hooks' console words: each write with its
+  exact line, `page time bad` and a moment out of the calendar told as failed, and 29 lines refused with nothing
+  written or told. No Wi-Fi or key write is made. `live_model_test` checks that each cue played is logged once, and
+  logged silent under a recording.
+- **Not yet walked on a Sticky.**
+
 ### The Gemini key's news
 
 **A key saved, deleted or refused by Google is told on the page and on the glass, each as a toast; the glass's
@@ -2367,14 +2675,14 @@ carries its sound** (`[P]` 2026-12-26: the briefs `key_toast_ux2.md`, the words 
 - **On the glass, on Settings:** the done toast "Gemini key saved", the info toast "Gemini key deleted", and the error
   toast "Gemini didn’t accept the key. Check it on the setup page." for a 400, 401 or 403 only. A no-answer, a 429 or
   a 5xx says nothing, and Google accepting the key lights only the star. Each sounds as its kind does
-  (`ToastSoundOf`); nothing sounds without a toast.
+  (`ToastSoundOf`). Nothing sounds without a toast but the page write's own cue (The setup page's cue).
 - **Raised on LVGL's task** by `live_gemini.cpp`'s pass, from the service's snapshot against what the last pass saw:
   `configured` changing, or `SettingsSnapshot::stores` moving for a key stored over a key stored, or `key_refused`
   turning on. A key stored or refused at the boot is no news. The record (`KeyNews`: kind, generation, told) is the
-  model's.
-- **Settings covered:** a saved or a deleted is dropped; a refusal is held and told once, when Settings is next on
-  top, and dropped if it clears first. A format running, or its outcome standing, counts as covered, so the format's
-  toast is never replaced; the press that takes the outcome away tells a held refusal in its place (`OnToastGone`).
+  model's, the latest replacing any older news still untold. News raised while Settings is covered waits or is
+  dropped, and on Settings on top it waits while something holds it (below, What holds the key's news). The hook in
+  `live_gemini` asks Settings (`KeyNewsRaised`, `settings::KeyNewsChanged`), and its answer says whether Settings
+  holds the news untold; a saved or a deleted neither told nor held is marked told as the hook returns.
 - **On the page:** its own small toast under the header (`ui.ts`; no ui-sdk toast, the person's choice: +928 B
   gzipped against the SDK's +10,595 B, `[MEAS]` 2026-12-26, `embed.py`). It stays 5 s, an update restarting the
   timer; an error is announced as an alert, the rest as a status; it takes no touch or focus. It is updated in place: "Gemini key saved", with "FolloUp checks it with Gemini once it
@@ -2382,10 +2690,78 @@ carries its sound** (`[P]` 2026-12-26: the briefs `key_toast_ux2.md`, the words 
   "Gemini didn't accept the key" with "Delete it, then add it again."; "Gemini key deleted". A verdict is told only
   when a poll sees it change, never on the first read. The Gemini row's word follows `checks.gemini`: No key, Saved,
   not checked, Checking…, Accepted, Not accepted. Refusals stay inline.
-- **Tests:** `live_gemini_test` (each change once, an offline store over an unchecked one, a no-answer silent),
-  `settings_lvgl_test` (each toast's kind, mark, sound and lines, the held refusal, the drops), `portal_state_test`
+- **Tests:** `live_gemini_test` (each change once, an offline store over an unchecked one, a no-answer silent, a
+  saved Settings holds kept untold in `TestKeyNewsHeld`), `settings_lvgl_test` (each toast's kind, mark, sound and
+  lines, the held news, the drops), `portal_state_test`
   (`TestKeyCheck`), and the page's `key_toast.spec.ts`.
 - **Not yet seen:** any of it on a Sticky or a phone.
+
+#### What holds the key's news
+
+**The key's news never takes the place of a toast that is not its own. Of news raised while Settings is covered, a
+refusal waits, untold, and a saved or a deleted is dropped; news already held survives an overlay or a recording. On
+Settings on top, any of the three waits while something holds it, and is told once, with its sound, when nothing
+does.**
+
+- **Covered** means another screen or an overlay over Settings, or a recording open or being saved, so no toast
+  sounds into the clip (The setup page's cue). A held refusal is dropped if it clears first.
+- **What holds it on top:** a format running, and any toast on Settings but the key's own news
+  (`OtherToastShowing`). That is a format's wait and outcome, and the error a press raised, such as Format SD's "No SD
+  card" or a refused Mic or Wake word flip. It is any news a recording or its transcription ends with too: "Recording
+  saved" and every other, a recording too short or with no speech, and "Mic is off" from a hold refused. The rule is
+  read from the toast standing, so a new outcome needs no list. The unlock sound and a press still at work hold it
+  too, while `TellKeyAfterPress` waits; the lock screen's own news, told as that sound ends, then holds it as any
+  toast does (below, When the key's held news is told).
+- **A redraw tells nothing while something holds it:** the card's free space read again or a Wi-Fi change
+  (`TestKeyRefusedRedrawDuringSaveOutcome`, `TestKeyRefusedRedrawDuringRecordingOutcome`,
+  `TestKeyRefusedRedrawUnderFinger` `[HOST]`).
+- **A saved or a deleted is held as a refusal is** (`[P]` 2026-12-28, "Show it after", §5); raised while Settings is
+  covered, it is still dropped. Only the latest is told, since the latest replaces older news still untold (above),
+  and the page's cue and the toast's sound follow The setup page's cue's "Settings on top makes one sound"
+  (`TestKeyNewsAfterToast`, `TestKeyNewsAfterFormat` in `settings_lvgl_test`, `TestKeyNewsHeld` in `live_gemini_test`
+  `[HOST]`).
+- **News still held as Settings is left is told the next time Settings is on top** (`[P]` 2026-12-28, "Show it on
+  return", §5), which may be minutes or hours later. It is never false: newer key news replaces it
+  (`TestKeyNewsHeldAsSettingsLeft`, `TestKeyRefusedPressLeaves` `[HOST]`).
+
+#### When the key's held news is told
+
+**Held news is told once, after whatever covered Settings or stood over it has gone, the press that took it away has
+done its own work, and any unlock sound has played. A toast that comes with that press or that uncovering goes
+first.**
+
+- **Held news is told only on Settings on top, once what held it has gone, after the press that took it away has done
+  its own work** (`TellKeyAfterPress`); while that wait runs a redraw tells nothing. A button's work is done in the
+  same read, so the toast going and the news coming are one frame, as after the 5 s (`TestKeyRefusedOneFrame`
+  `[HOST]`). A finger's is done at its lift, and the router's lift observer starts the tell ahead of the lift's frame
+  (`router::SetLiftObserver`). A tap costs two frames, the toast going at the landing and the news at the lift. A
+  swipe costs no more, its page turn and the news in one (`TestKeyRefusedFingerFrames` `[HOST]`). While the finger is down
+  a redraw tells nothing, since its lift may open a dialog whose answer covers the news
+  (`TestKeyRefusedRedrawUnderFinger` `[HOST]`).
+- **An overlay closing hands the news to the press that closed it** (`[P]` 2026-12-28, "Fix both now", §5).
+  `OnCovered` starts `TellKeyAfterPress` and then draws what changed under the overlay, so that redraw tells nothing. A
+  dialog closes before it answers (`widgets::OpenDialog`'s `done` runs after `router::CloseOverlay`). So "Format SD
+  card?"'s Format raises the format's wait after Settings is uncovered: news told there would sound and be covered at
+  once, never seen. It waits through the wait and the outcome instead, and is told when the outcome goes
+  (`TestKeyRefusedFormatChosen`, by a finger and by OK `[HOST]`).
+- **The unlock sound plays first, then the lock screen's own news, then the key's** (`[P]` 2026-12-28, "Wait like
+  lock news", §5). Unlocked with a sound, the lock screen's wait of the unlock sound's 105 ms and 15 ms more runs
+  whether or not it holds news (`lock_screen::UnlockSounding`). The key's news waits for it, as the lock's own news
+  does, since the buzzer keeps only the latest request: `TellKeyAfterPress` asks every 20 ms until it ends. The news
+  then costs one partial refresh after the unlock's full one (`TestKeyRefusedUnlockAlone` counts the two frames
+  `[HOST]`). News the lock screen held is told as that wait ends, before the key's next ask, so it stands first and
+  holds the key's news as any toast does; the key's news is told when it goes (`TestKeyRefusedUnlock` `[HOST]`).
+- **A press that leaves Settings, covers it or raises its own toast keeps the news held.** The press's own toast
+  stands its 5 s, and the news is told when it goes; a refused Mic or Wake word flip raises its error in the press's
+  own work, so the news finds it standing (`TestKeyRefusedPressRaisesToast` `[HOST]`). Left or covered, it is told the
+  next time Settings is on top (above, What holds the key's news; `TestKeyRefusedPressLeaves`, by OK and by a finger,
+  `TestKeyRefusedOutcomeGoneUnderOverlay` `[HOST]`).
+- **For the key's news a recording lasts until its save is done** (`[P]` 2026-12-27, "Fix it", §5): through the save
+  sheet and "Saving recording…" too (`Record().phase` not idle, `Recording` in `settings.cpp`). The sheet closing
+  uncovers Settings in the pass that shows "Saving recording…", so a refusal told there would sound and be covered at
+  once, unseen. It is told once, with its sound, when the save's outcome toast goes (`OnToastGone`), or when Settings is
+  next on top with nothing recording. The same holds for a recording too short to keep and for Discard on the sheet
+  (`TestKeyRefusedInRecording`, `TestKeyRefusedAfterSaveSheet` in `settings_lvgl_test` `[HOST]`).
 
 ### Gemini
 
@@ -2415,8 +2791,8 @@ The key comes from the bench build's console until the setup page takes it (`[P]
   - The key lives in one fixed buffer, wiped where it stands, never a `std::string`. The check's copy is wiped as its
     task ends.
   - Text no key could be is refused before it is stored, and writes nothing.
-  - The old's Kconfig key, its last four characters and the setup page's routes are gone. The setup page is served
-    now, and its key route is still to come (§19, The setup page's server).
+  - The old's Kconfig key, its last four characters and the setup page's routes are gone. The setup page saves
+    and deletes the key through its own routes (§19, The setup page's server: the key's writes).
   - A key Google refused (400, 401 or 403) is not sent again at every Wi-Fi event, where the earlier firmware sent it.
     Any other answer — 408, 429, a 5xx — or none is tried at the first Wi-Fi event a minute or more later, so the scans
     and other events while joined do not repeat a check Google turned away for its quota or its own fault. A rejoin, a
@@ -2605,7 +2981,7 @@ sentences.**
   sources at a listing, and Summarize refused with no Wi-Fi or Gemini. It checks an outcome landed once and drawn, an
   outcome told again that does not end the next request, and an older event dropped. It checks that the same words
   draw nothing, Google's limit, a recount after none to summarize, and a request never started, either way. It checks
-  a link change, a card change and a format, in 653 checks in all.
+  a link change, a card change and a format, in 745 checks in all.
 - **The walk on a V1.0 passed** (`[MEAS]`, 2026-12-23). Gemini read ready 25 s after boot. Summarize on Notes counted 9
   recordings in the window, 2 transcribed and 7 audio only, and sent one request of 172 tokens. The summary of 397
   characters landed 2.4 s after the press, and the `summary` task kept 3556 of its 8192 bytes unused. It ran to two
@@ -2712,7 +3088,7 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
     frame;
   - a leaving that fell through, which gives the keys back and clears the mark. It has 28 checks.
 - **`live_model_test`** checks the leaving's steps in order, on battery and on USB, the RTC cleared again when the
-  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 690 checks.
+  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 745 checks.
 - **The walks on a V1.0 passed** (`[FW]`, 2026-12-23):
   - the chord opened the dialog over Home, over Notes and over the Sticky, the ring on Cancel, and Cancel left the
     screen as it was;
@@ -2743,7 +3119,7 @@ person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier 
   reaches the glass, so the minute's clock and a toast wait.
 - **A key, a touch or motion wakes the panel.** The mark goes and the screen as it is now is drawn in one full
   refresh. OK's waking press does nothing else, and still ticks; UP, DOWN and a touch act as they would awake, as in
-  the earlier firmware (`lvgl_display::SetPressGate`).
+  the earlier firmware (`lvgl_display::SetPressGate`), unless an outcome toast waits unseen (below).
 - **At 30 min from the same start the chip light-sleeps, and only OK wakes it** (`board::LightSleepUntilOk`). Every
   press is swallowed until that wake is told; touch is brought up again (`lvgl_display::RestartTouch`), and the screen
   is drawn in one full refresh. A light sleep the board refuses wakes the glass the same way, and so does a panel that
@@ -2761,6 +3137,29 @@ person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier 
   overlay left open keeps the Sticky awake whatever the battery. A Gemini request in flight does not hold sleep off: its
   toast and sound reach LVGL, and the glass shows them at the wake.
 
+#### Sleep and a toast's 5 s
+
+**A toast's outcome leaves by itself after 5 s (§5, `[P]` 2026-12-27), so sleep waits for it, and no 5 s run on a held
+glass.**
+
+- **Sleep waits for it to leave:** while an outcome's dwell runs (`widgets::ToastTimed`), sleep is held off as by the
+  others, "a toast" in the log, so the glass is never held with a toast due to leave, and the 3 min count again from
+  when it left. A wait holds nothing off.
+- **A toast that lands on the held glass keeps its whole 5 s from the wake's frame on the glass, whatever wakes it**
+  (`[P]` 2026-12-27, "Keep it for 5 s", §5; `widgets::HoldToastDwell`). It is not on the glass until the wake's full
+  refresh draws it, about 1 s on a V2.0 and 1.6 s on a V1.0 `[MEAS]` (STICKY_EPAPER_WAVEFORMS §4). The 5 s start at
+  that frame's end, LVGL's refresh-ready after the panel's call returns, not `lvgl_display::AfterNextFrame`, whose one
+  slot the sleep, the save, the format and Shut down share. The toast stops listening at that frame, so a later frame
+  in the 5 s starts none again (`TestWakeFrameStartsDwell`, and `TestDwellScreenAndHold` in `toast_lvgl_test`
+  `[HOST]`). Motion and USB plugged in are no press. While such an outcome waits (`widgets::ToastUnseen`), the press gate
+  (`OnPress` in `auto_sleep.cpp`) swallows the waking press, UP, DOWN, OK or a touch, as it swallows OK's: it ticks and
+  wakes, and never reaches LVGL or the toast's press observer, so whether the wake or LVGL's read runs first changes
+  nothing. The gate reads it before it stores the press or wakes the poll, so a poll that takes the press and wakes
+  cannot answer first (`TestGateBeforeWake` `[HOST]` for the wake it asks for; the poll's own tick, on another task,
+  is not driven on the host). The next press acts and takes the outcome down, as any press does. With no outcome
+  waiting, a waking UP, DOWN or touch acts as before, and a wait changes nothing. From the chip's sleep every waking
+  press is swallowed.
+
 ### Auto-sleep: tests and walk
 
 **The host tests cover the stillness, the stages and the module; the walk on a V1.0 is below.**
@@ -2773,10 +3172,16 @@ person's stages (`[P]` 2026-12-23, "Old's two stages"). The mark is the earlier 
   - OK's waking press swallowed, UP's and a touch's not, motion and USB waking it, a wake before the frame leaving the
     panel awake;
   - a dialog, a recording, a card write and USB holding it off;
+  - a toast's outcome holding it off until it left, one that landed on the held glass keeping its 5 s for the wake, and
+    a wait holding nothing off;
+  - with such a toast waiting, a waking UP, DOWN, touch or OK swallowed and the toast leaving 5 s after the wake, the
+    next press taking it down, and with none, or a wait, a waking UP acting as before (`TestWakingPressKeepsToast`);
+  - the held toast's 5 s starting only once the wake's 1.6 s frame is on the glass (`TestWakeFrameStartsDwell`), and
+    the gate's read made before the poll it wakes can release the hold (`TestGateBeforeWake`);
   - the chip at 30 min, every press swallowed until its wake, a refused sleep waking the glass, a panel that did not
     sleep keeping the chip awake;
   - the board counted as settled without an accelerometer, `sleep now` and `sleep chip` on USB, and `sleep now` under a
-    dialog dropped. It has 53 checks.
+    dialog dropped. It has 130 checks.
 - **`live_sleep_test`** checks the board side against stand-ins: the accelerometer in mg and unread without one, busy
   as a card write, a format or a time sync, and the chip's sleep in order — the buzzer silenced, LVGL's tick stopped,
   the touch bus held across the light sleep, then let go, the tick started and touch restarted — with a refused sleep
@@ -2864,8 +3269,10 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 - **News told while locked is held,** the newest, and told once the covered screen is back (`record::TellHeld`); a
   screen's own news waits for the screen to be on top, as it does under any overlay.
 - **Held news is told after the unlock sound.** A one-shot timer waits the unlock sound's 105 ms and 15 ms more
-  (`TellHeldNews` in `lock_screen.cpp`), so the unlock is heard and then the news; locked again by then, the news stays
-  held for the next unlock. A dismissal unlocks silently and tells it at once.
+  (`AfterUnlockSound` in `lock_screen.cpp`), so the unlock is heard and then the news; locked again by then, the news
+  stays held for the next unlock. A dismissal unlocks silently and tells it at once. The wait runs at every unlock with
+  a sound, news held or not, and Settings' Gemini key news waits for it too (`UnlockSounding`; §19, When the key's
+  held news is told).
 - **The sounds** are `sound.lock` (4186 Hz, 3136 Hz, 105 ms) and `sound.unlock` (the pair reversed), pulse-50, the
   seventh and eighth of DESIGN's eight sound words (DESIGN → Motion → Sound), played when the lock or unlock runs, after
   the second OK is let go. They answer the second OK in place of its tick.
@@ -2934,7 +3341,7 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 
 - **A phrase heard starts Record's clip** (`record::BeginHandsFree`, `record.cpp`): the same `StartClip` as a hold's, so the start cue, the black mic tile, the 10 s cap (`kMaxRecordingMs`) and the "Save recording as" sheet, ringed on Note, are a hold's (§14, §19 Record's hold and save). Nothing is drawn while it listens: no mark, no word.
 - **The clip starts fresh, after the cue, with no pre-roll.** A pre-roll would put "Hey Sticky" and the cue at the head of the clip, and Gemini would transcribe both into the note. The listener lets the microphone go before it reports the phrase, so the recorder finds it free (STICKY_HARDWARE_SPECS §4.2).
-- **It listens only while all of these hold** (`hands_free_rules::Listen`): Mic on, Wake word on, awake (`Asleep()` false), no overlay (`router::OverlayOpen()`), not locked, no recording and no "Save recording as" sheet, a card in. Each but sleep is a condition under which a hold records nothing and says nothing, and a lock a voice could pass is no lock.
+- **It listens only while all of these hold** (`hands_free_rules::Listen`): Mic on, Wake word on, awake (`Asleep()` false), no overlay (`router::OverlayOpen()`), not locked, no recording and no "Save recording as" sheet, a card in, no format running (`Formatting()`). Each but sleep is a condition under which a hold records nothing and says nothing, and a lock a voice could pass is no lock; while a format runs nothing responds (§19, Settings' storage and Format SD).
 - **A clip being written or a transcription running does not stop it.** A phrase heard then is refused as a hold is, with `sound.error` and nothing drawn (`StartClip`'s `RecordStart::kNotNow`), so the person hears that the Sticky heard and is busy (B4 of the hands-free UX brief, under the person's "Brief's plan").
 - **A hold of OK stops the listener before it records** (`hands_free::ReleaseMic`, from `StartClip`, through the live voice's `release`). The listener holds `microphone_service`'s one claim while Home is at rest, so without the stop the recorder's `Enable` is refused.
   - The hold waits on LVGL's task until `wake_word::MicHeld()` falls, 400 ms at most (`kReleaseWaitMs`, `live_voice.cpp`), whatever the poll last asked, so a stop the poll sent that is still in flight is waited for too. The poll's own stops do not wait. The log says `the wake word let the microphone go in about N ms`; run E reports it.
@@ -2986,10 +3393,13 @@ switch due to an error it should flip back to it's original state and show the e
 - **The switch raises the toast** (`raised_by`; `[P]` 2026-12-27, "Keep the toast standing unless it changed"). OK on
   it again, or a tap on its row, leaves the toast standing, and a second refusal in the same words draws nothing and
   sounds again (`[P]` 2026-12-27, "Toast stays on tap"; the row is the toast's `tap_target`).
-- **The toast goes** when the focus leaves the switch, when a finger lands anywhere but its row, when a flip is kept, or
-  when other words replace it. A finger on the card only takes it away (§9): at the page's top the card stands over
+- **The toast goes** after its 5 s, which OK on the switch or a tap on its row starts again, when the focus leaves the
+  switch, when a finger lands anywhere but its row, when a flip is kept, or when other words replace it. A finger on the card only takes it away (§9): at the page's top the card stands over
   Format SD, which that tap does not press.
-- `settings_lvgl_test.cpp`'s `TestVoiceRefused` checks the four refused flips, by key and by touch `[HOST]`.
+- **The Gemini key's held news waits behind it:** the error is raised before Settings redraws, so the redraw keeps the
+  news held, and it is told once the error goes (§19, When the key's held news is told).
+- `settings_lvgl_test.cpp`'s `TestVoiceRefused` checks the four refused flips, by key and by touch, and
+  `TestKeyRefusedPressRaisesToast` a refusal held behind Mic's and behind Wake word's `[HOST]`.
 
 ### The model, the bench word and the pack
 
@@ -3003,7 +3413,7 @@ switch due to an error it should flip back to it's original state and show the e
 
 **The host tests cover the rules, the flow, the listener, the detector and the bench word; what only the board shows is the walk's (below).**
 
-- **`hands_free_rules_test`** has 29 checks: `Listen` for each condition, and the `Pause` verdicts in swings. **`microphone_service_test`** (54 checks) checks `SwingAboutMean`: a still offset of 1600 swings 0 though its level reads 4 %.
+- **`hands_free_rules_test`** has 30 checks: `Listen` for each condition, and the `Pause` verdicts in swings. **`microphone_service_test`** (54 checks) checks `SwingAboutMean`: a still offset of 1600 swings 0 though its level reads 4 %.
 - **`record_lvgl_test`** has 227 checks in all:
   - `TestHandsFree`, `TestHandsFreeNoSpeech`, `TestHandsFreePress` and `TestHandsFreeCap`: a phrase heard begins a recording, each end, a press-ended clip discarded, a hold during one doing nothing;
   - `TestMicOff`: the toast, the slash on every screen, a recording's tile kept while Mic turns off;
@@ -3022,8 +3432,8 @@ switch due to an error it should flip back to it's original state and show the e
   - an inference every stride, warm-up and refractory each 33 inferences at a stride of 3, a cutoff over 1 hearing nothing;
   - `Stop()` frees each part once.
 - **`wake_bench_test`** has 52 checks. It compiles `wake_bench.cpp` through app_hooks' console words: the usage line, each refusal, `measure`, `wake stop`, `wake hold` and `wake free`, and every line the walk reads, matched with the walk's own patterns as its `key value` pairs.
-- **`auto_sleep_lvgl_test`** has 72 checks; `TestHandsFreePress` checks that a press and a touch are swallowed during a hands-free recording, a touch's move is not, and the recording ends at the next reading.
-- **`wake_logic_test`** has 26 checks, **`wake_model_pack_test`** 13 and **`wake_model_test`** 3. **`folloup_lvgl_test`** (122 checks) links `live_voice.cpp` with `wake_word` stood in (`hands_free.cpp` is in `tests/host/stand_ins/live.sources`, since `StartClip` calls it): no model on the host, so it never listens. It checks that `Install()` reads no setting and the boot's `kBoardUp` step reads both once, a new Sticky's on. It also matches the hold's two hand-over lines with run E's own patterns, read from `wake_walk.py`, so a reworded line fails on the host.
+- **`auto_sleep_lvgl_test`** has 130 checks; `TestHandsFreePress` checks that a press and a touch are swallowed during a hands-free recording, a touch's move is not, and the recording ends at the next reading.
+- **`wake_logic_test`** has 26 checks, **`wake_model_pack_test`** 13 and **`wake_model_test`** 3. **`folloup_lvgl_test`** (128 checks) links `live_voice.cpp` with `wake_word` stood in (`hands_free.cpp` is in `tests/host/stand_ins/live.sources`, since `StartClip` calls it): no model on the host, so it never listens. It checks that `Install()` reads no setting and the boot's `kBoardUp` step reads both once, a new Sticky's on. It also matches the hold's two hand-over lines with run E's own patterns, read from `wake_walk.py`, so a reworded line fails on the host.
 
 ### Hands-free: the walk on a V1.0
 

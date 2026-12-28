@@ -1,8 +1,10 @@
 // Host tests of the Toast's rules (components/widgets/include/widgets/toast_rules.h), on the computer with no board and no LVGL: a wait says a thing is
-// happening and sounds nothing, a done sounds success and an error sounds error; only an outcome leaves on a press, a wait stays until its outcome
-// replaces it; the newest replaces the one showing and the same kind and words again draw nothing and still sound; a retraction or a change of screen
-// leaves nothing; no words show nothing; the box is `md` of room all round, a 32 px mark and `step-gap` before the words, 64 high on one line, 96 on two and 128
-// on three, and grows for more, never cut (DESIGN → Components → The kit → Toast; Elevation & Depth). Build and run: bash tests/host/run.sh toast_rules
+// happening and sounds nothing, a done sounds success and an error sounds error; only an outcome leaves on a press and
+// by itself after 5 s, a wait stays until its outcome replaces it; the newest replaces the one showing and the same
+// kind and words again draw nothing and still sound; a retraction or a change of screen leaves nothing; no words show
+// nothing; the box is `md` of room all round, a 32 px mark and `step-gap` before the words, 64 high on one line, 96 on
+// two and 128 on three, and grows for more, never cut (DESIGN → Components → The kit → Toast; Elevation & Depth). Build
+// and run: bash tests/host/run.sh toast_rules
 
 #include <cstdio>
 
@@ -37,6 +39,10 @@ void TestLeaving()
     Check(!ToastLeavesOnPress(ToastKind::kWait), "a wait does not leave on a press");
     Check(ToastLeavesOnPress(ToastKind::kDone) && ToastLeavesOnPress(ToastKind::kError) && ToastLeavesOnPress(ToastKind::kInfo),
           "a done, an info and an error leave on the next press or touch");
+    Check(ToastDwellMs(ToastKind::kWait) == 0, "a wait never leaves by itself");
+    for (const ToastKind kind : {ToastKind::kDone, ToastKind::kError, ToastKind::kInfo}) {
+        Check(ToastDwellMs(kind) == 5000, "a done, an info and an error leave by themselves after 5 s");
+    }
     ToastState state;
     Check(!state.Showing(), "nothing is up at first");
     Check(state.Press().draw == ToastDraw::kNothing, "a press with nothing up draws nothing");

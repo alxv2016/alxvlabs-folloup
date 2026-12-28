@@ -117,7 +117,7 @@ void ShowFoot(bool audio_only)
 // the cause clears (Vibe check's Transcribe and Summary's Summarize do the same).
 void ShowTranscribe(const DetailsData &data)
 {
-    // The focus waits whether or not the ring shows on it: a ring off under a toast is shown again at the next press (SetButtonOff).
+    // The focus waits whether or not the ring shows on it: a ring off under a toast is shown again when the toast goes, by its 5 s or a press (SetButtonOff).
     SetButtonOff(s.p.transcribe, TranscribeOff(data), Busy(data), BackBeside(), s.parked, /*park_unringed=*/true);
 }
 
@@ -159,7 +159,7 @@ void ShowRecording(const DetailsData &data)
     ShowTranscribe(data);
 }
 
-// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again, as Notes' and To-dos' does. Details owns the callback while
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again, as Notes' and To-dos' does. Details owns the callback while
 // it is on top, so the list under it never tells its news on Details' root.
 void OnToastGone()
 {

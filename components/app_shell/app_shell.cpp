@@ -49,6 +49,7 @@ void FirstScreen()
 {
     ESP_ERROR_CHECK(ui::Start());
     ESP_ERROR_CHECK(router::Init());
+    lvgl_display::SetOkKeyHook(router::OkKeyChanged);  // OK's key-down and key-up, which LVGL's own read shows only at the release (router.h)
     ESP_ERROR_CHECK(router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)));
 }
 

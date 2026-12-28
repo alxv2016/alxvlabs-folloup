@@ -1,5 +1,7 @@
 #include "widgets/toast.h"
 
+#include <atomic>
+
 #include "design_tokens.h"
 #include "esp_log.h"
 #include "internal/base.h"
@@ -24,6 +26,24 @@ lv_obj_t *s_raiser = nullptr;  // the control whose press raised the toast showi
 lv_obj_t *s_tap_target = nullptr;  // what a finger presses to press the raiser: itself, or the row round it
 lv_obj_t *s_unringed = nullptr;    // the focused control whose ring this toast took, owed back to it, or nullptr
 int s_draws = 0;                   // boxes built, for a test
+lv_timer_t *s_dwell = nullptr;     // the outcome's `motion.toast-dwell`, running; nullptr: none runs
+bool s_dwell_held = false;         // HoldToastDwell: the glass is held, so no dwell runs
+bool s_frame_due = false;          // the glass released, its frame not yet whole on it: no dwell runs until it is (OnFrameReady)
+lv_display_t *s_frame_display = nullptr;  // the display whose refresh-ready OnFrameReady waits for, or nullptr
+// ToastUnseen: an outcome stands on the held glass. Read by auto-sleep's press gate on the input task, and on the console's task for a bench press.
+std::atomic<bool> s_unseen{false};
+
+// An outcome stands: a done, an info or an error, which has a dwell; a wait has none.
+bool OutcomeUp()
+{
+    return s_state.Showing() && s_parts.box != nullptr && ToastDwellMs(s_state.Kind()) > 0;
+}
+
+// Called after anything that changes the toast or the hold, so the input task reads it true.
+void NoteUnseen()
+{
+    s_unseen = s_dwell_held && OutcomeUp();
+}
 
 const lv_image_dsc_t *MarkOf(ToastKind kind)
 {
@@ -88,9 +108,18 @@ void GiveRingBack()
     }
 }
 
+void StopDwell()
+{
+    if (s_dwell != nullptr) {
+        lv_timer_delete(s_dwell);
+        s_dwell = nullptr;
+    }
+}
+
 // The box goes, and the ring it took comes back: the state is the caller's to have moved already.
 void Remove()
 {
+    StopDwell();
     lv_obj_t *box = s_parts.box;
     s_parts = ToastParts{};
     router::Hold(&s_raiser, nullptr);
@@ -98,12 +127,14 @@ void Remove()
     if (box != nullptr) {
         lv_obj_delete(box);
     }
+    NoteUnseen();
     GiveRingBack();
 }
 
-void (*s_gone)() = nullptr;  // the screen's word that an outcome was taken away by a press
+void (*s_gone)() = nullptr;  // the screen's word that an outcome left without the screen taking it
 
-// A press, or the focus leaving the raiser, takes the outcome away; the screen is told, since it may show again what the outcome replaced.
+// A press, the focus leaving the raiser, or the end of the dwell takes the outcome away; the screen is told, since it
+// may show again what the outcome replaced.
 void Dismiss()
 {
     Remove();
@@ -112,15 +143,43 @@ void Dismiss()
     }
 }
 
+// The dwell ran out: the outcome leaves as a press takes it down, in one pass, and the ring it took goes back.
+void OnDwellOver(lv_timer_t *)
+{
+    StopDwell();
+    if (s_state.Retract().draw == ToastDraw::kRemove) {
+        Dismiss();
+    }
+}
+
+// The dwell of the toast that is up, from now: a whole `motion.toast-dwell` for an outcome, none for a wait, none
+// while it is held or its wake's frame is still being drawn, and none while OK's key is down — known from boot
+// (router::OkKeyIsDown), so the first toast to land under a held OK waits too.
+void StartDwell()
+{
+    StopDwell();
+    NoteUnseen();
+    const uint32_t ms = s_state.Showing() && s_parts.box != nullptr ? ToastDwellMs(s_state.Kind()) : 0;
+    if (ms == 0 || s_dwell_held || s_frame_due || router::OkKeyIsDown()) {
+        return;
+    }
+    s_dwell = lv_timer_create(OnDwellOver, ms, nullptr);
+    if (s_dwell == nullptr) {
+        ESP_LOGW(kTag, "toast: no memory for its dwell: it stands until a press");
+    }
+}
+
 // The screen the toast stood on was deleted: its box went with it.
 void OnBoxDelete(lv_event_t *e)
 {
     if (s_parts.box != nullptr && lv_event_get_target_obj(e) == s_parts.box) {
+        StopDwell();
         s_parts = ToastParts{};
         router::Hold(&s_raiser, nullptr);
         router::Hold(&s_tap_target, nullptr);
         router::Hold(&s_unringed, nullptr);
         s_state.Gone();
+        NoteUnseen();
     }
 }
 
@@ -189,7 +248,59 @@ void OnPress()
         // button's press that takes a covering toast down does only that; a finger takes the ring anyway.
         router::Hold(&s_unringed, nullptr);
         Dismiss();
+    } else if (s_dwell != nullptr) {
+        // An outcome the press leaves standing, on the control that raised it: its 5 s start again. OK's press is told here only at its release,
+        // and no 5 s ran while its key was down (OnOkKey), so it never leaves under OK. A finger is told as it lands: one lifted within 5 s cannot see
+        // it leave first, and one held past 5 s lets it leave, so its release tells and draws it again.
+        lv_timer_reset(s_dwell);
     }
+}
+
+// OK's key went down or came up (router::SetOkKeyObserver, set at the first toast; router::OkKeyIsDown keeps the key's state from boot). Its press
+// comes only at its release, so while the key is down no 5 s run and an outcome cannot leave under it; at the key-up a whole 5 s start, and the
+// release's press, told next, takes the toast down or, on the raiser, keeps it and starts them again. A hold presses nothing: the toast keeps the 5 s
+// its key-up started (DESIGN → Components → The kit → Toast).
+void OnOkKey(bool)
+{
+    StartDwell();
+}
+
+void OnFrameReady(lv_event_t *);
+
+// No frame is waited for any more: it came, or the glass is held again before it did. Safe inside OnFrameReady's own event: LVGL marks the callback
+// and skips it.
+void StopWaitingForFrame()
+{
+    if (s_frame_display != nullptr) {
+        lv_display_remove_event_cb_with_user_data(s_frame_display, OnFrameReady, nullptr);
+        s_frame_display = nullptr;
+    }
+    s_frame_due = false;
+}
+
+// The wake's frame has ended: LVGL's refresh-ready comes after the panel's call returns, so the whole screen is on the glass, and the 5 s of an
+// outcome standing start now (DESIGN → Components → The kit → Toast).
+void OnFrameReady(lv_event_t *)
+{
+    StopWaitingForFrame();
+    StartDwell();
+}
+
+// The glass released: the release draws the whole screen in one full refresh, which keeps LVGL's task in the panel's call for about 1 s on a V2.0
+// and 1.6 s on a V1.0 (STICKY_EPAPER_WAVEFORMS §4), so an outcome's 5 s wait for that frame's end. LVGL's refresh-ready is waited for, not lvgl_display::AfterNextFrame, whose one slot auto-sleep, Record's
+// save, Format SD and Shut down share. The screen is invalidated too, so a frame comes even where no release asked for one.
+void WaitForFrame()
+{
+    lv_display_t *display = lv_display_get_default();
+    if (display == nullptr) {
+        return;  // no glass: the 5 s run from now
+    }
+    s_frame_due = true;
+    if (s_frame_display == nullptr) {
+        s_frame_display = display;
+        lv_display_add_event_cb(display, OnFrameReady, LV_EVENT_REFR_READY, nullptr);
+    }
+    lv_obj_invalidate(lv_screen_active());
 }
 
 int32_t LineSpare()
@@ -264,6 +375,7 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
     }
     if (!s_observing) {
         router::SetPressObserver(OnPress);
+        router::SetOkKeyObserver(OnOkKey);
         s_observing = true;
     }
     if (s_parts.box != nullptr && lv_obj_get_parent(s_parts.box) != screen) {
@@ -276,6 +388,7 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
         if (s_state.Showing()) {
             RaisedBy(raised_by, tap_target);  // the same news again, from this control
             TakeRing();                       // a ring a press showed over a wait comes off again
+            StartDwell();                     // told again, sounded again: it stands its 5 s again
         }
         return;
     }
@@ -287,6 +400,7 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
     Build(screen, kind, words, lowest_top);
     RaisedBy(raised_by, tap_target);
     TakeRing();
+    StartDwell();
 }
 
 void SetToastGone(void (*gone)())
@@ -316,6 +430,31 @@ bool ToastShowing()
 bool ToastWaiting()
 {
     return ToastShowing() && s_state.Kind() == ToastKind::kWait;
+}
+
+bool ToastTimed()
+{
+    // Running, or waiting for the wake's frame or for OK's key to come up.
+    return s_dwell != nullptr || (!s_dwell_held && (s_frame_due || router::OkKeyIsDown()) && OutcomeUp());
+}
+
+void HoldToastDwell(bool held)
+{
+    if (held == s_dwell_held) {
+        return;
+    }
+    s_dwell_held = held;
+    if (held) {
+        StopWaitingForFrame();
+    } else {
+        WaitForFrame();
+    }
+    StartDwell();  // held: stops it; released: none until the frame, then a whole dwell for an outcome standing (OnFrameReady)
+}
+
+bool ToastUnseen()
+{
+    return s_unseen;
 }
 
 ToastParts ToastNow()

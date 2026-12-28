@@ -12,6 +12,7 @@ namespace {
 
 bool s_touch_down = false;
 bool s_keys_last = false;  // the last input given was a button press, not a touch
+void (*s_lift_observer)() = nullptr;  // SetLiftObserver
 
 // The user flag CancelOnSlideOff sets: LVGL's first of four (`lv_obj_set_user_flag`), used for nothing else in the app.
 constexpr uint32_t kSlideOffBit = 0;
@@ -129,20 +130,30 @@ namespace detail {
 
 // Every read of the touch panel, before LVGL acts: a contact that begins drops the ring, before LVGL's click focus moves the
 // place to what it landed on — which a finger's focus never rings; a lift off the control it pressed presses nothing. What the
-// contact landed on is noted first, so the press observer can ask (PressedObject).
+// contact landed on is noted first, so the press observer can ask (PressedObject). The lift is told to its observer last.
 void TouchReadHook(lv_indev_t *indev, lv_indev_data_t *data)
 {
     const bool down = data->state == LV_INDEV_STATE_PRESSED;
+    const bool lifted = !down && s_touch_down;
     if (down && !s_touch_down) {
         NoteKeyInput(false);
         Hold(&s_pressed, PressedAt(data->point));
         PressSeen();
         ClearRing();
-    } else if (!down && s_touch_down) {
+    } else if (lifted) {
         CancelSlidOffPress(indev, data->point);
     }
     s_touch_down = down;
+    if (lifted && s_lift_observer != nullptr) {
+        s_lift_observer();
+    }
 }
 
 }  // namespace detail
+
+void SetLiftObserver(void (*lifted)())
+{
+    s_lift_observer = lifted;
+}
+
 }  // namespace router

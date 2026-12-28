@@ -146,6 +146,28 @@ test("a refused write ends the wait too: the button is back, the line says why",
   await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeEnabled()
 })
 
+// The unit answers a forget still saved, or a disconnect still joined, at its half second's end as a refusal; the
+// page says it in the words it already has.
+test("a forget the unit could not erase says Could not forget", async ({ page }, info) => {
+  await open(page, info)
+  await page.getByRole("button", { name: "Home network details" }).click()
+  await page.route("**/api/wifi/saved**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "save_failed" }) }))
+  await page.locator("#forget-go").click()
+  await expect(page.locator("#err-forget")).toHaveText("Could not forget")
+  await expect(dialog(page)).toBeVisible()
+})
+
+test("a disconnect the station has not finished says Could not disconnect", async ({ page }, info) => {
+  await open(page, info)
+  await page.getByRole("button", { name: /Scan networks/ }).click()
+  await dialog(page).getByRole("radio", { name: /Home network/ }).click()
+  const go = page.locator("#join-go")
+  await expect(go).toHaveText("Disconnect")
+  await page.route("**/api/wifi/disconnect**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "busy" }) }))
+  await go.click()
+  await expect(page.locator("#err-join")).toHaveText("Could not disconnect")
+})
+
 // ---------------------------------------------------------------- the waits the unit answers by state
 test("Scan again: a spinner while the unit scans, Cancel dimmed, and none once the list is in", async ({ page }, info) => {
   await open(page, info)

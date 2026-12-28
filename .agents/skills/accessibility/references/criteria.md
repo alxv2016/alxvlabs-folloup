@@ -60,7 +60,7 @@ procurement rules cite (the EU's EN 301 549, the US Section 508, the European Ac
   tremor where the glass does not (DESIGN → Overview → Principles, 1).
 - **DESIGN.md sets these floors above AA, and they win here.** Every touch target is 64 px, 6.9 mm (§6). Every word
   that must read black on white or white on black is 21 : 1 by the levels (§2). Nothing is under `caption`, 26 px (§3).
-  Nothing is timed to leave but a password's last character (§8).
+  Nothing is timed to leave but a toast's outcome, after 5 s, and a password's last character (§8).
 - **Conformance is per screen and per state, on both refreshes.** A screen passes only when its focused, open for
   editing, pressed, chosen, disabled, busy, error and empty states pass too. Each is checked after a partial and after a
   full refresh, both one bit a pixel, on a V1.0 and a V2.0.
@@ -229,12 +229,13 @@ Does not apply on the Sticky: the GT911 reports contact only, so there is no hov
 
 ## 8. Time, motion and flashing
 
-**Nothing times out, no press needs a timing but holding OK to record, nothing moves on its own faster than every 5 s,
-nothing animates, and a full refresh is never repeated back to back.**
+**No control or entry times out; a recording stops at 10 s, and a hands-free one at a pause. Only a toast's outcome and
+a password's last character leave on a timer. No press needs a timing but holding OK to record. Nothing moves on its
+own faster than every 5 s, nothing animates, and a full refresh is never repeated back to back.**
 
 | Criterion | The floor | How to meet it |
 | --- | --- | --- |
-| WCAG 2.2.1 Timing Adjustable | A time limit can be turned off, adjusted or extended, unless it is real-time or essential | Nothing leaves on a timer: a status line stays until the next change of screen or its caller retracts it, a toast's outcome until the next press, other than one on the control that raised it (DESIGN → Motion → Waits and things that update on their own). A masked field's last character hides after `motion.password-reveal`, feedback that loses nothing (DESIGN → Exceptions). Sleep never loses work (DESIGN → Accessibility) |
+| WCAG 2.2.1 Timing Adjustable | A time limit can be turned off, adjusted or extended, unless it is real-time or essential | No control or entry has a time limit: a status line stays until the next change of screen or its caller retracts it, and a toast's wait until its outcome. A recording has limits, with no setting to lengthen them: a clip stops at 10 s, held or not (`recording_service::kMaxRecordingMs`), and a hands-free one also ends after 1.5 s of pause once speech is heard, or after 4 s with no speech (`record_rules.h`; DESIGN → Accessibility → No time limits; FOLLOUP_UI_PORT §20). A toast's outcome leaves 5 s after it shows, or sooner at a press, with no setting to turn that off: a declared exception, so the criterion is met only in part (DESIGN → Exceptions → The toast's outcome leaves by itself). A masked field's last character hides after `motion.password-reveal`, feedback that loses nothing (DESIGN → Exceptions). Sleep never loses work (DESIGN → Accessibility) |
 | WCAG 2.1.1 Keyboard, its timing clause | No action needs a specific timing for an individual press | Holding OK records, and recording is reached by nothing else today (below) |
 | WCAG 2.2.2 Pause, Stop, Hide | Content that moves, blinks, scrolls or updates on its own for more than 5 s, beside other content, can be paused, stopped or hidden | Nothing animates; a recording's timer and a wait's progress update no faster than every 5 s (`motion.self-update`) and the clock once a minute; a covered screen stops updating itself |
 | WCAG 2.3.1 Three Flashes or Below Threshold | Nothing flashes more than 3 times in any second | Below: the full refresh |
@@ -306,7 +307,7 @@ applicable, and this section says what stands in.
 - **An outcome sounds as its words are set** — `sound.success` once the action has succeeded, `sound.error` when it
   failed, never for a request merely sent; info is silent (DESIGN → Motion → Sound). The sound leads the words by the
   refresh that draws them, and every sound has its words (EN 301 549 5.1.5).
-- **The toast covers what is under it** until its outcome goes at the next press — a declared exception (DESIGN →
+- **The toast covers what is under it** until its outcome goes, after 5 s or at the next press — a declared exception (DESIGN →
   Exceptions → The toast covers what is under it); it takes no focus (FOCUS §9).
 - **A message never moves focus**; the person stays where they are (FOCUS §9).
 - **One message per change** — the newest line replaces the one showing, with no queue; the same words again draw
@@ -327,7 +328,7 @@ screen with `key up|down|ok`; the walk itself is the person's.
 | Flashing | Each path to a full refresh: wake, Home on Home, the keyboard closing, sleep | One flash at a time, never two back to back |
 | Light and angle | The device in daylight and under a lamp, at the angles it hangs and is held, on the glossy V1.0 and the matte V2.0 | Every word and ring reads; no dither or `caption` word lost to glare |
 | Hands | Wet or cold hands, gloves, one hand holding the device | Every key found by touch and pressed; the keys do what the glass will not |
-| Sound | Each press, each end of a list, each outcome, eyes on the glass and then away | Each has its sound; every outcome sound has its words on the glass |
+| Sound | Each press, each end of a list, each outcome, eyes on the glass and then away | Each has its sound; every outcome sound has its words on the glass, but a setup page write's, on the page (DESIGN → Exceptions → A setup page write sounds on the Sticky) |
 
 **What needs the glass.** The host's LVGL renders layout, focus order and the ring's box, never the glass's paper white,
 a dither's look under a keyline, ghosting, the flash, the matte and glossy finishes in light, the GT911's accuracy, the
@@ -392,7 +393,8 @@ operable parts, 8.4 for mechanical parts. Every other floor in this doc holds un
 - **Hint at nothing.** Label every input; no hint stands for an interaction, unusual or not — the person's decision
   (DESIGN → Accessibility). The interface implies its use: a button looks pressable, a roller shows its neighbours, an
   open control has its heavier ring.
-- **Pair each sound with something visual.** Every outcome's sound has its words (5.1.5). The tick and `sound.at-end`
+- **Pair each sound with something visual.** Every outcome's sound has its words (5.1.5), a setup page write's on the
+  page (DESIGN → Exceptions → A setup page write sounds on the Sticky). The tick and `sound.at-end`
   have nothing on the glass, an open item (DESIGN → Open items → A press answered without sound).
 - **Declare unmet duties in DESIGN.md's conformance table.** Rate each Supports, Partially supports, Does not support
   or Not applicable, with a reason, built from §15's map. Without speech, 5.1.3.1 is Does not support, and
@@ -456,7 +458,7 @@ Conformance.
 | 2.1.1 Keyboard | Rule; its timing clause *Decided* for holding OK | §5, §8 |
 | 2.1.2 No Keyboard Trap | Rule | §5, FOCUS §5 |
 | 2.1.4 Character Key Shortcuts | Not here | No character shortcuts; a key on the keyboard only types |
-| 2.2.1 Timing Adjustable | Rule | Nothing leaves on a timer (§8) |
+| 2.2.1 Timing Adjustable | *Decided* | A toast's outcome leaves after 5 s; a recording stops at 10 s, and a hands-free one at a pause; no control or entry has a time limit (§8) |
 | 2.2.2 Pause, Stop, Hide | Rule | Nothing animates; self-updates every 5 s or slower (§8) |
 | 2.3.1 Three Flashes or Below Threshold | *Decided* | The full refresh's flash, never back to back; its count is open (§8) |
 | 2.3.3 Animation from Interactions (AAA) | Rule, above AA | Nothing animates (§8) |

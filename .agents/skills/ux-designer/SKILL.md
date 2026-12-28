@@ -29,7 +29,8 @@ acts on it in a few presses. The Sticky gives them:
 - **a buzzer** whose tick answers every press within 100 ms and whose eight sounds tell an outcome's kind
   (DESIGN → Motion → Sound);
 - **no screen reader, no speech and no haptics** — every outcome in words on the glass, and in sound where DESIGN lists
-  it (DESIGN → Accessibility).
+  it (DESIGN → Accessibility); a setup page write's words are on the page
+  (DESIGN → Exceptions → A setup page write sounds on the Sticky).
 
 **With the `ui-designer` skill.** This skill decides the task, the flow, the structure, the interaction model, the
 states and the behaviour — the UX brief; the `ui-designer` skill draws the screen that carries them in DESIGN's tokens
@@ -102,7 +103,9 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
 - **Add a confirmation where undo would do** (HCI §12).
 - **Make a gesture or a touch the only way to anything** — every action has a path by UP, DOWN and OK
   (DESIGN → Focus and input; the `accessibility` skill).
-- **Time anything to leave** — a message stays until the next change of screen or the next press (DESIGN → Motion).
+- **Time anything to leave but a toast's outcome or a password's last character** — the outcome leaves after 5 s or
+  at the next press; a status, a wait and a dialog stay (DESIGN → Motion; DESIGN → Exceptions → The toast's outcome
+  leaves by itself).
 - **Fold an addition into a port** — a ported screen holds the old screen's items; anything new is shown to the person
   as new (FOLLOUP_UI_PORT).
 - **Take a request to build, a silence or a judge's pass as the person's yes on a brief.**

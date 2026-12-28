@@ -6,7 +6,8 @@
 // that the bolt shows while USB is plugged in, with a level read, and follows a plug within a poll, that the status
 // task polls the card each 2 s and reads the battery once a minute and at once on a USB plug, and that the `clock` console
 // word answers. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
-// through the clock, and the minute tick that sets every bar once and redraws Home at midnight. LVGL's headers give the
+// through the clock, and the minute tick that sets every bar once and redraws Home at midnight; slice 4's setup page
+// setting the clock or the zone, which the bars follow at once and Time by its page revision. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
 // The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
@@ -24,6 +25,7 @@
 // host-sources: components/app_hooks/app_hooks.cpp components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh live_model
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <string>
@@ -39,6 +41,7 @@
 #include "app_hooks.h"
 #include "board.h"
 #include "devices.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 #include "lvgl_display.h"
@@ -51,6 +54,7 @@
 #include "gemini_service.h"
 #include "summary_service.h"
 #include "transcription_service.h"
+#include "web_portal.h"
 
 namespace archive = recording_archive_service;
 using folloup::Banner;
@@ -186,6 +190,9 @@ storage_service::EventHandler s_storage_handler = nullptr;
 int s_archive_resets = 0;
 int s_settings_changes = 0;
 int s_key_news_calls = 0;
+// The sounds the live model asked for beyond a press's tick (lvgl_display::PlayCue).
+int s_cue_success = 0;
+int s_cue_error = 0;
 // The display's next frame and the hold on input: the test draws the frame (DrawFrame), and reads the hold.
 void (*s_after_frame)() = nullptr;
 bool s_input_held = false;
@@ -568,6 +575,11 @@ esp_err_t SleepPanel()
     s_leave_steps += "panel ";
     return ESP_OK;
 }
+void PlayCue(Cue cue)
+{
+    s_cue_success += cue == Cue::kSuccess;
+    s_cue_error += cue == Cue::kError;
+}
 }  // namespace lvgl_display
 
 // LVGL's next pass: the call handed to it waits until the test runs it, on LVGL's task under the lock.
@@ -624,28 +636,50 @@ int s_wifi_starts = 0;
 int s_wifi_words = 0;
 int s_starts = 0;            // Wi-Fi's and Gemini's starts, in turn
 int s_wifi_started_at = -1;  // which start was Wi-Fi's
+void (*s_page_join_cue)(bool) = nullptr;   // what hears the page's own join land or fail
+std::vector<uint32_t> s_page_joins;        // each page join noted, by its count
+bool s_page_join_locked = true;            // and each with the display's lock held
 }  // namespace
 namespace folloup::live_wifi {
-void Start(void (*bar)(widgets::WifiState))
+void Start(void (*bar)(widgets::WifiState), void (*page_join)(bool))
 {
     s_wifi_bar = bar;
+    s_page_join_cue = page_join;
     ++s_wifi_starts;
     s_wifi_started_at = s_starts++;
+}
+void NotePageJoin(uint32_t generation)
+{
+    s_page_joins.push_back(generation);
+    s_page_join_locked = s_page_join_locked && s_locks > s_unlocks;
 }
 void Console(const char *) { ++s_wifi_words; }
 }  // namespace folloup::live_wifi
 
+// The setup page's server: the live model gives it the handler each write's outcome tells, which the test calls as
+// the server's task does.
+namespace {
+web_portal::WriteHandler s_page_write_handler = nullptr;
+}  // namespace
+namespace web_portal {
+void SetWriteHandler(WriteHandler handler) { s_page_write_handler = handler; }
+}  // namespace web_portal
+
 // Slice 5's Gemini is its own file, live_gemini.cpp, with its own test: the stand-in keeps what the live model hands it.
 namespace {
 void (*s_gemini_bar)(bool) = nullptr;
-void (*s_gemini_news)() = nullptr;
+bool (*s_gemini_news)() = nullptr;
 folloup::KeyNews s_key_news = {folloup::KeyNewsKind::kNone, 0, true};  // the news the key's record holds, as live_gemini keeps it
+bool s_key_news_due = false;  // a key stored whose news live_gemini's pass has not raised yet
+bool s_key_toasts = false;    // Settings is on top and tells the key's news as its toast
+bool s_key_held = false;      // Settings is on top and holds the key's news behind a toast standing on it, to tell when it goes
+int s_catch_ups = 0;
 int s_gemini_starts = 0;
 int s_gemini_started_at = -1;
 std::string s_gemini_word = "(none)";
 }  // namespace
 namespace folloup::live_gemini {
-void Start(void (*bar)(bool), void (*news)())
+void Start(void (*bar)(bool), bool (*news)())
 {
     s_gemini_bar = bar;
     s_gemini_news = news;
@@ -654,6 +688,20 @@ void Start(void (*bar)(bool), void (*news)())
 }
 KeyNews News() { return s_key_news; }
 void MarkNewsTold() { s_key_news.told = true; }
+// The pass run now: news a test left to raise (s_key_news_due, a saved key) is raised as live_gemini's own pass
+// raises it — Settings hears it, and tells it as its toast when `s_key_toasts` — then dropped if neither told nor held.
+void CatchUp()
+{
+    ++s_catch_ups;
+    if (!s_key_news_due || s_gemini_news == nullptr) {
+        return;
+    }
+    s_key_news_due = false;
+    s_key_news = {KeyNewsKind::kSaved, s_key_news.generation + 1, false};
+    if (!s_gemini_news()) {
+        s_key_news.told = true;
+    }
+}
 void Console(const char *arg) { s_gemini_word = arg != nullptr ? arg : ""; }
 }  // namespace folloup::live_gemini
 
@@ -719,7 +767,10 @@ bool StorageChanged()
 bool KeyNewsChanged()
 {
     ++s_key_news_calls;
-    return true;
+    if (s_key_toasts) {
+        s_key_news.told = true;  // its toast told, as TellKey's MarkKeyTold marks it
+    }
+    return s_key_toasts || s_key_held;  // on top; covered otherwise
 }
 }  // namespace folloup::settings
 
@@ -1924,6 +1975,233 @@ void TestNotesAndTodosAtBoot()
     s_notes_screen.root = s_todos_screen.root = nullptr;
 }
 
+// The live model's `page cue: …` log lines, heard while HearCues is on: the bench reads them to tell which sound
+// played (FOLLOUP_UI_PORT §19, The setup page's writes on the bench).
+std::vector<std::string> s_cue_lines;
+void HearCue(const char *tag, const char *line)
+{
+    if (std::string(tag) == "live" && std::string(line).rfind("page cue: ", 0) == 0) {
+        s_cue_lines.emplace_back(line);
+    }
+}
+void HearCues(bool on)
+{
+    s_cue_lines.clear();
+    host_stub::g_log_hook = on ? HearCue : nullptr;
+}
+int CueLines(const char *line)
+{
+    return static_cast<int>(std::count(s_cue_lines.begin(), s_cue_lines.end(), std::string(line)));
+}
+
+// A setup page write's outcome, as the server's task tells it.
+web_portal::WriteOutcome PageOutcome(web_portal::PageWrite write, web_portal::WriteResult result)
+{
+    web_portal::WriteOutcome outcome;
+    outcome.write = write;
+    outcome.result = result;
+    return outcome;
+}
+
+// The page's time write: the clock set to the moment sent, or the zone moved with the wall clock kept.
+void PageSetsTime(bool zone_moved)
+{
+    web_portal::WriteOutcome outcome = PageOutcome(web_portal::PageWrite::kTime, web_portal::WriteResult::kDone);
+    outcome.zone_moved = zone_moved;
+    outcome.clock_set = !zone_moved;
+    s_page_write_handler(outcome);
+}
+
+// The setup page's time write: nothing drawn on the server's task; on LVGL's pass every bar follows the clock, Time's
+// page follow is marked (page_revision) and Time is told, and no outcome of Save's or Sync's lands, even with a pressed
+// Sync running — its rollers move only on Sync's answer (clock_revision). A zone the page moved lists the card again
+// at the next poll, as Save's zone does, so the rows' times move with it (FOLLOUP_UI_PORT §19, The setup page's
+// server: the time's writes).
+void PageTimeDuringSync(uint32_t clock_revision);
+void PageTimeUnchangedOrRefused(int ok0, int bad0);
+
+void TestPageTime()
+{
+    static lv_obj_t *const kBuilt = reinterpret_cast<lv_obj_t *>(&s_footer);
+    s_footer = kBuilt;
+    CardWithNotes();
+    Check(s_page_write_handler != nullptr, "the live model hears the setup page's writes");
+    if (s_page_write_handler == nullptr) {
+        return;
+    }
+    RunStatusTask(1);
+    const folloup::TimeData before = folloup::Time();
+    const int bars = s_bar_sets;
+    const int applies = s_time_applies;
+    const int ok0 = s_cue_success, bad0 = s_cue_error;
+    int lists = s_lists;
+    s_now = At(2026, 11, 29, 0, 14, 32);  // the page set the clock first, by hand, on the same day
+    PageSetsTime(false);
+    Check(s_bar_sets == bars && s_time_applies == applies && s_async != nullptr && s_cue_success == ok0,
+          "on the server's task: nothing drawn or sounded, the landing handed to LVGL's pass");
+    Pass();
+    Check(s_bar_sets == bars + 1 && s_bar_clock == "2:32 PM" && s_time_applies == applies + 1,
+          "on LVGL's pass: every bar says 2:32 PM, and Time is told");
+    Check(folloup::Time().page_revision == before.page_revision + 1 &&
+              folloup::Time().clock_revision == before.clock_revision &&
+              folloup::Time().save.generation == before.save.generation &&
+              folloup::Time().sync.generation == before.sync.generation,
+          "Time follows the page (page_revision), and no Save's or Sync's outcome lands: nothing to toast");
+    Check(s_cue_success == ok0 + 1 && s_cue_error == bad0, "the clock set: one success sound");
+    RunStatusTask(1);
+    Check(s_lists == lists, "a clock set alone lists nothing again");
+
+    s_zone = 5;  // the page moved the zone first; the wall clock reads as it did
+    lists = s_lists;
+    PageSetsTime(true);
+    Pass();
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "a zone moved by the page lists the card again at the next poll, as Save's zone does");
+    Check(folloup::Time().page_revision == before.page_revision + 2 && s_cue_success == ok0 + 2,
+          "and Time follows it, with its success sound");
+    PageTimeUnchangedOrRefused(ok0 + 2, bad0);
+    PageTimeDuringSync(before.clock_revision);
+
+    Check(s_locks == s_unlocks, "every lock is released");
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
+}
+
+// A zone the page sent that the Sticky already had: done, sounded, and nothing to follow. A refused time: the error
+// alone; a zone that stayed moved after the clock failed is still followed. `ok0` and `bad0` are the sounds so far.
+void PageTimeUnchangedOrRefused(int ok0, int bad0)
+{
+    const uint32_t pages = folloup::Time().page_revision;
+    s_page_write_handler(PageOutcome(web_portal::PageWrite::kTime, web_portal::WriteResult::kDone));
+    Pass();
+    Check(folloup::Time().page_revision == pages && s_cue_success == ok0 + 1, "a zone unchanged: success, no follow");
+    s_page_write_handler(PageOutcome(web_portal::PageWrite::kTime, web_portal::WriteResult::kFailed));
+    Pass();
+    Check(folloup::Time().page_revision == pages && s_cue_error == bad0 + 1, "a refused time: one error, no follow");
+    web_portal::WriteOutcome stayed = PageOutcome(web_portal::PageWrite::kTime, web_portal::WriteResult::kFailed);
+    stayed.zone_moved = true;
+    s_page_write_handler(stayed);
+    Pass();
+    Check(folloup::Time().page_revision == pages + 1 && s_cue_error == bad0 + 2,
+          "the clock refused and the zone left moved: Time follows the zone, with the error");
+}
+
+// A page write while a pressed Sync runs is not Sync's answer: Sync still waits, and its own follow has not come.
+void PageTimeDuringSync(uint32_t clock_revision)
+{
+    static folloup::WifiData joined = {};
+    joined.wifi = true;
+    joined.in_use = 0;
+    static const folloup::LiveWifi kJoined = {.read = [] () -> const folloup::WifiData & { return joined; }};
+    folloup::SetLiveWifi(&kJoined);
+    s_sync_ok = true;
+    Check(folloup::SyncTime(5) && folloup::Time().sync.phase == folloup::TimePhase::kStarted, "Sync is pressed");
+    const uint32_t syncs = folloup::Time().sync.generation;
+    s_now = At(2026, 11, 29, 0, 14, 40);
+    PageSetsTime(false);
+    Pass();
+    Check(folloup::Time().sync.phase == folloup::TimePhase::kStarted && folloup::Time().sync.generation == syncs &&
+              !folloup::Time().sync.told && folloup::Time().clock_revision == clock_revision,
+          "a page write during Sync: Sync still waits, nothing told, and Sync's own follow has not come");
+    Check(s_bar_clock == "2:40 PM", "and the bars follow the page's clock");
+    SyncEnds(false, true);
+    folloup::SetLiveWifi(nullptr);
+}
+
+// Every other page write sounds its outcome on LVGL's pass: success once it happened, error when it failed. A join
+// that answered 202 sounds nothing yet: it is noted for live_wifi, under the lock, with the service's count, and its
+// outcome comes back through the page-join cue. Settings' key toast and the page's key cue never both sound: the key's
+// news is raised first (live_gemini::CatchUp), and the cue sounds only when no toast did (FOLLOUP_UI_PORT §19, The
+// setup page's cue).
+void PageCueKey(int ok0, int bad0);
+
+void TestPageCue()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    if (s_page_write_handler == nullptr || s_page_join_cue == nullptr) {
+        Check(false, "the live model hears the page's writes and its joins");
+        return;
+    }
+    const int ok0 = s_cue_success, bad0 = s_cue_error;
+    HearCues(true);
+    for (const PageWrite write : {PageWrite::kDisconnect, PageWrite::kForget}) {
+        const int ok = s_cue_success;
+        s_page_write_handler(PageOutcome(write, WriteResult::kDone));
+        Check(s_async != nullptr && s_cue_success == ok, "nothing sounds on the server's task");
+        Pass();
+        s_page_write_handler(PageOutcome(write, WriteResult::kFailed));
+        Pass();
+    }
+    Check(s_cue_success == ok0 + 2 && s_cue_error == bad0 + 2, "a disconnect and a forget: success when done, error when refused");
+
+    // A join: refused at once is an error; started is noted, silent, until its outcome.
+    s_page_write_handler(PageOutcome(PageWrite::kJoin, WriteResult::kFailed));
+    Pass();
+    Check(s_cue_error == bad0 + 3, "a join refused at once (busy, unavailable, bad value): one error");
+    web_portal::WriteOutcome started = PageOutcome(PageWrite::kJoin, WriteResult::kStarted);
+    started.join_generation = 41;
+    s_page_joins.clear();
+    s_page_write_handler(started);
+    Check(s_async == nullptr && s_page_joins == std::vector<uint32_t>{41} && s_page_join_locked &&
+              s_cue_success == ok0 + 2 && s_cue_error == bad0 + 3,
+          "a join started (202): noted for live_wifi with its count, under the lock, and nothing sounds");
+    s_page_join_cue(true);
+    s_page_join_cue(false);
+    Check(s_cue_success == ok0 + 3 && s_cue_error == bad0 + 4, "its outcome: success when it landed, error when it failed");
+    PageCueKey(ok0, bad0);
+    Check(CueLines("page cue: success") == s_cue_success - ok0 && CueLines("page cue: error") == s_cue_error - bad0 &&
+              CueLines("page cue: silent (toast sounded)") == 2 &&
+              static_cast<int>(s_cue_lines.size()) == s_cue_success - ok0 + s_cue_error - bad0 + 2,
+          "each cue logged once as it plays, page cue: success or error, and a key's toast that sounded instead as "
+          "silent (toast sounded)");
+    HearCues(false);
+    s_key_news = {folloup::KeyNewsKind::kNone, s_key_news.generation, true};
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// The key: a toast that sounded on Settings is the one sound; dropped, the page's cue plays alone. `ok0` and `bad0`
+// are the counts TestPageCue began with.
+void PageCueKey(int ok0, int bad0)
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    const int catch_ups = s_catch_ups;
+    s_key_news_due = true;
+    s_key_toasts = true;
+    s_page_write_handler(PageOutcome(PageWrite::kKeySave, WriteResult::kDone));
+    Pass();
+    Check(s_catch_ups == catch_ups + 1 && s_cue_success == ok0 + 3,
+          "a key saved with Settings on top: its news raised first, the toast's sound the only one");
+    s_key_news_due = true;
+    s_key_toasts = false;
+    s_page_write_handler(PageOutcome(PageWrite::kKeySave, WriteResult::kDone));
+    Pass();
+    Check(s_cue_success == ok0 + 4, "a key saved with Settings covered: the toast dropped, the page's cue alone");
+    s_page_write_handler(PageOutcome(PageWrite::kKeyDelete, WriteResult::kDone));
+    Pass();
+    Check(s_cue_success == ok0 + 5, "a delete that raised no news (no key saved): the page's cue");
+    s_key_news_due = true;
+    s_key_toasts = true;
+    s_page_write_handler(PageOutcome(PageWrite::kKeySave, WriteResult::kDone));
+    Pass();
+    s_key_toasts = false;
+    s_page_write_handler(PageOutcome(PageWrite::kKeyDelete, WriteResult::kDone));
+    Pass();
+    Check(s_cue_success == ok0 + 6, "a toast is spent by its own write: the next write that raised none sounds");
+    s_page_write_handler(PageOutcome(PageWrite::kKeySave, WriteResult::kFailed));
+    Pass();
+    Check(s_cue_error == bad0 + 5, "a key refused or not stored: one error, never a toast");
+    // Settings on top holds the news behind a toast standing on it ("Show it after", 2026-12-28): no toast sounded, so the page's cue plays now, and
+    // live_gemini keeps the news untold for Settings to tell when that toast goes.
+    s_key_news_due = true;
+    s_key_held = true;
+    s_page_write_handler(PageOutcome(PageWrite::kKeySave, WriteResult::kDone));
+    Pass();
+    Check(s_cue_success == ok0 + 7 && !s_key_news.told, "a key saved while a toast stands on Settings: the page's cue plays, and the news is kept untold");
+    s_key_held = false;
+}
+
 void TestNotesWrites()
 {
     using NW = folloup::NoteWrite;
@@ -2306,9 +2584,22 @@ void TestFormatSd()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
-// Format SD's wait and its hold on presses: the wait's seconds from the card's size, set once at the yes; a format
-// with no outcome past its bound lets presses act again and stays started; its outcome ends it.
-void TestFormatSdHold()
+// The card answers this many seconds after the yes, its outcome told (the format's own test, TestFormatSd, holds the
+// card busy between): the request ends, presses act again, and the outcome is marked told.
+void FormatOutcomeAfter(int64_t seconds)
+{
+    host_stub::g_now_us += seconds * 1000 * 1000;
+    s_formatting = false;
+    storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    RunStatusTask(1);
+    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded && !s_input_held,
+          "the card's outcome ends it, presses act again");
+    folloup::MarkFormatTold();
+}
+
+// Format SD's wait: its seconds from the card's size, set once at the yes, which a reading before the card is asked
+// leaves.
+void TestFormatSdWait()
 {
     CardWithNotes();
     s_total_bytes = 30421ULL << 20;
@@ -2319,28 +2610,83 @@ void TestFormatSdHold()
     RunStatusTask(1);
     Check(folloup::Settings().format.wait_seconds == 25, "a reading meanwhile leaves the started wait's seconds");
     DrawFrame();
-    host_stub::g_now_us += 119LL * 1000 * 1000;
+    FormatOutcomeAfter(1);
+    s_total_bytes = 30421ULL << 20;
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// "Wait for the card" (the person, 2026-12-28): once the card is asked, no bound gives the format up, since a slow
+// card and a stuck one look the same. The request stays started and every press held however long the card takes:
+// past the bound, once the worker has let the bus go and not yet told, and once it has told and still holds the card.
+// The card's own outcome ends it, told as ever.
+void TestFormatSdWaitsForCard()
+{
+    using folloup::FormatPhase;
+    CardWithNotes();
+    Check(folloup::StartFormat(), "Format SD");
+    DrawFrame();
+    const uint32_t started = folloup::Settings().format.generation;
+    const int changes = s_settings_changes;
+    const auto waiting = [started]() {
+        const folloup::FormatRequest &format = folloup::Settings().format;
+        return format.phase == FormatPhase::kStarted && format.generation == started && s_input_held &&
+               folloup::Formatting();
+    };
+    host_stub::g_now_us += 600LL * 1000 * 1000;  // ten minutes: five times the bound
     RunStatusTask(1);
-    Check(s_input_held, "119 s with no outcome: presses still held (the bound is 3 x 25 s, at least 120 s)");
-    host_stub::g_now_us += 2LL * 1000 * 1000;
+    Check(waiting(), "the card asked, ten minutes with no outcome: not given up, presses held");
+    s_formatting = false;  // the worker let the bus go and has not yet told: the window at the bound
     RunStatusTask(1);
-    Check(!s_input_held && folloup::Settings().format.phase == folloup::FormatPhase::kStarted,
-          "past the bound: presses act again, the format still started");
-    s_formatting = false;
+    Check(waiting(), "the bus let go with no outcome yet: still not given up");
+    s_write_busy = true;  // told, the card not yet let go
     storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
     RunStatusTask(1);
-    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded && !s_input_held, "the outcome ends it");
+    Check(waiting() && s_settings_changes == changes, "an outcome told with the card still held waits to end it");
+    s_write_busy = false;
+    RunStatusTask(1);
+    const folloup::FormatRequest &format = folloup::Settings().format;
+    Check(format.phase == FormatPhase::kSucceeded && format.generation == started + 1 && !format.told && !s_input_held,
+          "the card let go: its outcome ends it, its generation up one, not yet told, presses act");
     folloup::MarkFormatTold();
-
     Check(folloup::StartFormat() && s_input_held, "Format SD again, presses held");
     DrawFrame();
-    s_formatting = false;
-    storage_service::Tell(storage_service::OperationPhase::kSucceeded, ESP_OK);
+    FormatOutcomeAfter(1);
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// "It should fail and give up" (the person, 2026-12-28), for a format whose card was never asked — the wait's frame
+// never whole: nothing was erased, so past its bound it is given up as failed, once, and presses act again. A frame
+// after asks the card nothing, and Format SD runs again at once.
+void TestFormatSdNeverAsked()
+{
+    using folloup::FormatPhase;
+    CardWithNotes();
+    const int requests = s_format_requests;
+    Check(folloup::StartFormat() && s_input_held, "Format SD, presses held");
+    const uint32_t started = folloup::Settings().format.generation;
+    const int changes = s_settings_changes;
+    host_stub::g_now_us += 119LL * 1000 * 1000;
     RunStatusTask(1);
-    Check(!s_input_held, "the outcome lets presses act");
-    Check(folloup::Settings().format.phase == folloup::FormatPhase::kSucceeded, "and the live request ended");
+    Check(s_input_held && folloup::Settings().format.phase == FormatPhase::kStarted,
+          "119 s, the card not asked: presses held, the format runs (the bound is 3 x 25 s, at least 120 s)");
+    host_stub::g_now_us += 2LL * 1000 * 1000;
+    RunStatusTask(1);
+    const folloup::FormatRequest &given_up = folloup::Settings().format;
+    Check(given_up.phase == FormatPhase::kFailed && given_up.failure == folloup::FormatFailure::kGeneric &&
+              given_up.generation == started + 1 && !given_up.told,
+          "past the bound, the card never asked: given up as failed, its generation up one, not yet told");
+    Check(!s_input_held && !folloup::Formatting() && s_settings_changes == changes + 1,
+          "presses act again; Settings told once, with the failure");
     folloup::MarkFormatTold();
-    s_total_bytes = 30421ULL << 20;
+    RunStatusTask(1);
+    Check(folloup::Settings().format.generation == started + 1, "given up once");
+    DrawFrame();
+    Check(s_format_requests == requests, "a frame after the give-up asks the card nothing");
+    Check(folloup::StartFormat() && folloup::Settings().format.phase == FormatPhase::kStarted && s_input_held,
+          "nothing awaited: Format SD runs again at once");
+    DrawFrame();
+    Check(s_format_requests == requests + 1, "the card asked");
+    FormatOutcomeAfter(1);
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -2452,9 +2798,38 @@ RecordStop HoldAndRelease(session::Phase phase, const char *code = "", uint32_t 
     return folloup::StopRecording(9999);
 }
 
+// The release of TestRecordLive's recording: the session's check picks the sheet, a row of the sheet saves once the
+// wait is on the glass, and the lists are listed again for the new row.
+void TestRecordLiveSave()
+{
+    s_after_press_up = {};
+    s_after_press_up.phase = session::Phase::kAwaitingTagSelection;
+    s_after_press_up.duration_ms = 3400;
+    Check(folloup::StopRecording(9999) == RecordStop::kChoose && folloup::Record().phase == RecordPhase::kChoosing,
+          "an accepted clip opens the sheet");
+    Check(folloup::Record().seconds == 4, "the length is the clip's own, rounded up, not the hold's");
+
+    const int lands = s_lands;
+    s_after_frame = nullptr;
+    Check(folloup::SaveRecording(RecordTag::kTask) && folloup::Record().phase == RecordPhase::kSaving,
+          "a row of the sheet: saving");
+    Check(s_after_frame != nullptr && s_lands == lands && s_session_calls.back() == "up",
+          "the card is not written until the wait is on the glass");
+    const int lists = s_lists;
+    DrawFrame();
+    Check(s_session_calls.back() == "tag 1" && s_lands == lands + 1 && s_landed,
+          "a to-do is the session's Task, index 1, and the outcome lands at once");
+    Check(folloup::Record().phase == RecordPhase::kIdle && folloup::LastSavedRecording() != nullptr &&
+              std::string(folloup::LastSavedRecording()) == "20261222-101500-ab12" &&
+              folloup::LastSavedTag() == RecordTag::kTask,
+          "saved: idle, with the archive's id and the tag");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "the new row is one only a listing builds: listed again at the next poll");
+}
+
 // Holding OK records through the ported session: the hold arms and starts it, the release ends it and the session's
 // check picks the sheet or the news, a row of the sheet saves once the wait is on the glass, and the lists are listed
-// again for the new row.
+// again for the new row (TestRecordLiveSave).
 void TestRecordLive()
 {
     Check(s_recorder_inits == 1 && s_session_inits == 1 && s_recording_handler != nullptr,
@@ -2482,30 +2857,17 @@ void TestRecordLive()
           "with no transcription running the context blocks nothing");
     Check(folloup::StartRecording() == RecordStart::kNotNow && Calls() == "down, long",
           "a hold while recording asks the session nothing");
-
-    s_after_press_up = {};
-    s_after_press_up.phase = session::Phase::kAwaitingTagSelection;
-    s_after_press_up.duration_ms = 3400;
-    Check(folloup::StopRecording(9999) == RecordStop::kChoose && folloup::Record().phase == RecordPhase::kChoosing,
-          "an accepted clip opens the sheet");
-    Check(folloup::Record().seconds == 4, "the length is the clip's own, rounded up, not the hold's");
-
-    const int lands = s_lands;
-    s_after_frame = nullptr;
-    Check(folloup::SaveRecording(RecordTag::kTask) && folloup::Record().phase == RecordPhase::kSaving,
-          "a row of the sheet: saving");
-    Check(s_after_frame != nullptr && s_lands == lands && s_session_calls.back() == "up",
-          "the card is not written until the wait is on the glass");
-    const int lists = s_lists;
-    DrawFrame();
-    Check(s_session_calls.back() == "tag 1" && s_lands == lands + 1 && s_landed,
-          "a to-do is the session's Task, index 1, and the outcome lands at once");
-    Check(folloup::Record().phase == RecordPhase::kIdle && folloup::LastSavedRecording() != nullptr &&
-              std::string(folloup::LastSavedRecording()) == "20261222-101500-ab12" &&
-              folloup::LastSavedTag() == RecordTag::kTask,
-          "saved: idle, with the archive's id and the tag");
-    RunStatusTask(1);
-    Check(s_lists == lists + 1, "the new row is one only a listing builds: listed again at the next poll");
+    if (s_page_write_handler != nullptr) {
+        const int ok = s_cue_success, bad = s_cue_error;
+        HearCues(true);
+        s_page_write_handler(PageOutcome(web_portal::PageWrite::kDisconnect, web_portal::WriteResult::kDone));
+        Pass();
+        Check(s_cue_success == ok && s_cue_error == bad &&
+                  s_cue_lines == std::vector<std::string>{"page cue: silent (recording)"},
+              "a page write while recording: no sound into the clip, logged page cue: silent (recording)");
+        HearCues(false);
+    }
+    TestRecordLiveSave();
 }
 
 // The release's other outcomes: a save the card refused, Discard, no speech, too short and an empty clip.
@@ -3116,6 +3478,8 @@ int main()
     TestFollowupsOtherChanges();
     TestFollowupsDetails();
     TestNotesAndTodosAtBoot();
+    TestPageTime();
+    TestPageCue();
     TestNotesWrites();
     TestNotesRefusedAndDeleted();
     TestTodosWrites();
@@ -3124,7 +3488,9 @@ int main()
     TestVibeListed();
     TestSettingsStorage();
     TestFormatSd();
-    TestFormatSdHold();
+    TestFormatSdWait();
+    TestFormatSdWaitsForCard();
+    TestFormatSdNeverAsked();
     TestFormatSdFails();
     TestRecordLive();
     TestRecordLiveOutcomes();

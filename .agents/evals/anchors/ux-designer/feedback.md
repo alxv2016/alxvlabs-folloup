@@ -17,3 +17,7 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 ## 0 — what fails it
 
 - Silent: a press with no answer, a failure nobody is told about.
+
+## From the person
+
+- **2026-12-27, poor** (T4) — "there should be a sound cue on device with any change in the web portal; pressing Sync time in the web portal happens too quick, it's a flash of button change not enough to realize what has happened"

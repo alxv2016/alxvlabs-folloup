@@ -297,6 +297,29 @@ void TestJoinNews()
     Check(JoinNewsOf(true, 4, 4, false, false, false) == JoinNews::kNone, "a scan's event tells nothing");
 }
 
+// The setup page's own join: its outcome at its own count; ended untold by a later join, the radio off, or a
+// disconnect that noted no failure; nothing from an event older than it or while it runs (FOLLOUP_UI_PORT §19, The
+// setup page's cue).
+void TestPageJoinNews()
+{
+    using folloup::live_rules::PageJoinNews;
+    using folloup::live_rules::PageJoinNewsOf;
+    // ours, theirs, joining, radio on, connected event, disconnected event, a failure noted
+    Check(PageJoinNewsOf(4, 4, false, true, true, false, false) == PageJoinNews::kJoined, "joined at its own count");
+    Check(PageJoinNewsOf(4, 4, false, true, false, true, true) == PageJoinNews::kFailed,
+          "a disconnect with a failure noted fails it");
+    Check(PageJoinNewsOf(4, 4, false, true, false, true, false) == PageJoinNews::kEnded,
+          "a disconnect with no failure (Disconnect, Forget) ends it untold");
+    Check(PageJoinNewsOf(4, 5, true, true, false, false, false) == PageJoinNews::kEnded, "a later join ends it untold");
+    Check(PageJoinNewsOf(4, 4, false, false, false, false, false) == PageJoinNews::kEnded, "the radio off ends it untold");
+    Check(PageJoinNewsOf(4, 3, false, false, true, false, false) == PageJoinNews::kNone,
+          "an event from before the join is not its news, the radio's included");
+    Check(PageJoinNewsOf(4, 4, true, true, false, true, true) == PageJoinNews::kNone, "nothing while it runs");
+    Check(PageJoinNewsOf(4, 4, false, true, false, false, false) == PageJoinNews::kNone, "a scan's event tells nothing");
+    Check(PageJoinNewsOf(0xFFFFFFFFu, 0, true, true, false, false, false) == PageJoinNews::kEnded,
+          "the count wraps: the next join past the last count still ends it");
+}
+
 // The access point's name as the old's BuildApSsid made it: "Followup", a hyphen, the MAC's last three bytes in
 // upper-case hex, each two digits; and its setup address.
 void TestAccessPointName()
@@ -319,6 +342,7 @@ int main()
     TestFailureOf();
     TestListScan();
     TestJoinNews();
+    TestPageJoinNews();
     TestCivilDays();
     TestDayLabels();
     TestDurations();

@@ -18,8 +18,9 @@ namespace widgets {
 // `label`, about 20 characters to a line, wrapping to a second line and growing the row when a third is needed, never cut
 // — the chosen one inverted with the check beside its words, and a foot with Cancel alone. It takes
 // focus on the chosen row, on its page. Rows a page: four, or three when four would cover the field that opened it. OK on a row
-// chooses it (ChooseDropdown, which reports a change once) and closes; Cancel, or choosing nothing new, closes with
-// nothing changed; focus goes back to the field. A touch above the sheet is eaten. One sheet at a time.
+// chooses it (ChooseDropdown: LV_EVENT_VALUE_CHANGED once for a new option, then LV_EVENT_READY for any row, the checked
+// one too) and closes; Cancel closes with nothing changed and nothing sent; focus goes back to the field. A touch above
+// the sheet is eaten. One sheet at a time.
 void OpenSelectSheet(Dropdown *dropdown);
 // Closes the sheet as Cancel does; does nothing when none is open.
 void CloseSelectSheet();

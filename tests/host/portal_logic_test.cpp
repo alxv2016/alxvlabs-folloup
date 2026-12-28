@@ -1,10 +1,11 @@
 // The setup page server's decisions on the host (components/web_portal/portal_logic.h), ported from Byte 90's
 // tests/web_portal/test_portal_logic.cpp and trimmed to what FolloUp's server keeps: each refusal's status against
 // web/portal/contract.json's own table, which Host may reach the API, a write's refusals in order, a body's type and
-// nesting, a query's escapes, a moment in the page's form, the signal's bars against the glass's own
-// (live_rules::SignalBars), the Wi-Fi routes' refusals, a join's step and a failure's name against the glass's reading
-// (live_rules::FailureOf), the captive DNS's answer to an A query, an AAAA query and a bad packet, the phones'
-// probes (APP_ARCHITECTURE §10), and Start's halves and retry (FOLLOUP_UI_PORT §19, The setup page's server). Plain: no ESP-IDF, no LVGL. Run: bash tests/host/run.sh portal_logic
+// nesting, a query's escapes, a moment in the page's form and the time route's decision, the signal's bars against
+// the glass's own (live_rules::SignalBars), the Wi-Fi routes' refusals, a join's step and a failure's name against the
+// glass's reading (live_rules::FailureOf), the captive DNS's answer to an A query, an AAAA query and a bad packet, the
+// phones' probes (APP_ARCHITECTURE §10), and Start's halves and retry (FOLLOUP_UI_PORT §19, The setup page's server).
+// Plain: no ESP-IDF, no LVGL. Run: bash tests/host/run.sh portal_logic
 
 #include <cstdint>
 #include <cstdio>
@@ -323,6 +324,71 @@ void TestLocal()
           "a moment of any other form");
 }
 
+// PUT /api/time's decision: a zone of the catalogue, a moment in the page's form, or both; anything else bad_value,
+// and nothing applied when either is bad.
+// The moment's source: phone (Sync time) leaves network time on, hand (Set by hand) or none holds against it; any
+// other, or one with no moment, is refused.
+void TestTimeSource()
+{
+    using namespace web_portal;
+    const char *const zones[] = {"Japan"};
+    const auto decide = [&zones](bool zone_sent, bool local_sent, bool source_sent, const char *source) {
+        TimeFields f;
+        f.zone_sent = zone_sent;
+        f.zone = "Japan";
+        f.local_sent = local_sent;
+        f.local = "2026-12-20T14:32:07";
+        f.source_sent = source_sent;
+        f.source = source;
+        return DecideTime(f, zones, 1, 2020, 2079);
+    };
+    TimeDecision d = decide(false, true, true, "phone");
+    Check(d.refusal == nullptr && d.set_local && d.from_phone, "source phone: the phone's clock");
+    d = decide(true, true, true, "hand");
+    Check(d.refusal == nullptr && d.set_local && d.zone == 0 && !d.from_phone, "source hand: set by hand");
+    d = decide(false, true, false, nullptr);
+    Check(d.refusal == nullptr && !d.from_phone, "no source: set by hand, as an older page sends it");
+    Check(Is(decide(false, true, true, "network").refusal, "bad_value") &&
+              Is(decide(false, true, true, "Phone").refusal, "bad_value") &&
+              Is(decide(false, true, true, nullptr).refusal, "bad_value"),
+          "a source not phone or hand, in another case, or not text: bad_value");
+    d = decide(true, false, true, "phone");
+    Check(Is(d.refusal, "bad_value") && d.zone == -1 && !d.from_phone, "a source with no moment: bad_value");
+}
+
+void TestTimeDecision()
+{
+    using namespace web_portal;
+    const char *const zones[] = {"North_America_Eastern", "North_America_Pacific", "Japan"};
+    const auto decide = [&zones](bool zone_sent, const char *zone, bool local_sent, const char *local) {
+        TimeFields f;
+        f.zone_sent = zone_sent;
+        f.zone = zone;
+        f.local_sent = local_sent;
+        f.local = local;
+        return DecideTime(f, zones, 3, 2020, 2079);
+    };
+    TimeDecision d = decide(true, "Japan", false, nullptr);
+    Check(d.refusal == nullptr && d.zone == 2 && !d.set_local, "a zone alone: its index, no moment");
+    d = decide(false, nullptr, true, "2026-12-20T14:32:07");
+    Check(d.refusal == nullptr && d.zone == -1 && d.set_local && d.local.year == 2026 && d.local.second == 7,
+          "a moment alone: no zone, the moment read with its seconds");
+    d = decide(true, "North_America_Pacific", true, "2079-12-31T23:59:59");
+    Check(d.refusal == nullptr && d.zone == 1 && d.set_local && d.local.year == 2079, "both together");
+    Check(Is(decide(false, nullptr, false, nullptr).refusal, "bad_value"), "neither: bad_value");
+    Check(Is(decide(true, "Mars", false, nullptr).refusal, "bad_value") &&
+              Is(decide(true, nullptr, false, nullptr).refusal, "bad_value") &&
+              Is(decide(true, "japan", false, nullptr).refusal, "bad_value"),
+          "a zone not in the catalogue, not text, or in another case: bad_value");
+    Check(Is(decide(false, nullptr, true, "2080-01-01T00:00:00").refusal, "bad_value") &&
+              Is(decide(false, nullptr, true, nullptr).refusal, "bad_value") &&
+              Is(decide(false, nullptr, true, "2026-02-29T00:00:00").refusal, "bad_value"),
+          "a moment past Time's Year roller, not text, or not a day: bad_value");
+    d = decide(true, "Japan", true, "2026-12-20");
+    Check(Is(d.refusal, "bad_value") && d.zone == -1 && !d.set_local, "a good zone with a bad moment: neither applied");
+    TestTimeSource();
+}
+
 void TestDns()
 {
     using namespace web_portal;
@@ -490,6 +556,7 @@ int main()
     TestWifiRefusals();
     TestJoinStep();
     TestLocal();
+    TestTimeDecision();
     TestDns();
     TestProbesAndPath();
     TestStart();

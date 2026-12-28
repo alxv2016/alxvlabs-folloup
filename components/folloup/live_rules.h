@@ -319,5 +319,33 @@ constexpr JoinNews JoinNewsOf(bool waiting, uint32_t ours, uint32_t theirs, bool
     return connected_event ? JoinNews::kJoined : disconnected_event ? JoinNews::kFailed : JoinNews::kNone;
 }
 
+// What one of the service's events means for the setup page's own join (FOLLOUP_UI_PORT §19, The setup page's cue):
+// none yet, joined, failed, or ended with no outcome of its own — replaced by a later join (`theirs` past `ours`), or
+// ended by a disconnect, a forget or the radio turned off, none of which notes a failure. `ours` is the service's join
+// count the page's join began with, `theirs` the event's; an event from before it (an older count) is not its news.
+// `failed` is the event's failure (UiState::failure) noted.
+enum class PageJoinNews : uint8_t { kNone, kJoined, kFailed, kEnded };
+constexpr PageJoinNews PageJoinNewsOf(uint32_t ours, uint32_t theirs, bool joining, bool radio_on,
+                                      bool connected_event, bool disconnected_event, bool failed)
+{
+    const int32_t ahead = static_cast<int32_t>(theirs - ours);  // the count wraps: only its distance counts
+    if (ahead < 0) {
+        return PageJoinNews::kNone;
+    }
+    if (ahead > 0 || !radio_on) {
+        return PageJoinNews::kEnded;
+    }
+    if (joining) {
+        return PageJoinNews::kNone;
+    }
+    if (connected_event) {
+        return PageJoinNews::kJoined;
+    }
+    if (disconnected_event) {
+        return failed ? PageJoinNews::kFailed : PageJoinNews::kEnded;
+    }
+    return PageJoinNews::kNone;
+}
+
 }  // namespace live_rules
 }  // namespace folloup

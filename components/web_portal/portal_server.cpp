@@ -31,8 +31,8 @@ constexpr const char *kTag = "web_portal";
 constexpr size_t kServerStack = 8192;
 // Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_UI_PORT §19, The setup page's server).
 constexpr unsigned kServerPriority = 3;
-// The API's routes and the catch-all, with room for the later slice's one write: the time's.
-constexpr size_t kMaxUriHandlers = kApiRoutes + 1 + 1;
+// The API's routes and the catch-all.
+constexpr size_t kMaxUriHandlers = kApiRoutes + 1;
 // A phone opens two or three sockets at once, and the keep-alives of a closed page go stale: four, and the oldest is
 // purged for a fifth (lru_purge_enable), as Byte 90's. lwIP's sockets are sdkconfig.defaults' LWIP_MAX_SOCKETS.
 constexpr size_t kMaxOpenSockets = 4;
@@ -196,7 +196,8 @@ esp_err_t ServerStart(const char *ap_ip, const char *if_name)
     config.stack_size = kServerStack;
     config.task_priority = kServerPriority;
     // Its stack in PSRAM: the routes serve the page from flash-mapped rodata and read state from RAM, and none writes
-    // NVS. A route that saves must hand the write to a task with an internal stack (APP_ARCHITECTURE §11).
+    // NVS here. A route that saves hands the write to a task with an internal stack (portal_flash.cpp;
+    // APP_ARCHITECTURE §11).
     config.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     config.max_uri_handlers = kMaxUriHandlers;
     config.max_open_sockets = kMaxOpenSockets;

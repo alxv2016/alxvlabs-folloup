@@ -427,6 +427,35 @@ void TestInstall()
     Check(router::Depth() == before, "a bare route, with or without a space, pushes nothing and does not fault");
 }
 
+// While a format runs `route` is dropped as a press is, and answers busy: nothing leaves Settings or covers it until the outcome ("This should not be
+// possible during a SD format", the person, 2026-12-28; FOLLOUP_UI_PORT §19, Settings' storage and Format SD). From Home, after TestInstall.
+void TestRouteWhileFormatting()
+{
+    std::printf("`route` leaves Settings on top while a format runs\n");
+    const size_t before = router::Depth();
+    app_hooks::RunConsoleWord("route settings");
+    Settle();
+    const size_t on_settings = router::Depth();
+    const lv_obj_t *settings_screen = lv_screen_active();
+    Check(on_settings == before + 1 && folloup::StartFormat() && folloup::Formatting(), "on Settings, a format starts as its dialog's Format starts it");
+    world::DrawFrame();  // the wait whole on the glass: the card is asked
+    Settle();
+    for (const char *word : {"route back", "route home", "route settings.time"}) {
+        app_hooks::RunConsoleWord(word);
+        Settle();
+        Check(router::Depth() == on_settings && lv_screen_active() == settings_screen && !router::OverlayOpen(),
+              std::string("while it runs, `") + word + "` leaves Settings on top, uncovered");
+    }
+    world::formatting = false;
+    world::FormatStep(storage_service::OperationPhase::kFailed, ESP_FAIL);  // a failure scans the card again, so the checks after keep its recordings
+    world::Poll();
+    Settle();
+    Check(!folloup::Formatting(), "the format's outcome lands");
+    app_hooks::RunConsoleWord("route home");
+    Settle();
+    Check(router::Depth() == before, "then route home goes back to Home");
+}
+
 void TestToastGoneAcrossScreens()
 {
     std::printf("a retired screen's late delete keeps the next screen's toast callback\n");
@@ -560,6 +589,7 @@ int main()
         return 1;
     }
     TestInstall();
+    TestRouteWhileFormatting();
     JoinNetwork();  // Transcribe and the time's sync need Wi-Fi joined and Gemini's key accepted
     Check(folloup::Status().wifi == widgets::WifiState::kConnected && folloup::Status().gemini_ready,
           "Wi-Fi joined and Gemini ready, as the services told the live model");

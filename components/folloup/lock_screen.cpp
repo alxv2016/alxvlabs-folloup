@@ -184,14 +184,37 @@ constexpr uint32_t UnlockSoundMs()
 constexpr uint32_t kHeldNewsMarginMs = 15;
 constexpr uint32_t kHeldNewsDelayMs = UnlockSoundMs() + kHeldNewsMarginMs;
 
-// The one-shot timer's call, on LVGL's task: the newest news held while locked is told now — unless the Sticky was locked again meanwhile, which keeps it held.
-void TellHeldNews(lv_timer_t *)
+// The one-shot timer from the unlock sound's start to its end, kHeldNewsDelayMs; nullptr when no unlock sound plays (UnlockSounding).
+lv_timer_t *s_sound_wait = nullptr;
+
+// The newest news held while locked, told now — unless the Sticky was locked again meanwhile, which keeps it held.
+void TellHeldNews()
 {
     if (s_locked || !s_held.any) {
         return;
     }
     s_held.any = false;
     record::TellHeld(s_held.kind, s_held.words);
+}
+
+// The one-shot timer's call, on LVGL's task: the unlock sound has played, so news waiting for it is told. LVGL deletes the timer after this, its one run.
+void AfterUnlockSound(lv_timer_t *)
+{
+    s_sound_wait = nullptr;
+    TellHeldNews();
+}
+
+// The wait for the unlock sound, started as it plays; false with no memory for the timer, and news is then told at once.
+bool StartSoundWait()
+{
+    if (s_sound_wait != nullptr) {
+        lv_timer_delete(s_sound_wait);
+    }
+    s_sound_wait = lv_timer_create(AfterUnlockSound, kHeldNewsDelayMs, nullptr);
+    if (s_sound_wait != nullptr) {
+        lv_timer_set_repeat_count(s_sound_wait, 1);
+    }
+    return s_sound_wait != nullptr;
 }
 
 // What the router's dismissal closes it with — a screen that replaces the glass (Push, GoTo, Pop, PopToRoot) — answering nothing and sounding nothing.
@@ -268,6 +291,9 @@ void Hide(bool sound)
     }
     s_locked = false;
     lv_obj_t *screen = s.screen;
+    // News waits for the unlock sound, the toast's cue would replace it: the wait starts before the screen it covered is back, so that screen's own
+    // news waits from its first redraw (UnlockSounding). With no sound, or no memory for the timer, news is told at once: it is not lost.
+    const bool waits = sound && StartSoundWait();
     router::CloseOverlay(&s_overlay);  // the screen it covered is back, drawn full, its ring as it was
     if (screen != nullptr) {
         lv_obj_delete_async(screen);
@@ -276,14 +302,8 @@ void Hide(bool sound)
         lvgl_display::PlayCue(lvgl_display::Cue::kUnlock);
     }
     ESP_LOGI(kTag, "unlocked");
-    if (s_held.any) {
-        // After the unlock sound when one played: the toast's cue would replace it. With none, at once.
-        lv_timer_t *later = sound ? lv_timer_create(TellHeldNews, kHeldNewsDelayMs, nullptr) : nullptr;
-        if (later != nullptr) {
-            lv_timer_set_repeat_count(later, 1);
-        } else {  // no sound, or no memory for the timer: the news is not lost, it is told now
-            TellHeldNews(nullptr);
-        }
+    if (!waits) {
+        TellHeldNews();
     }
 }
 
@@ -305,6 +325,11 @@ void HoldNews(widgets::ToastKind kind, const char *words)
     s_held.any = true;
     s_held.kind = kind;
     std::snprintf(s_held.words, sizeof s_held.words, "%s", words != nullptr ? words : "");
+}
+
+bool UnlockSounding()
+{
+    return s_sound_wait != nullptr;
 }
 
 }  // namespace folloup::lock_screen

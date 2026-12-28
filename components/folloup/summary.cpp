@@ -228,7 +228,7 @@ void OnSegment(lv_event_t *)
     LinkReason(Summary());
 }
 
-// An outcome toast that replaced the wait has gone, at a press, and the summary is still being made: the wait shows again and is Summarize's linked reason again, so a busy
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the summary is still being made: the wait shows again and is Summarize's linked reason again, so a busy
 // Summarize always has its reason on screen (FOLLOUP_UI_PORT §9 and §10, as Vibe check's).
 void OnToastGone()
 {

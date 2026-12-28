@@ -10,6 +10,8 @@ namespace router {
 namespace {
 
 void (*s_press_observer)() = nullptr;
+void (*s_ok_key_observer)(bool down) = nullptr;  // SetOkKeyObserver
+bool s_ok_key_down = false;   // OkKeyIsDown: OK's key as OkKeyChanged last told it, from boot
 bool s_key_held = false;      // a button is down, as the last key read reported it
 bool s_key_consumed = false;  // the press now held only rang: LVGL is told it is up until it comes up
 
@@ -149,6 +151,24 @@ void KeyReadHook(lv_indev_t *, lv_indev_data_t *data)
 void SetPressObserver(void (*seen)())
 {
     s_press_observer = seen;
+}
+
+void SetOkKeyObserver(void (*held)(bool down))
+{
+    s_ok_key_observer = held;
+}
+
+void OkKeyChanged(bool down)
+{
+    s_ok_key_down = down;
+    if (s_ok_key_observer != nullptr) {
+        s_ok_key_observer(down);
+    }
+}
+
+bool OkKeyIsDown()
+{
+    return s_ok_key_down;
 }
 
 void Focus(lv_obj_t *obj)

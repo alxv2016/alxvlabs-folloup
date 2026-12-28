@@ -30,7 +30,7 @@ void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int3
 // time any screen is built or open after it, and a screen built again after that shows nothing and sounds nothing (Vibe check's and Summary's rule, FOLLOUP_UI_PORT §9, §10).
 // `mark_told` is the model's MarkNotesTold or MarkTodosTold, called when an outcome was shown.
 void TellTranscription(lv_obj_t *screen, int32_t lowest_top, const TranscribeRequest &request, void (*mark_told)());
-// An outcome toast that replaced the wait has gone, at a press, and the transcription still runs: the wait shows again (`[R]`, as Vibe check's does). Nothing with no `screen`.
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again (`[R]`, as Vibe check's does). Nothing with no `screen`.
 void TellWaitAgain(lv_obj_t *screen, int32_t lowest_top, const TranscribeRequest &request);
 
 }  // namespace folloup

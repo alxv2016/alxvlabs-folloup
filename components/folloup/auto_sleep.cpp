@@ -44,7 +44,8 @@ bool s_bench = false;          // a `sleep` word forced this sleep: USB is let b
 const char *s_held_by = "";    // what held sleep off at the last poll, for its log
 
 // What holds sleep off now: DESIGN → Accessibility's "Sleep never loses work" — an overlay (a sheet, a dialog, the Sticky's
-// card, the keyboard) or a recording — and the earlier firmware's card write and time sync. "" when nothing.
+// card, the keyboard) or a recording — and the earlier firmware's card write and time sync, and a toast's outcome
+// still to leave by itself, so the glass is never held with it (DESIGN → Focus and input). "" when nothing.
 const char *HeldBy(bool busy)
 {
     // The lock screen is an overlay that holds nothing off: a locked Sticky sleeps, the glass keeping the lock screen with the sleep mark in its row (DESIGN → Focus and input).
@@ -54,7 +55,12 @@ const char *HeldBy(bool busy)
     if (Record().phase != RecordPhase::kIdle) {
         return "a recording";
     }
-    return busy ? "the card or a time sync" : "";
+    // A format from its yes, before the card is asked too: the panel's sleep would take AfterNextFrame's one slot, and the
+    // format would never start (FOLLOUP_UI_PORT §19, Nothing leaves Settings while a format runs).
+    if (busy || Formatting()) {
+        return "the card or a time sync";
+    }
+    return widgets::ToastTimed() ? "a toast" : "";
 }
 
 // On LVGL's task, once the frame with the sleep mark is whole on the glass: the panel sleeps and the glass is held, unless a
@@ -70,6 +76,7 @@ void SleepPanelNow()
     }
     lvgl_display::HoldGlass(true);
     s_glass_held = true;
+    widgets::HoldToastDwell(true);  // a toast that lands now is not on the glass: its 5 s start once the wake's frame is whole on it
     ESP_LOGI(kTag, "panel asleep");
 }
 
@@ -81,7 +88,8 @@ void SleepPanel()
     lvgl_display::AfterNextFrame(SleepPanelNow);
 }
 
-// Awake again: the mark goes and, the glass held, the whole screen as it is now is drawn in one full refresh.
+// Awake again: the mark goes and, the glass held, the whole screen as it is now is drawn in one full refresh. A toast that landed on the held glass
+// gets its whole 5 s from that frame's end (widgets::HoldToastDwell).
 void Wake(const char *why)
 {
     ESP_LOGI(kTag, "awake: %s", why);
@@ -91,6 +99,7 @@ void Wake(const char *why)
         s_glass_held = false;
         s_panel_slept = false;
         lvgl_display::HoldGlass(false);
+        widgets::HoldToastDwell(false);
     }
     widgets::SetStatusBars(Status());
 }
@@ -259,6 +268,11 @@ bool OnPress(lvgl_display::Press press)
         (press == lvgl_display::Press::kTouch || press == lvgl_display::Press::kTouchMove)) {
         return false;
     }
+    // Asleep, OK only wakes. So does any press while a toast that landed on the held glass waits unseen: it never reaches the toast, which keeps its
+    // whole 5 s from the wake's frame, whichever of the wake and LVGL's read runs first ("Keep it for 5 s", FOLLOUP_UI_PORT §5). Else UP, DOWN and a
+    // touch act. Read before the press is stored: the poll may take a stored press and wake at once, and that wake releases the toast's hold, which
+    // this press must not see.
+    const bool unseen = widgets::ToastUnseen();
     s_pressed_us = esp_timer_get_time();
     if (stage == Stage::kAwake) {
         // Any press or touch ends a hands-free recording, and is swallowed whole (FOLLOUP_UI_PORT §20); a touch's move is no press.
@@ -267,7 +281,7 @@ bool OnPress(lvgl_display::Press press)
     if (s_task != nullptr) {
         xTaskNotifyGive(s_task);
     }
-    return stage == Stage::kChipAsleep || press == lvgl_display::Press::kOk;
+    return stage == Stage::kChipAsleep || press == lvgl_display::Press::kOk || unseen;
 }
 
 }  // namespace folloup::auto_sleep

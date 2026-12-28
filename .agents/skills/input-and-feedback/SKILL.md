@@ -65,8 +65,9 @@ their gates, the `bench-runner` agent walks the keys, and `verify.py run` runs t
     look, kept to a touch by `router::PressedLookForTouchOnly`** (FEEDBACK §3; MOTION §4).
 13. **Play one of the eight sounds, from `sound_rules.h` and DESIGN → Sound, for the event it names; an event with no
     sound stays silent** (FEEDBACK §2).
-14. **Sound success only once it happened, show a wait in words after 1 s, and say every outcome on the glass**
-    (FEEDBACK §5).
+14. **Sound success only once it happened, show a wait in words after 1 s, and say every outcome on the glass** —
+    but a setup page write's, whose words are on the page (FEEDBACK §5;
+    DESIGN → Exceptions → A setup page write sounds on the Sticky).
 15. **Play by word (`devices::Play`) from a screen or by cue (`lvgl_display::PlayCue`) from a widget; the buzzer has one
     owner** (FEEDBACK §8).
 16. **Walk every changed input on a V1.0 and a V2.0 — the keys by the bench's `key` words, touch by the person — and
@@ -81,7 +82,8 @@ their gates, the `bench-runner` agent walks the keys, and `verify.py run` runs t
   (INPUT §7; I5–I7).
 - **Strip a button's styles without a pressed look, or give a pressed look that OK draws too** (FEEDBACK §2; I3, I9).
 - **Drive LEDC from a UI file, or play a sound outside the eight** (FEEDBACK §2, §8; I8).
-- **Tell anything by sound alone, sound while waiting, or sound success for a request** (FEEDBACK §1, §4, §5).
+- **Tell anything by sound alone, sound while waiting, or sound success for a request** — a setup page write has its
+  words on the page (FEEDBACK §1, §4, §5; DESIGN → Exceptions → A setup page write sounds on the Sticky).
 - **Claim a press, a swipe or a sound feels right from code, a host test or a frame** — it is judged at the glass.
 
 ## Procedure
@@ -135,7 +137,8 @@ python3 .agents/skills/input-and-feedback/scripts/input_check.py --test     # th
 - [ ] An input spec for the screen, every time from DESIGN.md (Do 11)
 - [ ] Every screen and overlay by UP, DOWN and OK, the first press only ringing, back on the glass (Do 5, 7)
 - [ ] An untimed path for every timed press (Do 8)
-- [ ] Every press ticks, success only once it happened, every outcome in words (Do 12–14)
+- [ ] Every press ticks, success only once it happened, every outcome in words — a setup page write's on the page
+  (Do 12–14)
 - [ ] The key walks run on a V1.0 and a V2.0, and the touch walks handed to the person (Do 16)
 
 The check reads C and C++ files in `UI_PATHS` on LVGL 9 (and LVGL 8's names). It reports how many files it read, and

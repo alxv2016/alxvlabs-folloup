@@ -301,11 +301,12 @@ Seeed's hardware block diagram `[DOC]`.
 - **The RTC is read with `devices::ReadClock` and set with `devices::SetClock`** — Seeed's `pcf8563_set_time`, kept as
   shipped, writes the seven time registers from 0x02 in one I2C transaction, so the clock never holds half a time.
   The sensor bus is built in synchronous mode, its `trans_queue_depth` left at the default 0, where each transfer
-  holds the I2C driver's bus semaphore `[FW]`. So `SetClock` from LVGL's task or the time service's `time_sync` task may run beside the status
-  task's reads. A sequence of transfers, such as the SHT40's measure then read, is not held as one.
-  `SetClock` writes the time it is given, seconds included, so the network's time reaches the RTC to the second; a
-  manual time sets the seconds to 0 itself (`timezone_service`). It keeps the date it is given (the
-  date `ReadClock` returned). The write clears
+  holds the I2C driver's bus semaphore `[FW]`. So `SetClock` from LVGL's task, the console's `clock set`, the setup
+  page's `portal_save` or the time service's `time_sync` task may run beside the status task's reads. A sequence of transfers, such as the
+  SHT40's measure then read, is not held as one.
+  `SetClock` writes the time it is given, seconds included, so the network's time reaches the RTC to the second. A
+  manual time keeps the seconds it is given (`timezone_service`): Time's Save, `clock set` and the setup page's Set by
+  hand give 0, its Sync time the phone's. It keeps the date it is given. The write clears
   the oscillator-stop flag (VL, bit 7 of the seconds register), which `pcf8563_get_time` reads as "clock integrity
   lost" and refuses to return a time for. So a clock never set reads nothing `[SRC]`. The year is two BCD digits with the century bit: 1900 to 2099
   `[SRC]`. Whether the set sticks across a power-off is the person's to see on the board `[?]`.

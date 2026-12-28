@@ -1,21 +1,24 @@
-// The API's routes (web/portal/contract.json, endpoint by endpoint; APP_ARCHITECTURE §10): the read, GET /api/state,
-// Wi-Fi's four writes — scan, join, disconnect and forget — and the Gemini key's two, save and delete. Each write
-// checks the Host, the body's size and type (portal_logic.h's WriteRefusal), reads its bounded body, checks its
-// nesting, parses it, wipes the text (portal_wipe.h), calls the service's own function, and answers the whole new
-// state, or {"error": code} at the contract's status. The time's write comes with the next slice, through the same
-// Write.
+// The API's routes (web/portal/contract.json, endpoint by endpoint; APP_ARCHITECTURE §10): the read, GET
+// /api/state, Wi-Fi's four writes — scan, join, disconnect and forget — the Gemini key's two, save and delete, and
+// the time's one. Each write checks the Host, the body's size and type (portal_logic.h's WriteRefusal), reads its
+// bounded body, checks its nesting, parses it, wipes the text (portal_wipe.h), calls the service's own function, and
+// answers the whole new state, or {"error": code} at the contract's status.
 //
 // They run on the server's one task, whose stack is in PSRAM (portal_server.cpp), which must not write flash. A scan
 // and a join answer 202 at once and the page polls the state, the join's radio work starting after the answer; a
 // disconnect and a forget are queued to the service's worker, whose stack is internal (SECRETS §6), and waited for at
-// most kSettleMs so the answer shows them done. The key's save and delete run on a task of their own with an internal
-// stack (portal_flash.cpp), waited for, so the answer says whether NVS took them. Nothing sounds on the glass for Wi-Fi's
-// writes (the person's decision, FOLLOUP_UI_PORT §19); the glass follows the services' events, and tells the key's
-// save, delete and refusal from gemini_service's. A password or a
-// key is read from the body, handed to its service and wiped; it is never logged, never part of an answer, and never
-// in a query. The log lines here name a code only.
+// most kSettleMs so the answer shows them done. The key's save and delete, and the time's zone and clock, run on a task
+// of their own with an internal stack (portal_flash.cpp), waited for, so the answer says whether NVS and the RTC took
+// them. Every write but a scan tells its outcome through SetWriteHandler once the route has decided it, before its
+// answer, or a join started after its 202: the Sticky sounds it (FOLLOUP_UI_PORT §19, The setup page's cue), and
+// hears of the time's zone and clock through it. The glass follows the services' events, and tells the key's save,
+// delete and refusal from gemini_service's. A password or a key is read from the body, handed to its service and
+// wiped; it is never logged, never part of an answer, and never in a query. The log lines here name a code only. A
+// bench build adds BenchTimeWrite, the time's work with the HTTP hop skipped (CONFIG_WEB_PORTAL_BENCH_WRITE).
 
+#include <atomic>
 #include <cstring>
+#include <ctime>
 #include <string>
 
 #include "cJSON.h"
@@ -25,7 +28,10 @@
 #include "gemini_service.h"
 #include "portal_internal.h"
 #include "portal_logic.h"
+#include "portal_state.h"
 #include "portal_wipe.h"
+#include "timezone_service.h"
+#include "web_portal.h"
 #include "wifi_service.h"
 
 namespace web_portal {
@@ -37,6 +43,7 @@ constexpr const char *kTag = "web_portal";
 // with none in the contract carries only "{}", and a DELETE carries nothing.
 constexpr size_t kMaxJoin = 1024;
 constexpr size_t kMaxKey = 1024;
+constexpr size_t kMaxTime = 256;
 constexpr size_t kMaxEmpty = 16;
 constexpr size_t kLargestBody = 1024;
 
@@ -45,7 +52,19 @@ constexpr size_t kLargestBody = 1024;
 constexpr uint32_t kSettleMs = 500;
 constexpr uint32_t kSettleStepMs = 10;
 
-using Apply = const char *(*)(cJSON *body, httpd_req_t *req, uint16_t *status);  // the refusal's code, null for done
+// A route's work: the refusal's code, null for done; `outcome` takes what the Sticky hears beyond done or failed.
+using Apply = const char *(*)(cJSON *body, httpd_req_t *req, uint16_t *status, WriteOutcome *outcome);
+
+// Who hears each write's outcome: the feature that answers on the glass (web_portal.h).
+std::atomic<WriteHandler> g_write_handler{nullptr};
+
+// The write each route tells, or none: a scan changes nothing the Sticky answers.
+struct Told {
+    bool tells;
+    PageWrite write;
+};
+constexpr Told kUntold = {false, PageWrite::kJoin};
+constexpr Told Tells(PageWrite write) { return {true, write}; }
 
 const char *StringOf(const cJSON *object, const char *key)
 {
@@ -81,10 +100,27 @@ void Settle(Done done)
     }
 }
 
+// The route's outcome told: a refusal is a failure, a 202 a join started, else done.
+void Tell(const Told &told, WriteOutcome outcome, const char *refusal, uint16_t status)
+{
+    const WriteHandler handler = g_write_handler.load();
+    if (!told.tells || handler == nullptr) {
+        return;
+    }
+    outcome.write = told.write;
+    outcome.result = refusal != nullptr ? WriteResult::kFailed
+                     : status == 202    ? WriteResult::kStarted
+                                        : WriteResult::kDone;
+    handler(outcome);
+}
+
 // A write: Host, limit, type — WriteRefusal's order; each refusal before the body is read closes the connection — a
-// bounded read, a parse, then `apply`, then the new state. The body's text is wiped as soon as it is parsed, and the
-// parse after `apply`, on every path (FreeBody).
-esp_err_t Write(httpd_req_t *req, size_t max_body, Apply apply)
+// bounded read, a parse, then `apply`, its outcome told, then the new state. Only `apply`'s outcome is told: a refusal
+// before it is no write the page made. A join started is told after its 202 has gone: the handler waits for the
+// display's lock, which a refresh holds, and the radio moves 300 ms after the call (JoinStart::kAfterReply). Every
+// other outcome is told before the answer, so the glass has it when the page reads the state. The body's text is wiped
+// as soon as it is parsed, and the parse after `apply`, on every path (FreeBody).
+esp_err_t Write(httpd_req_t *req, size_t max_body, Apply apply, Told told)
 {
     char host[48], type[48];
     const bool is_delete = req->method == HTTP_DELETE;
@@ -116,21 +152,32 @@ esp_err_t Write(httpd_req_t *req, size_t max_body, Apply apply)
         return ReplyError(req, "bad_value");  // the body is read: the connection stays
     }
     uint16_t status = 200;
-    const char *refusal = apply(body, req, &status);
+    WriteOutcome outcome;
+    const char *refusal = apply(body, req, &status, &outcome);
     FreeBody(body);
-    NoteServerStack();
+    const bool started = refusal == nullptr && status == 202;
+    if (!started) {
+        Tell(told, outcome, refusal, status);
+    }
+    esp_err_t sent = ESP_OK;
     if (refusal != nullptr) {
         ESP_LOGI(kTag, "a write refused: %s", refusal);  // the code alone: never the body, never the query
-        return ReplyError(req, refusal);
+        sent = ReplyError(req, refusal);
+    } else {
+        sent = ReplyState(req, status);
     }
-    return ReplyState(req, status);
+    if (started) {
+        Tell(told, outcome, refusal, status);  // an outcome that landed first is read at the note (NotePageJoin)
+    }
+    NoteServerStack();  // after the handler and the answer, its deepest
+    return sent;
 }
 
 // ---- Wi-Fi ----------------------------------------------------------------------------------------------------------
 
 // A scan: the page's own ask as it opens (?auto=1) and the person's are answered alike, save that the page's own is
 // busy while the saved network is being rejoined (ScanRefusal). Nothing sounds either way.
-const char *ApplyScan(cJSON *, httpd_req_t *req, uint16_t *status)
+const char *ApplyScan(cJSON *, httpd_req_t *req, uint16_t *status, WriteOutcome *)
 {
     char query[32];
     const bool automatic = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
@@ -196,7 +243,8 @@ const char *TakeJoinStep(const JoinDecision &decision, const char *ssid, const c
     return started ? nullptr : "unavailable";
 }
 
-const char *ApplyJoin(cJSON *body, httpd_req_t *, uint16_t *status)
+// The join begun is told by the service's count for it, so the Sticky hears its own outcome and no other's.
+const char *ApplyJoin(cJSON *body, httpd_req_t *, uint16_t *status, WriteOutcome *outcome)
 {
     const cJSON *password_item = cJSON_GetObjectItemCaseSensitive(body, "password");
     const char *ssid = StringOf(body, "ssid");
@@ -208,6 +256,7 @@ const char *ApplyJoin(cJSON *body, httpd_req_t *, uint16_t *status)
     const char *refusal = TakeJoinStep(DecideJoin(FactsFor(ssid, password_len)), ssid, password);
     if (refusal == nullptr) {
         *status = 202;  // joining: the state's wifi.state and failure say how it ended
+        outcome->join_generation = wifi_service::GetUiState().join_generation;
     }
     return refusal;
 }
@@ -217,8 +266,9 @@ bool Idle(const wifi_service::UiState &ui)
     return !ui.connected && !ui.joining && !ui.reconnecting;
 }
 
-// Leaves the network in use and keeps it saved, as the glass's Disconnect does: the next boot joins it again.
-const char *ApplyDisconnect(cJSON *, httpd_req_t *, uint16_t *)
+// Leaves the network in use and keeps it saved, as the glass's Disconnect does: the next boot joins it again. Done
+// only once the station has left: still joined, or joining, at the wait's end is busy, and the Sticky sounds an error.
+const char *ApplyDisconnect(cJSON *, httpd_req_t *, uint16_t *, WriteOutcome *)
 {
     const wifi_service::UiState ui = wifi_service::GetUiState();
     if (const char *refusal = DisconnectRefusal(ui.wifi_enabled, Idle(ui))) {
@@ -228,11 +278,12 @@ const char *ApplyDisconnect(cJSON *, httpd_req_t *, uint16_t *)
         return "unavailable";
     }
     Settle(Idle);
-    return nullptr;
+    return Idle(wifi_service::GetUiState()) ? nullptr : "busy";
 }
 
-// Forgets the saved network named by ?ssid=, on the service's worker, and leaves it when it is the one in use.
-const char *ApplyForgetSaved(cJSON *, httpd_req_t *req, uint16_t *)
+// Forgets the saved network named by ?ssid=, on the service's worker, and leaves it when it is the one in use. Still
+// saved at the wait's end is save_failed: the service clears the name only once the erase took (ForgetNetwork).
+const char *ApplyForgetSaved(cJSON *, httpd_req_t *req, uint16_t *, WriteOutcome *)
 {
     char ssid[kSsidMax + 1];
     const bool named = Query(req, "ssid", ssid, sizeof(ssid));
@@ -246,7 +297,7 @@ const char *ApplyForgetSaved(cJSON *, httpd_req_t *req, uint16_t *)
     Settle([&ssid](const wifi_service::UiState &ui) {
         return ui.saved_ssid != ssid && !((ui.connected || ui.joining || ui.reconnecting) && ui.ssid == ssid);
     });
-    return nullptr;
+    return wifi_service::GetUiState().saved_ssid == ssid ? "save_failed" : nullptr;
 }
 
 // ---- The Gemini key -------------------------------------------------------------------------------------------------
@@ -270,7 +321,7 @@ void ClearKey(void *arg)
 
 // Stores the key, write-only: the state says only that one is saved. A wrong key is stored and refused by Google at
 // its check, as the glass's star shows; only text no key could be is refused here (KeyRefusal).
-const char *ApplyKey(cJSON *body, httpd_req_t *, uint16_t *)
+const char *ApplyKey(cJSON *body, httpd_req_t *, uint16_t *, WriteOutcome *)
 {
     const char *key = StringOf(body, "key");
     if (const char *refusal = KeyRefusal(StringOf(body, "agent"), key, gemini_service::kApiKeyMax,
@@ -292,7 +343,7 @@ const char *ApplyKey(cJSON *body, httpd_req_t *, uint16_t *)
 }
 
 // Erases the key named by ?agent=gemini. None saved is no refusal: the state shows none either way.
-const char *ApplyKeyDelete(cJSON *, httpd_req_t *req, uint16_t *)
+const char *ApplyKeyDelete(cJSON *, httpd_req_t *req, uint16_t *, WriteOutcome *)
 {
     char agent[16];
     if (!Query(req, "agent", agent, sizeof(agent)) || !KeyAgent(agent)) {
@@ -300,6 +351,81 @@ const char *ApplyKeyDelete(cJSON *, httpd_req_t *req, uint16_t *)
     }
     bool cleared = false;
     return RunOnInternalStack(ClearKey, &cleared) && cleared ? nullptr : "save_failed";
+}
+
+// ---- The time -------------------------------------------------------------------------------------------------------
+
+struct TimeSave {
+    int zone;         // the zone's index, -1 when none was sent
+    bool set_local;   // `local` becomes the clock
+    bool from_phone;  // and it is the phone's clock: network time stays on
+    std::tm local;    // a wall time in the zone, the zone sent if any
+    bool kept;        // all of it landed
+    bool zone_moved;  // the zone applied is another than before, whether or not the rest landed
+};
+
+// On the save's own task (RunOnInternalStack), as Time's Save does on the glass (FOLLOUP_UI_PORT §17): the zone first,
+// keeping the wall clock (SetZone, an NVS write), then the moment read in it: the phone's clock, which leaves network
+// time on and ends an override (SetPhoneDateTime), or a time set by hand, which holds against it (SetManualDateTime).
+// Either writes the RTC, then the override in NVS, then the system clock. A zone alone leaves a set clock running. A
+// refused clock puts back the zone it moved, so a refusal leaves both as they were.
+void SaveTime(void *arg)
+{
+    TimeSave *save = static_cast<TimeSave *>(arg);
+    const int before = timezone_service::ZoneIndex();
+    if (save->zone >= 0 && !timezone_service::SetZone(save->zone)) {
+        return;  // NVS refused it: nothing changed
+    }
+    save->zone_moved = save->zone >= 0 && save->zone != before;
+    const auto set = save->from_phone ? timezone_service::SetPhoneDateTime : timezone_service::SetManualDateTime;
+    if (save->set_local && !set(save->local)) {
+        if (save->zone_moved && timezone_service::SetZone(before)) {
+            save->zone_moved = false;
+        } else if (save->zone_moved) {
+            ESP_LOGW(kTag, "the page's time refused, and its zone kept: NVS refused it back");
+        }
+        return;
+    }
+    save->kept = true;
+}
+
+// Sets the zone, the clock, or both, as Time's Save does, the clock from the phone or by hand as `source` says; the
+// state answered shows them. The outcome tells the glass
+// what moved (SetWriteHandler): its bars, Home's date line and an open Time follow it, with no toast, and the Sticky
+// sounds it.
+const char *ApplyTime(cJSON *body, httpd_req_t *, uint16_t *, WriteOutcome *outcome)
+{
+    const cJSON *zone = cJSON_GetObjectItemCaseSensitive(body, "zone");
+    const cJSON *local = cJSON_GetObjectItemCaseSensitive(body, "local");
+    const cJSON *source = cJSON_GetObjectItemCaseSensitive(body, "source");
+    const char *zones[timezone_service::kZoneCount];
+    for (int i = 0; i < timezone_service::kZoneCount; ++i) {
+        zones[i] = timezone_service::ZoneName(i);
+    }
+    TimeFields fields;
+    fields.zone_sent = zone != nullptr;
+    fields.zone = cJSON_IsString(zone) ? zone->valuestring : nullptr;
+    fields.local_sent = local != nullptr;
+    fields.local = cJSON_IsString(local) ? local->valuestring : nullptr;
+    fields.source_sent = source != nullptr;
+    fields.source = cJSON_IsString(source) ? source->valuestring : nullptr;
+    const TimeDecision decision =
+        DecideTime(fields, zones, timezone_service::kZoneCount, kEarliestYear, kLatestYear);
+    if (decision.refusal != nullptr) {
+        return decision.refusal;
+    }
+    TimeSave save = {.zone = decision.zone, .set_local = decision.set_local, .from_phone = decision.from_phone,
+                     .local = {}, .kept = false, .zone_moved = false};
+    save.local.tm_year = decision.local.year - 1900;
+    save.local.tm_mon = decision.local.month - 1;
+    save.local.tm_mday = decision.local.day;
+    save.local.tm_hour = decision.local.hour;
+    save.local.tm_min = decision.local.minute;
+    save.local.tm_sec = decision.local.second;
+    const bool ran = RunOnInternalStack(SaveTime, &save);
+    outcome->zone_moved = save.zone_moved;
+    outcome->clock_set = save.kept && save.set_local;
+    return ran && save.kept ? nullptr : "save_failed";  // NVS or the RTC refused, or no task for the save
 }
 
 // ---- the routes -----------------------------------------------------------------------------------------------------
@@ -314,14 +440,58 @@ esp_err_t GetState(httpd_req_t *req)
     return sent;
 }
 
-esp_err_t PostScan(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyScan); }
-esp_err_t PostJoin(httpd_req_t *req) { return Write(req, kMaxJoin, ApplyJoin); }
-esp_err_t PostDisconnect(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyDisconnect); }
-esp_err_t DeleteSaved(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyForgetSaved); }
-esp_err_t PutKey(httpd_req_t *req) { return Write(req, kMaxKey, ApplyKey); }
-esp_err_t DeleteKey(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyKeyDelete); }
+esp_err_t PostScan(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyScan, kUntold); }
+esp_err_t PostJoin(httpd_req_t *req) { return Write(req, kMaxJoin, ApplyJoin, Tells(PageWrite::kJoin)); }
+esp_err_t PostDisconnect(httpd_req_t *req)
+{
+    return Write(req, kMaxEmpty, ApplyDisconnect, Tells(PageWrite::kDisconnect));
+}
+esp_err_t DeleteSaved(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyForgetSaved, Tells(PageWrite::kForget)); }
+esp_err_t PutKey(httpd_req_t *req) { return Write(req, kMaxKey, ApplyKey, Tells(PageWrite::kKeySave)); }
+esp_err_t DeleteKey(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyKeyDelete, Tells(PageWrite::kKeyDelete)); }
+esp_err_t PutTime(httpd_req_t *req) { return Write(req, kMaxTime, ApplyTime, Tells(PageWrite::kTime)); }
 
 }  // namespace
+
+void SetWriteHandler(WriteHandler handler)
+{
+    g_write_handler.store(handler);
+}
+
+#ifdef CONFIG_WEB_PORTAL_BENCH_WRITE
+// PUT /api/time's work after the HTTP hop, as Write does it for the route (FOLLOUP_UI_PORT §19, The setup page's
+// writes on the bench): the route's limit, the nesting check, the parse, the text wiped, ApplyTime, the parse freed,
+// then the outcome told. A refusal before ApplyTime is no write the page made, and is not told, as the route's is not.
+// There is no Host, type or socket to check: the body comes from the bench, not a phone. Host-tested beside the route
+// (portal_api_bench_test): every body answered, saved and told as the route answers, saves and tells it.
+BenchAnswer BenchTimeWrite(const char *body)
+{
+    const size_t got = body != nullptr ? std::strlen(body) : 0;
+    if (got > kMaxTime) {
+        return {StatusOf("too_large"), "too_large"};
+    }
+    char text[kMaxTime + 1];
+    std::memcpy(text, body != nullptr ? body : "", got);
+    cJSON *parsed = got == 0                            ? cJSON_CreateObject()
+                    : Nesting(text, got) <= kMaxNesting ? cJSON_ParseWithLength(text, got)
+                                                        : nullptr;
+    Wipe(text, sizeof(text));
+    if (!cJSON_IsObject(parsed)) {
+        FreeBody(parsed);
+        return {StatusOf("bad_value"), "bad_value"};
+    }
+    uint16_t status = 200;
+    WriteOutcome outcome;
+    const char *refusal = ApplyTime(parsed, nullptr, &status, &outcome);
+    FreeBody(parsed);
+    Tell(Tells(PageWrite::kTime), outcome, refusal, status);
+    if (refusal != nullptr) {
+        ESP_LOGI(kTag, "a bench write refused: %s", refusal);  // the code alone, as the route's
+        return {StatusOf(refusal), refusal};
+    }
+    return {status, nullptr};
+}
+#endif
 
 esp_err_t RegisterApi(httpd_handle_t server)
 {
@@ -334,6 +504,7 @@ esp_err_t RegisterApi(httpd_handle_t server)
         {.uri = "/api/wifi/saved", .method = HTTP_DELETE, .handler = DeleteSaved, .user_ctx = nullptr},
         {.uri = "/api/key", .method = HTTP_PUT, .handler = PutKey, .user_ctx = nullptr},
         {.uri = "/api/key", .method = HTTP_DELETE, .handler = DeleteKey, .user_ctx = nullptr},
+        {.uri = "/api/time", .method = HTTP_PUT, .handler = PutTime, .user_ctx = nullptr},
     };
     static_assert(sizeof(kRoutes) / sizeof(kRoutes[0]) == kApiRoutes, "kApiRoutes counts the routes");
     for (size_t i = 0; i < sizeof(kRoutes) / sizeof(kRoutes[0]); ++i) {

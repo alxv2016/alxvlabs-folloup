@@ -47,7 +47,7 @@ void ShowStar()
 
 // The key's news, under the display's lock: the record Settings reads, the hook that asks Settings to tell it, and
 // what the last pass saw of the key (a key stored, the service's count of stores, a key refused).
-void (*s_news_hook)() = nullptr;
+bool (*s_news_hook)() = nullptr;
 KeyNews s_news = {KeyNewsKind::kNone, 0, true};
 bool s_configured = false;
 uint32_t s_stores = 0;
@@ -85,11 +85,10 @@ void ShowKeyNews()
         return;
     }
     s_news = {kind, s_news.generation + 1, false};
-    if (s_news_hook != nullptr) {
-        s_news_hook();
-    }
-    // Told only on Settings, on top: a saved or a deleted Settings did not take is dropped here, and a refusal waits for it.
-    if (kind != KeyNewsKind::kRefused) {
+    const bool held = s_news_hook != nullptr && s_news_hook();
+    // Told only on Settings, on top: a saved or a deleted Settings neither told nor held there (behind a toast, the lock screen's news, the unlock
+    // sound or a press still at work) is dropped here, and a refusal waits for it.
+    if (kind != KeyNewsKind::kRefused && !held) {
         s_news.told = true;
     }
 }
@@ -181,7 +180,13 @@ void MarkNewsTold()
     s_news.told = true;
 }
 
-void Start(void (*bar)(bool star), void (*news)())
+void CatchUp()
+{
+    ShowStar();
+    ShowKeyNews();
+}
+
+void Start(void (*bar)(bool star), bool (*news)())
 {
     if (lvgl_display::Lock()) {
         s_bar = bar;

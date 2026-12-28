@@ -1,9 +1,9 @@
 // What the setup page's server decides, with no ESP-IDF, so the host compiles it as it is (tests/host/portal_logic_test):
 // a refusal's HTTP status, which Host may reach the API, a write's refusals before its body is read and its nesting, a
 // query's percent-decoding, a moment in the page's form, the signal's bars, the Wi-Fi routes' refusals and a join's
-// step, the key's refusal, a failure's name, the captive DNS's answer, the phones' probes, and which half Start tries
-// and whether its retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's page has no use for left
-// out (APP_ARCHITECTURE §10).
+// step, the key's refusal, the time's decision, a failure's name, the captive DNS's answer, the phones' probes, and
+// which half Start tries and whether its retry stays armed. Ported from Byte 90's portal_logic.h with what FolloUp's
+// page has no use for left out (APP_ARCHITECTURE §10).
 //
 // Each value here is web/portal/contract.json's: the errors' statuses are its "errors" table. A change to one starts in
 // the contract.
@@ -396,7 +396,7 @@ struct Local {
 };
 
 // "YYYY-MM-DDTHH:MM:SS", exactly, a date that exists, a year from `earliest` to `latest`: the page's own form of a
-// moment, which the time route reads (a later slice) and the state writes.
+// moment, which the time route reads (DecideTime) and the state writes.
 inline bool ParseLocal(const char *s, int earliest, int latest, Local *out)
 {
     if (s == nullptr || std::strlen(s) != 19) {
@@ -423,6 +423,71 @@ inline bool ParseLocal(const char *s, int earliest, int latest, Local *out)
     }
     *out = l;
     return true;
+}
+
+// PUT /api/time's body as read: whether each member was sent, of any type, and its text, null when it is no string.
+struct TimeFields {
+    bool zone_sent = false;
+    const char *zone = nullptr;
+    bool local_sent = false;
+    const char *local = nullptr;
+    bool source_sent = false;
+    const char *source = nullptr;
+};
+
+// What PUT /api/time asks of the clock, or its refusal.
+struct TimeDecision {
+    const char *refusal = nullptr;  // bad_value, or null
+    int zone = -1;                  // the zone's index in the catalogue, -1 when none was sent
+    bool set_local = false;         // a moment was sent: `local` becomes the clock
+    // `local` is the phone's clock (source "phone", Sync time): network time stays on. Else it is set by hand (source
+    // "hand" or none, Set by hand), which holds against network time until Sync on the Sticky.
+    bool from_phone = false;
+    Local local;
+};
+
+// The source PUT /api/time names: "phone" or "hand". False for any other, or for one that is no string.
+inline bool ReadTimeSource(const char *source, bool *from_phone)
+{
+    const bool phone = source != nullptr && std::strcmp(source, "phone") == 0;
+    *from_phone = phone;
+    return phone || (source != nullptr && std::strcmp(source, "hand") == 0);
+}
+
+// PUT /api/time's decision, before anything is applied: neither member sent is bad_value; so is a zone that is not
+// one of `zones` (the state's names, timezone_service's catalogue in its order), a moment not in ParseLocal's form
+// within `earliest` to `latest`, Time's Year roller, or a source that is not "phone" or "hand" or comes with no
+// moment. Any other member is left alone, as the page's mock leaves it.
+inline TimeDecision DecideTime(const TimeFields &f, const char *const *zones, int zone_count, int earliest, int latest)
+{
+    TimeDecision d;
+    if ((!f.zone_sent && !f.local_sent) ||
+        (f.source_sent && (!f.local_sent || !ReadTimeSource(f.source, &d.from_phone)))) {
+        d.refusal = "bad_value";
+        return d;
+    }
+    if (f.zone_sent) {
+        for (int i = 0; f.zone != nullptr && i < zone_count; ++i) {
+            if (zones[i] != nullptr && std::strcmp(f.zone, zones[i]) == 0) {
+                d.zone = i;
+                break;
+            }
+        }
+        if (d.zone < 0) {
+            d.refusal = "bad_value";
+            d.from_phone = false;
+            return d;
+        }
+    }
+    if (f.local_sent) {
+        d.set_local = ParseLocal(f.local, earliest, latest, &d.local);
+        if (!d.set_local) {
+            d.refusal = "bad_value";
+            d.zone = -1;
+            d.from_phone = false;
+        }
+    }
+    return d;
 }
 
 // ---- The captive DNS ---------------------------------------------------------------------------------------------

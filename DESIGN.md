@@ -322,6 +322,10 @@ motion:
     duration: 0ms
     delay: 500ms
     timingFunction: steps(1, start)
+  toast-dwell:  # a toast's outcome leaves by itself this long after it shows; a wait has no dwell (Components → The kit → Toast)
+    duration: 0ms
+    delay: 5000ms
+    timingFunction: steps(1, start)
 sound:  # the buzzer's words, each in the agent deck's note format: wave, a start and an end pitch (0 for no slide), a length, on or off; a pitch of 0 is a rest (Motion → Sound)
   band-low: 2000Hz   # every pitch at or above, round the buzzer's 4 kHz resonance
   band-high: 6000Hz  # and at or below
@@ -1202,9 +1206,10 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   `motion.password-reveal`, once per character (Exceptions → A password's last character).
 - **A covered screen stops updating itself** — while a sheet, a dialog or the keyboard stands over it, its own updates wait,
   and when it is uncovered it reads again at once.
-- **Nothing leaves on a timer** — a message stays until the next change of screen or its caller retracts it; a toast's outcome is retracted by the
-  next button or touch not on the control that raised it (Components → The kit → Toast). One exception: a masked field's last
-  typed character (Exceptions → A password's last character, `motion.password-reveal`).
+- **Two things leave on a timer, and nothing else** — a toast's outcome leaves `motion.toast-dwell` after it shows, or sooner at the next button or
+  touch (Components → The kit → Toast; Exceptions → The toast's outcome leaves by itself), and a masked field's last typed character hides
+  (Exceptions → A password's last character, `motion.password-reveal`). Every other message stays until the next change of screen or its caller
+  retracts it: the status line, a toast's wait, a dialog.
 
 ### Sound
 
@@ -1492,7 +1497,7 @@ serves, reached and used by the keys and by touch.
     and Next wrap, from 5 of 5 to 1 of 5. With one follow-up they are absent.
   - **The walk** is the words, Close, Previous, Next. Opening puts the focus on the words, and Close gives it back to the footer's Sticky tile.
   - **None, or no SD card,** is the empty page, the pin and one line, with Close alone.
-  - **Behind it:** the page behind is out of the walk and shows no ring, and a touch outside the card is eaten. Nothing times out, and the
+  - **Behind it:** the page behind is out of the walk and shows no ring, and a touch outside the card is eaten. The card does not time out, and the
     device does not sleep while it is open. A toast raised while it is up is the toast's own.
 - **Vibe check** (`vibe-check`) — one idea at a time, a routed screen on the Sticky's template: the status bar, the title in `headline`, the panel, the global footer.
   - **The panel** is the Sticky's card, `spacing.md` in from the glass's sides, `spacing.lg` under the title and ending at the footer, flat on the page: the same `band` edge, 2 px, and
@@ -1521,7 +1526,7 @@ serves, reached and used by the keys and by touch.
   - **The actions** (OK or a tap on a note) are the actions sheet, titled "Today, 9:15 AM": Open, Follow up or Remove follow-up, Make it a to-do, Delete, and Cancel in the foot.
     Follow up sets the pin and Remove follow-up clears it; the note stays in Notes. Make it a to-do is the one action that changes a kind: the note leaves Notes. Delete asks first ("Delete this note?", opening on Cancel).
   - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "Note deleted", "Added to follow-ups", "Removed from follow-ups", "Moved to to-dos", a refusal's error, and a transcription's wait, done or error.
-    While a toast covers the focused note its ring is off and the focus stays; the next press takes an outcome away and shows the ring again (Exceptions → The toast covers what is under it).
+    While a toast covers the focused note its ring is off and the focus stays; an outcome leaves after 5 s or at the next press, and the ring shows again (Exceptions → The toast covers what is under it).
   - **Empty** is the empty state with the bulb (Exceptions → Vibe check's empty bulb) and "No notes yet"; **no card** is "No SD card" with the slashed mic.
 - **To-dos** (`todos`) — every to-do, a routed screen on the timeline: the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer.
   - **The list** is the Timeline (above) with the checkbox's mark on its rows: off is the light dither in its outline, done is black with the white 16 × 12 check, and a done to-do keeps its place and is never greyed.
@@ -1530,7 +1535,7 @@ serves, reached and used by the keys and by touch.
   - **The actions** (OK or a tap on a to-do) are the actions sheet, titled "Today, 9:15 AM": Open, Follow up or Remove follow-up, Mark complete or Mark incomplete, Delete, and Cancel in the foot.
     Follow up sets the pin and Remove follow-up clears it. Mark complete ticks the box and Mark incomplete unticks it, in place. Neither changes a kind or a place. Delete asks first ("Delete this to-do?", opening on Cancel).
   - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "To-do deleted", "Added to follow-ups", "Removed from follow-ups", "Marked complete", "Marked incomplete", a refusal's error, and a transcription's wait, done or error.
-    While a toast covers the focused to-do its ring is off and the focus stays; the next press takes an outcome away and shows the ring again (Exceptions → The toast covers what is under it).
+    While a toast covers the focused to-do its ring is off and the focus stays; an outcome leaves after 5 s or at the next press, and the ring shows again (Exceptions → The toast covers what is under it).
   - **Empty** is the empty state with the task mark (Exceptions → To-dos' empty task mark) and "No to-dos yet"; **no card** is "No SD card" with the slashed mic.
 - **Details** (`details`, with a recording's id) — one recording, a routed screen with no card: the status bar, the title, the header line, the words, the foot and the global footer.
   Open on Follow-ups, Notes and To-dos reaches it, and Back returns to that list.
@@ -1743,23 +1748,34 @@ serves, reached and used by the keys and by touch.
     32 px). Its foot stands `spacing.lg` above the screen's lowest controls (Summary's button, the footer's tiles on Home), so the card and its offset clear
     those controls' rings and it grows upward from there. A toast over a screen's foot buttons stands elsewhere: a recording's news over Summary, Details or Vibe check, and any toast over Time or Wi-Fi, whose foot is the buttons' foot (Exceptions → A recording's news covers a screen's foot buttons).
   - **What it covers:** whatever is under it, content and controls, with their rings. A wait covers what is under it until its outcome replaces it, and an
-    outcome covers it until the next press, which takes it away in the same refresh (the person, 2026-12-06). The layout does not move for it: on Summary it
-    stands over the view's last lines (Exceptions → The toast covers what is under it).
+    outcome covers it until it leaves, after its 5 s or at the next press, which takes it away in the same refresh (the person, 2026-12-06 and
+    2026-12-27). The layout does not move for it: on Summary it stands over the view's last lines (Exceptions → The toast covers what is under it).
   - **Kinds:** a wait and an info (the info mark), a done (the task mark) and an error (the warning mark; Exceptions → The toast's marks). A done says a thing worked;
     an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network, "Recording discarded" and "Gemini
     key deleted". The mark is
     centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
-  - **How it lives:** a wait stays until its outcome replaces it, in place. An outcome stays until the next button or touch, which still does its own job
-    and takes the toast away in the same refresh, or until the screen changes (the person, 2026-11-30); a press on the control that raised it keeps it (below). Nothing times out, so no refresh happens without a press
-    behind it. The same kind and words again draw nothing and still sound. It is no stop and takes no focus. A hold of OK is a press for this: it takes an
-    outcome away and leaves a wait, which a busy control's linked reason needs.
+  - **How it lives:** a wait stays until its outcome replaces it, in place; it has no timer. An outcome, done, info or error, leaves by itself
+    `motion.toast-dwell`, 5 s, after it shows (the person, 2026-12-27: "The toast should ALWAYS dismiss on it's own after a few seconds"; "5 seconds";
+    "Waits stay"). Sooner, the next button or touch takes it away, which still does its own job, in the same refresh, or the screen changes; a press on
+    the control that raised it keeps it (below). A new toast has its own 5 s, and so has the same news told again. Leaving by itself is leaving as at a
+    press: one refresh, the ring back on the control it covered (below, the buttons being the input), no sound, and a busy control's wait shown again
+    where it replaced one (States → Busy). No countdown or bar shows the time left. While the panel sleeps with the glass held, no toast is on it, so
+    one that arrives then has its whole 5 s from the wake's frame on the glass, whatever wakes it: a pickup, USB plugged in, or a press. While such an outcome waits unseen,
+    the waking press — UP, DOWN, OK or a touch — only wakes, and takes nothing away; the next press does what any press does (the person,
+    2026-12-27, chose "Keep it for 5 s"). The Sticky does not sleep while an outcome still has time to stand (Focus and input). The same kind
+    and words again draw nothing and still sound. It is no stop and takes no focus. A hold of OK that starts a recording takes an outcome away and
+    leaves a wait, which a busy control's linked reason needs.
   - **A finger on the toast** only takes an outcome away, as a button's press does: nothing under it is pressed or swiped. A wait stays, and nothing
     under it is reached either. The box has no action and no pressed look (the person, 2026-12-27: a tap on a toast only takes the toast away).
   - **A press on the control that raised it** — Summarize's cause toast, raised by pressing Summarize — leaves it standing, by OK's key-down or a finger
     landing on it (on a toggle, anywhere on its row). The press's job comes at the release and says the same news again, which draws nothing and sounds again.
     So there is one draw for the toast and no refresh for the second press. Taking it away as the press begins and drawing it again at the release would
-    refresh twice and blink (the person, 2026-12-27, "Toast stays on tap"). It leaves, in the press's own work, when the focus moves off that control (UP, DOWN) or a finger
-    lands anywhere else; a button on any other control takes it away at the key-down as before. Where the toast stands over the control that raised it, the control has no focus
+    refresh twice and blink (the person, 2026-12-27, "Toast stays on tap"). The press starts its 5 s again, so it cannot leave under the finger: a finger's
+    as it lands, and OK's at its release, since no 5 s run while OK is down. It leaves, in the press's own work, when the focus moves off that control
+    (UP, DOWN) or a finger lands anywhere else. A button on any other control takes it away: UP and DOWN at the key-down, OK at its release. No 5 s
+    takes an outcome down while OK is down, even one told after OK went down, so an OK that went down while the toast stood never presses the covered control. A hold of OK presses
+    nothing. A hold that starts no recording and tells nothing leaves the outcome standing and starts its 5 s again at the release; one refused with an
+    error, Mic off or a recorder that won't start, replaces the outcome with that error. Where the toast stands over the control that raised it, the control has no focus
     for a button to press: any button takes the toast away, rings the control and presses nothing. A finger on whatever part of it still shows leaves the toast up; a finger on the toast is
     the toast's (Exceptions → The toast covers what is under it). A press on it that now does a different job takes the toast down: Format SD's,
     once a card is in, asks to format.
@@ -1767,7 +1783,8 @@ serves, reached and used by the keys and by touch.
     lasts (FOLLOUP_UI_PORT §9).
   - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
     FolloUp screen, only the kit page's `kit.status`; a screen that gets news uses one or the other, never both. Summary and the screens ported after it use the toast.
-  - **Cost:** showing or hiding it is one partial refresh of its box.
+  - **Cost:** showing or hiding it is one partial refresh of its box, an outcome's leaving by itself among them: it counts toward the twenty like any
+    partial (Motion).
 - **Wait indicator** — still words and a segmented progress bar, stepping no faster than every 5 s.
 - **Progress bar, step bar, page dots** — round-capped pieces `spacing.progress` high (the one that runs out first
   `spacing.progress-lead`): a black fill from the left, `spacing.sm` of white, the rest of the track in the light dither;
@@ -1889,7 +1906,7 @@ serves, reached and used by the keys and by touch.
   as Disabled says; the wait's toast is its reason, linked to it. The ring leaves it for the segment's chosen half, as a disabled control's does, and comes back
   only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
   the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while a transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
-  When that outcome goes at the next press and the transcription still runs, the wait shows again, so a busy Transcribe always has a toast on screen as its reason (the person, 2026-12-06).
+  When that outcome goes, after its 5 s or at the next press, and the transcription still runs, the wait shows again, so a busy Transcribe always has a toast on screen as its reason (the person, 2026-12-06).
   Summarize's and Format SD's waits come back the same way, after a recording's outcome has replaced them.
   The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
   "No transcript", a half line below it, its linked reason.
@@ -1906,7 +1923,7 @@ serves, reached and used by the keys and by touch.
   alone sit lighter than their ground; don't rely on a 1 px line.
 - Don't use a weight under 600, except `body` and `caption-regular` at 400, or a size under `caption`. A lighter weight breaks up at one bit a pixel;
   `body`'s 3 px strokes keep its gaps open (Typography → Face).
-- Don't time anything to leave — but for a password's last typed character (Exceptions).
+- Don't time anything to leave — but a toast's outcome and a password's last typed character (Exceptions).
 - Don't trigger two full refreshes back to back — one full refresh's own time apart at the least.
 
 ## Focus and input
@@ -1919,7 +1936,7 @@ serves, reached and used by the keys and by touch.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
 - **Holding OK records, on every screen** — OK is the AI button: a hold records and its release opens the save sheet. A hold never goes
   back or cancels; Back, Cancel and Skip on the glass do. The recording starts when the hold is taken, at 1 s, with no preview of the tile before it, and ends at its release or at 10 s.
-  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes; a standing wait stays, as it does for a press. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card, or while a
+  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes; a standing wait stays, as it does for a press. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card or while it formats, or while a
   recording is being written or a transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that closes with no row chosen is Exceptions → The save sheet has no Cancel's.
   The one exception is the lock screen: locked, a hold does nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
 - **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to
@@ -1930,11 +1947,23 @@ serves, reached and used by the keys and by touch.
   The chord's own keys, still down, do nothing when released, and the chord does nothing while another dialog or the keyboard is open. Ok sounds the press's tick alone and the
   status bar shows the power mark (Components → Status bar); on USB, which keeps the board powered, it sleeps until a key (STICKY_HARDWARE_SPECS §5.3).
   A touch cannot open it.
+- **While the SD card formats, nothing responds** — from Format in "Format SD card?" to the format's outcome, every key and touch is dropped
+  with no tick, "Hey Sticky" starts no recording and the Sticky never sleeps. So nothing locks the Sticky, leaves Settings or opens over it (the
+  person, 2026-12-28: "the user should not be able to navigate away from the page or be able to lock the screen until formatting is done").
+  The wait says so: "Nothing responds." Once the card is asked to format, the Sticky waits for its outcome however long it takes, since a slow
+  card and a stuck one look the same, and tells it with its toast and sound (the person, 2026-12-28: "Wait for the card"). A slow card keeps
+  "About N seconds" past N: the glass cannot redraw while the card holds the shared bus (the person, 2026-12-28: "Leave it"). Only a format that
+  never asked the card gives up, past three times its estimate and at least 2 minutes. The card is untouched, so it says "Couldn’t format the
+  SD card. Try again." with its sound, and presses act again. The person, 2026-12-28: "It should fail and give up, show a toast and allow the
+  user to ether try again or move on".
 - **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep mark added to the status
   row; the lock screen's clock, when locked. The Sticky sleeps in two stages (the person's, 2026-12-23), and never while USB is plugged in:
   after 3 minutes still and untouched it sleeps, the panel off and the glass keeping its frame with the sleep mark, and a key, a touch or picking the Sticky up wakes it —
-  OK's waking press does nothing else, while UP, DOWN and a touch act as they would awake (the earlier firmware's); after 30 minutes it
-  sleeps deeper, and only OK wakes it, and that press does nothing else.
+  OK's waking press does nothing else, while UP, DOWN and a touch act as they would awake (the earlier firmware's), unless an outcome toast that arrived while it
+  slept is waiting: then any waking press only wakes (Components → The kit → Toast). After 30 minutes it
+  sleeps deeper, and only OK wakes it, and that press does nothing else. It never sleeps while a toast's outcome still
+  has time to stand. The sleep waits for the toast to leave, and the 3 minutes count again from then (Components → The
+  kit → Toast).
 - **The first button press shows the focus ring and moves nothing**; the next moves it, and focus wraps at the ends of
   a list. With no ring on the glass — a screen just opened, a sheet or a dialog opened by touch, or after a touch — the
   first UP, DOWN or OK rings the focused control and moves and presses nothing; only the next acts, so the
@@ -2012,16 +2041,21 @@ serves, reached and used by the keys and by touch.
   recording's start and stop each have words on the glass, and so has a status line's news, in the band a screen that
   can get it reserves. Sounding today: every press's tick; the end of a list, text view, section view, pager, slider, carousel, roller and timeline; a recording's
   start and stop and its failure; and a status line's or a toast's success and failure — reading the card's, on the bench. A wait's sound
-  is an open item, and the product's own outcomes — a capture saved, a sync — have none until they exist.
+  is an open item, and the product's own outcomes — a capture saved, a sync — have none until they exist. A setup page
+  write sounds on the Sticky with its words on the page, not the glass (Exceptions → A setup page write sounds on the
+  Sticky).
 - **The status line is a fixed band under the title, not near the focused control** — it keeps a ring from being covered
-  (WCAG 2.4.11), and what a control did is also in place. The toast does not: it covers what is under it until its outcome or the next press, rings
+  (WCAG 2.4.11), and what a control did is also in place. The toast does not: it covers what is under it until it leaves (a wait at its outcome, an outcome after 5 s or at the next press), rings
   included (Exceptions → The toast covers what is under it).
 - **A page of facts has a stop, so the keys reach every page** — WCAG 2.1.1; the ring is the ordinary one, black on
   white at 21 : 1, round the page, never covered by the status band above or the footer below (2.4.7, 2.4.11).
 - **Contrast** — DESIGN → Colors → Contrast floors, on both refreshes.
 - **Text size** — nothing under `caption`; a larger text setting that steps every role up one is open.
-- **No time limits** — nothing leaves on a timer, but for a password's last typed character, which is feedback and
-  loses nothing when it hides (Exceptions → A password's last character).
+- **No time limits** — no control or entry times out. A recording has limits: a clip stops at 10 s, held or not
+  (`recording_service::kMaxRecordingMs`; Focus and input). A hands-free recording also ends after 1.5 s of pause once speech
+  is heard, or after 4 s with no speech (`record_rules.h`'s `kPauseMs` and `kLeadInMs`; FOLLOUP_UI_PORT §20). Two things leave on a timer: a
+  password's last typed character, which is feedback and loses nothing when it hides (Exceptions → A password's last character), and a toast's
+  outcome, 5 s after it shows, which is a declared exception (Exceptions → The toast's outcome leaves by itself).
 - **Flashing** — a full refresh is rare and never repeated back to back; whether one counts as more than three flashes
   a second is open.
 - **Plain language** — one task per screen, and a destructive action asks first in a dialog.
@@ -2037,7 +2071,8 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | --- | --- | --- |
 | WCAG 1.1.1 Non-text content | Partially supports | Icons and marks have visible words or are conventional; no programmatic or spoken alternative exists on a closed device |
 | 1.3.1 Info and relationships | Partially supports | Structure is shown by titles, groups, the ring and the chosen inversion; it is not exposed programmatically and there is no audio |
-| 2.4.2, 2.4.3, 2.4.6, 2.4.7, 2.4.11 | Supports, with one declared exception | A title on every screen, one focus order, descriptive labels, a ring on every stop never covered by a pinned bar (ACCESSIBILITY §5, FOCUS §6); the toast alone covers what is under it, until its outcome or the next press (Exceptions → The toast covers what is under it) |
+| 2.4.2, 2.4.3, 2.4.6, 2.4.7, 2.4.11 | Supports, with one declared exception | A title on every screen, one focus order, descriptive labels, a ring on every stop never covered by a pinned bar (ACCESSIBILITY §5, FOCUS §6); the toast alone covers what is under it, until it leaves (Exceptions → The toast covers what is under it) |
+| 2.2.1 Timing Adjustable | Partially supports | No control or entry has a time limit. A recording stops at 10 s, and a hands-free one after 1.5 s of pause or 4 s with no speech, with no setting to lengthen either (Accessibility → No time limits). A toast's outcome leaves 5 s after it shows, with no setting to turn it off or lengthen it (Exceptions → The toast's outcome leaves by itself) |
 | 1.3.3 Sensory characteristics | Supports | Keys are named ("UP", "OK"), never by their position or shape |
 | 2.5.1, 2.5.2, 2.5.7, 2.5.8 Pointer inputs and target size | Supports | Every gesture has a key alternative; a touch target is at least `spacing.target` |
 | 3.3.1 Error identification | Partially supports | An error is said in words on the glass; there is no spoken form (EN 301 549 5.1.3.15) |
@@ -2048,7 +2083,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
 | EN 301 549 5.1.4 Closed functionality: text size | Partially supports | The smallest role is `caption`, 26 px; the visual angle at a stated viewing distance is not computed (Open items → The viewing distance) |
-| EN 301 549 5.1.5 Visual identification of audio | Partially supports | Every outcome sound has words on the glass. A press's tick and the end-of-list double tick have nothing on it (Open items → A press answered without sound) |
+| EN 301 549 5.1.5 Visual identification of audio | Partially supports | Every outcome sound has words on the glass, but a setup page write's, whose words are on the page (Exceptions → A setup page write sounds on the Sticky). A press's tick and the end-of-list double tick have nothing on it (Open items → A press answered without sound) |
 | EN 301 549 5.5.2 Identification of controls | Partially supports | The three keys are found by touch; the touch screen and the AI button's role are not |
 | EN 301 549 5.7 Key repeat | Does not support | A held UP or DOWN repeats after `motion.key-repeat-delay`, 600 ms, then every `motion.key-repeat-period`, 500 ms, and neither can be adjusted or turned off (Open items → A setting for the keys' repeat) |
 | Section 508 402.2 Speech output | Does not support | A display screen with no speech output; not a status-indicator-only screen |
@@ -2139,17 +2174,17 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
 A masked field shows the last character typed in the clear for a moment, and then a bullet.
 
 - **What:** the last typed character of a password field shows in the clear for `motion.password-reveal`, 1500 ms, and
-  then becomes a bullet — one redraw by a timer — against Motion → Waits and things that update on their own ("nothing
-  updates on its own faster than every 5 s"; "nothing leaves on a timer"), Accessibility → No time limits and Do's and
-  Don'ts' "don't time anything to leave".
+  then becomes a bullet, one redraw by a timer. That goes against Motion → Waits and things that update on their own
+  ("nothing updates on its own faster than every 5 s"). It is one of the two timed leavings that Accessibility → No
+  time limits allows, and that Do's and Don'ts' "don't time anything to leave" names.
 - **Why:** the key-by-key walk gives no other proof of what was typed, and a wrong character costs five to nine refreshes to
   find and fix; BYTE-90 does it, with LVGL's own password show time of 1.5 s (the person's decision, superseding the
   keyboard's earlier "no last-character reveal"). The eye shows the whole password at any time, so the timer hides nothing the
   person cannot ask for.
-- **Where it stops:** a masked field only, its last character only, once per character and never repeating; the time ends
-  at once on the next typing press, Delete, the eye or the keyboard closing; no other word or message leaves on a timer; it is
-  feedback and not a limit on a task — nothing the person needs expires (WCAG 2.2.1). The hide is no press: it counts none
-  toward the partial limit (Motion).
+- **Where it stops:** a masked field only, its last character only, once per character and never repeating. The time ends
+  at once on the next typing press, Delete, the eye or the keyboard closing. No other word or message leaves on a timer
+  but a toast's outcome (The toast's outcome leaves by itself). It is feedback and not a limit on a task: nothing the
+  person needs expires (WCAG 2.2.1). The hide is no press: it counts none toward the partial limit (Motion).
 
 ### The unlit bars of the signal glyph
 
@@ -2433,7 +2468,7 @@ A toast carries one of three marks, the person's own art, against Components →
 
 ### The toast covers what is under it
 
-The toast floats over the page and covers whatever stands under it — content, controls and their rings — until its outcome replaces it or the next press takes it away.
+The toast floats over the page and covers whatever stands under it — content, controls and their rings — until it leaves: a wait when its outcome replaces it, an outcome after 5 s or at the next press.
 
 - **What:** a focusable control, or part of its ring, can be hidden by the toast while it stands, against the kit's rule that a ring is never covered by anything
   pinned (Accessibility; WCAG 2.2's 2.4.11). On Summary the toast stands over the view's last lines and its ring's lower edge, 26 px type and nine lines
@@ -2444,10 +2479,10 @@ The toast floats over the page and covers whatever stands under it — content, 
   A button that takes an outcome away only rings that control and presses nothing. A finger takes the ring as it does anywhere, so none comes back after a touch.
   A wait stays, and a press shows the ring over it. On
   Home it stands over the rows above the footer. The toast's foot stands `spacing.lg` above the lowest controls, so those stay clear, and the layout does not
-  move for it. Over Welcome the lowest controls are Back and Next, which stay clear; the toast covers Skip, the counter and the dots, which stand above them. A focused Skip loses its ring while the toast covers it, as a focused note does on Summary and Vibe check; the focus stays, and the next press takes an outcome away and shows the ring again (the person, 2026-12-07, "Match Summary").
-- **Why:** the person accepted it (2026-12-06) rather than move the layout or shorten the approved words. The news is transient and nothing times out: a wait ends
-  with its outcome, an outcome ends at the next press (one on the control that raised it keeps it: Components → The kit → Toast), which brings the ring back, so an outcome never hides a ring past the person's next act
-  (on Summary a wait can, until its outcome lands). The toast takes no focus, so the walk is unchanged, and a finger on it reaches nothing under it. Its words are whole on the glass.
+  move for it. Over Welcome the lowest controls are Back and Next, which stay clear; the toast covers Skip, the counter and the dots, which stand above them. A focused Skip loses its ring while the toast covers it, as a focused note does on Summary and Vibe check; the focus stays, and the outcome leaves after 5 s or at the next press, and the ring shows again (the person, 2026-12-07, "Match Summary").
+- **Why:** the person accepted it (2026-12-06) rather than move the layout or shorten the approved words. The news is transient. A wait ends
+  with its outcome. An outcome ends 5 s after it shows or at the next press, and a press on the control that raised it keeps it (Components → The kit → Toast).
+  Its going brings the ring back, so an outcome never hides a ring past 5 s or the person's next act. On Summary a wait can, until its outcome lands. The toast takes no focus, so the walk is unchanged, and a finger on it reaches nothing under it. Its words are whole on the glass.
 - **Where it stops:** the toast, on every screen that uses it. The status line, a band, still never covers a control or a ring.
 
 ### A recording's news covers a screen's foot buttons
@@ -2462,8 +2497,22 @@ A recording's toast over Summary, Details or Vibe check, and any toast over Time
 
   Over every other screen the news stands at the footer's tiles as before. The buttons' rings and presses are out of reach while they are covered, as under any toast (Exceptions → The toast covers what is under it).
 - **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too", and for Time and Wi-Fi "Cover the button, both"): a recording's news can arrive over any screen, and the foot rule would have left a button's
-  edge showing round the card. The news is transient and goes at the next press.
+  edge showing round the card. The news is transient and goes after 5 s or at the next press.
 - **Where it stops:** the news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top, and every toast Time and Wi-Fi tell. Summary's, Details' and Vibe check's own toasts stand as their sections say.
+
+### The toast's outcome leaves by itself
+
+A toast's outcome leaves 5 s after it shows, with no press.
+
+- **What:** a message removed by a timer, against "no time limits" (Accessibility; WCAG 2.2's 2.2.1 Timing Adjustable): a done, an info or an error
+  leaves `motion.toast-dwell`, 5000 ms, after it shows. No setting turns it off or lengthens it, and no countdown shows the time left.
+- **Why:** the person asked for it (2026-12-27, "The toast should ALWAYS dismiss on it's own after a few seconds", then "5 seconds" and "Waits
+  stay"), superseding the 2026-11-30 rule that nothing on the glass leaves on a timer. A toast covers content and controls, and one left standing
+  kept them covered until someone pressed. What it cost: a person who looks away, or reads slowly, can miss the words; the outcome's sound still says
+  a thing worked or failed, and nothing is taken back.
+- **Where it stops:** a toast's outcome only. A wait has no timer and stays until its outcome. The status line, dialogs, sheets, empty states and
+  the words linked to a disabled control stay as they are. A press on the control that raised a toast starts its 5 s again (Components → The kit →
+  Toast).
 
 ### Summary's empty star
 
@@ -2528,6 +2577,20 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
   Card 3's picture stands 5 px below the card's inner foot (y 624, in the card's 20 px inset, its edge clear at 639) to keep the 24 under its words, which end 5 px
   lower with the deeper "p" and "q" (Typography → Face); the person chose "Lower picture 5 px" (2026-12-25).
 - **Where it stops:** Welcome's cards, through `CarouselOptions`. The words read right on a V1.0 and a V2.0 (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §18).
+
+### A setup page write sounds on the Sticky
+
+A setup page write sounds on the Sticky with its words on the page.
+
+- **What:** a sound with no words on the glass, against Accessibility's "every outcome in words" on the glass. Each write the phone's setup page
+  makes but a scan sounds once its outcome has happened: `sound.success` when it took, `sound.error` when it failed. A join sounds when it lands or fails.
+  Its words are the page's, beside the person's finger. The glass draws no new toast; what changed shows where it lives, such as the bar's Wi-Fi mark or
+  Time's rollers. With Settings on top a key's own toast sounds instead, once. With another toast standing on Settings the cue sounds, and the
+  key's toast waits and is told, with its own sound, when that toast goes (the person, 2026-12-28, "Show it after"). Nothing sounds while a
+  recording is open: no cue, and a key's toast is dropped as when Settings is covered.
+- **Why:** the person asked for it (2026-12-27, "There should be a sound cue on device with any change in the web portal", then "Success + error"): the
+  person at the phone hears that the Sticky took the change without looking up. The words stand on the page they are reading.
+- **Where it stops:** the setup page's writes (FOLLOUP_UI_PORT §19, The setup page's cue). An outcome of the glass's own keeps its words on the glass.
 
 ## Open items
 

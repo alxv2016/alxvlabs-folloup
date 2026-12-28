@@ -1,8 +1,10 @@
 // The Toast: news a screen gets, as a white card that floats over the page without taking it over — an outline, a light offset, a mark and its words —
 // standing just above the screen's lowest controls (DESIGN → Components → The kit → Toast; Elevation & Depth, level 1). A wait says a thing is
-// happening and stays until its outcome replaces it; an outcome — done, or an error — stays until the next press or touch, which does its own job as well,
-// but a press on the control that raised it, or until the screen changes. Nothing times out. It is no stop and takes no focus, and it covers what is under it — content and controls —
-// until its outcome or the next press (DESIGN → Exceptions → The toast covers what is under it).
+// happening and stays until its outcome replaces it; an outcome — done, info or error — leaves by itself
+// `motion.toast-dwell` (5 s) after it shows, and sooner at the next press or touch, which does its own job as well,
+// but a press on the control that raised it, which starts the 5 s again; or when the screen changes. It is no stop and
+// takes no focus, and it covers what is under it — content and controls — until it leaves (DESIGN → Exceptions → The
+// toast covers what is under it, The toast's outcome leaves by itself).
 //
 // A finger that lands on the card itself only takes an outcome away, as a button's press does: nothing under it is pressed or swiped. A wait's
 // card stays, and the finger still reaches nothing under it (DESIGN → Components → The kit → Toast).
@@ -28,6 +30,9 @@ namespace widgets {
 // the task mark for a done, the warning for an error. The words wrap to three lines at most for any approved string, and the toast grows to hold them, never cut (a
 // fourth line gets its room and the log says so); it is 64 px high on one line, 96 on two and 128 on three. Done and info sound `sound.success` and an error
 // `sound.error` as the words are drawn; a wait is silent. The same kind and words again redraw nothing and sound again. The words are copied.
+// An outcome is timed from this call, and from each call with the same news again; its timer is LVGL's, on LVGL's task. No time runs while OK's key is
+// down, whose press comes at its release: the key-up starts a whole 5 s, and the release's press does what any press does. The key's state is the
+// router's, kept from boot (router::OkKeyIsDown), so the first toast told under a held OK waits for the key-up too.
 //
 // `raised_by` is the control whose press raised it, when one did (Summarize's cause toast): a button pressed on it while it has the focus and the
 // toast does not stand over it, or a finger landing on what shows of it, leaves the toast standing, since its own job says the same news again, which draws nothing; and the focus moving off it takes the toast
@@ -35,8 +40,9 @@ namespace widgets {
 // nullptr: `raised_by` itself. `raised_by` nullptr: any press takes an outcome away. Under the LVGL lock.
 void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by = nullptr,
                lv_obj_t *tap_target = nullptr);
-// `gone` is called after a press, or the focus leaving the control that raised it, takes an outcome away, so a screen can show again what that outcome
-// replaced (Vibe check's wait). It is not called when a screen replaces or clears a toast itself. nullptr: none.
+// `gone` is called after a press, the focus leaving the control that raised it, or the end of its dwell takes an
+// outcome away, so a screen can show again what that outcome replaced (Vibe check's wait). It is not called when a
+// screen replaces or clears a toast itself. nullptr: none.
 void SetToastGone(void (*gone)());
 // A screen's own way to let go of `gone`: clears the callback only while it is still `gone`. The router deletes a retired screen late, after the next screen has set
 // its own, and that late delete must not take the new screen's callback away.
@@ -46,6 +52,19 @@ void ClearToast();
 bool ToastShowing();
 // A wait stands: the toast showing says a thing is happening. A hold of OK clears an outcome and leaves a wait, which is a disabled control's reason.
 bool ToastWaiting();
+// An outcome stands and its dwell is running, or waits for the wake's frame or for OK's key to come up (no dwell runs while it is down, since OK's
+// press comes at its release): it has yet to leave by itself. Auto-sleep holds the panel's sleep off while it does, so the toast has left before the
+// glass is held (DESIGN → Focus and input).
+bool ToastTimed();
+// While `held` — the panel asleep and the glass held, where a toast that lands is not yet shown — no dwell runs. Released, none runs until the next
+// refresh LVGL runs has ended — the release's full refresh, the whole screen on the glass — and then an outcome standing gets its whole 5 s. It waits
+// for LVGL's refresh-ready, not lvgl_display::AfterNextFrame, whose one slot auto-sleep, Record's save, Format SD and Shut down share. Under the
+// LVGL lock.
+void HoldToastDwell(bool held);
+// An outcome stands while the dwell is held: it landed on the held glass, and nobody has seen it yet. Auto-sleep's press gate swallows the press that
+// wakes the panel then, so the press only wakes and the toast keeps its whole 5 s from the wake's frame (DESIGN → Components → The kit → Toast). A wait
+// is never unseen. Safe from any task: it reads an atomic the toast writes on LVGL's task.
+bool ToastUnseen();
 
 // The parts of the toast that is up, for a test and for the screen audit's measures: nullptrs when none is.
 struct ToastParts {

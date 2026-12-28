@@ -60,6 +60,7 @@ wifi_service::EventHandler s_wifi_handler = nullptr;
 gemini_service::EventHandler s_gemini_handler = nullptr;
 transcription_service::EventHandler s_transcription_handler = nullptr;
 timezone_service::SyncHandler s_sync_handler = nullptr;
+web_portal::WriteHandler s_page_write_handler = nullptr;
 void (*s_status_task)(void *) = nullptr;
 void (*s_after_frame)() = nullptr;
 bool s_installed = false;
@@ -316,6 +317,23 @@ void SyncEnds(bool succeeded, bool asked)
     if (s_sync_handler != nullptr) {
         s_sync_handler(succeeded, asked);
     }
+}
+
+void PageWrites(const web_portal::WriteOutcome &outcome)
+{
+    if (s_page_write_handler != nullptr) {
+        s_page_write_handler(outcome);
+    }
+}
+
+void PageSetsTime(bool zone_changed)
+{
+    web_portal::WriteOutcome outcome;
+    outcome.write = web_portal::PageWrite::kTime;
+    outcome.result = web_portal::WriteResult::kDone;
+    outcome.zone_moved = zone_changed;
+    outcome.clock_set = !zone_changed;
+    PageWrites(outcome);
 }
 
 void TranscriptionEnds(const char *transcript, const char *error_code)
@@ -759,6 +777,7 @@ esp_err_t Start()
 }
 void Stop() { s_portal = false; }
 bool Running() { return s_portal; }
+void SetWriteHandler(WriteHandler handler) { world::s_page_write_handler = handler; }
 }  // namespace web_portal
 
 // --- Wi-Fi --------------------------------------------------------------------------------------------------------------

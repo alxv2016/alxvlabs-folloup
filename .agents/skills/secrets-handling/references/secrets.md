@@ -198,8 +198,8 @@ and no copy lives longer than its use.
   on; the service saves it from its worker once the join lands.
 - **A service with no worker of its own is called from a short task with an internal stack.** The page's Gemini key
   is saved and deleted on `portal_save`, made for the one save by `web_portal`'s `RunOnInternalStack` and waited for,
-  so the answer says whether NVS took it. `gemini_service::SetApiKey` copies the key onto that stack, trimmed, before
-  the write, and wipes it after.
+  so the answer says whether NVS took it. The page's time, no secret, is saved on it the same way.
+  `gemini_service::SetApiKey` copies the key onto that stack, trimmed, before the write, and wipes it after.
 
 Sources: ESP-IDF Programming Guide, "Support for External RAM" (task stack placement).
 

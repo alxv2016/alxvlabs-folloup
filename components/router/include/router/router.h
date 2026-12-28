@@ -8,8 +8,10 @@
 // THE LVGL LOCK. Every call here expects it held: from an LVGL event or timer, which already hold it, or from another task
 // between lvgl_display::Lock() and Unlock(). Never from an ISR.
 //
-// WHO CALLS IT: app_shell (Init, SetRoot for home), features (their routes and screens). Never lvgl_display, ui, board,
-// devices or app_hooks: lvgl_display reaches the router only through the read hooks it is given.
+// WHO CALLS IT: app_shell (Init, SetRoot for home, and OkKeyChanged as lvgl_display's OK-key hook), features (their routes and screens, and Settings'
+// lift observer), widgets (the overlays, the status line, the hand-focus and pressed-look helpers, and the toast's press and OK-key observers and
+// OkKeyIsDown). Never lvgl_display, ui, board, devices or app_hooks: lvgl_display reaches the router only through the hooks it is given — the read
+// hooks and the OK-key hook (lvgl_display::SetOkKeyHook).
 
 #pragma once
 
@@ -133,6 +135,18 @@ void ClearRing();
 // whether or not the press goes on to do anything (the first press with no ring, which only shows it, counts). For what leaves on the next
 // press; it never decides what the press does. One observer; nullptr stops it.
 void SetPressObserver(void (*seen)());
+// A finger lifted: `lifted` runs at the read that sees the contact end, before LVGL acts on it, so a timer it starts runs after the lift's own work
+// and ahead of the frame that draws it. For what waits for a finger to lift; it never decides what the lift does. One observer; nullptr stops it.
+void SetLiftObserver(void (*lifted)());
+// OK's key went down (true) or came up (false): lvgl_display's word (lvgl_display::SetOkKeyHook), which the shell passes here. The press observer hears OK
+// only at its release, when LVGL is given the press; `held` hears of the press while it is being made, so what leaves on its own can wait for it (the
+// toast's 5 s), and of its end just before the release's press, if the release makes one: a hold, a dropped OK or the first of a pair makes none. One
+// observer; nullptr stops it. Under the LVGL lock.
+void SetOkKeyObserver(void (*held)(bool down));
+void OkKeyChanged(bool down);
+// Whether OK's key is down, as OkKeyChanged last told it: kept from boot, whether or not an observer was set yet, so the first toast that lands under a
+// held OK knows it (widgets/toast.h).
+bool OkKeyIsDown();
 // Whether the press the observer is being told of came from the buttons (true) or a finger (false): the last input given, noted before the observer runs.
 bool LastInputWasKeys();
 // What the finger that is down landed on, as LVGL finds it — nullptr with no finger down, or on nothing that takes a press. Noted before the observer

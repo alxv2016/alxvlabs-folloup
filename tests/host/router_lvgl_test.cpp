@@ -4,9 +4,9 @@
 // the buttons while it is on top; a screen opened by a key press opens with no ring; Pop gives focus back to the control that
 // opened the screen, ringed only if it was ringed then; GoTo replaces everything above home; a route refuses an unknown id and a
 // param its screen does not take; the stack stops at kMaxDepth; Pop goes back one screen, as a screen's Back does, and a hold of
-// OK is not the router's; every root is press-locked; and with no memory
-// to defer a popped screen's deletion, its Screen and group go at once and its root after the call, nothing leaked
-// (APP_ARCHITECTURE §7).
+// OK is not the router's; every root is press-locked; with no memory
+// to defer a popped screen's deletion, its Screen and group go at once and its root after the call, nothing leaked; and the
+// lift observer hears each finger's lift once (APP_ARCHITECTURE §7).
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
@@ -384,6 +384,33 @@ void TestRetireWithNoMemory()
     s_log.clear();
 }
 
+// The lift observer hears a finger's lift once, at the read that sees it end: not at the landing, not while the finger stays down, not on a read
+// with no finger; nullptr stops it (router::SetLiftObserver).
+int s_lifts = 0;
+void OnLift() { ++s_lifts; }
+void TouchRead(bool down)
+{
+    lv_indev_data_t data{};
+    data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    lvgl_display::s_touch_hook(nullptr, &data);
+}
+
+void TestLiftObserver()
+{
+    router::SetLiftObserver(OnLift);
+    TouchRead(true);
+    TouchRead(true);
+    Check(s_lifts == 0, "a finger landing and held is no lift");
+    TouchRead(false);
+    Check(s_lifts == 1, "its lift is told once");
+    TouchRead(false);
+    Check(s_lifts == 1, "a read with no finger is no lift");
+    router::SetLiftObserver(nullptr);
+    TouchRead(true);
+    TouchRead(false);
+    Check(s_lifts == 1, "nullptr stops it");
+}
+
 }  // namespace
 
 int main()
@@ -413,6 +440,7 @@ int main()
     TestDepth();
     TestRoutes();
     TestRetireWithNoMemory();
+    TestLiftObserver();
     std::printf("router on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

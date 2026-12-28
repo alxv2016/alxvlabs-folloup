@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "FolloUp's setup page API: every path, shape and error code the page and the firmware's handlers share. Change it first; then the fixtures, the page and the handlers. Every write answers with the whole new state. Secrets are write-only: the state says whether the Gemini key is saved and Google's answer to it, never any of it. \"errors\" gives each code its HTTP status, for the handlers and the mock alike; not_json (a write that is not JSON) and timeout (a body that stopped coming) may answer any write, so no endpoint lists them; a write past its endpoint's max_body is refused too_large before it is read, so no endpoint lists that either; a value the page branches on is listed with $enum.",
+  "about": "FolloUp's setup page API: every path, shape and error code the page and the firmware's handlers share. Change it first; then the fixtures, the page and the handlers. Every write answers with the whole new state. Secrets are write-only: the state says whether the Gemini key is saved and Google's answer to it, never any of it. The Sticky sounds each page write's outcome: sound.success as it lands, sound.error when it fails or the Sticky refuses what it read. A write refused before its body is read (another host, too_large, not_json, timeout) sounds nothing, and so does a body read that does not parse or is not a JSON object (bad_value). A write answered 202 sounds nothing until its outcome, a scan is always silent, refusals included, and nothing sounds while a recording is open: no cue, and no Gemini key toast on the Sticky. \"errors\" gives each code its HTTP status, for the handlers and the mock alike; not_json (a write that is not JSON) and timeout (a body that stopped coming) may answer any write, so no endpoint lists them; a write past its endpoint's max_body is refused too_large before it is read, so no endpoint lists that either; a value the page branches on is listed with $enum.",
   "errors": {
     "bad_value": 400,
     "bad_shape": 400,
@@ -99,7 +99,7 @@
     {
       "method": "POST",
       "path": "/api/wifi/scan",
-      "about": "Starts a scan and answers 202 at once; the page polls the state until scanning is false. A scan already running is the one answered. The page asks for one as it opens, with ?auto=1 (the key `auto`, with or without a value), so the recent networks show their signal; the scan the person asks for, when they open Scan networks, has no such key. Nothing sounds on the Sticky for either. busy while a join is in flight, which a scan would end, and for the ?auto=1 ask alone while the saved network is being rejoined, which a scan would stand down; unavailable while the radio is off or the Wi-Fi service's queue is full. The network in use always carries its live signal, scanned or not, in saved and in nearby, and is listed in nearby even when the scan did not find it (a hidden name, a missed scan), so the drawer can check it and offer Disconnect; every other saved network has the last scan's, or none (in_range false) before one.",
+      "about": "Starts a scan and answers 202 at once; the page polls the state until scanning is false. A scan already running is the one answered. The page asks for one as it opens, with ?auto=1 (the key `auto`, with or without a value), so the recent networks show their signal; the scan the person asks for, when they open Scan networks, has no such key. Nothing sounds on the Sticky for either, a refusal included. busy while a join is in flight, which a scan would end, and for the ?auto=1 ask alone while the saved network is being rejoined, which a scan would stand down; unavailable while the radio is off or the Wi-Fi service's queue is full. The network in use always carries its live signal, scanned or not, in saved and in nearby, and is listed in nearby even when the scan did not find it (a hidden name, a missed scan), so the drawer can check it and offer Disconnect; every other saved network has the last scan's, or none (in_range false) before one.",
       "response": {
         "$shape": "state"
       },
@@ -111,7 +111,7 @@
     {
       "method": "POST",
       "path": "/api/wifi/join",
-      "about": "Joins a network, nearby with its password or saved without one; 202 at once, then the state's wifi.state and failure. The station starts 300 ms after the answer, so the 202 arrives before it takes the radio, and moves alone: the access point stays up, and a phone on it stays joined unless the network is on another channel.",
+      "about": "Joins a network, nearby with its password or saved without one; 202 at once, then the state's wifi.state and failure. The station starts 300 ms after the answer, so the 202 arrives before it takes the radio, and moves alone: the access point stays up, and a phone on it stays joined unless the network is on another channel. The 202 sounds nothing: success sounds once the station has joined the network asked for, error when the join fails (a wrong password, not found, another reason) or the write is refused at once. A join replaced by a newer one, or ended by Disconnect, by Wi-Fi turned off or by a scan started on the Sticky, sounds nothing.",
       "request": {
         "ssid": "Studio",
         "password": "…"
@@ -129,35 +129,43 @@
     {
       "method": "POST",
       "path": "/api/wifi/disconnect",
-      "about": "The network in use left, and kept: the station goes idle at once, its password stays saved and the next boot joins it again, as the glass's Disconnect does (a forget is DELETE /api/wifi/saved). It answers the state, with wifi.state idle and every saved network's connected false, once the station has left: half a second at most. not_found when nothing is joined, being joined or retried; unavailable when the radio is off or the Wi-Fi service's queue is full. Nothing sounds on the Sticky.",
+      "about": "The network in use left, and kept: the station goes idle at once, its password stays saved and the next boot joins it again, as the glass's Disconnect does (a forget is DELETE /api/wifi/saved). It answers the state, with wifi.state idle and every saved network's connected false, once the station has left: half a second at most. not_found when nothing is joined, being joined or retried; unavailable when the radio is off or the Wi-Fi service's queue is full; busy when the station has not left by the half second's end, as when a scan's or a join's radio work is ahead of it. Success sounds once the station has left, error on a refusal.",
       "response": {
         "$shape": "state"
       },
       "errors": [
         "not_found",
-        "unavailable"
+        "unavailable",
+        "busy"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/wifi/saved",
-      "about": "A saved network forgotten: ?ssid=Studio. Its password is erased and, when it is the network joined, being joined or retried, the station leaves it, as the glass's Forget does; the answer waits half a second at most for both. busy when the Wi-Fi service's queue is full.",
+      "about": "A saved network forgotten: ?ssid=Studio. Its password is erased and, when it is the network joined, being joined or retried, the station leaves it, as the glass's Forget does; the answer waits half a second at most for both. busy when the Wi-Fi service's queue is full; save_failed when the network is still saved at the half second's end: the erase failed, or the worker had not reached it yet. Success sounds with the answer, as the half second's wait ends, error on a refusal.",
       "response": {
         "$shape": "state"
       },
       "errors": [
         "bad_value",
         "not_found",
-        "busy"
+        "busy",
+        "save_failed"
       ]
     },
     {
       "method": "PUT",
       "path": "/api/time",
-      "about": "Any of: zone (a name from zones), local (the moment, set by hand or from the phone's clock).",
+      "about": "Any of: zone (a name from zones), local (the moment). source says where local came from. phone, from Sync time, is the phone's clock: network time stays on, and a time set by hand that held is ended. hand, from Set by hand, holds the clock against network time until Sync on the Sticky; a source left out is hand. Any other source is bad_value, and so is one sent with no local. Success sounds once the zone is kept and the clock set, error when either is not.",
       "request": {
         "zone": "North_America_Pacific",
-        "local": "2026-12-20T14:32:00"
+        "local": "2026-12-20T14:32:00",
+        "source": {
+          "$enum": [
+            "phone",
+            "hand"
+          ]
+        }
       },
       "max_body": 256,
       "response": {
@@ -171,7 +179,7 @@
     {
       "method": "PUT",
       "path": "/api/key",
-      "about": "The Gemini key saved, write-only; never read back.",
+      "about": "The Gemini key saved, write-only; never read back. Success sounds once the key is stored, error when it is refused or not stored; Google's later verdict is told on the Sticky as for a key saved there.",
       "request": {
         "agent": "gemini",
         "key": "…"
@@ -190,7 +198,7 @@
     {
       "method": "DELETE",
       "path": "/api/key",
-      "about": "The Gemini key removed: ?agent=gemini.",
+      "about": "The Gemini key removed: ?agent=gemini. Success sounds once the key is erased, error when it is not.",
       "response": {
         "$shape": "state"
       },

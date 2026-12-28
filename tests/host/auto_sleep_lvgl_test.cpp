@@ -7,7 +7,8 @@
 // wake is told; a refused sleep wakes; a wake before the frame was whole leaves the panel awake; without the accelerometer the board
 // counts as settled; and `sleep now` lets USB be until the wake. The lock screen holds nothing off (a locked Sticky sleeps on the same 3 min,
 // keeping the lock screen with the sleep mark in its row), a touch on it while awake is no activity and a touch while it sleeps wakes it
-// (FOLLOUP_UI_PORT §19, slice 8). The live model runs over the world's stand-ins
+// (FOLLOUP_UI_PORT §19, slice 8). A toast's outcome still to leave by itself holds the sleep off, and one that lands
+// while the panel sleeps keeps its 5 s for the wake, whatever press wakes it: that press only wakes (TestWakingPressKeepsToast). The live model runs over the world's stand-ins
 // (FOLLOUP_UI_PORT §6, step 3b): a recording is OK held through Record's hook and the live recorder, the card's write
 // and USB are the world's, and the panel's sleep, the held glass and the press gate are the world's display calls.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -41,6 +42,8 @@ namespace {
 lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
+void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;    // the router's, as the shell feeds it each read
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 }  // namespace
 
 namespace lvgl_display {
@@ -56,8 +59,8 @@ void ClearGroup()
     lv_group_set_editing(s_bound, false);
     lv_group_remove_all_objs(s_bound);
 }
-void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
@@ -79,7 +82,14 @@ void Check(bool ok, const std::string &what)
     }
 }
 
-void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+uint32_t s_refresh_ms = 0;  // how long a frame keeps LVGL's task in the panel's call: the wake's full refresh, in TestWakeFrameStartsDwell
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
+{
+    if (lv_display_flush_is_last(display)) {
+        s_ms += s_refresh_ms;
+    }
+    lv_display_flush_ready(display);
+}
 uint32_t Ticks() { return s_ms; }
 
 void Settle()
@@ -120,17 +130,23 @@ bool SleepChip()
 constexpr as::Device kDevice = {ReadMg, Usb, Busy, SleepChip};
 
 int s_notified = 0;
+bool s_poll_on_notify = false;  // the poll runs at once when the gate wakes it, before the gate answers: TestGateBeforeWake
 
 int64_t s_now = 0;
 constexpr int64_t kPollUs = static_cast<int64_t>(rules::kPollMs) * 1000;
 
-// Polls every 200 ms for `for_us`, as the task does.
+// Polls every 200 ms for `for_us`, as the task does. While a toast's dwell runs, LVGL's clock and timers run beside
+// it, as its own task does; only then, since these checks hold a recording open for minutes, past its own 10 s cap.
 void Run(int64_t for_us)
 {
     const int64_t end = s_now + for_us;
     while (s_now < end) {
         s_now += kPollUs;
         host_stub::g_now_us = s_now;
+        if (widgets::ToastTimed()) {
+            s_ms += rules::kPollMs;
+            lv_timer_handler();
+        }
         as::Poll(s_now);
     }
 }
@@ -145,6 +161,23 @@ bool PressNow(Press press)
 {
     host_stub::g_now_us = s_now;
     return world::press_gate(press);
+}
+
+// A press the whole way, as the board makes it: the gate first, and one it lets through goes on to LVGL's read, where the router's hooks tell the toast's
+// press observer — a button down and up, or a finger down and up on a corner of the glass with no control. True when the gate swallowed it.
+bool PressThrough(Press press)
+{
+    if (PressNow(press)) {
+        return true;
+    }
+    void (*hook)(lv_indev_t *, lv_indev_data_t *) = press == Press::kTouch ? s_touch_hook : s_key_hook;
+    for (const bool down : {true, false}) {
+        lv_indev_data_t data{};
+        data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        hook(s_keys, &data);
+    }
+    Settle();
+    return false;
 }
 
 // Puts the panel to sleep from awake: settled, then the 3 min; the frame drawn.
@@ -407,6 +440,183 @@ void TestBench()
     world::usb =false;
 }
 
+// A format holds sleep off from its yes, before the card is asked as after: the panel's sleep waits for its frame in AfterNextFrame's one slot, which
+// would take the format's ask of the card, so the card would never be asked ("Close it", the person, 2026-12-28; FOLLOUP_UI_PORT §19). Neither the
+// bench's `sleep now` nor the count sleeps it; once the format ends, the count runs again.
+void TestFormatHoldsSleep()
+{
+    world::usb = true;
+    Run(rules::kStillWindowUs + kPollUs);
+    Check(folloup::StartFormat() && folloup::Formatting() && world::FrameWaiting() && !world::formatting,
+          "Format SD's yes: the card is asked after the next frame");
+    Check(app_hooks::RunConsoleWord("sleep now"), "`sleep now` is a word");
+    Run(kPollUs);
+    Check(!Asleep() && world::FrameWaiting(), "`sleep now` before the card is asked sleeps nothing");
+    world::usb = false;
+    Run(rules::kPanelSleepUs + kPollUs);
+    Check(!Asleep(), "nor does the count, 3 min still and untouched");
+    FrameDrawn();
+    Check(world::formatting, "the frame asks the card: the format starts");
+    Run(rules::kPanelSleepUs + kPollUs);
+    Check(!Asleep(), "and while the card formats, nothing sleeps");
+    world::formatting = false;
+    world::FormatStep(storage_service::OperationPhase::kSucceeded);
+    world::Poll();
+    Check(!folloup::Formatting(), "the outcome ends the format");
+    folloup::MarkFormatTold();
+    Run(rules::kPanelSleepUs + kPollUs);
+    FrameDrawn();
+    Check(Asleep(), "then the count sleeps it");
+    PressNow(Press::kOk);
+    Run(kPollUs);
+    Check(!Asleep(), "a press wakes it");
+}
+
+// A toast's outcome leaves by itself after `motion.toast-dwell` (DESIGN → Components → The kit → Toast): sleep waits
+// for it, so the glass is never held with it, and one that lands while the panel sleeps keeps its whole dwell for the
+// wake.
+void TestToast()
+{
+    constexpr int64_t kDwellUs = static_cast<int64_t>(design_tokens::kMotionToastDwellDelayMs) * 1000;
+    const auto tell = [](widgets::ToastKind kind, const char *words) {
+        widgets::ShowToast(lv_screen_active(), kind, words, kH - 100);
+    };
+    PressNow(Press::kUp);
+    Run(rules::kStillWindowUs + kPollUs);
+    Run(rules::kPanelSleepUs - 2 * kDwellUs);
+    PressNow(Press::kUp);
+    Run(rules::kPanelSleepUs - 5 * kPollUs);
+    Check(!Asleep() && !widgets::ToastShowing(), "1 s short of the 3 min, no toast");
+    tell(widgets::ToastKind::kDone, "Transcript saved");
+    Run(kDwellUs - kPollUs);
+    Check(!Asleep() && widgets::ToastShowing(), "a toast still to leave holds the sleep off past the 3 min");
+    Run(2 * kPollUs);
+    Check(!widgets::ToastShowing() && !Asleep(), "it leaves at 5 s, the panel still awake");
+    Run(rules::kPanelSleepUs - 3 * kPollUs);
+    Check(!Asleep(), "the 3 min count again from when it left");
+    Run(4 * kPollUs);
+    FrameDrawn();
+    Check(Asleep() && world::glass_held, "and then it sleeps");
+
+    // Asleep, the glass held: the toast is not on it, so no dwell runs until the wake.
+    tell(widgets::ToastKind::kError, "Couldn\xE2\x80\x99t summarize. Try again.");
+    Run(4 * kDwellUs);
+    Check(Asleep() && widgets::ToastShowing() && !widgets::ToastTimed(),
+          "a toast that lands while the panel sleeps waits for the wake");
+    s_mg[1] += 30;  // picked up: motion wakes it, and no press takes the toast
+    Run(kPollUs);
+    Check(!Asleep() && widgets::ToastShowing() && widgets::ToastTimed(),
+          "awake, it is on the glass and its dwell runs");
+    Run(kDwellUs - 2 * kPollUs);
+    Check(widgets::ToastShowing(), "not before 5 s from the wake");
+    Run(3 * kPollUs);
+    Check(!widgets::ToastShowing(), "and it leaves 5 s after the wake");
+
+    // A wait has no dwell and holds nothing off.
+    s_mg[1] = 0;
+    PressNow(Press::kUp);
+    Run(rules::kStillWindowUs + 2 * kPollUs);
+    PressNow(Press::kUp);
+    tell(widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6");
+    Run(rules::kPanelSleepUs + 2 * kPollUs);
+    FrameDrawn();
+    Check(Asleep() && widgets::ToastShowing(), "a wait holds no sleep off, and stays");
+    PressNow(Press::kOk);
+    Run(kPollUs);
+    widgets::ClearToast();
+    Settle();
+}
+
+// A toast that lands on the held glass is unseen, so whatever press wakes the panel — UP, DOWN, a touch or OK — only wakes it: the toast keeps its whole 5 s
+// from the wake, and the next press takes it down as any press does. With no toast held, a waking UP acts as before (FOLLOUP_UI_PORT §19, Sleep and a
+// toast's 5 s).
+void TestWakingPressKeepsToast()
+{
+    constexpr int64_t kDwellUs = static_cast<int64_t>(design_tokens::kMotionToastDwellDelayMs) * 1000;
+    const auto land = []() {
+        widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Couldn\xE2\x80\x99t summarize. Try again.", kH - 100);
+        Run(4 * kDwellUs);
+    };
+    const struct {
+        Press press;
+        const char *name;
+    } wakes[] = {{Press::kUp, "UP"}, {Press::kDown, "DOWN"}, {Press::kTouch, "a touch"}, {Press::kOk, "OK"}};
+    for (const auto &wake : wakes) {
+        const std::string what = std::string(wake.name) + " wakes: ";
+        SleepThePanel();
+        land();
+        Check(Asleep() && widgets::ToastShowing() && !widgets::ToastTimed(), what + "asleep, the toast that landed waits");
+        Check(PressThrough(wake.press), what + "the waking press only wakes, swallowed");
+        Check(widgets::ToastShowing(), what + "and the toast is not taken down");
+        Run(kPollUs);
+        Check(!Asleep() && widgets::ToastShowing() && widgets::ToastTimed(), what + "awake, the toast stands and its 5 s run");
+        Run(kDwellUs - 2 * kPollUs);
+        Check(widgets::ToastShowing(), what + "not before 5 s from the wake");
+        Run(3 * kPollUs);
+        Check(!widgets::ToastShowing(), what + "it leaves 5 s after the wake");
+    }
+
+    SleepThePanel();
+    land();
+    PressThrough(Press::kUp);
+    Run(kPollUs);
+    Check(!Asleep() && widgets::ToastShowing(), "woken by UP, the toast stands");
+    Check(!PressThrough(Press::kUp) && !widgets::ToastShowing(), "the next press acts, and takes the toast down as any press");
+
+    SleepThePanel();
+    Check(Asleep() && !widgets::ToastShowing(), "asleep with no toast");
+    Check(!PressThrough(Press::kUp), "with no toast held, a waking UP acts as before");
+    Run(kPollUs);
+    Check(!Asleep(), "and wakes it");
+
+    // A wait on the held glass is no outcome left unseen: a wait changes nothing, so a waking UP acts (FOLLOUP_UI_PORT §19).
+    SleepThePanel();
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", kH - 100);
+    Check(Asleep() && widgets::ToastWaiting() && !widgets::ToastUnseen(), "asleep, a wait lands: it is not unseen");
+    Check(!PressThrough(Press::kUp), "a waking UP acts as before");
+    Run(kPollUs);
+    Check(!Asleep() && widgets::ToastWaiting(), "it wakes, and the wait stands through the press");
+    widgets::ClearToast();
+    Settle();
+}
+
+// The held toast's 5 s start once the wake's frame is on the glass, not as the wake begins: the wake's full refresh keeps LVGL's task for about 1.6 s
+// on a V1.0, and the toast stands its whole 5 s after it ("Keep it for 5 s", FOLLOUP_UI_PORT §19).
+void TestWakeFrameStartsDwell()
+{
+    constexpr int64_t kDwellUs = static_cast<int64_t>(design_tokens::kMotionToastDwellDelayMs) * 1000;
+    SleepThePanel();
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Couldn\xE2\x80\x99t summarize. Try again.", kH - 100);
+    Run(kDwellUs);
+    Check(PressThrough(Press::kOk), "OK wakes it, swallowed");
+    s_refresh_ms = 1600;
+    Run(kPollUs);
+    Check(!Asleep() && widgets::ToastShowing() && widgets::ToastTimed(), "awake: the toast waits for the wake's frame, and holds the sleep off");
+    Run(kPollUs);  // the wake's frame, 1.6 s in the panel's call
+    s_refresh_ms = 0;
+    Run(kDwellUs - 2 * kPollUs);
+    Check(widgets::ToastShowing(), "not before 5 s from the frame on the glass");
+    Run(3 * kPollUs);
+    Check(!widgets::ToastShowing(), "it leaves 5 s after the frame");
+}
+
+// The gate reads whether a toast waits unseen before it wakes the poll: a poll that runs at once, waking the glass before the gate answers, cannot let
+// the waking press through to take the toast down.
+void TestGateBeforeWake()
+{
+    constexpr int64_t kDwellUs = static_cast<int64_t>(design_tokens::kMotionToastDwellDelayMs) * 1000;
+    SleepThePanel();
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, "Couldn\xE2\x80\x99t summarize. Try again.", kH - 100);
+    Run(kDwellUs);
+    s_poll_on_notify = true;
+    const bool swallowed = PressThrough(Press::kUp);
+    s_poll_on_notify = false;
+    Check(swallowed && !Asleep(), "a waking UP whose poll wakes the glass before the gate answers is still swallowed");
+    Check(widgets::ToastShowing(), "and the toast stands");
+    Run(2 * kDwellUs);
+    Check(!widgets::ToastShowing(), "then leaves by itself");
+}
+
 // A hands-free recording (FOLLOUP_UI_PORT §20): the press gate swallows any press or touch, and it ends the recording at Record's next reading; a touch's
 // move is no press; once it ended, a press is a press again.
 void TestHandsFreePress()
@@ -429,9 +639,8 @@ void TestHandsFreePress()
     Run(kPollUs);
 }
 
-}  // namespace
-
-int main()
+// LVGL with its memory, the glass and the keys bound to their group; false, said, if LVGL took no more memory.
+bool StartLvgl()
 {
     lv_init();
     constexpr size_t kPool = 60 * 1024, kPools = 64;
@@ -439,7 +648,7 @@ int main()
     for (size_t i = 0; i < kPools; ++i) {
         if (lv_mem_add_pool(heap + i * kPool, kPool) == nullptr) {
             std::printf("auto-sleep test: LVGL took no more memory\n");
-            return 1;
+            return false;
         }
     }
     lv_tick_set_cb(Ticks);
@@ -454,13 +663,28 @@ int main()
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);
+    return true;
+}
+
+}  // namespace
+
+int main()
+{
+    if (!StartLvgl()) {
+        return 1;
+    }
     if (ui::Start() != ESP_OK || router::Init() != ESP_OK) {
         std::printf("auto-sleep test: ui or the router did not start\n");
         return 1;
     }
     static int task_token = 0;
     host_stub::g_task_handle = [](const char *) -> TaskHandle_t { return &task_token; };
-    host_stub::g_task_notify = [](TaskHandle_t) { ++s_notified; };
+    host_stub::g_task_notify = [](TaskHandle_t) {
+        ++s_notified;
+        if (s_poll_on_notify) {
+            as::Poll(s_now);
+        }
+    };
     as::Install();
     folloup::lock_screen::Install();  // the double press that locks, and the lock screen's part in the press gate and the hold-off
     folloup::record::Install();  // OK's hold reaches Record, as folloup::Install wires it
@@ -488,6 +712,11 @@ int main()
     TestWokeBeforeFrame();
     TestNoAccelerometer();
     TestBench();
+    TestFormatHoldsSleep();
+    TestToast();
+    TestWakingPressKeepsToast();
+    TestWakeFrameStartsDwell();
+    TestGateBeforeWake();
     std::printf("auto-sleep: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

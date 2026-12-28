@@ -160,8 +160,10 @@ function applyWrite(s: Json, key: string, query: URLSearchParams, b: Json, fixtu
   switch (key) {
     case "PUT /api/time": {
       const t = s.time
-      // A write names a zone, a moment, or both.
+      // A write names a zone, a moment, or both; a moment's source, if named, is the phone's clock or a time set by
+      // hand, and names a moment.
       if (!("zone" in b || "local" in b)) bad()
+      if ("source" in b && (!("local" in b) || (b.source !== "phone" && b.source !== "hand"))) bad()
       if ("zone" in b && !t.zones.some((z: Json) => z.name === b.zone)) bad()
       if ("local" in b) {
         const m = typeof b.local === "string" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(b.local) : null

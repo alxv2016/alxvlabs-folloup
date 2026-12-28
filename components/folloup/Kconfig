@@ -17,4 +17,16 @@ menu "FolloUp bench"
             (tests/bench/stress_walk.py --ap). Off in every shipped build: there only Settings' toggle sets the
             person's Access point switch (the person's choice, 2026-12-25). The bench turns it on in sdkconfig.bench.
 
+    config FOLLOUP_BENCH_PAGE_WORD
+        bool "Bench: the console's page word, the setup page's time writes run on the Sticky"
+        default n
+        select WEB_PORTAL_BENCH_WRITE
+        help
+            Lets the bench console make the setup page's time writes from inside the Sticky (page zone <index>,
+            page time phone|hand <YYYY-MM-DDTHH:MM:SS>, page time bad), through the route's own decision, save and
+            outcome with only the HTTP hop skipped, so the bench walks them and their cue with no phone on the access
+            point (FOLLOUP_UI_PORT §19, The setup page's writes on the bench). No join, disconnect, forget, scan or
+            key write: those touch the live network or a secret. Off in every shipped build: the person chose a
+            bench-only word (2026-12-27). The bench turns it on in sdkconfig.bench.
+
 endmenu

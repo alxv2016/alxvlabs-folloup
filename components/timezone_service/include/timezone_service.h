@@ -1,10 +1,11 @@
 // The device's clock and zone as FolloUp uses them: the zone NVS keeps is applied, the RTC read at boot sets the
-// system clock, and a date and time the person saves on Time is written to both. Ported from the earlier firmware's
-// timezone_service with its names kept, slice 2 of the port (FOLLOUP_UI_PORT §19). The RTC holds local wall time, as
-// the old's did, and the system clock is that wall time in the applied zone, so a zone change moves no clock on the
-// glass. The network's time (slice 4) is asked once at each Wi-Fi join and at Time's Sync, on a task of its own for one
-// sync's length, and the RTC follows its answer. A time set by hand overrides the network until Sync: NVS keeps the
-// override, and a join asks nothing while it holds (FOLLOUP_UI_PORT §19, The time set by hand).
+// system clock, and a date and time the person saves on Time or the setup page is written to both. Ported from the
+// earlier firmware's timezone_service with its names kept, slice 2 of the port (FOLLOUP_UI_PORT §19). The RTC holds
+// local wall time, as the old's did, and the system clock is that wall time in the applied zone, so a zone change
+// moves no clock on the glass. The network's time (slice 4) is asked once at each Wi-Fi join and at Time's Sync, on
+// a task of its own for one sync's length, and the RTC follows its answer. A time set by hand overrides the network
+// until Sync: NVS keeps the override, and a join asks nothing while it holds (FOLLOUP_UI_PORT §19, The time set by
+// hand).
 //
 // Threads: Init() once at boot, before anything is saved; the rest from any task but an interrupt. A call that touches
 // the RTC is one I2C transaction on the sensor bus (devices::ReadClock, devices::SetClock); SetZone writes NVS. One
@@ -53,13 +54,21 @@ bool ReadLocalTime(std::tm *out);
 // recording's time on the timeline. False when `out` is null or the conversion fails.
 bool LocalTimeOf(std::time_t when, std::tm *out);
 // The old's ApplySettingsPatch with a manual date and time and no network: `local`, a wall time in the applied zone,
-// becomes the RTC's time and then the system's, its seconds at 0. False, and nothing changes, for a date before that
+// becomes the RTC's time and then the system's, its seconds kept. False, and nothing changes, for a date before that
 // floor or one the RTC refuses. Unlike the old, the RTC is written first, so a refused write leaves the system clock as
-// it was. A time kept turns the override on, in NVS too: the network moves the clock again only at RequestSync, and a
+// it was. A time kept turns the override on, in NVS too: the network moves the clock again only after RequestSync or
+// SetPhoneDateTime, and a
 // join's sync already running when it lands puts this time back, run on, rather than the network's. NVS is written only
 // when it holds otherwise. A restart whose RTC lost the time ends the override.
 bool SetManualDateTime(const std::tm &local);
-// A time set by hand holds against the network: true from SetManualDateTime until a RequestSync the network answers.
+// The setup page's Sync time: `local`, the phone's clock read as a wall time in the applied zone, is written as
+// SetManualDateTime writes it, from source kManual, its seconds kept, but the network keeps its say. The override
+// ends, in NVS too, so the next join asks the network again; a sync waiting when it lands still takes its answer,
+// unless a SetManualDateTime has landed since it was last asked, and one Sync asked is told as Sync's. False, and
+// nothing changes, the override included, for a date before the floor or one the RTC refuses.
+bool SetPhoneDateTime(const std::tm &local);
+// A time set by hand holds against the network: true from SetManualDateTime until a RequestSync the network answers
+// or a SetPhoneDateTime.
 bool IsOverridden();
 
 // The applied zone, an index below kZoneCount.

@@ -18,6 +18,7 @@
 #include "recording_session_service.h"
 #include "storage_service.h"
 #include "summary_service.h"
+#include "web_portal.h"
 #include "wifi_service.h"
 
 namespace world {
@@ -147,6 +148,13 @@ void GeminiAnswers(GeminiAnswer answer);
 // The clock's sync ends, as timezone_service's sync task tells it (SetSyncHandler): `asked` when Save's RequestSync
 // started it, not a join's. A sync that succeeded has set the clock first: set `now` to the network's time before.
 void SyncEnds(bool succeeded, bool asked);
+
+// A setup page write was decided, as the server's task tells it (web_portal::SetWriteHandler): the page has changed
+// the services first — `now`, `zone`, the key or Wi-Fi's state; a join started carries `wifi.join_generation`.
+void PageWrites(const web_portal::WriteOutcome &outcome);
+// The setup page's time write landed: the clock set to the moment sent, or the zone moved (`zone_changed`) with the wall clock
+// kept. The page has set `now` or `zone` in the services first.
+void PageSetsTime(bool zone_changed);
 
 // The transcription service tells its end, as its task does: the request no longer in flight, `transcript` its words
 // ("" none) and `error_code` Gemini's ("RESOURCE_EXHAUSTED" its limit). The live model lands it on LVGL's next pass,

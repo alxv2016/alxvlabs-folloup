@@ -72,9 +72,18 @@ struct State {
     bool sync_seen = false;        // and at the sync's
     uint32_t sync_generation = 0;
     uint32_t clock_revision = 0;   // the model's clock the rollers stand on
-    bool edited = false;           // a roller kept a change, or a zone was chosen, and neither Save nor Sync has taken it: the earlier firmware's `user_edited_`, which keeps the network's time off the rollers
-    bool time_edited = false;      // a roller kept a change since the last Save: only then does Save write the clock (FOLLOUP_UI_PORT §17)
-    bool net_pending = false;      // the network's time arrived while a roller was open: it is shown when that roller closes
+    uint32_t page_revision = 0;    // the setup page's last zone or clock the page has followed
+    // A roller kept a change, or a zone was chosen, and neither Save nor Sync has taken it: the earlier firmware's
+    // `user_edited_`, which keeps a Sync's time off the rollers; the field is held by `zone_picked`.
+    bool edited = false;
+    // A roller kept a change since the last Save: only then does Save write the clock, and the rollers no longer
+    // follow the setup page (FOLLOUP_UI_PORT §17).
+    bool time_edited = false;
+    // A zone was chosen in the field since Save or Sync took one: only then do they write the zone, and the field no
+    // longer follows a Sync's answer or the setup page.
+    bool zone_picked = false;
+    bool net_pending = false;   // a Sync's time, or the setup page's, came while a roller was open: shown as it closes
+    bool pending_page = false;  // and it is the setup page's: shown unless the rollers hold an edit (RollersHeld)
     bool sync_took_edits = false;  // Sync cleared `edited` and `time_edited` for the network's time to replace the rollers; a sync that fails gives the rollers' edit back
     bool time_edited_before = false, net_pending_before = false;  // what Sync found: the rollers' edit, and a network time that waited for an open roller
     lv_obj_t *parked = nullptr;       // the Year roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
@@ -89,7 +98,7 @@ bool SyncBusy(const TimeData &data)
 
 void LinkReason(const TimeData &data);
 
-// An outcome toast that replaced the wait has gone, at a press, and the sync still runs: the wait shows again and is Save's linked reason again, so a busy Save always has its reason on
+// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the sync still runs: the wait shows again and is Save's linked reason again, so a busy Save always has its reason on
 // screen (FOLLOUP_UI_PORT §17 and §10, as Vibe check's).
 void OnToastGone()
 {
@@ -175,13 +184,37 @@ void ShowClock(const TimeClock &clock)
     s.net_pending = left;
 }
 
-// A roller has closed, kept or not: the Day roller's length follows the month and the year, and the network's time that waited for it shows.
+// The rollers hold the person's time against the setup page's: a roller kept a change, or a Sync still running took
+// one off them, which a failed Sync gives back (`RestoreEdits`).
+bool RollersHeld()
+{
+    return s.time_edited || (s.sync_took_edits && s.time_edited_before);
+}
+
+// A roller has closed, kept or not: the Day roller's length follows the month and the year, and the time that waited
+// for it shows — a Sync's unless the page is edited, the setup page's unless the rollers are.
 void OnRollerClosed()
 {
     ClampDay();
-    if (s.net_pending && !s.edited) {
+    if (s.net_pending && !(s.pending_page ? RollersHeld() : s.edited)) {
         s.net_pending = false;
         ShowClock(Time().clock);
+    }
+}
+
+// The setup page set the zone or the clock: the zone's field follows unless the person picked a zone, and the six
+// rollers follow as one moment unless they hold the person's time — each part on its own, so Save writes nothing the
+// screen does not show (FOLLOUP_UI_PORT §17, What follows the setup page). An open roller is left as it is, and shows
+// the page's time when it closes unchanged; the open sheet is left alone, and the field under it follows. No ring
+// moves and no toast shows.
+void FollowPage(const TimeData &data)
+{
+    if (!s.zone_picked) {
+        widgets::SetDropdownSelected(s.p.zone, data.zone);
+    }
+    if (!RollersHeld()) {
+        ShowClock(data.clock);
+        s.pending_page = s.net_pending;
     }
 }
 
@@ -206,6 +239,19 @@ void OnRollerState(lv_event_t *e)
 void OnZoneChosen(lv_event_t *)
 {
     s.edited = true;  // the earlier firmware's `SetTimezoneByIndex` marks the page edited
+}
+
+// Any row the person chose on the sheet, the checked one too: the one a setup page's zone may have left stale is still
+// a pick, which Save and Sync then write.
+void OnZonePicked(lv_event_t *)
+{
+    s.zone_picked = true;
+}
+
+// The zone Save and Sync write: the field's when the person picked one, and none otherwise (-1).
+int PickedZone()
+{
+    return s.zone_picked ? widgets::DropdownSelected(s.p.zone) : -1;
 }
 
 // --- The news ---------------------------------------------------------------------------------------------------------------------------------
@@ -298,25 +344,29 @@ void RestoreEdits(const TimeData &data)
 
 // --- What a press does ------------------------------------------------------------------------------------------------------------------------
 
-// Save keeps the zone and, when a roller was edited or the clock was never set, the rollers' time, with Wi-Fi or without; it never asks the network. A zone alone leaves a set clock running.
+// Save keeps a picked zone and, when a roller was edited or the clock was never set, the rollers' time, with Wi-Fi or without; it never asks the network. A zone alone leaves a set clock running.
 // What was edited is kept, so the rollers follow the next Sync again; a failed save leaves the rollers' time edited, so Save again tries it again.
 void OnSave(lv_event_t *)
 {
     if (s.p.root == nullptr || SyncBusy(Time())) {
         return;
     }
-    const bool time_edited = s.time_edited;
+    const bool time_edited = s.time_edited, zone_picked = s.zone_picked;
     const uint32_t save_before = Time().save.generation;
+    const int zone = PickedZone();
     s.edited = false;
     s.time_edited = false;
+    s.zone_picked = false;
     s.net_pending = false;
-    SaveTime(widgets::DropdownSelected(s.p.zone), RollersClock(), time_edited);
+    SaveTime(zone, RollersClock(), time_edited);
     const TimeData &data = Time();
-    s.time_edited = time_edited && data.save.generation != save_before && data.save.phase == TimePhase::kFailed;
+    const bool failed = data.save.generation != save_before && data.save.phase == TimePhase::kFailed;
+    s.time_edited = time_edited && failed;
+    s.zone_picked = zone_picked && failed;
     Apply(data, Status());
 }
 
-// Sync keeps the zone chosen and asks the network for the time; with no network joined it is disabled and is never pressed. A time set in the rollers and not saved was never kept, so the network's time
+// Sync keeps a picked zone and asks the network for the time; with no network joined it is disabled and is never pressed. A time set in the rollers and not saved was never kept, so the network's time
 // replaces it: the page is no longer edited for the rollers, and if the sync then fails they are given back (`RestoreEdits`).
 void OnSync(lv_event_t *)
 {
@@ -325,7 +375,7 @@ void OnSync(lv_event_t *)
     }
     const bool time_edited = s.time_edited, net_pending = s.net_pending;
     const uint32_t sync_before = Time().sync.generation;
-    SyncTime(widgets::DropdownSelected(s.p.zone));
+    SyncTime(PickedZone());
     const TimeData &data = Time();
     if (data.sync.generation != sync_before && data.sync.phase == TimePhase::kStarted) {
         s.sync_took_edits = true;
@@ -333,6 +383,7 @@ void OnSync(lv_event_t *)
         s.net_pending_before = net_pending;
         s.edited = false;
         s.time_edited = false;
+        s.zone_picked = false;  // Sync kept it before it asked
         s.net_pending = false;
     }
     Apply(data, Status());
@@ -347,6 +398,7 @@ void BuildPage()
     lv_obj_t *zone_host = widgets::MakePlaced(root, kColumnX, kZoneY, kColumnW, kZoneH);
     s.p.zone = widgets::MakeDropdown(zone_host, kZoneName, TimeZoneNames(), kTimeZoneCount, data.zone, widgets::DropdownName::kAbove);
     lv_obj_add_event_cb(s.p.zone->field, OnZoneChosen, LV_EVENT_VALUE_CHANGED, nullptr);
+    lv_obj_add_event_cb(s.p.zone->field, OnZonePicked, LV_EVENT_READY, nullptr);
 
     // The time, then the date: each a row of three rollers in the walk's order.
     s.p.time_row = RollerRow(root, kTimeY);
@@ -384,6 +436,7 @@ void BuildPage()
     lv_obj_set_pos(s.p.save, kColumnX + kButtonW + dt::kSpacingStepGap, kSaveY);
     lv_obj_add_event_cb(s.p.save, OnSave, LV_EVENT_CLICKED, nullptr);
     s.clock_revision = data.clock_revision;
+    s.page_revision = data.page_revision;
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
@@ -438,13 +491,21 @@ void Apply(const TimeData &data, const widgets::DeviceStatus &status)
         return;
     }
     widgets::SetStatusBar(s.p.bar, status);
-    // The rollers and the zone follow the clock when it changed under the screen, but never what the person edited and has not saved.
+    // The rollers and the zone follow a Sync's time, but never what the person edited and has not saved: the field
+    // keeps a zone picked, the checked row tapped again included, which chose no new zone.
     if (data.clock_revision != s.clock_revision) {
         s.clock_revision = data.clock_revision;
-        if (!s.edited) {
+        if (!s.zone_picked) {
             widgets::SetDropdownSelected(s.p.zone, data.zone);
-            ShowClock(data.clock);
         }
+        if (!s.edited) {
+            ShowClock(data.clock);
+            s.pending_page = false;
+        }
+    }
+    if (data.page_revision != s.page_revision) {
+        s.page_revision = data.page_revision;
+        FollowPage(data);
     }
     RestoreEdits(data);
     ShowButtons(data);

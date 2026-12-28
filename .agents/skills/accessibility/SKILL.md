@@ -87,9 +87,9 @@ both scripts' self-tests and the accessibility check on the UI files.
     editing mode the keys cannot leave (WCAG 2.1.1, 2.1.2; ACCESSIBILITY §5; FOCUS §2, §8).
 19. **Say a change that appears without moving focus in the status line, with its sound** — `sound.success` or
     `sound.error` as the words are set, info silent (WCAG 4.1.3; ACCESSIBILITY §10).
-20. **Time nothing to leave** — a status line stays until the next change of screen or its caller retracts it, a
-    toast's outcome until the next press not on its raiser; a password's last character is the one exception (WCAG 2.2.1;
-    ACCESSIBILITY §8).
+20. **Time nothing to leave but what DESIGN.md declares** — a status line stays until the next change of screen or its
+    caller retracts it; a toast's outcome, which leaves after 5 s or at the next press not on its raiser, and a
+    password's last character are the two exceptions (WCAG 2.2.1; ACCESSIBILITY §8).
 21. **Name each error in words where the person is, with what to do next; ask for an entry in the fewest presses**
     (WCAG 3.3.1, 3.3.3, 3.3.8; ACCESSIBILITY §9).
 22. **Keep the one portrait orientation the keys are placed for, and give any function that listens to motion a key
@@ -187,7 +187,7 @@ For each screen or component, settle and write down, beside the mock:
 5. **Refreshes** — what changes in one refresh, what self-updates and how often, whether it asks for a full refresh
    (Do 10).
 6. **Status and time** — what is said in the status line or a toast, with which sound, and that nothing leaves on a
-   timer (Do 19, Do 20, Do 34).
+   timer but a toast's outcome (Do 19, Do 20, Do 34).
 7. **With no screen reader** — the sound for each outcome, that no instruction is drawn, and which settings it needs
    (Do 24, Do 25, Do 35).
 
@@ -232,7 +232,8 @@ or to the `bench-runner` to reach the screen with `key up|down|ok`; it never cla
   serves (Do 10, Never)
 - [ ] Every swipe and drag has a key path; taps act on the lift; slide-off cancels (Do 13, Do 14)
 - [ ] Value controls one stop, opened and closed by OK (Do 18)
-- [ ] Outcomes said in the status line with their sound; nothing timed to leave (Do 19, Do 20)
+- [ ] Outcomes said in the status line with their sound; nothing timed to leave but a toast's outcome and a
+  password's last character (Do 19, Do 20)
 - [ ] Errors in words with what to do; entry in the fewest presses (Do 21, Do 33)
 - [ ] One orientation; no function on motion without a key path and an off setting (Do 22)
 - [ ] No sound past `sound.max`; instructions never by shape or place; the footer, names and Help the same everywhere

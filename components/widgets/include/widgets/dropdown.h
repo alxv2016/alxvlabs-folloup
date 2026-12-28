@@ -26,7 +26,7 @@ using DropdownOpener = void (*)(Dropdown *dropdown, void *user);
 
 struct Dropdown {
     lv_obj_t *frame;   // the object the page places: the name above it when kAbove, the field, and the reason under it while it is disabled
-    lv_obj_t *field;   // a value row `spacing.target` high, the focus stop; sends LV_EVENT_VALUE_CHANGED once per committed change
+    lv_obj_t *field;   // a value row `spacing.target` high, the focus stop; sends LV_EVENT_VALUE_CHANGED once per committed change, LV_EVENT_READY per row chosen
     lv_obj_t *value;   // the chosen option's words
     lv_obj_t *reason;  // a `caption` under the field while it is disabled, hidden otherwise
     std::string name;  // the field's name: the sheet's title
@@ -47,8 +47,9 @@ Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *op
 int DropdownSelected(const Dropdown *dropdown);
 // Shows option `index` with no event: the value changed under the field, not by the person.
 void SetDropdownSelected(Dropdown *dropdown, int index);
-// A choice committed: shows option `index` and sends LV_EVENT_VALUE_CHANGED when it is not the one already chosen. The sheet's
-// OK calls this; choosing the chosen option sends nothing.
+// A choice committed: shows option `index` and sends LV_EVENT_VALUE_CHANGED when it is not the one already chosen, then
+// LV_EVENT_READY for any row chosen, the checked one too, so a page can tell the person picked it. The sheet's OK calls this;
+// Cancel calls nothing.
 void ChooseDropdown(Dropdown *dropdown, int index);
 // Disabled is the one disabled look — the light dither, no edge, its words and chevron `text-disabled` — never reached by the
 // buttons, with the reason in words under it; enabled again hides the reason.

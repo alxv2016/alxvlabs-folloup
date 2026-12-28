@@ -20,15 +20,20 @@
 #include <cstring>
 #include <string>
 #include <sys/stat.h>
+#include <utility>
 #include <vector>
 
 #include "app_hooks.h"
 #include "design_tokens.h"
+#include "esp_timer.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/footer.h"
+#include "../../components/folloup/hands_free.h"
 #include "../../components/folloup/home.h"
+#include "../../components/folloup/lock_screen.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/news.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/welcome.h"
@@ -60,9 +65,14 @@ lv_indev_t *s_touch = nullptr;
 lv_point_t s_point = {0, 0};
 bool s_finger = false;
 int s_success = 0, s_error = 0, s_at_end = 0;
+int s_unlocks = 0;                    // sound.unlock's cues
+uint32_t s_unlock_ms = 0, s_error_ms = 0;  // LVGL's clock at the last unlock and the last error cue: the buzzer keeps only the latest request
 int s_voice_stores = 0;                          // how many times Settings had the voice settings kept
 folloup::VoiceData s_voice_stored = {true, true};  // what was kept last
 bool s_voice_refuses = false;                      // the store answers false and keeps nothing, as a refused NVS write
+bool s_listening = false;                          // what the wake word's listener was last asked
+bool s_heard = false;                              // the phrase heard since the last look, taken by it
+bool s_full_asked = false;                         // RequestFull since the last frame: the next frame is a full refresh
 }  // namespace
 
 namespace lvgl_display {
@@ -82,12 +92,15 @@ void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook 
 void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
-void RequestFull() {}
+void RequestFull() { s_full_asked = true; }
 void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
     s_at_end += cue == Cue::kAtEnd;
+    s_unlocks += cue == Cue::kUnlock;
+    s_unlock_ms = cue == Cue::kUnlock ? s_ms : s_unlock_ms;
+    s_error_ms = cue == Cue::kError ? s_ms : s_error_ms;
 }
 }  // namespace lvgl_display
 
@@ -112,6 +125,8 @@ std::string N(int v) { return std::to_string(v); }
 int s_dirty_y1 = kH, s_dirty_y2 = -1;
 int s_refreshes = 0;  // the refresh cycles the display ran since `ResetDirty`: each ends in one flush that is the last, and is one refresh of the glass
 int s_frames = 0;     // of those, the cycles whose frame differs from the one before: the display sends no frame identical to the glass
+int s_full_frames = 0;  // of those frames, the full refreshes: RequestFull asked before each
+int s_last_full = 0;    // which of those frames, counted from 1, was the last full one; 0 for none
 uint8_t s_sent[kW * kH];
 void ResetDirty()
 {
@@ -119,6 +134,9 @@ void ResetDirty()
     s_dirty_y2 = -1;
     s_refreshes = 0;
     s_frames = 0;
+    s_full_frames = 0;
+    s_last_full = 0;
+    s_full_asked = false;
     std::memcpy(s_sent, s_l8, sizeof s_sent);
 }
 void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *)
@@ -128,6 +146,11 @@ void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *)
     s_refreshes += lv_display_flush_is_last(display) ? 1 : 0;
     if (lv_display_flush_is_last(display) && std::memcmp(s_l8, s_sent, sizeof s_sent) != 0) {
         ++s_frames;
+        if (s_full_asked) {
+            ++s_full_frames;
+            s_last_full = s_frames;
+            s_full_asked = false;
+        }
         std::memcpy(s_sent, s_l8, sizeof s_sent);
     }
     lv_display_flush_ready(display);
@@ -1193,8 +1216,8 @@ void CancelWithNoCardNews(const std::string &how)
     Check(!widgets::DialogOpen() && !widgets::ToastShowing() && lv_group_get_focused(G()) == P().format, how + "Cancel leaves no card, the focus on Format SD");
 }
 
-// The card says there is no SD card, and one has gone in since. The card stands until a press; a press on Format SD now asks to format, so it takes
-// the card down with it.
+// The card says there is no SD card, and one has gone in since. The card stands until a press or its 5 s; a press on
+// Format SD now asks to format, so it takes the card down with it.
 void TestFormatStaleNoCard()
 {
     const std::string no_card = "No SD card. Insert one to format it.";
@@ -1431,6 +1454,133 @@ void TestFormatCardGone()
     Click(P().format);
     Check(!widgets::DialogOpen() && folloup::Settings().format.generation == running, "no second format starts while one runs");
     FormatSucceeds();
+}
+
+// Whether nothing has started over Settings: no recording, no overlay, Settings on top with its wait standing, and no sound.
+void CheckNothingStarts(const std::string &what, int error0)
+{
+    Check(folloup::Record().phase == folloup::RecordPhase::kIdle && !router::OverlayOpen() && lv_screen_active() == P().root &&
+              ToastWords() == kWait25 && s_error == error0,
+          what + ": nothing records, nothing covers Settings, the wait stands and nothing sounds (" + ToastWords() + ")");
+}
+
+// "This should not be possible during a SD format" (the person, 2026-12-28): from the yes to the outcome nothing leaves Settings, covers it or locks the
+// Sticky. Every press is dropped (lvgl_display::HoldInput, TestFormatWait); what no press starts is refused too. The wake word stops listening, and a
+// phrase heard as the format began starts no recording. A hold whose OK went down before the yes, told after it, records nothing. Both before the card
+// is asked, and after its worker let it go with the outcome not yet landed: then the card reads in and mounted, so the card's own rule lets them by.
+void TestFormatHoldsVoice()
+{
+    namespace hf = folloup::hands_free;
+    Ready();
+    Open();
+    hf::ReleaseMic();
+    hf::Poll();
+    Check(s_listening, "on Settings at rest, the wake word listens");
+    ShowStorageBySwipe();
+    Click(P().format);
+    Click(DialogStop(1));
+    Check(folloup::Formatting() && !world::formatting && ToastWords() == kWait25, "Format chosen: the wait stands, the card not yet asked");
+    const int error0 = s_error;
+    s_heard = true;
+    hf::Poll();
+    Settle();
+    Check(!s_listening, "the format's yes stops the wake word, the card not yet asked");
+    CheckNothingStarts("a phrase heard as the format begins", error0);
+    folloup::record::Begin();
+    Settle();
+    CheckNothingStarts("a hold told after the yes", error0);
+    folloup::record::BeginHandsFree();
+    Settle();
+    CheckNothingStarts("a hands-free start after the yes", error0);
+
+    world::DrawFrame();
+    Settle();
+    world::formatting = false;  // the worker has let the card go; the status task has not yet landed the outcome
+    s_heard = true;
+    hf::Poll();
+    folloup::record::Begin();
+    Settle();
+    Check(folloup::Formatting() && !s_listening, "the card let go with no outcome yet: the format still runs, and the wake word still waits");
+    CheckNothingStarts("a phrase or a hold between the card's release and the outcome", error0);
+
+    FormatSucceeds();
+    hf::Poll();
+    Check(!folloup::Formatting() && s_listening && ToastWords() == "SD card formatted", "the outcome shows, and the wake word listens again");
+    KeyDown();
+    hf::ReleaseMic();
+}
+
+// "It should fail and give up, show a toast and allow the user to ether try again or move on" (the person, 2026-12-28), for a format whose card was
+// never asked — the wait's frame never whole, so nothing was erased: past its bound, three times its estimate and at least 2 min, it is given up as
+// failed, with the failure's toast and its sound, Format SD enabled, presses acting and the wake word listening again. A frame after asks nothing, and
+// Format SD runs as ever.
+void TestFormatGivesUp()
+{
+    namespace hf = folloup::hands_free;
+    const std::string failed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
+    const int64_t past_bound = 121LL * 1000 * 1000;
+    Ready();
+    Open();
+    hf::ReleaseMic();
+    hf::Poll();
+    Check(s_listening, "on Settings at rest, the wake word listens");
+    ShowStorageBySwipe();
+    Click(P().format);
+    Click(DialogStop(1));
+    hf::Poll();
+    Settle();
+    Check(folloup::Formatting() && world::input_held && !s_listening && ToastWords() == kWait25, "Format chosen: the wait, presses held, the wake word waits");
+    const int error0 = s_error;
+    host_stub::g_now_us += past_bound;
+    world::Poll();
+    Settle();
+    Check(!folloup::Formatting() && !world::input_held, "the card never asked, past the bound: given up, presses act again");
+    Check(ToastWords() == failed && s_error == error0 + 1, "the failure's toast, with its sound (" + ToastWords() + ")");
+    Check(!Disabled(P().format) && Label(P().format) == "Format SD", "Format SD enabled again");
+    hf::Poll();
+    Check(s_listening, "the wake word listens again");
+    world::DrawFrame();
+    Settle();
+    Check(!world::formatting, "a frame after the give-up asks the card nothing");
+    KeyDown();
+    Click(P().format);
+    Click(DialogStop(1));
+    world::DrawFrame();
+    Settle();
+    Check(folloup::Formatting() && world::input_held && world::formatting && ToastWords() == kWait25, "try again: the format runs, the card asked");
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted" && !world::input_held, "and its outcome shows");
+    KeyDown();
+}
+
+// "Wait for the card" (the person, 2026-12-28): once the card is asked, no bound gives the format up, since the Sticky cannot tell a slow card from a
+// stuck one. Long past the bound the wait stands, Format SD disabled, presses held and the wake word waiting, with no failure told or sounded; the
+// card's own outcome ends it with its toast and its sound, as ever.
+void TestFormatWaitsForCard()
+{
+    namespace hf = folloup::hands_free;
+    Ready();
+    Open();
+    hf::ReleaseMic();
+    hf::Poll();
+    Check(s_listening, "on Settings at rest, the wake word listens");
+    ShowStorageBySwipe();
+    Click(P().format);
+    Click(DialogStop(1));
+    world::DrawFrame();
+    Settle();
+    Check(world::formatting && world::input_held, "the card asked");
+    const int error0 = s_error, ok0 = s_success;
+    host_stub::g_now_us += 600LL * 1000 * 1000;  // ten minutes: five times the bound
+    world::Poll();
+    hf::Poll();
+    Settle();
+    Check(folloup::Formatting() && world::input_held && !s_listening && Disabled(P().format) && ToastWords() == kWait25 && s_error == error0,
+          "ten minutes on: the wait stands, presses held, the wake word waits, no failure told (" + ToastWords() + ")");
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted" && s_success == ok0 + 1 && !world::input_held && !Disabled(P().format),
+          "the card's outcome ends it, told with its sound (" + ToastWords() + ")");
+    KeyDown();
 }
 
 // At the page's end Setup guide stands over the footer, where a three-line toast reaches its ring: the ring comes off while the toast covers it (DESIGN → Exceptions → The toast covers
@@ -2146,8 +2296,8 @@ void TestKeyUnderDialog()
     KeyForgotten();
 }
 
-// A format running or its outcome standing keeps the glass: the key's refusal waits, told once the press takes the
-// outcome away, and a saved is dropped.
+// A format running or its outcome standing keeps the glass: the key's news waits, told once the press takes the outcome
+// away. A saved held there is replaced by the refusal after it, the latest (TestKeyNewsAfterToast tells a saved alone).
 void TestKeyDuringFormat()
 {
     Ready();
@@ -2180,6 +2330,798 @@ void TestKeyNews()
     TestKeyCovered();
     TestKeyUnderDialog();
     TestKeyDuringFormat();
+}
+
+// --- The setup page's cue (FOLLOUP_UI_PORT §19, The setup page's cue) ---------------------------------------------
+// Every write the page makes sounds on the Sticky as its outcome lands — success once it happened, error when it
+// failed — with its words on the page and no toast of its own on the glass. Driven through the live model's real
+// handler (world::PageWrites, as the server's task tells it), live_wifi's real join tracking and live_gemini's real
+// key news, with Settings the screen the key's toast is told on.
+
+// A page write's outcome told, and LVGL's passes run.
+void PageWrites(web_portal::PageWrite write, web_portal::WriteResult result, uint32_t join_generation = 0)
+{
+    web_portal::WriteOutcome outcome;
+    outcome.write = write;
+    outcome.result = result;
+    outcome.join_generation = join_generation;
+    world::PageWrites(outcome);
+    Settle();
+}
+
+// The page stores a key, or erases it: the service changes and tells its event, then the route tells the outcome.
+void PageKeySaves()
+{
+    (void)gemini_service::SetApiKey("a key");
+    PageWrites(web_portal::PageWrite::kKeySave, web_portal::WriteResult::kDone);
+}
+void PageKeyDeletes()
+{
+    (void)gemini_service::ClearStoredApiKey();
+    PageWrites(web_portal::PageWrite::kKeyDelete, web_portal::WriteResult::kDone);
+}
+
+// One sound for a key write: Settings' toast when it is told, the page's cue when it is dropped or there is none.
+void TestPageKeyCue()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    Ready();
+    AccessPointByTap(true);
+    Open();
+    Marks marks;
+    PageKeySaves();
+    Check(ToastWords() == kKeySaved && marks.Ok() == 1 && marks.Bad() == 0,
+          "a key saved from the page with Settings on top: its toast, and one success sound (+" + N(marks.Ok()) + ")");
+    KeyDown();
+    marks = Marks();
+    PageKeyDeletes();
+    Check(ToastWords() == kKeyDeleted && marks.Ok() == 1, "erased: its toast, one sound (+" + N(marks.Ok()) + ")");
+    KeyDown();
+    marks = Marks();
+    PageKeyDeletes();
+    Check(!widgets::ToastShowing() && marks.Ok() == 1 && marks.Draws() == 0,
+          "erased with none saved: no toast, and the page's cue alone (+" + N(marks.Ok()) + ")");
+
+    router::PushRoute("cover");
+    Settle();
+    marks = Marks();
+    PageKeySaves();
+    Check(!widgets::ToastShowing() && marks.Ok() == 1 && marks.Draws() == 0,
+          "Settings covered: the toast dropped, the page's cue alone (+" + N(marks.Ok()) + ")");
+    router::Pop();
+    Settle();
+    fs::OpenFormatDialog();
+    Settle();
+    marks = Marks();
+    PageKeyDeletes();
+    Check(marks.Ok() == 1 && marks.Draws() == 0, "under a dialog: the toast dropped, the page's cue alone");
+    widgets::CloseDialog();
+    Settle();
+
+    marks = Marks();
+    PageWrites(PageWrite::kKeySave, WriteResult::kFailed);
+    Check(!widgets::ToastShowing() && marks.Bad() == 1 && marks.Ok() == 0, "a key refused or not stored: one error");
+    KeyForgotten();
+}
+
+// The page's own join: one sound when it lands or fails, however long; silent while it runs, and for a join replaced,
+// ended by a disconnect or the radio, the boot's rejoin and a later drop.
+void PageJoinStarts(uint32_t generation)
+{
+    world::wifi.connected = false;
+    world::wifi.ssid.clear();
+    world::wifi.joining = true;
+    world::wifi.failure.clear();
+    world::wifi.join_generation = generation;
+    PageWrites(web_portal::PageWrite::kJoin, web_portal::WriteResult::kStarted, generation);
+}
+void JoinLands()
+{
+    world::wifi.joining = false;
+    world::wifi.connected = true;
+    world::wifi.ssid = "Studio";
+    world::WifiEvent(wifi_service::State::kConnected, "192.168.1.50");
+    Settle();
+}
+void JoinFails(const char *detail)
+{
+    world::wifi.joining = false;
+    world::wifi.connected = false;
+    world::wifi.failure = detail;
+    world::WifiEvent(wifi_service::State::kDisconnected, detail);
+    Settle();
+}
+
+void PageJoinCueEnds();
+
+void TestPageJoinCue()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    Ready();
+    Open();
+    Marks marks;
+    PageJoinStarts(5);
+    world::WifiEvent(wifi_service::State::kConnecting, "Studio");
+    Settle();
+    Check(marks.Ok() == 0 && marks.Bad() == 0, "a join started (202) and running: nothing sounds");
+    JoinLands();
+    Check(marks.Ok() == 1 && marks.Bad() == 0 && !widgets::ToastShowing(), "it lands: one success, no toast");
+    JoinFails("RECONNECT_EXHAUSTED");
+    Check(marks.Ok() == 1 && marks.Bad() == 0, "a later drop of that network: silent");
+
+    marks = Marks();
+    PageJoinStarts(6);
+    JoinFails("AUTH FAILED");
+    Check(marks.Bad() == 1 && marks.Ok() == 0, "a page join refused its password: one error");
+
+    marks = Marks();
+    PageJoinStarts(7);
+    world::wifi.join_generation = 8;  // a later join, the glass's or the page's, takes its place
+    world::WifiEvent(wifi_service::State::kConnecting, "Other");
+    Settle();
+    JoinLands();
+    Check(marks.Ok() == 0 && marks.Bad() == 0, "a join replaced by a later one: silent, and the later one's landing too");
+
+    marks = Marks();
+    PageJoinStarts(9);
+    world::wifi.joining = false;  // a disconnect stands it down: no failure noted
+    world::WifiEvent(wifi_service::State::kDisconnected, "DISCONNECTED_TEMP");
+    Settle();
+    PageWrites(PageWrite::kDisconnect, WriteResult::kDone);
+    Check(marks.Ok() == 1 && marks.Bad() == 0, "a join ended by Disconnect: silent; the disconnect itself: one success");
+
+    marks = Marks();
+    PageJoinStarts(10);
+    Click(fs::PartsNow().wifi.root);  // Wi-Fi off in Settings
+    world::wifi.joining = false;
+    world::WifiEvent(wifi_service::State::kIdle);
+    Settle();
+    Click(fs::PartsNow().wifi.root);
+    world::wifi.wifi_enabled = true;
+    JoinLands();  // the saved network rejoined once the radio is back
+    Check(marks.Ok() == 0 && marks.Bad() == 0, "a join ended by Wi-Fi off: silent, and the rejoin after it too");
+
+    marks = Marks();
+    world::wifi.connected = false;
+    JoinLands();  // a join nobody asked on the page: the boot's rejoin
+    Check(marks.Ok() == 0, "the boot's rejoin: silent");
+    PageJoinCueEnds();
+}
+
+// TestPageJoinCue's second half, on the state its first half left: a join that landed before its note, one a glass
+// scan ended, and the writes that answer at once.
+void PageJoinCueEnds()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    Marks marks;
+    world::wifi.join_generation = 11;
+    world::wifi.joining = false;  // landed before the page's note reached the glass
+    PageWrites(PageWrite::kJoin, WriteResult::kStarted, 11);
+    Check(marks.Ok() == 1, "a join that landed before its note: its success, once");
+
+    marks = Marks();
+    PageJoinStarts(13);
+    world::wifi.joining = false;  // the glass's scan ends the join in flight, with no failure and no event of its end
+    Check(folloup::StartScan(), "the glass's scan starts during the page's join");
+    world::WifiEvent(wifi_service::State::kScanning);
+    Settle();
+    JoinFails("AUTH FAILED");  // a later drop with a failure, at the same join count
+    Check(marks.Ok() == 0 && marks.Bad() == 0, "a join ended by the glass's scan: silent, and nothing after it sounds");
+
+    marks = Marks();
+    PageWrites(PageWrite::kJoin, WriteResult::kFailed);
+    PageWrites(PageWrite::kForget, WriteResult::kFailed);
+    PageWrites(PageWrite::kForget, WriteResult::kDone);
+    PageWrites(PageWrite::kTime, WriteResult::kDone);
+    Check(marks.Bad() == 2 && marks.Ok() == 2 && marks.Draws() == 0,
+          "a join refused at once and a forget refused: errors; a forget and a zone kept: successes; no toast");
+}
+
+// A recording open, start sound to stop sound: no cue, and no key toast on Settings, which stays on top under the hold
+// of OK; the page shows the outcome. The lock screen lets it play.
+void TestPageCueSilences()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    Ready();
+    Open();
+    folloup::record::Begin();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kRecording, "a recording is open over Settings");
+    Marks marks;
+    PageWrites(PageWrite::kDisconnect, WriteResult::kDone);
+    PageWrites(PageWrite::kTime, WriteResult::kFailed);
+    PageJoinStarts(12);
+    JoinLands();
+    Check(marks.Ok() == 0 && marks.Bad() == 0, "during a recording: no success and no error, the join's outcome too");
+    PageKeySaves();
+    PageKeyDeletes();
+    Check(!widgets::ToastShowing() && marks.Ok() == 0 && marks.Bad() == 0 && marks.Draws() == 0,
+          "a key saved and deleted from the page: no toast on Settings, no sound into the clip");
+    world::session.duration_ms = 100;
+    world::session.phase = recording_session_service::Phase::kFailed;
+    world::session.last_error_code = "recording_too_short";
+    folloup::record::End();
+    Settle();
+    KeyDown();
+    Check(ToastWords() != kKeySaved && ToastWords() != "Gemini key deleted",
+          "the recording closed: the key's news it covered is dropped, as under a screen, never told late");
+    marks = Marks();
+    PageWrites(PageWrite::kDisconnect, WriteResult::kDone);
+    Check(marks.Ok() == 1, "the recording closed: the next write sounds again");
+}
+
+// Google refuses the key during a recording on Settings: nothing shows or sounds into the clip, and the refusal waits
+// to be told once the recording has closed, as under a dialog.
+void TestKeyRefusedInRecording()
+{
+    Ready();
+    KeySaves();
+    Open();
+    KeyDown();
+    folloup::record::Begin();
+    Settle();
+    Marks marks;
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(!widgets::ToastShowing() && marks.Bad() == 0 && marks.Draws() == 0,
+          "a refusal during a recording: no toast and no sound into the clip");
+    world::session.duration_ms = 100;
+    world::session.phase = recording_session_service::Phase::kFailed;
+    world::session.last_error_code = "recording_too_short";
+    folloup::record::End();
+    Settle();
+    KeyDown();
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused,
+          "the recording closed and its toast gone: the held refusal is told (" + ToastWords() + ")");
+    KeyDown();
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() || ToastWords() != kKeyRefused, "and once: the next return tells it no more");
+    KeyForgotten();
+}
+
+// The recording ends on the save sheet: the refusal waits through the sheet and "Saving recording…" (no toast shown there is ever seen), and is told,
+// once and with its sound, when the save's outcome goes ("Fix it", FOLLOUP_UI_PORT §5). Discard on the sheet ends it too: the refusal is told once
+// "Recording discarded" goes.
+void TestKeyRefusedAfterSaveSheet()
+{
+    for (const bool discard : {false, true}) {
+        const std::string what = discard ? "Discard: " : "Note: ";
+        Ready();
+        KeySaves();
+        Open();
+        KeyDown();
+        folloup::record::Begin();
+        Settle();
+        Marks marks;
+        GoogleAnswers(world::GeminiAnswer::kRefused);
+        world::session.duration_ms = 3000;
+        world::session.last_error_code = "";
+        world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+        folloup::record::End();
+        Settle();
+        Check(widgets::SelectSheetOpen() && folloup::Record().phase == folloup::RecordPhase::kChoosing && marks.Bad() == 0,
+              what + "the recording ends on the save sheet; the refusal still waits");
+        Click(lv_group_get_obj_by_index(G(), discard ? 3 : 0));
+        if (!discard) {
+            Check(folloup::Record().phase == folloup::RecordPhase::kSaving && ToastWords() == "Saving recording\xE2\x80\xA6" && marks.Bad() == 0,
+                  what + "the sheet closed: \"Saving recording\xE2\x80\xA6\", and the refusal neither shown nor sounded (" + N(marks.Bad()) + ")");
+            world::DrawFrame();
+            Settle();
+            Check(folloup::Record().phase == folloup::RecordPhase::kIdle && ToastWords() != kKeyRefused && marks.Bad() == 0,
+                  what + "the save lands: its outcome shows, not the refusal (" + ToastWords() + ")");
+        } else {
+            Check(ToastWords() == "Recording discarded" && marks.Bad() == 0, what + "\"Recording discarded\", not the refusal (" + ToastWords() + ")");
+        }
+        KeyDown();
+        Settle();
+        Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1,
+              what + "the outcome gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+        KeyDown();
+        router::PushRoute("cover");
+        Settle();
+        router::Pop();
+        Settle();
+        Check(marks.Bad() == 1 && (!widgets::ToastShowing() || ToastWords() != kKeyRefused), what + "and only once");
+        KeyForgotten();
+    }
+}
+
+// A refusal held through a recording that ends on the save sheet, saved as a Note: "Recording saved" stands on Settings, and the refusal waits. Returns
+// the marks from before the refusal. `scene` sets Settings as the test needs it before the recording begins.
+Marks RefusalHeldBehindSave(void (*scene)() = nullptr)
+{
+    Ready();
+    KeySaves();
+    Open();
+    KeyDown();
+    if (scene != nullptr) {
+        scene();
+    }
+    folloup::record::Begin();
+    Settle();
+    const Marks marks;
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 0));
+    world::DrawFrame();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kIdle && ToastWords() == "Recording saved" && marks.Bad() == 0,
+          "the save lands: \"Recording saved\" stands, and the refusal waits (" + ToastWords() + ")");
+    return marks;
+}
+
+// `ms` of LVGL's clock, its timers run every 20 ms: a toast's 5 s.
+void Wait(uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; i += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+}
+
+// A redraw of Settings while "Recording saved" stands — the card's free space read again, or a Wi-Fi change — tells no held refusal over it: the
+// save's outcome covers Settings as the format's does. The refusal is told when the outcome goes, once, with its sound ("Fix it", FOLLOUP_UI_PORT §5).
+void TestKeyRefusedRedrawDuringSaveOutcome()
+{
+    const Marks marks = RefusalHeldBehindSave();
+    (void)fs::StorageChanged();
+    Settle();
+    Check(ToastWords() == "Recording saved" && marks.Bad() == 0,
+          "a storage redraw during the save's outcome tells no refusal over it (" + ToastWords() + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "the outcome gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// The save's outcome goes under an overlay — a dialog here, the lock screen on the board — so the refusal still waits; it is told when the overlay
+// closes, after the press that closed it has done its own work.
+void TestKeyRefusedOutcomeGoneUnderOverlay()
+{
+    const Marks marks = RefusalHeldBehindSave();
+    fs::OpenFormatDialog();
+    Settle();
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(widgets::DialogOpen() && ToastWords() != "Recording saved" && marks.Bad() == 0,
+          "the save's outcome leaves under the dialog, and the refusal is not told under it (" + ToastWords() + ")");
+    widgets::CloseDialog();
+    Settle();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "the dialog closed: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// The press that takes "Recording saved" down also leaves Settings — OK on the footer's Wi-Fi tile: the refusal is not told on the leaving screen, nor
+// marked told; it waits, and is told the next time Settings is on top.
+void TestKeyRefusedPressLeaves()
+{
+    const Marks marks = RefusalHeldBehindSave();
+    Ring(Tile(1));
+    PressKey(LV_KEY_ENTER);
+    Check(router::Depth() == 2 && lv_screen_active() != P().root && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "OK on the Wi-Fi tile takes the outcome down and leaves Settings: the refusal is neither told nor sounded (" + N(marks.Bad()) + ")");
+    Open();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "Settings on top again: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    KeyForgotten();
+
+    // The same by a finger on the tile: the tap lands with the outcome, which goes, and leaves Settings at its lift. The refusal waits for the lift, so
+    // it is neither told on the leaving screen nor marked told.
+    const Marks by_touch = RefusalHeldBehindSave();
+    Tap(Coords(Tile(1)));
+    Check(router::Depth() == 2 && lv_screen_active() != P().root && by_touch.Bad() == 0 && !folloup::Settings().key.told,
+          "a tap on the Wi-Fi tile takes the outcome down and leaves Settings: the refusal is neither told nor sounded (" + N(by_touch.Bad()) + ")");
+    Open();
+    Check(widgets::ToastShowing() && ToastWords() == kKeyRefused && by_touch.Bad() == 1,
+          "by touch, Settings on top again: the held refusal is told, with its sound, once (" + ToastWords() + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// The 5 s take "Recording saved" away and the held refusal comes in its place in the same pass: one frame to the glass, not two.
+void TestKeyRefusedOneFrame()
+{
+    const Marks marks = RefusalHeldBehindSave();
+    lv_refr_now(nullptr);
+    ResetDirty();
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && s_frames == 1,
+          "the 5 s end: the outcome goes and the refusal comes in one frame (" + N(s_frames) + " frames, " + ToastWords() + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// A finger takes "Recording saved" down as it lands, and the refusal is told at its lift: a tap costs two frames, the outcome going and the refusal
+// coming. A swipe that turns the page at its lift costs no more: the turn and the refusal are one frame. The glass is refreshed every 10 ms here, as
+// the firmware's LVGL does (CONFIG_LV_DEF_REFR_PERIOD), so a frame can come between the lift and a later look at the finger.
+void TestKeyRefusedFingerFrames()
+{
+    lv_timer_t *refresh = lv_display_get_refr_timer(lv_display_get_default());  // the display's refresh timer, set to the firmware's 10 ms period
+    lv_timer_set_period(refresh, 10);
+    Marks marks = RefusalHeldBehindSave();
+    lv_refr_now(nullptr);
+    ResetDirty();
+    Tap(Coords(P().title));
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && s_frames == 2,
+          "a tap: the outcome goes at the landing, the refusal comes at the lift, two frames (" + N(s_frames) + ")");
+    KeyDown();
+    KeyForgotten();
+
+    marks = RefusalHeldBehindSave();
+    lv_refr_now(nullptr);
+    const int before = widgets::SectionViewPosition(P().view);
+    ResetDirty();
+    Swipe(+1);
+    Check(widgets::SectionViewPosition(P().view) != before && ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "a swipe takes the outcome down, turns the page and tells the refusal once (" + ToastWords() + ")");
+    Check(s_frames == 2, "a swipe costs what a tap does: the outcome going, then the turn and the refusal in one frame (" + N(s_frames) + ")");
+    KeyDown();
+    KeyForgotten();
+    lv_timer_set_period(refresh, LV_DEF_REFR_PERIOD);  // the rest of the test's
+}
+
+// The page at Storage with no card, as a finger turned to it, so Format SD stands clear of the toast.
+void StorageNoCardScene()
+{
+    ShowStorageBySwipe();
+}
+
+// The press that takes "Recording saved" down raises its own toast: the refusal never takes its place. That toast stands its 5 s, and the refusal is
+// told when it goes, once, with its sound. Format SD with no card says "No SD card…"; a refused Mic flip says it did not turn.
+void TestKeyRefusedPressRaisesToast()
+{
+    const std::string no_card = "No SD card. Insert one to format it.";
+    Marks marks = RefusalHeldBehindSave(StorageNoCardScene);
+    CardIn(false);
+    Check(ToastWords() == "Recording saved" && marks.Bad() == 0, "the card out under the save's outcome: it still stands (" + ToastWords() + ")");
+    Tap(Coords(P().format));
+    Check(ToastWords() == no_card && marks.Bad() == 1 && !folloup::Settings().key.told,
+          "Format SD with no card: its own toast stands, the refusal held untold (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 2 && folloup::Settings().key.told,
+          "its 5 s over: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(marks.Bad() == 2, "and only once");
+    CardIn(true);
+    KeyForgotten();
+
+    const std::string mic_off = "Mic didn\xE2\x80\x99t turn off. Try again.";
+    marks = RefusalHeldBehindSave();
+    Ring(P().mic.toggle);
+    s_voice_refuses = true;
+    PressKey(LV_KEY_ENTER);
+    Check(ToastWords() == mic_off && marks.Bad() == 1 && !folloup::Settings().key.told,
+          "a refused Mic flip: its error stands, the refusal held untold (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 2 && folloup::Settings().key.told,
+          "the flip's error gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    s_voice_refuses = false;
+    KeyForgotten();
+
+    // Wake word's refused flip holds it the same way: its error stands its 5 s, and the refusal is told when it goes.
+    const std::string wake_off = "Wake word didn\xE2\x80\x99t turn off. Try again.";
+    marks = RefusalHeldBehindSave();
+    Ring(P().wake_word.toggle);
+    s_voice_refuses = true;
+    PressKey(LV_KEY_ENTER);
+    Check(ToastWords() == wake_off && marks.Bad() == 1 && !folloup::Settings().key.told,
+          "a refused Wake word flip: its error stands, the refusal held untold (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 2 && folloup::Settings().key.told,
+          "the Wake word flip's error gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    s_voice_refuses = false;
+    KeyForgotten();
+}
+
+// A refusal held through a recording that ends with nothing to keep: the recording's error stands on Settings. Returns the marks after it.
+Marks RefusalHeldBehindFailedRecording(const char *error_code)
+{
+    Ready();
+    KeySaves();
+    Open();
+    KeyDown();
+    folloup::record::Begin();
+    Settle();
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    world::session.duration_ms = 100;
+    world::session.phase = recording_session_service::Phase::kFailed;
+    world::session.last_error_code = error_code;
+    folloup::record::End();
+    Settle();
+    return Marks();
+}
+
+// Any outcome a recording ends with holds a refusal as "Recording saved" does: a redraw while it stands tells nothing over it, and the refusal is told
+// once, with its sound, when it goes. A hold that Mic off refuses tells "Mic is off" in the outcome's place, and that holds it too.
+void CheckRedrawHolds(const Marks &marks, const std::string &words)
+{
+    Check(ToastWords() == words && marks.Bad() == 0, "\"" + words + "\" stands (" + ToastWords() + ")");
+    (void)fs::StorageChanged();
+    Settle();
+    Check(ToastWords() == words && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "a storage redraw during \"" + words + "\" tells no refusal over it (" + ToastWords() + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1,
+          "\"" + words + "\" gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+}
+
+void TestKeyRefusedRedrawDuringRecordingOutcome()
+{
+    CheckRedrawHolds(RefusalHeldBehindFailedRecording("recording_too_short"), "Recording too short to keep. Hold AI longer.");
+    KeyForgotten();
+    CheckRedrawHolds(RefusalHeldBehindFailedRecording("recording_too_quiet"), "No speech heard, so it wasn\xE2\x80\x99t kept. Speak closer.");
+    KeyForgotten();
+
+    (void)RefusalHeldBehindSave();
+    folloup::SetMic(false);
+    folloup::record::Begin();
+    Settle();
+    const Marks mic_off;
+    // "Mic is off" sounded as it came: the marks start after it.
+    CheckRedrawHolds(mic_off, "Mic is off. Turn it on in Settings.");
+    folloup::SetMic(true);
+    KeyForgotten();
+}
+
+// A refusal that lands under "Format SD card?" waits through the person's Format, by a finger and by OK: the dialog closes before it answers, so
+// Settings is uncovered in the pass that starts the format, and a refusal told there would sound and be covered at once by the wait, never seen. It
+// waits through the wait and the outcome, and is told, once, with its sound, when the outcome goes.
+void TestKeyRefusedFormatChosen()
+{
+    for (const bool by_key : {false, true}) {
+        const std::string what = by_key ? "by OK: " : "by touch: ";
+        Ready();
+        KeySaves();
+        Open();
+        KeyDown();
+        ShowStorageBySwipe();
+        Click(P().format);
+        Check(widgets::DialogOpen(), what + "\"Format SD card?\" is open");
+        const Marks marks;
+        GoogleAnswers(world::GeminiAnswer::kRefused);
+        Check(widgets::DialogOpen() && marks.Bad() == 0 && !folloup::Settings().key.told, what + "a refusal under the dialog waits");
+        (void)fs::StorageChanged();  // the card's space read again under the dialog: Settings is redrawn as it closes, and tells nothing there
+        lv_obj_t *format = lv_group_get_obj_by_index(G(), 1);
+        if (by_key) {
+            Ring(format);
+            PressKey(LV_KEY_ENTER);
+        } else {
+            Click(format);
+        }
+        world::DrawFrame();
+        Settle();
+        Check(!widgets::DialogOpen() && ToastWords() == kWait25 && marks.Bad() == 0 && !folloup::Settings().key.told,
+              what + "Format chosen: the wait stands, and the refusal is neither told nor sounded (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+        FormatSucceeds();
+        Check(ToastWords() == "SD card formatted" && marks.Bad() == 0 && !folloup::Settings().key.told,
+              what + "the format's outcome is told, and the refusal still waits (" + ToastWords() + ")");
+        KeyDown();
+        Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && folloup::Settings().key.told,
+              what + "the outcome gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+        KeyDown();
+        KeyForgotten();
+    }
+}
+
+// A finger takes "Recording saved" down as it lands on Format SD, and a redraw of Settings — the card's space, a Wi-Fi change — comes while it is
+// still down: the refusal waits for the lift, which opens "Format SD card?". Format chosen, it waits through the wait and the outcome, and is told,
+// once, with its sound, when the outcome goes — never told under the finger only to be replaced by the wait.
+void TestKeyRefusedRedrawUnderFinger()
+{
+    const Marks marks = RefusalHeldBehindSave(StorageNoCardScene);
+    const Box format = Coords(P().format);
+    const int32_t x = (format.x1 + format.x2) / 2, y = (format.y1 + format.y2) / 2;
+    Finger(x, y, true);
+    Settle();
+    Check(ToastWords() != "Recording saved" && marks.Bad() == 0, "the finger lands: the outcome goes, the refusal waits for the lift (" + ToastWords() + ")");
+    (void)fs::StorageChanged();
+    Settle();
+    Check(marks.Bad() == 0 && !folloup::Settings().key.told,
+          "a redraw while the finger is down tells no refusal (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Finger(x, y, false);
+    Settle();
+    Check(widgets::DialogOpen() && marks.Bad() == 0 && !folloup::Settings().key.told, "the lift opens \"Format SD card?\"; the refusal still waits");
+    Click(DialogStop(1));
+    world::DrawFrame();
+    Settle();
+    Check(ToastWords() == kWait25 && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "Format chosen: the wait stands, the refusal neither told nor sounded (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted" && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "the format's outcome is told, and the refusal still waits (" + ToastWords() + ")");
+    KeyDown();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && folloup::Settings().key.told,
+          "the outcome gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// The Sticky unlocked on Settings with a refusal held and the lock screen holding news of its own: the lock's news is told after the unlock sound, and
+// the refusal waits behind it, told, once, with its sound, when that news goes — never told at the unlock only to be replaced.
+void TestKeyRefusedUnlock()
+{
+    namespace ls = folloup::lock_screen;
+    Ready();
+    KeySaves();
+    Open();
+    KeyDown();
+    ls::Show();
+    Settle();
+    const Marks marks;
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kDone, "Transcript saved", folloup::kFooterToastLowest);
+    Settle();
+    Check(ls::Locked() && marks.Bad() == 0 && !folloup::Settings().key.told, "locked: the refusal and the lock's news both wait");
+    ls::Hide(true);
+    Settle();
+    Check(!ls::Locked() && ToastWords() != kKeyRefused && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "unlocked: the refusal is not told while the lock's news waits for the unlock sound to end (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Wait(1000);
+    Settle();
+    Check(ToastWords() == "Transcript saved" && marks.Bad() == 0 && !folloup::Settings().key.told,
+          "the lock's news is told, and the refusal waits behind it (" + ToastWords() + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && folloup::Settings().key.told,
+          "the lock's news gone: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// How long sound.unlock plays: its notes' sum.
+uint32_t UnlockSoundMs()
+{
+    uint32_t ms = 0;
+    for (const dt::SoundNote &note : dt::kSoundUnlock) {
+        ms += note.ms;
+    }
+    return ms;
+}
+
+// The Sticky unlocked on Settings by the double press, a refusal held and no news of the lock's own: the refusal waits for the unlock sound to end, as
+// the lock's news does. Its error cue in the unlock's pass would replace the unlock sound, since the buzzer keeps only the latest request.
+void TestKeyRefusedUnlockAlone()
+{
+    namespace ls = folloup::lock_screen;
+    Ready();
+    KeySaves();
+    Open();
+    KeyDown();
+    ls::Show();
+    Settle();
+    const Marks marks;
+    const int unlocks = s_unlocks;
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(ls::Locked() && marks.Bad() == 0 && !folloup::Settings().key.told, "locked: the refusal waits");
+    lv_refr_now(nullptr);
+    ResetDirty();
+    ls::OnDoublePress();
+    Wait(1000);
+    Settle();
+    Check(!ls::Locked() && s_unlocks == unlocks + 1, "the double press unlocks, with sound.unlock (" + N(s_unlocks - unlocks) + ")");
+    Check(s_frames == 2 && s_full_frames == 1 && s_last_full == 1,
+          "two frames: the unlock's full refresh, then the refusal's one partial (" + N(s_frames) + " frames, " + N(s_full_frames) + " full, the full one " +
+              N(s_last_full) + ")");
+    Check(ToastWords() == kKeyRefused && marks.Bad() == 1 && folloup::Settings().key.told,
+          "unlocked: the held refusal is told, with its sound, once (" + ToastWords() + ", " + N(marks.Bad()) + ")");
+    Check(s_error_ms >= s_unlock_ms + UnlockSoundMs(),
+          "the refusal's error cue comes after the unlock sound has played, not in its pass (unlock at " + N(static_cast<int>(s_unlock_ms)) +
+              " ms, error at " + N(static_cast<int>(s_error_ms)) + " ms, the sound " + N(static_cast<int>(UnlockSoundMs())) + " ms)");
+    KeyDown();
+    KeyForgotten();
+}
+
+// "Show it after" (the person, 2026-12-28): a key saved or deleted while another toast stands on Settings is never dropped. It waits as a held refusal
+// does and is told, once, with its sound, when that toast goes. The setup page's cue still sounds as the write lands, since no toast sounded for it then.
+void TestKeyNewsAfterToast()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    const std::string no_card = "No SD card. Insert one to format it.";
+    // Behind Format SD's "No SD card…": saved from the page.
+    Ready();
+    Open();
+    ShowStorageBySwipe();
+    CardIn(false);
+    Tap(Coords(P().format));
+    Check(ToastWords() == no_card, "Format SD with no card: its toast stands (" + ToastWords() + ")");
+    Marks marks;
+    PageKeySaves();
+    Check(ToastWords() == no_card && marks.Ok() == 1 && marks.Draws() == 0 && !folloup::Settings().key.told,
+          "a key saved from the page: \"No SD card\" stays, the page's cue sounds once, and the news waits (+" + N(marks.Ok()) + ")");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeySaved && ToastIsDone() && marks.Ok() == 2 && marks.Draws() == 1 && folloup::Settings().key.told,
+          "its 5 s over: \"" + kKeySaved + "\" is told, with its own sound, once (+" + N(marks.Ok()) + ", " + ToastWords() + ")");
+    KeyDown();
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(!widgets::ToastShowing() && marks.Ok() == 2 && marks.Draws() == 1, "and only once");
+
+    // The latest wins: saved, then deleted, both behind the toast: only the deletion is told, once.
+    Tap(Coords(P().format));
+    marks = Marks();
+    PageKeySaves();
+    PageKeyDeletes();
+    Check(ToastWords() == no_card && marks.Ok() == 2 && marks.Draws() == 0, "saved, then deleted, behind the toast: two cues, the news waits");
+    Wait(static_cast<uint32_t>(dt::kMotionToastDwellDelayMs));
+    Settle();
+    Check(ToastWords() == kKeyDeleted && ToastIsInfo() && marks.Ok() == 3 && marks.Draws() == 1,
+          "the toast gone: only the latest, \"" + kKeyDeleted + "\", is told, once (" + ToastWords() + ")");
+    KeyDown();
+    CardIn(true);
+    KeyForgotten();
+}
+
+// "Show it on return" (the person, 2026-12-28): a key saved behind a toast, then Settings left by the press that takes the toast down — a tap on the
+// footer's Wi-Fi tile — is told the next time Settings is on top, as a held refusal is.
+void TestKeyNewsHeldAsSettingsLeft()
+{
+    const std::string no_card = "No SD card. Insert one to format it.";
+    Ready();
+    Open();
+    ShowStorageBySwipe();
+    CardIn(false);
+    Tap(Coords(P().format));
+    const Marks marks;
+    KeySaves();
+    Check(ToastWords() == no_card && marks.Ok() == 0 && !folloup::Settings().key.told, "a key saved behind the toast waits");
+    Tap(Coords(Tile(1)));
+    Check(lv_screen_active() != P().root && marks.Ok() == 0 && !folloup::Settings().key.told,
+          "a tap on the Wi-Fi tile takes the toast down and leaves Settings: the news is neither told nor sounded");
+    Open();
+    Check(ToastWords() == kKeySaved && marks.Ok() == 1 && folloup::Settings().key.told, "Settings on top again: told, with its sound, once (" + ToastWords() + ")");
+    KeyDown();
+    CardIn(true);
+    KeyForgotten();
+}
+
+// A key saved during a format waits behind its wait and its outcome, and is told when the outcome goes.
+void TestKeyNewsAfterFormat()
+{
+    Ready();
+    Open();
+    StartFormatByTouch();
+    const Marks marks;
+    KeySaves();
+    Check(ToastWords() == kWait25 && marks.Ok() == 0 && !folloup::Settings().key.told, "a key saved during a format: the wait stays, the news waits");
+    FormatSucceeds();
+    Check(ToastWords() == "SD card formatted" && marks.Ok() == 1 && !folloup::Settings().key.told, "the format's outcome is told; the news still waits");
+    KeyDown();
+    Check(ToastWords() == kKeySaved && marks.Ok() == 2 && folloup::Settings().key.told,
+          "the outcome gone: \"" + kKeySaved + "\" is told, with its sound (" + ToastWords() + ")");
+    KeyDown();
+    KeyForgotten();
 }
 
 // --- A Mic or Wake word flip whose write is refused (FOLLOUP_UI_PORT §20) ---------------------------------------
@@ -2437,6 +3379,25 @@ void RunChecks()
     TestAccessPoint();
     TestAccessPointFailed();
     TestKeyNews();
+    TestPageKeyCue();
+    TestPageJoinCue();
+    TestPageCueSilences();
+    TestKeyRefusedInRecording();
+    TestKeyRefusedAfterSaveSheet();
+    TestKeyRefusedRedrawDuringSaveOutcome();
+    TestKeyRefusedOutcomeGoneUnderOverlay();
+    TestKeyRefusedPressLeaves();
+    TestKeyRefusedOneFrame();
+    TestKeyRefusedFingerFrames();
+    TestKeyRefusedPressRaisesToast();
+    TestKeyRefusedRedrawDuringRecordingOutcome();
+    TestKeyRefusedFormatChosen();
+    TestKeyRefusedRedrawUnderFinger();
+    TestKeyRefusedUnlock();
+    TestKeyRefusedUnlockAlone();
+    TestKeyNewsAfterToast();
+    TestKeyNewsHeldAsSettingsLeft();
+    TestKeyNewsAfterFormat();
     TestPasswordLeavesTheGlass();
     TestToggles();
     TestStorage();
@@ -2455,6 +3416,9 @@ void RunChecks()
     TestFormatDone();
     TestFormatFailed();
     TestFormatCardGone();
+    TestFormatHoldsVoice();
+    TestFormatGivesUp();
+    TestFormatWaitsForCard();
     TestToastOverSetupGuide();
     TestOutcomeUnderCover();
     TestFooterTile();
@@ -2513,7 +3477,8 @@ int main()
     world::Reset();
     world::board_up_only = true;
     world::Boot();
-    // A live voice that keeps what Settings writes, as live_voice.cpp keeps it in NVS; its listener is never asked here.
+    // A live voice that keeps what Settings writes, as live_voice.cpp keeps it in NVS; its listener is asked only by TestFormatHoldsVoice, which
+    // says when the phrase is heard.
     static constexpr folloup::LiveVoice kVoice = {[](folloup::VoiceData *) {},
                                                   [](folloup::VoiceSetting which, bool on) {
                                                       ++s_voice_stores;
@@ -2523,8 +3488,11 @@ int main()
                                                       }
                                                       return !s_voice_refuses;
                                                   },
-                                                  [](bool) { return true; },
-                                                  [] { return false; },
+                                                  [](bool want) {
+                                                      s_listening = want;
+                                                      return true;
+                                                  },
+                                                  [] { return std::exchange(s_heard, false); },
                                                   [] { return static_cast<uint16_t>(0); },
                                                   [] {}};
     folloup::SetLiveVoice(&kVoice);
