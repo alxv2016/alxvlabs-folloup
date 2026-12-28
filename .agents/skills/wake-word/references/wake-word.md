@@ -74,7 +74,7 @@ OK does.** A small model runs on the Sticky alone; nothing it hears leaves it.
   mic slashed. Both settings are kept, Wake word on by default, and Settings' Voice rows flip them `[FW]`
   (FOLLOUP_UI_PORT §15, §20).
 - **The model is open source and built into every image** `[FW]`: the person's own "Hey Sticky", trained with
-  microWakeWord, kept in `components/wake_word/model/` (§7.4).
+  microWakeWord, kept in `components/wake_word/model/` (§7.4), under the repo's GPL-3.0 licence (§7).
 
 | The model the listener runs | Value |
 | --- | --- |
@@ -371,8 +371,8 @@ reply by voice, and with the microphone open while it spoke both agents cut repl
 
 ## 7. Choosing or training a model
 
-**The model is the person's own "Hey Sticky", open source, kept in the component's `model/` folder and built into
-every image; never in the skill** (§7.4).
+**The model is the person's own "Hey Sticky", open source under the repo's GPL-3.0 (`LICENSE`). It is kept in the
+component's `model/` folder and built into every image; never in the skill** (§7.4).
 
 ### 7.1 What the listener expects
 

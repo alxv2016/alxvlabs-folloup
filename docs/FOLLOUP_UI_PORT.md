@@ -3451,7 +3451,7 @@ switch due to an error it should flip back to it's original state and show the e
 
 ### The model and the bench word
 
-- **The model** (`components/wake_word/model/`): `hey_sticky.tflite` (62,304 B) and `hey_sticky.json`, an open-source microWakeWord v2 int8 model, built into every image: cutoff 0.90, sliding window 5, tensor arena 30,000 B, feature step 10 ms. It runs on `espressif/esp-tflite-micro` and `esphome/esp-micro-speech-features`, built at `-O2` over the build's `-Og` (APP_ARCHITECTURE §1, §5).
+- **The model** (`components/wake_word/model/`): `hey_sticky.tflite` (62,304 B) and `hey_sticky.json`, a microWakeWord v2 int8 model, open source under the repo's GPL-3.0. It is built into every image: cutoff 0.90, sliding window 5, tensor arena 30,000 B, feature step 10 ms. It runs on `espressif/esp-tflite-micro` and `esphome/esp-micro-speech-features`, built at `-O2` over the build's `-Og` (APP_ARCHITECTURE §1, §5).
 - **The bench word `wake`** (`wake_bench.cpp`) runs the detector as a trial on a task of its own, for a walk in which another machine speaks.
   - `wake listen <s>` pauses the listener (`wake_word::Hold`); the trial's end leaves it paused, and so does a trial refused after it pauses the listener (`error listener`, `error start`, `error task`).
   - `wake free` lets it listen again if the poll still wants it.
