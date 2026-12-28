@@ -34,8 +34,8 @@ void Load(VoiceData *data)
         ReadKey(handle, kWakeKey, &data->wake_word);
         nvs_close(handle);
     }
-    ESP_LOGI(kTag, "voice: mic %s, wake word %s (\"%s\"%s)", data->mic ? "on" : "off", data->wake_word ? "on" : "off",
-             wake_word::Phrase(), wake_word::Available() ? "" : ", no model in this build");
+    ESP_LOGI(kTag, "voice: mic %s, wake word %s (\"%s\")", data->mic ? "on" : "off", data->wake_word ? "on" : "off",
+             wake_word::Phrase());
 }
 
 // From Settings' toggle, on LVGL's task, whose stack is internal: NVS writes to flash (APP_ARCHITECTURE §11).

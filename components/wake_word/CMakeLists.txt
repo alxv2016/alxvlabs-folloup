@@ -4,25 +4,13 @@
 # microphone_service on a task of its own. wake_logic.h is its pure part, host-tested in tests/host/wake_logic_test.cpp.
 # A shared component that names no feature: folloup decides when it listens (FOLLOUP_UI_PORT §20).
 #
-# The model is the pack's: pack/ holds the person's "Hey Sticky" and the source that hands it out; with
-# -DWAKE_WORD_PACK=OFF, or without the folder, no_pack/ stands in with none and Available() is false (WAKE_WORD §7.4).
-set(wake_root "${CMAKE_CURRENT_LIST_DIR}")
-if(EXISTS "${wake_root}/pack/pack.cmake" AND NOT "${WAKE_WORD_PACK}" STREQUAL "OFF")
-    set(WAKE_PACK_DIR "${wake_root}/pack")
-else()
-    set(WAKE_PACK_DIR "${wake_root}/no_pack")
-endif()
-set(WAKE_PACK_SOURCES)
-set(WAKE_PACK_EMBED)
-include("${WAKE_PACK_DIR}/pack.cmake")
-list(TRANSFORM WAKE_PACK_SOURCES PREPEND "${WAKE_PACK_DIR}/")
-list(TRANSFORM WAKE_PACK_EMBED PREPEND "${WAKE_PACK_DIR}/")
-
+# model/ holds "Hey Sticky", open source and built into every image: its .tflite, embedded, its manifest and the
+# source that hands it out (WAKE_WORD §7.4).
 idf_component_register(
-    SRCS "wake_word.cpp" "listener.cpp" ${WAKE_PACK_SOURCES}
+    SRCS "wake_word.cpp" "listener.cpp" "model/wake_model.cpp"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "."
-    EMBED_FILES ${WAKE_PACK_EMBED}
+    EMBED_FILES "model/hey_sticky.tflite"
     PRIV_REQUIRES espressif__esp-tflite-micro esphome__esp-micro-speech-features esp_timer freertos heap log
                   microphone_service board_config
 )

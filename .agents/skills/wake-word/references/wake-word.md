@@ -15,9 +15,9 @@ written for a board with a speaker and a voice agent, to the Sticky. The Sticky 
 phrase starts a recording, not a conversation.
 
 **Source of truth.** The code is `components/wake_word` (`wake_word.cpp`, the detector; `listener.cpp`, the listener;
-`include/wake_word.h`, `include/wake_logic.h`, `wake_model.h`; `pack/` and `no_pack/`), the bench word
+`include/wake_word.h`, `include/wake_logic.h`, `wake_model.h`; `model/`), the bench word
 `components/folloup/wake_bench.cpp`, the host tests `tests/host/wake_logic_test.cpp`, `wake_model_test.cpp`,
-`wake_model_pack_test.cpp`, `wake_listener_test.cpp`, `wake_detector_test.cpp` and `wake_bench_test.cpp`, and the
+`wake_listener_test.cpp`, `wake_detector_test.cpp` and `wake_bench_test.cpp`, and the
 stress walk `tests/bench/wake_walk.py`. What wins over this reference:
 [FOLLOUP_UI_PORT §20](../../../../docs/FOLLOUP_UI_PORT.md) for what hearing the phrase does on FolloUp — Settings'
 Voice section, the hands-free recording and when the Sticky listens.
@@ -48,7 +48,7 @@ reason and its failure.
 | 4 | [Echo cancelling and noise suppression](#4-echo-cancelling-and-noise-suppression) | Why neither is built on a Sticky with no speaker; noise suppression measured on Byte 90 |
 | 5 | [The buzzer into the open microphone](#5-the-buzzer-into-the-open-microphone) | The one sound the Sticky makes while it listens, and what the walk measured of it |
 | 6 | [Barge-in](#6-barge-in) | Why there is nothing to barge into, and how a hands-free recording ends instead |
-| 7 | [Choosing or training a model](#7-choosing-or-training-a-model) | What the listener expects of a model, its arena, picking or training one, the seam, the stand-in and the build switch |
+| 7 | [Choosing or training a model](#7-choosing-or-training-a-model) | What the listener expects of a model, its arena, picking or training one, the seam |
 | 8 | [The component and its interface](#8-the-component-and-its-interface) | The files, the calls and the task each is for, the stats, the libraries and `-O2` |
 | 9 | [The feature front end and the model](#9-the-feature-front-end-and-the-model) | The front end as trained, a feature quantized, loading and checking the model, feeding it |
 | 10 | [The trigger and its host test](#10-the-trigger-and-its-host-test) | The mean, warm-up, refractory and reset; the state step; the host test |
@@ -73,8 +73,8 @@ OK does.** A small model runs on the Sticky alone; nothing it hears leaves it.
 - **Mic off mutes the microphone everywhere** `[FW]`: no listening, a hold of OK refused with a toast, the footer's
   mic slashed. Both settings are kept, Wake word on by default, and Settings' Voice rows flip them `[FW]`
   (FOLLOUP_UI_PORT §15, §20).
-- **The model is the pack's** `[FW]`: the person's own "Hey Sticky", trained with microWakeWord. A build without the
-  pack compiles a stand-in, so `Available()` is false and nothing listens (§7.4).
+- **The model is open source and built into every image** `[FW]`: the person's own "Hey Sticky", trained with
+  microWakeWord, kept in `components/wake_word/model/` (§7.4).
 
 | The model the listener runs | Value |
 | --- | --- |
@@ -101,7 +101,7 @@ From the microphone to a recording:
 | The detector | The front end, the interpreter and its arena; `Start()`, `Feed()`, `Stop()` | §9 | Built `[FW]` |
 | The pure logic | A feature quantized, the output dequantized, the trigger; host-tested | §9.1, §10 | Built `[FW]` |
 | The listener | The `wake` task, starting and stopping, the hand-over | §2.1 | Built `[FW]` |
-| The model's seam and its stand-in | `Model`, `PackModel()`, the stand-in, `WAKE_WORD_PACK` | §7.4 | Built `[FW]` |
+| The model's seam | `Model`, `HeySticky()`, `model/` | §7.4 | Built `[FW]` |
 | The bench word and the stress walk | `wake listen <s> [measure]`, `tests/bench/wake_walk.py` | §2.3, §11 | Built `[FW]` |
 | The trigger on LVGL's task | When to listen, and a phrase heard as a hold of OK | §2.2 | Built `[FW]` |
 | Settings' Voice section | Mic and Wake word: kept and obeyed; the rows that flip them | FOLLOUP_UI_PORT §15, §20 | Built `[FW]` |
@@ -233,7 +233,6 @@ on it. `StopListening()`, `Hold()`, `MicHeld()` and `Listening()` are any task's
 | A card is in | A recording needs the card; a phrase with nowhere to save is refused |
 | No recording and no "Save recording as" sheet | The microphone is Record's. A clip being written or a transcription running does not stop it: a phrase heard then is refused with `sound.error`, as a hold is, so the person hears it was heard |
 | Settings' Mic and Wake word are on | Mic off mutes the microphone everywhere; Wake word on by default |
-| `wake_word::Available()` | The stand-in build has no model |
 
 ```cpp
 void WakeTick()  // on LVGL's task, from an LVGL timer every 50-100 ms
@@ -277,7 +276,7 @@ listening costs and what it hears** `[FW]` (`components/folloup/wake_bench.cpp`,
 | `wake stop` | Ends a run early |
 | `wake hold` | Holds the listener stopped and waits for it to let the microphone go |
 | `wake free` | Lets the listener run again |
-| `wake` | The model, the listener's state and the last run's figures |
+| `wake` | `wake: phrase "<phrase>" listening <0/1> mic <0/1> trial <0/1>` — the phrase, the listener's state, whether it holds the microphone and whether a trial runs — then the last run's figures |
 
 - **Hold the listener before any bench word takes the microphone, until the word frees it.** The detector is one: the
   trial would find it running, and the listener would take the claim back as soon as the trial let it go.
@@ -310,8 +309,8 @@ of §2.3 with the "Hey Sticky" model and its 30,000 B arena, read from `wake: to
   free and largest block around a trial. A run of each with the figures kept would settle it.
 - **A refresh's time while listening is `[?]`**: the listener's priority sits above the scan task's. A walk timing
   refreshes with a trial running and without would settle it (RENDER_PERF §9).
-- **Flash** for the two libraries and the model is `[?]`: `idf.py size` with the pack and with `-DWAKE_WORD_PACK=OFF`
-  would settle it. Byte 90's took about 231 KB `[EX]`.
+- **Flash** for the two libraries and the model is `[?]`: `idf.py size-components`, read for the two libraries and
+  `wake_word`, would settle it. Byte 90's took about 231 KB `[EX]`.
 - **Read the cost from the detector's own stats** (§8): `infer_us` over `inferences` for the mean, `infer_worst_us`,
   `feature_us` for the front end; the stress walk prints them after runs A and D (§11.3).
 
@@ -372,8 +371,8 @@ reply by voice, and with the microphone open while it spoke both agents cut repl
 
 ## 7. Choosing or training a model
 
-**The model is the person's own "Hey Sticky", kept in the component's `pack/` folder, never in the skill.** A stand-in
-with no model is built without the folder or with `-DWAKE_WORD_PACK=OFF` (§7.4).
+**The model is the person's own "Hey Sticky", open source, kept in the component's `model/` folder and built into
+every image; never in the skill** (§7.4).
 
 ### 7.1 What the listener expects
 
@@ -386,8 +385,8 @@ with no model is built without the folder or with `-DWAKE_WORD_PACK=OFF` (§7.4)
 - **Features**: the micro frontend's 40 channels, 125-7,500 Hz, a 30 ms window and a step of the manifest's
   `feature_step_size`, 10 ms. Each value is the frontend's 16-bit output times 0.0390625, then quantized with the input
   tensor's scale and zero point (§9.1). The input tensor's second dimension is the stride, 3 features per inference.
-- **The manifest's four settings reach the code through the seam's `Model`** (§7.4); the pack's are
-  `components/wake_word/pack/hey_sticky.json`'s `[FW]`:
+- **The manifest's four settings reach the code through the seam's `Model`** (§7.4); "Hey Sticky"'s are
+  `components/wake_word/model/hey_sticky.json`'s `[FW]`:
 
   | Manifest key | `Model` field | "Hey Sticky" |
   | --- | --- | --- |
@@ -425,22 +424,20 @@ what is used, and leave the margin the manifest gives. The inference time scales
 - **Confirm with the person saying it at the Sticky.** macOS's voices are synthesis, a stress figure, not the person's
   voice (§11.5).
 
-### 7.4 Plugging it in: the seam, the stand-in and the switch
+### 7.4 Plugging it in: the seam
 
-**The listener reads its model through one struct and one function; the build picks which source fills them, the
-pack or a stand-in with none.** No `#if` anywhere: both builds compile the same listener, and a build without the pack
-holds none of the model's bytes.
+**The listener reads its model through one struct and one function, filled by one source: "Hey Sticky", open source
+and built into every image.** No `#if` and no build switch: every image holds the model's bytes.
 
 | Folder, in `components/wake_word/` | Holds |
 | --- | --- |
-| `no_pack/` | `wake_model.cpp`, whose `PackModel()` hands out no model, and `pack.cmake` with an empty embed list |
-| `pack/` | `hey_sticky.tflite`, `hey_sticky.json`, `wake_model.cpp` with the manifest's four settings, and `pack.cmake` |
+| `model/` | `hey_sticky.tflite`, `hey_sticky.json`, and `wake_model.cpp` with the manifest's four settings |
 
 - **The seam is `wake_model.h`, a private header the detector includes**; the four settings are the manifest's (§7.1):
 
 ```cpp
 struct Model {
-    const uint8_t *data;   // the .tflite flatbuffer; nullptr without one
+    const uint8_t *data;   // the .tflite flatbuffer
     size_t size;
     const char *phrase;
     float cutoff;          // probability_cutoff
@@ -448,17 +445,17 @@ struct Model {
     uint32_t arena_bytes;  // tensor_arena_size
     uint32_t step_ms;      // feature_step_size
 };
-const Model &PackModel();  // one Model for the boot; Available() is PackModel().data != nullptr
+const Model &HeySticky();  // one Model for the boot
 ```
 
-- **The pack's source reads its model through the linker's symbols for an embedded file**: `EMBED_FILES` of
-  `hey_sticky.tflite` gives `_binary_hey_sticky_tflite_start` and `_end`:
+- **`model/wake_model.cpp` reads the model through the linker's symbols for an embedded file**: `EMBED_FILES` names
+  them from the file's basename, so `hey_sticky.tflite` gives `_binary_hey_sticky_tflite_start` and `_end`:
 
 ```cpp
 extern const uint8_t kModelStart[] asm("_binary_hey_sticky_tflite_start");
 extern const uint8_t kModelEnd[] asm("_binary_hey_sticky_tflite_end");
 
-const Model &PackModel()
+const Model &HeySticky()
 {
     static const Model model{
         kModelStart, static_cast<size_t>(kModelEnd - kModelStart), "Hey Sticky", 0.90f, 5, 30000, 10};
@@ -466,34 +463,25 @@ const Model &PackModel()
 }
 ```
 
-- **`pack.cmake` sets two lists, names relative to its own folder**: `WAKE_PACK_SOURCES`, the source file, and
-  `WAKE_PACK_EMBED`, the model file. The stand-in's leaves the embed list empty.
-- **The component's `CMakeLists.txt` takes `pack/` when `pack/pack.cmake` exists and the build does not pass
-  `-DWAKE_WORD_PACK=OFF`, and `no_pack/` otherwise**:
+- **The component's `CMakeLists.txt` names the source and the model directly**:
 
 ```cmake
-set(wake_root "${CMAKE_CURRENT_LIST_DIR}")
-if(EXISTS "${wake_root}/pack/pack.cmake" AND NOT "${WAKE_WORD_PACK}" STREQUAL "OFF")
-    set(WAKE_PACK_DIR "${wake_root}/pack")
-else()
-    set(WAKE_PACK_DIR "${wake_root}/no_pack")
-endif()
-set(WAKE_PACK_SOURCES)
-set(WAKE_PACK_EMBED)
-include("${WAKE_PACK_DIR}/pack.cmake")
-list(TRANSFORM WAKE_PACK_SOURCES PREPEND "${WAKE_PACK_DIR}/")
-list(TRANSFORM WAKE_PACK_EMBED PREPEND "${WAKE_PACK_DIR}/")
+idf_component_register(
+    SRCS "wake_word.cpp" "listener.cpp" "model/wake_model.cpp"
+    INCLUDE_DIRS "include"
+    PRIV_INCLUDE_DIRS "."
+    EMBED_FILES "model/hey_sticky.tflite"
+    ...
+)
 ```
 
-- **Change the cutoff, or any of the four, in `pack/wake_model.cpp` and `hey_sticky.json` together**:
-  `tests/host/wake_model_pack_test.cpp` holds the two equal and the embedded model whole, so a retrained model or a
-  tuned cutoff fails there until both follow.
-- **The stand-in's test, `tests/host/wake_model_test.cpp`, asserts no model, an empty phrase and one `Model` for the
-  boot.** Run both with `bash tests/host/run.sh wake_model`.
+- **Change the cutoff, or any of the four, in `model/wake_model.cpp` and `hey_sticky.json` together**:
+  `tests/host/wake_model_test.cpp` holds the two equal and the embedded model whole, so a retrained model or a tuned
+  cutoff fails there until both follow. Run it with `bash tests/host/run.sh wake_model`.
 - **The model is copied to RAM only when the embedded one is not 16-byte aligned**: TFLite Micro wants the flatbuffer
   aligned, so a model file needs no padding (§9.2).
-- **Keep the model out of the skill**: no `.tflite`, manifest or `pack/` in `.agents/skills/wake-word/`; its
-  `scripts/checks.sh` fails one.
+- **Keep the model out of the skill**: no `.tflite`, `.onnx`, `.bin` or `.pb` in `.agents/skills/wake-word/`; the
+  model lives in `components/wake_word/model/` alone, and the skill's `scripts/checks.sh` fails a copy.
 
 ---
 
@@ -509,16 +497,16 @@ model's seam; the rest of the firmware sees only `wake_word.h`.** It is a shared
 | `include/wake_logic.h` | `QuantizeFeature()`, `Dequantize()`, `Trigger`, `FormatWindow()`; no ESP-IDF, so the host compiles it | §9.1, §10 |
 | `wake_word.cpp` | The detector: the front end, the model, the interpreter, `Feed()`, the stats | §9 |
 | `listener.cpp` | The `wake` task and the listener's calls | §2.1 |
-| `wake_model.h` | The seam, `Model` and `PackModel()`; a private include | §7.4 |
-| `no_pack/`, `pack/` | The stand-in, and the "Hey Sticky" model | §7.4 |
-| `CMakeLists.txt`, `idf_component.yml` | The pack switch; the two libraries | §7.4, §8 |
+| `wake_model.h` | The seam, `Model` and `HeySticky()`; a private include | §7.4 |
+| `model/` | The "Hey Sticky" model, its manifest and `wake_model.cpp` | §7.4 |
+| `CMakeLists.txt`, `idf_component.yml` | The sources and the embedded model; the two libraries | §7.4, §8 |
 
 | Call | What it does | From |
 | --- | --- | --- |
-| `Available()`, `Phrase()` | A model is built in; the phrase, `""` without one | Any task |
-| `Start(cutoff)`, `Feed()`, `Stop()`, `Running()` | The detector's own. `Start()` is false with no model or no memory, keeping nothing; `cutoff` 0 is the model's, over 1 hears nothing and scores every window | One owner on one task: the listener, or the bench trial with the listener held |
+| `Phrase()` | The phrase the model hears | Any task |
+| `Start(cutoff)`, `Feed()`, `Stop()`, `Running()` | The detector's own. `Start()` is false when the model will not load or memory is short, keeping nothing; `cutoff` 0 is the model's, over 1 hears nothing and scores every window | One owner on one task: the listener, or the bench trial with the listener held |
 | `GetStats()`, `TakePeak()`, `TakePeakMean()`, `HeardWindowText()` | The figures below; the highest probability and the highest full window's mean since the last call, per mille; the last detection's window as text | Any task |
-| `StartListening()` | Asks the listener to run; false with no model or no memory for its task; while held, true, and it runs once released. Idempotent | LVGL's task alone (§2.2) |
+| `StartListening()` | Asks the listener to run; false with no memory for its task; while held, true, and it runs once released. Idempotent | LVGL's task alone (§2.2) |
 | `StopListening()` | Asks it to stop: the claim let go within about a 20 ms block and `Disable()`. A phrase heard after it is dropped | Any task |
 | `Hold(bool)` | Pauses it for the bench trial; it listens again on release if still asked to | Any task |
 | `Listening()` | The detector runs on the open microphone | Any task |
@@ -739,8 +727,8 @@ $HOME/.espressif/tools/python/v6.1/venv/bin/python tests/bench/wake_walk.py --ru
 python3 tests/bench/wake_walk.py --selftest
 ```
 
-- **It needs a Sticky flashed with a build that has the pack**: `wake` must answer `wake: model 1`, or the
-  walk stops. It borrows the port from the agent deck's bridge (`boardport.bridge_released`). Flashing and walking are
+- **It needs a Sticky flashed with FolloUp**: `wake` must answer `wake: phrase "Hey Sticky" …`, or the walk
+  stops. It borrows the port from the agent deck's bridge (`boardport.bridge_released`). Flashing and walking are
   logged, not asked (`build-run-test`).
 - **It never changes the Mac's volume and prints nothing that does.** Keep the volume the same from one walk to the
   next, so two walks compare.
@@ -796,8 +784,8 @@ D phrase: 17 said, heard per cutoff: 0.85→…/17, 0.90→6/17, …
 **Pick the lowest cutoff whose A, B and C false wakes are all 0, and read D's hits at it.** A stricter cutoff trades
 hits for quiet; a looser one the reverse.
 
-- **The cutoff lives in two places, changed together**: `cutoff` in `components/wake_word/pack/wake_model.cpp` and
-  `probability_cutoff` in `hey_sticky.json`. `tests/host/wake_model_pack_test.cpp` fails until both say the same
+- **The cutoff lives in two places, changed together**: `cutoff` in `components/wake_word/model/wake_model.cpp` and
+  `probability_cutoff` in `hey_sticky.json`. `tests/host/wake_model_test.cpp` fails until both say the same
   (§7.4).
 - **Walk again after the change, the volume and the placing the same**, and keep the walk's report with the change.
 - **D's best means per voice show the shape**: many voices just under the cutoff is a cutoff a step too strict; a few

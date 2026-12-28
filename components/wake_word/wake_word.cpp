@@ -233,14 +233,9 @@ void BeginRun(const Model &model, float cutoff)
 
 }  // namespace
 
-bool Available()
-{
-    return PackModel().data != nullptr;
-}
-
 const char *Phrase()
 {
-    return PackModel().phrase;
+    return HeySticky().phrase;
 }
 
 bool Start(float cutoff)
@@ -248,11 +243,7 @@ bool Start(float cutoff)
     if (g_running.load()) {
         return true;
     }
-    const Model &model = PackModel();
-    if (model.data == nullptr) {
-        ESP_LOGW(kTag, "no model in this build");
-        return false;
-    }
+    const Model &model = HeySticky();
     const tflite::Model *tf_model = LoadModel(model);
     if (tf_model == nullptr || !MakeInterpreter(tf_model, model)) {
         Stop();

@@ -1,8 +1,8 @@
 // The wake word's bench word `wake` on the host (components/folloup/wake_bench.cpp; FOLLOUP_UI_PORT §20), compiled as
 // it is, through app_hooks' real console words, with the detector, the listener and the microphone faked and the
-// trial's task run inline: the FreeRTOS stand-in hands the test the task's function. It checks the usage line, the
-// listener held and let go before the trial builds the shared detector, each refusal's line (no model, the listener
-// keeping the microphone, no detector, no task, a trial already running, the microphone, the settle), `measure`'s
+// trial's task run inline: the FreeRTOS stub hands the test the task's function. It checks the usage line, the
+// listener held and let go before the trial builds the shared detector, each refusal's line (the listener keeping the
+// microphone, no detector, no task, a trial already running, the microphone, the settle), `measure`'s
 // cutoff over 1, `wake stop`, `wake hold` and `wake free`, and that every line the stress walk reads
 // (tests/bench/wake_walk.py) matches the walk's own patterns, as `key value` pairs with the keys it looks up.
 // host-sources: components/folloup/wake_bench.cpp components/app_hooks/app_hooks.cpp
@@ -40,7 +40,6 @@ void Check(bool ok, const char *what)
 }
 
 // The fakes' answers and what they heard.
-bool g_available = true;
 bool g_listening = true;
 int g_held_polls = 0;          // MicHeld() stays true for this many of the listener's 20 ms polls after a hold
 std::vector<bool> g_holds;     // each Hold(), in order
@@ -123,7 +122,7 @@ bool Has(const std::string &text, const std::string &line)
 }
 
 // The walk's own patterns (tests/bench/wake_walk.py), and its `key value …` reading of what follows them.
-const std::regex kListening(R"(wake: model 1 .*listening (\d))");
+const std::regex kListening(R"(wake: phrase .*listening (\d))");
 const std::regex kSec(R"(wake: sec (\d+) (.*))");
 const std::regex kHeard(R"(wake: heard (.*))");
 const std::regex kTotals(R"(wake: totals (.*))");
@@ -153,7 +152,6 @@ bool HasKeys(const std::map<std::string, std::string> &p, std::initializer_list<
 
 void Fresh()
 {
-    g_available = true;
     g_listening = true;
     g_held_polls = 0;
     g_holds.clear();
@@ -177,7 +175,7 @@ void TestStatus()
 {
     Fresh();
     const std::string out = Word("wake");
-    Check(Has(out, "wake: model 1 phrase \"Hey Sticky\" listening 1 mic 0 trial 0"), "`wake`: the model, the listener, the trial");
+    Check(Has(out, "wake: phrase \"Hey Sticky\" listening 1 mic 0 trial 0"), "`wake`: the phrase, the listener, the trial");
     std::smatch m;
     Check(std::regex_search(out, m, kListening) && m[1] == "1", "the walk reads the listener's state from it");
     Check(std::regex_search(out, m, kTotals), "`wake`: the last run's totals");
@@ -192,9 +190,6 @@ void TestUsage()
     }
     Check(g_cutoffs.empty() && g_holds.empty(), "a bad word starts nothing and holds nothing");
     Check(Lines(Word("wake shout")).at(0).find("wake: error unknown \"shout\"") == 0, "an unknown word names itself");
-    g_available = false;
-    Check(Has(Word("wake listen 5"), "wake: error no model in this build"), "no model: said, nothing started");
-    Check(g_cutoffs.empty(), "no model: no detector");
 }
 
 void TestRefusals()
@@ -231,7 +226,7 @@ void TestTrial()
     Check(Has(started, "wake: started"), "`wake listen 3`: started at once");
     Check(g_holds.size() == 1 && g_holds[0], "the listener held before the detector");
     Check(g_cutoffs.size() == 1 && g_cutoffs[0] == 0.f, "the model's own cutoff");
-    Check(Has(Word("wake"), "wake: model 1 phrase \"Hey Sticky\" listening 1 mic 0 trial 1"), "`wake` shows the trial");
+    Check(Has(Word("wake"), "wake: phrase \"Hey Sticky\" listening 1 mic 0 trial 1"), "`wake` shows the trial");
     const std::string out = RunTrial();
     const std::vector<std::string> lines = Lines(out);
     Check(!lines.empty() && lines.front().find("wake: heap opened internal ") == 0, "the heap once the microphone is open");
@@ -325,8 +320,7 @@ void TestHoldAndFree()
 }  // namespace
 
 namespace wake_word {
-bool Available() { return g_available; }
-const char *Phrase() { return g_available ? "Hey Sticky" : ""; }
+const char *Phrase() { return "Hey Sticky"; }
 bool Listening() { return g_listening; }
 bool MicHeld() { return g_held_polls > 0; }
 void Hold(bool held) { g_holds.push_back(held); }

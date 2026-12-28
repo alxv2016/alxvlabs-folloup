@@ -1,6 +1,6 @@
 ---
 name: wake-word
-description: FolloUp's wake word on the reTerminal Sticky, "Hey Sticky", carried in the skill (references/wake-word.md, cited as WAKE_WORD §n, adapted from Byte 90's wake-word skill for a board with a buzzer and no speaker) — a microWakeWord streaming model, int8, run with TensorFlow Lite Micro and ESP-NN on the PDM microphone's 16 kHz audio through microWakeWord's micro frontend, quantized as it was trained, its arena in PSRAM; the trigger's window, cutoff, warm-up and refractory count, host-tested; components/wake_word's listener on a task of its own holding microphone_service's one claim (Enable, the 200 ms settle dropped, 320-sample reads, Disable before TakeHeard), so the recording that follows finds the microphone free; LVGL's task as the trigger's owner, listening only while the Sticky is awake, nothing else holds the microphone, no overlay or lock screen, a card is in, no recording or its sheet stands (a save or transcription under way refuses a phrase with the error sound) and Settings' Mic and Wake word are on, and hearing the phrase starting Record exactly as a hold of OK does, ended by 1.5 s of pause after speech, 4 s with no speech, a press or the 10 s cap (FOLLOUP_UI_PORT §20); the person's model plugged in through pack/ (hey_sticky.tflite, hey_sticky.json, wake_model.cpp) by the CMake switch WAKE_WORD_PACK with a no_pack/ stand-in; the bench word `wake listen <s> [measure]`; and the stress walk that tunes and judges every model and cutoff — tests/bench/wake_walk.py with macOS's voices, A a loud room of two voices talking over each other, B the Sticky's own buzzer sounds, C both, D the phrase in every natural voice, false wakes and hits per cutoff from 0.85 to 0.97; what listening costs on a V1.0; why no echo canceller, noise suppression or barge-in is built; with scripts/checks.sh, which keeps any model out of the skill. Use when the person says "wake word", "Hey Sticky", "hands-free", "listen for", "always listening", "hotword", "microWakeWord", "keyword spotting", "cutoff", "false wake", "false trigger", "stress test the wake word", "wake walk", "train a wake word", or when changing components/wake_word, the `wake` bench word, tests/bench/wake_walk.py, the wake word's host tests, the model or its manifest, or the trigger on LVGL's task.
+description: FolloUp's wake word on the reTerminal Sticky, "Hey Sticky", carried in the skill (references/wake-word.md, cited as WAKE_WORD §n, adapted from Byte 90's wake-word skill for a board with a buzzer and no speaker) — a microWakeWord streaming model, int8, run with TensorFlow Lite Micro and ESP-NN on the PDM microphone's 16 kHz audio through microWakeWord's micro frontend, quantized as it was trained, its arena in PSRAM; the trigger's window, cutoff, warm-up and refractory count, host-tested; components/wake_word's listener on a task of its own holding microphone_service's one claim (Enable, the 200 ms settle dropped, 320-sample reads, Disable before TakeHeard), so the recording that follows finds the microphone free; LVGL's task as the trigger's owner, listening only while the Sticky is awake, nothing else holds the microphone, no overlay or lock screen, a card is in, no recording or its sheet stands (a save or transcription under way refuses a phrase with the error sound) and Settings' Mic and Wake word are on, and hearing the phrase starting Record exactly as a hold of OK does, ended by 1.5 s of pause after speech, 4 s with no speech, a press or the 10 s cap (FOLLOUP_UI_PORT §20); the open-source model in components/wake_word/model/ (hey_sticky.tflite, hey_sticky.json, wake_model.cpp), built into every image; the bench word `wake listen <s> [measure]`; and the stress walk that tunes and judges every model and cutoff — tests/bench/wake_walk.py with macOS's voices, A a loud room of two voices talking over each other, B the Sticky's own buzzer sounds, C both, D the phrase in every natural voice, false wakes and hits per cutoff from 0.85 to 0.97; what listening costs on a V1.0; why no echo canceller, noise suppression or barge-in is built; with scripts/checks.sh, which keeps any model out of the skill. Use when the person says "wake word", "Hey Sticky", "hands-free", "listen for", "always listening", "hotword", "microWakeWord", "keyword spotting", "cutoff", "false wake", "false trigger", "stress test the wake word", "wake walk", "train a wake word", or when changing components/wake_word, the `wake` bench word, tests/bench/wake_walk.py, the wake word's host tests, the model or its manifest, or the trigger on LVGL's task.
 metadata:
   scope: project
 ---
@@ -45,7 +45,7 @@ phrase starts, its screens and words, the [`ux-designer`](../ux-designer/SKILL.m
   (WAKE_WORD §2.2).
 - **The listener lets `microphone_service`'s claim go first, then says so**, so the recording finds the microphone free
   (WAKE_WORD §2.1).
-- **The model is the pack's**, picked by a CMake switch; the stand-in has none and nothing listens (WAKE_WORD §7.4).
+- **The model is open source and built into every image**, from `components/wake_word/model/` (WAKE_WORD §7.4).
 - **A model or a cutoff is judged by the stress walk**: false wakes from noise, hits from many voices (WAKE_WORD §11).
 
 ```mermaid
@@ -81,14 +81,14 @@ sequenceDiagram
 
 ### Do
 
-1. **Keep the model in `components/wake_word/pack/`** — the `.tflite`, its manifest, `wake_model.cpp` and
-   `pack.cmake`; `no_pack/` stands in without it (WAKE_WORD §7.4).
-2. **Choose the model with `WAKE_WORD_PACK`** — `pack/` when `pack/pack.cmake` exists and `-DWAKE_WORD_PACK=OFF` is not
-   given, `no_pack/` otherwise; no `#if` (WAKE_WORD §7.4).
+1. **Keep the model in `components/wake_word/model/`** — the `.tflite`, its manifest and `wake_model.cpp`, whose
+   `HeySticky()` hands it out (WAKE_WORD §7.4).
+2. **Name the model in the component's CMakeLists directly** — `model/wake_model.cpp` in `SRCS`,
+   `model/hey_sticky.tflite` in `EMBED_FILES`; no switch and no `#if` (WAKE_WORD §7.4).
 3. **Give the model a streaming microWakeWord version 2, int8**, with a 3-D input of 40 features at 16 kHz mono
    (WAKE_WORD §7.1).
-4. **Change the manifest's four settings in `pack/wake_model.cpp` and `hey_sticky.json` together** —
-   `wake_model_pack_test` holds them equal (WAKE_WORD §7.1, §7.4).
+4. **Change the manifest's four settings in `model/wake_model.cpp` and `hey_sticky.json` together** —
+   `wake_model_test` holds them equal (WAKE_WORD §7.1, §7.4).
 5. **Set the micro frontend up as microWakeWord trained it, and quantize each feature by the training scale, then the
    input's own** (WAKE_WORD §9.1).
 6. **Load the model 16-byte aligned, register its 13 operators, and refuse an input or output that is not
@@ -119,8 +119,8 @@ sequenceDiagram
 
 ### Never
 
-- **Ship a model in the skill** — no `.tflite`, manifest or `pack/` in `.agents/skills/wake-word/`; `checks.sh` fails
-  one (WAKE_WORD §7.4).
+- **Ship a model in the skill** — no `.tflite`, `.onnx`, `.bin` or `.pb` in `.agents/skills/wake-word/`; the model
+  lives in `components/wake_word/model/` alone, and `checks.sh` fails a copy (WAKE_WORD §7.4).
 - **Call `StartListening()` or `TakeHeard()` off LVGL's task** — the listener's task is made on first use, which is not
   thread-safe (WAKE_WORD §2.1, §2.2).
 - **Open the microphone beside `microphone_service`, or take it while `MicHeld()` is true** — it has one claim
@@ -135,7 +135,7 @@ sequenceDiagram
   §11.4).
 - **Build an echo canceller, noise suppression or barge-in without a walk that shows a false wake it would cut**
   (WAKE_WORD §4–§6).
-- **Write an `#if` for the model** — the switch is CMake's (WAKE_WORD §7.4).
+- **Write an `#if` or a CMake switch for the model** — one model, built into every image (WAKE_WORD §7.4).
 
 ## Procedure
 
@@ -148,14 +148,14 @@ sequenceDiagram
    `wake_detector_test.cpp` for the detector over fakes of TFLM and the frontend, `wake_bench_test.cpp` for the bench
    word's lines, a pure `ShouldListen()` test for LVGL's side (WAKE_WORD §2.2, §10).
 3. Change the code until it passes: `bash tests/host/run.sh wake`.
-4. Build both ways: with the pack, and with `-DWAKE_WORD_PACK=OFF`, where `Available()` is false (WAKE_WORD §7.4).
+4. Build the shipping image and the bench build (WAKE_WORD §7.4).
 5. Flash and walk the hand-over (logged, not asked): the listener's `wake_listen` lines at boot, a hold of OK while it
    listens, the bench's `wake hold` and `wake free`, and a recording started by the phrase (WAKE_WORD §2).
 6. Read the cost with `wake listen 60` and write it into WAKE_WORD §3 with its tag (WAKE_WORD §3).
 
 ### Stress-test or tune the model or its cutoff
 
-1. Flash a Sticky with the firmware built with the pack; `wake` answers `wake: model 1` (WAKE_WORD §11.1).
+1. Flash a Sticky; `wake` answers `wake: phrase "Hey Sticky"` (WAKE_WORD §11.1).
 2. Set the Mac's speaker within a hand's width of the microphone on the Sticky's bottom edge; keep the volume as the
    last walk had it.
 3. `python3 tests/bench/wake_walk.py --selftest`, then the whole walk:
@@ -165,7 +165,7 @@ sequenceDiagram
 4. Read the report: A, B and C's false wakes per cutoff, D's hits per cutoff and each voice's best mean, the cost lines
    (WAKE_WORD §11.3).
 5. Pick the lowest cutoff whose A, B and C are all 0 and weigh D's hits at it (WAKE_WORD §11.4).
-6. Change `cutoff` in `components/wake_word/pack/wake_model.cpp` and `probability_cutoff` in `hey_sticky.json`
+6. Change `cutoff` in `components/wake_word/model/wake_model.cpp` and `probability_cutoff` in `hey_sticky.json`
    together; `bash tests/host/run.sh wake_model` passes (WAKE_WORD §7.4).
 7. Walk again at the same volume and placing; ask the person to say "Hey Sticky" at the Sticky a few times
    (WAKE_WORD §11.5).
@@ -174,16 +174,16 @@ sequenceDiagram
 ### Plug in or retrain the model
 
 1. Check the export's input is int8 with 40 features and its manifest holds the four settings (WAKE_WORD §7.1).
-2. Replace `pack/hey_sticky.tflite` and `hey_sticky.json`, and `wake_model.cpp`'s settings to match; the pack test
-   passes (WAKE_WORD §7.4).
+2. Replace `model/hey_sticky.tflite` and `hey_sticky.json`, and `wake_model.cpp`'s settings to match;
+   `wake_model_test` passes (WAKE_WORD §7.4).
 3. Read `arena_used` from `wake listen 10` and size the arena from it (WAKE_WORD §7.2).
 4. Run the whole stress walk, then the person's own voice, as above (WAKE_WORD §11).
 
 ## Checks
 
 ```sh
-sh .agents/skills/wake-word/scripts/checks.sh       # no model file or pack/ folder in the skill
-bash tests/host/run.sh wake                          # wake_logic, wake_model (the stand-in), wake_model_pack
+sh .agents/skills/wake-word/scripts/checks.sh       # no model file in the skill
+bash tests/host/run.sh wake                          # wake_logic, wake_model, wake_listener, wake_detector, wake_bench
 python3 tests/bench/wake_walk.py --selftest          # the walk's parsing and counting, no board
 ```
 
@@ -191,12 +191,12 @@ python3 tests/bench/wake_walk.py --selftest          # the walk's parsing and co
 with every host-test run.
 
 - [ ] (script) **No model in the skill** — `sh .agents/skills/wake-word/scripts/checks.sh` prints
-  `checks: no model in the wake-word skill`: no `.tflite`, `.onnx`, `.bin`, `.pb` or `pack/` in the skill's folder.
-- [ ] (script) **Host tests** — `bash tests/host/run.sh wake` passes: the quantizing, the trigger, the stand-in, and the
-  pack against its manifest.
+  `checks: no model in the wake-word skill`: no `.tflite`, `.onnx`, `.bin` or `.pb` in the skill's folder.
+- [ ] (script) **Host tests** — `bash tests/host/run.sh wake` passes: the quantizing, the trigger, the model against its
+  manifest, the listener, the detector and the bench word.
 - [ ] (script) **The walk's self-test** — `python3 tests/bench/wake_walk.py --selftest` prints
   `wake_walk selftest: ok`.
-- [ ] The component builds with the pack and with `-DWAKE_WORD_PACK=OFF`, and with no pack `Available()` is false.
+- [ ] The shipping image and the bench build both build, each with the model embedded.
 - [ ] A model or cutoff change carries a stress walk's report — A, B and C's false wakes and D's hits per cutoff — at
   the same volume and placing as the last, and the person's own voice heard (WAKE_WORD §11).
 - [ ] The listener lets the claim go before `TakeHeard()` can be true (WAKE_WORD §2.1).
@@ -205,10 +205,8 @@ with every host-test run.
 
 ## Traps
 
-- **`Available()` is false and nothing listens** → the stand-in is built → add `pack/` and check `WAKE_WORD_PACK` is
-  not `OFF` (WAKE_WORD §7.4).
-- **The walk stops at once** → `wake` did not answer `wake: model 1`: the stand-in, built with `-DWAKE_WORD_PACK=OFF`
-  or without `pack/` → flash a build with the pack (WAKE_WORD §11.1).
+- **The walk stops at once** → `wake` did not answer `wake: phrase …`: the port is another board's, or the firmware
+  is not FolloUp's → flash FolloUp and check the port (WAKE_WORD §11.1).
 - **`a_room_heard` fails** → the room never reached the microphone: the Mac muted or too far → the speaker within a
   hand's width of the bottom edge (WAKE_WORD §11.2).
 - **Two walks disagree** → a different volume or placing → the walk never sets the volume; keep it and the place the
@@ -219,7 +217,7 @@ with every host-test run.
   saying it (WAKE_WORD §11.5).
 - **The novelty voices (Fred, Ralph, Kathy, Albert) are missing from D** → left out on purpose: synthesis no person
   sounds like (WAKE_WORD §11.2).
-- **The pack test fails after a cutoff change** → changed in one of `wake_model.cpp` and the manifest → change both
+- **`wake_model_test` fails after a cutoff change** → changed in one of `wake_model.cpp` and the manifest → change both
   (WAKE_WORD §7.4).
 - **The model loads but never hears the phrase** → features made or quantized unlike its training → check the front
   end's settings and `QuantizeFeature()` against ESPHome's integer form (WAKE_WORD §9.1).
@@ -263,6 +261,6 @@ Open items — known gaps, not rules:
 | The component | [`components/wake_word`](../../../components/wake_word/) |
 | The bench word | [`components/folloup/wake_bench.cpp`](../../../components/folloup/wake_bench.cpp) |
 | The stress walk | [`tests/bench/wake_walk.py`](../../../tests/bench/wake_walk.py) |
-| The host tests | [`wake_logic_test.cpp`](../../../tests/host/wake_logic_test.cpp), [`wake_model_test.cpp`](../../../tests/host/wake_model_test.cpp), [`wake_model_pack_test.cpp`](../../../tests/host/wake_model_pack_test.cpp), [`wake_listener_test.cpp`](../../../tests/host/wake_listener_test.cpp), [`wake_detector_test.cpp`](../../../tests/host/wake_detector_test.cpp), [`wake_bench_test.cpp`](../../../tests/host/wake_bench_test.cpp) |
+| The host tests | [`wake_logic_test.cpp`](../../../tests/host/wake_logic_test.cpp), [`wake_model_test.cpp`](../../../tests/host/wake_model_test.cpp), [`wake_listener_test.cpp`](../../../tests/host/wake_listener_test.cpp), [`wake_detector_test.cpp`](../../../tests/host/wake_detector_test.cpp), [`wake_bench_test.cpp`](../../../tests/host/wake_bench_test.cpp) |
 | The script check | [`scripts/checks.sh`](scripts/checks.sh) |
 | microWakeWord, its training; ESPHome's runner | Their own repositories, named in WAKE_WORD §7.3 and §9 |

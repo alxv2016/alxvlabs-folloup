@@ -536,7 +536,7 @@ enum class VoiceSetting : uint8_t { kMic, kWakeWord };
 // The live voice: `load` fills the settings kept at the last write; `store` keeps one setting under its own key, and
 // answers false when the write was refused, leaving the kept value as it was; `listen` asks the listener to listen
 // (true) or to stop (false),
-// and answers false when it cannot start — no model, no memory; `heard` is true once for each time the phrase was heard; `swing` is the microphone's last
+// and answers false when it cannot start — no memory; `heard` is true once for each time the phrase was heard; `swing` is the microphone's last
 // block's swing about its mean in raw samples, which a hands-free recording's pause is read from (record_rules::Pause); `release` asks the listener to stop
 // and returns once it has let the microphone go, for a recording about to take it (FOLLOUP_UI_PORT §20).
 struct LiveVoice {

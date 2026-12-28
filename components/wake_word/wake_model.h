@@ -1,5 +1,5 @@
-// The wake word's model and the settings its microWakeWord manifest gives it — the pack's (pack/wake_model.cpp), or
-// none (no_pack/wake_model.cpp). The CMakeLists picks the folder; no #if anywhere (WAKE_WORD §7.4).
+// The wake word's model and the settings its microWakeWord manifest gives it: "Hey Sticky", in model/wake_model.cpp,
+// built into every image (WAKE_WORD §7.4).
 #pragma once
 
 #include <cstddef>
@@ -8,7 +8,7 @@
 namespace wake_word {
 
 struct Model {
-    const uint8_t *data;   // the .tflite flatbuffer; nullptr without one
+    const uint8_t *data;   // the .tflite flatbuffer
     size_t size;
     const char *phrase;
     float cutoff;          // probability_cutoff
@@ -17,6 +17,6 @@ struct Model {
     uint32_t step_ms;      // feature_step_size
 };
 
-const Model &PackModel();
+const Model &HeySticky();
 
 }  // namespace wake_word

@@ -51,7 +51,7 @@ the port, and where the temporary pieces are.
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, and what differs from the approved draw |
 | 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, and what differs from the approved draw |
 | 19 | [Porting the logic](#19-porting-the-logic) | The slices and their order, where each service lands, the live model behind the model, threading on the card, the card's layout, NVS, and the walk each slice ends with |
-| 20 | [Hands-free and the Voice settings](#20-hands-free-and-the-voice-settings) | "Hey Sticky" as a hold of OK, when it listens, how a hands-free recording ends, Mic and Wake word and what Mic off does, the pack, the tests and the stress walk, and what Settings' rows still lack |
+| 20 | [Hands-free and the Voice settings](#20-hands-free-and-the-voice-settings) | "Hey Sticky" as a hold of OK, when it listens, how a hands-free recording ends, Mic and Wake word and what Mic off does, the model, the tests and the stress walk, and what Settings' rows still lack |
 
 ---
 
@@ -3413,9 +3413,9 @@ switch due to an error it should flip back to it's original state and show the e
 - `settings_lvgl_test.cpp`'s `TestVoiceRefused` checks the four refused flips, by key and by touch, and
   `TestKeyRefusedPressRaisesToast` a refusal held behind Mic's and behind Wake word's `[HOST]`.
 
-### The model, the bench word and the pack
+### The model and the bench word
 
-- **The pack** (`components/wake_word/pack/`): `hey_sticky.tflite` (62,304 B) and `hey_sticky.json`, a microWakeWord v2 int8 model: cutoff 0.90, sliding window 5, tensor arena 30,000 B, feature step 10 ms. It runs on `espressif/esp-tflite-micro` and `esphome/esp-micro-speech-features`, built at `-O2` over the build's `-Og` (APP_ARCHITECTURE §1, §5). `-DWAKE_WORD_PACK=OFF`, or no `pack/`, builds `no_pack/`: no model, `Available()` false, and the boot log says "no model in this build".
+- **The model** (`components/wake_word/model/`): `hey_sticky.tflite` (62,304 B) and `hey_sticky.json`, an open-source microWakeWord v2 int8 model, built into every image: cutoff 0.90, sliding window 5, tensor arena 30,000 B, feature step 10 ms. It runs on `espressif/esp-tflite-micro` and `esphome/esp-micro-speech-features`, built at `-O2` over the build's `-Og` (APP_ARCHITECTURE §1, §5).
 - **The bench word `wake`** (`wake_bench.cpp`) runs the detector as a trial on a task of its own, for a walk in which another machine speaks.
   - `wake listen <s>` pauses the listener (`wake_word::Hold`); the trial's end leaves it paused, and so does a trial refused after it pauses the listener (`error listener`, `error start`, `error task`).
   - `wake free` lets it listen again if the poll still wants it.
@@ -3430,22 +3430,22 @@ switch due to an error it should flip back to it's original state and show the e
   - `TestHandsFree`, `TestHandsFreeNoSpeech`, `TestHandsFreePress` and `TestHandsFreeCap`: a phrase heard begins a recording, each end, a press-ended clip discarded, a hold during one doing nothing;
   - `TestMicOff`: the toast, the slash on every screen, a recording's tile kept while Mic turns off;
   - `TestListener`, `TestListenerHold` and `TestListenerHeard`: the poll's asks, a phrase dropped when no longer wanted, a hold that releases the microphone before its recording starts, a phrase heard during a transcription refused with `sound.error`.
-  - The stand-in listener holds no claim; the listener's own claim is `wake_listener_test`'s, and the claim on the board is the walk's.
-- **`wake_listener_test`** has 54 checks. It compiles `listener.cpp` as it is and runs its task's loop inline, with the microphone and the detector faked:
+  - The fake listener holds no claim; the listener's own claim is `wake_listener_test`'s, and the claim on the board is the walk's.
+- **`wake_listener_test`** has 53 checks. It compiles `listener.cpp` as it is and runs its task's loop inline, with the microphone and the detector faked:
   - the claim is taken before the detector is built, so a refused claim builds no arena;
   - `MicHeld()` is up from before the claim until the detector is down, and the phrase is told only after;
   - every failure (a refused claim, a failed start, settle or read, the bench's trial holding the detector) waits a retry's second before the next try;
   - a hold or a stop during the settle feeds nothing and lets the microphone go;
   - a hold keeps the want and lets the microphone go; a phrase heard once nobody asks, or as a hold begins, is dropped.
   - A copy with the old retry or the old order of `Stop()` and `MicHeld()` fails it.
-- **`wake_detector_test`** has 112 checks. It compiles `wake_word.cpp` against fakes of TensorFlow Lite Micro and the micro frontend (`tests/host/stubs/services/`):
+- **`wake_detector_test`** has 106 checks. It compiles `wake_word.cpp` against fakes of TensorFlow Lite Micro and the micro frontend (`tests/host/stubs/services/`):
   - the frontend set up as microWakeWord trains it, the arena in PSRAM, an unaligned model read from an aligned copy, and refused when the copy finds no memory;
   - every failed start keeps nothing and is logged once a streak;
   - an inference every stride, warm-up and refractory each 33 inferences at a stride of 3, a cutoff over 1 hearing nothing;
   - `Stop()` frees each part once.
-- **`wake_bench_test`** has 52 checks. It compiles `wake_bench.cpp` through app_hooks' console words: the usage line, each refusal, `measure`, `wake stop`, `wake hold` and `wake free`, and every line the walk reads, matched with the walk's own patterns as its `key value` pairs.
+- **`wake_bench_test`** has 50 checks. It compiles `wake_bench.cpp` through app_hooks' console words: the usage line, each refusal, `measure`, `wake stop`, `wake hold` and `wake free`, and every line the walk reads, matched with the walk's own patterns as its `key value` pairs.
 - **`auto_sleep_lvgl_test`** has 130 checks; `TestHandsFreePress` checks that a press and a touch are swallowed during a hands-free recording, a touch's move is not, and the recording ends at the next reading.
-- **`wake_logic_test`** has 26 checks, **`wake_model_pack_test`** 13 and **`wake_model_test`** 3. **`folloup_lvgl_test`** (128 checks) links `live_voice.cpp` with `wake_word` stood in (`hands_free.cpp` is in `tests/host/stand_ins/live.sources`, since `StartClip` calls it): no model on the host, so it never listens. It checks that `Install()` reads no setting and the boot's `kBoardUp` step reads both once, a new Sticky's on. It also matches the hold's two hand-over lines with run E's own patterns, read from `wake_walk.py`, so a reworded line fails on the host.
+- **`wake_logic_test`** has 26 checks and **`wake_model_test`** 13: the embedded model whole, its settings the manifest's. **`folloup_lvgl_test`** (128 checks) links `live_voice.cpp` with `wake_word` faked (`hands_free.cpp` is in `tests/host/stand_ins/live.sources`, since `StartClip` calls it): the fake never listens. It checks that `Install()` reads no setting and the boot's `kBoardUp` step reads both once, a new Sticky's on. It also matches the hold's two hand-over lines with run E's own patterns, read from `wake_walk.py`, so a reworded line fails on the host.
 
 ### Hands-free: the walk on a V1.0
 

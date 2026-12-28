@@ -1,5 +1,5 @@
 // The wake word's listener on the host (components/wake_word/listener.cpp; WAKE_WORD §2, §2.1, §2.2), compiled as it
-// is, its task's loop run inline on the test's thread: the FreeRTOS stand-in hands the test the task's function, and
+// is, its task's loop run inline on the test's thread: the FreeRTOS stub hands the test the task's function, and
 // each wait for a notification is a step the test scripts, ending the endless loop by a throw. The microphone service
 // and the detector are fakes that write what was called, in order, and what MicHeld() said then. It checks that the
 // listener takes the claim before it builds the detector, drops the settle, lets the microphone go before it says the
@@ -57,7 +57,6 @@ int IndexOf(const std::string &what, int nth = 0)
 }
 
 // The fakes' answers.
-bool g_available = true;
 bool g_bench_running = false;  // the bench's trial holds the detector
 bool g_start_ok = true;
 std::vector<esp_err_t> g_enable_results;  // one per Enable(), then ESP_OK
@@ -131,7 +130,6 @@ void Fresh()
     wake_word::TakeHeard();
     g_events.clear();
     g_lines.clear();
-    g_available = true;
     g_bench_running = false;
     g_start_ok = true;
     g_enable_results.clear();
@@ -145,12 +143,9 @@ void Fresh()
 
 void TestNoTask()
 {
-    g_available = false;
-    Check(!wake_word::StartListening(), "no model: StartListening() refuses");
-    Check(g_tasks_made == 0, "no model: no task is made");
-    g_available = true;
     g_create_fails = true;
     Check(!wake_word::StartListening(), "no memory for the task: StartListening() refuses");
+    Check(g_tasks_made == 0, "no memory for the task: no task is made");
     g_create_fails = false;
     Check(!wake_word::MicHeld() && !wake_word::Listening(), "nothing made: the microphone is not held");
 }
@@ -462,7 +457,6 @@ uint8_t LastInputLevelPercent() { return 12; }
 
 // The detector, one, shared with the bench's trial.
 namespace wake_word {
-bool Available() { return g_available; }
 const char *Phrase() { return "Hey Sticky"; }
 bool Running() { return g_bench_running; }
 bool Start(float)

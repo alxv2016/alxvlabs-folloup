@@ -4,8 +4,8 @@
 // trains it, puts the arena in PSRAM, copies a model that is not 16-byte aligned, and on any failure keeps nothing
 // and logs once a streak; Feed() fills the model's input a frame at a time and infers once a stride, the trigger's
 // warm-up and refractory counted in inferences from the step and the stride; a cutoff over 1 hears nothing and scores
-// every window; Stop() frees every part once. The model's own decisions are wake_logic_test.cpp's; the pack's file is
-// wake_model_pack_test.cpp's. Run: bash tests/host/run.sh wake_detector
+// every window; Stop() frees every part once. The model's own decisions are wake_logic_test.cpp's; the model's file is
+// wake_model_test.cpp's. Run: bash tests/host/run.sh wake_detector
 // host-sources: components/wake_word/wake_word.cpp
 
 #include <cstdio>
@@ -35,7 +35,7 @@ void Check(bool ok, const char *what)
     }
 }
 
-// The pack's settings, as hey_sticky.json gives them, on a stand-in flatbuffer the fake never reads.
+// The model's settings, as hey_sticky.json gives them, on a placeholder flatbuffer the fake never reads.
 alignas(16) uint8_t g_flatbuffer[64] = {1, 2, 3, 4, 5, 6, 7, 8};
 wake_word::Model g_model{g_flatbuffer, sizeof(g_flatbuffer), "Hey Sticky", 0.9f, 5, 30000, 10};
 
@@ -117,22 +117,8 @@ void Reset()
     g_freed.clear();
 }
 
-void TestNoModel()
-{
-    g_model.data = nullptr;
-    const int allocs = g_allocs;
-    const int built = fake_tflm::g_constructed;
-    Check(!wake_word::Available(), "no model: not available");
-    Check(!wake_word::Start(), "no model: Start() refuses");
-    Check(!wake_word::Running(), "no model: nothing runs");
-    Check(g_allocs == allocs && fake_tflm::g_constructed == built, "no model: no arena and no interpreter");
-    Check(!wake_word::Feed(g_pcm, kFrame), "no model: Feed() hears nothing");
-    Reset();
-}
-
 void TestStart()
 {
-    Check(wake_word::Available(), "a model: available");
     Check(std::strcmp(wake_word::Phrase(), "Hey Sticky") == 0, "the phrase is the model's");
     Check(wake_word::Start(), "Start() succeeds");
     Check(wake_word::Running(), "the detector runs");
@@ -334,7 +320,7 @@ void TestStop()
 }  // namespace
 
 namespace wake_word {
-const Model &PackModel()
+const Model &HeySticky()
 {
     return g_model;
 }
@@ -345,7 +331,7 @@ int main()
     host_stub::g_aligned_alloc = HearAlloc;
     host_stub::g_free = HearFree;
     host_stub::g_log_hook = HearLog;
-    TestNoModel();
+    Reset();
     TestStart();
     TestFeed();
     TestTrigger();

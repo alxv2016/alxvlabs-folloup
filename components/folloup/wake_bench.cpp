@@ -14,7 +14,7 @@
 //   wake stop                  Ends a run early.
 //   wake hold                  Holds the listener stopped and waits for it to let the microphone go.
 //   wake free                  Lets the listener run again.
-//   wake                       The model, the listener, and the last run's figures.
+//   wake                       The phrase, the listener, and the last run's figures.
 //
 // <level> is microphone_service's percent of full scale, the loudest 20 ms block of the second. The run never touches
 // LVGL; the console's task only starts it and prints.
@@ -209,8 +209,6 @@ void ConsoleListen(const char *rest)
     const bool measure = end != nullptr && std::strcmp(end, "measure") == 0;
     if (end == rest || s == 0 || s > kMaxS || (end != nullptr && *end != '\0' && !measure)) {
         std::printf("wake: error usage: wake listen <s 1-%u> [measure]\n", static_cast<unsigned>(kMaxS));
-    } else if (!wake_word::Available()) {
-        Line("error no model in this build");
     } else {
         StartTrial(static_cast<uint32_t>(s), measure);
     }
@@ -219,9 +217,8 @@ void ConsoleListen(const char *rest)
 void ConsoleWake(const char *arg)
 {
     if (arg == nullptr) {
-        std::printf("wake: model %d phrase \"%s\" listening %d mic %d trial %d\n", wake_word::Available() ? 1 : 0,
-                    wake_word::Phrase(), wake_word::Listening() ? 1 : 0, wake_word::MicHeld() ? 1 : 0,
-                    s_busy.load() ? 1 : 0);
+        std::printf("wake: phrase \"%s\" listening %d mic %d trial %d\n", wake_word::Phrase(),
+                    wake_word::Listening() ? 1 : 0, wake_word::MicHeld() ? 1 : 0, s_busy.load() ? 1 : 0);
         PrintTotals();
     } else if (std::strncmp(arg, "listen ", 7) == 0) {
         ConsoleListen(arg + 7);

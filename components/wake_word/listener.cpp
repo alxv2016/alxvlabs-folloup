@@ -158,7 +158,7 @@ bool MakeTask()
 // is told yes, and so asks nothing again, and the listening it asked for starts once the bench lets go.
 bool StartListening()
 {
-    if (!Available() || !MakeTask()) {
+    if (!MakeTask()) {
         return false;
     }
     if (!g_want.exchange(true)) {

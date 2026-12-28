@@ -45,7 +45,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boardport import add_arguments, bridge_released, find_port, open_port  # noqa: E402
 
-# The cutoffs weighed: the manifest's 0.90 (components/wake_word/pack/hey_sticky.json) and stricter ones.
+# The cutoffs weighed: the manifest's 0.90 (components/wake_word/model/hey_sticky.json) and stricter ones.
 CUTOFFS = (0.85, 0.90, 0.92, 0.95, 0.97)
 
 # A room's talk for A: everyday lines with nothing near the phrase — no "hey", "sticky", "stick" or "tricky".
@@ -94,7 +94,7 @@ HANDS_FREE_END = re.compile(r"hands-free ends: ([a-z ]+?)(?:, swing floor (\d+) 
 # or the cap it went past.
 RELEASED = re.compile(r"the wake word let the microphone go in about (\d+) ms")
 KEPT = re.compile(r"the wake word kept the microphone past (\d+) ms")
-LISTENING = re.compile(r"wake: model 1 .*listening (\d)")
+LISTENING = re.compile(r"wake: phrase .*listening (\d)")
 
 SEC = re.compile(r"wake: sec (\d+) (.*)")
 HEARD = re.compile(r"wake: heard (.*)")
@@ -372,8 +372,8 @@ def walk(board, runs, seconds, phrases):
             failures.append(name)
 
     state = board.send("wake", 1.0)
-    if not any(l.startswith("wake: model 1") for l in state):
-        check("model", False, "this build has no wake word model: %s" % state[:2])
+    if not any(l.startswith("wake: phrase ") for l in state):
+        check("wake", False, "the `wake` word did not answer: %s" % state[:2])
         return failures
     voices = installed_voices()
     mac = Voices(voices)
@@ -483,8 +483,8 @@ def selftest():
     m = HANDS_FREE_END.search("I (9) folloup_record: hands-free ends: no speech, swing floor 120 loudest 2400")
     assert m.groups() == ("no speech", "120", "2400")
     assert HANDS_FREE_END.search("I (9) folloup_record: hands-free ends: press").group(1) == "press"
-    assert LISTENING.search('wake: model 1 phrase "Hey Sticky" listening 1 mic 1 trial 0').group(1) == "1"
-    assert LISTENING.search('wake: model 0 phrase "" listening 0 mic 0 trial 0') is None
+    assert LISTENING.search('wake: phrase "Hey Sticky" listening 1 mic 1 trial 0').group(1) == "1"
+    assert LISTENING.search('wake: listening "Hey Sticky" for 3 s') is None
     assert {c[2] for c in E_CASES} == {"pause", "no speech", "press"}
     assert hand_over(["I (5) folloup_voice: the wake word let the microphone go in about 35 ms"]) == 35
     assert hand_over(["W (5) folloup_voice: the wake word kept the microphone past 400 ms"]) == -1

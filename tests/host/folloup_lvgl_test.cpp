@@ -80,13 +80,12 @@ namespace recording_archive_service {
 recording_service::RecordedClipPtr LoadClip(const std::string &) { return nullptr; }
 }  // namespace recording_archive_service
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *, uint32_t) { return crc; }  // the bench's `mic dump` is not run here
-// The wake word's listener, which live_voice reaches: no model on the host, so it never listens (FOLLOUP_UI_PORT §20).
+// The wake word's listener, which live_voice reaches: a fake that never listens (FOLLOUP_UI_PORT §20).
 // TestHandOver holds the microphone for s_held_polls of MicHeld's polls, as a listener finishing its block would.
 namespace {
 int s_held_polls = 0;
 }  // namespace
 namespace wake_word {
-bool Available() { return false; }
 const char *Phrase() { return ""; }
 bool StartListening() { return false; }
 void StopListening() {}

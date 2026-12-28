@@ -1,7 +1,7 @@
 // "Hey Sticky" (WAKE_WORD §1): a microWakeWord streaming model, run with TensorFlow Lite Micro on the Sticky's PDM
 // microphone at 16 kHz — the micro frontend's 40 features every 10 ms, an inference every few of them, and the phrase
-// heard when the mean of the last few probabilities reaches the model's cutoff. The model is the pack's; the stand-in
-// has none, and Available() says so.
+// heard when the mean of the last few probabilities reaches the model's cutoff. The model is open source
+// and built into every image (WAKE_WORD §7.4).
 //
 // The listener runs it: the microphone through the detector on a task of its own, asked to start and stop from
 // LVGL's task, which owns the trigger (FOLLOUP_UI_PORT §20). Start(), Feed() and Stop() are the detector's own, for
@@ -26,14 +26,13 @@ struct Stats {
     uint32_t stride;          // features per inference
 };
 
-// The pack's model is built in.
-bool Available();
-// The phrase the model hears, "" without one.
+// The phrase the model hears.
 const char *Phrase();
 
-// Sets the detector up — the frontend, the interpreter, and its working memory, the tensor arena, in PSRAM. False with
-// no model or no memory, with nothing kept. `cutoff` 0 is the model's; over 1 hears nothing and scores every window,
-// for a trial that weighs any cutoff from the peak means. A detector already running keeps its own.
+// Sets the detector up — the frontend, the interpreter, and its working memory, the tensor arena, in PSRAM. False
+// when the model will not load or memory is short, with nothing kept. `cutoff` 0 is the model's; over 1 hears nothing
+// and scores every window, for a trial that weighs any cutoff from the peak means. A detector already running keeps
+// its own.
 bool Start(float cutoff = 0.f);
 void Stop();
 bool Running();
@@ -51,7 +50,7 @@ void HeardWindowText(char *out, size_t cap);
 
 // THE LISTENER. Asks it to listen: it takes the microphone through microphone_service, drops the power-up's first
 // kMicLevelSettleMs, and runs the detector until StopListening() or the phrase; while another owner holds the
-// microphone or memory is short it tries again each second while asked. False with no model or no memory for its task;
+// microphone or memory is short it tries again each second while asked. False with no memory for its task;
 // asked while held, it says yes and listens once the hold ends. Idempotent; from LVGL's task alone, since the task is
 // made on first use.
 bool StartListening();
