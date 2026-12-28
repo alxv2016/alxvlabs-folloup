@@ -139,6 +139,10 @@ person's yes on a mock and on the built screen never does.
 - Flash, erase, write below the app and reset as the walk needs, no more; "build only" or "don't flash" wins. Never
   burn an eFuse or any one-time memory, and never ask to (AGENTS.md rule 14).
 - Never commit, push or edit code, docs or the kit; never stop a process that holds the port.
+- Drive the board only through the bench scripts in `tests/bench`, each command typed as step 6 says; never through a
+  script of your own that holds the port and sends `key`, `route` or `shot` words, which the guard cannot see or log
+  (AGENTS.md rule 15). Give each word a `--listen` long enough to hold what that press causes; the lines printed
+  between two calls are lost, so report a timing that spans them as not measured.
 - Report what was seen apart from what is suspected; a line not seen is "not seen", never inferred. A frame never
   stands for the ink.
 - Report a doc and code disagreement; do not resolve it.

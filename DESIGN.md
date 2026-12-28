@@ -326,6 +326,10 @@ motion:
     duration: 0ms
     delay: 5000ms
     timingFunction: steps(1, start)
+  save-dwell:  # a hands-free recording's save sheet saves as Note this long after it shows or the last press or touch (Exceptions → The hands-free save sheet saves as Note)
+    duration: 0ms
+    delay: 5000ms
+    timingFunction: steps(1, start)
 sound:  # the buzzer's words, each in the agent deck's note format: wave, a start and an end pitch (0 for no slide), a length, on or off; a pitch of 0 is a rest (Motion → Sound)
   band-low: 2000Hz   # every pitch at or above, round the buzzer's 4 kHz resonance
   band-high: 6000Hz  # and at or below
@@ -1194,7 +1198,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   (STICKY_EPAPER_WAVEFORMS §4.2). The tap's delay under scans is not yet measured.
 - **Every press ticks, even during a refresh.** UP and DOWN move focus to the latest place; an OK pressed before the
   frame lands waits and acts where the presses before it left focus, and a second OK in that time ticks but is
-  ignored. On touch, a double tap during a refresh is two taps.
+  ignored. On touch, a double tap during a refresh is two taps. A press or touch made while a hands-free
+  recording's save sheet closes itself also ticks and is ignored (Exceptions → The hands-free save sheet saves as Note).
 - **A held UP or DOWN steps at the glass's pace** — after `motion.key-repeat-delay`, then every
   `motion.key-repeat-period`, each step drawn before the next, and each with its tick (Focus and input).
 
@@ -1206,10 +1211,15 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   `motion.password-reveal`, once per character (Exceptions → A password's last character).
 - **A covered screen stops updating itself** — while a sheet, a dialog or the keyboard stands over it, its own updates wait,
   and when it is uncovered it reads again at once.
-- **Two things leave on a timer, and nothing else** — a toast's outcome leaves `motion.toast-dwell` after it shows, or sooner at the next button or
-  touch (Components → The kit → Toast; Exceptions → The toast's outcome leaves by itself), and a masked field's last typed character hides
-  (Exceptions → A password's last character, `motion.password-reveal`). Every other message stays until the next change of screen or its caller
-  retracts it: the status line, a toast's wait, a dialog.
+- **Three things leave on a timer, and nothing else:**
+  - A toast's outcome leaves `motion.toast-dwell` after it shows, or sooner at the next button or touch (Components → The kit → Toast;
+    Exceptions → The toast's outcome leaves by itself).
+  - A masked field's last typed character hides after `motion.password-reveal` (Exceptions → A password's last character).
+  - A hands-free recording's save sheet closes and saves the clip as a Note `motion.save-dwell` after it shows, or after the last press or
+    touch (Exceptions → The hands-free save sheet saves as Note).
+
+  Every other message stays until the next change of screen or its caller retracts it: the status line, a toast's wait, a dialog, a held
+  recording's save sheet.
 
 ### Sound
 
@@ -1664,7 +1674,8 @@ serves, reached and used by the keys and by touch.
   with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh.
   - **The save sheet** is the same sheet as an actions sheet with no field and no foot (Exceptions → The save sheet has no Cancel). "Save recording as" opens over the screen on top when a recording ends, on Note,
     with Note, To-do, Idea and Discard. It is `spacing.stroke.strong`, `spacing.md`, the title in `label`, `spacing.md`, four rows `spacing.md` apart, and `spacing.edge` to the glass: 400 px, its top edge at y 400, its rows at y 472, 552, 632 and 712.
-    The rows stand `spacing.edge` in from the sides. A row chooses and closes it: Note, To-do and Idea save the recording as that kind, and Discard throws it away with no question. Only a row closes it; what a close with no row does is Exceptions → The save sheet has no Cancel.
+    The rows stand `spacing.edge` in from the sides. A row chooses and closes it: Note, To-do and Idea save the recording as that kind, and Discard throws it away with no question. Only a row closes it, or, for a recording "Hey Sticky" started,
+    its clock. The clock saves the clip as a Note `motion.save-dwell` after the sheet shows, or after the last press or touch, with nothing on the glass to show it (Exceptions → The hands-free save sheet saves as Note). A held recording's sheet waits. What a close with no row does is Exceptions → The save sheet has no Cancel.
 - **Horizontal pager** — a strip of chips, or any focus stop, that turns by page, never by pixel: a page is the whole items
   that fit `spacing.content`, `spacing.md` apart, the next page starting with the next item, so no item is cut at the edge;
   the page in words alone ("1 of 2", `caption` in `text-secondary`, left-aligned at the strip's left edge) sits `spacing.md`
@@ -1923,7 +1934,7 @@ serves, reached and used by the keys and by touch.
   alone sit lighter than their ground; don't rely on a 1 px line.
 - Don't use a weight under 600, except `body` and `caption-regular` at 400, or a size under `caption`. A lighter weight breaks up at one bit a pixel;
   `body`'s 3 px strokes keep its gaps open (Typography → Face).
-- Don't time anything to leave — but a toast's outcome and a password's last typed character (Exceptions).
+- Don't time anything to leave — but a toast's outcome, a password's last typed character and the hands-free save sheet (Exceptions).
 - Don't trigger two full refreshes back to back — one full refresh's own time apart at the least.
 
 ## Focus and input
@@ -1999,7 +2010,9 @@ serves, reached and used by the keys and by touch.
   The keyboard opens on the first key, so typing starts at once; UP reaches the field.
 - **An overlay takes focus when it opens and gives it back to what opened it when it closes** — with the ring if it wore
   one when the overlay opened, without if it did not; every overlay closes with Cancel or Back.
-  The save sheet is the one exception: a row closes it (Exceptions → The save sheet has no Cancel).
+  The save sheet is the one exception: a row closes it (Exceptions → The save sheet has no Cancel), or, for a hands-free recording, its clock.
+  A press or touch made while that sheet closes itself, until the closed sheet is on the glass, ticks and is ignored
+  (Exceptions → The hands-free save sheet saves as Note).
 - **Going back is on the glass** — a screen's Back, an overlay's Cancel, the carousel's Skip; a control open for
   editing closes with OK, keeping its value. Holding OK never goes back: it records.
 - **A touch outside a dialog or a sheet is eaten** — the tick, and nothing else: no tap reaches the page behind and no drag
@@ -2051,11 +2064,13 @@ serves, reached and used by the keys and by touch.
   white at 21 : 1, round the page, never covered by the status band above or the footer below (2.4.7, 2.4.11).
 - **Contrast** — DESIGN → Colors → Contrast floors, on both refreshes.
 - **Text size** — nothing under `caption`; a larger text setting that steps every role up one is open.
-- **No time limits** — no control or entry times out. A recording has limits: a clip stops at 10 s, held or not
+- **No time limits** — no control or entry times out but a hands-free recording's save sheet (below). A recording has limits: a clip stops at 10 s, held or not
   (`recording_service::kMaxRecordingMs`; Focus and input). A hands-free recording also ends after 1.5 s of pause once speech
-  is heard, or after 4 s with no speech (`record_rules.h`'s `kPauseMs` and `kLeadInMs`; FOLLOUP_UI_PORT §20). Two things leave on a timer: a
-  password's last typed character, which is feedback and loses nothing when it hides (Exceptions → A password's last character), and a toast's
-  outcome, 5 s after it shows, which is a declared exception (Exceptions → The toast's outcome leaves by itself).
+  is heard, or after 4 s with no speech (`record_rules.h`'s `kPauseMs` and `kLeadInMs`; FOLLOUP_UI_PORT §20). Three things leave on a timer:
+  - a password's last typed character, which is feedback and loses nothing when it hides (Exceptions → A password's last character);
+  - a toast's outcome, 5 s after it shows, a declared exception (Exceptions → The toast's outcome leaves by itself);
+  - a hands-free recording's save sheet, which chooses for the person. 5 s after it shows, or after the last press or touch, it saves the clip
+    as a Note. It does not meet WCAG 2.2.1, and is a declared exception (Exceptions → The hands-free save sheet saves as Note).
 - **Flashing** — a full refresh is rare and never repeated back to back; whether one counts as more than three flashes
   a second is open.
 - **Plain language** — one task per screen, and a destructive action asks first in a dialog.
@@ -2072,7 +2087,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | WCAG 1.1.1 Non-text content | Partially supports | Icons and marks have visible words or are conventional; no programmatic or spoken alternative exists on a closed device |
 | 1.3.1 Info and relationships | Partially supports | Structure is shown by titles, groups, the ring and the chosen inversion; it is not exposed programmatically and there is no audio |
 | 2.4.2, 2.4.3, 2.4.6, 2.4.7, 2.4.11 | Supports, with one declared exception | A title on every screen, one focus order, descriptive labels, a ring on every stop never covered by a pinned bar (ACCESSIBILITY §5, FOCUS §6); the toast alone covers what is under it, until it leaves (Exceptions → The toast covers what is under it) |
-| 2.2.1 Timing Adjustable | Partially supports | No control or entry has a time limit. A recording stops at 10 s, and a hands-free one after 1.5 s of pause or 4 s with no speech, with no setting to lengthen either (Accessibility → No time limits). A toast's outcome leaves 5 s after it shows, with no setting to turn it off or lengthen it (Exceptions → The toast's outcome leaves by itself) |
+| 2.2.1 Timing Adjustable | Partially supports | No control or entry has a time limit but a hands-free recording's save sheet. A recording stops at 10 s, and a hands-free one after 1.5 s of pause or 4 s with no speech, with no setting to lengthen either (Accessibility → No time limits). A toast's outcome leaves 5 s after it shows, with no setting to turn it off or lengthen it (Exceptions → The toast's outcome leaves by itself). A hands-free recording's save sheet saves as Note 5 s after it shows, or after the last press or touch, with no warning or setting (Exceptions → The hands-free save sheet saves as Note) |
 | 1.3.3 Sensory characteristics | Supports | Keys are named ("UP", "OK"), never by their position or shape |
 | 2.5.1, 2.5.2, 2.5.7, 2.5.8 Pointer inputs and target size | Supports | Every gesture has a key alternative; a touch target is at least `spacing.target` |
 | 3.3.1 Error identification | Partially supports | An error is said in words on the glass; there is no spoken form (EN 301 549 5.1.3.15) |
@@ -2175,7 +2190,7 @@ A masked field shows the last character typed in the clear for a moment, and the
 
 - **What:** the last typed character of a password field shows in the clear for `motion.password-reveal`, 1500 ms, and
   then becomes a bullet, one redraw by a timer. That goes against Motion → Waits and things that update on their own
-  ("nothing updates on its own faster than every 5 s"). It is one of the two timed leavings that Accessibility → No
+  ("nothing updates on its own faster than every 5 s"). It is one of the three timed leavings that Accessibility → No
   time limits allows, and that Do's and Don'ts' "don't time anything to leave" names.
 - **Why:** the key-by-key walk gives no other proof of what was typed, and a wrong character costs five to nine refreshes to
   find and fix; BYTE-90 does it, with LVGL's own password show time of 1.5 s (the person's decision, superseding the
@@ -2183,7 +2198,7 @@ A masked field shows the last character typed in the clear for a moment, and the
   person cannot ask for.
 - **Where it stops:** a masked field only, its last character only, once per character and never repeating. The time ends
   at once on the next typing press, Delete, the eye or the keyboard closing. No other word or message leaves on a timer
-  but a toast's outcome (The toast's outcome leaves by itself). It is feedback and not a limit on a task: nothing the
+  but a toast's outcome (The toast's outcome leaves by itself) and a hands-free recording's save sheet (The hands-free save sheet saves as Note). It is feedback and not a limit on a task: nothing the
   person needs expires (WCAG 2.2.1). The hide is no press: it counts none toward the partial limit (Motion).
 
 ### The unlit bars of the signal glyph
@@ -2511,7 +2526,7 @@ A toast's outcome leaves 5 s after it shows, with no press.
   kept them covered until someone pressed. What it cost: a person who looks away, or reads slowly, can miss the words; the outcome's sound still says
   a thing worked or failed, and nothing is taken back.
 - **Where it stops:** a toast's outcome only. A wait has no timer and stays until its outcome. The status line, dialogs, sheets, empty states and
-  the words linked to a disabled control stay as they are. A press on the control that raised a toast starts its 5 s again (Components → The kit →
+  the words linked to a disabled control stay as they are, but a hands-free recording's save sheet (The hands-free save sheet saves as Note). A press on the control that raised a toast starts its 5 s again (Components → The kit →
   Toast).
 
 ### Summary's empty star
@@ -2560,11 +2575,30 @@ Vibe check's cause stands half of `body`'s line below "No transcript", 20 px tod
 The select sheet that opens when a recording ends has no foot, so no Cancel, and only one of its rows closes it.
 
 - **What:** an overlay with no Cancel, against Focus and input's "every overlay closes with Cancel or Back" and the select sheet's foot (Components → The kit → Select sheet).
-  Holding OK, a touch above the sheet and Back do nothing, and only a row answers it. Its size and rows are Components → The kit → Select sheet → The save sheet.
+  Holding OK, a touch above the sheet and Back do nothing, and only a row answers it — or, for a recording "Hey Sticky" started, its clock, which saves the clip as a Note
+  (The hands-free save sheet saves as Note). Its size and rows are Components → The kit → Select sheet → The save sheet.
   A sheet that closes with no row chosen — for any reason, as a screen change — throws the clip away at once and tells "Recording discarded". So does a sheet that cannot open because another overlay holds the glass.
+  The clock's close saves, and is no close with no row chosen.
 - **Why:** a recording just made is the person's work, and the earlier firmware's "Save recording as" has no Cancel either: its list carries its own way out, Discard, which throws the clip away
   and says so. A Cancel would be a second way to throw it away, with no word for what became of it. The person approved the draw, mock 2, with this sheet.
 - **Where it stops:** the "Save recording as" sheet, and nowhere else. Every other select sheet keeps its foot and its Cancel.
+
+### The hands-free save sheet saves as Note
+
+The save sheet of a recording "Hey Sticky" started saves it as a Note 5 s after it shows, or after the last press or touch.
+
+- **What:** a choice made by a timer, against "no time limits" (Accessibility; WCAG 2.2's 2.2.1 Timing Adjustable,
+  which this sheet does not meet). `motion.save-dwell`, 5000 ms, counts from the end of the sheet's frame on the glass. Each
+  press or touch starts it again, and it does not run while a key or a finger is down or a dialog covers the sheet. A
+  press on a row acts at once. When it ends, the clip is saved as a Note, whatever row has the ring, and is
+  transcribed like any other; a press or touch before the closed sheet is on the glass is ignored. Nothing on the
+  glass warns of it or counts down. No setting turns it off or lengthens it.
+- **Why:** the person asked for it (2026-12-28, "so the user doesn't have to reach for the device"), then chose "5 s",
+  "Keep "Save recording as"" and "Restarts the wait". What it costs: a person who is slow or looks away loses the
+  choice of kind, and a Note cannot be made an Idea. A person who cannot see the glass also gets a Note. A false
+  "Hey Sticky" that hears talk is kept as a Note and, with Gemini ready, sent to be transcribed with nobody pressing.
+- **Where it stops:** the save sheet of a hands-free recording. A held recording's sheet, and every other sheet and
+  dialog, waits. The timer never discards.
 
 ### Welcome's words in `caption`
 

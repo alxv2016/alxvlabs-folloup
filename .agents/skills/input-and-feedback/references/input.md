@@ -147,8 +147,9 @@ is on the glass — a screen's Back, an overlay's Cancel, the carousel's Skip �
 - **OK gives the result a tap gives the same control** — a button acts, a toggle turns, a row opens, a value control
   opens for editing.
 - **Back closes one level a press**: an overlay's Cancel closes it and gives focus back to what opened it, with the
-  ring if it wore one; a screen's Back pops to the screen under it. The save sheet has no Cancel: a row closes it
-  (DESIGN → Exceptions → The save sheet has no Cancel).
+  ring if it wore one; a screen's Back pops to the screen under it. The save sheet has no Cancel: a row closes it,
+  or, for a hands-free recording, its clock (DESIGN → Exceptions → The save sheet has no Cancel, The hands-free save
+  sheet saves as Note).
 - **Holding OK never goes back** — it records, on every screen; Back, Cancel and Skip are focus stops OK reaches.
 - **A touch outside a dialog or a sheet is eaten** — the tick, and nothing else: a full-glass catcher takes it, so no
   tap reaches the page behind and no drag moves it.

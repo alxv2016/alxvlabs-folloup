@@ -61,6 +61,13 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // out of each other's way.
 void AfterNextFrame(void (*run)());
 
+// Whether the SSD1677's scans are still driving the glass. A small change on a V1.0 is drawn by scans, and the panel's
+// call returns after the first, so LVGL's refresh-ready comes while the rest still drive it; a frame is whole on the glass
+// once its refresh-ready has come and this is false. Always false on a V2.0, whose partial returns with its drive done.
+// For a caller with its own wait for a frame, as AfterNextFrame's one slot is taken by auto-sleep, Format SD, Record's
+// save and power-off: the hands-free save sheet's clock (FOLLOUP_UI_PORT §20). Safe from any task.
+bool RefreshBusy();
+
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
 esp_err_t SleepPanel();
 // While held, no frame reaches the glass and the panel is left alone: LVGL draws on, and the glass keeps the frame it
@@ -166,6 +173,11 @@ void HoldInput(bool held);
 // LVGL; a move's answer is ignored. Not run for a press HoldInput drops. nullptr stops it.
 enum class Press : uint8_t { kUp, kDown, kOk, kTouch, kTouchMove };
 void SetPressGate(bool (*seen)(Press press));
+
+// Whether a key or a finger is down now, as the watcher last read the pins and the touch panel, or a bench press holds a
+// key: true for a press the gate swallowed or HoldInput dropped too, which LVGL never sees. For what must not act under a
+// key or a finger, such as the hands-free save sheet's clock (FOLLOUP_UI_PORT §20). Safe from any task.
+bool InputDown();
 
 // Stops LVGL's tick — its 2 ms periodic esp_timer — and its timers (true), or starts them again (false), for a chip light
 // sleep. esp_timer is advanced by the time slept on the wake and replays every periodic callback it missed, so a 30-minute

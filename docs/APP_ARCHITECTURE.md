@@ -346,6 +346,10 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   `lvgl_display::SetPressGate` carries, before its tick. `folloup`'s auto-sleep counts it as activity. While the panel
   sleeps, the gate swallows OK's waking press, which still ticks, and UP, DOWN and a touch too while an outcome toast
   waits unseen (`widgets::ToastUnseen`; [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)).
+  Awake, the gate swallows a press or touch that ends a hands-free recording, and one made while that recording's save
+  sheet closes itself; any other on that sheet starts its 5 s again. The sheet's clock reads `lvgl_display::InputDown()`,
+  a key or a finger down, swallowed or not, and `lvgl_display::RefreshBusy()`, a V1.0's scans still driving the glass
+  ([FOLLOUP_UI_PORT §20](FOLLOUP_UI_PORT.md#20-hands-free-and-the-voice-settings)).
   `lvgl_display::HoldGlass` keeps every frame off the
   sleeping panel's glass, and its release draws the screen in one full refresh. An overlay's `dismiss` is only what a screen change calls. OK pressed twice is
   the lock screen's: `lvgl_display::SetOkDoublePressHandlers` carries its two functions (`OkDoublePress`, `key_rules.h`) — whether a double press means

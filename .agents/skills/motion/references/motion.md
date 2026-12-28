@@ -91,6 +91,8 @@ DESIGN.md, carried by `design_tokens.h`.**
 | The clock | `motion.clock-tick` | 60000 ms | The status bar's clock |
 | A masked character | `motion.password-reveal` | 1500 ms | A typed password's last character, before it becomes a bullet |
 | A held key | `motion.key-repeat-delay`, `motion.key-repeat-period` | 600 ms, then 500 ms | A held UP or DOWN stepping again, each step drawn first |
+| A toast's outcome | `motion.toast-dwell` | 5000 ms | An outcome toast, before it leaves by itself (DESIGN → Exceptions → The toast's outcome leaves by itself) |
+| The hands-free save sheet | `motion.save-dwell` | 5000 ms | A hands-free recording's save sheet, after it shows or the last press or touch, before it saves the clip as a Note (DESIGN → Exceptions → The hands-free save sheet saves as Note) |
 
 - **The refresh's own time is the real duration** — a change takes as long as the refresh that draws it.
   A partial takes about 0.4 s on a V2.0 and 0.5 s on a V1.0, and a new screen is one of them on both. A full refresh

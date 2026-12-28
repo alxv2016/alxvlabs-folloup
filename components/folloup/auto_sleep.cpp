@@ -275,8 +275,9 @@ bool OnPress(lvgl_display::Press press)
     const bool unseen = widgets::ToastUnseen();
     s_pressed_us = esp_timer_get_time();
     if (stage == Stage::kAwake) {
-        // Any press or touch ends a hands-free recording, and is swallowed whole (FOLLOUP_UI_PORT §20); a touch's move is no press.
-        return press != lvgl_display::Press::kTouchMove && record::StopOnPress();
+        // Any press or touch ends a hands-free recording, and is swallowed whole; on its save sheet it starts the 5 s again, and while that sheet
+        // closes itself it is swallowed (FOLLOUP_UI_PORT §20). A touch's move is no press.
+        return press != lvgl_display::Press::kTouchMove && (record::StopOnPress() || record::SheetPress());
     }
     if (s_task != nullptr) {
         xTaskNotifyGive(s_task);

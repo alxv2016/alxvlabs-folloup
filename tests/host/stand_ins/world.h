@@ -165,7 +165,7 @@ void TranscriptionEnds(const char *transcript, const char *error_code = "");
 void DrawFrame();
 
 // --- The display's calls the screens' hooks and the live model make --------------------------------------------------
-// world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, HoldInput, SleepPanel, SetOkHoldHandlers,
+// world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, RefreshBusy, HoldInput, InputDown, SleepPanel, SetOkHoldHandlers,
 // SetUpOkChordHandler, SetOkDoublePressHandlers, SetPressGate and HoldGlass, keeping what each was handed here; a screen test defines the rest
 // (Group, SetGroup, ClearGroup, the read hooks, PlayCue and the like) as before.
 extern void (*ok_hold_start)();  // OK held past the hold, as record.cpp's hook asked
@@ -176,6 +176,8 @@ extern void (*ok_double)();       // OK pressed twice, as lock_screen.cpp's hook
 extern bool (*press_gate)(lvgl_display::Press);  // auto_sleep.cpp's gate on every press
 extern bool glass_held;          // HoldGlass's last word
 extern bool input_held;          // HoldInput's last word
+extern bool input_down;          // what InputDown answers: a key or a finger down, as the watcher reads the pins and the panel
+extern bool refresh_busy;        // what RefreshBusy answers: a V1.0's scans still driving the glass after a frame's refresh-ready
 extern int panel_sleeps;               // SleepPanel's calls since Reset()
 extern esp_err_t panel_sleep_answer;   // what SleepPanel answers: ESP_OK, or ESP_ERR_TIMEOUT as a BUSY timeout would
 bool FrameWaiting();                   // something waits for the next frame's end (lvgl_display::AfterNextFrame)

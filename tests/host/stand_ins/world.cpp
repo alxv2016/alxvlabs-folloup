@@ -168,6 +168,8 @@ archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, con
 
 void Reset()
 {
+    input_down = false;
+    refresh_busy = false;
     panel_sleeps = 0;
     panel_sleep_answer = ESP_OK;
     mounted = true;
@@ -861,6 +863,8 @@ void (*ok_double)() = nullptr;
 bool (*press_gate)(lvgl_display::Press) = nullptr;
 bool glass_held = false;
 bool input_held = false;
+bool input_down = false;
+bool refresh_busy = false;
 int panel_sleeps = 0;
 esp_err_t panel_sleep_answer = ESP_OK;
 bool FrameWaiting() { return s_after_frame != nullptr; }
@@ -869,7 +873,9 @@ namespace lvgl_display {
 bool Lock(uint32_t) { return true; }
 void Unlock() {}
 void AfterNextFrame(void (*run)()) { world::s_after_frame = run; }
+bool RefreshBusy() { return world::refresh_busy; }
 void HoldInput(bool held) { world::input_held = held; }
+bool InputDown() { return world::input_down; }
 esp_err_t SleepPanel()
 {
     ++world::panel_sleeps;

@@ -309,9 +309,10 @@ overlays.**
   once a minute (`motion.clock-tick`), a held key's repeat (`motion.key-repeat-delay`, `motion.key-repeat-period`).
 - **Sound is the brief's motion on this device** — eight sounds, each in the buzzer's band and under its limit, a token
   of notes (`sound.tick` and its siblings) (DESIGN → Motion → Sound).
-- **Nothing flashes but a full refresh.** Only two things leave on a timer: a toast's outcome (`motion.toast-dwell`, or
-  sooner at a press) and a masked field's last character (`motion.password-reveal`). Every other message stays until the
-  next change.
+- **Nothing flashes but a full refresh.** Only three things leave on a timer: a toast's outcome (`motion.toast-dwell`, or
+  sooner at a press), a masked field's last character (`motion.password-reveal`), and a hands-free recording's save
+  sheet, which saves as Note (`motion.save-dwell`, from its frame or the last press or touch). Every other message
+  stays until the next change.
 
 ## 13. Components and states
 

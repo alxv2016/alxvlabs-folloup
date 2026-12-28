@@ -49,6 +49,10 @@ std::atomic<int64_t> s_ok_since{0};
 std::atomic<bool> s_step_held[2] = {};
 std::atomic<int64_t> s_step_since[2] = {};
 std::atomic<bool> s_input_held{false};  // HoldInput: presses that begin now are dropped by the watcher
+// InputDown: each pin and the touch panel as the watcher last read them, whatever became of the press — queued, swallowed by the gate or
+// dropped by HoldInput — so a press LVGL never sees still counts as a key or a finger down.
+std::atomic<bool> s_pin_down[3] = {};
+std::atomic<bool> s_finger_down{false};
 
 GT911 s_touch;
 std::mutex s_touch_lock;  // the watcher reads the GT911 under it, RestartTouch resets it under it
@@ -166,6 +170,7 @@ TouchPoint ReadPanelUnlessRestarting(const TouchPoint &last)
 void WatchTouch(TouchPoint &touch, PressDrop &drop)
 {
     const TouchPoint next = ReadPanelUnlessRestarting(touch);
+    s_finger_down = next.pressed;
     const bool edge = next.pressed != touch.pressed;
     const bool moved = next.pressed && (next.x != touch.x || next.y != touch.y);
     const bool held = s_input_held;
@@ -221,6 +226,7 @@ void WatchTask(void *)
         const int64_t now = esp_timer_get_time();
         for (int i = 0; i < 3; ++i) {
             const bool down = gpio_get_level(pins[i]) == 0;
+            s_pin_down[i] = down;  // every read, before the gate runs: whatever becomes of the press, InputDown sees the pin
             if (down == was[i]) {
                 continue;
             }
@@ -228,7 +234,9 @@ void WatchTask(void *)
             const bool swallowed = down && !held && Gated(PressOfKey(keys[i]));
             if (!(down ? drop[i].Begins(held || swallowed) : drop[i].Ends())) {
                 if (swallowed) {
-                    Tick();  // the gate took the press — a wake — and it still ticks
+                    // The gate took the press — a wake, a press that ends a hands-free recording, or one while its save sheet closes itself
+                    // (FOLLOUP_UI_PORT §20) — and it still ticks.
+                    Tick();
                 }
                 was[i] = down;
                 continue;
@@ -650,6 +658,11 @@ void HoldInput(bool held)
 void SetPressGate(bool (*seen)(Press press))
 {
     s_gate = seen;
+}
+
+bool InputDown()
+{
+    return s_pin_down[0] || s_pin_down[1] || s_pin_down[2] || s_finger_down || s_ok_held || s_step_held[0] || s_step_held[1];
 }
 
 void HoldTouch(bool held)

@@ -6,7 +6,8 @@
 // transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets beside the approved mock
 // (FOLLOUP_UI_PORT §14).
 // Hands-free (FOLLOUP_UI_PORT §20): "Hey Sticky" begins a recording as a hold does, which ends after a pause in speech, after 4 s with no speech, on a press, or at the cap,
-// and a press at once is told discarded; the poller asks the listener to listen only while the phrase could be answered, drops a phrase heard as that stopped, has a hold
+// and a press at once is told discarded; its save sheet saves the clip as a Note 5 s after its frame or the last press or touch, through the press gate and
+// LVGL's own key and touch reads, never under a key, a finger or a dialog, swallowing a press made as it closes, while a held recording's sheet waits; the poller asks the listener to listen only while the phrase could be answered, drops a phrase heard as that stopped, has a hold
 // release the microphone before it records, and lets a save or a transcription refuse the phrase with the error sound, as it refuses a hold. Settings' Mic
 // off refuses a hold and the phrase with its toast and slashes the mic on every footer; both settings are kept.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -25,6 +26,7 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/auto_sleep.h"
 #include "../../components/folloup/details.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/hands_free.h"
@@ -67,9 +69,11 @@ using folloup::RecordTag;
 
 namespace {
 lv_indev_t *s_keys = nullptr;
+lv_indev_t *s_touch = nullptr;  // the panel, as LVGL reads it, for the taps the hands-free save sheet's checks make
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 int s_success = 0, s_error = 0, s_start = 0, s_stop = 0;
 }  // namespace
 
@@ -87,7 +91,7 @@ void ClearGroup()
     lv_group_remove_all_objs(s_bound);
 }
 void SetKeyReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_key_hook = hook; }
-void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() {}
@@ -117,7 +121,45 @@ void Check(bool ok, const std::string &what)
 
 std::string N(int v) { return std::to_string(v); }
 
-void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
+// A press made while the glass draws a frame, as the input task makes one while a refresh holds LVGL's task: set, it runs inside the next frame's
+// flush that draws no sheet — the frame that closes the hands-free save sheet — and is cleared.
+void (*s_press_in_frame)() = nullptr;
+// The same, inside the next frame's flush that draws a sheet: a press made while the glass draws a ring move. It runs after that flush's slow
+// frame is taken (s_slow_sheet_ms), so it may set one for the frame after.
+void (*s_press_in_sheet_frame)() = nullptr;
+// A slow frame: set, the next flush that draws a sheet advances the clock this long, as a V2.0's partial or a full refresh holds LVGL's task while
+// its drive runs, and notes when that frame ended. Cleared once used.
+uint32_t s_slow_sheet_ms = 0;
+uint32_t s_slow_sheet_end = 0;
+// Scans after a frame: set, the next flush that draws a sheet (kSheet) or no sheet (kNoSheet) leaves world::refresh_busy true, as a V1.0's small
+// change leaves its scans driving the glass after the refresh-ready, until the check clears it. Cleared once used.
+enum class ScansAfter { kNone, kSheet, kNoSheet };
+ScansAfter s_scans_after = ScansAfter::kNone;
+
+void Flush(lv_display_t *display, const lv_area_t *, uint8_t *)
+{
+    const bool sheet = widgets::SelectSheetOpen();
+    if (s_press_in_frame != nullptr && !sheet) {
+        void (*press)() = s_press_in_frame;
+        s_press_in_frame = nullptr;
+        press();
+    }
+    if (s_slow_sheet_ms != 0 && sheet) {
+        s_ms += s_slow_sheet_ms;
+        s_slow_sheet_end = s_ms;
+        s_slow_sheet_ms = 0;
+    }
+    if (s_press_in_sheet_frame != nullptr && sheet) {
+        void (*press)() = s_press_in_sheet_frame;
+        s_press_in_sheet_frame = nullptr;
+        press();
+    }
+    if ((s_scans_after == ScansAfter::kSheet && sheet) || (s_scans_after == ScansAfter::kNoSheet && !sheet)) {
+        world::refresh_busy = true;
+        s_scans_after = ScansAfter::kNone;
+    }
+    lv_display_flush_ready(display);
+}
 uint32_t Ticks() { return s_ms; }
 
 void Settle()
@@ -961,6 +1003,498 @@ void TestHandsFreeCap()
     folloup::SetLiveVoice(nullptr);
 }
 
+// --- The hands-free save sheet's clock (FOLLOUP_UI_PORT §20; DESIGN → Exceptions → The hands-free save sheet saves as Note) ---------------------------
+
+constexpr uint32_t kSaveDwell = dt::kMotionSaveDwellDelayMs;
+
+// The keypad and the panel as LVGL reads them, each read through the router's hook as the shell feeds it.
+uint32_t s_key = 0;
+bool s_key_down = false;
+lv_point_t s_point = {0, 0};
+bool s_finger = false;
+
+void ReadKey(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->key = s_key;
+    data->state = s_key_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_key_hook != nullptr) {
+        s_key_hook(indev, data);
+    }
+}
+
+void ReadTouch(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    data->point = s_point;
+    data->state = s_finger ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (s_touch_hook != nullptr) {
+        s_touch_hook(indev, data);
+    }
+}
+
+// `ms` of LVGL's passes, 20 ms apart, with nothing else changing.
+void Wait(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 20) {
+        s_ms += 20;
+        lv_timer_handler();
+    }
+}
+
+// One read of the keypad or the panel, then LVGL's timers.
+void KeyRead(uint32_t key, bool down)
+{
+    s_key = key;
+    s_key_down = down;
+    s_ms += 10;
+    lv_indev_read(s_keys);
+    lv_timer_handler();
+}
+void FingerRead(lv_point_t at, bool down)
+{
+    s_point = at;
+    s_finger = down;
+    s_ms += 10;
+    lv_indev_read(s_touch);
+    lv_timer_handler();
+}
+
+lvgl_display::Press PressOf(uint32_t key)
+{
+    return key == LV_KEY_PREV ? lvgl_display::Press::kUp : key == LV_KEY_NEXT ? lvgl_display::Press::kDown : lvgl_display::Press::kOk;
+}
+
+// A press as the board makes it: the input task tells the press gate (auto-sleep's, which asks Record) as the key goes down, and the key is down
+// for InputDown until it comes up; LVGL is given it unless the gate swallowed it — UP and DOWN as they go down, OK only at its release, as the
+// keypad's read gives it. True when the gate swallowed it.
+bool PressKey(uint32_t key, uint32_t held_ms = 0)
+{
+    world::input_down = true;
+    const bool swallowed = folloup::auto_sleep::OnPress(PressOf(key));
+    if (!swallowed && key != LV_KEY_ENTER) {
+        KeyRead(key, true);
+    }
+    Wait(held_ms);
+    world::input_down = false;
+    if (!swallowed) {
+        if (key == LV_KEY_ENTER) {
+            KeyRead(key, true);
+        }
+        KeyRead(key, false);
+    }
+    return swallowed;
+}
+
+// A touch at `at`, made as PressKey makes a key's: the gate as the finger lands, then LVGL's reads of the contact and the lift.
+bool TouchAt(lv_point_t at, uint32_t held_ms = 0)
+{
+    world::input_down = true;
+    const bool swallowed = folloup::auto_sleep::OnPress(lvgl_display::Press::kTouch);
+    if (!swallowed) {
+        FingerRead(at, true);
+    }
+    Wait(held_ms);
+    world::input_down = false;
+    if (!swallowed) {
+        FingerRead(at, false);
+    }
+    return swallowed;
+}
+
+// OK held past the hold, as the board makes it: the gate at its press, the hold's start at 1 s, which records nothing over a sheet, and its end
+// at the release, `ms` after the press. LVGL is given no key: a hold presses nothing.
+void HoldOk(uint32_t ms)
+{
+    world::input_down = true;
+    (void)folloup::auto_sleep::OnPress(lvgl_display::Press::kOk);
+    Wait(1000);
+    rec::Begin();
+    Wait(ms - 1000);
+    world::input_down = false;
+    rec::End();
+    lv_timer_handler();
+}
+
+// "Hey Sticky", a sentence and its pause: the hands-free recording ends and its sheet opens, ringed on Note. The passes stop as it opens.
+void HandsFreeSheet(bool gemini = true)
+{
+    Fresh(Card::kHome, gemini);
+    folloup::SetLiveVoice(&kFakeVoice);
+    WakeAndRecord();
+    Hear(kQuiet, 200);
+    Hear(kVoice, 1000);
+    Heard(2600);
+    for (int i = 0; i < 200 && Phase() == RecordPhase::kRecording; ++i) {
+        Hear(kQuiet, 20);
+    }
+}
+
+bool SheetWaits() { return Phase() == RecordPhase::kChoosing && widgets::SelectSheetOpen(); }
+bool SavedAsNote() { return !widgets::SelectSheetOpen() && Phase() == RecordPhase::kSaving && folloup::Record().tag == RecordTag::kNote; }
+int RingedRow() { return static_cast<int>(lv_obj_get_index(lv_group_get_focused(G()))); }
+
+// 5 s with no press: the sheet closes itself and saves the clip as a Note, told as a picked Note is, and transcribed like any Note.
+void TestSaveDwellSavesNote()
+{
+    for (const bool gemini : {true, false}) {
+        const std::string who = gemini ? "with Gemini ready, " : "with no Gemini, ";
+        HandsFreeSheet(gemini);
+        const int ok0 = s_success, bad0 = s_error, stop0 = s_stop, start0 = s_start;
+        Check(SheetWaits() && OptionWords(0) == "Note" && RingedRow() == 0, who + "the hands-free sheet opens ringed on Note");
+        Wait(kSaveDwell - 200);
+        Check(SheetWaits(), who + "4.8 s after the sheet's frame it still waits");
+        Wait(300);
+        Check(SavedAsNote(), who + "5 s with no press or touch: the sheet closes itself and the clip is saved as a Note");
+        Check(ToastWords() == "Saving recording\xE2\x80\xA6" && s_success == ok0 && s_error == bad0 && s_stop == stop0 && s_start == start0,
+              who + "it tells a picked Note's wait, Saving recording\xE2\x80\xA6, and sounds nothing as it closes (" + ToastWords() + ")");
+        Land();
+        Check(folloup::LastSavedTag() == RecordTag::kNote, who + "the card keeps it as a Note");
+        if (gemini) {
+            Check(folloup::TranscriptionRunning() && ToastWords() == "Transcribing\xE2\x80\xA6", who + "it is transcribed like any Note (" + ToastWords() + ")");
+            Transcribed("Order the compost.");
+            Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, who + "Transcript saved, with the success sound (" + ToastWords() + ")");
+        } else {
+            Check(Phase() == RecordPhase::kIdle && ToastWords() == "Recording saved" && s_success == ok0 + 1 && !folloup::TranscriptionRunning(),
+                  who + "Recording saved, with the success sound (" + ToastWords() + ")");
+        }
+        folloup::SetLiveVoice(nullptr);
+    }
+}
+
+// Every press or touch starts the full 5 s again and does its own job: DOWN and UP move the ring, a touch above the sheet is eaten, a hold of OK
+// records nothing; each counts from its release.
+void TestSaveDwellRestarts()
+{
+    HandsFreeSheet();
+    Wait(4000);
+    Check(!PressKey(LV_KEY_NEXT) && SheetWaits() && RingedRow() == 1, "DOWN at 4 s is let through: the ring moves to To-do");
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after DOWN it still waits: the press started the 5 s again");
+    Check(!PressKey(LV_KEY_PREV) && RingedRow() == 0, "UP moves the ring back to Note");
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after UP it still waits");
+    Check(!TouchAt({240, 200}) && SheetWaits(), "a touch above the sheet is let through and eaten by it");
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after the touch it still waits");
+    const int start0 = s_start;
+    HoldOk(1500);
+    Check(SheetWaits() && s_start == start0 && !rec::HandsFree(), "a hold of OK over the sheet records nothing");
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after the hold's release it still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after the last press it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// The clock saves Note whatever row has the ring: To-do, and Discard too — it never discards.
+void TestSaveDwellRingElsewhere()
+{
+    for (const int row : {1, 3}) {
+        const std::string on = row == 1 ? "To-do" : "Discard";
+        HandsFreeSheet();
+        Wait(1000);
+        for (int i = 0; i < row; ++i) {
+            (void)PressKey(LV_KEY_NEXT);
+        }
+        Check(SheetWaits() && RingedRow() == row, "the ring moved to " + on);
+        Wait(kSaveDwell + 200);
+        Check(SavedAsNote(), "with the ring on " + on + " the 5 s still save a Note");
+        Land();
+        Check(folloup::LastSavedTag() == RecordTag::kNote && ToastWords() == "Transcribing\xE2\x80\xA6", "the card keeps it as a Note, transcribed (" + ToastWords() + ")");
+        Transcribed("Order the compost.");
+        folloup::SetLiveVoice(nullptr);
+    }
+}
+
+// A recording made by holding OK keeps its sheet with no clock: it waits for a row.
+void TestHeldSheetWaits()
+{
+    Fresh(Card::kHome);
+    Hold(3000);
+    Check(SheetWaits() && RingedRow() == 0, "a held recording's sheet opens ringed on Note");
+    Wait(30000);
+    Check(SheetWaits(), "30 s later it still waits for a row");
+    PickDiscard();
+}
+
+// No save while a key or a finger is down: the clock stands still under it, and the 5 s start at the release or the lift.
+void TestSaveDwellNotUnderKeyOrFinger()
+{
+    HandsFreeSheet();
+    Wait(1000);
+    const lv_point_t title = {240, 430};  // the sheet's title, which presses nothing
+    world::input_down = true;
+    Check(!folloup::auto_sleep::OnPress(lvgl_display::Press::kTouch), "a finger lands on the sheet's title");
+    FingerRead(title, true);
+    Wait(8000);
+    Check(SheetWaits(), "a finger down 8 s: nothing is saved under it");
+    world::input_down = false;
+    FingerRead(title, false);
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after the lift it still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after the lift it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+
+    HandsFreeSheet();
+    Wait(1000);
+    world::input_down = true;
+    (void)folloup::auto_sleep::OnPress(lvgl_display::Press::kOk);
+    Wait(1000);
+    rec::Begin();
+    Wait(7000);
+    Check(SheetWaits(), "OK held 8 s: nothing is saved under it, and its hold records nothing");
+    world::input_down = false;
+    rec::End();
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after OK's release it still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after OK's release it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// No save under a dialog over the sheet: the clock stands still while it stands, and the 5 s start again once it closes.
+void TestSaveDwellUnderDialog()
+{
+    HandsFreeSheet();
+    Wait(1000);
+    widgets::OpenDialog({"Delete", "Sure?", "Delete", "Cancel", true, [](bool, void *) {}, nullptr});
+    Settle();
+    Wait(8000);
+    Check(SheetWaits() && router::OverlayCount() == 2, "a dialog over the sheet: 8 s later nothing is saved under it");
+    widgets::CloseDialog();
+    Settle();
+    Wait(kSaveDwell - 400);
+    Check(SheetWaits(), "4.6 s after the dialog closed the sheet still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after the dialog closed it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A press that arrives as the sheet closes itself, before the closed sheet is on the glass, ticks and is ignored: a finger reaching for Discard
+// lands on the footer's Settings tile under it and opens nothing. Once the closed sheet is on the glass a press is a press again.
+bool s_late_swallowed = false;
+void TestSaveDwellLatePress()
+{
+    HandsFreeSheet();
+    lv_obj_t *home = lv_screen_active();
+    const Box tile = Coords(widgets::NavFooterTile(folloup::home::Footer(), 0));
+    const lv_point_t at = {(tile.x1 + tile.x2) / 2, (tile.y1 + tile.y2) / 2};
+    s_late_swallowed = false;
+    s_press_in_frame = [] {
+        world::input_down = true;
+        s_late_swallowed = folloup::auto_sleep::OnPress(lvgl_display::Press::kTouch);
+        world::input_down = false;
+    };
+    Wait(kSaveDwell + 200);
+    Check(s_press_in_frame == nullptr && SavedAsNote(), "a touch is made while the closed sheet's frame is drawn");
+    Check(s_late_swallowed, "a touch while the sheet closes itself is swallowed");
+    if (!s_late_swallowed) {  // what LVGL would be given
+        FingerRead(at, true);
+        FingerRead(at, false);
+        Settle();
+    }
+    Check(lv_screen_active() == home && Phase() == RecordPhase::kSaving && ToastWords() == "Saving recording\xE2\x80\xA6",
+          "nothing under the sheet is pressed: Home stays, and the save goes on");
+    Check(!folloup::auto_sleep::OnPress(lvgl_display::Press::kUp) && !rec::SheetPress(), "once the closed sheet is on the glass, a press is a press again");
+    s_press_in_frame = nullptr;
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// LVGL's passes until the clock reads `at`.
+void WaitTill(uint32_t at)
+{
+    if (at > s_ms) {
+        Wait(at - s_ms);
+    }
+}
+
+// A press through the gate with no key or finger left down after it, LVGL given nothing; true when the gate swallowed it.
+bool GatePress(lvgl_display::Press press)
+{
+    world::input_down = true;
+    const bool swallowed = folloup::auto_sleep::OnPress(press);
+    world::input_down = false;
+    return swallowed;
+}
+
+// A slow frame: the sheet's frame holds LVGL's task 1.5 s while the glass draws it, and the 5 s count from that frame's end, not from the
+// sheet's opening.
+void TestSaveDwellSlowFrame()
+{
+    s_slow_sheet_end = 0;
+    s_slow_sheet_ms = 1500;
+    HandsFreeSheet();
+    for (int i = 0; i < 10 && s_slow_sheet_end == 0; ++i) {
+        Wait(20);
+    }
+    Check(s_slow_sheet_end != 0 && SheetWaits(), "the sheet's frame takes 1.5 s to reach the glass");
+    WaitTill(s_slow_sheet_end + kSaveDwell - 200);
+    Check(SheetWaits(), "4.8 s after the slow frame ended it still waits: the 5 s count from the frame's end");
+    WaitTill(s_slow_sheet_end + kSaveDwell + 300);
+    Check(SavedAsNote(), "5 s after the frame's end it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A V1.0's scans: the sheet's frame leaves its scans driving the glass after its refresh-ready, and the 5 s do not start while they run. The
+// closed sheet's frame does too, and every press is swallowed until its scans are done.
+void TestSaveDwellScans()
+{
+    s_scans_after = ScansAfter::kSheet;
+    HandsFreeSheet();
+    Wait(200);
+    Check(world::refresh_busy && SheetWaits(), "the sheet's frame leaves its scans driving the glass");
+    Wait(6000);
+    Check(SheetWaits(), "6 s of scans after the sheet's refresh-ready: the 5 s have not started");
+    world::refresh_busy = false;
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after the scans are done it still waits");
+    s_scans_after = ScansAfter::kNoSheet;
+    Wait(500);
+    Check(SavedAsNote() && world::refresh_busy, "5 s after the scans it saves as Note, and the closed sheet's frame leaves its scans driving the glass");
+    Check(GatePress(lvgl_display::Press::kTouch), "a touch while the closed sheet's scans run is swallowed");
+    Wait(1000);
+    Check(GatePress(lvgl_display::Press::kUp), "1 s later, the scans still running, UP is swallowed too");
+    world::refresh_busy = false;
+    Wait(200);
+    Check(!GatePress(lvgl_display::Press::kUp) && !rec::SheetPress(), "once the scans are done, a press is a press again");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A hands-free recording a press or a touch ended reaches the sheet with the clock too.
+void TestSaveDwellPressEnded()
+{
+    Fresh(Card::kHome);
+    folloup::SetLiveVoice(&kFakeVoice);
+    WakeAndRecord();
+    Hear(kVoice, 1000);
+    Check(TouchAt({240, 200}), "a touch during the hands-free recording is swallowed, and ends it");
+    Heard(1400);
+    Hear(kVoice, 100);
+    Check(SheetWaits() && !rec::HandsFree(), "the touch ended it, and the sheet asks");
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s later it still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after the sheet's frame the clip a touch ended saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A press that draws nothing owes no frame: a touch above the sheet once the ring is gone draws nothing, an unrelated frame comes 3 s after it,
+// and the sheet still saves 5 s after the touch.
+void TestSaveDwellOwedFrame()
+{
+    HandsFreeSheet();
+    Wait(1000);
+    Check(!TouchAt({240, 200}) && SheetWaits(), "a first touch above the sheet takes the ring away");
+    Wait(1000);
+    const uint32_t touched = s_ms;
+    Check(!TouchAt({240, 200}) && SheetWaits(), "a second touch above the sheet draws nothing");
+    WaitTill(touched + 3000);
+    lv_obj_invalidate(lv_screen_active());
+    Wait(20);
+    Check(SheetWaits(), "a frame nobody's press drew comes 3 s after the touch");
+    WaitTill(touched + kSaveDwell - 200);
+    Check(SheetWaits(), "4.8 s after the touch it still waits");
+    WaitTill(touched + kSaveDwell + 300);
+    Check(SavedAsNote(), "5 s after the touch it saves as Note: the unrelated frame started nothing");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A press's own frame: DOWN's ring move leaves its scans driving the glass, and the 5 s do not start while they run — they count from the end
+// of the frame the press drew, not from the press.
+void TestSaveDwellPressFrame()
+{
+    HandsFreeSheet();
+    Wait(1000);
+    s_scans_after = ScansAfter::kSheet;
+    Check(!PressKey(LV_KEY_NEXT) && RingedRow() == 1 && world::refresh_busy, "DOWN's ring move leaves its scans driving the glass");
+    Wait(6000);
+    Check(SheetWaits(), "6 s of DOWN's scans: the 5 s have not started");
+    world::refresh_busy = false;
+    Wait(kSaveDwell - 300);
+    Check(SheetWaits(), "4.7 s after DOWN's scans are done it still waits");
+    Wait(400);
+    Check(SavedAsNote(), "5 s after the end of DOWN's frame it saves as Note");
+    Land();
+    Transcribed("Order the compost.");
+    folloup::SetLiveVoice(nullptr);
+}
+
+// A press made while the glass draws another frame: UP goes down while DOWN's ring move is drawn, and LVGL is given it 170 ms later, after a
+// reading has found DOWN's frame ended; its own frame, the ring moving back, takes 1.5 s. The 5 s count from the end of UP's frame: the frame
+// drawn as UP began is not UP's. The press is made at three places in the 100 ms between readings, so one of them has a reading between the
+// two frames.
+uint32_t s_in_frame_ms = 0;
+void TestSaveDwellPressInFrame()
+{
+    for (const uint32_t phase : {0u, 30u, 60u}) {
+        const std::string at = "(" + N(static_cast<int>(phase)) + " ms in) ";
+        HandsFreeSheet();
+        Wait(1000 + phase);
+        s_slow_sheet_end = 0;
+        s_press_in_sheet_frame = [] {
+            s_in_frame_ms = s_ms;
+            world::input_down = true;
+            (void)folloup::auto_sleep::OnPress(lvgl_display::Press::kUp);
+            world::input_down = false;
+        };
+        Check(!PressKey(LV_KEY_NEXT) && s_press_in_sheet_frame == nullptr && RingedRow() == 1, at + "UP goes down while DOWN's ring move is drawn");
+        WaitTill(s_in_frame_ms + 170);
+        s_slow_sheet_ms = 1500;  // UP's own frame
+        KeyRead(LV_KEY_PREV, true);
+        KeyRead(LV_KEY_PREV, false);
+        Check(s_slow_sheet_end != 0 && RingedRow() == 0 && SheetWaits(), at + "UP's frame moves the ring back to Note and takes 1.5 s to reach the glass");
+        WaitTill(s_slow_sheet_end + kSaveDwell - 200);
+        Check(SheetWaits(), at + "4.8 s after UP's frame ended it still waits: the 5 s count from UP's own frame");
+        WaitTill(s_slow_sheet_end + kSaveDwell + 300);
+        Check(SavedAsNote(), at + "5 s after UP's frame it saves as Note");
+        Land();
+        Transcribed("Order the compost.");
+        folloup::SetLiveVoice(nullptr);
+    }
+}
+
+// The hands-free save sheet's checks, with the touch panel as LVGL reads it. The panel is LVGL's only for them: a pointer device LVGL holds changes
+// how a later check's frames draw the ring (r12_todos_saved), so the checks after draw as they do without it.
+void TestSaveDwell()
+{
+    s_touch = lv_indev_create();
+    lv_indev_set_type(s_touch, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(s_touch, ReadTouch);
+    lv_indev_set_mode(s_touch, LV_INDEV_MODE_EVENT);
+    TestSaveDwellSavesNote();
+    TestSaveDwellRestarts();
+    TestSaveDwellRingElsewhere();
+    TestHeldSheetWaits();
+    TestSaveDwellNotUnderKeyOrFinger();
+    TestSaveDwellUnderDialog();
+    TestSaveDwellLatePress();
+    TestSaveDwellSlowFrame();
+    TestSaveDwellScans();
+    TestSaveDwellPressEnded();
+    TestSaveDwellOwedFrame();
+    TestSaveDwellPressFrame();
+    TestSaveDwellPressInFrame();
+    lv_indev_delete(s_touch);
+    s_touch = nullptr;
+}
+
 // Settings' Mic off: a hold and the phrase both refused with the toast, the footer's mic slashed on every screen, and on again as it was.
 void TestMicOff()
 {
@@ -1766,6 +2300,7 @@ void RunChecks()
     TestHandsFreeNoSpeech();
     TestHandsFreePress();
     TestHandsFreeCap();
+    TestSaveDwell();
     TestMicOff();
     TestListener();
     TestListenerHold();
@@ -1805,7 +2340,7 @@ bool StartLvgl()
     lv_display_set_theme(display, nullptr);
     s_keys = lv_indev_create();
     lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
-    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    lv_indev_set_read_cb(s_keys, ReadKey);
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);

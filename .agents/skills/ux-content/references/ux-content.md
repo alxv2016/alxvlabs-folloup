@@ -519,7 +519,7 @@ has.
 | 1.3.1 Info and Relationships | A | A meaning shown by layout, the ring or the inversion is also in words where it matters | `ACCESSIBILITY §4` |
 | 1.3.3 Sensory Characteristics | A | Keys are named, "UP", "OK", never by position or shape | `ACCESSIBILITY §13` |
 | 1.4.1 Use of Color | A | A state the dither or the inversion shows is also said: a disabled control's reason in words | `ACCESSIBILITY §2` |
-| 2.2.1 Timing Adjustable | A | Only a toast's outcome and a password's last character leave on a timer (DESIGN → Exceptions), and no words warn of it | `ACCESSIBILITY §8` |
+| 2.2.1 Timing Adjustable | A | Only a toast's outcome, a password's last character and a hands-free recording's save sheet, which saves as Note, leave on a timer (DESIGN → Exceptions), and no words warn of it | `ACCESSIBILITY §8` |
 | 2.4.2 Page Titled | A | Every screen has a `headline` that says what it is | `ACCESSIBILITY §4` |
 | 2.4.4 Link Purpose (In Context) | A | A row's words say where it goes | `ACCESSIBILITY §13` |
 | 2.4.6 Headings and Labels | AA | Headings and labels describe their topic or purpose | `ACCESSIBILITY §4` |

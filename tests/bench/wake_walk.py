@@ -325,13 +325,16 @@ def hands_free(board, mac, voices, tries):
         mac.say(voice, PHRASE, rate=180)
         started = ready and board.wait_for(mark, HANDS_FREE_START, 3.0)
         t0 = board.now()
+        began = time.time()
         if started and after == "speech":
             mac.say(voices[(n + 1) % len(voices)], ROOM_LINES[n % len(ROOM_LINES)], rate=190)
         elif started and after == "press":
             time.sleep(1.5)
             board.send("key up", 0.0)
         reason, took, swings = None, None, ""
-        end = time.time() + 14
+        # The hands-free sheet saves the clip as a Note 5 s after it opens (FOLLOUP_UI_PORT §20). The cap's sheet opens at 10 s and logs
+        # no end, so the wait stops 12 s from the start, and `route home` closes the sheet inside its 5 s.
+        end = began + 12
         while started and reason is None and time.time() < end:
             for at, text in board.since(mark):
                 m = HANDS_FREE_END.search(text)

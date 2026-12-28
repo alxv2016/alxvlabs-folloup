@@ -103,9 +103,11 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
 - **Add a confirmation where undo would do** (HCI §12).
 - **Make a gesture or a touch the only way to anything** — every action has a path by UP, DOWN and OK
   (DESIGN → Focus and input; the `accessibility` skill).
-- **Time anything to leave but a toast's outcome or a password's last character** — the outcome leaves after 5 s or
-  at the next press; a status, a wait and a dialog stay (DESIGN → Motion; DESIGN → Exceptions → The toast's outcome
-  leaves by itself).
+- **Time anything to leave but a toast's outcome, a password's last character or a hands-free recording's save sheet**
+  — the outcome leaves after 5 s or at the next press, and the hands-free sheet saves as Note 5 s after it shows, or
+  after the last press or touch;
+  a status, a wait, a dialog and a held recording's sheet stay (DESIGN → Motion; DESIGN → Exceptions → The toast's
+  outcome leaves by itself, The hands-free save sheet saves as Note).
 - **Fold an addition into a port** — a ported screen holds the old screen's items; anything new is shown to the person
   as new (FOLLOUP_UI_PORT).
 - **Take a request to build, a silence or a judge's pass as the person's yes on a brief.**

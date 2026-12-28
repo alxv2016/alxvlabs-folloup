@@ -34,7 +34,9 @@ void SetDevice(const Device *device);
 void Poll(int64_t now_us);
 
 // The press gate (lvgl_display::SetPressGate): every press and touch is activity; with the panel asleep it wakes it, and
-// OK's press is swallowed; with the chip asleep — its wake still being told — every press is. From any task.
+// OK's press is swallowed; with the chip asleep — its wake still being told — every press is. Awake, a press or touch is
+// swallowed while a hands-free recording runs, which it ends, and while that recording's save sheet closes itself; on the
+// sheet before then it starts the sheet's 5 s again (record::StopOnPress, record::SheetPress; FOLLOUP_UI_PORT §20). From any task.
 bool OnPress(lvgl_display::Press press);
 
 }  // namespace folloup::auto_sleep

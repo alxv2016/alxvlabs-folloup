@@ -361,7 +361,7 @@ reply by voice, and with the microphone open while it spoke both agents cut repl
 
 - **A hands-free recording ends by itself** `[FW]`: after 1.5 s of pause following speech, after 4 s with no speech, on
   any press or touch, or at the 10 s cap (`recording_service::kMaxRecordingMs`). The "Save recording as" sheet follows, as after a
-  hold of OK (FOLLOUP_UI_PORT §20).
+  hold of OK, and saves the clip as a Note by itself 5 s after it shows, or after the last press or touch (FOLLOUP_UI_PORT §20).
 - **The recording starts fresh after the start sound, with no pre-roll**: the phrase is not in the clip, and the
   listener has let the microphone go before `recording_service` takes it (§2.1).
 - **The listener stays off while a recording or a transcription runs**, so a phrase said into a recording starts
@@ -748,7 +748,7 @@ python3 tests/bench/wake_walk.py --selftest
 | B, the Sticky's sounds | Each of the Sticky's `sound <id>` in turn, one every 1.5 s, through its buzzer; the Mac silent | `wake listen <s>` | `--seconds`, 100 |
 | C, both | A's room and B's sounds at once | `wake listen <s>` | `--seconds`, 100 |
 | D, the phrase | "Hey Sticky" `--phrases` times, in turn by each installed voice, at a rate of 140–220, 4 s after each ends | `wake listen <s> measure`: nothing heard, every window scored | `--phrases` × 6 + 6 s |
-| E, hands-free | "Hey Sticky" by a voice D heard, then a sentence and quiet, quiet alone, or a `key up` 1.5 s in; `route home` closes the sheet unanswered | None: the Sticky's own listener on Home, read from `hands-free starts` and `hands-free ends: <why>` (FOLLOUP_UI_PORT §20) | about 15 s a try |
+| E, hands-free | "Hey Sticky" by a voice D heard, then a sentence and quiet, quiet alone, or a `key up` 1.5 s in; `route home` closes the sheet unanswered inside its 5 s, the wait for the end stopping 12 s from the start | None: the Sticky's own listener on Home, read from `hands-free starts` and `hands-free ends: <why>` (FOLLOUP_UI_PORT §20) | about 15 s a try |
 
 - **The voices are macOS's natural English ones** — Samantha, Daniel, Karen, Moira, Rishi, Tessa, Aman and the voices
   Reed, Flo, Eddy, Sandy, Shelley, Grandma, Grandpa and Rocko in their US and UK forms — those installed used. The old

@@ -200,6 +200,7 @@ inline constexpr uint32_t kMotionPasswordRevealDelayMs = 1500;  // a password's 
 inline constexpr uint32_t kMotionKeyRepeatDelayMs = 600;   // a held UP or DOWN steps again once held this long
 inline constexpr uint32_t kMotionKeyRepeatPeriodMs = 500;  // then this often while held, each step's frame landed first
 inline constexpr uint32_t kMotionToastDwellDelayMs = 5000;  // a toast's outcome leaves this long after it shows
+inline constexpr uint32_t kMotionSaveDwellDelayMs = 5000;   // a hands-free recording's save sheet saves as Note this long after it shows or the last press or touch
 
 // --- Refresh and feedback (STICKY_DESIGN_TOKENS §5) ------------------------------------------------------------------
 

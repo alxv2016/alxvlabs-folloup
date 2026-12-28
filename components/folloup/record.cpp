@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "app_hooks.h"
+#include "design_tokens.h"
 #include "details.h"
 #include "esp_log.h"
 #include "footer.h"
@@ -38,6 +39,34 @@ std::atomic<bool> s_press_stop{false};
 lv_timer_t *s_pause_timer = nullptr;
 record_rules::Pause s_pause;
 constexpr const char *kTag = "folloup_record";
+
+// A hands-free recording's save sheet saves the clip as a Note by itself (DESIGN → Exceptions → The hands-free save sheet saves as Note;
+// FOLLOUP_UI_PORT §20). Its clock is read every kSaveStepMs on LVGL's task, and counts `motion.save-dwell` from `s_save_since`: the end of the
+// sheet's frame on the glass, then each press or touch the gate saw (SheetPress, on the input task or the console's), or the end of
+// the frame that press draws. A frame ends once its refresh-ready has come and lvgl_display::RefreshBusy() is false: on a V1.0 a small
+// change is drawn by scans that go on after the refresh-ready, and on a V2.0 the refresh-ready comes with the drive done. Frames are told
+// apart by their start: a press's frame is the first to start after the press, never one the glass was already drawing as it began. A
+// press that draws nothing owes no frame. The clock stands still while a key or a finger is down or an overlay stands over the sheet.
+// Once it runs out the sheet closes itself, and every press is swallowed until the closed sheet's frame has ended too.
+constexpr uint32_t kSaveStepMs = 100;
+// A press owes the frame it draws only if one comes by this many readings with no key or finger down; past them it drew nothing, and the 5 s
+// stand from the press.
+constexpr int kOwedReadings = 2;
+lv_timer_t *s_save_timer = nullptr;         // the readings, from the sheet's opening until the clock stops or the closing ends
+uint32_t s_save_since = 0;                  // LVGL's tick the 5 s count from
+bool s_owed = false;                        // a frame is owed: the sheet's opening, or a press's
+uint32_t s_owed_after = 0;                  // s_starts as what owes it began: the first frame to start after that is the owed one
+int s_owed_readings = 0;                    // readings since, with no key or finger down and no such frame ended
+uint32_t s_frame_tick = 0;                  // LVGL's tick at the last refresh-ready heard
+uint32_t s_ended = 0;                       // s_starts as the last frame heard began: the frame whose refresh-ready came last
+uint32_t s_closed_after = 0;                // s_starts as the sheet closed itself: the first frame to start after that is the closed sheet's
+bool s_self_saving = false;                 // the clock is closing the sheet: that close is no close with no row chosen
+lv_display_t *s_save_display = nullptr;     // the display whose refreshes OnSaveFrame hears, or nullptr
+std::atomic<uint32_t> s_starts{0};          // refresh starts heard; LVGL draws one frame at a time, so each refresh-ready ends the last to start
+std::atomic<uint32_t> s_press_starts{0};    // s_starts as the last press began, written before s_sheet_pressed
+std::atomic<bool> s_save_dwell{false};      // the clock runs: the gate notes each press for it
+std::atomic<bool> s_sheet_pressed{false};   // a press began while it runs, taken by the next reading
+std::atomic<bool> s_self_closing{false};    // the sheet closes itself: the gate swallows every press until the closed sheet's frame has ended
 
 // Where the news stands over the screen on top: at the footer's tiles, as every toast over a screen with the global footer does (kFooterToastLowest). Over Summary, Details or Vibe check
 // its foot stands on the foot of the screen's foot buttons, so the toast covers them whole and no corner shows round it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons).
@@ -88,6 +117,7 @@ void TellRequest()
 
 constexpr const char *kOptions[] = {words::kRecordNote, words::kRecordTodo, words::kRecordIdea, words::kRecordDiscard};
 constexpr RecordTag kTags[] = {RecordTag::kNote, RecordTag::kTask, RecordTag::kIdea};
+constexpr int kNoteRow = 0;  // the sheet's Note, which the hands-free clock saves
 
 // A row of the sheet. Discard throws the clip away with no confirm; the others write it, and the wait stands until the write lands.
 void TellDiscarded(void *) { Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded); }
@@ -102,8 +132,100 @@ bool DiscardAndTell()
     return discarded;
 }
 
+// LVGL's refresh start, and its refresh-ready: a frame's render and the panel's call are done, though on a V1.0 its scans may still drive the
+// glass. Both run on LVGL's task inside one refresh, while a press on the input task can come between them. They are only counted here; the
+// readings decide when the frame has ended (OwedFrameEnded, and the closing in OnSaveStep).
+void OnSaveFrame(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_REFR_START) {
+        s_starts.fetch_add(1);
+        return;
+    }
+    s_frame_tick = lv_tick_get();
+    s_ended = s_starts.load();
+}
+
+// Whether a frame that began after `starts_before` has had its refresh-ready.
+bool FrameEndedAfter(uint32_t starts_before)
+{
+    return static_cast<int32_t>(s_ended - starts_before) > 0;
+}
+
+void HearFrames()
+{
+    if (s_save_display == nullptr) {
+        s_save_display = lv_display_get_default();
+        if (s_save_display != nullptr) {
+            s_ended = s_starts.load();  // heard from outside a refresh: every frame that started has ended
+            lv_display_add_event_cb(s_save_display, OnSaveFrame, LV_EVENT_REFR_START, nullptr);
+            lv_display_add_event_cb(s_save_display, OnSaveFrame, LV_EVENT_REFR_READY, nullptr);
+        }
+    }
+}
+
+// The readings and the frames stop being heard. Safe inside the readings' own timer, which LVGL lets delete itself.
+void StopHearing()
+{
+    if (s_save_timer != nullptr) {
+        lv_timer_delete(s_save_timer);
+        s_save_timer = nullptr;
+    }
+    if (s_save_display != nullptr) {
+        lv_display_remove_event_cb_with_user_data(s_save_display, OnSaveFrame, nullptr);  // both of its callbacks
+        s_save_display = nullptr;
+    }
+}
+
+// The clock stops: the sheet was answered, closed, or is closing itself — then the readings and the frames go on until the closed sheet's
+// frame has ended (OnSaveStep).
+void StopSaveDwell()
+{
+    s_save_dwell = false;
+    s_sheet_pressed = false;
+    s_owed = false;
+    if (!s_self_closing) {
+        StopHearing();
+    }
+}
+
+// The first frame to start after `starts_before` is owed: the 5 s count from its end, once it has ended.
+void Owe(uint32_t starts_before)
+{
+    s_owed = true;
+    s_owed_after = starts_before;
+    s_owed_readings = 0;
+}
+
+// At a reading with no key or finger down: whether the owed frame, if one is owed, has ended. Not yet heard, it is waited for kOwedReadings,
+// then dropped: the press drew nothing. Heard with its scans still driving the glass, the 5 s start again at each reading until they are done,
+// and so count from the last reading that found them driving. Heard with none, the 5 s count from its refresh-ready, unless a later press or
+// release began them.
+bool OwedFrameEnded(uint32_t now)
+{
+    if (!s_owed) {
+        return true;
+    }
+    if (!FrameEndedAfter(s_owed_after)) {
+        if (++s_owed_readings < kOwedReadings) {
+            return false;
+        }
+        s_owed = false;
+        return true;
+    }
+    if (lvgl_display::RefreshBusy()) {
+        s_save_since = now;
+        return false;
+    }
+    if (lv_tick_elaps(s_frame_tick) < lv_tick_elaps(s_save_since)) {
+        s_save_since = s_frame_tick;
+    }
+    s_owed = false;
+    return true;
+}
+
 void OnPicked(int index, void *)
 {
+    StopSaveDwell();
     if (index == 3) {
         DiscardAndTell();
     } else if (index >= 0 && index < 3 && SaveRecording(kTags[index])) {
@@ -112,15 +234,91 @@ void OnPicked(int index, void *)
 }
 
 // The sheet closed with no row chosen — a screen change or a lock took it: the clip is thrown away at once. The news waits for LVGL's next pass, so it stands on the screen that took
-// the sheet's place.
+// the sheet's place. The hands-free clock's own close is no such close: it saves (SaveByItself).
 void OnClosedUnanswered(void *)
 {
+    if (s_self_saving) {
+        return;
+    }
+    StopSaveDwell();
     if (DiscardRecording()) {
         lv_async_call(TellDiscarded, nullptr);
     }
 }
 
-// "Save recording as" on Note, with no foot and no Cancel: Discard is the way out, and only a row closes it. False when nothing opened.
+// The 5 s ran out with no press: the sheet closes as a press on Note closes it, and the clip is saved as a Note whatever row has the ring, with no
+// tick and nothing new on the glass. The gate swallows every press from here until the closed sheet's frame has ended (OnSaveStep).
+void SaveByItself()
+{
+    s_closed_after = s_starts;
+    StopSaveDwell();  // the readings and the frames go on: s_self_closing is set
+    ESP_LOGI(kTag, "the hands-free save sheet saves as Note by itself");
+    s_self_saving = true;
+    widgets::CloseSelectSheet();
+    s_self_saving = false;
+    OnPicked(kNoteRow, nullptr);
+}
+
+// One reading of the clock, every kSaveStepMs.
+void OnSaveStep(lv_timer_t *)
+{
+    if (s_self_closing) {
+        // The closed sheet's frame has ended — heard, and its scans done: a press is a press again.
+        if (FrameEndedAfter(s_closed_after) && !lvgl_display::RefreshBusy()) {
+            s_self_closing = false;
+            StopHearing();
+        }
+        return;
+    }
+    if (Record().phase != RecordPhase::kChoosing || !widgets::SelectSheetOpen()) {
+        StopSaveDwell();  // a row or a close answered it, and its own path stopped nothing
+        return;
+    }
+    const uint32_t now = lv_tick_get();
+    if (s_sheet_pressed.exchange(false)) {
+        s_save_since = now;  // a press or a touch: the full 5 s again, from the end of the frame it draws if it draws one
+        Owe(s_press_starts);
+        return;
+    }
+    // Never under a key or a finger, nor under a dialog over the sheet: the 5 s start again at the release, the lift or the dialog's close.
+    if (lvgl_display::InputDown() || router::OverlayCount() > 1) {
+        s_save_since = now;
+        return;
+    }
+    if (!OwedFrameEnded(now) || lv_tick_elaps(s_save_since) < design_tokens::kMotionSaveDwellDelayMs) {
+        return;
+    }
+    // The gate notes a press before it reads the closing, and the clock sets the closing before it reads the press: a press that began before
+    // this point keeps the sheet and starts the 5 s again, and one after it is swallowed.
+    s_self_closing = s_save_display != nullptr;  // with no glass to wait for, nothing is swallowed
+    if (s_sheet_pressed.exchange(false)) {
+        s_self_closing = false;
+        s_save_since = now;
+        Owe(s_press_starts);
+        return;
+    }
+    SaveByItself();
+}
+
+// The clock starts as the hands-free recording's sheet opens: 5 s from the end of the sheet's frame on the glass. No memory for the timer
+// leaves the sheet waiting, as a held clip's does.
+void StartSaveDwell()
+{
+    s_self_closing = false;  // a closing still waiting for its frame gives way to the new sheet
+    StopSaveDwell();
+    s_save_since = lv_tick_get();
+    s_save_timer = lv_timer_create(OnSaveStep, kSaveStepMs, nullptr);
+    if (s_save_timer == nullptr) {
+        ESP_LOGW(kTag, "the hands-free save sheet has no clock: no memory for its timer, so it waits for a row");
+        return;
+    }
+    HearFrames();
+    Owe(s_starts);  // the sheet's own frame
+    s_save_dwell = true;
+}
+
+// "Save recording as" on Note, with no foot and no Cancel: Discard is the way out, and only a row closes it — or, for a hands-free clip, the clock
+// (StartSaveDwell). False when nothing opened.
 bool OpenSheet()
 {
     widgets::ActionsSheet sheet{};
@@ -275,6 +473,15 @@ bool HandsFree()
     return s_hands_free;
 }
 
+bool SheetPress()
+{
+    if (s_save_dwell) {
+        s_press_starts = s_starts.load();  // the frames begun before the press: the first to begin after is the press's own (Owe)
+        s_sheet_pressed = true;            // noted before the closing is read (OnSaveStep)
+    }
+    return s_self_closing;
+}
+
 void End()
 {
     const bool hands_free = s_hands_free;
@@ -299,6 +506,9 @@ void End()
             // A hold is the buttons, though no key reached LVGL: the sheet opens ringed on Note, so the next key moves
             // (FOLLOUP_UI_PORT §19, Record's hold and save).
             router::Ring(lv_group_get_focused(lvgl_display::Group()));
+            if (hands_free) {
+                StartSaveDwell();  // a hands-free clip is a Note unless the person says otherwise; a held one's sheet waits (FOLLOUP_UI_PORT §20)
+            }
         }
     } else if (stop != RecordStop::kNotRecording) {  // a recording that fails closes on sound.error, which the toast sounds
         Tell(widgets::ToastKind::kError, stop == RecordStop::kTooShort ? words::kTooShort : words::kNoSpeech);

@@ -26,13 +26,19 @@ void End();
 
 // A hands-free recording (FOLLOUP_UI_PORT §20): "Hey Sticky" was heard, so a recording begins as a hold's does, and ends after a pause once speech was
 // heard (record_rules::Pause), after the lead-in with no speech, on any press or touch, or at the cap; a press that ends one at once throws the clip away,
-// told "Recording discarded". Under the lock.
+// told "Recording discarded". Its save sheet saves the clip as a Note by itself `motion.save-dwell` after the sheet's frame has ended on the glass, or
+// after the last press or touch (DESIGN → Exceptions → The hands-free save sheet saves as Note); a held recording's sheet waits. Under the lock.
 void BeginHandsFree();
 // From the press gate, on the input task, as a press begins: true while a hands-free recording runs, and the press then ends it at the next pause
 // reading and is swallowed whole, so its release never reaches the sheet that opens. Safe from any task.
 bool StopOnPress();
 // A hands-free recording runs. Safe from any task.
 bool HandsFree();
+// From the press gate, as a press or a touch begins (a touch's move is none) — on the input task, or the console's for a bench `key` word: while a hands-free recording's save sheet waits,
+// the press starts its `motion.save-dwell` again and goes on to do its own job; true while that sheet closes itself, from the end of the 5 s until
+// the closed sheet's frame has ended on the glass — its refresh-ready come and, on a V1.0, the scans it set going done (lvgl_display::RefreshBusy)
+// — and the press is then swallowed whole, so it never reaches the screen under the sheet (FOLLOUP_UI_PORT §20). Safe from any task.
+bool SheetPress();
 
 // News the lock screen held while it stood, told on the screen it covered, where that screen's news stands (FOLLOUP_UI_PORT §19, slice 8). Under the lock.
 void TellHeld(widgets::ToastKind kind, const char *words);
