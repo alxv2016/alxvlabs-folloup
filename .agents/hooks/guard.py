@@ -725,12 +725,16 @@ def word_in(word, args: list[str]) -> bool:
 
 # The arguments an action's line may keep: what says which board, which build and which key a walk pressed, never a
 # free word — a Wi-Fi password is one. The word a gate matched, the value after one of these, and an address.
+# After `key` only a key's name is kept: `gemini key <the key>` puts a secret there.
 TRACE_NEXT = {"-p", "--port", "-B", "--build-dir", "--partition-name", "key"}
+KEY_NAMES = r"up|down|ok|hold|chord|double"  # bench_console's `key` words
 
 
 def traced_args(words, args: list[str]) -> str:
+    def after(i: int) -> bool:
+        return bool(i) and args[i - 1] in TRACE_NEXT and (args[i - 1] != "key" or re.fullmatch(KEY_NAMES, args[i]))
     kept = [a for i, a in enumerate(args) if any(word_in(w, [a]) for w in words) or a in TRACE_NEXT
-            or (i and args[i - 1] in TRACE_NEXT) or re.fullmatch(r"0x[0-9a-fA-F]+", a)]
+            or after(i) or re.fullmatch(r"0x[0-9a-fA-F]+", a)]
     return " ".join(kept)
 
 
@@ -1813,6 +1817,12 @@ def action_cases() -> list[tuple[str, bool]]:
                      '"key down"' in line("python3 tests/bench/console_word.py key down 2")),
                     ("a console word's free words never reach the log",
                      "hunter2" not in line("python3 tests/bench/console_word.py wifi home hunter2")),
+                    ("a double press's line names it",
+                     '"key double"' in line("python3 tests/bench/console_word.py key double")),
+                    ("a key after gemini key never reaches the log",
+                     "AIzaFAKE" not in line("python3 tests/bench/console_word.py gemini key AIzaFAKE")),
+                    ("a feature's console word is named in its line",
+                     '"page"' in line("python3 tests/bench/console_word.py page zone 1")),
                     ("a bench flash names its build folder",
                      '"--build-dir build-v2"' in line("python3 tests/bench/flash.py --build-dir build-v2")),
                     ("a wrapped flash is logged", "flash" in line(f"python3 {quiet} idf.py flash"))]

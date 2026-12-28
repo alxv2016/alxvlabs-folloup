@@ -510,6 +510,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The bar's "--:--" with the name "Time not set" is kept for a tool and never drawn; the device has no reader | Open | A reader on a later device |
 | A long name's pass: a partial refresh of one row every 5 s while the row has the ring, and whether the pass is read before it ends | Open | A look at the glass on a V1.0 and a V2.0 |
 | The keyboard's Connect with an empty password, and a password under the 8 characters WPA needs: the old sets no minimum, and the service decides | Open | The ported `wifi_service` |
+| Whether the setup page's cue is heard, and `sound.success` told apart from `sound.error`: on a V1.0 the time's writes log their cue, and nobody has listened (§19, How the Sticky lands and sounds it: tests) | Open, the person listens | A person at the Sticky while the page or the bench's `page` word writes |
 
 ---
 
@@ -1369,7 +1370,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 | 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
 | 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
 | 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
-| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | In progress: the station side ported behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the scan, a join, the rejoin at boot, Disconnect and the toggle walked on a V1.0 `[FW]`. The network's time ported: a sync at each join unless a time set by hand overrides it, and Time's Sync asks the network. The access point ported, Byte 90's, behind Settings' toggle (§19, The access point). Its setup page is served on it, with Wi-Fi's scan, join, disconnect and forget, the Gemini key's save and delete, and the time's zone and clock. The page's zone and Sync time are walked on a V1.0 `[FW]`; the cue, Time following the page and Set by hand are not yet walked (§19, The setup page's server: the time's writes) |
+| 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Done on a V1.0 `[FW]`; its main gaps are below, and each walk section keeps its smaller ones. Ported and walked: the station side behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the network's time; the access point, Byte 90's, behind Settings' toggle (The access point: tests and walk); and its setup page's writes, which §19's walks list one by one (The setup page's server: the walk, Wi-Fi's writes walked, the key's writes walked, the time's writes). Not yet walked: a forget that succeeds and a join to a new network, each of which would lose the home network; the page's cue heard by a person, seen in the log only for the time's writes; the Gemini key's news on the page and the glass; and a V2.0 |
 | 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
 | 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
@@ -2441,9 +2442,17 @@ sends `zone`. Its Sync time sends `local` with `source` `phone`, and Set by hand
     no source, and that the mock refuses any other source.
 - **Walked on a V1.0** (`[FW]` 2026-12-27, the person at the page): the zone from the page moved the Sticky's zone to
   Central, then China. Sync time set the clock: the `clock` word read `set=1 source=manual`.
-- **Not yet walked on a Sticky:** the cue, Time following the page, Set by hand, Sync time leaving network time on,
-  `portal_save`'s stack, and a V2.0. The bench build's `page` word makes each of these writes with no phone (The
-  setup page's writes on the bench).
+- **Walked on a V1.0 by the bench's `page` word** (`[FW]` 2026-12-28; The setup page's writes on the bench), with
+  Time open. Each `time` write carried a moment, left out below:
+  - `page zone 1` moved Time's zone field to Central Time and kept the wall clock.
+  - `page time hand` moved the rollers and the bar, and the `clock` word then read `override=1`. `page time phone`
+    moved them again, and `clock` read `override=0`: Sync time ends a time set by hand and leaves network time on.
+  - `page zone 11 time phone` moved both at once, to China Time.
+  - No toast showed for any of them. Each kept write answered `@page 200` and logged `page cue: success` once.
+    `page time bad` answered `@page 400 bad_value`, logged `page cue: error` once and changed nothing.
+  - `portal_save` left 2,352 of its 4,096 bytes unused at its deepest, a time write; a zone alone left 2,468
+    (`[MEAS]`).
+- **Not yet walked:** a V2.0, and Set by hand sent from the page.
 
 ### The setup page's cue
 
@@ -2499,7 +2508,8 @@ when it took, `sound.error` when it failed.** Its words are on the page, and no 
 
 #### How the Sticky lands and sounds it: tests
 
-**The server's outcomes, the join's rule and the landing are host-tested; no cue has been heard on a Sticky yet.**
+**The server's outcomes, the join's rule and the landing are host-tested; on a V1.0 the time's cue is logged, and
+no cue has been heard.**
 
 - **Host tests of the server and the rules:** `portal_api_test`'s `TestOutcomes` runs `TestOutcomesUntold`,
   `TestOutcomesWifi` and `TestOutcomesKeyAndTime`. They check each route's outcome, a scan and a refusal before the
@@ -2511,8 +2521,9 @@ when it took, `sound.error` when it failed.** Its words are on the page, and no 
   - `TestPageJoinCue`: a join replaced, ended by Disconnect, by Wi-Fi off or by the glass's scan, the boot's rejoin,
     and a join that landed before its note;
   - `TestPageCueSilences`: a recording open over Settings, a key's toast dropped with it.
-- **Not yet heard on a Sticky.** The bench build's `page` word walks the time's cue (The setup page's writes on the
-  bench).
+- **Logged on a V1.0, not yet heard:** the bench's `page` word logged `page cue: success` for each kept time write
+  and `page cue: error` for a refused one, once each (`[FW]` 2026-12-28; The setup page's server: the time's writes).
+  Whether the two sounds are heard and told apart needs a person at the Sticky.
 
 ### The setup page's server: tests
 
@@ -2664,7 +2675,8 @@ point password.
   exact line, `page time bad` and a moment out of the calendar told as failed, and 29 lines refused with nothing
   written or told. No Wi-Fi or key write is made. `live_model_test` checks that each cue played is logged once, and
   logged silent under a recording.
-- **Not yet walked on a Sticky.**
+- **Walked on a V1.0** (`[FW]` 2026-12-28): each of the word's five forms answered and cued once, the clock
+  and zone put back after (The setup page's server: the time's writes). Not yet on a V2.0.
 
 ### The Gemini key's news
 

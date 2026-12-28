@@ -159,7 +159,9 @@ ASK_COMMANDS = [
 # OTA tools, resetting and walking the Sticky; and "Kit edits + installs": ESP-IDF and its tools. The line keeps the
 # program, the words matched here, the port, the build folder and the key a walk pressed — never another argument.
 # The first row that fits is the one logged.
-CONSOLE_WORDS = ("key", "sound", "shot", "help", "sleep",  # bench_console's and the features'
+CONSOLE_WORDS = ("key", "sound", "shot", "help", "heap", "stacks",  # bench_console's
+                 "sleep", "route", "clock", "welcome", "gemini", "wifi", "wake", "mic",  # folloup's (OnConsoleWord)
+                 "page",  # folloup's, in the bench build alone
                  "bench", "anim", "pages", "stop", "speed")  # and the hardware test's, in the bench build
 LOGGED_COMMANDS = [
     # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG
