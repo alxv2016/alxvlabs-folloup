@@ -252,6 +252,7 @@ Every judge scores its quality dimensions 0–4 against the anchors in `.agents/
 | The person gives a judge its dimensions, or a new set | `V weight --judge <j> --define "dim=weight:Label; …" --words "<their words>"` — the weights sum to 100, each 5–40 |
 | The person drops a judge's weights | `V weight --judge <j> --drop --words "<their words>"` — its reviews carry a verdict and no score |
 | A score under the bar the person accepts | `V accept <judge> "<their words>"` — it carries to a later review of that judge scored the same or higher |
+| A thin pass the person accepts — its judge scored all that applies, under 60 % of its weight, kept by `review` as `thin` | `V accept <judge> "<their words>"` — it holds for that review only; a pass recorded with no score is never accepted |
 | A whole-product audit | `V audit <judge> --scores-file <file>` — kept in `.agents/evals/scores.jsonl`, with the trend |
 
 ### State

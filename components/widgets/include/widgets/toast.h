@@ -38,8 +38,15 @@ namespace widgets {
 // toast does not stand over it, or a finger landing on what shows of it, leaves the toast standing, since its own job says the same news again, which draws nothing; and the focus moving off it takes the toast
 // away at once. A screen whose raiser's press now does a different job clears the toast itself (ClearToast). `tap_target` is what a finger presses to press `raised_by` when that is more than the control the keys stop on — a toggle's whole row;
 // nullptr: `raised_by` itself. `raised_by` nullptr: any press takes an outcome away. Under the LVGL lock.
+//
+// `sound_delay_ms` holds this call's sound back that long, the toast still drawn at once: for news told in the same
+// pass as a sound it must not cut, since the buzzer's player plays one sound and a new one cuts it (FEEDBACK §10:
+// Record's stop sound). 0, the default: the sound now. The wait is an lv_timer on LVGL's task: a refresh that holds the
+// task makes it longer, and it can be up to one LVGL tick early, which the caller's margin covers. One sound waits at
+// most: the next call's sound takes its place, and the toast's going by any way — a newer toast, a press, ClearToast,
+// its dwell, its screen's deletion — drops it, so news already gone never sounds late.
 void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by = nullptr,
-               lv_obj_t *tap_target = nullptr);
+               lv_obj_t *tap_target = nullptr, uint32_t sound_delay_ms = 0);
 // `gone` is called after a press, the focus leaving the control that raised it, or the end of its dwell takes an
 // outcome away, so a screen can show again what that outcome replaced (Vibe check's wait). It is not called when a
 // screen replaces or clears a toast itself. nullptr: none.

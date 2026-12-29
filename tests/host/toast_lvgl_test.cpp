@@ -6,7 +6,9 @@
 // staying, a tap on the card pressing nothing under it (TestTapOnCard), a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
 // An outcome left alone leaves by itself after `motion.toast-dwell`, as a press takes it down, and a wait does not
 // (TestDwell); never while OK's key is down, whose press comes at its release (TestDwellOkHeld), the first toast of all included
-// (TestFirstToastUnderOk); held, an outcome is unseen until it goes, a wait never is, and released, its 5 s run from the frame that shows it.
+// (TestFirstToastUnderOk); held, an outcome is unseen until it goes, a wait never is, and released, its 5 s run from
+// the frame that shows it. A sound asked to wait comes late and once (TestSoundWait), and not at all once the toast has
+// gone or another has been told (TestSoundWait, TestSoundWaitDropped).
 // Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_UI_PORT §6, step 3b).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh toast_lvgl
@@ -969,6 +971,104 @@ void TestDwell()
     widgets::SetToastGone(nullptr);
 }
 
+constexpr uint32_t kWaitMs = 240;  // a `sound_delay_ms` on Wait's 20 ms steps
+constexpr const char *kWaitNews = "Recording discarded";
+
+// Tells a toast over the screen on top, its sound `wait_ms` late, the sounds counted from the telling. `foot` is read
+// once by the caller: HomeFoot pops and settles, whose passes would run a wait.
+auto SoundTeller(int foot)
+{
+    return [foot](widgets::ToastKind kind, const char *words, uint32_t wait_ms) {
+        s_success = s_error = 0;
+        widgets::ShowToast(lv_screen_active(), kind, words, foot, nullptr, nullptr, wait_ms);
+    };
+}
+
+// A sound asked to wait (`sound_delay_ms`, Record's behind `sound.recording-stop`): the toast is drawn at once, its
+// sound comes that much later, once, and a newer toast or the same news again takes its place.
+void TestSoundWait()
+{
+    using Kind = widgets::ToastKind;
+    const auto tell = SoundTeller(HomeFoot());
+
+    const int frames = s_frames;
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(kWaitMs - 20);
+    Check(widgets::ToastShowing() && s_frames == frames + 1 && s_success == 0 && s_error == 0,
+          "a waiting sound's toast is drawn at once, silent");
+    Wait(20);
+    Check(s_success == 1 && s_error == 0, "its sound comes when the wait ends");
+    Wait(2 * kWaitMs);
+    Check(s_success == 1 && widgets::ToastShowing(), "once, and the toast stands on");
+
+    widgets::ClearToast();
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    tell(Kind::kError, "Couldn\xE2\x80\x99t record. Try again.", 0);
+    Check(s_error == 1, "a newer toast's sound comes at once");
+    Wait(2 * kWaitMs);
+    Check(s_success == 0 && s_error == 1, "and the one waiting never sounds");
+
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    tell(Kind::kError, "Couldn\xE2\x80\x99t record. Try again.", kWaitMs);
+    Wait(kWaitMs - 20);
+    Check(s_success == 0 && s_error == 0,
+          "a newer toast's waiting sound takes the place, its wait counted from its own telling");
+    Wait(2 * kWaitMs);
+    Check(s_success == 0 && s_error == 1, "and sounds alone");
+
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    tell(Kind::kWait, "Saving recording\xE2\x80\xA6", 0);
+    Wait(2 * kWaitMs);
+    Check(s_success == 0 && s_error == 0, "a wait, silent, drops the sound of the news it replaces");
+
+    widgets::ClearToast();
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    tell(Kind::kInfo, kWaitNews, 0);
+    Check(s_success == 1, "the same news again with no wait sounds at once");
+    Wait(2 * kWaitMs);
+    Check(s_success == 1, "and not a second time");
+}
+
+// A waiting sound whose toast goes first — a button, a touch, ClearToast, its screen's deletion — never sounds: news
+// already gone is not told late.
+void TestSoundWaitDropped()
+{
+    using Kind = widgets::ToastKind;
+    const int foot = HomeFoot();
+    const auto tell = SoundTeller(foot);
+
+    widgets::ClearToast();
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    KeyDown();
+    Wait(2 * kWaitMs);
+    Check(!widgets::ToastShowing() && s_success == 0, "a button that takes the toast away drops its sound");
+
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    TouchDown();
+    Wait(2 * kWaitMs);
+    Check(!widgets::ToastShowing() && s_success == 0, "a touch drops it too");
+
+    tell(Kind::kInfo, kWaitNews, kWaitMs);
+    Wait(100);
+    widgets::ClearToast();
+    Wait(2 * kWaitMs);
+    Check(s_success == 0, "ClearToast drops it");
+
+    lv_obj_t *gone = lv_obj_create(nullptr);
+    s_success = 0;
+    widgets::ShowToast(gone, Kind::kInfo, kWaitNews, foot, nullptr, nullptr, kWaitMs);
+    Wait(100);
+    lv_obj_delete(gone);
+    Wait(2 * kWaitMs);
+    Check(!widgets::ToastShowing() && s_success == 0, "its screen's deletion drops it");
+}
+
 void TestGone()
 {
     const int foot = HomeFoot();
@@ -1057,6 +1157,8 @@ int main()
     TestCovered();
     TestTapOnCard();
     TestDwell();
+    TestSoundWait();
+    TestSoundWaitDropped();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

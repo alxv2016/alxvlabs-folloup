@@ -108,10 +108,11 @@ void Refresh(State *s)
 
 // The reveal: a password's last typed character stays in the clear for `motion.password-reveal`, 1500 ms (LVGL's own
 // password show time), then is masked. The next typing press (InputAppend) masks it in its own redraw and starts the
-// time again; Delete, the eye, SetInputText and the field going away end it, and the frame's delete event stops the
-// one-shot timer. The hide is no press and never calls NoteTyping, so while the keyboard is open (kTypingOnly) it
-// counts nothing toward kRefreshPartialLimit and adds one to the uncounted ceiling; with every partial counting
-// (kEvery), it counts as any partial does (STICKY_EPAPER_WAVEFORMS §3.7).
+// time again; Delete (InputErase), the eye, SetInputText, SetInputShown, SetInputEnabled(false) and the field going
+// away end it, and the frame's delete event stops the one-shot timer. The hide is no press and never calls NoteTyping,
+// so while the keyboard is open (kTypingOnly) it counts nothing toward kRefreshPartialLimit and adds one to the
+// uncounted ceiling; with every partial counting (kEvery), it counts as any partial does
+// (STICKY_EPAPER_WAVEFORMS §3.7).
 void OnRevealOver(lv_timer_t *timer)
 {
     State *s = static_cast<State *>(lv_timer_get_user_data(timer));

@@ -362,7 +362,7 @@ reply by voice, and with the microphone open while it spoke both agents cut repl
 - **A hands-free recording ends by itself** `[FW]`: after 1.5 s of pause following speech, after 4 s with no speech, on
   any press or touch, or at the 10 s cap (`recording_service::kMaxRecordingMs`). The "Save recording as" sheet follows, as after a
   hold of OK, and saves the clip as a Note by itself 5 s after it shows, or after the last press or touch (FOLLOUP_UI_PORT §20).
-- **The recording starts fresh after the start sound, with no pre-roll**: the phrase is not in the clip, and the
+- **The recording starts as the start sound plays, with no pre-roll**: the phrase is not in the clip, and the
   listener has let the microphone go before `recording_service` takes it (§2.1).
 - **The listener stays off while a recording or a transcription runs**, so a phrase said into a recording starts
   nothing (§2.2).

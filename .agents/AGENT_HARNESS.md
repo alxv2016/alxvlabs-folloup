@@ -918,7 +918,7 @@ each command, and the exit codes follow it.
 | `taste "<words>" --judge J --dimension D [--anchor F] [--good\|--poor]` | The person's view: a new anchor, a Taste row in the judge's rubric, a miss that raises the weight; the second miss prompts a learned item (§24.3) |
 | `rate <file> --judge J --dimension D --score n` | The person's own score, which calibration compares with the judge's |
 | `weight --judge J --dimension D --set N` | The person sets a weight; the others are scaled to 100 |
-| `accept <judge> "<words>"` | The person accepts that review's score below the bar |
+| `accept <judge> "<words>"` | The person accepts that review's score below the bar, or its thin pass: one scored over under 60 % of the judge's weight, which gets no score (§24.1, §24.2) |
 | `audit <judge> [--scores-file F]` | Scores the whole product, runs the proxy, keeps the score and prints the trend (§24.2) |
 | `status` | Prints where the task stands — read this after compaction, not the chat |
 | `finish` | The hand-over gate: prints the Verified block's draft, then, on exit `1`, what is still open |
@@ -1931,13 +1931,14 @@ the person's feedback moves the second.
 - **A stale measure caps nothing.** Results older than the newest changed file, from a run that failed, or of the other
   scope are set aside with a warning; the review runs the proxy again first.
 - **The score is Σ weight × score ÷ 4**, over the weights of the dimensions that apply — and at least 60 % of the weight
-  must apply, or the score is refused: a score over a sliver of the weight says little.
+  must apply, or there is no score: a score over a sliver of the weight says little. A pass scored that thinly is
+  kept as thin and held until the person accepts that very review; a pass with no scores at all is never accepted.
 
 ### 24.2 The bar
 
 - **The hand-over needs the floors to pass and each judge's score to reach the project's bar** (75 by default), or the
-  person to accept the lower score by name for that review. Below the bar, the judge says what would raise each
-  dimension at 2 or under.
+  person to accept the lower score, or a thin pass (§24.1), by name for that review. Below the bar, the judge says
+  what would raise each dimension at 2 or under.
 - **An acceptance carries to a later review of the same judge scored the same or higher**, and that review's history
   says so. A lower score needs the person again: they accepted a level, not a judge.
 - **Run the deterministic checks before any judge.** A self-check of the fast proxies on the changed files prints

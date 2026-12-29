@@ -8,7 +8,7 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ux-designer` jud
 
 ## 4 — what good looks like
 
-- One conceptual model across the product — the keys always mean the same (UP and DOWN move, OK chooses, holding OK goes back); objects named once; a new flow uses the patterns the person already knows (HCI §2 H4).
+- One conceptual model across the product — the keys always mean the same (UP and DOWN move, OK chooses, holding OK records and never goes back: DESIGN → Focus and input); objects named once; a new flow uses the patterns the person already knows (HCI §2 H4).
 
 ## 2 — acceptable, with a clear gap
 

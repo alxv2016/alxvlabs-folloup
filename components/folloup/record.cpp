@@ -86,11 +86,15 @@ int32_t LowestTop()
     return screen == summary::Root() || screen == details::Root() ? kButtonToastLowest : kFooterToastLowest;
 }
 
-// News over the screen on top.
-void Tell(widgets::ToastKind kind, const char *words)
+// News over the screen on top, its sound `sound_delay_ms` after it is drawn.
+void Tell(widgets::ToastKind kind, const char *words, uint32_t sound_delay_ms = 0)
 {
-    ShowNews(lv_screen_active(), kind, words, LowestTop());
+    ShowNews(lv_screen_active(), kind, words, LowestTop(), sound_delay_ms);
 }
+
+// News told in the same pass as `sound.recording-stop` waits this long to sound, or its own sound cuts the stop sound
+// before it is heard: the buzzer's player plays one (DESIGN → Motion → Sound; FEEDBACK §10).
+constexpr uint32_t kStopSoundWaitMs = AfterSoundMs(design_tokens::kSoundRecordingStop);
 
 // The saved recording stands in its deck: the list on top applies it, the focus staying on the recording it was on (a new row stands above it). `kind` is the deck that took a
 // row, or kNone when only a row's words changed.
@@ -122,12 +126,13 @@ constexpr int kNoteRow = 0;  // the sheet's Note, which the hands-free clock sav
 // A row of the sheet. Discard throws the clip away with no confirm; the others write it, and the wait stands until the write lands.
 void TellDiscarded(void *) { Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded); }
 
-// The clip is thrown away and the news told at once; false when there was none to throw.
-bool DiscardAndTell()
+// The clip is thrown away and the news told at once, its sound `sound_delay_ms` later; false when there was none to
+// throw.
+bool DiscardAndTell(uint32_t sound_delay_ms = 0)
 {
     const bool discarded = DiscardRecording();
     if (discarded) {
-        TellDiscarded(nullptr);
+        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded, sound_delay_ms);
     }
     return discarded;
 }
@@ -422,10 +427,10 @@ bool StartClip()
     }
     SetRecordingMic(true);
     // The start sound plays once the recorder has started, never before it. The capture drops its first
-    // kMicLevelSettleMs, 200 ms (recording_service/capture.cpp), and the sound is 235 ms, so whether its tail reaches a
-    // clip is not yet checked: a clip saved on a board and played back settles it (FEEDBACK §10). End plays the stop
-    // sound for a clip that goes to the save sheet, or a hands-free one too short to keep; a recording that fails
-    // closes on its toast's sound.error.
+    // kMicLevelSettleMs, 200 ms counted from Arm (recording_service/capture.cpp), and the sound is 235 ms asked after
+    // it, so its last 35 ms or so, more by as long as this cue lags Arm, can be in the clip (DESIGN → Motion →
+    // Sound; FEEDBACK §10). End plays the stop sound for a clip that goes to the save sheet, or a hands-free one too
+    // short to keep; a recording that fails closes on its toast's sound.error.
     lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStart);
     StartCap();
     return true;
@@ -500,13 +505,13 @@ void End()
     if (hands_free && stop == RecordStop::kTooShort) {
         // Nobody held anything, so "Hold AI longer" would be wrong: a press that ended it at once throws it away (FOLLOUP_UI_PORT §20).
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
-        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded);
+        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded, kStopSoundWaitMs);
         return;
     }
     if (stop == RecordStop::kChoose) {
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
         if (!OpenSheet()) {  // another sheet holds the glass: the clip has no place to be answered
-            DiscardAndTell();
+            DiscardAndTell(kStopSoundWaitMs);
         } else {
             // A hold is the buttons, though no key reached LVGL: the sheet opens ringed on Note, so the next key moves
             // (FOLLOUP_UI_PORT §19, Record's hold and save).

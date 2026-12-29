@@ -1,8 +1,10 @@
 // The news a screen tells with the kit's Toast, held while the lock screen covers that screen (FOLLOUP_UI_PORT §10, §11, §12): one copy, so the screens cannot drift. Notes and
-// To-dos also share the transcription's news below, one copy of when it shows and in what words.
+// To-dos also share the transcription's news below, one copy of when it shows and in what words. AfterSoundMs is the
+// wait for news told with a sound still playing: Record's stop and the lock screen's unlock.
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "design_tokens.h"
@@ -22,9 +24,29 @@ inline constexpr int32_t kFooterToastLowest = widgets::FooterTilesTop(kGlassH);
 // whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_UI_PORT §16, §17).
 inline constexpr int32_t kFootButtonToastLowest = kFooterToastLowest - design_tokens::kSpacingXl + design_tokens::kSpacingLg;
 
+// What news waiting behind a sound keeps past the sound's end. The notes' sum is the sound's length from the buzzer's
+// first note, which can start after the cue is asked for, and LVGL's tick steps 5 ms, so a timer due exactly at the sum
+// could fire before the last note ends. 15 ms, a pass of LVGL's task, puts the news' cue after it.
+inline constexpr uint32_t kSoundMarginMs = 15;
+
+// How long after the cue of the sound `notes` play, its news is told or sounds: the notes' and rests' length and
+// kSoundMarginMs. The buzzer's player plays one sound, so a cue asked for sooner cuts it (FEEDBACK §10).
+template <size_t N>
+constexpr uint32_t AfterSoundMs(const design_tokens::SoundNote (&notes)[N])
+{
+    uint32_t ms = kSoundMarginMs;
+    for (const design_tokens::SoundNote &note : notes) {
+        ms += note.ms;
+    }
+    return ms;
+}
+
 // Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast, which takes the ring off a focused control the toast covers and gives
-// it back). News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews). Under the LVGL lock.
-void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top);
+// it back). News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews).
+// `sound_delay_ms` is ShowToast's, for this call alone: held news is told later with its sound at once. Under the LVGL
+// lock.
+void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top,
+              uint32_t sound_delay_ms = 0);
 
 // The transcription's news, once, as the Toast in the words the string table gives: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first
 // time any screen is built or open after it, and a screen built again after that shows nothing and sounds nothing (Vibe check's and Summary's rule, FOLLOUP_UI_PORT §9, §10).

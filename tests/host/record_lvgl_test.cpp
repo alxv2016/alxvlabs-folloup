@@ -75,6 +75,7 @@ uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 int s_success = 0, s_error = 0, s_start = 0, s_stop = 0;
+uint32_t s_success_at = 0, s_stop_at = 0;  // LVGL's tick at the last success cue and the last stop cue
 }  // namespace
 
 namespace lvgl_display {
@@ -101,6 +102,8 @@ void PlayCue(Cue cue)
     s_error += cue == Cue::kError;
     s_start += cue == Cue::kRecordingStart;
     s_stop += cue == Cue::kRecordingStop;
+    s_success_at = cue == Cue::kSuccess ? s_ms : s_success_at;
+    s_stop_at = cue == Cue::kRecordingStop ? s_ms : s_stop_at;
 }
 }  // namespace lvgl_display
 
@@ -950,6 +953,22 @@ void TestHandsFreeNoSpeech()
     folloup::SetLiveVoice(nullptr);
 }
 
+// A clip thrown away as it ends: the stop cue first, and the news' success cue only once `sound.recording-stop` has
+// played — its 235 ms (70, a rest of 45, 120) and the 15 ms margin (news.h) on LVGL's ticks, read every 20 ms — and
+// once (FEEDBACK §10). `ok0` is the success cues before the clip ended, less than a stop sound ago.
+void CheckSuccessAfterStop(int ok0, const std::string &who)
+{
+    constexpr uint32_t kStopSoundMs = 235, kMarginMs = 15, kReadMs = 20;
+    constexpr uint32_t kEarliest = kStopSoundMs + kMarginMs;
+    Check(s_success == ok0, who + ": no success cue over the stop sound");
+    Hear(kQuiet, 400);
+    const uint32_t after = s_success_at - s_stop_at;
+    Check(s_success == ok0 + 1 && after >= kEarliest && after < kEarliest + kReadMs,
+          who + ": the success cue once the stop sound has played (" + N(static_cast<int>(after)) + " ms after)");
+    Hear(kQuiet, 1000);
+    Check(s_success == ok0 + 1, who + ": and no second one");
+}
+
 // A press ends it at the next reading, and the hold that press began starts nothing; a press at once is told discarded.
 void TestHandsFreePress()
 {
@@ -973,7 +992,7 @@ void TestHandsFreePress()
     // A press at once: too short to keep, and nobody held anything, so it is told discarded, not "Hold AI longer".
     Fresh(Card::kHome);
     folloup::SetLiveVoice(&kFakeVoice);
-    const int stop0 = s_stop, bad0 = s_error;
+    const int stop0 = s_stop, bad0 = s_error, ok0 = s_success;
     rec::BeginHandsFree();
     Hear(kPhrase,100);
     rec::StopOnPress();
@@ -982,6 +1001,7 @@ void TestHandsFreePress()
     Check(Phase() == RecordPhase::kIdle && ToastWords() == "Recording discarded" && ToastIsInfo() && s_stop == stop0 + 1 && s_error == bad0,
           "a press at once says Recording discarded, an info with the stop cue (" + ToastWords() + ")");
     SaveFrame("r31_hands_free_discarded");
+    CheckSuccessAfterStop(ok0, "a press at once");
     folloup::SetLiveVoice(nullptr);
 }
 
@@ -1791,7 +1811,8 @@ void TestNoRoomForTheSheet()
     Release(3000);
     Check(Phase() == RecordPhase::kIdle && widgets::SelectSheetOpen() && lv_group_get_obj_count(G()) == 3,
           "the save sheet has no room: the other sheet stands and the clip is thrown away");
-    Check(ToastWords() == "Recording discarded" && s_success == ok0 + 1, "and Recording discarded is told (" + ToastWords() + ")");
+    Check(ToastWords() == "Recording discarded", "and Recording discarded is told (" + ToastWords() + ")");
+    CheckSuccessAfterStop(ok0, "no room for the save sheet");
     widgets::CloseSelectSheet();
     Settle();
 }

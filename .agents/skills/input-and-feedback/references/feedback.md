@@ -102,7 +102,8 @@ happened, as its words are set (DESIGN → Motion → Press, Sound).**
 - **`sound.at-end` follows the tick** — a key's within one read of the keypad, cutting it, so the person hears the
   tick's start and then the double tick; a swipe's at the lift, since its tick sounded at the contact.
 - **An outcome sounds as its words are set**, so on the glass it leads them by the refresh that draws them; success
-  never sounds for a request merely sent.
+  never sounds for a request merely sent. The one exception waits for the stop sound (§10, News told with the stop
+  cue waits to sound).
 - **The same accepted event drives the sound and the glass**, so neither tells something the other does not (§7).
 
 ## 4. Sounds to avoid
@@ -116,7 +117,8 @@ happened, as its words are set (DESIGN → Motion → Press, Sound).**
 - **A sound outside the buzzer's band** — every pitch from `sound.band-low`, 2 kHz, to `sound.band-high`, 6 kHz; the
   buzzer is 22 dB quieter at 2 kHz than at 4 kHz.
 - **A sound longer than its ceiling** — a tick past 40 ms, any other past 600 ms.
-- **A start sound in the recording** — DESIGN → Motion → Sound bars it; what the capture drops is §10's.
+- **A start sound asked before the recorder starts** — it would announce a recording that may still fail to start. The
+  start sound waits for the recorder, and the capture drops the clip's first 200 ms (§10; DESIGN → Motion → Sound).
 - **A sample streamed through the pin** — it hisses on this buzzer (§9).
 
 ## 5. Pending, done and failed
@@ -230,8 +232,18 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
 - **The second OK of a double press holds its tick back** and gives it only if the press turns out no pair
   (`OkPairTick` in `key_rules.h`), so the lock or unlock sound stands where the tick would.
 - **The recording-start cue is asked once the recorder has started** (`record.cpp`), and the capture drops its first
-  `kMicLevelSettleMs`, 200 ms (`recording_service/capture.cpp`). The sound is 235 ms, so whether its tail reaches a clip
-  is unchecked `[?]` — playing back a clip saved on a board settles it.
+  `kMicLevelSettleMs`, 200 ms (`recording_service/capture.cpp`). The 200 ms count from the recorder's start. The sound
+  is 235 ms and starts a little later, so its last 35 ms or so, and a little more, can be in the clip (DESIGN → Motion
+  → Sound). Whether that tail is heard is unchecked `[?]`. Playing back a clip saved on a board with words said
+  settles it, since a silent clip is discarded.
+- **News told with the stop cue waits to sound.** The player lets a new sound cut the one playing. So where
+  `record.cpp`'s `End` throws a clip away in the same step as `Cue::kRecordingStop` (a hands-free clip too short, or a
+  save sheet with no place), it gives the toast a `sound_delay_ms` of the stop sound's length and a 15 ms margin,
+  250 ms (`AfterSoundMs` and `kSoundMarginMs`, `news.h`). The wait is an `lv_timer` on LVGL's task, so a refresh
+  that holds the task makes it longer, and LVGL's tick can end it up to one tick early, which the margin covers. A
+  newer toast, a press, `ClearToast` or the screen's deletion drops it. `tests/host/record_lvgl_test.cpp` and
+  `toast_lvgl_test.cpp` hold it `[HOST]`; how it sounds on a board is unchecked `[?]`, settled by a listen on a V1.0
+  and a V2.0.
 - **Lock and unlock are the earlier firmware's `kLock` and `kUnlock`, two octaves up into the band** — 4186 and 3136 Hz,
   `sound.success`'s pitches, a fourth apart as in that firmware.
 - **The lock and unlock notes are 45 ms round a 15 ms rest**, chosen by ear by the person on a V1.0 on 2026-12-24

@@ -8,8 +8,9 @@
 // hit across the `spacing.target` square at the frame's right end (DESIGN → Exceptions → The icon button).
 //
 // A password input masks what is typed with bullets, keeping the last typed character in the clear for
-// `motion.password-reveal` (1500 ms) and then masking it; the next typing press, Delete, the eye and the field going away end
-// it at once. The eye shows the ACTION a press takes: the open eye while the text is hidden, the slashed eye while it shows.
+// `motion.password-reveal` (1500 ms) and then masking it; the next typing press, Delete, the eye, SetInputText,
+// SetInputShown, SetInputEnabled(false) and the field going away end it at once. The eye shows the ACTION a press
+// takes: the open eye while the text is hidden, the slashed eye while it shows.
 // The hide when the time is up is no press: with the keyboard open it counts nothing toward the partial limit.
 //
 // A value longer than the field holds (19 characters) shows its tail, the caret in view. On a page the frame is a focus stop

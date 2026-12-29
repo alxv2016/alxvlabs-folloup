@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "lvgl_display.h"
 #include "model.h"
+#include "news.h"
 #include "record.h"
 #include "router/router.h"
 #include "ui.h"
@@ -171,20 +172,9 @@ void OnScreenDeleted(lv_event_t *e)
     }
 }
 
-// How long after the unlock sound starts the held news is told: the sound's own length and a poll's margin, since the buzzer plays the latest request only and the toast's cue
-// would cut the unlock short (design_tokens.h, kSoundUnlock).
-constexpr uint32_t UnlockSoundMs()
-{
-    uint32_t ms = 0;
-    for (const dt::SoundNote &note : dt::kSoundUnlock) {
-        ms += note.ms;
-    }
-    return ms;
-}
-// The margin past the sound's end: the notes' sum is the sound's length from the buzzer's first note, which starts a pass of LVGL's task after the press and not with it, and a timer
-// runs on a pass of its own, so one due exactly at the sum could fire before the last note ends. 15 ms, a pass's worth, puts the toast's cue after it.
-constexpr uint32_t kHeldNewsMarginMs = 15;
-constexpr uint32_t kHeldNewsDelayMs = UnlockSoundMs() + kHeldNewsMarginMs;
+// How long after the unlock sound starts the held news is told: the sound's own length and news.h's margin, since the
+// buzzer plays the latest request only and the toast's cue would cut the unlock short (design_tokens.h, kSoundUnlock).
+constexpr uint32_t kHeldNewsDelayMs = AfterSoundMs(dt::kSoundUnlock);
 
 // The one-shot timer from the unlock sound's start to its end, kHeldNewsDelayMs; nullptr when no unlock sound plays (UnlockSounding).
 lv_timer_t *s_sound_wait = nullptr;

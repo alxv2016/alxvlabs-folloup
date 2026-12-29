@@ -12,7 +12,8 @@
 
 namespace widgets {
 
-// One tile: the glyph its action names, its words (the button's name for a tool and for the hint), and what a press does.
+// One tile: the glyph its action names, its words (the button's name, which the host tests read), and what a press
+// does.
 struct NavItem {
     IconAction action;
     const char *words;       // a literal: kept by pointer

@@ -16,7 +16,7 @@ attempts, stops at the retry limit, and refuses a hand-over while anything is op
     verify.py ask <judge>             # before briefing a judge: its files kept as it reads them, for its review
     verify.py selfcheck               # the fast checks on the changed files, before asking the judges
     verify.py proxies [--judge J] [--all]   # run the measured proxies on the change (--all: the product), print caps
-    verify.py accept <judge> "<the person's words>"   # they accept a quality score below the bar
+    verify.py accept <judge> "<the person's words>"   # they accept a quality score below the bar, or a thin pass
     verify.py taste "<the person's words>" --judge J --dimension D [--anchor FILE] [--good|--poor]
     verify.py rate <file> --judge J --dimension D --score 0-4 [--note TEXT]   # the person's own score
     verify.py weight --judge J --dimension D --set N [--words TEXT]           # the person sets a weight
@@ -1601,7 +1601,7 @@ def stop_or_retry(task: dict) -> int:
 
 def cmd_review(args: argparse.Namespace) -> int:
     dims = load_weights()["judges"].get(args.judge, {})
-    scored = None
+    scored = thin = None
     files = changed_files()
     try:
         nits = parse_nits(args.nit, judge_files(args.judge, files))
@@ -1616,17 +1616,21 @@ def cmd_review(args: argparse.Namespace) -> int:
             return 2
         try:
             raw, reasons = read_scores(args.score, args.scores_file, args.note, dims)
+        except ThinScores as e:  # too little applies: kept as the record, with no quality score (cmd_accept)
+            thin = {"share": round(e.share, 2), "scores": e.raw, "reasons": e.reasons}
         except ValueError as e:
             print(f"review: {e}", file=sys.stderr)
             return 2
-        # A review scores the change: the proxy measures the change's scope, run now so its results are this tree's.
-        if proxy_built(args.judge) and not args.no_proxy:
-            print(f"proxy ({SCOPE_CHANGE}): {run_proxy(args.judge)}")
-        scored = scorecard(args.judge, raw, reasons, dims, SCOPE_CHANGE)
+        if thin is None:
+            # A review scores the change: the proxy measures the change's scope, run now so its results are this
+            # tree's.
+            if proxy_built(args.judge) and not args.no_proxy:
+                print(f"proxy ({SCOPE_CHANGE}): {run_proxy(args.judge)}")
+            scored = scorecard(args.judge, raw, reasons, dims, SCOPE_CHANGE)
     with task_update() as task:  # a blocking verdict is fixed and asked again; it does not count toward the limit
         taken = take_asked(task, args.judge)  # the files as they were when the judge was asked, if it was
         review = {"verdict": args.verdict, "note": args.note, **(taken or stamp(args.judge, files)), "at": now(),
-                  "nits": nits, "history": [], **(scored or {})}
+                  "nits": nits, "history": [], **(scored or {}), **({"thin": thin} if thin else {})}
         carried = accepted(task, args.judge, review) if scored and scored["quality"] is not None \
             and scored["quality"] < QUALITY_BAR else None
         if carried:  # a carry-forward, kept in the review's history so status and finish show it
@@ -1644,6 +1648,11 @@ def cmd_review(args: argparse.Namespace) -> int:
         if carried:
             print(f"the person's acceptance at {carried['quality']}/100 carries to this review — its score "
                   f"{scored['quality']} is the same or higher: \"{carried['words']}\"")
+    elif thin:
+        then = (f"finish holds this pass until the person accepts it: verify.py accept {args.judge} \"<their words>\""
+                if args.verdict == "pass" else "the blocking verdict holds finish until a later review passes")
+        print(f"no quality score — only {thin['share']:.0%} of {args.judge}'s weight applies (at least "
+              f"{NA_FLOOR:.0%} makes a score); the scores that apply are kept, and {then}")
     elif dims:
         print(f"no quality score — finish holds {args.judge} to the bar ({QUALITY_BAR}): record its Score block with "
               "--score dim=n,... and a reason per dimension in --note, or --scores-file")
@@ -2338,10 +2347,20 @@ def read_scores(score_arg: str | None, scores_file: str | None, note: str | None
     total = sum(v.get("weight", 0) for v in dims.values())
     share = sum(v.get("weight", 0) for d, v in dims.items() if raw[d] is not None) / total if total else 1
     if share < NA_FLOOR:
-        raise ValueError(f"only {share:.0%} of the weight is scored — at least {NA_FLOOR:.0%} must be, or the score "
+        raise ThinScores(f"only {share:.0%} of the weight is scored — at least {NA_FLOOR:.0%} must be, or the score "
                          f"says little: score more dimensions than {', '.join(d for d in dims if raw[d] is not None)}"
-                         " (na only where a dimension cannot apply), or leave the score out of this review")
+                         " (na only where a dimension cannot apply), or leave the score out of this review",
+                         raw, reasons, share)
     return raw, reasons
+
+
+class ThinScores(ValueError):
+    """Scores, each with its reason, that cover under NA_FLOOR of a judge's weight: no quality score can be made of
+    them, but `review` keeps them as the record of what applied, which is what lets the person accept that pass."""
+
+    def __init__(self, message: str, raw: dict, reasons: dict, share: float):
+        super().__init__(message)
+        self.raw, self.reasons, self.share = raw, reasons, share
 
 
 def weighted(scores: dict, weights: dict) -> int | None:
@@ -2887,18 +2906,32 @@ def cmd_weight(args: argparse.Namespace) -> int:
 
 
 def cmd_accept(args: argparse.Namespace) -> int:
-    """The person accepts a judge's quality score below the bar, by name; it holds for that review only."""
+    """The person accepts a judge's quality score below the bar, by name; it holds for that review only. They may also
+    accept a thin pass — one whose judge scored every dimension that applies, with its reasons, and those cover
+    under NA_FLOOR of its weight (`thin`, from ThinScores) — which holds for that exact review and carries to no later
+    one. A review simply recorded with no score is never accepted: it needs its score."""
     with task_update() as task:
         r = task["reviews"].get(args.judge)
-        if r and r.get("quality") is not None:
+        thin_pass = bool(r) and r.get("quality") is None and r.get("verdict") == "pass" and bool(r.get("thin"))
+        if r and (r.get("quality") is not None or thin_pass):
             task.setdefault("acceptances", []).append({"judge": args.judge, "words": args.words, "at": now(),
-                                                       "quality": r["quality"], "review_at": r["at"]})
-    if not r or r.get("quality") is None:
-        print(f"accept: no scored review from {args.judge} this task — verify.py review {args.judge} … --score",
+                                                       "quality": r.get("quality"), "review_at": r["at"]})
+    if not r or (r.get("quality") is None and not thin_pass):
+        print(f"accept: no scored review, and no thin pass, from {args.judge} this task — verify.py review "
+              f"{args.judge} … --score (a pass whose scores cover under {NA_FLOOR:.0%} of the weight is thin)",
               file=sys.stderr)
         return 1
-    print(f"accepted by the person: {args.judge} at {r['quality']}/100 (bar {QUALITY_BAR}) — {args.words}")
+    if r.get("quality") is None:
+        print(f"accepted by the person: {args.judge}'s thin pass, {r['thin']['share']:.0%} of its weight scored "
+              f"(bar {QUALITY_BAR}) — {args.words}")
+    else:
+        print(f"accepted by the person: {args.judge} at {r['quality']}/100 (bar {QUALITY_BAR}) — {args.words}")
     return 0
+
+
+def acceptance_of(a: dict) -> str:
+    """What the person accepted, for status and the Verified block: a score, or a thin pass with no score."""
+    return f"at {a['quality']}/100" if a.get("quality") is not None else "a thin pass, with no score"
 
 
 def accepted(task: dict, judge: str, review: dict) -> dict | None:
@@ -2973,6 +3006,11 @@ def quality_problems(task: dict, judge: str) -> list[str]:
                     "change now reaches its scope"]
         return []
     if r.get("quality") is None:
+        if r.get("thin"):
+            if accepted(task, judge, r):  # the person accepted this very thin pass (cmd_accept)
+                return []
+            return [f"{judge}'s pass is thin, {r['thin']['share']:.0%} of its weight scored — the person accepts it: "
+                    f"verify.py accept {judge} \"<their words>\""]
         return [f"no quality score from {judge} — record its Score block: verify.py review {judge} pass --score "
                 "dim=n,... --note \"dim: why; …\" (or --scores-file)"]
     if r["quality"] < QUALITY_BAR and not accepted(task, judge, r):
@@ -3133,7 +3171,7 @@ def cmd_status(_: argparse.Namespace) -> int:
         for h in r.get("history") or []:
             print(f"  carried forward: {carry_line(h)}")
     for a in task.get("acceptances", []):
-        print(f"accepted below the bar by the person: {a['judge']} at {a['quality']}/100 — {a['words']}")
+        print(f"accepted below the bar by the person: {a['judge']} {acceptance_of(a)} — {a['words']}")
     for a in task.get("approvals", []):
         code = built_state(a, task) if a["kind"] in KINDS_AFTER else ""
         print(f"approved by the person: {a['kind']} {Path(a['file']).name} at {a['at']}{approval_state(a)}{code}")
@@ -3207,7 +3245,7 @@ def cmd_finish(_: argparse.Namespace) -> int:
         for h in r.get("history") or []:
             print(f"- Carried forward: {judge} — {carry_line(h)}")
     for a in task.get("acceptances", []):
-        print(f"- Accepted below the bar by the person: {a['judge']} at {a['quality']}/100 — {a['words']}")
+        print(f"- Accepted below the bar by the person: {a['judge']} {acceptance_of(a)} — {a['words']}")
     for a in task.get("approvals", []):
         kept = built_state(a, task) if a["kind"] in KINDS_AFTER and not gated_holds(a.get("code")) else ""
         print(f"- Approved by the person: {a['kind']} {Path(a['file']).name}{approval_state(a)}{kept}")
@@ -3874,6 +3912,22 @@ def quality_self_test() -> list[tuple[str, bool]]:
     case("at the bar passes", quality_problems(task, "ui-designer") == [])
     del task["reviews"]["ui-designer"]["quality"]
     case("a pass with no score is open", not has_dims or len(quality_problems(task, "ui-designer")) == 1)
+    task["acceptances"].append({"judge": "ui-designer", "review_at": "t0", "quality": None, "words": "yes accept"})
+    case("an acceptance never opens a pass simply left with no score",
+         not has_dims or len(quality_problems(task, "ui-designer")) == 1)
+    task["reviews"]["ui-designer"]["thin"] = {"share": 0.45, "scores": {"state": 3}, "reasons": {"state": "why"}}
+    case("the person's acceptance of that very thin pass closes it", quality_problems(task, "ui-designer") == [])
+    task["reviews"]["ui-designer"]["at"] = "t3"
+    case("an acceptance of a thin pass carries to no later review",
+         not has_dims or len(quality_problems(task, "ui-designer")) == 1)
+    thin_dims = {"a": {"weight": 85}, "b": {"weight": 15}}
+    try:
+        read_scores("a=na,b=3", None, "a: cannot apply; b: why", thin_dims)
+        thin_raised = None
+    except ThinScores as e:
+        thin_raised = e
+    case("scores under the floor raise ThinScores with what applied and its share",
+         thin_raised is not None and thin_raised.raw == {"a": None, "b": 3} and round(thin_raised.share, 2) == 0.15)
     case("the starting weights sum to 100 within bounds", not [p for p in weights_problems(load_weights())
                                                                if "anchors" not in p])
     heavy = {"a": {"weight": 60}, "b": {"weight": 40}}
@@ -4256,6 +4310,16 @@ def cli_self_test() -> list[tuple[str, bool]]:
         out.append(("cli: an acceptance carries to a later review at the same score, in its history",
                     code == 0 and "acceptance at" in said and "is below the bar" not in done
                     and "Carried forward: ui-designer" in done))
+        thin = ",".join(f"{d}={'1' if i == 0 else 'na'}" for i, d in enumerate(dims))
+        code, said = cli("review", "ui-designer", "pass", "--score", thin, "--note", note)
+        _, held = cli("finish")
+        out.append(("cli: scores under the floor are kept as a thin pass, which finish holds",
+                    code == 0 and "weight applies" in said and "pass is thin" in held))
+        code, _ = cli("accept", "ui-designer", "yes accept")
+        _, done = cli("finish")
+        out.append(("cli: the person's acceptance of a thin pass lets it through, named as thin",
+                    code == 0 and "pass is thin" not in done and "a thin pass, with no score" in done
+                    and "None/100" not in done))
         out += review_cli_self_test(root, cli)
         out += gate_cli_self_test(root, cli)
     return out
@@ -4425,7 +4489,7 @@ def main() -> int:
     quality_judges = sorted(load_weights()["judges"])
     ac = sub.add_parser("accept")
     ac.add_argument("judge", choices=quality_judges)
-    ac.add_argument("words", help="the person's words accepting the score below the bar")
+    ac.add_argument("words", help="the person's words accepting the score below the bar, or the thin pass")
     ts = sub.add_parser("taste")
     ts.add_argument("words", help="the person's view, in their words")
     ts.add_argument("--judge", required=True, choices=quality_judges)

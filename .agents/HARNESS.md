@@ -367,7 +367,7 @@ line in `actions.jsonl`. A file that cannot be read, has no words, or claims mor
 | A `DEBUG_MARKERS` line in the code | A temporary line must not ship |
 | An `INVARIANTS` line missing | A setting off its shipping value |
 | A judge the files call for with no review, a blocking one, or one older than its files once comments and whitespace are set aside | §4, §13 |
-| A judge's quality score missing, or under `QUALITY_BAR` with no acceptance from the person | §12.4 |
+| A judge's quality score missing, or under `QUALITY_BAR`, with no acceptance from the person; a missing score is accepted only on a thin pass | §12.4 |
 | Two runs on the target with changed code and no finding or decision recorded between, nor one recorded later with `--for-run` naming the later run | A change after the person looked almost always follows something they saw — a lesson for the judgements log ([AGENT_HARNESS §9.4](AGENT_HARNESS.md#94-the-judgements-log-and-calibration)) |
 | A change in a gate's paths without the person's yes of each kind the gate names, on a file unchanged since | §9 |
 | The task's first draft's yes given after the first run that built it: the first run whose gated files differ from what they held at `start`, so a change an earlier task left uncommitted does not count; a task or run recorded before the loop kept that content falls back to the first run that touched a gated file | §9 |
@@ -384,7 +384,7 @@ The person's `decision "no visible change: <why>"` lifts the screen gate's rows 
 - Base: <commit> + working tree, <n> changed file(s)
 - <Check>: PASS — <detail>
 - Review: <judge> pass — quality <n>/100 (bar <bar>)
-- Accepted below the bar by the person: <judge> at <n>/100 — <their words>
+- Accepted below the bar by the person: <judge> at <n>/100, or a thin pass, with no score — <their words>
 - Approved by the person: <kind> <file>
 - Target: <build> on <where>; health check exit <n>; walk "<script and words>" exit <n> (logged: <the guard's line>) — <what was read>
 - Decided by the person: <text>
@@ -473,7 +473,7 @@ Move a judge up a tier when calibration shows it missing findings it has items f
 | A change to a skill or an agent | Reads its line; asks for the diff when they want it | `verify.py kitlog "<file: what it now does; …>"`; `verify.py kitdiff <out>` (§2.6) |
 | Stopping the asks for a session | Says so, and answers the one prompt for the grant | `verify.py autonomy grant "<their words>"` (§2.7) |
 | A look, a word or a flow they find good or poor | Says so, with an image where they have one | `verify.py taste "<their words>" --judge <j> --dimension <d> [--anchor <file>]` (§12.3) |
-| A judge's quality score under the bar | Accepts it, or asks for the work to be raised | `verify.py accept <judge> "<their words>"` |
+| A judge's quality score under the bar, or a thin pass (§12.2) | Accepts it, or asks for the work to be raised | `verify.py accept <judge> "<their words>"` |
 | How much a dimension counts | Sets its weight, gives a judge its dimensions or drops them, or scores a file themselves | `verify.py weight …`, `verify.py rate …` (§12.1, §12.3) |
 
 - **Only the person's own words name an approved file** — a request, a silence or a judge's pass is not a yes; a
@@ -569,9 +569,10 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 - **Each dimension 0–4 against its anchors, with its evidence; `na` leaves the weighting.** `verify.py review <judge>
   pass|blocking --score dim=n,… --note "dim: why; dim: why"`, or `--scores-file` with `{dim: {"score": n, "reason":
   "…"}}`. A review that scores must score every dimension and give each a reason; `review` refuses otherwise.
-- **At least 60 % of the judge's weight is scored, or `review` and `audit` refuse the score.** `na` is for a dimension
-  that cannot apply — no screen moves, so no motion — not for one the judge did not read; a score over a sliver of the
-  weight says little.
+- **At least 60 % of the judge's weight is scored, or the review gets no score.** Use `na` for a dimension that
+  cannot apply, such as motion when no screen moves, and never for one the judge did not read. A score over a sliver
+  of the weight says little. An audit refuses such a score. A review keeps a pass as `thin`, with its scores and
+  reasons, and `finish` holds it until the person accepts it (§12.4). A blocking verdict blocks as before.
 - **The score is Σ weight × score ÷ 4 over the weights of the dimensions scored**, rounded to a whole number.
 - **Score each dimension at the anchor it sits nearest, with its evidence.** Use 1 or 3 between two anchors. The
   evidence is a quoted line, a command's output or a measured value, and the anchor held against. A score without
@@ -626,6 +627,7 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 | Scores a file themselves | `verify.py rate <file> --judge J --dimension D --score 0-4` | Kept beside the judge's last score on D; calibration shows the gap |
 | Sets a weight | `verify.py weight --judge J --dimension D --set N [--words "<why>"]` | That weight set (5–40), the others scaled to 100, logged |
 | Accepts a score below the bar | `verify.py accept <judge> "<their words>"` | `finish` passes that judge for the review it was given on, and for a later review of that judge scored the same or higher — kept in that review's history; a lower score needs a new one |
+| Accepts a thin pass | `verify.py accept <judge> "<their words>"`, on a pass whose judge scored every dimension that applies, with its reasons, and those cover under 60 % of its weight (`review` keeps them as `thin`) | `finish` passes that judge for that very review; it carries to no later one. A pass recorded with no score is never accepted |
 
 - **The judge reads the Taste table in every review**, and scores a flagged dimension no higher than the person's
   example until the work changes.
@@ -645,7 +647,7 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 
 | Refuses while | Why |
 | --- | --- |
-| A judge with dimensions that the files call for, or that reviewed this task, passed with no quality score | The verdict alone passed work the person found poor |
+| A judge with dimensions that the files call for, or that reviewed this task, passed with no quality score — unless the pass is thin and the person accepted it | The verdict alone passed work the person found poor |
 | Its quality score is under `QUALITY_BAR` and the person has not accepted that score, or a lower one of that judge's earlier in the task | The bar is the person's; only they lower it, by name |
 
 - **A yes to what caps a dimension accepts that cost, not the score.** A size's growth the person allows is recorded

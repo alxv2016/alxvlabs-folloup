@@ -251,14 +251,14 @@ own faster than every 5 s, nothing animates, and a full refresh is never repeate
   variant: the end state carries the meaning, in one refresh.
 - **A wait shows still words.** Nothing for its first second (`motion.wait-indicator`), then words of what is happening
   — "Transcribing…" — never a spinner, which would read as frozen on a glass that cannot move it.
-- **The full refresh flashes the whole glass black and white**: 1 s on a V2.0, 1.6 s on a V1.0. It is drawn on the first
-  frame after waking, after twenty partials, after 150 scan frames on the V1.0 at a 2 s pause, on closing the keyboard,
-  on Home pressed on Home (DESIGN → Motion → Nothing animates). Going to sleep is no full refresh: the sleep mark is
-  one partial. A full or grey
-  refresh asked for sooner after the last one ended than that one took waits out the rest, so two never run back to
-  back (`WaitAfterFlash`, STICKY_EPAPER_WAVEFORMS §3.4). How many times one full refresh's waveform flashes within its
-  second, against WCAG's three, is an open item (DESIGN → Open items); until it is measured, a change never adds a full
-  refresh where a partial serves, and never shortens the gap.
+- **The full refresh flashes the whole glass black and white**: 1 s on a V2.0, 1.6 s on a V1.0. It is drawn on
+  waking, after twenty partials, and after 150 scan frames on the V1.0 at a 2 s pause. It is drawn on closing the
+  keyboard, on locking and unlocking, and on Home pressed on Home (DESIGN → Motion → Nothing animates). Going to sleep
+  is no full refresh. The sleep mark is a partial; on a V1.0 under its default preset at 15–35 °C, scans and their
+  clean-up. A full or grey refresh asked for sooner after the last one ended than that one took waits out the rest,
+  so two never run back to back (`WaitAfterFlash`, STICKY_EPAPER_WAVEFORMS §3.4). How many times one full refresh's
+  waveform flashes within its second, against WCAG's three, is an open item (DESIGN → Open items); until it is
+  measured, a change never adds a full refresh where a partial serves, and never shortens the gap.
 - **On the V1.0 a new screen is one ordinary frame**, by scans and the clean-up at rest or one partial, as on the
   V2.0, so the glass does not flash black as a full refresh does (STICKY_EPAPER_WAVEFORMS §5).
 - **Holding OK is a timed press.** A hold records from 1 s to its release or 10 s (DESIGN → Focus and input). A person
@@ -307,8 +307,10 @@ applicable, and this section says what stands in.
   white until news comes, so nothing moves (DESIGN → Layout → Regions; `router::Say`, APP_ARCHITECTURE §7 → The status
   line). It never covers a ring (WCAG 2.4.11).
 - **An outcome sounds as its words are set** — `sound.success` once the action has succeeded, `sound.error` when it
-  failed, never for a request merely sent; info is silent (DESIGN → Motion → Sound). The sound leads the words by the
-  refresh that draws them, and every sound has its words (EN 301 549 5.1.5).
+  failed, never for a request merely sent; the status line's info is silent (DESIGN → Motion → Sound). The sound
+  leads the words by the refresh that draws them, and every sound has its words (EN 301 549 5.1.5). One sound waits.
+  A recording thrown away as it stops tells "Recording discarded", and that toast's `sound.success` plays after the
+  stop sound (DESIGN → Motion → Sound).
 - **The toast covers what is under it** until its outcome goes, after 5 s or at the next press — a declared exception (DESIGN →
   Exceptions → The toast covers what is under it); it takes no focus (FOCUS §9).
 - **A message never moves focus**; the person stays where they are (FOCUS §9).
@@ -327,7 +329,7 @@ screen with `key up|down|ok`; the walk itself is the person's.
 | Holding OK and key repeat | Hold OK to 1 s and release; hold it past 10 s; hold UP and DOWN through a long list; then press slowly and press twice quickly | A recording starts only from a hold, with its sound; a slow press is a press; the walk never runs ahead of the glass; two quick presses lock only when meant |
 | Touch | Every target with a fingertip; each swipe, a short drag, a drag pulled back, a slide-off | Targets hit first time; a swipe turns one page and a pulled-back one none; sliding off presses nothing; every gesture also done by the keys |
 | Both refreshes | Each screen after twenty partials and after a full refresh; on the V1.0 under scans | Every word and ring reads in the one-bit form; no grey is the only difference; no ghost hides a state |
-| Flashing | Each path to a full refresh: wake, Home on Home, the keyboard closing, sleep | One flash at a time, never two back to back |
+| Flashing | Each path to a full refresh: wake, Home on Home, the keyboard closing, locking and unlocking | One flash at a time, never two back to back |
 | Light and angle | The device in daylight and under a lamp, at the angles it hangs and is held, on the glossy V1.0 and the matte V2.0 | Every word and ring reads; no dither or `caption` word lost to glare |
 | Hands | Wet or cold hands, gloves, one hand holding the device | Every key found by touch and pressed; the keys do what the glass will not |
 | Sound | Each press, each end of a list, each outcome, eyes on the glass and then away | Each has its sound; every outcome sound has its words on the glass, but a setup page write's, on the page (DESIGN → Exceptions → A setup page write sounds on the Sticky) |

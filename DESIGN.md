@@ -1169,10 +1169,13 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   on the V1.0 as on the V2.0 (the person's choice, 2026-12-23: no pass through white). A small change on the V1.0
   (a ring move, a typed character, and a new screen that changes little) is drawn by quick scans under its default preset,
   and the moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
-  kept for the first frame after waking, the update after twenty partial refreshes, a 2 s pause after 150 frames
-  drawn by scans on the V1.0, closing a full-glass overlay (the keyboard), the footer's Home pressed on Home (a manual
-  clear, the person's answer). Going to sleep is no full refresh: the sleep mark is drawn by one partial refresh, the size of the mark, as the
-  panel sleeps (the person, 2026-12-23: "Quick update"), and the first frame after waking is the full refresh that takes it away. A bottom sheet or a
+  kept for these. They are the first frame after waking, the update after twenty partial refreshes, and a 2 s pause
+  after 150 frames drawn by scans on the V1.0. They are also closing a full-glass overlay (the keyboard), locking and
+  unlocking (both ways, as the earlier firmware locked), and the footer's Home pressed on Home (a manual clear, the
+  person's answer). Going to sleep is no full refresh. The sleep mark is drawn by one partial refresh, the size of the
+  mark, as the panel sleeps (the person, 2026-12-23: "Quick update"). The exception is a V1.0 under its default preset,
+  at 15–35 °C: quick scans draw the mark, and the clean-up partial follows. The first frame after waking is the full
+  refresh that takes the mark away. A bottom sheet or a
   dialog is part of the page it stands on, and opens and closes on a partial refresh; it leaves no ghost on the
   glass. While the keyboard is open only the presses that type, and a page switch, count toward the twenty — the ring moving
   between rows and keys does not, but after sixty of those a full refresh is drawn.
@@ -1187,9 +1190,11 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A touch is answered twice** — the tick within 100 ms, then the control's pressed look in the next frame (P-fill or P-edge, Components →
   States → Pressed), and the result when the finger lifts: the pressed frame is drawn first, and the press acts once it has landed, on
   both boards. An ignored press — a disabled control, a locked screen, the footer's tile of the screen the person is
-  on — gets the tick alone, and no pressed look. A pressed look is for a touch only: OK never draws it, nor a hold of OK. Nothing in
-  the keyboard, a list view's or a select sheet's rows, or the mic status is pressed-looked. A finger that slides off cancels the press at
-  the lift, and the look is undrawn by a second partial. Only a hold in progress — the AI button recording — is drawn while it lasts.
+  on — gets the tick alone, and no pressed look. A pressed look is for a touch only: OK never draws it, nor a hold of
+  OK. No key of the keyboard, no list view's, select sheet's or Wi-Fi network's row, and not the mic status is
+  pressed-looked; the keyboard's footer buttons and its field's button are, like any button (Components → States →
+  Pressed). A finger that slides off cancels the press at the lift, and the look is undrawn by a second partial. Only
+  a hold in progress — the AI button recording — is drawn while it lasts.
 - **The pressed frame is a partial, and it costs time.** It counts toward the twenty (a tap that acts is two partials, on a V1.0 as on a V2.0,
   so a full refresh comes after ten such taps, not twenty). The lift waits for the frame to land, so a tap
   that acts is about 425 ms (V1.0) or 290 ms (V2.0) slower than without it, none past a press of half a second. Both figures are a 100 ms tap
@@ -1235,11 +1240,18 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   its tick within one read of the buttons, a swipe's at the lift.
 - **An outcome sounds as its words are set** — `sound.success` only once the action has succeeded, `sound.error` when it
   failed, never for a request merely sent; the sound comes as the words are set, so on e-ink it leads them by the
-  refresh that draws them. A destructive action confirmed has the press's tick alone. News the status line says with no
+  refresh that draws them. One outcome waits: a recording thrown away as it stops (below). A destructive action
+  confirmed has the press's tick alone. News the status line says with no
   press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and the status line's info is silent (the toast's info kind sounds `sound.success`: Components → The kit → Toast); it adds no ninth
   sound.
-- **A recording opens on `sound.recording-start` and closes on `sound.recording-stop`**, and the start sound is never
-  in the recording; a recording that fails closes on `sound.error`.
+- **A recording opens on `sound.recording-start` and closes on `sound.recording-stop`**; the start sound plays just
+  after the recorder starts. The clip drops its first 200 ms, counted from the recorder's start, so the last 35 ms or
+  so of the 235 ms sound can be in it, and a little more by as long as the sound starts later. A recording that fails
+  closes on `sound.error`. A recording thrown away as it stops — a hands-free clip too short to keep, or any clip whose
+  save sheet has no place — draws its "Recording discarded" toast at once. That toast's `sound.success` waits until
+  `sound.recording-stop` has played, its 235 ms and a 15 ms margin, 250 ms, so the stop sound is heard (the person,
+  2026-12-29: "For the stop sound let's delay the toast sound"). It is the one outcome whose sound comes after its
+  words are set.
 - **The lock sounds `sound.lock` and the unlock `sound.unlock`** — the second OK of the double press, which they answer in place of
   a second tick as `sound.at-end` answers a step's: a fall for the lock, the same pair rising for the unlock, 105 ms, the earlier firmware's two
   sounds two octaves up into the buzzer's band (the person's B, 2026-12-24).
@@ -1349,7 +1361,7 @@ serves, reached and used by the keys and by touch.
     USB, which keeps the board powered, the board sleeps until a key, with the same frame on the glass. It is the earlier firmware's
     power glyph, 24 × 26 by the one cut rule, 4 px strokes, centred by its ink on the bar's height, black on the keyline, and no new token.
   - **The sleep mark** shows while the Sticky sleeps (`DeviceStatus.asleep`), in the power mark's place: left of the star while Gemini is ready, left of the Wi-Fi glyph when it is not,
-    `spacing.step-gap` ink to ink from it. The partial refresh that draws it as the panel sleeps leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
+    `spacing.step-gap` ink to ink from it. The refresh that draws it as the panel sleeps (a partial, or a V1.0's scans: Motion) leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
     a screen stays true with no power), and it stays through both stages of sleep; the full refresh on waking takes it away (Motion). It never shows with the power mark, and if both are set the power
     mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
   - **The lock screen's row** is the bar's right group alone, on the glass's white: no `chrome` band and no clock, since the lock screen says the time itself, the star, the Wi-Fi glyph, the battery and the percentage at the bar's places and height, and the sleep mark at its left while asleep. It is the same bar, set with every bar and redrawn only when a glyph or the percentage changed, so the minute's tick leaves it alone.
@@ -1411,7 +1423,8 @@ serves, reached and used by the keys and by touch.
   over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a
   colour. A button may have a glyph before its words: `spacing.icon` of art, its ink then `spacing.md` of white from the
   first letter, the glyph and the words centred as one group in the words' colour. A half button holds 7
-  characters beside one (a glyph of 28 px, 16, and 7 × 18 = 170 px) and a full-width button 19. A footer third holds
+  characters beside one: beside the widest, Retry's 32 px, 32 + 16 + 7 × 18 = 174 px sit 2 px into the padding each
+  side, unclipped, as longer words do. A full-width button holds 19. A footer third holds
   none, so it takes the word alone or an icon button. The glyphs beside words are Record (the microphone), Play, Back
   (the arrow), Save (the check) and Retry (the refresh); one glyph means one thing everywhere. The icon button is a
   square of `spacing.target` with a glyph and no words, in the button's four variants; the tonal one's glyph carries the keyline
@@ -1767,6 +1780,9 @@ serves, reached and used by the keys and by touch.
     an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network, "Recording discarded" and "Gemini
     key deleted". The mark is
     centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
+    One toast's sound waits: "Recording discarded", told as a recording stops, sounds once `sound.recording-stop` has
+    played (Motion → Sound). The toast is drawn at once, and a newer toast, or this one's leaving, drops a sound still
+    waiting.
   - **How it lives:** a wait stays until its outcome replaces it, in place; it has no timer. An outcome, done, info or error, leaves by itself
     `motion.toast-dwell`, 5 s, after it shows (the person, 2026-12-27: "The toast should ALWAYS dismiss on it's own after a few seconds"; "5 seconds";
     "Waits stay"). Sooner, the next button or touch takes it away, which still does its own job, in the same refresh, or the screen changes; a press on
@@ -2656,15 +2672,3 @@ A setup page write sounds on the Sticky with its words on the page.
 - **Press-to-start and press-to-stop recording** beside the hold.
 - **A larger text setting**, and the glyph ranges every string needs.
 - **A wait's sound, and an ignored press's** — whether either gets one of the eight words, or stays the tick alone.
-- **Five sentences here the firmware does not match** — which side is meant, for each:
-  - Motion's list of full refreshes leaves out locking, which `lock_screen.cpp` draws full (STICKY_EPAPER_WAVEFORMS
-    §3.7).
-  - Motion → Press says nothing in the keyboard is pressed-looked; its footer Cancel and action are `MakeButton`s and
-    do take the pressed look, as States → Pressed allows.
-  - Motion → Sound says the start sound is never in the recording; it plays after the recorder starts, and the capture
-    drops 200 ms of a 235 ms sound (FEEDBACK §10). Playing back a clip saved on a board, with words said, settles it;
-    a silent clip is discarded as too quiet (`recording_session_service.cpp`).
-  - Motion says the sleep mark is one partial; on a V1.0's default preset at 15–35 °C, scans draw it, then a clean-up
-    pass (STICKY_EPAPER_WAVEFORMS §3.7).
-  - The kit's half button counts a 28 px glyph to 170 px; `Refresh` beside its 32 px glyph, on the kit page only, is
-    174, 2 px into the padding each side, unclipped (`button.cpp`).

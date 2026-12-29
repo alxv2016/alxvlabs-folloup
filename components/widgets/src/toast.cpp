@@ -32,6 +32,8 @@ bool s_frame_due = false;          // the glass released, its frame not yet whol
 lv_display_t *s_frame_display = nullptr;  // the display whose refresh-ready OnFrameReady waits for, or nullptr
 // ToastUnseen: an outcome stands on the held glass. Read by auto-sleep's press gate on the input task, and on the console's task for a bench press.
 std::atomic<bool> s_unseen{false};
+lv_timer_t *s_sound_wait = nullptr;               // ShowToast's `sound_delay_ms`, running; nullptr: no sound waits
+ToastSound s_sound_waiting = ToastSound::kNone;   // the sound it holds back
 
 // An outcome stands: a done, an info or an error, which has a dwell; a wait has none.
 bool OutcomeUp()
@@ -120,10 +122,19 @@ void StopDwell()
     }
 }
 
-// The box goes, and the ring it took comes back: the state is the caller's to have moved already.
+void StopSoundWait()
+{
+    if (s_sound_wait != nullptr) {
+        lv_timer_delete(s_sound_wait);
+        s_sound_wait = nullptr;
+    }
+}
+
+// The box goes, a sound still waiting with it, and the ring it took comes back: the caller has moved the state already.
 void Remove()
 {
     StopDwell();
+    StopSoundWait();
     lv_obj_t *box = s_parts.box;
     s_parts = ToastParts{};
     router::Hold(&s_raiser, nullptr);
@@ -178,6 +189,7 @@ void OnBoxDelete(lv_event_t *e)
 {
     if (s_parts.box != nullptr && lv_event_get_target_obj(e) == s_parts.box) {
         StopDwell();
+        StopSoundWait();
         s_parts = ToastParts{};
         router::Hold(&s_raiser, nullptr);
         router::Hold(&s_tap_target, nullptr);
@@ -210,13 +222,35 @@ void RaisedBy(lv_obj_t *control, lv_obj_t *tap_target)
     router::Hold(&s_tap_target, tap_target != nullptr ? tap_target : control);
 }
 
-void Cue(ToastSound sound)
+void Play(ToastSound sound)
 {
     if (sound == ToastSound::kSuccess) {
         lvgl_display::PlayCue(lvgl_display::Cue::kSuccess);
     } else if (sound == ToastSound::kError) {
         lvgl_display::PlayCue(lvgl_display::Cue::kError);
     }
+}
+
+void OnSoundWaitOver(lv_timer_t *)
+{
+    StopSoundWait();
+    Play(s_sound_waiting);
+}
+
+// The sound of the news just told, now or `delay_ms` from now (ShowToast). It takes the place of one still waiting:
+// the newest news wins, as in the buzzer's player.
+void Cue(ToastSound sound, uint32_t delay_ms)
+{
+    StopSoundWait();
+    if (sound != ToastSound::kNone && delay_ms > 0) {
+        s_sound_waiting = sound;
+        s_sound_wait = lv_timer_create(OnSoundWaitOver, delay_ms, nullptr);
+        if (s_sound_wait != nullptr) {
+            return;
+        }
+        ESP_LOGW(kTag, "toast: no memory for its sound's wait: it sounds now");
+    }
+    Play(sound);
 }
 
 // Whether the press being made is on the control that raised the toast: for a button, the control has the focus and the toast does not stand over
@@ -372,7 +406,8 @@ void Build(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_t
 
 }  // namespace
 
-void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by, lv_obj_t *tap_target)
+void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by,
+               lv_obj_t *tap_target, uint32_t sound_delay_ms)
 {
     if (screen == nullptr) {
         return;
@@ -387,9 +422,9 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
         s_state.Gone();
     }
     const ToastStep step = s_state.Show(kind, words);
-    Cue(step.sound);
     if (step.draw == ToastDraw::kNothing) {
         if (s_state.Showing()) {
+            Cue(step.sound, sound_delay_ms);
             RaisedBy(raised_by, tap_target);  // the same news again, from this control
             TakeRing();                       // a ring a press showed over a wait comes off again
             StartDwell();                     // told again, sounded again: it stands its 5 s again
@@ -401,6 +436,7 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
                  static_cast<int>(ToastWordsWidth(ToastWidth(GlassWidth(screen)))), kToastMaxLines);
     }
     Remove();
+    Cue(step.sound, sound_delay_ms);  // after Remove, which drops the sound the toast before this one still held back
     Build(screen, kind, words, lowest_top);
     RaisedBy(raised_by, tap_target);
     TakeRing();

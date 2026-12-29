@@ -5,13 +5,13 @@
 
 namespace folloup {
 
-void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top)
+void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top, uint32_t sound_delay_ms)
 {
     if (lock_screen::Covers(screen)) {
         lock_screen::HoldNews(kind, words);  // the lock screen shows the clock alone: the news is told once the screen it covered is back
         return;
     }
-    widgets::ShowToast(screen, kind, words, lowest_top);
+    widgets::ShowToast(screen, kind, words, lowest_top, nullptr, nullptr, sound_delay_ms);
 }
 
 void TellTranscription(lv_obj_t *screen, int32_t lowest_top, const TranscribeRequest &request, void (*mark_told)())

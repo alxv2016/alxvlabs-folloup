@@ -208,7 +208,7 @@ STICKY_EPAPER_WAVEFORMS §4's, and the rules that pick a refresh are §3.4's.**
 | Partial | 381–433 ms; 408 ms a frame at 85 Hz, the default | 508–519 ms | Any change that is not scanned or full |
 | Scans | None | 27–39 ms a scan, 85 ms a frame at 2 × 12 | A change of at most 15 % under a scan preset, 15–35 °C |
 | New screen | One partial | An ordinary frame: scans when at most 15 %, then the clean-up at rest, or one partial; counted as one | None of its own (the person's choice, 2026-12-23) |
-| Full | 1007–1050 ms (about 1.15 s with the whole application running) | 1572–1579 ms | The first frame, after twenty partials, a manual clear, closing the keyboard, after 150 scan frames and a 2 s pause, after a failed refresh |
+| Full | 1007–1050 ms (about 1.15 s with the whole application running) | 1572–1579 ms | The first frame, after twenty partials, a manual clear, closing the keyboard, locking and unlocking, after 150 scan frames and a 2 s pause, after a failed refresh |
 | Greyscale full | 1237–1253 ms | 1312 ms | An image on a still screen |
 | Sending a whole frame | 39 ms at 20 MHz | — | Every refresh |
 

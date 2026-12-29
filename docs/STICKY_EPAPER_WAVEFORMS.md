@@ -335,7 +335,7 @@ sends none yet, and the bench path is in §7.
 **A frame is a partial unless a full or grey refresh is asked for or due; `lvgl_display` counts the partials since the
 last full one and keeps two full refreshes apart.** The order in which a frame's refresh is chosen is §3.4's.
 [DESIGN → Motion](../DESIGN.md#nothing-animates) names these full refreshes: after waking, after the
-partial limits, after 150 scan frames, as the keyboard closes, and for Home pressed on Home.
+partial limits, after 150 scan frames, as the keyboard closes, on locking and unlocking, and for Home pressed on Home.
 
 #### What draws a full refresh
 

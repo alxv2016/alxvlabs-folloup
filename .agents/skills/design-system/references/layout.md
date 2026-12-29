@@ -274,9 +274,9 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   LVGL padding or margin setter or in the kit's spacing calls, and G7 any number handed to those calls on a screen (§15). The header's `static_assert`s hold the ring's room and the row's target. The
   screen audit reads padding, margins and gaps off DESIGN.md's spacing tokens on every built view. A value on the base
   but off the scale in code the audit does not reach is a magic number only a reader finds.
-- **Keep a component spacing spec** — each kit widget's inset, inline and stack by token, in DESIGN → Components → The
-  kit and the comments in each widget's source, `components/widgets/src/*.cpp`, so a review compares the build
-  against it (§13).
+- **Keep a component spacing spec** — each kit widget's inset, inline and stack by token. It lives in DESIGN →
+  Components → The kit, and in the comments in each widget's code under `components/widgets/`. That is its header,
+  its source, and the internal headers and sources beside it. A review compares the build against it (§13).
 
 ### 7.6 Vertical rhythm and density
 

@@ -182,8 +182,8 @@ CONTRAST §1 gives both columns, and the design check reads them as it would two
 - **There is no dark theme, no high-contrast theme and no theme setting** — black on white is the product, and the
   glass is read in sunlight and on a dim desk alike.
 - **The frame left on the glass before sleep is designed** — it stays with no power, so it reads as a finished screen:
-  the screen it shows, with the bar's sleep mark drawn by one partial refresh (DESIGN → Overview → Principles, 4;
-  DESIGN → Motion).
+  the screen it shows, with the bar's sleep mark drawn by one partial refresh. On a V1.0 under its default preset at
+  15–35 °C, quick scans draw it and their clean-up follows (DESIGN → Overview → Principles, 4; DESIGN → Motion).
 
 ## 6. Type
 
@@ -309,8 +309,9 @@ overlays.**
 - **Every motion token is `steps(1, start)` with no duration** — a change is the next frame; a token holds only the time
   the code waits (`kMotionWaitIndicatorDelayMs`) (§15).
 - **The refresh policy is part of the brief** — a partial refresh for a change, a full one for the first frame after
-  waking, after twenty partial refreshes, on closing the keyboard and on Home pressed on Home. The V1.0's
-  scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates; STICKY_EPAPER_WAVEFORMS §3.4, §3.7).
+  waking, after twenty partial refreshes, on closing the keyboard, on locking and unlocking, and on Home pressed on
+  Home. The V1.0's scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates;
+  STICKY_EPAPER_WAVEFORMS §3.4, §3.7).
 - **The feedback ladder is tokens too** — the buzzer's tick within 100 ms of every press, a wait silent for its first
   second (`motion.wait-indicator`), nothing updating on its own faster than every 5 s (`motion.self-update`), the clock
   once a minute (`motion.clock-tick`), a held key's repeat (`motion.key-repeat-delay`, `motion.key-repeat-period`).

@@ -40,8 +40,9 @@ Read in this order — accessibility is the priority:
    role on a full and a partial refresh; `components/lvgl_display/include/glass_rules.h` for the dithers;
    [DESIGN_BRIEF §15](../skills/design-system/references/brief.md) for the token header;
    [STICKY_EPAPER_WAVEFORMS §3.7](../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)
-   for the refresh policy; and the comments in `components/widgets/include/widgets/widgets.h` and
-   `components/widgets/src/*.cpp` for each widget's sizes and where it was ported from. Never an example's values.
+   for the refresh policy; and the comments in `components/widgets/` — `include/widgets/*.h`, `src/*.cpp`,
+   `src/internal/*.h` and `src/internal/*.cpp` — for each widget's sizes and where it was ported from. Never an
+   example's values.
 3. The [`accessibility`](../skills/accessibility/SKILL.md) skill — the floors, the exemptions, the focus model, the
    walks.
 4. The [`design-system`](../skills/design-system/SKILL.md) skill — using the tokens, the design and token checks,
