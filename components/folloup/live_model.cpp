@@ -1509,7 +1509,8 @@ constexpr LiveTranscribe kLiveTranscribe = {TranscribeLink, BeginTranscribe, Tra
                                             TranscriptionInFlight};
 
 // The model's request lands on its owner, and the screen that tells it is drawn: Record's after a save (the toast on
-// whatever screen is on top), Vibe check's, Notes' or To-dos', or Details' own. Details on top follows either way.
+// whatever screen is on top), Vibe check's, Notes' or To-dos', or Details' own. Details on top follows either way, and
+// so does Vibe check, whose Transcribe waits on any owner's request (FOLLOUP_UI_PORT §10).
 void LandOnScreens(bool succeeded, TranscribeFailure failure)
 {
     const TranscribeRequest *saved = RecordTranscription();
@@ -1519,7 +1520,6 @@ void LandOnScreens(bool succeeded, TranscribeFailure failure)
         switch (RunningTranscription()) {
         case TranscribeOwner::kIdeas:
             (void)FinishTranscribe(succeeded, failure);
-            (void)vibe::DeckChanged();
             break;
         case TranscribeOwner::kNotes:
             (void)FinishNoteTranscription(succeeded, failure);
@@ -1536,6 +1536,7 @@ void LandOnScreens(bool succeeded, TranscribeFailure failure)
             break;
         }
     }
+    (void)vibe::DeckChanged();
     if (details::Root() != nullptr && details::Root() == lv_screen_active()) {
         details::Apply(Details(), Status());
     }

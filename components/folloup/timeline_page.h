@@ -67,6 +67,16 @@ struct RecordingsPage {
     bool generation_seen = false;  // this screen has looked at the request's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     void (*toast_gone)() = nullptr;  // the screen's own, set while it stands
+    bool outcome_up = false;         // the toast this screen last told is a transcription's outcome (OutcomeStands)
+    // The list's news and its marker, kept while an outcome waits to be told after the press that took a toast away or
+    // an overlay's close, and the one timer that waits for the input to come up and the unlock sound to end; nullptr
+    // when none waits.
+    const TranscribeRequest &(*news)() = nullptr;
+    void (*mark_told)() = nullptr;
+    lv_timer_t *tell_timer = nullptr;
+    // The rows are drawn before a toast of the caller's own — an overlay's close, a write's answer, a save — and an
+    // outcome not yet told is left for after it (TellAfterOverlay, TellAfterToast).
+    bool hold_news = false;
 };
 
 // Builds the screen on `page`, reset first: its status bar, `title`, the timeline or its empty page (`glyph` over `empty_words`; `no_checkbox` as MakeTimelinePage's), and the
@@ -84,6 +94,18 @@ bool ReturnedTo(RecordingsPage &page);
 // `mark_told` is the model's). Nothing before the screen is built.
 void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const TranscribeRequest &transcribe, const widgets::DeviceStatus &status, int focus,
                          const char *empty_words, void (*mark_told)());
+// A toast has gone, at a press or after its 5 s: the list's next news, `news()`. An outcome not yet told — one held
+// while a newer request started, or the newer one landed under the first's toast — is told once the press is over and
+// only with the list on top, no toast that leaves by itself standing and no save's wait; a list left or covered tells it
+// when it is next shown.
+// Otherwise the wait of a transcription that still runs shows again (FOLLOUP_UI_PORT §11).
+void TellAfterToast(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)());
+// An overlay over the list has closed, its rows drawn again with `hold_news` set: a sheet's pick acts after its close,
+// so an outcome not yet told waits for it as after a toast, and is never covered by the pick's toast or screen.
+void TellAfterOverlay(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)());
+// The list on top shows a transcription's outcome that has yet to leave: newer news waits for TellAfterToast, so it never
+// cuts that toast short (FOLLOUP_UI_PORT §11).
+bool OutcomeStands(const RecordingsPage &page);
 // `words` as a toast of `kind` on the screen, over the footer.
 void PageNews(const RecordingsPage &page, widgets::ToastKind kind, const char *words);
 // OK or a tap on recording `item` of `day`: it becomes the acting one, and it is returned; nullptr, and nothing changes, for a place the list does not have.

@@ -26,6 +26,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 | 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
 | 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
+| 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — each list's rows, the listing after each write, the boot scan — the stress walk's measurements, and the cap and archive still to decide |
 
 ---
 
@@ -697,6 +698,9 @@ decision for this repo (`[P]` 2026-12-25,
 - **Ask for internal RAM by its capability, never by "internal if there is room"** — a fallback hides the cost until
   the day internal RAM runs short.
 - **Every explicit internal allocation says why in a comment** that cites this section.
+- **A static container that may stay empty is one that allocates nothing until used.** An empty `std::deque`
+  allocates at static init, before any element: its small map of block pointers goes to internal RAM. A `std::list`
+  or `std::vector` allocates nothing until its first element (the model's held outcomes, `model.cpp`).
 
 ### Task stacks
 
@@ -776,3 +780,82 @@ walk on both builds, shipping configuration, 10 loops).
   walk with the access point cycled every 3 loops, the largest block still 151,552 B.
 - **The tightest stacks are ESP-IDF's and LVGL's** — `ipc0` 388 B never used, the idle tasks 752 B, LVGL's task 840 B
   after the walk (864 B on the baseline build), each where this section puts it.
+
+---
+
+## 12. Recordings at scale
+
+**What a full card costs is time, not memory and not room on the glass.** Past about 70 notes and ideas, opening
+Notes takes 4.5 s. When the card holds the bus meanwhile, the glass freezes for more than 5 s. Three costs grow with
+every recording kept, and each comes from the code's shape.
+
+- **Each list builds a row for every recording it holds, on LVGL's task.** `widgets::SetTimeline` builds every
+  row's objects, though a page shows four (`components/widgets/include/widgets/timeline.h`). Opening a list cost
+  about 30 to 60 ms a row, rising with the count. Notes at 67 rows took 3.7 s, and at 71 it held LVGL's task past
+  the 5 s task watchdog.
+- **The archive rescans the card after every write, and lists it again when a write adds a row** (FOLLOUP_UI_PORT
+  §19, Rules, rule 3, and The lists' writes). So a save, a transcript and a follow-up added each read every
+  recording's files. They hold the shared bus while they do: a refresh waits for it, and Record refuses a hold.
+- **The boot scan reads every recording.** It took 1.9 s at 114 recordings (`[MEAS]`, walk.json's
+  `card_after.scan_ms`), against 181 ms at 25 on an earlier build (`[MEAS]`,
+  [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)).
+
+A list also falls behind the card. At 110 recordings, the listing that held a new clip came 14 s after its save. A
+list opened meanwhile showed the clip before it on top.
+
+Memory falls by about 220 B of internal RAM and 690 B of PSRAM a recording, far from any floor. Nothing on the glass
+overlaps or is cut: every list pages its rows, and only its counter grows ("1 of 40").
+
+### What the stress walk measured
+
+**`tests/bench/feature_walk.py`'s stress phase recorded 104 clips by voice on a V1.0, on a card that held the
+tour's 10 already** (`[MEAS]` 2026-12-29, the shipping build of 8ee7f29 with that day's working tree). Its clips
+are a third each Note, To-do and Idea, every one transcribed and every fourth made a follow-up. It ran 96 clips in
+69.5 minutes, then 4 and 4 more by `--resume` on that tree as it stood for the hand-over.
+
+- [feature_walk/walk.json](feature_walk/walk.json) holds the checkpoints, saves, transcriptions and each run's own
+  stop, the earlier runs' under `earlier_runs`.
+- [feature_walk/stress/](feature_walk/stress/) holds the frames.
+- The bus holds, refusals and every stack are in the board's log and `stress.csv` under `build/bench/feature_walk/`,
+  which git does not keep.
+
+| On the card | 10 recordings | 50 | 100 |
+| --- | --- | --- | --- |
+| Rows in Notes, To-dos | 7, 3 | 34, 16 (clip 40) | 67, 33 (clip 90) |
+| Notes built, from the route word to its answer | 215 ms | 1,223 ms | 3,661 ms |
+| To-dos built | 137 ms | 533 ms | 1,343 ms |
+| Vibe check built | 96 ms | 97 ms | 113 ms |
+| A save, median of 16 clips: 1–16, 33–48, 81–96 | 515 ms | 1,044 ms | 2,420 ms |
+| A transcription, median of the same 16 | 5.8 s | 6.8 s | 8.6 s |
+| Internal RAM free, largest block | 226,559 B, 147,456 B | 216,355 B, 129,024 B | 206,463 B, 108,544 B |
+| PSRAM free | 6,989,024 B | 6,963,748 B | 6,926,960 B |
+
+- **Two runs stopped on the task watchdog, opening Notes.** At 71 notes and ideas, and at 74, LVGL's task held CPU 1
+  past 5 s, building the rows and moving focus into them (`widgets::SetTimeline`), while the card held the
+  bus for 5.3 and 5.5 s. The route answered 5 to 7 s after its push. With `CONFIG_ESP_TASK_WDT_PANIC` off, the
+  board ran on, with no panic and no reset.
+- **The third run reached its 104 clips.** Notes at 76 answered in 4.5 s and the watchdog stayed quiet. So the
+  build alone runs near 5 s, and a long hold of the card over it takes it past.
+- **A save took 2.6 to 3.1 s at 106 to 114 recordings**, against 380 ms at 10.
+- **Record refused 54 holds with "Wait for SD activity to finish".** A person hears it as the error sound alone
+  (`RecordStart::kNotNow`). The walk holds OK as soon as the last clip's transcript is saved, so a person spacing
+  their thoughts meets it less often.
+- **The card held the bus 621 times in the first run**, median 592 ms and longest 5,314 ms. The listing took a
+  median of 1.9 s and at most 12.0 s there. In the two resumed runs, at 106 to 114 recordings, it took 4.7 to 14.1 s.
+- **The stacks did not move.** LVGL's task kept 776 B never used at its lowest, the idle tasks 752 and 756 B, and
+  `ipc0` 388 B. No refresh failed. In the first run, clean-ups took a median of 658 ms, and 40 of 509 took a second
+  or more.
+- **Gemini never refused**: 104 of 104 transcripts saved, from 5.2 to 15.8 s, with no rate limit.
+
+### What is open
+
+**Whether to cap the lists and archive old recordings on the card is the person's decision, not yet made.** Say
+three recordings a day, two of them notes or ideas. Then Notes reaches 70 rows about five weeks from a clear card
+(an estimate from the walk's mix, not a measurement).
+
+| Item | Status | Unblocked by |
+| --- | --- | --- |
+| A list that builds only the page shown and its neighbours, so opening it costs the same at 10 rows as at 1,000 (FOLLOUP_UI_PORT §7's open item for Follow-ups) | Open | The person's decision; the measurement above |
+| An archive listing that adds a new recording's entry, in place of listing the whole card again when a write adds a row, so a save and the bus it holds stay near 400 ms and a list shows a new clip at once | Open | The person's decision |
+| A cap on what the lists hold, with older recordings moved to an archive folder on the card that the boot scan and the lists do not read — never a follow-up or an open to-do — and how many to keep | Open | The person's decision; the two items above set how high a cap may go |
+| What a refused hold says: the error sound alone, while the card is busy | Open | The `ux-designer`'s pass, if the person wants words for it |

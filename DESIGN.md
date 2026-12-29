@@ -1538,11 +1538,13 @@ serves, reached and used by the keys and by touch.
     At the right stand Refresh (tonal) and Follow up, the black action, when there is a transcript; with an audio-only idea, Refresh, Follow up (tonal) and Transcribe (the black action, last). The buttons stand `spacing.step-gap` apart, their rings 4 px clear.
     A press on Delete asks first, in a dialog that opens on Cancel, and deletes the idea it asked about, by its id. Follow up flags the idea with the pin and keeps its kind. Refresh shows another idea,
     and with one idea does nothing and stays enabled, as the earlier firmware's did. Transcribe sends the recording to Gemini.
-    Transcribe is disabled while a transcription runs, the toast showing its linked reason (Components → States → Busy). It is disabled too with no Wi-Fi or Gemini; the box
+    Transcribe is disabled while its own transcription runs, the toast showing its linked reason (Components → States → Busy). It is disabled too with no Wi-Fi or Gemini; the box
     says why under "No transcript", after the half-line gap — "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page." — and those words are its linked reason.
+    While another recording is being transcribed, outside this screen, it is disabled with no toast of Vibe check's own: the same place says "Another recording is being transcribed. Try again when it’s done.",
+    broken before "it’s done.", after Wi-Fi's and Gemini's causes; when the idea on show is the one being transcribed, "Transcribing…" in its box is the linked reason, with no line.
   - **The walk** is the words, Delete, Refresh, Follow up, Transcribe when there is one and it is enabled, then the footer's five; it opens on Refresh, on Transcribe for an audio-only idea, on Follow up
     when Transcribe is disabled, or on the footer's first tile when nothing is left.
-  - **News** is the toast (Components → The kit → Toast): a wait while a transcription runs, then its outcome, and the outcome of Delete and Follow up. It covers the foot, and what
+  - **News** is the toast (Components → The kit → Toast): a wait while its own transcription runs, then its outcome, and the outcome of Delete and Follow up. It covers the foot, and what
     becomes of the ring under it is Exceptions → The toast covers what is under it. When an outcome replaces the wait, Components → States → Busy says what follows.
   - **None, or no SD card,** is the whole panel kept, with the bulb (Exceptions → Vibe check's empty bulb) and one line, and the toast, if there is one, at its foot.
 - **Notes** (`notes`) — every note and idea, a routed screen on the timeline: the status bar, the title "Notes" in `headline`, the timeline's window, the counter and the global footer.
@@ -1934,11 +1936,12 @@ serves, reached and used by the keys and by touch.
 - **Busy** — the label says what it is doing. A button whose request is in flight is disabled while it waits and reads "Summarizing…", its words greyed
   as Disabled says; the wait's toast is its reason, linked to it. The ring leaves it for the segment's chosen half, as a disabled control's does, and comes back
   only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
-  the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while a transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
-  When that outcome goes, after its 5 s or at the next press, and the transcription still runs, the wait shows again, so a busy Transcribe always has a toast on screen as its reason (the person, 2026-12-06).
+  the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while its own transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
+  When that outcome goes, after its 5 s or at the next press, and the transcription still runs, the wait shows again, so a Transcribe busy with its own request always has a toast on screen as its reason (the person, 2026-12-06).
   Summarize's and Format SD's waits come back the same way, after a recording's outcome has replaced them.
   The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
-  "No transcript", a half line below it, its linked reason.
+  "No transcript", a half line below it, its linked reason. Another recording's transcription disables it in the same way, as a cause: no focus comes back when it ends, and its reason is the line
+  there, or "Transcribing…" in the box when the idea on show is the one (Components → Vibe check).
 - **Done** — in words ("Done"), never a grey.
 
 ## Do's and Don'ts

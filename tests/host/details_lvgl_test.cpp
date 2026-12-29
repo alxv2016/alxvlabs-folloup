@@ -23,9 +23,11 @@
 #include "../../components/folloup/followups.h"
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
+#include "../../components/folloup/lock_screen.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/notes.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
@@ -53,6 +55,7 @@ uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 int s_success = 0, s_error = 0;
+uint32_t s_unlock_ms = 0, s_error_ms = 0;  // LVGL's clock at the last unlock and the last error cue: the buzzer keeps only the latest request
 }  // namespace
 
 namespace lvgl_display {
@@ -77,6 +80,8 @@ void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
+    s_unlock_ms = cue == Cue::kUnlock ? s_ms : s_unlock_ms;
+    s_error_ms = cue == Cue::kError ? s_ms : s_error_ms;
 }
 }  // namespace lvgl_display
 
@@ -1018,6 +1023,541 @@ void TestUntoldOutcomeKept()
     Check(folloup::OpenDetails("rec-05") && folloup::Details().transcribe.phase == folloup::TranscribePhase::kFailed && !folloup::Details().transcribe.told, "and rec-05's outcome is still there, untold");
 }
 
+// A list's outcome nobody has seen is kept when a newer request starts on that list (the person, 2026-12-29: "Keep it
+// until shown"; FOLLOUP_UI_PORT §11): note-03's lands while note-09 is on Details, note-09's Transcribe starts Notes'
+// request, and Back shows note-03's outcome first, once, then note-09's wait when that toast goes.
+void TestHeldOutcomeToldFirst()
+{
+    OpenNote(2);
+    Click(P().transcribe);
+    Click(P().back);
+    OpenAgain(NotesTimeline, 8);  // note-09, audio only
+    Check(std::string(folloup::Details().item.recording_id) == "note-09" && folloup::Details().other_busy,
+          "note-09 on Details while note-03's request runs");
+    TranscriptionEnds(kCompost);
+    Check(!ToastOnDetails() && folloup::Notes().transcribe.phase == folloup::TranscribePhase::kSucceeded &&
+              !folloup::Notes().transcribe.told,
+          "note-03's outcome lands while Details is on top: no news there, and Notes has not told it");
+    Click(P().transcribe);
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes &&
+              folloup::Details().transcribe.phase == folloup::TranscribePhase::kStarted && ToastOnDetails() &&
+              ToastWords() == "Transcribing\xE2\x80\xA6",
+          "note-09's Transcribe starts Notes' request, its wait on Details");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kSucceeded &&
+              !folloup::Notes().transcribe.told,
+          "and note-03's outcome is held for Notes, not replaced");
+    const int ok0 = s_success;
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "Back: Notes tells note-03's outcome first, once");
+    for (int i = 0; i < 40; ++i) {  // past the outcome's 5 s
+        Settle();
+    }
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6" && s_success == ok0 + 1 &&
+              RowWords(NotesTimeline(), 8) == "Transcribing\xE2\x80\xA6",
+          "when that toast goes, note-09's wait shows, and nothing is told twice (" + ToastWords() + ")");
+    TranscriptionEnds(kCompost);
+    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 2 &&
+              folloup::Notes().transcribe.phase == folloup::TranscribePhase::kSucceeded,
+          "note-09's outcome is told on Notes when it lands");
+}
+
+constexpr const char *kFailedWords = "Couldn\xE2\x80\x99t transcribe. Try again.";
+
+// Notes' held outcome: note-03's lands while Details is on top, then note-09's Transcribe starts Notes' request, which
+// holds it. Details on note-09 is left on top. `land_newer` goes Home instead and lands note-09's there too, a failure
+// nobody sees, so Notes has two outcomes unseen.
+void HoldNote03(bool land_newer)
+{
+    OpenNote(2);  // note-03, audio only
+    Click(P().transcribe);
+    Click(P().back);
+    OpenAgain(NotesTimeline, 8);  // note-09, audio only
+    TranscriptionEnds(kCompost);
+    Click(P().transcribe);
+    if (land_newer) {
+        router::PopToRoot();
+        Settle();
+        TranscriptionEnds("");
+    }
+}
+
+// Long enough for an outcome's 5 s to run out.
+void PastDwell()
+{
+    for (int i = 0; i < 40; ++i) {
+        Settle();
+    }
+}
+
+// A save starts Notes' request while Notes holds an outcome nobody has seen: the outcome is held, the save's own news
+// is told where it lands and marks only its own request, and Notes tells the older outcome when it is next shown
+// (FOLLOUP_UI_PORT §11).
+// note-03's transcription fails with Notes gone, so Notes has not told it; then a Note is saved on Home, which starts
+// Notes' request for it.
+void SaveNoteOverUntoldFailure()
+{
+    OpenNote(2);  // note-03, audio only
+    Click(P().transcribe);
+    router::PopToRoot();
+    Settle();
+    TranscriptionEnds("");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed && !folloup::Notes().transcribe.told,
+          "note-03's failure lands with Notes gone: Notes has not told it");
+    world::tag_writes_card = true;
+    world::tag_transcribes = true;
+    folloup::record::Begin();
+    Settle();
+    s_ms += 2840;
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Check(widgets::SelectSheetOpen(), "the save sheet opens over Home");
+    Click(lv_group_get_obj_by_index(G(), 0));  // Note
+    world::DrawFrame();                         // "Saving…" is on the glass: the write runs
+    Settle();
+    world::tag_writes_card = false;
+    world::tag_transcribes = false;
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes,
+          "the saved note's transcription runs, Notes' request");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed &&
+              std::string(folloup::Notes().transcribe.recording_id) == "note-03" && !folloup::Notes().transcribe.told,
+          "the save holds note-03's failure for Notes, not replaced");
+}
+
+void TestSaveHoldsOutcome()
+{
+    SaveNoteOverUntoldFailure();
+    const int ok0 = s_success, bad0 = s_error;
+    TranscriptionEnds(kCompost);
+    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "the save's outcome is told on Home (" + ToastWords() + ")");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed &&
+              std::string(folloup::Notes().transcribe.recording_id) == "note-03" && !folloup::Notes().transcribe.told,
+          "and telling it marks only the save's own request: note-03's failure still waits for Notes");
+    PastDwell();
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "Notes tells note-03's failure when it is shown, once (" + ToastWords() + ")");
+    PastDwell();
+    Check(!widgets::ToastShowing() && s_success == ok0 + 1 && s_error == bad0 + 1,
+          "and the save's outcome, told on Home, is not told again");
+}
+
+// The save's transcription lands while Notes shows the outcome it held: the save's news is Notes' next and waits for
+// that toast to go, rather than replacing it (record.cpp's TellRequest; FOLLOUP_UI_PORT §11).
+void TestSaveLandsUnderHeldToast()
+{
+    SaveNoteOverUntoldFailure();
+    const int ok0 = s_success, bad0 = s_error;
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "Notes opens on note-03's held failure (" + ToastWords() + ")");
+    TranscriptionEnds(kCompost);
+    Check(ToastWords() == kFailedWords && s_success == ok0,
+          "the save's outcome lands under it: the failure's toast stays (" + ToastWords() + ")");
+    PastDwell();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "when it goes, Notes tells the save's outcome (" + ToastWords() + ")");
+    PastDwell();
+    Check(!widgets::ToastShowing() && s_success == ok0 + 1 && s_error == bad0 + 1, "each told once");
+}
+
+// A save that starts no transcription lands on Notes while Notes holds an outcome nobody has seen: "Recording saved" is
+// told first and the outcome when it goes, never told and covered in one pass (record.cpp's LandSave; FOLLOUP_UI_PORT §11).
+void TestSavedOverHeldOutcome()
+{
+    HoldNote03(false);
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved", "Notes tells note-03's outcome");
+    TranscriptionEnds("");
+    Check(ToastWords() == "Transcript saved" && !folloup::Notes().transcribe.told,
+          "note-09's failure lands under it, held");
+    const int ok0 = s_success, bad0 = s_error;
+    world::tag_writes_card = true;
+    world::tag_transcribes = false;
+    folloup::record::Begin();  // holding OK takes the toast away with no gone call
+    Settle();
+    s_ms += 2840;
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Check(widgets::SelectSheetOpen(), "the save sheet opens over Notes");
+    Click(lv_group_get_obj_by_index(G(), 0));  // Note
+    Check(widgets::ToastWaiting() && folloup::Record().phase == folloup::RecordPhase::kSaving,
+          "the pick shows the save's wait (" + ToastWords() + ")");
+    const int rows0 = widgets::TimelineRows(NotesTimeline());
+    // A listing lands while the save's wait stands — a note the card gained, the oldest so no row moves: its redraw
+    // keeps the failure held.
+    world::listing.push_back(Rec("20261101-080000-zz99", RecordingTag::kNote, Nov(1, 8, 0), 3000, ""));
+    world::Count();
+    world::ArchiveChanged();
+    world::Poll();
+    Check(widgets::TimelineRows(NotesTimeline()) == rows0 + 1,
+          "the listing redraws Notes under the save's wait, the new clip's row in it (" +
+              std::to_string(widgets::TimelineRows(NotesTimeline())) + " rows, " + std::to_string(rows0) + " before)");
+    Check(widgets::ToastWaiting() && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "the redraw under the save's wait keeps note-09's failure held (" + ToastWords() + ")");
+    world::DrawFrame();
+    Settle();
+    world::tag_writes_card = false;
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Recording saved" && s_error == bad0,
+          "the save's news is told first: Recording saved (" + ToastWords() + ")");
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed && !folloup::Notes().transcribe.told,
+          "and note-09's failure is still held, not told under it");
+    world::Poll();  // the status task lists the card again: the redraw keeps the toast
+    Settle();
+    Check(ToastWords() == "Recording saved" && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "the listing's redraw keeps Recording saved, the failure still held (" + ToastWords() + ")");
+    PastDwell();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1 &&
+              folloup::Notes().transcribe.told,
+          "when it goes, Notes tells note-09's failure (" + ToastWords() + ")");
+    PastDwell();
+    Check(!widgets::ToastShowing() && s_error == bad0 + 1 && s_success == ok0 + 1,
+          "each told once: Recording saved's success, the failure's error");
+    std::erase_if(world::listing, [](const archive::RecordingEntry &e) { return e.recording_id == "20261101-080000-zz99"; });
+    world::Count();
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+}
+
+// An outcome that lands while a write's toast stands on Notes waits for it, through the listing's redraw too, and is
+// told when it goes (timeline_page.cpp's ApplyRecordingsPage; FOLLOUP_UI_PORT §11).
+void TestOutcomeWaitsForWriteToast()
+{
+    router::PopToRoot();
+    Settle();
+    OpenNote(2);  // note-03, audio only
+    Click(P().transcribe);
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6", "Notes shows note-03's wait");
+    const int bad0 = s_error;
+    lv_obj_t *row = widgets::TimelineRow(NotesTimeline(), 0);
+    lv_group_focus_obj(row);
+    Click(row);
+    Click(lv_group_get_obj_by_index(G(), 1));  // Follow up, or Remove follow-up
+    Settle();
+    const std::string wrote = ToastWords();
+    Check(widgets::ToastTimed() && wrote != kFailedWords, "the pick's write tells its own toast (" + wrote + ")");
+    TranscriptionEnds("");
+    world::Poll();
+    Settle();
+    Check(ToastWords() == wrote && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "note-03's failure lands under it and waits, through the listing's redraw (" + ToastWords() + ")");
+    PastDwell();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1 &&
+              folloup::Notes().transcribe.told,
+          "when it goes, Notes tells the failure once (" + ToastWords() + ")");
+    PastDwell();
+    lv_group_focus_obj(widgets::TimelineRow(NotesTimeline(), 0));
+    Click(widgets::TimelineRow(NotesTimeline(), 0));
+    Click(lv_group_get_obj_by_index(G(), 1));  // the follow-up as it was
+    PastDwell();
+}
+
+// A transcription ends under a row's actions sheet while its own wait stands on Notes. Cancelled, the sheet gives way
+// to the outcome, which replaces the wait: no press takes a wait away and no gone call follows one (TellOutcomeLater).
+void TestEndedWaitGivesWay()
+{
+    router::PopToRoot();
+    Settle();
+    OpenNote(2);  // note-03, audio only
+    Click(P().transcribe);
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcribing\xE2\x80\xA6", "Notes shows note-03's wait");
+    const int bad0 = s_error;
+    lv_obj_t *row = widgets::TimelineRow(NotesTimeline(), 0);
+    lv_group_focus_obj(row);
+    Click(row);
+    Check(widgets::SelectSheetOpen(), "OK on a row opens its actions over the wait");
+    TranscriptionEnds("");
+    Check(s_error == bad0 && !folloup::Notes().transcribe.told, "note-03's failure lands under the sheet, untold");
+    widgets::CloseSelectSheet();
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1 &&
+              folloup::Notes().transcribe.told,
+          "the sheet cancelled, the failure replaces the ended wait, once (" + ToastWords() + ")");
+    PastDwell();
+}
+
+// A save lands under a row's actions sheet while Notes holds an outcome nobody has seen: the outcome is not told under
+// the sheet, where the save's "Transcribing…" would cover it, but once the sheet closes (ApplyRecordingsPage).
+void TestSaveUnderSheetKeepsOutcome()
+{
+    HoldNote03(false);
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved", "Notes tells note-03's outcome");
+    TranscriptionEnds("");  // note-09's failure lands under it, held
+    const int bad0 = s_error;
+    world::tag_writes_card = true;
+    world::tag_transcribes = true;
+    folloup::record::Begin();
+    Settle();
+    s_ms += 2840;
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 0));  // Note: "Saving recording…"
+    lv_obj_t *row = widgets::TimelineRow(NotesTimeline(), 0);
+    lv_group_focus_obj(row);
+    Click(row);  // a row's actions open over the save's wait
+    Check(widgets::SelectSheetOpen(), "a row's actions open while the save runs");
+    world::DrawFrame();  // the write runs and lands under the sheet
+    Settle();
+    world::tag_writes_card = false;
+    world::tag_transcribes = false;
+    Check(s_error == bad0 && !folloup::Notes().transcribe.told,
+          "under the sheet, note-09's failure is not told (" + ToastWords() + ")");
+    widgets::CloseSelectSheet();
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "the sheet cancelled, Notes tells note-09's failure once (" + ToastWords() + ")");
+    PastDwell();
+    Check(ToastWords() == "Transcribing\xE2\x80\xA6", "then the save's own wait shows again (" + ToastWords() + ")");
+    TranscriptionEnds(kCompost);
+    PastDwell();
+    Check(s_error == bad0 + 1, "the failure told once in all");
+}
+
+// How long sound.unlock plays: its notes' sum.
+uint32_t UnlockSoundMs()
+{
+    uint32_t ms = 0;
+    for (const dt::SoundNote &note : dt::kSoundUnlock) {
+        ms += note.ms;
+    }
+    return ms;
+}
+
+// A transcription ends while the lock screen stands over Notes: at the unlock, its outcome is told once the unlock
+// sound has played, never in its pass, since the buzzer keeps only the latest request (TellOutcomeLater).
+void TestUnlockBeforeHeldOutcome()
+{
+    namespace ls = folloup::lock_screen;
+    router::PopToRoot();
+    Settle();
+    OpenNote(2);  // note-03, audio only
+    Click(P().transcribe);
+    Click(P().back);
+    const int bad0 = s_error;
+    ls::Show();
+    Settle();
+    TranscriptionEnds("");
+    Check(ls::Locked() && s_error == bad0 && !folloup::Notes().transcribe.told, "locked: note-03's failure waits");
+    ls::OnDoublePress();
+    WaitMs(1000);
+    Settle();
+    Check(!ls::Locked() && ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "unlocked: Notes tells the failure once (" + ToastWords() + ")");
+    Check(s_error_ms >= s_unlock_ms + UnlockSoundMs(),
+          "its error cue comes after the unlock sound has played (unlock at " + std::to_string(s_unlock_ms) +
+              " ms, error at " + std::to_string(s_error_ms) + " ms, the sound " + std::to_string(UnlockSoundMs()) +
+              " ms)");
+    PastDwell();
+}
+
+// A held outcome's toast is never cut short: a redraw under it keeps it, and the newer request's outcome landing under
+// it is told only when it goes (FOLLOUP_UI_PORT §11).
+void TestNewerWaitsForHeldToast()
+{
+    HoldNote03(false);
+    const int ok0 = s_success, bad0 = s_error;
+    Click(P().back);
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "Back: Notes tells note-03's outcome first");
+    folloup::notes::Reload();
+    Settle();
+    Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "a redraw under it keeps it: note-09's wait does not cut it short (" + ToastWords() + ")");
+    TranscriptionEnds("");
+    Check(ToastWords() == "Transcript saved" && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "note-09's failure lands under it: the toast stays, the failure untold (" + ToastWords() + ")");
+    folloup::notes::Reload();
+    Settle();
+    Check(ToastWords() == "Transcript saved" && s_error == bad0, "and a redraw does not tell it over that toast either");
+    PastDwell();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1 &&
+              folloup::Notes().transcribe.told,
+          "when note-03's toast goes, note-09's failure is told (" + ToastWords() + ")");
+    PastDwell();
+    Check(!widgets::ToastShowing() && s_error == bad0 + 1 && s_success == ok0 + 1, "each told once");
+}
+
+// To-dos holds and tells the same way: rec-05's outcome first, then rec-09's, which landed under its toast.
+void TestTodosHeldOutcome()
+{
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenIn("todos", TodosTimeline, 3);
+    Check(std::string(folloup::Details().item.recording_id) == "rec-05", "rec-05, audio only, on Details from To-dos");
+    Click(P().transcribe);
+    Click(P().back);
+    OpenAgain(TodosTimeline, 5);
+    Check(std::string(folloup::Details().item.recording_id) == "rec-09", "rec-09, audio only, on Details");
+    TranscriptionEnds(kCompost);
+    Click(P().transcribe);
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kTodos &&
+              folloup::Todos().transcribe.phase == folloup::TranscribePhase::kSucceeded &&
+              !folloup::Todos().transcribe.told,
+          "rec-09's Transcribe starts To-dos' request and holds rec-05's outcome");
+    const int ok0 = s_success, bad0 = s_error;
+    Click(P().back);
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "Back: To-dos tells rec-05's outcome first");
+    TranscriptionEnds("");
+    Check(ToastWords() == "Transcript saved" && s_error == bad0, "rec-09's failure lands under it: the toast stays");
+    PastDwell();
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "when it goes, To-dos tells rec-09's failure (" + ToastWords() + ")");
+}
+
+// A press that takes the first outcome's toast away and leaves the list in the same press: the second outcome is told
+// only once the press has acted, so with Notes gone it stays untold, and Notes tells it when next shown.
+void TestPressLeavesNews()
+{
+    HoldNote03(true);
+    Check(folloup::Notes().transcribe.phase == folloup::TranscribePhase::kSucceeded &&
+              std::string(folloup::Notes().transcribe.recording_id) == "note-03",
+          "two outcomes unseen: note-03's held, note-09's failure behind it");
+    const int ok0 = s_success, bad0 = s_error;
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1 && s_error == bad0,
+          "Notes opens on note-03's outcome first, note-09's behind it");
+    for (const bool down : {true, false}) {  // a button press takes the toast away...
+        lv_indev_data_t data{};
+        data.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        s_key_hook(s_keys, &data);
+    }
+    router::PopToRoot();  // ...and the same press leaves Notes, as Home's tile does
+    Settle();
+    Check(s_error == bad0 && folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed &&
+              !folloup::Notes().transcribe.told,
+          "with Notes gone, note-09's failure is still untold");
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "Notes tells it when next shown (" + ToastWords() + ")");
+    PastDwell();
+}
+
+// A finger resting on the glass as the first outcome's 5 s run out: LVGL reads it pressed pass after pass, and the
+// next outcome waits for the lift without holding LVGL's task (a wait re-posted at once would never reach the read),
+// then is told once (FOLLOUP_UI_PORT §11).
+bool s_finger_down = false;
+
+void TestFingerDownDefersNews()
+{
+    HoldNote03(true);
+    const int ok0 = s_success, bad0 = s_error;
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "Notes opens on note-03's outcome, note-09's behind it");
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, [](lv_indev_t *, lv_indev_data_t *data) {
+        data->point = {240, 70};  // on the title, which does nothing when pressed
+        data->state = s_finger_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    });
+    s_finger_down = true;
+    PastDwell();  // the outcome's 5 s run out under the finger
+    Check(lv_indev_get_state(finger) == LV_INDEV_STATE_PRESSED && s_error == bad0 &&
+              folloup::Notes().transcribe.phase == folloup::TranscribePhase::kFailed &&
+              !folloup::Notes().transcribe.told,
+          "with the finger down, LVGL's passes go on and note-09's failure waits, untold");
+    s_finger_down = false;
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "the finger lifts: note-09's failure is told once (" + ToastWords() + ")");
+    lv_indev_delete(finger);
+    PastDwell();
+}
+
+// A row's actions sheet open as the first outcome goes, the second waiting behind it: the sheet closes before its pick
+// acts, so the list draws its rows then and holds the outcome until the pick has told its own news, and tells it when
+// that toast goes — never under it (FOLLOUP_UI_PORT §11).
+void TestSheetPickBeforeNews()
+{
+    HoldNote03(true);
+    const int ok0 = s_success, bad0 = s_error;
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved" && s_success == ok0 + 1,
+          "Notes opens on note-03's outcome, note-09's behind it");
+    lv_obj_t *row = widgets::TimelineRow(NotesTimeline(), 0);
+    lv_group_focus_obj(row);
+    Click(row);  // the actions sheet opens over the toast
+    PastDwell();  // note-03's toast goes under the sheet
+    Check(widgets::SelectSheetOpen() && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "under the sheet, note-09's failure waits, untold");
+    Click(lv_group_get_obj_by_index(G(), 1));  // Follow up
+    Settle();
+    Check(ToastWords() == "Added to follow-ups" && s_error == bad0 && !folloup::Notes().transcribe.told,
+          "the pick tells its own news first; the failure is still untold (" + ToastWords() + ")");
+    PastDwell();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          "when that toast goes, note-09's failure is told once (" + ToastWords() + ")");
+    PastDwell();
+    lv_group_focus_obj(widgets::TimelineRow(NotesTimeline(), 0));
+    Click(widgets::TimelineRow(NotesTimeline(), 0));
+    Click(lv_group_get_obj_by_index(G(), 1));  // Remove follow-up: the card as it was
+    PastDwell();
+}
+
+// The first outcome's toast goes under a row's actions sheet, and the sheet is cancelled: no pick tells news, so the
+// list tells the second outcome itself once the sheet has closed (TellAfterOverlay). `list` is "Notes" or "To-dos".
+void CancelSheetTells(const char *list, lv_obj_t *(*root)(), const widgets::Timeline &(*timeline)(), int bad0)
+{
+    lv_obj_t *row = widgets::TimelineRow(timeline(), 0);
+    lv_group_focus_obj(row);
+    Click(row);
+    PastDwell();  // the first outcome's toast goes under the sheet
+    Check(widgets::SelectSheetOpen() && s_error == bad0, std::string(list) + ": under the sheet, the failure waits");
+    widgets::CloseSelectSheet();
+    Settle();
+    Check(ToastOn(root()) && ToastWords() == kFailedWords && s_error == bad0 + 1,
+          std::string(list) + ": the sheet cancelled, the list tells the failure once (" + ToastWords() + ")");
+    PastDwell();
+}
+
+void TestCancelledSheetTells()
+{
+    HoldNote03(true);
+    const int bad0 = s_error;
+    router::PushRoute("notes");
+    Settle();
+    Check(ToastOn(folloup::notes::Root()) && ToastWords() == "Transcript saved", "Notes opens on note-03's outcome");
+    CancelSheetTells("Notes", folloup::notes::Root, NotesTimeline, bad0);
+
+    router::PopToRoot();
+    Settle();
+    SetCard(Card::kNotesFollowups);
+    OpenIn("todos", TodosTimeline, 3);  // rec-05
+    Click(P().transcribe);
+    Click(P().back);
+    OpenAgain(TodosTimeline, 5);  // rec-09
+    TranscriptionEnds(kCompost);
+    Click(P().transcribe);
+    const int bad1 = s_error;
+    Click(P().back);
+    TranscriptionEnds("");  // rec-09's failure lands under rec-05's toast
+    Check(ToastOn(folloup::todos::Root()) && ToastWords() == "Transcript saved" && s_error == bad1,
+          "To-dos shows rec-05's outcome, rec-09's failure behind it");
+    CancelSheetTells("To-dos", folloup::todos::Root, TodosTimeline, bad1);
+}
+
 // A transcript that lands while the focus is on a footer tile leaves it there: the ring goes to the words only from Details' own controls.
 void TestRingStaysOnTile()
 {
@@ -1280,6 +1820,20 @@ void RunChecks()
     TestOtherRecordingBusy();
     TestOneRequestAcrossOwners();
     TestUntoldOutcomeKept();
+    TestHeldOutcomeToldFirst();
+    TestSaveHoldsOutcome();
+    TestSaveLandsUnderHeldToast();
+    TestSavedOverHeldOutcome();
+    TestOutcomeWaitsForWriteToast();
+    TestEndedWaitGivesWay();
+    TestSaveUnderSheetKeepsOutcome();
+    TestUnlockBeforeHeldOutcome();
+    TestNewerWaitsForHeldToast();
+    TestTodosHeldOutcome();
+    TestPressLeavesNews();
+    TestFingerDownDefersNews();
+    TestSheetPickBeforeNews();
+    TestCancelledSheetTells();
     TestRingStaysOnTile();
     TestRunningAtOpen();
     TestNoGemini();
@@ -1329,6 +1883,7 @@ int main()
     world::GeminiEvent();
     app_hooks::OnHomeBuilt(folloup::home::Build);
     app_hooks::OnHomeEntered(folloup::home::Enter);
+    folloup::record::Install();  // for the save that starts Notes' request while an outcome is held
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("details test: home did not build\n");

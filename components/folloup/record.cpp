@@ -97,23 +97,33 @@ void Tell(widgets::ToastKind kind, const char *words, uint32_t sound_delay_ms = 
 constexpr uint32_t kStopSoundWaitMs = AfterSoundMs(design_tokens::kSoundRecordingStop);
 
 // The saved recording stands in its deck: the list on top applies it, the focus staying on the recording it was on (a new row stands above it). `kind` is the deck that took a
-// row, or kNone when only a row's words changed.
+// row, or kNone when only a row's words changed. Vibe check is drawn too, before the news is told: a save's request
+// holds its Transcribe back, and the ring that moves off Transcribe then is taken by the toast that follows, never left
+// showing over it (FOLLOUP_UI_PORT §10). `hold_news`: the caller tells its own toast next, and the list's outcome not
+// yet told follows it (FOLLOUP_UI_PORT §11).
 enum class Took : uint8_t { kNone, kNotes, kTodos };
-void RefreshLists(Took took)
+void RefreshLists(Took took, bool hold_news = false)
 {
+    (void)vibe::DeckChanged();
     lv_obj_t *active = lv_screen_active();
     if (notes::Root() == active) {
         const int at = FocusedRow(*notes::TimelineParts());
-        notes::Apply(Notes(), Status(), took == Took::kNotes && at >= 0 ? at + 1 : -1);
+        notes::Apply(Notes(), Status(), took == Took::kNotes && at >= 0 ? at + 1 : -1, hold_news);
     } else if (todos::Root() == active) {
         const int at = FocusedRow(*todos::TimelineParts());
-        todos::Apply(Todos(), Status(), took == Took::kTodos && at >= 0 ? at + 1 : -1);
+        todos::Apply(Todos(), Status(), took == Took::kTodos && at >= 0 ? at + 1 : -1, hold_news);
     }
 }
 
 // The saved recording's transcription, told once as the Toast: the screen on top tells a wait, "Transcript saved" or "Saved, no transcript" (TellTranscription).
 void TellRequest()
 {
+    // A list on top that shows a transcription's outcome keeps it: the save's news waits. A save to that list is its next
+    // news, told when the outcome goes (TellAfterToast); a save to the other list is told there when it is next shown
+    // (FOLLOUP_UI_PORT §11).
+    if (notes::OutcomeStanding() || todos::OutcomeStanding()) {
+        return;
+    }
     if (const TranscribeRequest *req = RecordTranscription(); req != nullptr) {
         TellTranscription(lv_screen_active(), LowestTop(), *req, MarkRecordTold);
     }
@@ -559,7 +569,8 @@ bool LandSave(bool succeeded)
         return true;
     }
     const bool took = TotalRows(todo ? Todos().list : Notes().list) > rows_before;
-    RefreshLists(!took ? Took::kNone : todo ? Took::kTodos : Took::kNotes);
+    // A save with no transcription tells "Recording saved"; an outcome the list holds follows it, never told under it.
+    RefreshLists(!took ? Took::kNone : todo ? Took::kTodos : Took::kNotes, saved == RecordSaved::kSaved);
     if (saved == RecordSaved::kSaved) {
         Tell(widgets::ToastKind::kDone, words::kRecordingSaved);
     } else {

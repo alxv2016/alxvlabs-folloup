@@ -1,6 +1,6 @@
 ---
 name: build-run-test
-description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input, the UI tested as built and never through mocked data), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound and shot words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them, and the page word that makes the setup page's time writes with no phone; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
+description: Builds the FolloUp firmware with ESP-IDF 6.1.1, tests it on the host and runs it on a reTerminal Sticky (V1.0 SSD1677, V2.0 SSD2677) over its CH343P, and takes evidence from the glass — a fresh clone (esp_idf.py doctor, set-target esp32s3, reconfigure), the build through the quiet wrapper (quiet.py prints the result and the errors, not the log), the layering and Sticky checks, the host tests in tests/host (pure logic and LVGL's real input, the UI tested as built and never through mocked data), the bench scripts in tests/bench (flash.py, boot_check.py, console_word.py's key, sound and shot words, screenshot.py's one-bit frame, speak_record.py's microphone walk with macOS text to speech, feature_walk.py's walk of the whole app, its frames in docs/feature_walk and its stress of the lists), the bench build in build-bench (sdkconfig.bench; the hardware test in components/hw_test with its bench, anim, pages, stop and speed words, the refresh benchmark among them, and the page word that makes the setup page's time writes with no phone; none of it in the shipped image), the person's standing yes of 2026-12-21 (flashing, erasing, writing below the app, resetting and walking the Sticky pass without asking and leave a line in .agents/evals/actions.jsonl; an eFuse is never burnt nor asked for; a walk by the bench scripts that passes with a clean boot stands for the sign-off), and the traps of a board on a shared cable. Use when building, running the host tests, setting up a fresh clone, flashing or walking a Sticky, reading its boot, taking a frame of the glass, or when the build or the board will not start.
 metadata:
   scope: project
 ---
@@ -175,6 +175,28 @@ with `afplay`. `mic dump` then brings the clip back, and the script checks its C
   recording as" with OK, sending a second when the first only showed the ring, and reads the saved Note back from the
   card with `mic dump <id>`. The session's check must open the sheet; the judge then runs on the card's clip. Walk it
   whenever Record, the capture or the session changed. Without `--hold`, `mic record` checks the microphone alone.
+
+### The feature walk
+
+`tests/bench/feature_walk.py` walks the whole app as a person uses it, with the Mac's voice, and writes the frames that
+present it to `docs/feature_walk/` (numbered PNGs, their captions in `walk.json`). Its phases:
+
+- **`cleanup`** deletes every Note, Idea and To-do on the card. It runs only when `--phases` names it, never by
+  default, and never with `--resume`.
+- **`tour`** records notes, to-dos and ideas, held and by "Hey Sticky", and shoots each screen on the way. A clip
+  not transcribed, or a summary not made, fails its step, so no frame's caption claims what the glass never showed.
+- **`stress`** records clip after clip, each one transcribed. Every `--every` clips it reads `heap`, `stacks` and each
+  list's route time, and it stops at a limit: the clip count, the time, a memory or stack floor, a failed save, a
+  route that never refreshes, a transcription that never ends, three clips in a row not kept, a list that never shows
+  the clip just saved (its follow-up waits for the listing that holds it), or the task watchdog's report (a task held
+  a CPU past 5 s, the glass frozen meanwhile; the board runs on, so it is a limit, not a panic).
+  Gemini's rate limit is counted and waited out, not a stop. `--resume` carries it on from the count in `walk.json`. Its readings go to `build/bench/feature_walk/`.
+
+Before every OK on a list, a frame before and after the press that rings it is checked: a ring that is not on a row
+stops the step, so no OK reaches Settings. A panic or a reset nobody asked for fails the walk with exit 1; a task watchdog's report
+fails any phase but the stress. Its phrases are on the
+person's themes — design, development, ESP32 and electronics, 3D printing — with no wake-like word. `--test` checks
+the script against a scripted board; run it after any change to the script or to the lines it reads.
 
 ### The bench build
 

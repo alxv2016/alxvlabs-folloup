@@ -216,7 +216,7 @@ struct TranscribeRequest {
     TranscribePhase phase;
     const char *recording_id;    // the idea it is for; nullptr when idle
     TranscribeFailure failure;   // when the phase is kFailed
-    uint32_t generation;         // bumps at each start and each outcome: a screen shows the news once a change
+    uint32_t generation;         // changes at each start and each outcome: a screen shows the news once a change. A list's start with an outcome held takes that outcome's, so its wait follows it (FOLLOUP_UI_PORT §11)
     bool told;                   // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
     bool after_save = false;     // Record's: the recording was saved a moment ago, so a failure is told as "Saved, no transcript" (FOLLOUP_UI_PORT §14)
 };
@@ -232,6 +232,8 @@ struct IdeasData {
     bool wifi;                 // Wi-Fi is connected: a transcription can be asked for
     bool gemini;               // Gemini is set up and ready: a transcription can be asked for
     TranscribeRequest transcribe;
+    bool other_busy;           // another owner's request runs: one runs at a time, so Transcribe waits
+                               // (FOLLOUP_UI_PORT §10)
 };
 inline const IdeaItem &IdeaAt(const IdeasData &data, int index)
 {
@@ -288,7 +290,9 @@ NoteWrite SetNoteFollowUp(const char *recording_id, bool pinned);
 NoteWrite DeleteNote(const char *recording_id);
 NoteWrite MakeNoteATodo(const char *recording_id);
 // The transcription in flight lands. False when none is in flight. MarkNotesTold: the screen has shown the outcome of the
-// current generation as a toast, once for each outcome, whatever the screen's rebuilds.
+// current generation as a toast, once for each outcome, whatever the screen's rebuilds. `transcribe` is the news Notes
+// tells next: an outcome nobody has seen, held when a newer request started on the list, until it is marked, then the
+// list's own request (FOLLOUP_UI_PORT §11).
 bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkNotesTold();
 
@@ -315,7 +319,8 @@ TodoWrite SetTodoFollowUp(const char *recording_id, bool pinned);
 TodoWrite SetTodoCompleted(const char *recording_id, bool completed);
 TodoWrite DeleteTodo(const char *recording_id);
 // The transcription in flight lands. False when none is in flight. MarkTodosTold: the screen has shown the outcome of the
-// current generation as a toast, once for each outcome, whatever the screen's rebuilds.
+// current generation as a toast, once for each outcome, whatever the screen's rebuilds. `transcribe` holds an outcome
+// nobody has seen ahead of a newer request, as Notes' does.
 bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkTodosTold();
 
@@ -368,7 +373,7 @@ void MarkDetailsTold();
 //
 // Holding OK records over any screen. The earlier firmware's `recording_session_service` has phases idle, armed, recording, awaiting the tag, saving, transcribing and done; the
 // port keeps those a person can tell apart: idle, recording (the hold), choosing (the "Save recording as" sheet), saving (the write) — and a transcription after a save is the
-// request of the list the recording went to (Notes' or To-dos'), so the one-at-a-time guard of Notes, To-dos and Details sees it.
+// request of the list the recording went to (Notes' or To-dos'), so the one-at-a-time guard of Notes, To-dos, Vibe check and Details sees it.
 
 enum class RecordPhase : uint8_t { kIdle, kRecording, kChoosing, kSaving };
 // What a recording is stored as (the earlier firmware's `RecordingTag`): a to-do is stored as `kTask` and drawn "To-do".
@@ -409,6 +414,7 @@ bool FinishRecordTranscription(bool succeeded, TranscribeFailure failure = Trans
 // `request_in_flight`).
 bool TranscriptionRunning();
 // The request of the recording that was saved last — Notes' or To-dos' — and its `told`: for the news a screen tells; nullptr while none was started.
+// MarkRecordTold marks that request alone: an outcome the list holds ahead of it waits for the list.
 const TranscribeRequest *RecordTranscription();
 void MarkRecordTold();
 // The most recent save's recording id, and the tag it was stored with (a to-do is `kTask`): nullptr before the first.

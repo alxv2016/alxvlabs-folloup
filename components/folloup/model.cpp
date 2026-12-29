@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <list>
 #include <string>
 
 #include "words.h"
@@ -89,11 +90,68 @@ void Land(TranscribeRequest &req, bool succeeded, TranscribeFailure failure)
     req.told = false;
 }
 
-// The model's own requests, one for each owner, and the views the screens read.
+// The model's own requests, one for each owner, and the views the screens read. A list's view holds the news the list
+// tells next (ListNews), which is the list's request unless an outcome is held ahead of it.
 TranscribeRequest s_ideas_request = kNoRequest;
+TranscribeRequest s_notes_request = kNoRequest;
+TranscribeRequest s_todos_request = kNoRequest;
 NotesData s_notes = {kNoList, kNoRequest};
 TodosData s_todos = {kNoList, kNoRequest};
 SummaryData s_summary;  // the request is the model's; the rest is `read`'s at each Summary()
+
+// A list's outcome not yet shown, held when a newer request starts on that list, with its own copy of the recording's
+// id: the list tells it first, then the newer request's news (the person, 2026-12-29: "Keep it until shown";
+// FOLLOUP_UI_PORT §11). Held only while nobody has seen the list since it landed, so a few at most; past kMaxHeld the
+// oldest goes. A list, so a push or a pop moves no other held outcome and its id stays where its request points; an
+// empty one allocates nothing, where a deque takes internal RAM for its first block at boot.
+struct HeldOutcome {
+    TranscribeRequest request;
+    std::string id;
+};
+constexpr size_t kMaxHeld = 4;
+std::list<HeldOutcome> s_notes_held;
+std::list<HeldOutcome> s_todos_held;
+
+bool Untold(const TranscribeRequest &req)
+{
+    return (req.phase == TranscribePhase::kSucceeded || req.phase == TranscribePhase::kFailed) && !req.told;
+}
+
+// The news the list tells next: its oldest held outcome, or its own request.
+const TranscribeRequest &ListNews(const TranscribeRequest &req, const std::list<HeldOutcome> &held)
+{
+    return held.empty() ? req : held.front().request;
+}
+
+// The list has shown its next news: a held outcome goes, or its own request's outcome is told.
+void MarkListTold(TranscribeRequest &req, std::list<HeldOutcome> &held)
+{
+    if (!held.empty()) {
+        held.pop_front();
+    } else {
+        req.told = true;
+    }
+}
+
+// A list's request starts for `recording_id`, Notes' or To-dos' by `owner`. An outcome on it not yet shown is held
+// first, before the owner's id is kept again. The new request takes the generation the list will have seen once the
+// held outcomes are told, so the list tells its wait after them, when their toast goes (TellAfterToast), and never over
+// them at a redraw; with none held it is the next generation, as any start.
+void StartListRequest(LiveOwner owner, const char *recording_id, bool after_save)
+{
+    TranscribeRequest &req = owner == kLiveTodos ? s_todos_request : s_notes_request;
+    std::list<HeldOutcome> &held = owner == kLiveTodos ? s_todos_held : s_notes_held;
+    if (Untold(req)) {
+        if (held.size() == kMaxHeld) {
+            held.pop_front();
+        }
+        held.push_back({req, req.recording_id != nullptr ? req.recording_id : ""});
+        held.back().request.recording_id = held.back().id.c_str();
+    }
+    const uint32_t generation = held.empty() ? req.generation + 1 : held.back().request.generation;
+    req = {TranscribePhase::kStarted, KeepLiveId(owner, recording_id), TranscribeFailure::kGeneric, generation, false,
+           after_save};
+}
 
 }  // namespace
 
@@ -186,6 +244,7 @@ void SetLiveSticky(const LiveSticky *live)
 const NotesData &Notes()
 {
     s_notes.list = s_live_notes != nullptr ? s_live_notes->read() : kNoList;
+    s_notes.transcribe = ListNews(s_notes_request, s_notes_held);
     return s_notes;
 }
 
@@ -208,21 +267,22 @@ NoteWrite MakeNoteATodo(const char *recording_id)
 // the screen still tells the outcome as news. A row's words come with the lists.
 bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure)
 {
-    if (s_notes.transcribe.phase != TranscribePhase::kStarted) {
+    if (s_notes_request.phase != TranscribePhase::kStarted) {
         return false;
     }
-    Land(s_notes.transcribe, succeeded, failure);
+    Land(s_notes_request, succeeded, failure);
     return true;
 }
 
 void MarkNotesTold()
 {
-    s_notes.transcribe.told = true;
+    MarkListTold(s_notes_request, s_notes_held);
 }
 
 const TodosData &Todos()
 {
     s_todos.list = s_live_todos != nullptr ? s_live_todos->read() : kNoList;
+    s_todos.transcribe = ListNews(s_todos_request, s_todos_held);
     return s_todos;
 }
 
@@ -244,16 +304,16 @@ TodoWrite DeleteTodo(const char *recording_id)
 // As Notes': a to-do deleted while it was transcribed has no row to give its words to, so only the request lands.
 bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure)
 {
-    if (s_todos.transcribe.phase != TranscribePhase::kStarted) {
+    if (s_todos_request.phase != TranscribePhase::kStarted) {
         return false;
     }
-    Land(s_todos.transcribe, succeeded, failure);
+    Land(s_todos_request, succeeded, failure);
     return true;
 }
 
 void MarkTodosTold()
 {
-    s_todos.transcribe.told = true;
+    MarkListTold(s_todos_request, s_todos_held);
 }
 
 // --- Summary ----------------------------------------------------------------------------------------------------------
@@ -326,10 +386,14 @@ const IdeasData &Ideas()
     if (s_live_ideas != nullptr) {
         view = s_live_ideas->read();
     } else {
-        view = {.card = false, .items = nullptr, .count = 0, .shown = -1, .initial = 0, .wifi = false, .gemini = false, .transcribe = kNoRequest};
+        view = {.card = false, .items = nullptr, .count = 0, .shown = -1, .initial = 0, .wifi = false, .gemini = false,
+                .transcribe = kNoRequest, .other_busy = false};
     }
     LiveLink(&view.wifi, &view.gemini);
     view.transcribe = s_ideas_request;
+    // From the request that runs, never a row's "Transcribing…" mark: whose it is says whether it is Vibe check's own.
+    const TranscribeOwner running = RunningTranscription();
+    view.other_busy = running != TranscribeOwner::kNone && running != TranscribeOwner::kIdeas;
     return view;
 }
 
@@ -428,9 +492,9 @@ TranscribeRequest &RequestOfDetails()
 {
     switch (s_details_owner) {
     case kLiveNotes:
-        return s_notes.transcribe;
+        return s_notes_request;
     case kLiveTodos:
-        return s_todos.transcribe;
+        return s_todos_request;
     case kLiveIdeas:
         return s_ideas_request;
     default:
@@ -443,7 +507,7 @@ TranscribeRequest &RequestOfDetails()
 // `request_in_flight`), so a request started under one owner holds Transcribe back under the others.
 const TranscribeRequest *RunningRequest()
 {
-    const TranscribeRequest *const owners[] = {&s_ideas_request, &s_notes.transcribe, &s_todos.transcribe, &s_details_own};
+    const TranscribeRequest *const owners[] = {&s_ideas_request, &s_notes_request, &s_todos_request, &s_details_own};
     for (const TranscribeRequest *req : owners) {
         if (req->phase == TranscribePhase::kStarted) {
             return req;
@@ -455,7 +519,10 @@ const TranscribeRequest *RunningRequest()
 // The owner whose request `req` is, of those RunningRequest names.
 LiveOwner OwnerOf(const TranscribeRequest *req)
 {
-    return req == &s_ideas_request ? kLiveIdeas : req == &s_notes.transcribe ? kLiveNotes : req == &s_todos.transcribe ? kLiveTodos : kLiveDetails;
+    return req == &s_ideas_request   ? kLiveIdeas
+           : req == &s_notes_request ? kLiveNotes
+           : req == &s_todos_request ? kLiveTodos
+                                     : kLiveDetails;
 }
 
 // The live list's recording copied whole, so Details keeps its words while the list is read again under it. The undated
@@ -577,8 +644,14 @@ bool StartDetailsTranscription()
     if (s_live_transcribe == nullptr || TranscriptionRunning() || !s_live_transcribe->begin(s_details.item.recording_id)) {
         return false;
     }
-    TranscribeRequest &req = RequestOfDetails();
-    req = {TranscribePhase::kStarted, KeepLiveId(s_details_owner, s_details.item.recording_id), TranscribeFailure::kGeneric, req.generation + 1, false};
+    if (s_details_owner == kLiveNotes || s_details_owner == kLiveTodos) {
+        // A list's outcome nobody has seen is held, not replaced.
+        StartListRequest(s_details_owner, s_details.item.recording_id, false);
+    } else {
+        TranscribeRequest &req = RequestOfDetails();
+        req = {TranscribePhase::kStarted, KeepLiveId(s_details_owner, s_details.item.recording_id),
+               TranscribeFailure::kGeneric, req.generation + 1, false};
+    }
     SyncDetails();
     return true;
 }
@@ -590,10 +663,10 @@ bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure)
     (void)Details();
     const TranscribeRequest &owner = RequestOfDetails();
     const bool runs = owner.phase == TranscribePhase::kStarted;
-    if (&owner == &s_notes.transcribe && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
+    if (&owner == &s_notes_request && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
         return FinishNoteTranscription(succeeded, failure);
     }
-    if (&owner == &s_todos.transcribe && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
+    if (&owner == &s_todos_request && (runs || s_details_own.phase != TranscribePhase::kStarted)) {
         return FinishTodoTranscription(succeeded, failure);
     }
     if (&owner == &s_ideas_request && runs) {
@@ -629,7 +702,7 @@ bool IsTodo(RecordTag tag) { return tag == RecordTag::kTask; }
 
 TranscribeRequest &ListRequest(RecordTag tag)
 {
-    return IsTodo(tag) ? s_todos.transcribe : s_notes.transcribe;
+    return IsTodo(tag) ? s_todos_request : s_notes_request;
 }
 
 }  // namespace
@@ -646,10 +719,10 @@ TranscribeOwner RunningTranscription()
     if (s_ideas_request.phase == TranscribePhase::kStarted) {
         return TranscribeOwner::kIdeas;
     }
-    if (s_notes.transcribe.phase == TranscribePhase::kStarted) {
+    if (s_notes_request.phase == TranscribePhase::kStarted) {
         return TranscribeOwner::kNotes;
     }
-    if (s_todos.transcribe.phase == TranscribePhase::kStarted) {
+    if (s_todos_request.phase == TranscribePhase::kStarted) {
         return TranscribeOwner::kTodos;
     }
     return s_details_own.phase == TranscribePhase::kStarted ? TranscribeOwner::kDetails : TranscribeOwner::kNone;
@@ -739,9 +812,8 @@ RecordSaved FinishRecordSave(bool succeeded)
     if (s_last_saved == nullptr || s_live_transcribe == nullptr || !s_live_transcribe->after_save()) {
         return RecordSaved::kSaved;
     }
-    TranscribeRequest &req = ListRequest(tag);
-    const char *id = KeepLiveId(IsTodo(tag) ? kLiveTodos : kLiveNotes, s_last_saved);
-    req = {TranscribePhase::kStarted, id, TranscribeFailure::kGeneric, req.generation + 1, false, true};
+    // The list's outcome nobody has seen is held.
+    StartListRequest(IsTodo(tag) ? kLiveTodos : kLiveNotes, s_last_saved, true);
     return RecordSaved::kTranscribing;
 }
 
@@ -763,13 +835,11 @@ bool FinishRecordTranscription(bool succeeded, TranscribeFailure failure)
     return IsTodo(s_last_tag) ? FinishTodoTranscription(succeeded, failure) : FinishNoteTranscription(succeeded, failure);
 }
 
+// Record tells its own request, on whatever screen is on top: that request's outcome is told, and an outcome the list
+// holds ahead of it waits for the list (MarkNotesTold would take that one instead).
 void MarkRecordTold()
 {
-    if (IsTodo(s_last_tag)) {
-        MarkTodosTold();
-    } else {
-        MarkNotesTold();
-    }
+    ListRequest(s_last_tag).told = true;
 }
 
 const char *LastSavedRecording()

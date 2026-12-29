@@ -1,6 +1,7 @@
 #include "vibe.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "design_tokens.h"
@@ -36,9 +37,13 @@ using words::kTranscribeFailed;
 using words::kTranscribeLimit;
 using words::kTranscribing;
 using words::kTranscriptSaved;
-// The cause under "No transcript", half a line below it, while Transcribe cannot work: its linked reason (the approved strings' words box table).
+// Why Transcribe cannot work, under "No transcript", half a line below it: its linked reason (the approved strings'
+// words box table).
 constexpr const char *kNeedsGemini = "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.";
 constexpr const char *kNeedsWifi = "To transcribe it, connect to Wi-Fi.";
+// Details' busy line word for word (FOLLOUP_UI_PORT §5), broken before "it’s done." as the approved draft has it, so no
+// word stands alone on the last line (FOLLOUP_UI_PORT §10).
+constexpr const char *kOtherBusy = "Another recording is being transcribed. Try again when\nit\xE2\x80\x99s done.";
 
 // The page: the card stands where the glass has room between the title and the footer, `lg` under the title, down to the footer's top, as the approved draft
 // has it. Coordinates inside it are the card's own, its top-left corner the origin (card.h).
@@ -61,7 +66,8 @@ struct State {
     card::Surface surface{};
     card::Header header{};
     widgets::TextView words{};
-    lv_obj_t *reason = nullptr;  // the cause under "No transcript", half a line below it, in the same type; shown while Transcribe cannot work for want of Wi-Fi or Gemini
+    lv_obj_t *reason = nullptr;  // why Transcribe cannot work, half a line below "No transcript", in the same type
+                                 // (LineOf)
     lv_obj_t *empty = nullptr;
     lv_obj_t *delete_button = nullptr, *refresh = nullptr, *follow_up = nullptr, *follow_up_tonal = nullptr, *transcribe = nullptr;
     lv_obj_t *footer = nullptr;
@@ -98,13 +104,25 @@ const char *CauseOf(const IdeasData &data)
     return data.gemini ? nullptr : kNeedsGemini;
 }
 
-// Transcribe is disabled while a transcription is being made and while Wi-Fi or Gemini is missing (FOLLOUP_UI_PORT §10).
-bool TranscribeOff(const IdeasData &data, const IdeaItem &idea)
+// The line under "No transcript" while Transcribe cannot work: Wi-Fi or Gemini missing, then another owner's request.
+// nullptr when it can.
+const char *LineOf(const IdeasData &data)
 {
-    return AudioOnly(idea) && (Busy(data) || CauseOf(data) != nullptr);
+    if (const char *cause = CauseOf(data); cause != nullptr) {
+        return cause;
+    }
+    return data.other_busy ? kOtherBusy : nullptr;
 }
 
-// The words box's text: the transcript, "Transcribing…" or "No transcript". The cause under "No transcript" is a block of its own (`s.reason`).
+// Transcribe is disabled while a transcription is being made, this screen's or another owner's, and while Wi-Fi or
+// Gemini is missing (FOLLOUP_UI_PORT §10).
+bool TranscribeOff(const IdeasData &data, const IdeaItem &idea)
+{
+    return AudioOnly(idea) && (Busy(data) || LineOf(data) != nullptr);
+}
+
+// The words box's text: the transcript, "Transcribing…" or "No transcript". The line under "No transcript" is a block
+// of its own (`s.reason`).
 const char *WordsOf(const IdeaItem &idea)
 {
     switch (idea.words_state) {
@@ -130,15 +148,19 @@ const IdeaItem *Shown()
     return Showing(data) ? &IdeaAt(data, data.shown) : nullptr;
 }
 
-// Why Transcribe is disabled, said in words the screen already shows and linked to it: the toast showing while a transcription is made, the cause under "No
-// transcript" while Wi-Fi or Gemini is missing. Nothing when it is enabled or hidden. Called after every toast is shown (Toast), since a new toast deletes the words
-// of the one it replaces and the link goes with them, and again at the end of Apply.
+// Why Transcribe is disabled, said in words the screen already shows and linked to it: the toast showing while this
+// screen's transcription is made; "Transcribing…" in the box when another owner is transcribing the idea on show; else
+// the line under "No transcript". Nothing when it is enabled or hidden. Called after every toast is shown (Toast),
+// since a new toast deletes the words of the one it replaces and the link goes with them, and again at the end of
+// Apply.
 void LinkReason(const IdeasData &data)
 {
     lv_obj_t *reason = nullptr;
     const IdeaItem *idea = Showing(data) ? &IdeaAt(data, data.shown) : nullptr;
     if (idea != nullptr && TranscribeOff(data, *idea)) {
-        reason = Busy(data) ? widgets::ToastNow().words : s.reason;
+        reason = Busy(data)                                ? widgets::ToastNow().words
+                 : idea->words_state == IdeaWords::kPending ? s.words.label
+                                                            : s.reason;
     }
     widgets::LinkDisabledReason(s.transcribe, reason);
 }
@@ -219,8 +241,9 @@ void ShowFoot(bool shown, bool audio_only)
 }
 
 // Transcribe is disabled, in the kit's disabled face, while a transcription is made and while Wi-Fi or Gemini is missing. Disabled it is never focused: the
-// ring moves to Follow up beside it, and while the request is made the focus waits there and goes back to Transcribe when it ends, if the person has not moved it.
-// A button disabled for a cause gets no focus back when the cause clears (Summary's Summarize does the same).
+// ring moves to Follow up beside it, and while this screen's request is made the focus waits there and goes back to
+// Transcribe when it ends, if the person has not moved it. A button disabled for a cause, another owner's request among
+// them, gets no focus back when the cause clears (Summary's Summarize does the same).
 void ShowTranscribe(const IdeasData &data, const IdeaItem &idea)
 {
     // The focus waits whether or not the ring shows on it: a ring off under a toast is shown again when the toast goes, by its 5 s or a press (SetButtonOff).
@@ -274,13 +297,17 @@ void ShowDeck(const IdeasData &data)
         s.words_body = body;
         widgets::SetTextViewRole(s.words, body ? widgets::TextRole::kBody : widgets::TextRole::kTitle);
     }
-    widgets::SetTextView(s.words, WordsOf(idea));
-    // Under "No transcript", while Transcribe cannot work for want of Wi-Fi or Gemini, the cause stands as a block of its own.
-    const char *cause = idea.words_state == IdeaWords::kNone ? CauseOf(data) : nullptr;
-    if (cause != nullptr) {
-        lv_label_set_text(s.reason, cause);
+    // Set only when they change: setting them pages from the top, and a redraw for another owner's request must leave a
+    // person reading where they are.
+    if (std::strcmp(lv_label_get_text(s.words.label), WordsOf(idea)) != 0) {
+        widgets::SetTextView(s.words, WordsOf(idea));
     }
-    set_hidden(s.reason, cause == nullptr);
+    // Under "No transcript", while Transcribe cannot work, why stands as a block of its own.
+    const char *line = idea.words_state == IdeaWords::kNone ? LineOf(data) : nullptr;
+    if (line != nullptr) {
+        lv_label_set_text(s.reason, line);
+    }
+    set_hidden(s.reason, line == nullptr);
     ShowFoot(true, AudioOnly(idea));
     ShowTranscribe(data, idea);
 }

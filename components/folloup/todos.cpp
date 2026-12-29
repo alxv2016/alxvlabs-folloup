@@ -27,6 +27,9 @@ constexpr const char *kIncompleted = "Marked incomplete";
 // The screen's parts and the acting to-do: the shared RecordingsPage (timeline_page.h), with the steps it shares with Notes.
 RecordingsPage s;
 
+// To-dos' transcription news, as the list tells it next.
+const TranscribeRequest &News() { return Todos().transcribe; }
+
 // A write that changes the list's rows, answered as Notes' are (AnswerWrite): refused, an error and the screen as it was; done, the screen shows the list as it now is, on the
 // to-do that stands where the acted-on one did (`leaves`: the to-do is gone from the list) and says so.
 void TellWrite(TodoWrite answer, bool leaves, const char *done, const char *failed, const char *no_card)
@@ -35,14 +38,17 @@ void TellWrite(TodoWrite answer, bool leaves, const char *done, const char *fail
         return;
     }
     const TodosData &data = Todos();
+    s.hold_news = true;  // the write's own news comes first; an outcome not yet told follows it
     Apply(data, Status(), FocusAfter(s, data.list, leaves));
-    TellDone(s, done);
+    s.hold_news = false;
+    TellDone(s, done);  // an outcome held follows this toast (OnToastGone)
 }
 
-// An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again.
+// A toast has gone, at a press or after its 5 s: an outcome held for To-dos is told next, or the wait shows again while
+// the transcription runs.
 void OnToastGone()
 {
-    TellWaitAgain(s.root, kFooterToastLowest, Todos().transcribe);
+    TellAfterToast(s, News, MarkTodosTold);
 }
 
 // Delete was answered: the recording goes if the model takes it.
@@ -118,11 +124,15 @@ void OnEnter(void *)
     }
 }
 
-// An overlay over To-dos closed: a list that changed under it shows now.
+// An overlay over To-dos closed: a list that changed under it shows now, and an outcome not yet told waits for what
+// the overlay was opened for — a sheet's pick acts after its close (TellAfterOverlay).
 void OnCovered(bool covered, void *)
 {
     if (!covered) {
+        s.hold_news = true;
         ShowIfStale();
+        s.hold_news = false;
+        TellAfterOverlay(s, News, MarkTodosTold);
     }
 }
 
@@ -141,9 +151,12 @@ std::unique_ptr<router::Screen> Make()
     return router::MakeScreen(Create, OnEnter, nullptr, OnCovered);
 }
 
-void Apply(const TodosData &data, const widgets::DeviceStatus &status, int focus)
+void Apply(const TodosData &data, const widgets::DeviceStatus &status, int focus, bool hold_news)
 {
+    const bool held = s.hold_news;
+    s.hold_news = held || hold_news;
     ApplyRecordingsPage(s, data.list, data.transcribe, status, focus, kNoTodos, MarkTodosTold);
+    s.hold_news = held;
 }
 
 void Reload()
@@ -173,6 +186,8 @@ bool ShowIfStale()
     Reload();
     return true;
 }
+
+bool OutcomeStanding() { return OutcomeStands(s); }
 
 lv_obj_t *Root() { return s.root; }
 lv_obj_t *Footer() { return s.footer; }

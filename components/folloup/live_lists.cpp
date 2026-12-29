@@ -475,7 +475,8 @@ void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
              .initial = initial_,
              .wifi = false,
              .gemini = false,
-             .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false}};
+             .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false},
+             .other_busy = false};
 }
 
 // The old's `SelectRandomIdea`: one at random, and the next one round when that is the one on show and another is

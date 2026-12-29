@@ -5,6 +5,7 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "lock_screen.h"
 #include "lvgl_display.h"
 #include "news.h"
 #include "router/router.h"
@@ -114,6 +115,9 @@ void OnPageDelete(lv_event_t *e)
     RecordingsPage *page = static_cast<RecordingsPage *>(lv_event_get_user_data(e));
     if (lv_event_get_target_obj(e) == page->root) {
         widgets::ClearToastGone(page->toast_gone);
+        if (page->tell_timer != nullptr) {
+            lv_timer_delete(page->tell_timer);
+        }
         *page = RecordingsPage{};
     }
 }
@@ -136,6 +140,9 @@ const FollowupItem *FindRecording(const FollowupsData &data, const char *id)
 void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *title, bool no_checkbox, widgets::TimelineOpen open, widgets::Glyph glyph, const char *empty_words,
                           void (*toast_gone)())
 {
+    if (page.tell_timer != nullptr) {  // the screen before it is deleted late, after this one is built
+        lv_timer_delete(page.tell_timer);
+    }
     page = RecordingsPage{};
     page.root = root;
     page.toast_gone = toast_gone;
@@ -169,6 +176,7 @@ bool ReturnedTo(RecordingsPage &page)
     }
     widgets::SetToastGone(page.toast_gone);
     page.generation_seen = false;
+    page.outcome_up = false;  // a screen that covered it took its toast away
     return true;
 }
 
@@ -224,6 +232,96 @@ bool OnTop(lv_obj_t *root)
     return root != nullptr && lv_screen_active() == root && !router::OverlayOpen();
 }
 
+namespace {
+
+bool UntoldOutcome(const TranscribeRequest &req)
+{
+    return (req.phase == TranscribePhase::kSucceeded || req.phase == TranscribePhase::kFailed) && !req.told;
+}
+
+// A toast that leaves by itself stands on the list on top — an outcome's, a write's, a save's: an outcome not yet told
+// waits for it, and the list's toast_gone tells it as it goes (TellAfterToast). A wait is never one: an outcome replaces it.
+bool ToastStands(const RecordingsPage &page)
+{
+    return OnTop(page.root) && widgets::ToastTimed();
+}
+
+// What an untold outcome waits for, in a redraw and in the tell timer alike: a toast standing (above), or a save's
+// wait while the save runs. As the save lands (record.cpp's LandSave) its "Recording saved" or failure comes first and
+// the outcome after it goes; a save that starts a transcription tells the outcome over the wait, and its own
+// "Transcribing…" after it.
+bool ToastToWaitFor(const RecordingsPage &page)
+{
+    return ToastStands(page) || (widgets::ToastWaiting() && Record().phase == RecordPhase::kSaving);
+}
+
+// The list tells `transcribe`, the generation it is now seeing. A copy is told: marking it can drop the held outcome the
+// model's view points into.
+void TellNews(RecordingsPage &page, const TranscribeRequest &transcribe, void (*mark_told)())
+{
+    const TranscribeRequest told = transcribe;
+    page.generation_seen = true;
+    page.generation = told.generation;
+    page.outcome_up = UntoldOutcome(told);
+    TellTranscription(page.root, kFooterToastLowest, told, mark_told);
+}
+
+// Whether LVGL last read any of its input devices as pressed: a finger on the glass or a key held. The state changes
+// only when that device's read timer runs.
+bool AnyIndevPressed()
+{
+    for (lv_indev_t *in = lv_indev_get_next(nullptr); in != nullptr; in = lv_indev_get_next(in)) {
+        if (lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The outcome TellAfterToast or TellAfterOverlay left waiting, once the press that took the toast away, or the
+// overlay's pick, has done what it does: a finger is told as it lands and a key as it goes down or, for OK, comes up,
+// before the screen acts on it. The page's one timer runs at LVGL's own read period, so the input is read again between
+// its runs, until nothing is pressed and the unlock sound has played (its cue would cut that sound); then it goes. A
+// list that press left or covered keeps the outcome untold, for its next showing (stale, or its return). A toast that
+// leaves by itself tells it when it goes, and a save's wait when the save lands; any other wait it replaces.
+void TellOutcomeLater(lv_timer_t *timer)
+{
+    RecordingsPage &page = *static_cast<RecordingsPage *>(lv_timer_get_user_data(timer));
+    if (AnyIndevPressed() || lock_screen::UnlockSounding()) {
+        return;
+    }
+    lv_timer_delete(timer);
+    page.tell_timer = nullptr;
+    if (page.root == nullptr || page.news == nullptr) {
+        return;
+    }
+    const TranscribeRequest &transcribe = page.news();
+    if (!UntoldOutcome(transcribe)) {
+        return;
+    }
+    if (!OnTop(page.root)) {
+        page.stale = true;
+        return;
+    }
+    if (ToastToWaitFor(page)) {
+        return;  // a timed toast tells it when it goes; a save's wait when the save lands
+    }
+    TellNews(page, transcribe, page.mark_told);  // the outcome replaces a wait, its own request's among them
+}
+
+// The outcome `news()` gives is told by the page's one timer, once the input is up, the unlock sound has played and the
+// list is free for it.
+void WaitToTell(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)())
+{
+    page.news = news;
+    page.mark_told = mark_told;
+    if (page.tell_timer == nullptr) {
+        page.tell_timer = lv_timer_create(TellOutcomeLater, LV_DEF_REFR_PERIOD, &page);
+    }
+}
+
+}  // namespace
+
 void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const TranscribeRequest &transcribe, const widgets::DeviceStatus &status, int focus,
                          const char *empty_words, void (*mark_told)())
 {
@@ -239,9 +337,39 @@ void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const 
     page.stale = false;  // the list as it is now is drawn: an overlay closing need not draw it again
     SetFooterMic(page.footer, list.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     if (!page.generation_seen || transcribe.generation != page.generation) {
-        page.generation_seen = true;
-        page.generation = transcribe.generation;
-        TellTranscription(page.root, kFooterToastLowest, transcribe, mark_told);
+        // Under an overlay, a toast shown with it would be covered in the pass: its close tells it (TellAfterOverlay).
+        const bool covered = lv_screen_active() == page.root && router::OverlayOpen();
+        if (UntoldOutcome(transcribe) && (page.hold_news || covered || ToastToWaitFor(page))) {
+            return;  // told after the caller's toast, the overlay's close, the toast standing or the save's wait
+                     // (TellAfterToast, TellAfterOverlay, LandSave); the generation stays unseen till then
+        }
+        TellNews(page, transcribe, mark_told);
+    }
+}
+
+bool OutcomeStands(const RecordingsPage &page)
+{
+    return page.outcome_up && OnTop(page.root) && widgets::ToastTimed();
+}
+
+void TellAfterToast(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)())
+{
+    page.outcome_up = false;
+    if (page.root == nullptr) {
+        return;
+    }
+    const TranscribeRequest &transcribe = news();
+    if (UntoldOutcome(transcribe)) {
+        WaitToTell(page, news, mark_told);
+        return;
+    }
+    TellWaitAgain(page.root, kFooterToastLowest, transcribe);
+}
+
+void TellAfterOverlay(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)())
+{
+    if (page.root != nullptr && UntoldOutcome(news())) {
+        WaitToTell(page, news, mark_told);
     }
 }
 

@@ -24,8 +24,9 @@ std::unique_ptr<router::Screen> Make();
 // whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status);
 
-// The model's deck changed under the screen (FOLLOUP_UI_PORT §19, Vibe check's deck): shown at once when the screen is
-// on top with no overlay over it, and otherwise at ShowIfStale once the overlay has closed (APP_ARCHITECTURE §7).
+// The model's deck changed under the screen (FOLLOUP_UI_PORT §19, Vibe check's deck), another owner's request
+// started or ended (FOLLOUP_UI_PORT §10), or Wi-Fi or Gemini came or went: shown at once when the screen is on top with no overlay over it, and
+// otherwise at ShowIfStale once the overlay has closed (APP_ARCHITECTURE §7).
 // Under the display's lock; each returns whether it drew.
 bool DeckChanged();
 bool ShowIfStale();

@@ -27,6 +27,7 @@
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/model.h"
+#include "../../components/folloup/record.h"
 #include "../../components/folloup/request_button.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
@@ -349,7 +350,7 @@ std::string ShownId()
 // A transcription left running ends, failed, on the screen that asked for it, which tells it: the next screen built opens on no news.
 void LandRequest()
 {
-    if (folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kStarted) {
+    if (folloup::RunningTranscription() != folloup::TranscribeOwner::kNone) {
         world::TranscriptionEnds("");
         Settle();
     }
@@ -1309,6 +1310,203 @@ void TestNoTranscribe()
     Check(widgets::DisabledReason(P().transcribe) == nullptr, "and no reason is linked");
 }
 
+// --- Another owner's transcription (FOLLOUP_UI_PORT §10) -----------------------------------------------------------
+
+// The line's words are Details' (FOLLOUP_UI_PORT §5), broken before "it’s done." on Vibe check.
+constexpr const char *kBusyLine = "Another recording is being transcribed. Try again when\nit\xE2\x80\x99s done.";
+constexpr const char *kNoteId = "20261129-083000-2a01";
+
+// The card holds a note beside the idea, and Details' own Transcribe runs for `id`: another owner's request than Vibe
+// check's.
+void BusyElsewhere(const Scene &scene, const char *id)
+{
+    Prepare(scene, false);
+    world::listing.push_back(world::Recording(kNoteId, RecordingTag::kNote, world::At(2026, 11, 29, 8, 30), 5000, ""));
+    Relist();
+    Check(folloup::OpenDetails(id) && folloup::StartDetailsTranscription(),
+          std::string("Details' own Transcribe starts for ") + id);
+    Settle();
+}
+
+// Vibe check entered over the card as it is, as Open() leaves it: the session on the one idea listed, then the others
+// listed under the screen.
+void Enter(const Scene &scene)
+{
+    router::PushRoute("vibe-check");
+    Settle();
+    const std::vector<recording_archive_service::RecordingEntry> card = world::listing;
+    world::listing.clear();
+    for (int i = 0; i < scene.ideas; ++i) {
+        world::listing.push_back(IdeaOnCard(i, scene));
+    }
+    for (const auto &entry : card) {
+        if (entry.metadata.recording_id == kNoteId) {
+            world::listing.push_back(entry);
+        }
+    }
+    const size_t kept = world::listing.size();
+    for (int k = 0; k < scene.begun - scene.ideas; ++k) {
+        world::listing.push_back(Extra(k));
+    }
+    Relist();
+    world::listing.resize(kept);
+    Relist();
+}
+
+// Another recording is transcribing: Transcribe is disabled, the line under "No transcript" says why and is its linked
+// reason, the focus opens on Follow up, and no toast or sound is added. When that request ends, with Vibe check on top
+// and its own list unchanged, the line goes and Transcribe is back; no focus is given back.
+void TestOtherBusy()
+{
+    BusyElsewhere(kV4, kNoteId);
+    const int ok0 = s_success, bad0 = s_error;
+    Enter(kV4);
+    const folloup::vibe::Parts p = P();
+    Check(folloup::Ideas().other_busy && folloup::Ideas().transcribe.phase != folloup::TranscribePhase::kStarted,
+          "another owner's request runs, not Vibe check's own");
+    Check(Words() == "No transcript" && !Hidden(p.reason) && TextOf(p.reason) == kBusyLine,
+          "busy elsewhere: the box says No transcript and the line under it (" + Words() + " / " + TextOf(p.reason) +
+              ")");
+    Check(!Hidden(p.transcribe) && lv_obj_has_state(p.transcribe, LV_STATE_DISABLED) &&
+              widgets::DisabledReason(p.transcribe) == p.reason,
+          "busy elsewhere: Transcribe is disabled, the line its linked reason");
+    Check(lv_group_get_focused(lvgl_display::Group()) == p.follow_up_tonal &&
+              !lv_obj_has_state(p.follow_up_tonal, LV_STATE_FOCUS_KEY),
+          "busy elsewhere: the screen opens on Follow up with no ring");
+    Check(!widgets::ToastShowing() && s_success == ok0 && s_error == bad0,
+          "busy elsewhere: no toast and no sound of Vibe check's own");
+    Check(Coords(p.reason).y1 - Coords(p.words.label).y2 - 1 == 20 &&
+              Coords(p.reason).W() == Coords(p.words.label).W(),
+          "busy elsewhere: the cause's place and width");
+    Check(Coords(p.reason).H() == 4 * ui::LineBox(ui::Type::kBody),
+          "busy elsewhere: the line takes four lines of `body` (" + N(Coords(p.reason).H()) + " px)");
+    SaveFrame("v14_other_busy");
+    Check(Same(Walk(p.words.root), {p.words.root, p.delete_button, p.refresh, p.follow_up_tonal, Tile(0), Tile(1),
+                                    Tile(2), Tile(3), Tile(4)}),
+          "busy elsewhere: the walk skips the disabled Transcribe");
+    Ring(p.follow_up_tonal);
+    SaveFrame("v14_other_busy_ring");
+    Click(p.transcribe);  // a press that reaches it anyway
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kDetails && !widgets::ToastShowing() &&
+              Words() == "No transcript",
+          "busy elsewhere: a press starts nothing");
+    world::TranscriptionEnds("A note's words.");
+    Settle();
+    Check(!folloup::Ideas().other_busy && Hidden(p.reason) && !lv_obj_has_state(p.transcribe, LV_STATE_DISABLED) &&
+              widgets::DisabledReason(p.transcribe) == nullptr,
+          "the other request ends with Vibe check on top: the line goes and Transcribe is enabled again");
+    Check(lv_group_get_focused(lvgl_display::Group()) == p.follow_up_tonal &&
+              lv_obj_has_state(p.follow_up_tonal, LV_STATE_FOCUS_KEY),
+          "the focus and its ring stay on Follow up: nothing is given back");
+    Check(!widgets::ToastShowing() && s_success == ok0 && s_error == bad0,
+          "the other request's end adds no toast and no sound");
+    UnringAll();
+    SaveFrame("v14_ended");
+}
+
+// Wi-Fi, then Gemini, then the other recording: a missing cause outranks the busy line.
+void TestOtherBusyCauses()
+{
+    const struct {
+        Scene scene;
+        const char *cause;
+        const char *frame;
+    } rows[] = {
+        {kV12, "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.", "v14_busy_no_gemini"},
+        {kV13, "To transcribe it, connect to Wi-Fi.", "v14_busy_no_wifi"}};
+    for (const auto &row : rows) {
+        Scene ready = row.scene;
+        ready.bar = Bar::kB1;
+        BusyElsewhere(ready, kNoteId);
+        Link(row.scene.bar);
+        Enter(row.scene);
+        const folloup::vibe::Parts p = P();
+        Check(folloup::Ideas().other_busy && TextOf(p.reason) == row.cause && !Hidden(p.reason) &&
+                  widgets::DisabledReason(p.transcribe) == p.reason,
+              std::string(row.frame) + ": the cause stands, not the busy line (" + TextOf(p.reason) + ")");
+        SaveFrame(row.frame);
+    }
+}
+
+// The idea on show is the one another owner transcribes: its box says "Transcribing…", which is Transcribe's reason,
+// with no line under it and no toast.
+void TestSameIdeaElsewhere()
+{
+    BusyElsewhere(kV4, kSix[2].id);
+    Enter(kV4);
+    const folloup::vibe::Parts p = P();
+    Check(Words() == "Transcribing\xE2\x80\xA6" && Hidden(p.reason),
+          "the same idea elsewhere: the box says Transcribing\xE2\x80\xA6 and no line (" + Words() + ")");
+    Check(!Hidden(p.transcribe) && lv_obj_has_state(p.transcribe, LV_STATE_DISABLED) &&
+              widgets::DisabledReason(p.transcribe) == p.words.label,
+          "the same idea elsewhere: Transcribe is disabled, the box's word its linked reason");
+    Check(!widgets::ToastShowing() && lv_group_get_focused(lvgl_display::Group()) == p.follow_up_tonal,
+          "the same idea elsewhere: no toast, and the focus on Follow up");
+    SaveFrame("v15_same_busy");
+}
+
+// A save over Vibe check starts its transcription, Notes' request: the screen is drawn in the save's own frame, before
+// any listing changes its deck, and the focus leaves Transcribe for Follow up with its ring and is not given back when
+// that request ends.
+void TestSaveStartsElsewhere()
+{
+    Prepare(kV4, false);
+    world::listing.push_back(world::Recording(kNoteId, RecordingTag::kNote, world::At(2026, 11, 29, 8, 30), 5000, ""));
+    world::tag_writes_card = true;
+    world::tag_transcribes = true;
+    Enter(kV4);
+    KeyDown();  // the buttons are the input
+    Ring(P().transcribe);
+    folloup::record::Begin();
+    Settle();
+    s_ms += 2840;
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Check(widgets::SelectSheetOpen(), "the save sheet opens over Vibe check");
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 2));  // Idea
+    world::DrawFrame();  // "Saving…" is on the glass: the write runs
+    Settle();
+    const folloup::vibe::Parts p = P();
+    Check(folloup::RunningTranscription() == folloup::TranscribeOwner::kNotes,
+          "the saved idea's transcription runs, Notes' request");
+    Check(!Hidden(p.reason) && TextOf(p.reason) == kBusyLine && lv_obj_has_state(p.transcribe, LV_STATE_DISABLED) &&
+              widgets::DisabledReason(p.transcribe) == p.reason,
+          "the save starts it with Vibe check on top: the line shows and Transcribe is disabled, before any listing");
+    Check(lv_group_get_focused(lvgl_display::Group()) == p.follow_up_tonal,
+          "the focus leaves Transcribe for Follow up");
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6",
+          "the save's own wait stands over the foot (" + ToastWords() + ")");
+    Check(!lv_obj_has_state(p.follow_up_tonal, LV_STATE_FOCUS_KEY) && widgets::ToastHoldsRing(p.follow_up_tonal),
+          "no ring shows over the wait: the toast holds Follow up's");
+    world::Poll();  // the listing brings the saved idea into the deck
+    Settle();
+    SaveFrame("v16_saved_busy");
+    world::TranscriptionEnds("A note's words.");
+    Settle();
+    Check(Hidden(p.reason) && !lv_obj_has_state(p.transcribe, LV_STATE_DISABLED) && ToastWords() == "Transcript saved",
+          "it ends: the line goes and Transcribe is back under the save's outcome toast (" + ToastWords() + ")");
+    Check(lv_group_get_focused(lvgl_display::Group()) == p.follow_up_tonal, "the focus stays on Follow up");
+}
+
+// Another owner's request ending draws Vibe check again, and a person reading a long idea stays on their page.
+void TestOtherEndKeepsPage()
+{
+    Scene scene = kV1;
+    scene.long_first = true;
+    BusyElsewhere(scene, kNoteId);
+    Enter(scene);
+    Read(1);
+    Check(widgets::TextViewPage(P().words) == 1, "the long idea is open on its second page");
+    world::TranscriptionEnds("A note's words.");
+    Settle();
+    Check(!folloup::Ideas().other_busy && widgets::TextViewPage(P().words) == 1,
+          "the other request ends: the page stays (" + N(widgets::TextViewPage(P().words)) + ")");
+    CloseReading();
+}
+
 // The empty panel and the card's absence: the full panel, the bulb over its line, centred; no foot.
 void TestEmpty()
 {
@@ -1459,6 +1657,11 @@ void RunChecks()
     TestBlockedEnding();
     TestGeminiChangeRedraws();
     TestNoTranscribe();
+    TestOtherBusy();
+    TestOtherBusyCauses();
+    TestSameIdeaElsewhere();
+    TestSaveStartsElsewhere();
+    TestOtherEndKeepsPage();
     TestEmpty();
     TestExtremes();
     TestRoute();
@@ -1500,6 +1703,7 @@ int main()
     app_hooks::OnHomeEntered(folloup::home::Enter);
     world::Reset();
     world::Boot();  // the live model installs its boot steps before the shell seals the hooks, as on the device
+    folloup::record::Install();  // for the save that starts a transcription while Vibe check is on top
     app_hooks::Seal();
     if (router::SetRoot(router::MakeScreen(screen_home::Build, screen_home::Enter)) != ESP_OK) {
         std::printf("vibe test: home did not build\n");

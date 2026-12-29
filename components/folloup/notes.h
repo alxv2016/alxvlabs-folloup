@@ -17,8 +17,9 @@ namespace folloup::notes {
 std::unique_ptr<router::Screen> Make();
 // Shows `data` and `status` in place — the lists read again, or a recording flagged, moved or deleted — landing on recording `focus` across every day (-1: the first). A
 // transcription's news is told once for each change of `data.transcribe.generation`, an outcome only once in all (the model's `told`), and a wait whenever the screen is
-// built while it lasts. Does nothing when the screen is not up.
-void Apply(const NotesData &data, const widgets::DeviceStatus &status, int focus = -1);
+// built while it lasts. `hold_news`: a transcription's outcome not yet told is left for the toast the caller tells next,
+// and told when that toast goes (FOLLOUP_UI_PORT §11). Does nothing when the screen is not up.
+void Apply(const NotesData &data, const widgets::DeviceStatus &status, int focus = -1, bool hold_news = false);
 // Shows the model's list again, the focus kept on its recording (FOLLOUP_UI_PORT §19). Under the display's lock.
 void Reload();
 // The model's list changed under the screen: shown at once when the screen is on top with no overlay over it, and
@@ -26,6 +27,9 @@ void Reload();
 // §7). Under the display's lock; each returns whether it drew.
 bool ListChanged();
 bool ShowIfStale();
+// The list is on top showing a transcription's outcome that has yet to leave (OutcomeStands): news of a save's request
+// waits for it.
+bool OutcomeStanding();
 // What the screen holds, for the tests; nullptr while it is not up.
 lv_obj_t *Root();
 lv_obj_t *Footer();
