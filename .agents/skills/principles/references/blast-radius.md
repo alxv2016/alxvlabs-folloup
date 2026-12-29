@@ -71,7 +71,7 @@ Take each fact the change's safety depends on as far down this ladder as is chea
 
 | The change reaches | Look also at |
 | --- | --- |
-| A design token | DESIGN.md's front matter and `design_tokens.h` together, held equal by `tests/host/token_parity.py`; every widget and screen that uses it by role; its contrast pairs on both refreshes; the header's `static_assert`s across tokens; a literal that copied it ([STICKY_DESIGN_TOKENS §6](../../../../docs/STICKY_DESIGN_TOKENS.md#6-the-token-header)) |
+| A design token | DESIGN.md's front matter and `design_tokens.h` together, held equal by `tests/host/token_parity.py`; every widget and screen that uses it by role; its contrast pairs on both refreshes; the header's `static_assert`s across tokens; a literal that copied it ([DESIGN_BRIEF §15](../../design-system/references/brief.md#15-tokens-in-code)) |
 | A widget | Every screen that builds it, a default argument callers rely on, the host tests that drive it, the agent deck's original, and the press look, sound cue and focus ring it carries |
 | A string | Its narrowest place, a label's width in the content column, a toast past three lines, a long network name paged by whole words, a host test that finds a control by its text |
 | A route or a console word | A route id (`settings.wifi`) another file's `GoToRoute` or `PushRoute` names; a `key` or `clock` word that `tests/bench/console_word.py`, the `bench-runner` or a doc's walk sends; the `app_hooks::OnConsoleWord` handler that matches it |

@@ -19,6 +19,8 @@ void OnClicked(lv_event_t *e)
 }
 }  // namespace
 
+// The radio has no deck figure: it is the toggle's look as a disc, "like the switch" in the person's words. 44 px
+// across (`check-size`), `rounded.full`, with a 3 px edge (`stroke.default`) while off, its dot 16 (`check-dot`).
 lv_obj_t *MakeRadio(lv_obj_t *parent)
 {
     constexpr lv_style_selector_t kOnDisabled = static_cast<lv_style_selector_t>(LV_STATE_DISABLED) | LV_STATE_CHECKED;

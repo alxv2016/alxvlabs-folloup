@@ -11,6 +11,10 @@ namespace {
 // width less that, where the thumb is a pill wider than tall inset spacing.xs and travels spacing.toggle-width less its
 // width and two insets. So the switch keeps its input — OK, a tap, LV_STATE_CHECKED, the ring — with its own knob
 // unpainted, and a child is the thumb, as the deck's is.
+// The deck's switch is a 66 × 30 track with a 36 × 24 thumb inset 3, as its source reads; × 1.416 that is 93 × 42,
+// 51 × 34 and 4 (widgets.h gives the rule), which rounded up to the 4 px grid is a 96 × 44 track with a 52 px thumb.
+// FolloUp's is 72 × 32 with a 40 × 24 thumb inset 4 — the person's pick, 2026-12-26, smaller than that rounded track
+// (`toggle-width`, `toggle-height`, `toggle-thumb-width`, `xs`).
 constexpr int32_t kThumbHeight = dt::kSpacingToggleHeight - 2 * dt::kSpacingXs;
 constexpr int32_t kThumbOn = dt::kSpacingToggleWidth - dt::kSpacingXs - dt::kSpacingToggleThumbWidth;
 

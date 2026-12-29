@@ -8,6 +8,9 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's progress bar is a 9 px stroke (its 5-hour bar 12), 6 apart, as its source reads; × 1.416 that is 13, 17
+// and 8.5 (widgets.h gives the rule). FolloUp's is 12 (`progress`), 16 for the one that runs out first
+// (`progress-lead`), 8 apart (`sm`).
 ProgressBar MakeProgressBar(lv_obj_t *parent, int32_t width, bool lead)
 {
     ProgressBar bar{};

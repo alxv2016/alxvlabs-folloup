@@ -1,8 +1,8 @@
 // Host tests of the keyboard's pages (components/widgets/src/internal/keyboard_pages.h), on the computer with no board: six rows of
 // six slots on four pages, every letter, digit and printable ASCII symbol reachable, no two keys on one slot, the bottom row's
 // three keys equal and in the same slots on every page so a page switch keeps the place, and the one row with no keys the
-// symbols page's fourth; and the number pad, BYTE-90's four rows of four, its 99 x 102 keys, and the keys a digits-only pad disables
-// (STICKY_DESIGN_TOKENS §11).
+// symbols page's fourth; and the number pad, BYTE-90's four rows of four, its 99 x 102 keys, and the keys a digits-only
+// pad disables.
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

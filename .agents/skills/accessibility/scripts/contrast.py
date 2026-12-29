@@ -14,12 +14,12 @@ for large text (ACCESSIBILITY §2).
 Colours are hex — #rgb, #rrggbb, or #rrggbbaa over the background (alpha is composited onto it first, as LVGL blends
 it) — or a dither by name. Measure against what the glass paints under the words, not the token's name:
 
-- **A solid colour is painted by the refresh that draws it** (STICKY_DESIGN_TOKENS §2.1). LVGL draws an 8-bit grey
+- **A solid colour is painted by the refresh that draws it** (CONTRAST §1). LVGL draws an 8-bit grey
   (L8); `--refresh full` keeps its top two bits, the panel's four levels `#000000`, `#555555`, `#AAAAAA` and `#FFFFFF`
   (`PackGray`); `--refresh partial` keeps one bit, a level under 2 black and 2 or more white (`PackMono`). Without
   `--refresh` the colour is measured as given.
 - **A dither is its pattern's average in linear light, on every refresh** — locked to the glass's pixels, it is never
-  thresholded (STICKY_DESIGN_TOKENS §2.2, §4): `dither-dark` (one white pixel in four, `scale.primary.1`'s fill),
+  thresholded (CONTRAST §2, `glass_rules.h`): `dither-dark` (one white pixel in four, `scale.primary.1`'s fill),
   `dither-light` (three in four, `band`), `eighth` (seven in eight), `eighth-diamond` (seven in eight, staggered:
   `chrome`) and `sixteenth` (fifteen in sixteen). A translucent colour over a dither is refused: LVGL blends it into
   each black and white pixel, which only the glass shows.
@@ -103,7 +103,7 @@ def ratio(fg_hex: str, bg_hex: str, refresh: str | None = None) -> float:
 def self_test() -> int:
     cases = [("#000000", "#ffffff", None, 21.0), ("#ffffff", "#ffffff", None, 1.0), ("#777777", "#ffffff", None, 4.48),
              ("#767676", "#ffffff", None, 4.54), ("#000", "#fff", None, 21.0), ("#00000080", "#ffffff", None, 4.0),
-             # Each refresh (STICKY_DESIGN_TOKENS §2.2): dark grey is 7.46 on a greyscale frame and black on a partial;
+             # Each refresh (CONTRAST §2): dark grey is 7.46 on a greyscale frame and black on a partial;
              # on black it is 2.82, then nothing.
              ("#555555", "#ffffff", "full", 7.46), ("#555555", "#ffffff", "partial", 21.0),
              ("#555555", "#000000", "full", 2.82), ("#555555", "#000000", "partial", 1.0),

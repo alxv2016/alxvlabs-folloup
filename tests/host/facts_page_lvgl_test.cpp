@@ -2,7 +2,7 @@
 // row that takes the focus is one stop of the walk with the ring round its rows, in page order beside the real rows; DOWN and UP
 // reach every page and the walk wraps with no key trap; leaving a stop turns the page as leaving a row does; OK on a stop does
 // nothing; a page that has a row that takes focus has no stop of its own; and the page in words ("1 of 2") shows under a list view
-// only when its screen asks, in one place on every page (DESIGN → Components → The kit, Layout → Paging; STICKY_DESIGN_TOKENS §9).
+// only when its screen asks, in one place on every page (DESIGN → Components → The kit; DESIGN → Layout → Paging).
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp

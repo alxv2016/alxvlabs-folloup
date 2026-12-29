@@ -139,9 +139,9 @@ internals change.**
 - **Drive LVGL's real input on the host** — a `tests/host/<name>_lvgl_test.cpp` presses keys and drags through LVGL's
   own input and scroll events, and finds a control by its text or its role on the screen, as `router_lvgl_test.cpp`
   and `press_lvgl_test.cpp` do; pure rules (`key_rules.h`, `glass_rules.h`) are tested as functions.
-- **Assert what the device emits on the bench** — the frame, the serial log, the command bytes; a test that reads a
+- **Assert what the device emits on the bench** — the frame, the serial log, the command bytes. A test that reads a
   module's private struct is pinned, unless the struct is the behaviour, as the password field's wipe is
-  ([STICKY_DESIGN_TOKENS §11.5](../../../../docs/STICKY_DESIGN_TOKENS.md#115-wiping-a-typed-password)).
+  ([SECRETS §5](../../secrets-handling/references/secrets.md#5-working-copies)).
 - **The test:** run both imagined edits in your head; mutation testing runs the first one for real.
 
 ---
@@ -329,7 +329,7 @@ stopped.**
 - **Shrink the reach of state** — a return value over a mutation, a local over a member, a member over a file-scope
   static, a static over a global; derive a value instead of keeping two copies in step.
 - **State an invariant once, where it is enforced** — a `static_assert` at the token header's foot, not a comment in
-  every widget ([STICKY_DESIGN_TOKENS §6](../../../../docs/STICKY_DESIGN_TOKENS.md#6-the-token-header)).
+  every widget ([DESIGN_BRIEF §15](../../design-system/references/brief.md#15-tokens-in-code)).
 - **The test:** can a new reader answer "where does X come from?" and "what can change X?" in half a minute?
 
 ---
@@ -374,7 +374,7 @@ same change.**
   firmware depends on the old one.
 - **Leave no compatibility layer behind** — with two ways to do one thing, the next agent copies the wrong one.
 - **A token rename is one change across DESIGN.md's front matter, `design_tokens.h` and every user** — the token
-  parity check fails a one-sided rename ([STICKY_DESIGN_TOKENS §7](../../../../docs/STICKY_DESIGN_TOKENS.md#7-enforcement)).
+  parity check fails a one-sided rename ([DESIGN_BRIEF §16](../../design-system/references/brief.md#16-the-checks)).
 - **Rewrite the tests to assert the new contract**; delete the tests that guarded only the old implementation.
 - **Breakage inside a planned migration is fine** when it is scoped and the whole is checked at the end.
 - **It does not apply to what lives outside the code** — a key already written to NVS on boards in use, a console word a
@@ -516,4 +516,4 @@ advice.**
 | §12 write, then rename into place | POSIX `rename()`, atomic within one file system |
 | §12, §16 settings on a device | ESP-IDF Programming Guide: Non-Volatile Storage |
 | §11 LVGL from one task | LVGL documentation: using LVGL with an operating system and interrupts |
-| FolloUp's examples | [APP_ARCHITECTURE](../../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md), [STICKY_DESIGN_TOKENS](../../../../docs/STICKY_DESIGN_TOKENS.md), [FOLLOUP_UI_PORT](../../../../docs/FOLLOUP_UI_PORT.md) |
+| FolloUp's examples | [APP_ARCHITECTURE](../../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md), [CONTRAST](../../design-system/references/contrast.md), [FOLLOUP_UI_PORT](../../../../docs/FOLLOUP_UI_PORT.md) |

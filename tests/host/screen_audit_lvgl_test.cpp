@@ -26,25 +26,27 @@
 //   state        every focusable shows a ring when focused; no ring cut off — its outline box, focused and open for editing,
 //                inside the glass and what each ancestor lets its children draw (its box, or with LV_OBJ_FLAG_OVERFLOW_VISIBLE
 //                its box grown by its ext_draw_size), per side, in px; one ring drawn at once (BYTE-90 ui_probe's RingClip and
-//                RingCount, STICKY_DESIGN_TOKENS §9); every disabled control says why in words — inside it, just under
+//                RingCount); every disabled control says why in words — inside it, just under
 //                it, or in the words it names as its reason (widgets::LinkDisabledReason) (DESIGN → Components); a control a view's
 //                top cuts is judged in the view before it, and one the bottom edge clips is judged where its own words are in view
-//   medium       the share of the glass a ring move changes, at most kScanMaxChanged's 15 % (STICKY_DESIGN_TOKENS §5)
+//   medium the share of the glass a ring move changes, at most kScanMaxChanged's 15 % (STICKY_EPAPER_WAVEFORMS §3.4)
 // It writes .cache/harness/proxies/ui-designer.json, a PNG of each view to build/host/audit/ and of each ringed stop to
-// build/host/audit/rings/ (screen__stop_name.png, for cmp after a refactor). For the ux-designer judge it walks the routes
-// the controls push from Home, pressing each control in turn, and writes the screens opened and the presses to reach each (at most 3 deep) to
+// build/host/audit/rings/ (screen__stop_name.png, for cmp after a refactor); on the host render no stop on any screen
+// or overlay reads a ring cut or a second ring. For the ux-designer judge it walks the routes the controls push from
+// Home, pressing each control in turn, and writes the screens opened and the presses to reach each (at most 3 deep) to
 // .cache/harness/proxies/ux-designer.json. Every metric names the screens it measured ("screens"), so the wrapper,
-// .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the program
-// itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two cards, a
-// label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, a disabled button whose
-// reason stands 500 px above it, linked and not, a word a window cuts, which is no left edge, the frames gate's own failures, and each exemption of the
-// spacing and edge measures — and stops if a font box, an ink gap, a ring, a reason, an edge, the gate or an exemption reads wrong.
-// Its measures report and never fail: it exits non-zero when it cannot run, when the fixture misreads, or when the frames gate does — every view's
-// PNG hashed and held against tests/host/approved_frames.sha, the frames the person approved; a UI layer that drifts moves a pixel and stops here (DESIGN →
-// Components → The kit is the one source). The wrapper builds it alone.
-// Every FolloUp view is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b) over the services' stand-ins
-// (tests/host/stand_ins/world.h): each screen's state is set up in the world — the card's recordings, the clock, the gauge,
-// Wi-Fi, Gemini, the summaries — and the live model booted over it, so the frames are what the ported logic draws.
+// .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the
+// program itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two
+// cards, a label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, a disabled button
+// whose reason stands 500 px above it, linked and not, a word a window cuts, which is no left edge, the frames gate's
+// own failures, and each exemption of the spacing and edge measures — and stops if a font box, an ink gap, a ring, a
+// reason, an edge, the gate or an exemption reads wrong. Its measures report and never fail: it exits non-zero when it
+// cannot run, when the fixture misreads, or when the frames gate does — every view's PNG hashed and held against
+// tests/host/approved_frames.sha, the frames the person approved; a UI layer that drifts moves a pixel and stops here
+// (DESIGN → Components → The kit is the one source). The wrapper builds it alone. Every FolloUp view is drawn from the
+// live model (FOLLOUP_UI_PORT §6, step 3b) over the services' stand-ins (tests/host/stand_ins/world.h): each screen's
+// state is set up in the world — the card's recordings, the clock, the gauge, Wi-Fi, Gemini, the summaries — and the
+// live model booted over it, so the frames are what the ported logic draws.
 // host-sources: @tests/host/stand_ins/live.sources tests/host/kit_page.cpp
 // Build and run: bash tests/host/run.sh screen_audit
 

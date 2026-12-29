@@ -13,7 +13,8 @@ namespace dt = design_tokens;
 
 namespace {
 constexpr int32_t kReach = dt::kSpacingSm;  // the ring's reach: spacing.focus-offset + spacing.stroke.focus
-constexpr int32_t kRow = dt::kSpacingTarget;  // what a swipe keeps of the screenful it leaves
+// What a swipe keeps of the screenful it leaves: a toggle row, so 532 px a swipe on Settings.
+constexpr int32_t kRow = dt::kSpacingTarget;
 
 struct State {
     ScrollIndicator indicator;

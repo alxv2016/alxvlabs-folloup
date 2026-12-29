@@ -11,8 +11,8 @@ How change reaches FolloUp's e-paper glass, where nothing animates and the refre
 their reasons are kept in this skill at [references/motion.md](references/motion.md) (cited `MOTION §n`); this page
 indexes them in one-line rules and holds the steps: the refresh brief, the build, the debugging loop and the review.
 The decisions are FolloUp's own: [DESIGN.md](../../../DESIGN.md#motion) → Motion holds them,
-[STICKY_DESIGN_TOKENS §5](../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) how the firmware keeps them,
-and [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) how each controller refreshes and what it
+[STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)
+and [MOTION §13](references/motion.md#13-the-firmwares-timers) how the firmware keeps them, and [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) how each controller refreshes and what it
 costs. Those win over the reference, and the reference over this page.
 
 **The target.** The reTerminal Sticky: an ESP32-S3R8 and a 3.97-inch e-paper glass of 480 × 800 in portrait, one to
@@ -175,7 +175,7 @@ frame a change did not need, a ghost or a print — the brief, the review and th
 | --- | --- |
 | The principles, the brief, debugging, review, glossary | [references/motion.md](references/motion.md) |
 | FolloUp's motion, press, waits and sound | [DESIGN.md](../../../DESIGN.md#motion) → Motion |
-| The refresh rules as the firmware keeps them | [STICKY_DESIGN_TOKENS §5](../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) |
+| The refresh rules as the firmware keeps them | [STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits), [MOTION §13](references/motion.md#13-the-firmwares-timers) |
 | Each controller's refreshes, presets, measurements and traps | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
 | Screens, the press look in code, slide-off, overlays | [APP_ARCHITECTURE §7](../../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) |
 | Animations, paths, scrolls, style transitions | LVGL 9 source and docs — `lv_anim.h`, `lv_anim.c`, `lv_obj_scroll.h`, `lv_style.h`, `lv_display.c`; renamed functions in its `api_map` headers |

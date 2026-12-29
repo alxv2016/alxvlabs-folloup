@@ -102,7 +102,7 @@ components,tests,design,docs: the Wi-Fi list's signal, padlock and check are lar
 - tests: wifi_lvgl_test asserts the new mark sizes and the name's room; toast_lvgl_test the error mark.
 - design: DESIGN.md drops the exception that kept mock 3's small cut; Components state the new sizes.
 - Docs: DESIGN.md (Components -> Icons, Network line; Exceptions), FOLLOUP_UI_PORT §5 (a [P] row dated
-  2026-12-21), §16 (the row's marks and rooms), STICKY_DESIGN_TOKENS §9 (the network line's glyphs).
+  2026-12-21), §16 (the row's marks and rooms), `make_marks.py` (the network line's glyphs).
 
 Verified: verify.py run passes all 14 checks (build, host tests, docs, design, a11y and the rest).
 Reviews pass: code-reviewer 86, doc-reviewer 81, ui-designer 75. Approved by the person:

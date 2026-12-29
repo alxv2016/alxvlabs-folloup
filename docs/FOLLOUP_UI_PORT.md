@@ -13,9 +13,9 @@ the port's, read from it before a screen is built. [DESIGN.md](../DESIGN.md) win
 the port, and where the temporary pieces are.
 
 **Related.** [DESIGN.md](../DESIGN.md) (the rules and the Exceptions the port adds),
-[STICKY_DESIGN_TOKENS](STICKY_DESIGN_TOKENS.md) (the keyline, the badge and the banner's code, §4),
-[APP_ARCHITECTURE](APP_ARCHITECTURE.md) (the `folloup` feature, the footer's moves, §7),
-[STICKY_UI_KIT_PORT](STICKY_UI_KIT_PORT.md) (the kit the screens are built on).
+[keyline.cpp](../components/ui/keyline.cpp), [count_badge.cpp](../components/widgets/src/count_badge.cpp) and
+[banner.cpp](../components/widgets/src/banner.cpp) (the keyline, the badge and the banner's code),
+[APP_ARCHITECTURE](APP_ARCHITECTURE.md) (the `folloup` feature, the footer's moves, §7).
 
 **Stability.** Code comments cite this doc's `§n`; never renumber a section.
 
@@ -1017,7 +1017,7 @@ None in the glass.
 - **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 348 and 412 with the access point off.
 - **While Mic is off**, Wake word is disabled and shows its remembered On or Off in the disabled face with "Mic is off" under its name.
 - **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0 or 56 px with the access point off, and at 0, 56, 120 or 282 with it on. At the top, the Storage block and Format SD show under Voice, and Setup guide is cut at the foot, taking no tap. The last position leaves 12 px of white under Setup guide, 140 px with the access point on. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
-- **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; STICKY_DESIGN_TOKENS §10.4). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
+- **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; [INPUT §11.2](../.agents/skills/input-and-feedback/references/input.md#112-pages)). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
 - **A toast stands over the page's lowest rows and buttons** (DESIGN → Exceptions → The toast covers what is under it), and the focused control it covers has no ring while it does (§9).
   - **Format SD's "no card" toast covers Format SD** at both positions the page has with the access point off: the whole button at the top and its lower part at the end. So there OK on Format SD draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings Format SD again and does nothing else: no second try, no error sound, no step. A tap on what shows of Format SD, its upper part at the end, leaves the toast up and sounds the error again, as before. A tap on the card only takes it away. At the top none of Format SD shows, so a tap there does not press it. Where Format SD stands clear above the toast, at the end of the page with the access point on, its ring stays, a second OK says it again and DOWN steps on (`TestFormatNoCard` `[HOST]`).
   - **A card put in leaves that toast standing** until a press or its 5 s. A press that then reaches Format SD, a tap on what shows of it or an OK on it where it is clear, asks to format, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard` `[HOST]`).

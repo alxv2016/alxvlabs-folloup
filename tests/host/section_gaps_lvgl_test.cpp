@@ -1,5 +1,5 @@
 // Host test of the gaps between texts and between components, on LVGL's real layout with the real widgets and fonts, on the
-// computer with no board (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §4): a section heading stands `section` 48 over its
+// computer with no board (DESIGN → Layout → Spacing; LAYOUT §7.1): a section heading stands `section` 48 over its
 // place whatever gap its parent sets, and keeps `lg` when it is the first in its parent; its words start at `edge`, or `md` in for
 // the rows whose words stand there; a pair's gap is measured between the two texts' own boxes — the font's height, no leading —
 // which `Glue` takes the line boxes' leading out of; the dialog's title stands `pair-md` over its message and the message `group`

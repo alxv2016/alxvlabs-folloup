@@ -1,8 +1,8 @@
 // Host test of ui::FitLineBox (components/ui/line_box.cpp) on LVGL's real label code, on the computer with no board: the
 // spare pixels between a font's own height and its role's line box are split above and below (the odd pixel above); a dotted
-// label is one line box tall; a wrapped label is n line boxes tall for n lines — for `label` (36), `caption` (24) and
-// `caption-loose` (30) in their real Bitcount fonts (STICKY_DESIGN_TOKENS §3 gives a role's line; STICKY_DESIGN_TOKENS §9 is the line-box rule).
-// run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
+// label is one line box tall; a wrapped label is n line boxes tall for n lines — for `label` (36), `caption` (32) and
+// `caption-loose` (40) in their real Bitcount fonts (TYPOGRAPHY §6 gives a role's line; line_box.h holds the line-box
+// rule). run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
 // host-sources: components/ui/line_box.cpp components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_26.c components/ui/fonts/bitcount/bitcount_700_26.c
 // Build and run: bash tests/host/run.sh
 
@@ -178,7 +178,8 @@ int main()
     };
     Check(cases[0].line_px == 36 && cases[1].line_px == 32 && cases[2].line_px == 32 && cases[3].line_px == 40, "the line boxes are 36, 32, 32 and 40");
 
-    // `WordLift`: how much higher FitLineBox seats a word since "p" and "q" went deeper, which `SeatWord` takes back (STICKY_DESIGN_TOKENS §3).
+    // `WordLift`: how much higher FitLineBox seats a word since "p" and "q" went deeper, which `SeatWord` takes back
+    // (TYPOGRAPHY §18).
     Check(ui::WordLift(&bitcount_700_30, 36) == 1 && ui::WordLift(&bitcount_600_26, 32) == 1 && ui::WordLift(&bitcount_700_26, 32) == 1,
           "label, caption and caption-strong are seated 1 px higher by the deeper \"p\" and \"q\"");
     {

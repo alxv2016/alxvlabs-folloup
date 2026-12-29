@@ -2,7 +2,7 @@
 // (DESIGN → Focus and input). A task of their own watches them, apart from LVGL's: a refresh holds LVGL's task for up
 // to 1.6 s, and a press made inside it would wait, or be missed. The watcher ticks at the press and queues each press
 // and release, as PressButton does for the bench console; LVGL replays the queue when it next reads
-// (STICKY_DESIGN_TOKENS §5). A held UP or DOWN steps again by key_rules.h's KeyRepeat, not by LVGL's own long-press
+// (INPUT §11.1). A held UP or DOWN steps again by key_rules.h's KeyRepeat, not by LVGL's own long-press
 // repeat, which is off.
 
 #include <algorithm>
@@ -348,7 +348,7 @@ void SendPendingEnter(Keypad &pad, lv_indev_data_t *data)
 }
 
 // The step's press: a move as the first press was, with its tick, as every press has (DESIGN → Focus and input;
-// STICKY_DESIGN_TOKENS §5). No event is taken between the two reads, so the key is still the held one.
+// INPUT §11.1). No event is taken between the two reads, so the key is still the held one.
 void SendStepPress(Keypad &pad, lv_indev_data_t *data)
 {
     pad.repeat_press_next = false;

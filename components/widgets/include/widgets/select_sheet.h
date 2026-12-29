@@ -45,7 +45,10 @@ struct ActionsSheet {
     // Runs under the lock, after the sheet has closed with no row chosen: a screen change, a lock or CloseSelectSheet closed it. nullptr: none.
     ActionCancelled cancelled = nullptr;
 };
-// False, and nothing opened, when another sheet is open or the router's overlay stack is full.
+// False, and nothing opened, when another sheet is open or the router's overlay stack is full. It shares
+// OpenSelectSheet's sheet — its height for the options it has (three: 408 px, its top at y 392), its overlay and its
+// Cancel. With `no_foot`, sheet::Height(rows, false) swaps the foot and the 16 px over it for `spacing.edge`;
+// sheet_rules_test.cpp and record_lvgl_test.cpp hold that sheet's size and rows.
 bool OpenActionsSheet(const ActionsSheet &sheet);
 
 // How many rows a page holds for a field whose bottom edge is at `field_bottom` on a glass `glass_height` tall: four when the sheet

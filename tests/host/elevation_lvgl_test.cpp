@@ -1,9 +1,9 @@
 // Host test of the elevation scale's offsets (ui::AddOffset in components/ui/ui.cpp) on LVGL's real renderer, on the computer with
 // no board: each raised level draws its own dither in its band beside the box, a 2 px white keyline rings the band's outer
-// edge — shown here over a black ground, where white is visible — and the box itself is untouched (STICKY_DESIGN_TOKENS §2.1;
-// DESIGN → Elevation & Depth). The frame is read the way the glass reads it: each L8 pixel through `OneBitWhite` at its column
-// and row, one bit a pixel.
-// run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
+// edge — shown here over a black ground, where white is visible — and the box itself is untouched
+// (DESIGN → Elevation & Depth → Elevation). The frame is read the way the glass reads it: each L8 pixel through
+// `OneBitWhite` at its column and row, one bit a pixel. run.sh builds LVGL's sources from managed_components once, into
+// build/host/lvgl, and the sources named below.
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c
 // Build and run: bash tests/host/run.sh
 

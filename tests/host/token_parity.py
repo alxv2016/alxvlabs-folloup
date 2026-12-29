@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DESIGN.md's front matter and the token header hold the same tokens with the same values, both ways
-(STICKY_DESIGN_TOKENS §6, §7).
+(DESIGN_BRIEF §15, §16).
 
     python3 tests/host/token_parity.py           # DESIGN.md against components/design_tokens/include/design_tokens.h
     python3 tests/host/token_parity.py --test    # the check's own cases, on mutated copies of the real files
@@ -22,7 +22,7 @@ DESIGN = ROOT / "DESIGN.md"
 HEADER = ROOT / "components/design_tokens/include/design_tokens.h"
 
 # A colour in the header is its level: the four panel greys 0 to 3, and the three sparse dithers 4 to 6 — no panel level,
-# a fill only (STICKY_DESIGN_TOKENS §2.1). Two sparse patterns share a hex, since the eighth and the staggered eighth are
+# a fill only (CONTRAST §1). Two sparse patterns share a hex, since the eighth and the staggered eighth are
 # the same share of black, so a sparse colour's level follows the token it names, by path, not by its hex.
 LEVELS = {"#000000": 0, "#555555": 1, "#AAAAAA": 2, "#FFFFFF": 3, "#F8F8F8": 4, "#F0F0F0": 5}
 SPARSE_LEVELS = {
@@ -41,14 +41,14 @@ HEADER_ONLY = {
     "kNoShadow": "the elevation struct's value for a level with no offset; elevation.0 gives none",
     "kFocusRingReach": "derived from two spacing tokens, for the static_asserts",
     "detail::kScale": "the list of primitives the type-grid static_assert walks",
-    "kTouchSwipeDistance": "touch distances are STICKY_DESIGN_TOKENS §10's, proposed and not yet DESIGN tokens",
-    "kTouchFlickDistance": "as kTouchSwipeDistance",
-    "kTouchFlickMovement": "as kTouchSwipeDistance",
-    "kTouchFlickWindowMs": "as kTouchSwipeDistance",
-    "kRefreshPartialLimit": "the refresh policy, STICKY_DESIGN_TOKENS §5: the firmware's, not a design value",
+    "kTouchSwipeDistance": "DESIGN → Focus and input names its 64 px in prose; no front-matter token (INPUT §7)",
+    "kTouchFlickDistance": "as kTouchSwipeDistance: DESIGN → Focus and input names its 24 px",
+    "kTouchFlickMovement": "the flick's 12 px in 100 ms: kept with the code by the person's choice (INPUT §7)",
+    "kTouchFlickWindowMs": "as kTouchFlickMovement",
+    "kRefreshPartialLimit": "the refresh policy, STICKY_EPAPER_WAVEFORMS §3.7: the firmware's, not a design value",
     "kFeedbackTickMs": "as kRefreshPartialLimit",
 }
-# The refresh policy's names for three motion delays (STICKY_DESIGN_TOKENS §5): no token of their own, so each must hold
+# The refresh policy's names for three motion delays (MOTION §13): no token of their own, so each must hold
 # the value of the token symbol it names.
 ALIASES = {
     "kWaitIndicatorDelayMs": "kMotionWaitIndicatorDelayMs",
@@ -57,7 +57,7 @@ ALIASES = {
 }
 
 # A token group's field and the header struct's field it is stored in. A type token's fontFamily has no field: the one
-# family, Bitcount Single, is the fonts ui compiles (STICKY_DESIGN_TOKENS §3).
+# family, Bitcount Single, is the fonts ui compiles (TYPOGRAPHY §18).
 TYPE_FIELDS = {"fontSize": "size_px", "lineHeight": "line_px", "fontWeight": "weight"}
 ELEVATION_FIELDS = {"outline": "outline_px", "shadow": "shadow", "offset": "offset_px", "keyline": "keyline_px"}
 NOTE_FIELDS = {"wave": "wave", "hz": "hz", "hzEnd": "hz_end", "ms": "ms", "volume": "volume"}

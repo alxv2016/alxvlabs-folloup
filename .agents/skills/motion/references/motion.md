@@ -8,8 +8,8 @@ coding agents read it, through the `motion` skill, before they build, debug or r
 
 **Where it lives.** It is part of the `motion` skill, with the steps and checks that apply it: [its SKILL.md](../SKILL.md).
 The rules it applies are FolloUp's own: DESIGN → Motion (Nothing animates, Press, Waits and things that update on
-their own, Sound) holds the decisions, STICKY_DESIGN_TOKENS §5 how the firmware keeps them, and STICKY_EPAPER_WAVEFORMS
-how each controller refreshes and what it costs. Those win over this reference. What a press means and what the
+their own, Sound) holds the decisions, and STICKY_EPAPER_WAVEFORMS how the firmware picks a refresh (§3.7) and what each
+costs on each controller; §13 here says where each delay is timed. Those win over this reference. What a press means and what the
 buzzer says are the `input-and-feedback` skill's (`INPUT`, `FEEDBACK`); the floors on flashing are the
 `accessibility` skill's.
 
@@ -20,6 +20,11 @@ answer is the buzzer and the glass. The calls named are LVGL 9.6's, labelled **L
 measurements in STICKY_EPAPER_WAVEFORMS §4.
 
 **Stability.** Cite this doc as `MOTION §n`. Do not renumber; add new material under the next free number.
+
+| Tag | Meaning |
+| --- | --- |
+| `[HOST]` | Run on the computer, not the board: a host test |
+| `[?]` | Unverified — the bullet says what settles it |
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -35,6 +40,7 @@ measurements in STICKY_EPAPER_WAVEFORMS §4.
 | 10 | [Debugging on the glass](#10-debugging-on-the-glass) | Symptoms mapped to causes, the refresh log, the frame against the ink |
 | 11 | [Reviewing a change that redraws](#11-reviewing-a-change-that-redraws) | What a review checks, what it leaves alone, the order of fixes |
 | 12 | [Glossary](#12-glossary) | The words for refreshes and the press, so a brief and a review mean the same thing |
+| 13 | [The firmware's timers](#13-the-firmwares-timers) | Each delay's symbol and the code that times it |
 
 ---
 
@@ -69,7 +75,7 @@ change jumps to its end state in one frame.**
   | A scroll called with `LV_ANIM_ON` | A run of partials, one per step of the scroll | Every scroll is `LV_ANIM_OFF` — the list view's, text view's, section view's, timeline's and pager's page turns, the swipe's put-back |
   | `LV_OBJ_FLAG_SCROLL_ON_FOCUS`, on by default | Focus scrolling the page with `LV_ANIM_ON` | Removed; `ui::ShowWhenFocused` scrolls the page at once (`ui.cpp`) |
   | A switch's knob (`anim_duration` on its style) | The knob sliding across | `lv_obj_set_style_anim_duration(toggle, 0, 0)` (`toggle.cpp`) |
-  | Scroll momentum and elastic, on by default | A throw and a bounce after the finger lifts | Momentum removed on every band a finger drags; a swipe turns one page on lift (STICKY_DESIGN_TOKENS §10) |
+  | Scroll momentum and elastic, on by default | A throw and a bounce after the finger lifts | Momentum removed on every band a finger drags; a swipe turns one page on lift (`INPUT §7`) |
   | `lv_screen_load_anim` | A slide or a fade between screens | The router loads a screen with no transition (APP_ARCHITECTURE §7) |
   | A textarea's cursor, a spinner, a value set with `LV_ANIM_ON` | A blink, a spin, a glide | The text input draws a still caret; a wait says still words; a value is set with `LV_ANIM_OFF` |
 
@@ -105,19 +111,23 @@ DESIGN.md, carried by `design_tokens.h`.**
 ## 4. The press and where a change comes from
 
 **A touch is answered twice — the tick within 100 ms, then the control's pressed look in a frame of its own — and the
-press acts once that frame has landed (DESIGN → Motion → Press; STICKY_DESIGN_TOKENS §5).**
+press acts once that frame has landed (DESIGN → Motion → Press).**
 
 - **The press look is a touch's alone** — P-fill (black with white words) or P-edge (a white face inside an edge),
   from DESIGN → Components → States → Pressed. OK never draws it, nor a hold of OK, and the keyboard's keys, a list
   view's rows, a select sheet's rows and the mic are never press-looked. A disabled control, a locked screen and the
   footer's tile of the screen the person is on get the tick alone.
 - **The pressed frame is a partial, and it costs time** — a tap that acts is two partials on both boards,
-  so a full refresh comes after ten such taps. A 100 ms tap acts about 290 ms (V2.0) or 425 ms (V1.0)
-  later than without the frame, on the host's event order; on a V1.0 under a scan preset a pressed frame that changes
-  at most 15 % of the glass is drawn by scans, about 85 ms. The person accepted the cost as the tell that a tap
-  registered.
+  so a full refresh comes after ten such taps. A 100 ms tap acts 291 ms (V2.0, a partial of 381 ms) or 425 ms (V1.0,
+  515 ms) later than without the frame `[HOST]` `[?]`: the host's event order, unchecked on a board; a slower tap pays
+  less. On a V1.0 under a scan preset a pressed frame that changes at most 15 % of the glass is drawn by scans, about
+  85 ms. The person accepted the cost as the tell that a tap registered.
 - **A finger that slides off cancels at the lift**, and a second partial undraws the look; nothing acts
   (APP_ARCHITECTURE §7, Slide-off).
+- **With the keyboard open the pressed frame counts as typing** (`router::PressedLookForTouchOnly` calls
+  `NoteTyping`), though the ring moves round it count none.
+- **`TestPressedFrameCounts` in `tests/host/glass_rules_test.cpp` holds the counts** of a tap that acts and of a
+  cancelled press `[HOST]`.
 - **A hold in progress is the one press drawn while it lasts** — the footer's mic becomes the black tile while OK's
   hold records (DESIGN → Focus and input).
 - **A change appears where it belongs** — a sheet or a dialog stands on its page in one partial, the keyboard covers
@@ -139,7 +149,7 @@ refresh.**
 - **No stagger, no sequence** — a list's rows appear together; a sequence of frames costs one refresh each and reads
   as flicker.
 - **A change waits for the frame it belongs to** — news under an overlay is drawn when the overlay closes, in the frame
-  that uncovers the screen, and sounded then (STICKY_DESIGN_TOKENS §5).
+  that uncovers the screen, and sounded then (`FEEDBACK §10`).
 - **A held action is drawn at its edges** — the hold's start and its end, never a fill between, since each step of a
   fill would be a refresh.
 - **The product has one motion personality: still.** No screen asks for an effect another does not have.
@@ -147,7 +157,7 @@ refresh.**
 ## 6. Input during a refresh
 
 **A press made while the glass refreshes is kept, ticked and replayed when the refresh ends; a refresh that must wait,
-waits, and shows the latest state when it runs (DESIGN → Motion; STICKY_DESIGN_TOKENS §5).**
+waits, and shows the latest state when it runs (DESIGN → Motion; `INPUT §11.1`; STICKY_EPAPER_WAVEFORMS §3.7).**
 
 - **The input watcher reads the keys and the touch panel every 10 ms**, a task of its own above LVGL's, ticks on each
   press and queues each press and release, so a short press inside a refresh is never lost and moves focus once.
@@ -159,7 +169,7 @@ waits, and shows the latest state when it runs (DESIGN → Motion; STICKY_DESIGN
   is on the glass and the SSD1677's scans are no longer driving it, so a walk never runs ahead of what is drawn.
 - **A refresh is never dropped** — two full refreshes never run back to back (`WaitAfterFlash` holds the second for the
   first one's own measured time), and the held one draws the frame LVGL has by then.
-- **Nothing follows a finger** — a swipe is decided on lift (STICKY_DESIGN_TOKENS §10), so there is no drag to
+- **Nothing follows a finger** — a swipe is decided on lift (`INPUT §7`), so there is no drag to
   interrupt and nothing to retarget.
 - **LVGL, in an exception only:** `lv_anim_start` replaces a running animation on the same variable and exec
   callback, so a retarget starts a new `lv_anim_t` from the current value.
@@ -172,7 +182,7 @@ drains the battery.**
 - **The budget is refreshes, not frames.** LVGL's refresh period is 10 ms (`CONFIG_LV_DEF_REFR_PERIOD` in
   `sdkconfig.defaults`), but a frame waits for the glass, so the glass paces LVGL. The flush runs on LVGL's task, and LVGL starts no
   frame while one is being sent. On a V1.0 a frame waits for the first scan of its change
-  (STICKY_EPAPER_WAVEFORMS §1; STICKY_DESIGN_TOKENS §5).
+  (STICKY_EPAPER_WAVEFORMS §1, §3.7).
 - **Partials build up a trace** — the twentieth partial by the controller's waveform is followed by a full refresh
   (`kRefreshPartialLimit`), and a full refresh flashes the whole glass. Every extra partial brings that flash nearer.
 - **On a V1.0, small changes are scans** — a change of at most 15 % of the glass, between 15 and 35 °C, under a scan
@@ -328,3 +338,22 @@ left blank.**
 | Tick | `sound.tick`, the buzzer's answer to every press within 100 ms |
 | Refresh period | How often LVGL runs its timers and reads input; 10 ms here, though the glass paces the frames |
 | Flush | LVGL handing a finished frame to the display driver, which starts its refresh |
+
+---
+
+## 13. The firmware's timers
+
+**Each delay in §3 is timed in one place, or in none; the token header carries every value.**
+
+| Symbol in `design_tokens.h` | Timed by |
+| --- | --- |
+| `kMotionWaitIndicatorDelayMs` (`kWaitIndicatorDelayMs`) | Nothing: no screen has a wait indicator |
+| `kMotionSelfUpdateDelayMs` (`kSelfUpdateMinMs`) | No code enforces the floor. The bench build's sensor and power pages refresh at it (`hw_test.cpp`); a focused Wi-Fi network row with the ring showing pages a long name at it, once through (`network_row.cpp`) |
+| `kMotionClockTickDelayMs` (`kClockTickMs`) | No timer of this period: the status task reads the clock every 2 s and redraws the bars when the minute turns, so the tick stays on the minute (`live_model.cpp`) |
+| `kMotionPasswordRevealDelayMs` | An LVGL timer in `text_input.cpp` |
+| `kMotionKeyRepeatDelayMs`, `kMotionKeyRepeatPeriodMs` | `kKeyRepeatDelayUs` and `kKeyRepeatPeriodUs` in `key_rules.h`; a step that drew nothing is followed only after the delay |
+| `kMotionToastDwellDelayMs` | An LVGL timer in `toast.cpp`, its time from `ToastDwellMs` in `toast_rules.h`: 0 for a wait |
+| `kMotionSaveDwellDelayMs` | An LVGL timer in `record.cpp`, read every 100 ms: from the end of the sheet's frame, or the last press or touch, never under a key, a finger or a dialog |
+
+- **A toast's leaving, a password's last character hiding and the hands-free save sheet closing redraw once** and never
+  repeat.

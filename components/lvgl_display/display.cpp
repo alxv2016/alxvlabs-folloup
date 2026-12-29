@@ -2,7 +2,7 @@
 // mode); the flush folds each changed area into the native 800 x 480 one-bit frame and, on the last area, hands it to
 // the panel's driver — ssd1677 or ssd2677: a refresh by the controller's own waveform, or, for a small change where
 // the SSD1677's tuning picks them, scans that a task of their own runs until every changed pixel is finished
-// (STICKY_DESIGN_TOKENS §5).
+// (STICKY_EPAPER_WAVEFORMS §3.3, §3.4, §3.7).
 
 #include <algorithm>
 #include <atomic>
@@ -31,7 +31,7 @@ namespace bc = board_config;
 namespace dt = design_tokens;
 constexpr const char *kTag = "eink_display";
 
-// The content column and its two edges fill the glass's width (STICKY_DESIGN_TOKENS §6).
+// The content column and its two edges fill the glass's width (DESIGN_BRIEF §15).
 static_assert(dt::kSpacingContent + 2 * dt::kSpacingEdge == bc::kScreenWidth, "content and edges fill the glass");
 
 // The panel goes to standby once it has been idle this long; the driver powers it on at the next refresh.
@@ -93,12 +93,12 @@ int s_tuning = 0;
 std::atomic<PartialCounting> s_counting{PartialCounting::kEvery};  // which frames count toward the partial limit
 std::atomic<bool> s_typed{false};     // a typing press changed the text since the last frame was drawn
 uint32_t s_uncounted = 0;             // partials since the last full refresh that did not count (a ring move while only typing counts)
-std::atomic<bool> s_want_full{true};  // the first frame after boot is full (STICKY_DESIGN_TOKENS §5)
+std::atomic<bool> s_want_full{true};  // the first frame after boot is full (STICKY_EPAPER_WAVEFORMS §3.7)
 std::atomic<bool> s_want_gray{false};
 Stats s_stats;
 std::atomic<int64_t> s_last_refresh_us{0};  // when the last refresh or scan ended; read by the input task too
 // The last full or greyscale refresh: when it ended and how long it took. The next one waits until as long again has
-// passed — two never run back to back (STICKY_DESIGN_TOKENS §5).
+// passed — two never run back to back (STICKY_EPAPER_WAVEFORMS §3.7).
 int64_t s_flash_end_us = 0;
 uint32_t s_flash_ms = 0;
 bool s_standby = false;
@@ -395,8 +395,8 @@ inline void ToNative(int x, int y, int *nx, int *ny)
 }
 
 // Folds one changed area into the one-bit frame. A level under 2 is black, 2 or more white: L8 under 128
-// (STICKY_DESIGN_TOKENS §2.1); the fill codes, kDitherDark, kDitherLight and the three sparse ones — a disabled control's
-// words, and the chrome's staggered eighth — draw as their dithers, locked to the panel's pixels (STICKY_DESIGN_TOKENS §4).
+// (CONTRAST §1); the fill codes, kDitherDark, kDitherLight and the three sparse ones — a disabled control's
+// words, and the chrome's staggered eighth — draw as their dithers, locked to the panel's pixels (glass_rules.h).
 void PackMono(const uint8_t *screen, const lv_area_t &a)
 {
     for (int y = a.y1; y <= a.y2; ++y) {
@@ -479,7 +479,7 @@ void SendByScans()
 }
 
 // Waits out the rest of the last full refresh's own time after its end, so the glass never flashes twice back to back;
-// the frame is held, never dropped (DESIGN → Do's and Don'ts; STICKY_DESIGN_TOKENS §5).
+// the frame is held, never dropped (DESIGN → Do's and Don'ts; STICKY_EPAPER_WAVEFORMS §3.7).
 void WaitAfterFlash()
 {
     const int64_t since_ms = (esp_timer_get_time() - s_flash_end_us) / 1000;

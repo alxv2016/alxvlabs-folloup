@@ -164,13 +164,13 @@ audit, the review and the glass find those.
 - **Rows look uneven although each uses a token** → each child carries a margin, doubled between two and missing at
   the ends → the container's `pad_row` (Do 4).
 - **A pair's gap measures 8 but looks like 16** → it is set between line boxes, whose leading adds white → measure
-  between the texts' own boxes; `widgets::detail::Glue` takes the leading back (LAYOUT §7.1; STICKY_DESIGN_TOKENS §4).
+  between the texts' own boxes; `widgets::detail::Glue` takes the leading back (LAYOUT §7.1).
 - **The ring is cut off at the glass's edge or a container's** → the margin or the container's padding is under the
   ring's reach → `ui::LetRingOut` on the container, or a margin of at least the reach (Do 5).
 - **Two rings touch** → stops closer than `spacing.md` → the item gap, which the header asserts holds both reaches
   (Do 5).
 - **The next page's first row shows at the foot** → the band is cut by pixels, not by whole rows → the list's pages
-  are whole rows, with room added under the last page (Do 7; STICKY_DESIGN_TOKENS §10.1).
+  are whole rows, with room added under the last page (Do 7; INPUT §11.2).
 - **The screen jumps when news arrives** → the status band is added on arrival, not reserved → reserve its row and leave it
   white until news comes (LAYOUT §3).
 - **UP scrolls a container instead of moving the ring** → every LVGL object is scrollable by default → clear
@@ -185,7 +185,7 @@ audit, the review and the glass find those.
 | Topic | Where |
 | --- | --- |
 | The principles, the spec, the review | [layout.md](layout.md) |
-| FolloUp's glass, regions, spacing and paging | [DESIGN → Layout](../../../../DESIGN.md#layout); [STICKY_DESIGN_TOKENS §4](../../../../docs/STICKY_DESIGN_TOKENS.md#4-space-strokes-and-shapes), [§10](../../../../docs/STICKY_DESIGN_TOKENS.md#10-paging-and-the-swipe) |
+| FolloUp's glass, regions, spacing and paging | [DESIGN → Layout](../../../../DESIGN.md#layout); [LAYOUT §7](layout.md#7-spacing); [INPUT §11](../../input-and-feedback/references/input.md#11-the-firmwares-input-paging-and-swipe) |
 | Spacing scales on a 4 or 8 base | IBM Carbon, Spacing; Atlassian Design System, Spacing; Shopify Polaris, Space; Bryn Jackson, "The 8-Point Grid" |
 | Spacing by role, the ladder, one-offs, one-bit screens | The keys and URLs are in LAYOUT §7.8 (Carbon, Atlassian, Polaris, Primer, Material, Curtis, Refactoring UI, Every Layout, NNG, TRMNL, Playdate, EI2030) |
 | LVGL: flex, grid, styles, scrolling | LVGL 9 docs — Flex, Grid, Style properties, Scroll |

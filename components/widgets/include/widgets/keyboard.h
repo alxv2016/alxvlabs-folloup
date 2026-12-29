@@ -64,10 +64,10 @@ struct Keyboard {
 };
 
 // Opens the keyboard over the active screen as a full-glass overlay, and sets the partial refresh to count only the presses that type,
-// and the page switches, while it is open (STICKY_DESIGN_TOKENS §5). Its stops are its overlay group's, in focus order — the keys row
-// by row, then Cancel and the action — and focus starts on the first key; a field joins the walk through KeyboardJoinField. Cancel
-// closes it, answering false. After the text changes any other way — the field's clear cross — the caller calls
-// KeyboardTextChanged. One open at a time.
+// and the page switches, while it is open (STICKY_EPAPER_WAVEFORMS §3.7). Its stops are its overlay group's, in focus
+// order — the keys row by row, then Cancel and the action — and focus starts on the first key; a field joins the walk
+// through KeyboardJoinField. Cancel closes it, answering false. After the text changes any other way — the field's
+// clear cross — the caller calls KeyboardTextChanged. One open at a time.
 Keyboard OpenKeyboard(const KeyboardConfig &config);
 // Sets the target after the screen is made, for a field that is made in `field_slot`, which the screen makes: the config's target
 // may be empty (null functions) until then, and the keyboard types nothing and reads "" in the meantime.

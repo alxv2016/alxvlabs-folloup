@@ -1,5 +1,5 @@
 // A segment: up to four choices on one light-dither track, the chosen one a black pill behind its white word, ported from
-// the agent deck's segment (STICKY_DESIGN_TOKENS §9; DESIGN → Components → The kit).
+// the agent deck's segment (widgets.h says what the deck is; DESIGN → Components → The kit).
 
 #pragma once
 

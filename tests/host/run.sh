@@ -6,7 +6,7 @@
 # build/host/lvgl. Any other test with a `// host-sources:` line compiles those firmware sources against the stand-ins
 # in tests/host/stubs and the services' headers in tests/host/stubs/services, and links no LVGL. The binaries go to
 # build/host/runs/<pid>/, which, like all of build/host/, is never committed. tests/host/token_parity.py runs too,
-# with its self-test: DESIGN.md's front matter and the token header hold the same tokens (STICKY_DESIGN_TOKENS §7).
+# with its self-test: DESIGN.md's front matter and the token header hold the same tokens (DESIGN_BRIEF §16).
 # Run from anywhere: bash tests/host/run.sh [part of a test's name]
 #
 # How it stays fast: every test file and every firmware source on a `// host-sources:` line is compiled once into

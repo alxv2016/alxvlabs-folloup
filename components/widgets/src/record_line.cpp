@@ -91,7 +91,9 @@ void SetRecordLine(const RecordLine &line, const RecordLineItem &item)
     x += 2 * dt::kSpacingXs;
     lv_label_set_text(line.duration, item.duration);
     lv_obj_set_pos(line.duration, x, 0);
-    // The tag flush with the right edge; the pin `xs` before it.
+    // The tag flush with the right edge; the pin `xs` before it. On a row the pin is placed by its own ink, since the
+    // widest line, "10:42 AM · 10 s" with "To-do", leaves 5 px; on the card it keeps its 32 px box. The tag's words
+    // round their odd pixel left on a row and right on the card, as the two approved drafts have it (TagRound).
     int32_t tag_x = line.width;
     if (item.tag != nullptr) {
         SetTag(line.tag, item.tag, line.look == RecordLineLook::kRow ? TagRound::kLeft : TagRound::kRight);

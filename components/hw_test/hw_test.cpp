@@ -289,7 +289,7 @@ void CreateDisplay(lv_obj_t *screen, lv_group_t *, void *)
     FillStats();
 
     lv_obj_t *row = ButtonRow(content);
-    HalfButton(row, "Full", true, OnFull);  // a half button holds 10 characters of label (STICKY_DESIGN_TOKENS §4)
+    HalfButton(row, "Full", true, OnFull);  // a half button holds 10 characters of label (LAYOUT §7.4)
     HalfButton(row, "Partial", false, OnPartial);
     // Display's sub-screens push over it, and pop back to it with focus on the button that opened them.
     HalfButton(row, "Greys", false, OnPushRoute, const_cast<char *>("hw.display.grays"));
@@ -371,7 +371,7 @@ lv_obj_t *NewSpecimen(lv_obj_t *parent)
 }
 
 // The type scale: every primitive type token — Bitcount Single at one bit — with its values and the roles that use it
-// (STICKY_DESIGN_TOKENS §3). The page scrolls; UP and DOWN step through the entries.
+// (TYPOGRAPHY §3). The page scrolls; UP and DOWN step through the entries.
 void CreateTypeScale(lv_obj_t *screen, lv_group_t *, void *)
 {
     struct Primitive {
@@ -1458,7 +1458,7 @@ void AddRoutes()
 }
 
 // The page walk: opens each hardware-test route in turn from the root and goes back, a few seconds on each, so a long run of page changes can
-// be watched on the glass for ghosting (STICKY_DESIGN_TOKENS §5). The benchmark's row is left out: it animates.
+// be watched on the glass for ghosting (STICKY_EPAPER_WAVEFORMS §3.7). The benchmark's row is left out: it animates.
 constexpr uint32_t kPageDwellMs = 3000;
 
 void PagesTask(void *arg)

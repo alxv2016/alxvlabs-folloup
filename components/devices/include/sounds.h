@@ -1,7 +1,7 @@
 // FolloUp's sound words — tick, at end, error, success, recording start, recording stop, lock and unlock — each one of DESIGN.md's
-// sound tokens (design_tokens.h `kSound*`), chosen by the person by ear on the board from the candidates in the agent
-// deck's 8-bit style. devices::Play(Word) plays one; the hardware test's audition and its `sound <name>` list them
-// (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).
+// sound tokens (design_tokens.h `kSound*`), chosen by the person by ear on a V1.0 from the candidates in the agent
+// deck's 8-bit style. devices::Play(Word) plays one; the hardware test's audition lists them, and the bench console's
+// `sound <name>` plays one by its token's name (DESIGN → Motion → Sound; FEEDBACK §10).
 
 #pragma once
 
@@ -31,6 +31,10 @@ inline constexpr NamedSound kSounds[] = {
     {Word::kSuccess, "success", "Success", "Rise", Of(design_tokens::kSoundSuccess)},
     {Word::kRecordingStart, "recording-start", "Recording start", "Nudge up", Of(design_tokens::kSoundRecordingStart)},
     {Word::kRecordingStop, "recording-stop", "Recording stop", "Nudge down", Of(design_tokens::kSoundRecordingStop)},
+    // Lock and unlock: the earlier firmware's two, two octaves up into the band, as 45 ms notes round a 15 ms rest (its
+    // 28 ms notes are a tick's length and may click rather than pitch: the person's B, on a V1.0, 2026-12-24). They are
+    // told from success, which shares the pitches, by the full square against its 25 % pulse, 105 ms against 260 and
+    // the rest.
     {Word::kLock, "lock", "Lock", "Fall", Of(design_tokens::kSoundLock)},
     {Word::kUnlock, "unlock", "Unlock", "Rise", Of(design_tokens::kSoundUnlock)},
 };

@@ -1,8 +1,10 @@
 // Host test of a disabled control's words on LVGL's real renderer, in the glass's own frame — 8-bit grey, as lvgl_display keeps
 // it — on the computer with no board: words and a mark painted in the sparse dithers keep the code in every ink pixel, with
 // no grey edge between it and its ground, and the one-bit packing then draws exactly the pattern (DESIGN → Components →
-// States → Disabled; STICKY_DESIGN_TOKENS §4). A one-bit Bitcount stroke is the font's solid pixels, so a glyph pixel is the
-// text colour's code itself; an A1 mark recoloured is the same.
+// States → Disabled; the patterns are glass_rules.h's). A one-bit Bitcount stroke is the font's solid pixels, so a
+// glyph pixel is the text colour's code itself; an A1 mark recoloured is the same. It renders `label` and `caption` in
+// the real Bitcount fonts, on the face and on the page, and the check and speaker-off marks on the face, and checks
+// that the only values are the ground's and the code and that the code is on exactly the mark's ink.
 // host-sources: components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_600_26.c components/widgets/marks/*.c
 // Build and run: bash tests/host/run.sh
 

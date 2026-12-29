@@ -797,8 +797,9 @@ FolloUp's design system: the principles behind its screens, and the greys, type,
 components they are built from. FolloUp is a voice-first place to catch an idea, a to-do or a note at the moment it
 arrives — Gemini transcribes and summarises it, the MicroSD card keeps it, and the ones that matter stay in view as
 stickies on an always-on e-paper glass. It is designed for e-ink first, the reTerminal Sticky's 3.97-inch
-black-and-white panel with three buttons, a touch panel and a buzzer, and for everyone who will use it. How the
-firmware implements the system is [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md); the glass and its refresh
+black-and-white panel with three buttons, a touch panel and a buzzer, and for everyone who will use it. The firmware
+carries its tokens in [design_tokens.h](components/design_tokens/include/design_tokens.h)
+([DESIGN_BRIEF §15](.agents/skills/design-system/references/brief.md#15-tokens-in-code)); the glass and its refresh
 modes are [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md).
 
 ## Overview
@@ -909,7 +910,8 @@ When two pull against each other, the earlier wins — between options that both
 - **A disabled control is exempt** — its words are 1.23 : 1 on the light-dither face and 1.14 : 1 on the white (the
   patterns' averages in linear light), held by nothing but legibility on the glass and the reason in `caption`, solid
   `text-secondary`, beside or under it.
-- **Every pair, with its proof on both refreshes, is in STICKY_DESIGN_TOKENS §2.**
+- **Every pair, with its proof on both refreshes, is in
+  [CONTRAST §2](.agents/skills/design-system/references/contrast.md#2-contrast-pairs).**
 
 ## Typography
 
@@ -938,7 +940,7 @@ When two pull against each other, the earlier wins — between options that both
   `deepen_descenders.py` adds one more cell under the stem of "p" and of "q" in copies of the three TTFs before `make_fonts.sh`
   compiles them. Those two then go a cell below "g", "y" and "j" (the person, 2026-12-25, on `preview_pq_label_x4.png` and `preview_settings_before_after.png`: "I think the change looks good lets go with
   that extended stem"). The cost is in the line. A compiled font's height and baseline come from its deepest glyph, so every size's
-  `line_height` and `base_line` grow, by 2 to 3 px at 26 and 30 px (STICKY_DESIGN_TOKENS §3). FitLineBox centres the font's box in the
+  `line_height` and `base_line` grow, by 2 to 3 px at 26 and 30 px ([TYPOGRAPHY §18](.agents/skills/design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)). FitLineBox centres the font's box in the
   role's line, so it seats a word higher: 1 px for `label`, `caption`, `title` and `body`, 2 for `headline` and `display`, 3 for `hero`.
   `ui::SeatWord` lowers the words of a list row (the menu rows, the network rows) by that lift, so the count badge and the glyphs beside
   them keep their centre. What is placed by a word's ink elsewhere (the timeline's box and glyphs, the record line) follows the word. No
@@ -1352,7 +1354,7 @@ serves, reached and used by the keys and by touch.
     mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
   - **The lock screen's row** is the bar's right group alone, on the glass's white: no `chrome` band and no clock, since the lock screen says the time itself, the star, the Wi-Fi glyph, the battery and the percentage at the bar's places and height, and the sleep mark at its left while asleep. It is the same bar, set with every bar and redrawn only when a glyph or the percentage changed, so the minute's tick leaves it alone.
 - **Lock screen** (`lock-clock`) — a full-glass overlay shown by OK pressed twice (Focus and input) and closed by the same, drawn full both ways.
-  - **The figures:** the hour over the minute in `scale-160-bold`, 12-hour and two digits, the font boxes (106 px each) `spacing.xs` apart; then `spacing.2xl` under the minute's font box the weekday in `label`, and one line box (36) under it the date in `label` and `text-secondary`. The date draws black, since every product refresh is one bit (STICKY_DESIGN_TOKENS §5).
+  - **The figures:** the hour over the minute in `scale-160-bold`, 12-hour and two digits, the font boxes (106 px each) `spacing.xs` apart; then `spacing.2xl` under the minute's font box the weekday in `label`, and one line box (36) under it the date in `label` and `text-secondary`. The date draws black, since every product refresh is one bit ([STICKY_EPAPER_WAVEFORMS §3.7](docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)).
   - **The block:** the hour's box to the date's line box, is centred on the glass, and each line is centred by its ink.
   - **Clock not set:** "--" over "--" and no weekday or date.
   - **What it has:** no stop, no control and no instruction.
@@ -1450,7 +1452,7 @@ serves, reached and used by the keys and by touch.
   heading stands `spacing.group` under it and over the group before it. Its radio button rows stand `spacing.item` apart.
 - **A row's content is centred on its height** — one line or more: a toggle, checkbox, radio, value, home, network or list-view
   row, a choice card, a dropdown field and a select sheet's option all keep their words and controls on the row's
-  vertical axis, and a row that grows with its words grows about its centre. A host test holds it (STICKY_DESIGN_TOKENS §9).
+  vertical axis, and a row that grows with its words grows about its centre. A host test holds it ([row_centring_lvgl_test.cpp](tests/host/row_centring_lvgl_test.cpp)).
 - **List row** — a title and a supporting line in `spacing.list-row-height`, 80 px, `rounded.lg`: `spacing.sm` above
   and below, `spacing.md` either side, `spacing.md` from the next row and no rule between; a one-line row is
   `spacing.target`, 64 px. The ring and the gap separate rows.
@@ -1999,7 +2001,8 @@ serves, reached and used by the keys and by touch.
   press's tick is the answer. A vertical drag that starts on a slider is the page's, never the slider's: the slider has
   no drag of its own, so the page takes it and the slider ignores the release after it. A horizontal drag lands the
   slider's value on lift, and the buttons do everything a swipe does (the thresholds and the rules as built are
-  STICKY_DESIGN_TOKENS §10).
+  [INPUT §7](.agents/skills/input-and-feedback/references/input.md#7-touch-on-the-glass) and
+  [§11](.agents/skills/input-and-feedback/references/input.md#11-the-firmwares-input-paging-and-swipe)).
 - **A text input is a stop and its button the next, on a page and in the keyboard alike** — the field's ring alone, then the
   next move puts the ring on the button alone. On a page OK on the field opens the keyboard; in the keyboard OK on it
   does nothing but tick. The button is one press, no second level: OK acts; the keyboard's Cancel cancels it. The eye keeps
@@ -2313,7 +2316,7 @@ The footer's five `nav-tile`s stand `spacing.sm` apart, so each focused ring tou
   neighbour's edge and not over its glyph, so the one the buttons are on is never in doubt.
 - **The face's edge:** A tile's fill is `chrome`, not `band`. The staggered eighth averages `#F0F0F0`, which is 1.14 : 1 against the white page
   where `band` is 1.31 : 1, under WCAG 1.4.11's 3 : 1, as `band`'s own is (the person, 2026-12-01, who chose the paler tile and accepted its
-  edge, with no outline). The face is not the part that identifies a tile, as a track's edge is not one (STICKY_DESIGN_TOKENS §2.2): the black glyph does,
+  edge, with no outline). The face is not the part that identifies a tile, as a track's edge is not one ([CONTRAST §2](.agents/skills/design-system/references/contrast.md#2-contrast-pairs)): the black glyph does,
   18.4 : 1 on the face, the ring when focused, 21 : 1, and five tiles at fixed places in a row. A tile's extent reads at arm's length on a V1.0 and a V2.0, with no moiré,
   and the count badge's pill, 48 by 32 even for one digit with a 3 px first step, reads as a pill at 235 ppi
   (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §3).
@@ -2326,7 +2329,7 @@ The status bar's and the footer tiles' fill is a sparse dither, and a greyscale 
 - **What:** `chrome` is `scale.sparse.eighth-diamond`, one of the sparse codes whose top two bits are level 3, so on a greyscale refresh the bar and the
   tiles have no fill. Their words and glyphs stand on the white glass, 21 : 1, with the keyline invisible. `band`, which it replaces on the bar and the tiles,
   is the panel's true level 2 there.
-- **Why:** the person chose the lighter chrome (2026-12-01) and accepted this. No screen draws a greyscale refresh, so nothing visible is lost (STICKY_DESIGN_TOKENS §5). Every pair holds: black words on white are 21 : 1, higher than on the dither.
+- **Why:** the person chose the lighter chrome (2026-12-01) and accepted this. No screen draws a greyscale refresh, so nothing visible is lost ([STICKY_EPAPER_WAVEFORMS §3.7](docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)). Every pair holds: black words on white are 21 : 1, higher than on the dither.
 - **Where it stops:** the status bar and the footer's tiles, and a screen that one day draws an image in a greyscale frame knows that its bar reads white there.
 
 ### Status glyphs without a word
@@ -2653,3 +2656,15 @@ A setup page write sounds on the Sticky with its words on the page.
 - **Press-to-start and press-to-stop recording** beside the hold.
 - **A larger text setting**, and the glyph ranges every string needs.
 - **A wait's sound, and an ignored press's** — whether either gets one of the eight words, or stays the tick alone.
+- **Five sentences here the firmware does not match** — which side is meant, for each:
+  - Motion's list of full refreshes leaves out locking, which `lock_screen.cpp` draws full (STICKY_EPAPER_WAVEFORMS
+    §3.7).
+  - Motion → Press says nothing in the keyboard is pressed-looked; its footer Cancel and action are `MakeButton`s and
+    do take the pressed look, as States → Pressed allows.
+  - Motion → Sound says the start sound is never in the recording; it plays after the recorder starts, and the capture
+    drops 200 ms of a 235 ms sound (FEEDBACK §10). Playing back a clip saved on a board, with words said, settles it;
+    a silent clip is discarded as too quiet (`recording_session_service.cpp`).
+  - Motion says the sleep mark is one partial; on a V1.0's default preset at 15–35 °C, scans draw it, then a clean-up
+    pass (STICKY_EPAPER_WAVEFORMS §3.7).
+  - The kit's half button counts a 28 px glyph to 170 px; `Refresh` beside its 32 px glyph, on the kit page only, is
+    174, 2 px into the padding each side, unclipped (`button.cpp`).

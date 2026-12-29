@@ -37,6 +37,10 @@ Glyph GlyphOfAction(IconAction action)
     return Glyph::kNone;
 }
 
+// The deck's icon button is a 54 px tile with a 30 px glyph (56 %), as its source reads; × 1.416 that is 76 and 42
+// (widgets.h gives the rule). FolloUp's is 64 (`target`, the hit-area floor, drawn and hit alike) with 44 px of glyph
+// art (`icon`, 69 %). MakeIconButton calls this with `spacing.target` and `rounded.lg`; the text field calls it with
+// ghost, 34 px and a radius of 0 (text_input.cpp), and keeps this face, disabled look, group join and ring.
 lv_obj_t *MakeIconButtonSized(lv_obj_t *parent, IconAction action, ButtonVariant variant, int32_t size, int32_t radius,
                               const char *action_words)
 {

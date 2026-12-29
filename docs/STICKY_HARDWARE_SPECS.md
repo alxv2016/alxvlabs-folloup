@@ -317,7 +317,7 @@ Seeed's hardware block diagram `[DOC]`.
   pitch at random within 40 % of the note's every 1 ms. The coil has no level but the duty, which is the voice already,
   so a note's volume is kept only as on or off. One task, above the input watcher, owns the channel, since ESP-IDF's
   duty calls are not thread-safe. A new sound cuts the one playing, so a press's tick never waits `[D]`. The eight sounds
-  it plays by word are DESIGN.md's `sound.*` tokens (STICKY_DESIGN_TOKENS §5); the person heard all eight on a V1.0 `[FW]` (the lock and unlock on 2026-12-24).
+  it plays by word are DESIGN.md's `sound.*` tokens ([FEEDBACK §10](../.agents/skills/input-and-feedback/references/feedback.md#10-the-firmwares-sounds)); the person heard all eight on a V1.0 `[FW]` (the lock and unlock on 2026-12-24).
 - **This repo has no sample path; the buzzer is a note player** — an observation, not a build here: on a V2.0 on
   2026-11-24 the person heard "some weird hissing or static" on every sound of a synth streamed through the pin. The
   pin ran on the sigma-delta modulator, a timer setting each sample's density, at 15 625 Hz on a 1 MHz carrier and
@@ -744,7 +744,7 @@ the card before the panel, then the rest.**
 - **On a V2.0 board, every refresh times out or returns at once** → the BUSY wait uses the SSD1677's polarity → set
   BUSY's level from the detected controller (§4.5) `[SRC]`.
 - **Light grey turns white** → a partial or monochrome full refresh converts 4-level grey to black and white → use a
-  greyscale full refresh for an image's greys, and a dither for a UI grey (STICKY_DESIGN_TOKENS §4) `[DOC]`.
+  greyscale full refresh for an image's greys, and a dither for a UI grey ([DESIGN → Elevation & Depth → Dither](../DESIGN.md#dither)) `[DOC]`.
 - **A standby after an SSD1677 greyscale refresh times out** → the greyscale update (`0xD7`) already turned off the
   analog block and clock → skip that standby (§4.5) `[SRC]`.
 - **The sensors work until the display starts, then fail** → an unused data pin in `spi_bus_config_t` is left at 0,

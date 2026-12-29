@@ -13,7 +13,8 @@ namespace dt = design_tokens;
 
 namespace {
 constexpr int32_t kReach = dt::kSpacingSm;                              // the ring's reach: spacing.focus-offset + spacing.stroke.focus
-constexpr int32_t kView = dt::kSpacingContent + 2 * kReach;             // the band, and the distance from one page's start to the next's
+// The band, and the distance from one page's start to the next's: 448 px.
+constexpr int32_t kView = dt::kSpacingContent + 2 * kReach;
 constexpr int32_t kGap = dt::kSpacingMd;                                // between items
 
 struct State {

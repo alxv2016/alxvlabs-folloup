@@ -6,7 +6,7 @@
 Bitcount draws each letter as a composite of `px` cell glyphs on a 100-unit grid. Its "p" is a stem at x 0 from y -100 up to
 400 and its "q" a stem at x 400 from y -100 up to 400, so each has one cell below the baseline, the same depth as "g", "y"
 and "j", and that stub reads short on a thin "p". This adds one more `px` below each stem, at (0, -200) for "p" and
-(400, -200) for "q", so they go one cell deeper than "g", "y" and "j": 3 px at 26 and 30 px (STICKY_DESIGN_TOKENS §3,
+(400, -200) for "q", so they go one cell deeper than "g", "y" and "j": 3 px at 26 and 30 px (TYPOGRAPHY §18,
 the person's yes of 2026-12-25). Nothing else in a glyph changes, so the grid stays whole. The source TTFs next to this file are
 only read; the patched copies go to <out-dir>, under the same file names.
 

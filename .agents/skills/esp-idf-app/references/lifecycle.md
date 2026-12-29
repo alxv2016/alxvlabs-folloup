@@ -70,7 +70,7 @@ a task or a single reader — and a caller goes through that owner, never round 
   `ledc_set_duty` and `ledc_update_duty` are not thread-safe. `devices::Play`, `Tick`, `Tone` and `Silence` return at
   once from any task but an ISR, and a new request cuts the sound playing — a tick never waits behind a melody. No
   caller writes LEDC itself. A widget sounds an outcome through `lvgl_display::PlayCue`, which the shell maps to a
-  sound word (APP_ARCHITECTURE §1); the press's tick is the input watcher's (STICKY_DESIGN_TOKENS §5).
+  sound word (APP_ARCHITECTURE §1); the press's tick is the input watcher's (FEEDBACK §10).
 - **The microphone has one owner and one user at a time.** `microphone_service` owns the channel and `PDM_EN`
   (STICKY_HARDWARE_SPECS §4.2). `devices::StartListening` to `StopListening`, or `ListenLevel` whole, go through it.
   A second listener while one or a capture holds it gets `ESP_ERR_INVALID_STATE`. A screen that listens stops in
@@ -114,7 +114,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 - **The refresh blocks LVGL's task.** The flush callback sends each frame on LVGL's own task, under the engine mutex
   and the bus lock, so no key read and no `lv_timer` runs while a refresh is on the glass. A long refresh is a long
   pause for every timer; a full refresh is asked with `lvgl_display::RequestFull()`, never by drawing round the policy
-  (STICKY_DESIGN_TOKENS §5).
+  (STICKY_EPAPER_WAVEFORMS §3.7).
 - **Defer anything from another task to LVGL**: take the lock around a short, whole piece of work, or leave the result
   (an atomic, a queue, a task notification) for an `lv_timer` to read. A worker task never calls `lv_*`.
 - **Hold the lock across all of a setup**, never per call — two tasks inside LVGL at once ends in a `LoadProhibited`

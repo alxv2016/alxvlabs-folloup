@@ -296,7 +296,13 @@ void PlaceStop(lv_obj_t *band, lv_obj_t *stop, int32_t first, int32_t end, int k
 }
 
 // One stop for each page in which no row takes the focus, in page order. A page with a row that does has none of its own: its
-// facts show with it, and the ring goes to its rows.
+// facts show with it, and the ring goes to its rows. A stop is a child of the frame, not of the band, so a row's index
+// is still its place in the pages. It is never hidden, since LVGL's focus step skips a hidden object: off its page it
+// is 0 x 0 (ShowStops), so none of it is on the glass and the router's "first control in view" never lands on it. It
+// takes no touch (Bare clears LV_OBJ_FLAG_CLICKABLE, so a swipe goes to the band) and OK sends it a click nothing
+// hears. tests/host/facts_page_lvgl_test.cpp walks a facts screen of two pages and a mixed list by UP and DOWN, round
+// the wrap, and checks the box, the ring against a button's, the arrow scroll kept off, and a second UpdateListView
+// after the footer and with a stop focused.
 void BuildStops(lv_obj_t *band)
 {
     State *s = Of(band);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Regenerates marks.c: the 1-bit marks of the widgets component — a checkbox card's check and the status block's check, clock
-and link-off from the agent deck's 128 x 128 art (STICKY_DESIGN_TOKENS §9 says what the deck is), the glyphs of the buttons, the
+and link-off from the agent deck's 128 x 128 art (widgets.h says what the deck is), the glyphs of the buttons, the
 checkbox, the radio, the password field, the dropdown and the Wi-Fi network row from BYTE-90's icon PNGs, and, from the earlier
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
@@ -8,6 +8,28 @@ checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, To-dos' empty ma
 (DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10, §15, §16).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
+
+The sources: the agent deck is the separate `claude-agent-deck-3` repository and BYTE-90 the separate `byte90-series3`
+repository, neither held by this repo (widgets.h says what each is); the earlier firmware's folder is outside it too. So
+a clone cannot run this script; marks.c is committed, and a change to a mark needs those folders. The toast's three
+marks need none (item 10).
+
+What it makes, in ink px:
+  - The agent deck's four, box-averaged from its 128 x 128 art, thresholded at half: the choice card's check 26 x 18,
+    and the status block's check, clock and link-off 57 x 41, 73 x 73 and 73 x 68. FolloUp has no icon set; these four
+    are the widgets component's alone, each beside its word.
+  - BYTE-90's ten on the 44 px box (BYTE90_GLYPHS): an arrow 31 x 30, a cross 30 x 30, play 21 x 26, pause 26 x 30, stop
+    24 x 24, the speaker 36 x 32 and with a slash 38 x 38, a check 30 x 22, the microphone 28 x 37 and a refresh
+    32 x 30. Every ink pixel but a few diagonal join pixels is in a 2 x 2 block, so no stroke is under
+    `spacing.stroke.hairline`.
+  - BYTE-90's others, each on a box of its own (BYTE90_ALONE, BYTE90_EYES, the signal): the signal in three strengths,
+    42 x 32 each, cut on their shared ink box so they register over one another; the padlock 32 x 40 at the 44 px box,
+    and its 23 x 28 variant at LOCK_SMALL for the network row's 32 px facts line, where it stands whole with 2 px above
+    and below, `spacing.sm` from "Locked"'s box, 10 px ink to ink (tests/host/network_row_lvgl_test.cpp holds it on the
+    frame); the facts line's check 30 x 22; the dropdown's chevron 18 x 34; and the two eyes, 34 x 30 on one box at EYE
+    (tests/host/text_input_lvgl_test.cpp holds the fit: a larger box clips them, a smaller one is too small to read).
+  - Close is cut from its ink box, not an art box, because a cut at an art box leaves a one-pixel tick at each arm end;
+    the cut from the ink box is square on all four ends.
 
 Packed as LVGL's LV_COLOR_FORMAT_A1 (one bit a pixel, the most significant bit first), so a mark draws solid on the glass whatever
 its tint. Python's standard library only.

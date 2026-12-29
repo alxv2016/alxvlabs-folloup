@@ -9,8 +9,7 @@ hold, and how one-bit type reads on e-paper. People read it to set type with rea
 **Where it lives.** It belongs to the `design-system` skill, with the typography rules and the typography check that
 apply it: [typography-rules.md](typography-rules.md). FolloUp's type scale lives in
 [DESIGN → Typography](../../../../DESIGN.md#typography) and its front matter, and how the firmware compiles and draws it
-in [STICKY_DESIGN_TOKENS §3](../../../../docs/STICKY_DESIGN_TOKENS.md#3-type); both win over this reference. Other
-skills own the rest:
+in §18; DESIGN.md and the code win over this reference. Other skills own the rest:
 
 - The `design-system` skill owns how those tokens are written into the token header and the fonts compiled.
 - The `accessibility` skill owns the contrast floors and the focus model.
@@ -27,6 +26,8 @@ section that does not apply on the Sticky keeps its number and heading, with a l
 | --- | --- |
 | `[D]` | Derived — calculated from cited values, not measured |
 | `[J]` | Judgement — a default chosen here, argued in place; no source sets it |
+| `[HOST]` | Run on the computer, not the glass: the fonts and LVGL's renderer on the host |
+| `[?]` | Unverified — the bullet says what settles it |
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -104,7 +105,7 @@ each a compiled Bitcount size, and never a size of its own.**
   700, and 30 and 26 px at 400 too (`typography.scale-30-semibold` and its siblings). A role is one primitive
   (DESIGN → Typography → Scale and roles).
 - **Each role token holds its size, line pitch and weight** — set together, so no screen mixes a role's size with
-  another role's line (STICKY_DESIGN_TOKENS §3).
+  another role's line (DESIGN → Typography → Scale and roles).
 - **Steps between roles are wide enough to see on the glass** — 26, 30, 40, 50, 60: 1.15, 1.33, 1.25, 1.2 `[D]`. A ratio
   of 1.2 to 1.333 keeps steps in proportion (Tim Brown, "More Meaningful Typography", A List Apart); Bitcount's cell sets
   the steps here.
@@ -138,7 +139,7 @@ each a compiled Bitcount size, and never a size of its own.**
   glass's own pixels (§19).
 - **One family** — weight and size give the contrast a screen needs, and each weight is its own compiled font (§8).
 - **Weights 600 and 700, and 400 at 26 and 30 px** — the Regular, SemiBold and Bold upright instances of Bitcount's
-  variable font, cut with fontTools' instancer from one source (STICKY_DESIGN_TOKENS §3).
+  variable font, cut with fontTools' instancer from one source (§18).
 - **Every string draws in the font** — a compiled font holds only the glyphs listed for it, so a string keeps to the
   ranges (§18).
 - **The licence allows embedding** — Bitcount is under the SIL Open Font License, its notice kept beside the fonts.
@@ -166,8 +167,10 @@ text, and are rounded to the 4 px grid (DESIGN → Typography → Scale and role
 - **Large text gets less** — the line over the size never grows as the size grows: 1.2 em to 40 px, then 56 at 50, 64 at
   60, 72 at 70, 80 at 80, each never under the font's own height (`tests/host/line_floor_lvgl_test.cpp`).
 - **A line pitch is the font's height plus LVGL's line space** — the line space is the pitch less the compiled font's
-  `line_height`, so a block of n lines is n − 1 pitches and one font height; a single line is the font's height, about
-  0.9 em (STICKY_DESIGN_TOKENS §3).
+  `line_height`, so a block of n lines is n − 1 pitches and one font height. A single line is the font's height, about
+  0.9 em: 26 px for `caption`, 29 for `label`, 27 for `body` and 58 at 60 px `[D]`.
+- **A name over a detail stands on whole line boxes** (`ui::FitLineBox`): a one-line `label` is 36 px tall and a
+  `caption` 32, and a block of n lines is n line pitches. A free label, `ui::NewLabel` alone, keeps the font's height.
 - **No letter spacing** — it would break Bitcount's cells off the pixel grid; every character is already 0.6 em wide.
 - **Line height by role and paragraph spacing in numbers** are in §17.1.
 - **Paragraphs are separated by space, not an indent** — half to a full line between them.
@@ -197,7 +200,7 @@ text, and are rounded to the 4 px grid (DESIGN → Typography → Scale and role
   often the clearer emphasis (§4).
 - **No italic and no synthesised bold** — Bitcount is compiled upright, and LVGL synthesises neither.
 - **No weight under 600 but `body` and `caption-regular` at 400** — a lighter stroke breaks up at one bit a pixel; 30 px
-  is the smallest the 400's 3 px strokes keep their gaps open at (§20; STICKY_DESIGN_TOKENS §1).
+  is the smallest the 400's 3 px strokes keep their gaps open at (§20; DESIGN → Typography → Face).
 - **Underline is rare** — the link's pressed box is its own exception; an underline is never decoration.
 - **Sentence case, no capitals for emphasis** — tracking cannot open capitals on Bitcount's cells (§6); the case
   convention is the `ux-content` skill's.
@@ -502,22 +505,42 @@ and (Pixel-int), in §17.5.
 
 - **`lv_font_conv` 1.5.3 converts each Bitcount size and weight to C arrays at one bit a pixel** —
   `components/ui/fonts/bitcount/make_fonts.sh` holds the recipe; the token header names each primitive and `ui::Font`
-  gives a role its `lv_font_t` (§13; STICKY_DESIGN_TOKENS §3).
+  gives a role its `lv_font_t` (§13).
 - **The ranges are the strings' characters** — ASCII and · ° × – — ’ • … at 26 to 80 px; the space, the hyphen, the
   digits and the colon at 100 px and up (`FIGURE_RANGE`, `0x20,0x2D,0x30-0x3A`). Bitcount has no arrows, so no string
   uses one. A name with an accent or a currency needs a range added first.
 - **A string added to FolloUp is checked against the ranges** — LVGL's placeholder box is on
-  (`CONFIG_LV_USE_FONT_PLACEHOLDER`), and what a character outside the ranges draws on the glass is an open item
-  (STICKY_DESIGN_TOKENS §8).
+  (`CONFIG_LV_USE_FONT_PLACEHOLDER`).
 - **A glyph can change the font's metrics** — an accented capital or a tall symbol raises the font's `line_height` and
-  `base_line`, which moves every layout set in it. Compare both with the previous file whenever the ranges change `[J]`;
-  STICKY_DESIGN_TOKENS §3 records each file's.
+  `base_line`, which moves every layout set in it. Compare both with the previous file whenever the ranges change `[J]`.
+  The tables below record them, `line_height` then `base_line`.
+
+| File | `wght` | at 30 px | at 26 px |
+| --- | --- | --- | --- |
+| `BitcountSingle-Regular.ttf` | 400 | 27, 6 | 24, 6 |
+| `BitcountSingle-SemiBold.ttf` | 600 | 29, 7 | 26, 6 |
+| `BitcountSingle-Bold.ttf` | 700 | 29, 7 | 26, 6 |
+
+| Weight | 40 px | 50 px | 60 px | 70 px | 80 px |
+| --- | --- | --- | --- | --- | --- |
+| 600 | 38, 9 | 47, 11 | 56, 13 | 68, 16 | 76, 18 |
+| 700 | 38, 9 | 49, 12 | 58, 14 | 67, 16 | 79, 19 |
+
+- **"p" and "q" are one cell deeper than "g", "y" and "j" allow** (DESIGN → Typography → Face) —
+  `deepen_descenders.py`, which `make_fonts.sh` runs, adds the cell to copies of the three TTFs. "p" and "q" end 3 px
+  under the other descenders at 26 and 30 px, 4 at 40, 5 at 50 and 6 at 60 `[HOST]`.
+- **The deeper cell grows the font's box below the baseline, and the ascent stays** — by 2 px at 26 px for 600 and 700,
+  3 at 30 and 8 at 80, and 3 for the 400s `[HOST]`. The roles' line pitches are unchanged and none is under its font's
+  height (`tests/host/line_floor_lvgl_test.cpp`). The 100 to 160 px fonts hold figures, so they have no deeper letters.
+- **What a character outside the ranges draws on the glass is unchecked** `[?]` — LVGL's placeholder box is on; one
+  drawn on a board settles it, and the first string that needs an accent or a currency asks for it.
 - **Every size and weight costs flash** — a glyph's bitmap is about its width × height ÷ 8 bytes at one bit, so a font
   grows with the square of its size and its glyph count `[D]`. The figures from 100 px hold only the characters they
   show.
 - **Cut every weight from one source with one recipe** — the Regular, SemiBold and Bold are instances of Bitcount's
-  variable font, Version 1.001, at `wght` 400, 600 and 700, the other axes at 0, cut with fontTools' instancer. A weight
-  from another release draws differently from its siblings.
+  variable font, Version 1.001 (petrvanblokland/TYPETR-Bitcount, SIL Open Font License,
+  `components/ui/fonts/bitcount/OFL.txt`), at `wght` 400, 600 and 700 with `ELXP`, `ELSH`, `slnt` and `CRSV` at 0, cut
+  with fontTools' instancer. A weight from another release draws differently from its siblings.
 - **No font engine runs on the device** — no `tiny_ttf`, no FreeType; every size is compiled.
 
 ## 19. Bitmap and pixel fonts
@@ -534,7 +557,7 @@ Sources are cited by key in round brackets; their URLs are in §17.5.
 - **Steps are coarse** — the next size is 10 px up, so the hierarchy leans on space, weight and inversion before size
   (§17.3).
 - **Weight widens each cell's square** — by 20 units at 600 and 30 at 700, so the two look alike below about 50 px `[D]`
-  (STICKY_DESIGN_TOKENS §3).
+  (DESIGN → Typography → Face).
 - **Strokes of at least 2 px read at a distance** — a 1 px stem looks "wispy" (Playdate); `body`'s 400 at 30 px has 3 px
   strokes.
 - **No letter spacing and no line space that breaks the grid** — the line pitch is on the 4 px grid, and a character is
@@ -551,12 +574,12 @@ reads.**
 | 2, 4 or 8 bpp | Grey edge pixels | Never: a partial refresh thresholds each grey edge pixel to black or white, a ragged edge |
 
 - **A partial refresh keeps one bit** — text and lines take `ui::Level`, so their greys threshold to solid black or
-  white and a grey edge would break up; one-bit glyphs draw the same on both refreshes (STICKY_DESIGN_TOKENS §4.1;
-  STICKY_HARDWARE_SPECS §2).
+  white and a grey edge would break up; one-bit glyphs draw the same on both refreshes
+  (`components/lvgl_display/include/glass_rules.h`; STICKY_HARDWARE_SPECS §2).
 - **Words are black on white or white on black** — the levels' 21 : 1 is an upper bound on the glass, whose white is
   paper grey; on the light dither or `chrome`, black words with the keyline (DESIGN → Elevation & Depth → Dither).
 - **A disabled control's words are the one text in a pattern** — the sparse dither, every stroke pixel the pattern,
-  still one bit, with no grey edge (STICKY_DESIGN_TOKENS §4.1).
+  still one bit, with no grey edge (`glass_rules.h`).
 - **Thin marks ghost** — a one-pixel line breaks up and ghosts on e-paper (DESIGN → Shapes → Strokes), so small type is
   judged on the glass after partial refreshes, not only on a clean frame `[J]`.
 - **The two boards draw differently** — the V1.0's glossy glass and the V2.0's matte; every role is read on both.

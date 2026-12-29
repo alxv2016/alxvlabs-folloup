@@ -1,13 +1,20 @@
 // The keyboard's pages, with no LVGL in it: six rows of six slots on four pages — letters, capitals, digits with common
 // punctuation (123) and the rest (#+=) — as the person-approved draft draws them, so tests/host checks that every page
-// holds what it should and that the page keys never move (STICKY_DESIGN_TOKENS §11).
+// holds what it should and that the page keys never move (DESIGN → Components → The kit).
 //
 // A row is six slots, each a 64 px key and the `spacing.key-gap` after it; a key takes one slot, or two joined with
 // the gap between them (Delete, and the bottom row's three equal keys: 140 px each across the 444 px grid). A row with no keys draws nothing and holds no stop.
+// Six slots are 444 px across, 18 px from each side of the glass (keyboard.cpp places them). The bottom row's three
+// keys stand in slots 0, 2 and 4 on every page, so a page switch keeps the place: the first reads Shift (the word
+// alone, no glyph) on the letter pages, #+= on the 123 page and 123 on the #+= page; the middle reads 123 on the
+// letter pages and ABC on the other two; the last is Space. At `label`'s 18 px a character each label stands centred
+// with 25 px either side (Shift, Space) or 43 px (123, ABC, #+=).
+// tests/host/keyboard_pages_test.cpp checks the geometry, the equal bottom row, that every letter and every printable
+// ASCII character is on a page, and that no page types one character twice.
 //
 // The number pad is a fifth page, BYTE-90's: four rows of four keys (1 2 3 −, 4 5 6 +, 7 8 9 Del, . 0 , OK), each key 99 x 102 across the
 // content, `spacing.key-gap` apart both ways. Its `slot` is the column, 0 to 3, and it has no page keys, so a number field never
-// reaches letters (STICKY_DESIGN_TOKENS §11).
+// reaches letters.
 
 #pragma once
 
@@ -138,7 +145,12 @@ constexpr const RowDef *PageRows(KeyPage page)
 }
 
 // The pad's geometry, from the tokens: four columns across `spacing.content` and four rows across the 444 px grid the letter pages use
-// (six 64 px rows and five gaps), `spacing.key-gap` between them — keys of 99 x 102.
+// (six 64 px rows and five gaps), `spacing.key-gap` between them — keys of 99 x 102. They stand from x 24 across the
+// content and, with no count line, from y 140 on the glass, `md` under the field. A digit is white inside the 3 px
+// edge; − + Del . , OK are the light dither with no edge, all in `label` (Del is 54 px of ink in 99, where "Delete"
+// would not fit). OK (KeyKind::kDone) answers true, and the footer holds Cancel alone. keyboard_pages_test.cpp checks
+// the map, the 99 x 102, no page key and the disabled four; text_input_lvgl_test.cpp the walk (sixteen keys and Cancel,
+// twelve and Cancel when digits only), typing, Del, OK and Cancel.
 inline constexpr int kPadColumns = 4;
 inline constexpr int kPadRows = 4;
 inline constexpr int kPadKeyWidth = (design_tokens::kSpacingContent - (kPadColumns - 1) * design_tokens::kSpacingKeyGap) / kPadColumns;

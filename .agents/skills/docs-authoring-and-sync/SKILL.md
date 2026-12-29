@@ -1,7 +1,7 @@
 ---
 name: docs-authoring-and-sync
 description: >-
-  Creates, writes, restructures and keeps true FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), the refresh (STICKY_EPAPER_WAVEFORMS), the token mapping (STICKY_DESIGN_TOKENS), the kit's port (STICKY_UI_KIT_PORT), the firmware's shape (APP_ARCHITECTURE), the screens' port (FOLLOUP_UI_PORT) — and the rules kept in the kit, carrying the documentation guidelines (references/guidelines.md) — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
+  Creates, writes, restructures and keeps true FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), the refresh (STICKY_EPAPER_WAVEFORMS), the firmware's shape (APP_ARCHITECTURE), the screens' port (FOLLOUP_UI_PORT) — and the rules kept in the kit, carrying the documentation guidelines (references/guidelines.md) — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
 metadata:
   scope: project
 ---
@@ -180,7 +180,8 @@ python3 .agents/skills/docs-authoring-and-sync/scripts/new_doc.py --test        
 ```
 
 A root `DESIGN.md` written to Google's DESIGN.md spec — it opens with YAML front matter — is not a numbered doc and is
-not linted by these checks; Google's linter and the design check of its supporting doc cover it.
+not linted by these checks; Google's linter and the design check of its contrast tables (the design-system skill's
+`references/contrast.md`) cover it.
 
 Baselines are counts sanctioned today: a new hit on a line you touched is yours to fix, an old one elsewhere is left
 for its own change (§7). When a hit is sanctioned, raise the baseline beside the check with its reason, here and in the
@@ -226,6 +227,11 @@ script.
 - **A justifying comment kept a wrong behaviour alive** → it shows the behaviour was considered, not that it is still
   right → grep the behaviour across the code and change every claim together (GUIDELINES §7).
 - **A rewrite loses a reason nobody re-reads** → inventory against `git show HEAD:` before writing (GUIDELINES §8).
+- **A retired doc's fact lands in its new home still wrong** → the old doc had drifted, and the move copied it (a
+  keyboard comment said holding OK records, which the code refuses over any overlay) → check each moved fact against
+  the code at its destination, not against the doc it came from (GUIDELINES §8).
+- **A retired doc is still cited by a judge** → the grep for its name skipped `.agents/evals/`, where the anchor
+  cases a judge reads cite docs too → grep the whole repo; leave only the `.jsonl` logs, which are history.
 - **A skill's rule says more than its doc** → it was condensed from memory of the doc: an unverified `[?]` fact
   stated as settled, a rule proven on one part stated for all, a neighbouring section cited → before asking the
   judge, read each rule against the exact section it cites and keep the doc's scope and tags (GUIDELINES §4.5).

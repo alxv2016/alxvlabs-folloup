@@ -137,9 +137,12 @@ lv_obj_t *MakePictureHolder(lv_obj_t *card, const CarouselIllustration &art)
 void MakeIndicator(State *s, lv_obj_t *content)
 {
     // "2 of 4" in `caption` `text-secondary`, the dots `spacing.md` after it, no hit area; Skip, the link, at the row's
-    // right end. The row is `spacing.xl` high, 4 over and under Skip's 24 px box. Skip's hit area, `spacing.target` (64)
-    // high, spans the row plus the content column's `spacing.md` above and below it (the card's gap and the column's
-    // padding). The row's ring reach, `LinkReach()`, lets Skip's hit area and ring both out, so neither is clipped.
+    // right end. The row is `spacing.xl` high, and Skip's box, the caption's 32 px line box, fills it. Skip's hit area,
+    // `spacing.target` (64) high, spans the row plus the content column's `spacing.md` above and below it (the card's
+    // gap and the column's padding): `LinkReach()`, 16, on every side, so "Skip"'s 64 × 32 box taps across 96 × 64,
+    // from the card's lower edge to the column's bottom edge. The row's ring reach, `LinkReach()`, lets Skip's hit area
+    // and ring both out, so neither is clipped. Skip takes `rounded.md`, so its ring is a rounded rectangle and no
+    // pill.
     lv_obj_t *indicator = detail::Bare(content);
     lv_obj_set_size(indicator, lv_pct(100), dt::kSpacingXl);
     lv_obj_set_flex_flow(indicator, LV_FLEX_FLOW_ROW);
@@ -165,7 +168,8 @@ void MakeIndicator(State *s, lv_obj_t *content)
 void MakeFooter(State *s, lv_obj_t *screen)
 {
     // Back and Next at the footer's right end, `spacing.md` apart, Next last; they stand in the second and third
-    // slots, so Next never moves from card to card and hiding Back leaves its place empty.
+    // slots, so Next never moves from card to card and hiding Back leaves its place empty. Each is 133 wide, at x 173
+    // and 322 on the glass (the footer's `spacing.edge` padding, then a slot and a gap each).
     lv_obj_t *footer = detail::Bare(screen);
     lv_obj_set_size(footer, lv_pct(100), dt::kSpacingFooter);
     lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
@@ -179,6 +183,13 @@ void MakeFooter(State *s, lv_obj_t *screen)
 }
 }  // namespace
 
+// The carousel has no deck figure: BYTE-90's carousel slid its cards, and FolloUp turns one card in place. On the
+// Welcome screen the card is 432 × 580 on the host render: the content column's width and the rest of its height once
+// the indicator row and the footer stand under it; its words stand 20 px in from the card's edge, 17 inside the
+// outline. A turn sets the title, the words, the counter, the dots, the illustration, Next's label and Back's
+// visibility in one LVGL frame, so a V2.0 draws one partial. tests/host/carousel_lvgl_test.cpp drives it with a
+// scripted finger and the buttons, and pins Skip's box, its tap rectangle to the pixel, the focus order, the options
+// and the illustration's holder.
 Carousel MakeCarousel(lv_obj_t *screen, lv_obj_t *content, const CarouselCard *cards, int count, CarouselLeave leave, void *user,
                       const CarouselOptions &options)
 {

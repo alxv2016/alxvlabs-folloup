@@ -8,9 +8,9 @@ the buzzer plays notes. People read it to choose the feedback for an event; codi
 
 **Where it lives.** In the `input-and-feedback` skill, beside the input reference (`references/input.md`, cited
 `INPUT §n`) and [its SKILL.md](../SKILL.md). FolloUp's decisions are DESIGN → Motion → Press and DESIGN → Motion →
-Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is STICKY_DESIGN_TOKENS §5 (the eight
-sounds, the tick, the cues, the status line) and the buzzer's is STICKY_HARDWARE_SPECS §4.2. Those win over this
-reference.
+Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is §10 here (the eight sounds, the tick,
+the cues, the status line) and the buzzer's is STICKY_HARDWARE_SPECS §4.2. DESIGN.md, that doc and the code win over
+this reference.
 
 **What it builds on.** The floors are the `accessibility` skill's: colour never the only signal (`ACCESSIBILITY §2`),
 flashing (`ACCESSIBILITY §8`), status messages in words (`ACCESSIBILITY §10`) and closed functionality
@@ -23,6 +23,13 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 
 **Stability.** Cite this doc as `FEEDBACK §n`. Do not renumber; add new material under the next free number.
 
+| Tag | Meaning |
+| --- | --- |
+| `[SEEN]` | Heard or seen by the person on a V1.0 or V2.0 board running this repo's firmware |
+| `[HOST]` | Run on the computer, not the board: a host test |
+| `[P]` | The person's decision, its date in the line |
+| `[?]` | Unverified — the bullet says what settles it |
+
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Principles](#1-principles) | Sound confirms the glass; one event, one sound; strength by frequency; no setting yet |
@@ -34,6 +41,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 | 7 | [Pairing sound and the glass](#7-pairing-sound-and-the-glass) | One accepted event, both channels; the sound leads the refresh |
 | 8 | [The buzzer's one owner](#8-the-buzzers-one-owner) | The player task, sounds by word and by cue, a new sound cutting the last, silence before sleep |
 | 9 | [How the buzzer plays notes](#9-how-the-buzzer-plays-notes) | The note format, voices as duty, slides and noise, the band, why there is no sample path |
+| 10 | [The firmware's sounds](#10-the-firmwares-sounds) | Each word's notes and who plays it, the status line's cue, the second OK's tick, the recording's sounds, lock and unlock |
 
 ---
 
@@ -58,7 +66,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 ## 2. The vocabulary
 
 **Eight sound words, in the 8-bit style of a game's pulse voices, and nothing else sounds; an event with no word stays
-silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
+silent (DESIGN → Motion → Sound; §10).**
 
 | Event | Word | What it is |
 | --- | --- | --- |
@@ -66,7 +74,7 @@ silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
 | A step that can go no further — a page turned past the last or first, a slider stepped past its end | `sound.at-end` | Two ticks at 2637 Hz, 25 ms each, 45 ms apart, lower than the press's |
 | That did not work | `sound.error` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms |
 | Only once the action succeeded | `sound.success` | 3136 then 4186 Hz on the 25 % pulse; 260 ms |
-| A recording opens | `sound.recording-start` | 3520, then 5274 Hz on the 25 % pulse; 235 ms — never in the recording |
+| A recording opens | `sound.recording-start` | 3520, then 5274 Hz on the 25 % pulse; 235 ms |
 | A recording closes | `sound.recording-stop` | 5274, then 3520 Hz on the 25 % pulse; 235 ms |
 | OK pressed twice locks the Sticky | `sound.lock` | 4186, then 3136 Hz on the 50 % pulse; 105 ms — in place of the second OK's tick |
 | OK pressed twice unlocks it | `sound.unlock` | 3136, then 4186 Hz on the 50 % pulse; 105 ms — in place of the second OK's tick |
@@ -78,7 +86,7 @@ silent (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).**
   drawn; the status line's info is silent (the toast's info kind sounds `sound.success`, DESIGN → Components → The kit
   → Toast). It adds no new sound.
 - **A recording that fails closes on `sound.error`.**
-- **The person chose each word by ear on a V1.0**; a change to one is a change to DESIGN.md first.
+- **A change to a word is a change to DESIGN.md first.**
 
 ## 3. When feedback fires
 
@@ -108,7 +116,7 @@ happened, as its words are set (DESIGN → Motion → Press, Sound).**
 - **A sound outside the buzzer's band** — every pitch from `sound.band-low`, 2 kHz, to `sound.band-high`, 6 kHz; the
   buzzer is 22 dB quieter at 2 kHz than at 4 kHz.
 - **A sound longer than its ceiling** — a tick past 40 ms, any other past 600 ms.
-- **A start sound in the recording** — the microphone settles at least as long as the sound has left.
+- **A start sound in the recording** — DESIGN → Motion → Sound bars it; what the capture drops is §10's.
 - **A sample streamed through the pin** — it hisses on this buzzer (§9).
 
 ## 5. Pending, done and failed
@@ -131,7 +139,7 @@ never wonders whether FolloUp heard them.**
   its own sounds nothing (DESIGN → Motion → Waits and things that update on their own; DESIGN → Components → The kit →
   Toast).
 - **The status line's news is one partial of its 80 px band**, and the same words again draw nothing but sound again,
-  so a press always hears its outcome (STICKY_DESIGN_TOKENS §5).
+  so a press always hears its outcome (§10).
 - **News under an overlay waits** — it is drawn and sounded as the overlay closes.
 - **A wait never blocks the ways out** — Back, Cancel and the footer still work while it waits.
 
@@ -193,3 +201,42 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
   hissed on a V2.0 at both carrier rates tried.
 - **The console lists, plays and measures** — `sound` lists every sound by its token's name, `sound <name>` plays one,
   and `sound band` measures the buzzer's band with the board's own microphone.
+
+---
+
+## 10. The firmware's sounds
+
+**Each word is one array of notes in the token header, played by `devices` in `sound::Word`'s order (`kSounds` in
+`sounds.h`); a screen or a widget reaches it through the paths below.**
+
+| Word | Notes | Who plays it |
+| --- | --- | --- |
+| `sound.tick` | `kSoundTick` | `devices::Tick` (`lvgl_display::SetPressFeedback`): from the input watcher on every press, and from LVGL's keypad read (`SendStepPress`, `components/lvgl_display/input.cpp`) on every repeated step |
+| `sound.at-end` | `kSoundAtEnd` | `Cue::kAtEnd` from the list view, section view, text view, horizontal pager, range slider, carousel, roller and timeline |
+| `sound.error` | `kSoundError` | `Cue::kError`: a toast's error, a hold refused while a clip is written or transcribed, a setup page write that failed (`PageCue`); in the bench build, the status line's error |
+| `sound.success` | `kSoundSuccess` | `Cue::kSuccess`: a toast's done and info, a setup page write that took (`PageCue`); in the bench build, the status line's success |
+| `sound.recording-start` | `kSoundRecordingStart` | `Cue::kRecordingStart`, from Record |
+| `sound.recording-stop` | `kSoundRecordingStop` | `Cue::kRecordingStop`, from Record |
+| `sound.lock`, `sound.unlock` | `kSoundLock`, `kSoundUnlock` | `Cue::kLock` and `Cue::kUnlock`, from the lock screen |
+
+- **The person chose each word by ear on a V1.0**, from candidates in the agent deck's 8-bit style.
+- **The status line asks its cue just before it sets the band's words** (`router/status.cpp`); news held under an
+  overlay sounds as the overlay closes, and info asks nothing. What the band costs the glass is
+  STICKY_EPAPER_WAVEFORMS §3.7.
+- **UP and DOWN that walk a list's rows ask no at-end** — they leave the list at its end for the next control, as the
+  group wraps.
+- **At-end cuts a key's tick, and an outcome's sound reads through a refresh in flight**, on a V1.0 and a V2.0 `[SEEN]`.
+  `tests/host/slide_off_lvgl_test.cpp` and `swipe_lvgl_test.cpp` count the cue `[HOST]`.
+- **The second OK of a double press holds its tick back** and gives it only if the press turns out no pair
+  (`OkPairTick` in `key_rules.h`), so the lock or unlock sound stands where the tick would.
+- **The recording-start cue is asked once the recorder has started** (`record.cpp`), and the capture drops its first
+  `kMicLevelSettleMs`, 200 ms (`recording_service/capture.cpp`). The sound is 235 ms, so whether its tail reaches a clip
+  is unchecked `[?]` — playing back a clip saved on a board settles it.
+- **Lock and unlock are the earlier firmware's `kLock` and `kUnlock`, two octaves up into the band** — 4186 and 3136 Hz,
+  `sound.success`'s pitches, a fourth apart as in that firmware.
+- **The lock and unlock notes are 45 ms round a 15 ms rest**, chosen by ear by the person on a V1.0 on 2026-12-24
+  `[P]`. A 28 ms note is a tick's length and may click rather than pitch.
+- **Lock and unlock are told from success** by the full square against its 25 % pulse, by 105 ms against 260 ms, and by
+  the rest.
+- **`tests/host/sound_rules_test.cpp` holds the notes, lengths and band**, and that unlock is lock's pair turned round
+  `[HOST]`.

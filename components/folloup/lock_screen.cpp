@@ -152,7 +152,9 @@ void Build(lv_obj_t *screen)
     s.date = ui::NewLine(s.block, ui::Type::kLabel, "");
     Widen(s.weekday);
     Widen(s.date);
-    lv_obj_set_style_text_color(s.date, ui::Level(dt::kColorTextSecondary), 0);  // the earlier firmware's grey: black on the glass, as every product refresh is one bit (STICKY_DESIGN_TOKENS §5)
+    // The earlier firmware's grey: black on the glass, as every product refresh is one bit
+    // (STICKY_EPAPER_WAVEFORMS §3.7).
+    lv_obj_set_style_text_color(s.date, ui::Level(dt::kColorTextSecondary), 0);
     widgets::SetStatusBar(s.bar, Status());
     s.hour_words[0] = s.minute_words[0] = s.weekday_words[0] = s.date_words[0] = '\0';
     Place(Read());

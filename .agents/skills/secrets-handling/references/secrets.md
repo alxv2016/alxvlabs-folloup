@@ -10,9 +10,9 @@ one.
 
 **Where it lives.** In the `secrets-handling` skill, beside the steps and the check that apply it —
 [its SKILL.md](../SKILL.md). **FolloUp's inventory** — which secrets it holds, where each is stored and how much of each
-may be shown — is kept in its docs: what NVS keeps is APP_ARCHITECTURE §8, the password field and its wipe
-STICKY_DESIGN_TOKENS §11.4 and §11.5, the Wi-Fi screen FOLLOUP_UI_PORT §16. A doc wins over this reference, and this
-reference over the skill's page.
+may be shown — is kept in its docs. What NVS keeps is APP_ARCHITECTURE §8, and the Wi-Fi screen is
+FOLLOUP_UI_PORT §16. The password field's mask, reveal and wipe are in `components/widgets/src/text_input.cpp`. A doc
+wins over this reference, and this reference over the skill's page.
 
 **What it does not cover.** The agent's own safety — never reading a credential file or a `.env`, never committing a
 key-shaped string — belongs to the harness's guard and pre-commit hook. This doc covers what the firmware does with
@@ -111,7 +111,7 @@ field's mask allows while it is typed (§4).
   leaves, and the next screen's refresh covers the field.
 - **A partial refresh can leave a faint ghost of what it replaced** (STICKY_EPAPER_WAVEFORMS §6); the field's mask
   redraws over the clear character as a partial, so a ghost after a long password is a gate-3 look on both boards
-  (STICKY_DESIGN_TOKENS §11.4).
+  (STICKY_EPAPER_WAVEFORMS §7).
 - **The setup page follows the same rule**: a saved key's field shows its state, never its value or a prefix.
 - **One written exception: the access point's own password is shown in clear under Settings' Access point row while
   the access point is on** — the person's decision (`[P]` 2026-12-24, "Show while on"). Turning it on is the person's
@@ -136,7 +136,7 @@ replaces it.
   the typed text (FOLLOUP_UI_PORT §16).
 - **The mask**: the field draws `•` for every character but the last, which stays in the clear for
   `motion.password-reveal` (1500 ms) or until the next press; the eye reveals the whole while it is pressed
-  (STICKY_DESIGN_TOKENS §11.4). That is the only clear text a secret ever has on the glass.
+  (`components/widgets/src/text_input.cpp`). That is the only clear text a secret ever has on the glass.
 - **The Gemini key is long and typed on the setup page**, from a phone or a computer joined to the Sticky's access
   point. The page uses the browser's password field and is served only while the person has the access point on
   (§13).
@@ -160,10 +160,11 @@ and no copy lives longer than its use.
   removed by the compiler. The widgets component wraps it as `detail::SecureZero` (`internal/secure_zero.h`).
 - **The password field keeps its text in a fixed buffer, never a `std::string`** — a string that grows reallocates and
   leaves its old buffer, the password in it, unwiped; a buffer that never moves is wiped where it stands
-  (STICKY_DESIGN_TOKENS §11.5, `components/widgets/src/internal/text_input_state.h`). The host test
+  (`components/widgets/src/internal/text_input_state.h`). The host test
   `tests/host/text_input_lvgl_test.cpp` checks each path that ends the field wipes it.
 - **LVGL's label keeps its own copy of what it draws** — bullets while masked, so only the revealed state leaves the
-  password in LVGL's heap (STICKY_DESIGN_TOKENS §11.5).
+  password in LVGL's heap. That copy is wiped where it stands, as far as LVGL allows, before the text changes and
+  before the label goes (`WipeLabel`, `components/widgets/src/text_input.cpp`).
 - **The display drivers keep the last frame they sent** (`previous_` in `ssd1677.cpp` and `ssd2677.cpp`, in PSRAM); a
   revealed character lives there as pixels until a frame covering it is sent, which is one more reason the mask comes
   back before a screen leaves (§3).

@@ -36,8 +36,12 @@ Read in this order — accessibility is the priority:
 1. The [`ui-designer`](../skills/ui-designer/SKILL.md) skill — the three gates, the rules, the review, the checks; its
    `references/gates.md`.
 2. [DESIGN.md](../../DESIGN.md) — the principles, every token by role, the contrast floors, the components and their
-   states, focus and input, the exceptions; and [STICKY_DESIGN_TOKENS](../../docs/STICKY_DESIGN_TOKENS.md) for each role
-   on a full and a partial refresh, the dithers, the token header and the refresh policy. Never an example's values.
+   states, focus and input, the exceptions; [CONTRAST §1–§2](../skills/design-system/references/contrast.md) for each
+   role on a full and a partial refresh; `components/lvgl_display/include/glass_rules.h` for the dithers;
+   [DESIGN_BRIEF §15](../skills/design-system/references/brief.md) for the token header;
+   [STICKY_EPAPER_WAVEFORMS §3.7](../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)
+   for the refresh policy; and the comments in `components/widgets/include/widgets/widgets.h` and
+   `components/widgets/src/*.cpp` for each widget's sizes and where it was ported from. Never an example's values.
 3. The [`accessibility`](../skills/accessibility/SKILL.md) skill — the floors, the exemptions, the focus model, the
    walks.
 4. The [`design-system`](../skills/design-system/SKILL.md) skill — using the tokens, the design and token checks,
@@ -56,8 +60,8 @@ Read in this order — accessibility is the priority:
 10. The [`ux-content`](../skills/ux-content/SKILL.md) skill — whenever the screen has words: the four tests, the
     pattern for each element, the room each element has; the `ux-designer` agent writes them.
 11. As needed: [`build-run-test`](../skills/build-run-test/SKILL.md) for the build, the host tests and the bench, and
-    [`docs-authoring-and-sync`](../skills/docs-authoring-and-sync/SKILL.md) for any doc edit — DESIGN.md and
-    STICKY_DESIGN_TOKENS change in the same commit as the code they describe.
+    [`docs-authoring-and-sync`](../skills/docs-authoring-and-sync/SKILL.md) for any doc edit — DESIGN.md, CONTRAST and
+    the token header change in the same commit as the code they describe.
 
 The docs win over the skills; report a disagreement, never resolve it yourself.
 
@@ -68,7 +72,7 @@ because callers ask for it by that name.
 
 Input: a described screen, overlay, widget or flow — and, for a new flow, feature or screen, the UX brief and string
 table the person approved (from the `ux-designer` agent), whose flow, states, behaviour and words the draft follows.
-For a port, the original's render beside it (FOLLOUP_UI_PORT, STICKY_UI_KIT_PORT). Follow `ui-designer` → Gate 1,
+For a port, the original's render beside it (FOLLOUP_UI_PORT). Follow `ui-designer` → Gate 1,
 drawing the mock with the `show-me` skill → Making a mock, and writing the draft and its values in a scratch folder,
 never the repo.
 

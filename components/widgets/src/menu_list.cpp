@@ -11,7 +11,10 @@ namespace dt = design_tokens;
 
 namespace {
 
-// The dotted rules, drawn after the column's own (empty) face and before its rows.
+// The dotted rules, drawn after the column's own (empty) face and before its rows: `row-divider`, `stroke.hairline`
+// high in the middle of each `step-gap`, 5 px from each row, so it lies in the 4 to 8 px band a focused row's ring
+// covers. The ring is drawn with its row, after this, so its strokes stand solid over the rule and the 4 px inside it
+// stay white (tests/host/home_lvgl_test.cpp, TestRingsOverDividers, on the host render).
 void DrawDividers(lv_event_t *e)
 {
     lv_obj_t *list = lv_event_get_target_obj(e);
@@ -64,7 +67,11 @@ namespace {
 void NoPress(lv_event_t *) {}
 
 // A focused menu row is black with white words, the earlier firmware's selected row, and its badge turns to a white face with black digits
-// (DESIGN → Exceptions → The menu row's focus fill). It follows the ring: the keys' state, so a touch drops both.
+// (DESIGN → Exceptions → The menu row's focus fill). It follows the ring: the keys' state, so a touch drops both. LVGL
+// carries no state to a child, so the row mirrors its own onto the badge and the badge's label (SetCountBadgeFocused).
+// TestFocusedRowFill in tests/host/home_lvgl_test.cpp counts, for rows 0, 2 and 4 of P1 and N, that the row clear of
+// its words and badge is black focused and white at rest, its words white, the ring 4 px out with white between it and
+// the fill, and that a touch's LV_STATE_FOCUSED draws no fill (on the host render).
 void MirrorFocus(lv_event_t *e)
 {
     lv_obj_t *row = lv_event_get_target_obj(e);
@@ -78,8 +85,9 @@ lv_obj_t *AddMenuRow(lv_obj_t *list, const char *title, lv_event_cb_t on_click, 
     // A stop with no destination yet still takes the focus and answers a press with its tick: a handler that does nothing.
     lv_obj_t *row = MakeListRow(list, title, nullptr, on_click != nullptr ? on_click : NoPress, user);
     lv_obj_set_size(row, lv_pct(100), dt::kSpacingListRowCompact);
-    // The column's `xs` takes 4 px a side off the row, so its padding gives 4 back, `step-gap`: the words stay `md` + `xs` in from the column
-    // and the badge ends where it did.
+    // The column's `xs` takes 4 px a side off the row, so its padding gives 4 back, `step-gap` for `md`: the words
+    // stay `md` in from the column (`xs` + `step-gap`) and the badge ends where it did. On Home, the column at x 16,
+    // the words start at x 32 and the badge ends at x 447.
     lv_obj_set_style_pad_hor(row, dt::kSpacingStepGap, 0);
     // The row is 60 px high, under the 64 px hit-area floor: a tap reaches the rest, 2 px a side, and the visual stays 60 (the rows'
     // gap is `spacing.step-gap`, 12, so no two rows' reach meets; DESIGN → Components → Hit areas).

@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Creates and writes FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), its refresh (STICKY_EPAPER_WAVEFORMS), the token mapping (STICKY_DESIGN_TOKENS), the kit's port (STICKY_UI_KIT_PORT), the firmware's shape (APP_ARCHITECTURE) and the screens' port (FOLLOUP_UI_PORT) — to the documentation guidelines the docs-authoring-and-sync skill carries - a new doc scaffolded from the template for its type (rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, decision, trap or open item in an existing doc, or a doc rewritten without loss — from the code, the config, a Sticky's boot log and the person's word on the glass, never from guesses. Four modes - outline (proposes the doc's type, name, sections and sources, and the questions only the person can answer; edits nothing), write (creates or extends the doc, fills every block from verified facts, tags each figure by how it is known, tags what is unverified as an open item, runs the doc checks), rewrite (inventories the doc, maps every item, rewrites it, reports what moved), curate (matches the docs' open items — every Open items section, `[?]` tags, "not yet seen on the board" — against new results in the docs, the git log, the bench's walks and the person's sign-offs, and proposes closing the answered ones, their outcome written into the owning doc as present-tense rules, values and traps and the item deleted; edits nothing until the person says yes). Use when asked to "document", "write docs for", "create a doc about", "add a section on", "rewrite this doc", "tidy the open items" or "what's still open", after a session on a Sticky or a commit that reports results, or when a change needs a doc that does not exist yet.
+description: Creates and writes FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), its refresh (STICKY_EPAPER_WAVEFORMS), the firmware's shape (APP_ARCHITECTURE) and the screens' port (FOLLOUP_UI_PORT) — to the documentation guidelines the docs-authoring-and-sync skill carries - a new doc scaffolded from the template for its type (rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, decision, trap or open item in an existing doc, or a doc rewritten without loss — from the code, the config, a Sticky's boot log and the person's word on the glass, never from guesses. Four modes - outline (proposes the doc's type, name, sections and sources, and the questions only the person can answer; edits nothing), write (creates or extends the doc, fills every block from verified facts, tags each figure by how it is known, tags what is unverified as an open item, runs the doc checks), rewrite (inventories the doc, maps every item, rewrites it, reports what moved), curate (matches the docs' open items — every Open items section, `[?]` tags, "not yet seen on the board" — against new results in the docs, the git log, the bench's walks and the person's sign-offs, and proposes closing the answered ones, their outcome written into the owning doc as present-tense rules, values and traps and the item deleted; edits nothing until the person says yes). Use when asked to "document", "write docs for", "create a doc about", "add a section on", "rewrite this doc", "tidy the open items" or "what's still open", after a session on a Sticky or a commit that reports results, or when a change needs a doc that does not exist yet.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 effort: medium
@@ -16,9 +16,8 @@ returns and where you stop.
 
 ## Scope
 
-- In: `docs/` — APP_ARCHITECTURE, STICKY_HARDWARE_SPECS, STICKY_EPAPER_WAVEFORMS, STICKY_DESIGN_TOKENS,
-  STICKY_UI_KIT_PORT, FOLLOUP_UI_PORT and any new one — and README.md's Documentation section. `DESIGN.md` when asked,
-  under the `design-system` skill's rules as well.
+- In: `docs/` — APP_ARCHITECTURE, STICKY_HARDWARE_SPECS, STICKY_EPAPER_WAVEFORMS, FOLLOUP_UI_PORT and any new one —
+  and README.md's Documentation section. `DESIGN.md` when asked, under the `design-system` skill's rules as well.
 - Out: the code and the kit — what a doc describes, you read; you never change it to match the doc. A disagreement
   between a doc and the code is reported, not resolved. README.md beyond its Documentation section is FolloUp's product
   page (AGENTS.md rule 11), and a doc about the kit alone goes in `.agents/`, listed in AGENTS.md. Reviewing docs is the
@@ -89,11 +88,12 @@ and the story of how it was found is dropped (GUIDELINES §4.3). Load the skill'
 the §4.6 removal table in `references/guidelines.md`.
 
 1. **List the open items** and where they live — STICKY_HARDWARE_SPECS §10, STICKY_EPAPER_WAVEFORMS §7,
-   STICKY_DESIGN_TOKENS §8, FOLLOUP_UI_PORT §7, STICKY_UI_KIT_PORT §6, DESIGN.md → Open items, and every tag:
+   FOLLOUP_UI_PORT §7, DESIGN.md → Open items, CONTRAST §3
+   (`.agents/skills/design-system/references/contrast.md`), and every tag:
 
    ```sh
-   grep -nE '^#{2,3} .*(Open items|What to measure)' docs/*.md DESIGN.md
-   grep -c '\[?\]' docs/*.md DESIGN.md | grep -v ':0$'
+   grep -nE '^#{2,3} .*(Open items|What to measure)' docs/*.md DESIGN.md .agents/skills/design-system/references/contrast.md
+   grep -c '\[?\]' docs/*.md DESIGN.md .agents/skills/design-system/references/contrast.md | grep -v ':0$'
    grep -nE 'unverified|not yet (seen|measured)|Deferred' docs/*.md
    ```
 

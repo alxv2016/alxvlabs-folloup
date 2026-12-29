@@ -421,6 +421,11 @@ bool StartClip()
         widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_UI_PORT §5)
     }
     SetRecordingMic(true);
+    // The start sound plays once the recorder has started, never before it. The capture drops its first
+    // kMicLevelSettleMs, 200 ms (recording_service/capture.cpp), and the sound is 235 ms, so whether its tail reaches a
+    // clip is not yet checked: a clip saved on a board and played back settles it (FEEDBACK §10). End plays the stop
+    // sound for a clip that goes to the save sheet, or a hands-free one too short to keep; a recording that fails
+    // closes on its toast's sound.error.
     lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStart);
     StartCap();
     return true;

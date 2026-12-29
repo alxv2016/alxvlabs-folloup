@@ -19,6 +19,9 @@ constexpr int32_t kTall = kNear + kRow + kNear;  // the roller: 112
 // A tap lands this far beyond the roller's edge, so a neighbour row of 32 px takes a tap across 36. It reaches into the gap above, under
 // the name's `step-gap`, and below, and sideways into the `spacing.sm` between two rollers, where each takes half and none overlaps.
 constexpr int32_t kTapReach = dt::kSpacingXs;
+// The open band, 48 high behind the middle row, stands `spacing.xs`, 4 px, inside the 2 px hairline outline: 6 px from
+// the face's edge. The 4 px inset is no DESIGN.md token of its own, by the person's choice (2026-12-28), and lives
+// here.
 constexpr int32_t kBandInset = dt::kSpacingStrokeHairline + dt::kSpacingXs;  // the open band, in from the outline and a gap
 
 int32_t RowTop(int r)
@@ -200,6 +203,14 @@ void OnSized(lv_event_t *e)
 }
 }  // namespace
 
+// The roller has no deck figure: it is FolloUp's own, a stepped picker in the person's words. Built from the pure rules
+// in internal/roller_rules.h: a white face, `rounded.lg`, 112 tall in rows of 32 (`xl`), 48 (`2xl`) and 32, the
+// neighbours' `caption` and the value's `label` each centred in their row; its name `caption`, centred `step-gap` 12
+// above. Its width is its row's share, so three in the content's 432, `spacing.sm` apart, are 139, 139 and 138 as LVGL
+// rounds. A tap reaches 4 px beyond the face on all sides, half of the 8 px between two rollers each. There is no
+// cancel and no footer bar of its own: the footer is the screen's while a roller is open.
+// tests/host/roller_rules_test.cpp and roller_lvgl_test.cpp hold the rules and the widget on LVGL's real input — the
+// rows' sizes, the name's place, the reach, the touch on each row and beyond.
 Roller MakeRoller(lv_obj_t *parent, const RollerSpec &spec)
 {
     Roller roller{};

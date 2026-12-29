@@ -45,6 +45,11 @@ lv_color_t DisabledOnPage()
     return ui::Fill(dt::kColorTextDisabledPage);
 }
 
+// The one disabled look, built here alone: the face the light dither, the reserved edge transparent (its width kept, so
+// nothing moves; no rim object draws an edge) and the words `text-disabled`, which a child label inherits. The black
+// parts of a control — a toggle's thumb, a chosen segment item, a slider's fill — are white parts knocked out of that
+// face, and what stands on a white part is `text-disabled-page`. A label's own colour outranks its parent's disabled
+// style, so a row whose words set their colour (a setting row's name and state word) sets each disabled colour itself.
 void DitherWhenDisabled(lv_obj_t *obj)
 {
     lv_obj_set_style_bg_color(obj, ui::Fill(dt::kColorBand), LV_STATE_DISABLED);

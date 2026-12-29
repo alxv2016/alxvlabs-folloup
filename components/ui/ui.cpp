@@ -60,7 +60,7 @@ constexpr BitcountFont kBitcount[] = {
 };
 
 // The space LVGL adds between a role's lines, so a block of text steps by the role's line box: the line height token
-// less the font's own height (STICKY_DESIGN_TOKENS §3).
+// less the font's own height (TYPOGRAPHY §6).
 int32_t LineSpace(Type role)
 {
     const int32_t space = LineBox(role) - lv_font_get_line_height(Font(role));
@@ -103,7 +103,7 @@ void BuildStyles()
     lv_style_set_pad_all(&s_divider, 0);
 
     // The ring, one for every control: stroke.focus wide, spacing.focus-offset outside the control's outer edge and
-    // following its corners, black on the white glass (STICKY_DESIGN_TOKENS §9).
+    // following its corners, black on the white glass (FOCUS §7).
     lv_style_init(&s_focus);
     lv_style_set_outline_width(&s_focus, dt::kSpacingStrokeFocus);
     lv_style_set_outline_color(&s_focus, Level(dt::kColorFocusRing));
@@ -153,7 +153,8 @@ lv_color_t Level(uint8_t level)
 
 lv_color_t Fill(uint8_t level)
 {
-    const uint8_t v = lvgl_display::FillCode(level);  // levels 1 and 2 as their dithers (STICKY_DESIGN_TOKENS §4)
+    // Levels 1 and 2 as their dithers (DESIGN → Elevation & Depth → Dither).
+    const uint8_t v = lvgl_display::FillCode(level);
     return lv_color_make(v, v, v);
 }
 
@@ -211,7 +212,7 @@ int32_t TextWidth(Type role, const char *text)
     return TextWidth(Font(role), text);
 }
 
-// The role's line height token as the line box (STICKY_DESIGN_TOKENS §3, §9).
+// The role's line height token as the line box (TYPOGRAPHY §6).
 void FitLineBox(lv_obj_t *label, Type role)
 {
     FitLineBox(label, static_cast<int32_t>(LineBox(role)));
@@ -364,6 +365,9 @@ void ShowCb(lv_event_t *e)
 }
 }  // namespace
 
+// LVGL's scroll on focus is taken off, and ShowCb scrolls the pages round the control with no animation. A tappable
+// widgets::MakeListRow and every widget's JoinGroup call it. A list view's rows pass their list's frame as `show`, so
+// the page behind brings the whole list into view and the list turns its own pages: a row never scrolls the band.
 void ShowWhenFocused(lv_obj_t *obj, lv_obj_t *show)
 {
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);

@@ -111,14 +111,14 @@ wider than the glass.**
 - **One column is the default** — 432 px between two 24 px margins, `spacing.content` and `spacing.edge`
   (480 − 2 × 24 = 432) `[D]`.
 - **Items of one kind side by side** — two half buttons `(432 − 16) / 2` = 208 px, three footer thirds, the five footer
-  tiles `spacing.sm` apart, a segment's items; each an equal share, the gap a token (STICKY_DESIGN_TOKENS §4.2).
+  tiles `spacing.sm` apart, a segment's items; each an equal share, the gap a token (DESIGN → Components → The kit).
 - **An item spans whole columns** — it never sets its own width in pixels against the column.
 - **The margin also holds the ring** — 24 px is more than the ring's 8 px reach, so a control at the margin keeps its
   ring on the glass (§7.4).
 - **A section heading's words start at `edge`** over boxes and controls, and `md` in over rows whose words stand 16 px in
   (DESIGN → Layout → Spacing).
 - **Nothing is wider than the glass** — a row too long wraps (§9) or becomes two rows; a horizontal pager turns whole
-  items, never scrolls sideways by pixel (STICKY_DESIGN_TOKENS §10.1).
+  items, never scrolls sideways by pixel (INPUT §11.2).
 
 ## 7. Spacing
 
@@ -162,7 +162,8 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   24. The person's reason: larger text needs more space below it to its description. It stays under the group gap, so
   the pair still reads as glued.
 - **Measure a pair between the texts' own boxes** — LVGL's line box adds leading above and below; the kit takes it back
-  with a negative margin (`widgets::detail::Glue`), so the column's `pad_row` is the gap (STICKY_DESIGN_TOKENS §4).
+  with a negative margin (`widgets::detail::Glue`, `components/widgets/src/internal/glue.h`), so the column's `pad_row`
+  is the gap.
 - **A heading sits nearer its own text than the section above it**, with more space above than below (NNG-prox), (RUI);
   the page's first heading keeps `lg` under the page's top padding.
 - **Give the important thing more room** (Carbon), and start with too much white space, then remove it (RUI).
@@ -236,14 +237,26 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
 **Padding sits inside, the gap sits between, and the focus ring needs room of its own.**
 
 - **A component's padding is its inset; the container's gap spaces its siblings** — the two never stack on one edge
-  (§7). A list row is `sm` + 36 px of `label` + 24 px of `caption` + `sm` = 76, centred in its 80 px row
-  (STICKY_DESIGN_TOKENS §4.2) `[D]`.
+  (§7). A two-line list row is 36 px of `label` over 32 px of `caption`, 68 px of line boxes centred in its 80 px row
+  `[D]`.
 - **Text sits against the padding** — "Always place type against the padding" (Carbon-2x); a label is as wide as its
-  words and centred in a button, clipped by nothing (STICKY_DESIGN_TOKENS §4.2).
+  words and centred in a button, clipped by nothing.
+- **A button's words have the whole box, because the ring is outside the control** — sized at `label`'s 18 px a
+  character `[D]`:
+
+| Button | Width | Inside the 3 px edge | Longest words | Their width |
+| --- | --- | --- | --- | --- |
+| Half | (432 − 16) / 2 = 208 px | 202 px | 10 characters | 180 px |
+| Full width | 432 px | 426 px | 22 characters | 396 px, 15 px clear a side |
+| Footer | (432 − 2 × 16) / 3 = 133 px | 127 px | 6 characters | 108 px |
+
+- **A button's words may sit over its padding** — `md` a side leaves 170 px in a half button and 95 px in a footer
+  button, less than the words. The label is as wide as its words and centred, so nothing clips it: it stands 11 px from
+  a half button's edge and 9 to 10 from a footer's `[D]`. A name too long for the box is shortened, never cut.
 - **The focus ring is drawn outside every control** — a `stroke.focus` 4 px ring `focus-offset` 4 px out, so it reaches
   8 px past the control (`kFocusRingReach`); open for editing, the 6 px ring reaches 10 px. Two stops are `item` 16
   apart or more, so two rings never touch, and the header asserts it; a container that holds a stop lets its ring out
-  (`ui::LetRingOut`) or pads it (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §6, §9).
+  (`ui::LetRingOut`) or pads it (DESIGN → Layout → Spacing; DESIGN_BRIEF §15; FOCUS §7).
 - **A touch target may exceed the drawing** — every target is `spacing.target`, 64 px, 6.9 mm; a toggle drawn 32 px high
   takes touches across 64 (DESIGN → Layout → Spacing; the `accessibility` skill).
 - **Space like elements alike** — one token per relationship, otherwise designs "appear haphazard" (And-layout).
@@ -262,7 +275,8 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   screen audit reads padding, margins and gaps off DESIGN.md's spacing tokens on every built view. A value on the base
   but off the scale in code the audit does not reach is a magic number only a reader finds.
 - **Keep a component spacing spec** — each kit widget's inset, inline and stack by token, in DESIGN → Components → The
-  kit and STICKY_DESIGN_TOKENS §9, so a review compares the build against it (§13).
+  kit and the comments in each widget's source, `components/widgets/src/*.cpp`, so a review compares the build
+  against it (§13).
 
 ### 7.6 Vertical rhythm and density
 
@@ -272,7 +286,7 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
   (DS-grid); the header asserts it. Snap the spacing, not every baseline: a soft grid (Soft8). A compiled font has a
   fixed line height, so the rhythm is set by the role's line pitch and LVGL's line space (the typography rules).
 - **Even values centre cleanly** — a 15 px row cannot centre a 4 px mark; a count badge's odd ink in an even box stands
-  half a pixel off at best (DS-grid; STICKY_DESIGN_TOKENS §4.2).
+  half a pixel off at best (DS-grid; DESIGN → Components → The kit, Count badge).
 - **Density moves in whole steps** — §8 holds the rule.
 
 ### 7.7 Small, monochrome and pixel-exact screens
@@ -326,7 +340,7 @@ column is its tokens, and the last column the sources' ranges, for the ratios.
 than smaller.**
 
 - **Count what fits** — with the bar and the footer, a page holds eight 64 px one-line rows (8 × 80 − 16 = 624), or six
-  two-line rows of 80 (6 × 96 − 16 = 560); without the footer, seven (7 × 96 − 16 = 656) (STICKY_DESIGN_TOKENS §4.2)
+  two-line rows of 80 (6 × 96 − 16 = 560); without the footer, seven (7 × 96 − 16 = 656)
   `[D]`. The draft shows the count.
 - **Never shrink text or a target to fit more** — fewer rows a page, then another page; nothing under `caption` 26 px,
   no target under 64 px (the typography rules; the `accessibility` skill).
@@ -347,7 +361,7 @@ than smaller.**
 - **A label is given its column's width** — LVGL wraps it there; which long mode fits is the typography rules', and the
   room each string needs the `ux-content` skill's.
 - **A button's name is shortened, never cut off** — a half button holds 10 characters of `label`, a full-width one 22,
-  a footer third 6 (STICKY_DESIGN_TOKENS §4.2).
+  a footer third 6.
 - **Images and glyphs keep their size** — an illustration or a glyph is drawn at its own pixels, its box reserved before
   it is drawn; a scaled bitmap breaks its dither.
 - **A table does not fit** — a label and its value, a detail row, at most; more is a list of screens.
@@ -402,11 +416,11 @@ Does not apply on the Sticky: the glass's active area is a rectangle with square
 
 - **A list view and a text view hold whole pages and turn them whole** — the band is a scrollable LVGL object with room
   added under its last page, so every page is as tall as the first. A turn is a jump of the band's scroll to the page's
-  first row, drawn in the next refresh (STICKY_DESIGN_TOKENS §10.1).
+  first row, drawn in the next refresh (INPUT §11.2).
 - **A horizontal pager turns whole items across `spacing.content`** — a band `spacing.content` + 2 × `spacing.sm` wide,
-  each page a band's width after the last (STICKY_DESIGN_TOKENS §10.1).
+  each page a band's width after the last (INPUT §11.2).
 - **The swipe that turns a page is one decision for both axes** — `ClaimSwipe` reads the band's scroll and turns once at
-  the lift (STICKY_DESIGN_TOKENS §10.2, §10.3).
+  the lift (INPUT §7, §11.3).
 
 ### 11.5 Square and rectangular panels
 
@@ -467,7 +481,7 @@ number a token.**
 - **Every object scrolls by default** — a container that should not scroll clears `LV_OBJ_FLAG_SCROLLABLE`, so a button
   or a swipe never scrolls a row instead of the page.
 - **LVGL clips a child to its parent's whole box, not its padded content** — a ring or a label may stand over the
-  padding; a container lets the ring out explicitly (STICKY_DESIGN_TOKENS §4.2, §9).
+  padding; a container lets the ring out explicitly (FOCUS §7).
 - **How a screen is built, entered and left is the `esp-idf-app` skill's lifecycle rules'** — whichever it does, focus
   and the page are kept on return (§10).
 

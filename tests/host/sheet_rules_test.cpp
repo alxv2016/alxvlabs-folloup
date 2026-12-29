@@ -1,6 +1,6 @@
 // Host tests of the select sheet's arithmetic (components/widgets/src/internal/sheet_rules.h), on the computer with no board: the
 // height for three and four rows, and which a field gets — four when the sheet leaves the field clear, else three
-// (STICKY_DESIGN_TOKENS §12).
+// (DESIGN → Components → The kit, Dropdown).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

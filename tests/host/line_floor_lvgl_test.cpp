@@ -1,6 +1,7 @@
 // Host test of the type scale's line heights against the compiled fonts, on the computer with no board: every primitive's
 // line is on the 4 px grid and never under its font's own height (the line_height lv_font_conv wrote), so ui.cpp's
-// LineSpace never clamps a line box to the font's own height in silence (STICKY_DESIGN_TOKENS §3).
+// LineSpace never clamps a line box to the font's own height in silence (TYPOGRAPHY §6, §18). The deeper "p" and "q"
+// left every role's line pitch as it was, and none under its font's height.
 // host-sources: components/ui/fonts/bitcount/bitcount_400_26.c components/ui/fonts/bitcount/bitcount_400_30.c components/ui/fonts/bitcount/bitcount_600_100.c components/ui/fonts/bitcount/bitcount_600_120.c components/ui/fonts/bitcount/bitcount_600_160.c components/ui/fonts/bitcount/bitcount_600_26.c components/ui/fonts/bitcount/bitcount_600_30.c components/ui/fonts/bitcount/bitcount_600_40.c components/ui/fonts/bitcount/bitcount_600_50.c components/ui/fonts/bitcount/bitcount_600_60.c components/ui/fonts/bitcount/bitcount_600_70.c components/ui/fonts/bitcount/bitcount_600_80.c components/ui/fonts/bitcount/bitcount_700_100.c components/ui/fonts/bitcount/bitcount_700_120.c components/ui/fonts/bitcount/bitcount_700_160.c components/ui/fonts/bitcount/bitcount_700_26.c components/ui/fonts/bitcount/bitcount_700_30.c components/ui/fonts/bitcount/bitcount_700_40.c components/ui/fonts/bitcount/bitcount_700_50.c components/ui/fonts/bitcount/bitcount_700_60.c components/ui/fonts/bitcount/bitcount_700_70.c components/ui/fonts/bitcount/bitcount_700_80.c
 // Build and run: bash tests/host/run.sh line_floor
 

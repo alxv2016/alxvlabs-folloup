@@ -6,6 +6,9 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's value row is 36 high (48 in a list), its words 12 in, as its source reads; × 1.416 that is 51 / 68 and 17
+// (widgets.h gives the rule). FolloUp's is 64 (`target`), its words 16 in (`md`). Its height is fixed, so the row
+// centres its flex track, and its content stands on the row's centre.
 ValueRow MakeValueRow(lv_obj_t *parent, const char *name, const char *value)
 {
     ValueRow row{};

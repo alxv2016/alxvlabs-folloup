@@ -13,7 +13,9 @@ namespace dt = design_tokens;
 
 Dialog MakeDialog(lv_obj_t *parent, const char *title, const char *message, const char *action, const char *cancel)
 {
-    // Two half buttons in the box's inside: the content, less the outline and the padding either side.
+    // Two half buttons in the box's inside: the content, less the outline and the padding either side — 180 px each,
+    // `spacing.item` apart. The box: a 4 px outline, `rounded.md`, `spacing.lg` inside; its title `label`, its message
+    // `body`.
     constexpr int32_t kInside = dt::kSpacingContent - 2 * dt::kSpacingStrokeStrong - 2 * dt::kSpacingLg;
     constexpr int32_t kHalf = (kInside - dt::kSpacingMd) / 2;
     Dialog dialog{};

@@ -1,6 +1,6 @@
 // The page swipe's decision, with no LVGL in it: a drag is logged as it goes, and on lift the log says whether it turns a
 // page, and which way. Pure and constexpr-friendly, so tests/host checks it on the computer with no board
-// (STICKY_DESIGN_TOKENS §10).
+// (INPUT §7).
 //
 // A drag turns one page when it travelled `kTouchSwipeDistance`, or when it is a flick: it travelled at least
 // `kTouchFlickDistance` and moved `kTouchFlickMovement` the same way in the last `kTouchFlickWindowMs` before the lift. A

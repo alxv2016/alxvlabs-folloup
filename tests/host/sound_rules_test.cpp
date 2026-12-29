@@ -4,7 +4,7 @@
 // divide to; a slide steps every kSlideStepMs from its start to its end; noise hops at random within 40 % of its centre,
 // the same way every time; a rest and the end are silent; the tick is the 30 ms at 4 kHz it has been since bring-up; and
 // each of the eight words has its token, in the buzzer's band, a tick at most 40 ms and any other sound at most 600
-// (STICKY_HARDWARE_SPECS §4.2; STICKY_DESIGN_TOKENS §5).
+// (STICKY_HARDWARE_SPECS §4.2; FEEDBACK §10).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

@@ -24,8 +24,9 @@ namespace {
 // rounded top corners show, and no side outline stands on the glass's edge.
 constexpr int32_t kHang = dt::kSpacingStrokeStrong;  // wider than the glass by this each side: the outline's width
 constexpr int32_t kHangBelow = dt::kRounded2xl;  // taller than the glass by a radius and more, so no bottom corner shows
-// An option's words: the row's inside, less the check's own width (widgets_mark_glyph_fact_check, 28 px) and the gap before it, so
-// a row holds 20 characters of `label` to a line (18 px a character) whether it is the chosen one or not.
+// An option's words: the row's inside, less the check's own width (widgets_mark_glyph_fact_check, 30 x 22, so 30 px)
+// and the gap before it — 432 − 32 − 30 − 8 = 362 px — so a row holds 20 characters of `label` to a line (18 px a
+// character) whether it is the chosen one or not.
 int32_t WordsWidth()
 {
     return dt::kSpacingContent - 2 * dt::kSpacingMd - static_cast<int32_t>(widgets_mark_glyph_fact_check.header.w) - dt::kSpacingSm;
@@ -111,7 +112,9 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_style_bg_color(row, ui::Level(chosen ? dt::kColorSurfaceChosen : dt::kColorBackground), 0);
     // Every option in `label`, the chosen one told apart by its inversion and check, wrapping to a second line and then a third, each line on the role's line
     // box. The words column is the one that stands the floor tall and centres its lines: a flex track is as tall as its tallest child, and the
-    // row's own minimum would only pad under it.
+    // row's own minimum would only pad under it. So a row is 64 px for one line, 88 for two (8 + 2 × 36 + 8) and 124
+    // for three (tests/host/row_centring_lvgl_test.cpp measures them); a page holds the whole rows that fit, so a
+    // three-line option can cost a page a row.
     lv_obj_t *column = detail::Bare(row);
     lv_obj_set_size(column, WordsWidth(), LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(column, dt::kSpacingTarget - 2 * dt::kSpacingSm, 0);
@@ -158,7 +161,9 @@ void MakeCatcher(Sheet *s, lv_obj_t *screen)
     lv_obj_set_pos(s->catcher, 0, 0);
 }
 
-// The sheet's box, hanging off the glass: `height` tall from `top`, its outline and its offset on the top edge.
+// The sheet's box, hanging off the glass: `height` tall from `top`, its outline and its offset on the top edge
+// (elevation 2, kAnchored, rising from the top). The glass's 480 px plus 4 px each side, and a `rounded.2xl` radius
+// taller than the glass below it, so only the top outline and the top corners show.
 void MakeBox(Sheet *s, lv_obj_t *screen, int32_t height, int32_t top)
 {
     s->box = detail::Bare(screen);

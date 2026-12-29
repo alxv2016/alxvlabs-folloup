@@ -12,8 +12,9 @@ reasons are kept in this skill at [references/input.md](references/input.md) (ci
 [references/feedback.md](references/feedback.md) (cited `FEEDBACK §n`); this page indexes them in one-line rules and
 holds the steps: the input spec, the build, the walk on the board and the review. The decisions are FolloUp's own:
 [DESIGN.md](../../../DESIGN.md#focus-and-input) → Focus and input, → Motion → Press and → Sound hold them;
-[STICKY_DESIGN_TOKENS §5](../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) and
-[§10](../../../docs/STICKY_DESIGN_TOKENS.md#10-paging-and-the-swipe) how the firmware keeps them;
+[INPUT §11](references/input.md#11-the-firmwares-input-paging-and-swipe) and
+[STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)
+how the firmware keeps them;
 [APP_ARCHITECTURE §7](../../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) the router's focus, slide-off, press
 look and going back; [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md) §3.4 the keys and §8.2 the
 GT911's traps. Those win over the references, and the references over this page.
@@ -58,7 +59,7 @@ their gates, the `bench-runner` agent walks the keys, and `verify.py run` runs t
    destructive choice asks first with focus on keeping things** (INPUT §5).
 8. **Give every hold, repeat, chord and swipe an untimed path, and tell a timed action where it is needed** (INPUT §6).
 9. **Turn one page per swipe, decided on lift by `ClaimSwipe` and `PageTurn`, on a band that claims only its own
-   axis, with no momentum** (INPUT §7; STICKY_DESIGN_TOKENS §10).
+   axis, with no momentum** (INPUT §7, §11.3).
 10. **Give every touch target 64 px, and let decoration and indicators take no press** (INPUT §7).
 11. **Write the input spec beside the screen's mock, every time from DESIGN.md** (INPUT §8).
 12. **Answer every press within 100 ms with the tick — an ignored press too — and a touch on a control with the press
@@ -180,7 +181,7 @@ its one axis for a swipe, a button whose pressed look comes from the kit's `Styl
 | The inputs, the press vocabulary, one outcome, focus, back, untimed paths, touch, the spec, the walk, the review | [references/input.md](references/input.md) |
 | The eight sounds, when they fire, pending, done and failed, the buzzer's owner and notes | [references/feedback.md](references/feedback.md) |
 | FolloUp's decisions | [DESIGN.md](../../../DESIGN.md) → Focus and input, Motion → Press, Sound |
-| The firmware's paging, swipe, press feedback and input during a refresh | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) §5, §10 |
+| The firmware's paging, swipe, press feedback and input during a refresh | [INPUT §11](references/input.md#11-the-firmwares-input-paging-and-swipe); [STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits) |
 | The router: focus, slide-off, the press look, going back, overlays | [APP_ARCHITECTURE §7](../../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) |
 | The keys' and the GT911's pins, sleep and wake, traps | [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md) §3.4, §8.2, §8.3 |
 | Input devices, events, scrolling, groups | LVGL 9.6 documentation and source (`lv_indev.h`, `lv_event.h`, `lv_obj.h`, `lv_group.h`) |

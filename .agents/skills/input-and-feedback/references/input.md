@@ -9,9 +9,9 @@ the walk on the board. People read it to decide what each key and each touch doe
 
 **Where it lives.** In the `input-and-feedback` skill, beside the feedback reference (`references/feedback.md`, cited
 `FEEDBACK §n`) and [its SKILL.md](../SKILL.md). FolloUp's decisions are DESIGN → Focus and input and DESIGN → Motion →
-Press; the firmware's side is STICKY_DESIGN_TOKENS §5 (input during a refresh, the held key) and §10 (paging and the
-swipe), APP_ARCHITECTURE §7 (focus, slide-off, the press look, going back, overlays), and the board's pins
-STICKY_HARDWARE_SPECS §3.2 and §3.4. Those win over this reference.
+Press; the firmware's side is §11 here (input during a refresh, the held key, paging and the swipe), APP_ARCHITECTURE
+§7 (focus, slide-off, the press look, going back, overlays), and the board's pins STICKY_HARDWARE_SPECS §3.2 and §3.4.
+DESIGN.md, those docs and the code win over this reference.
 
 **What it builds on.** The focus model every key drives — the position apart from the ring, when the ring shows, edit
 mode, overlays and back one level — is the `accessibility` skill's focus reference (`FOCUS`), and the floors for keys,
@@ -26,6 +26,12 @@ GPIO2 and GPIO3) with its interrupt on GPIO21. There is no encoder, and the IMU 
 
 **Stability.** Cite this doc as `INPUT §n`. Do not renumber; add new material under the next free number.
 
+| Tag | Meaning |
+| --- | --- |
+| `[SEEN]` | Seen on the glass, or felt under a finger, by the person on a V1.0 or V2.0 board running this repo's firmware |
+| `[HOST]` | Run on the computer, not the board: LVGL's real input and the real widgets, or the pure rule, under a host test |
+| `[?]` | Unverified — the bullet says what settles it |
+
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [The inputs and how they are read](#1-the-inputs-and-how-they-are-read) | The watcher task, the queue, the tick, the keypad and pointer devices, reading during a refresh, the GT911's traps |
@@ -38,13 +44,14 @@ GPIO2 and GPIO3) with its interrupt on GPIO21. There is no encoder, and the IMU 
 | 8 | [The input spec](#8-the-input-spec) | What a design writes down before input is built |
 | 9 | [Walking it on the board](#9-walking-it-on-the-board) | What only the board shows, the console's `key` words, and how each walk passes |
 | 10 | [Reviewing an input change](#10-reviewing-an-input-change) | What a review checks, and what it hands to the person |
+| 11 | [The firmware's input, paging and swipe](#11-the-firmwares-input-paging-and-swipe) | Input during a refresh and held keys, how each view pages, the lift, the ends and who owns a drag |
 
 ---
 
 ## 1. The inputs and how they are read
 
 **One task, the input watcher, reads the three keys and the touch panel every 10 ms whatever LVGL is doing, ticks on
-each press, and queues each change for LVGL to replay (STICKY_DESIGN_TOKENS §5; `components/lvgl_display/input.cpp`).**
+each press, and queues each change for LVGL to replay (§11.1; `components/lvgl_display/input.cpp`).**
 
 - **The watcher runs above LVGL's task**, so a press made while a refresh holds LVGL's task is still read, ticked
   within 100 ms and kept; LVGL replays the queue when the refresh ends, and a short press inside a refresh is never
@@ -81,7 +88,7 @@ FolloUp, and each time is a DESIGN.md token or a named constant.**
 | Repeat | A held UP or DOWN stepping again | After `motion.key-repeat-delay`, 600 ms, then every `motion.key-repeat-period`, 500 ms, each step drawn first |
 | OK twice | Two presses of OK | Locks the screen, and unlocks it (DESIGN → Focus and input) |
 | OK and UP together | Held together | Turns FolloUp off; on USB, off restarts it (STICKY_HARDWARE_SPECS §5.3) |
-| Swipe | A drag on a list view, a text view, a section view or a pager | On the lift, by distance or a flick (§7) |
+| Swipe | A drag on a paged view: a list, text or section view, the timeline, a carousel, an open roller or a pager (§11.2) | On the lift, by distance or a flick (§7) |
 
 - **A click acts on the release, never on the press** — the press cannot know yet whether it becomes a hold or a drag,
   and a press held across a screen change must be able to do nothing.
@@ -178,9 +185,8 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 
 ## 7. Touch on the glass
 
-**Nothing follows the finger: a drag on a list view, a text view, a section view or a pager is read on the lift. It
-turns one page, since every pixel a drag moved would be a refresh (DESIGN → Layout → Paging;
-STICKY_DESIGN_TOKENS §10).**
+**Nothing follows the finger: a drag on a paged view (each is in §11.2's table) is read on the lift. It turns one
+page, since every pixel a drag moved would be a refresh (DESIGN → Layout → Paging; §11).**
 
 - **A swipe turns one page, decided by `widgets::detail::ClaimSwipe` and the pure rule `PageTurn` in
   `swipe_rules.h`**:
@@ -193,6 +199,10 @@ STICKY_DESIGN_TOKENS §10).**
   | A pull-back | Net travel counts moves back: a drag pulled under 64 px turns nothing |
   | One swipe, one page | However far or fast; at either end nothing turns, nothing wraps, nothing resists |
 
+- **The thresholds hold under a finger on a V1.0 and a V2.0** `[SEEN]`. DESIGN.md names the 64 and 24 px; the 12 px and
+  the 100 ms have no DESIGN.md token, by the person's choice, and live in `design_tokens.h`.
+- **The window slides** — it is the movement between the finger's place 100 ms before the lift and at the lift, from the
+  latest 32 moves; a move exactly 100 ms old is inside (`Drag`, `MovedWithin`). Up is the next page, down the previous.
 - **The lift is `LV_EVENT_SCROLL_THROW_BEGIN`**, sent inside the touch read as the finger leaves; `LV_EVENT_SCROLL_END`
   comes after the throw's animation and a refresh, and would read a flick as a finger that rested.
 - **The band claims only its own axis** — scroll chaining off on that axis alone (`LV_OBJ_FLAG_SCROLL_CHAIN_VER` or
@@ -204,7 +214,7 @@ STICKY_DESIGN_TOKENS §10).**
 - **LVGL starts a drag after its scroll limit**, `LV_INDEV_DEF_SCROLL_LIMIT`, 10 px; the swipe's distances are measured
   from there.
 - **The band owns a vertical drag that starts on it; a slider owns only a horizontal one.** The firmware's rule and its
-  slide-off are STICKY_DESIGN_TOKENS §10.3. A sheet has no drag, throw or handle.
+  slide-off are §11.3's. A sheet has no drag, throw or handle.
 - **Every touch target is 64 px, 6.9 mm** (`spacing.target`) — a control may draw smaller and pad its hit area; focus
   stops sit `spacing.md` apart so no ring touches a neighbour (DESIGN → Focus and input → Hit areas).
 - **Decoration and indicators take no press** — page dots, a scroll indicator, a progress bar and a status block pass
@@ -277,3 +287,75 @@ feel to the person.**
 
 - **Report what needs the board** — the walks in §9 for each changed screen and input; never claim one passed from
   code.
+
+---
+
+## 11. The firmware's input, paging and swipe
+
+**The firmware keeps each press made while the glass is busy, and turns a view by whole pages or positions, deciding a
+swipe on the lift.** What the person gets is §1–§7's; this section is what the code does underneath.
+
+### 11.1 Input during a refresh and held keys
+
+**A press made during a refresh is queued and replayed, and a step or an OK never runs ahead of the glass (DESIGN →
+Motion → Press; §1).**
+
+- **A queued OK acts where the moves queued before it left focus** — an OK pressed before the last OK's frame has
+  landed is dropped, though it ticks (`OkGate` in `key_rules.h`).
+- **A double tap replays as two taps** — the person's choice, from the glass.
+- **The tick sounds at once during a full refresh** `[SEEN]`.
+- **A hold of OK is taken once, at 1 s, whether or not LVGL saw the press begin**, so its release presses nothing
+  (`OkHold` in `key_rules.h`). `OkHold::EndsAt` says whether a release ends a hold, and whether this release is the
+  first to see it. What a hold does is DESIGN → Focus and input's; how its edges reach a recording is FOLLOUP_UI_PORT
+  §14's.
+- **A held UP or DOWN steps by `KeyRepeat` in `key_rules.h`, at the glass's pace** — 600 ms, then every 500 ms, and
+  every step ticks. Each step is a release and a press. The release of the key stops it at once, with nothing queued.
+  The gates that hold a step until its frame is on the glass are in that type's comment.
+- **The last step is timed from when LVGL acted on it**, not from when the watcher saw the press, so a press replayed
+  after a refresh waits for its own frame.
+- **A first press that only rings ticks at once, and its frame is the ring's partial** (§4). `OkGate` treats that frame
+  as the OK's, so an OK pressed once the ring is on the glass acts. A held UP or DOWN whose press only rang steps at
+  `motion.key-repeat-delay`.
+- **`tests/host/key_rules_test.cpp` checks** the delay, the period, the gates, the release, one hold per press and the OK
+  gate `[HOST]`.
+
+### 11.2 Pages
+
+**A view holds whole pages and turns in one refresh, with no animation (DESIGN → Layout → Paging).**
+
+| View | A page | A turn |
+| --- | --- | --- |
+| List view (`list_view.cpp`) | The whole rows that fit, `spacing.md` apart; a row grown by its words takes more room, so its page holds fewer | The band scrolls to the page's first row, and is cut to the page's last row and the ring's reach, so the next page never shows |
+| Text view (`text_view.cpp`) | Its lines less one: a page's last line is the next page's first | The band scrolls to the page's first line |
+| Timeline (`timeline.cpp`) | The whole rows that fit `kTimelineBand`, 530 px, under their days' headers; a day that runs on is headed again | The band scrolls to the page; after a swipe, focus on a row moves to the new page's first |
+| Carousel (`carousel.cpp`) | One card | A swipe left or right, Back or Next redraws the card in place |
+| Roller (`roller.cpp`) | No pages: one value between its neighbours | Only an open roller takes a swipe: up or down steps one value and redraws the three rows. A circular roller (hours, minutes, month) wraps, so it has no end; any other stops at its end with `sound.at-end` |
+| Horizontal pager (`horizontal_pager.cpp`), kit only: no screen uses it | The whole items that fit `spacing.content`, on a band `spacing.content` + 2 × `spacing.sm`, 448 px, wide | The band scrolls a band's width, so no item of the next page shows at the edge |
+| Section view (`section_view.cpp`) | Positions, not pages: a position is an offset that is an item's top | A swipe moves a screenful less one row, `spacing.target`; a key's focus moves it only as far as keeps the stop and its neighbours whole |
+
+- **A horizontal swipe is the vertical one with the axis swapped** — `ClaimSwipe` with `SwipeAxis::kHorizontal` reads
+  the band's x scroll, a finger moving left turns forward, and `swipe_rules.h` is unchanged.
+
+### 11.3 The lift, the ends and who owns a drag
+
+**Only a finger's drag is read, once, on the lift (`components/widgets/src/internal/swipe.cpp`).**
+
+- **A key's or a focus's scroll is never a drag** — a move counts only while `lv_indev_active()` holds the band as its
+  scroll object.
+- **The swipe's own scrolls are ignored** — the put-back and the page turn send the same scroll events a finger does, so
+  a `settling` flag is set round each. Without it the put-back starts a drag, which puts the band back, until the stack
+  overflows.
+- **A drag that began on a disabled child is read at `LV_EVENT_SCROLL_END`** — LVGL sends a disabled object no release
+  and no throw, so a flick at its end may read as a rested finger when the task is busy.
+- **At an end nothing turns, wraps or resists** — the press has ticked, and `sound.at-end` follows at the lift
+  (`FEEDBACK §10`).
+- **A swipe made during a refresh is read when LVGL's task runs again**; what the glass then does is unchecked `[?]` —
+  a swipe made inside a full refresh on a V1.0 and a V2.0 settles it.
+- **The band owns a vertical drag that starts on it**, on a row or between rows: the tap is cancelled and the page turns
+  on the lift. A page behind a view never takes a drag that starts on the view.
+- **A slider takes only a horizontal drag**, its value landing on the lift, on the track, its hit area or within
+  `spacing.md` of them. A lift farther off is slide-off, and the slider keeps the value the press found
+  (APP_ARCHITECTURE §7, Slide-off).
+- **A slider's release after any scroll sets nothing**, so a vertical drag that starts on one is the page's.
+- **`tests/host/swipe_lvgl_test.cpp` and `slide_off_lvgl_test.cpp` drive these** with LVGL's real input and a scripted
+  finger `[HOST]`.

@@ -17,10 +17,12 @@ refresh is the motion (§12).
 `ScanTask`, `StartDisplay`), the bus `components/epaper/epaper_bus.cpp`, the drivers `components/ssd1677` and
 `components/ssd2677`. What wins over this reference:
 [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md) for each refresh, its presets and its measured
-times; [STICKY_DESIGN_TOKENS §5](../../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) for the refresh
-policy; [MOTION](../../motion/references/motion.md) for what a change costs on the glass and why nothing animates;
-[APP_ARCHITECTURE §11](../../../../docs/APP_ARCHITECTURE.md#11-memory-placement) for where memory goes;
-[STICKY_HARDWARE_SPECS §2](../../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts) for the chip and its memory.
+times. The same doc's
+[§3.7](../../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits) wins
+for the refresh policy. [MOTION](../../motion/references/motion.md) wins for what a change costs on the glass and why
+nothing animates. [APP_ARCHITECTURE §11](../../../../docs/APP_ARCHITECTURE.md#11-memory-placement) wins for where
+memory goes, and [STICKY_HARDWARE_SPECS §2](../../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts) for the chip
+and its memory.
 
 **Stability.** Cite this doc as `RENDER_PERF §n`. Do not renumber; add new material under the next free number.
 
@@ -121,9 +123,10 @@ nothing.**
 
 - **Why: each partial by the controller's waveform counts toward `kRefreshPartialLimit`, 20, and the next is a full
   refresh** — about 1 s on a V2.0 and 1.6 s on a V1.0, a flash of the whole glass
-  ([STICKY_DESIGN_TOKENS §5](../../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)) `[MEAS]`.
-- **A touch's pressed look is a frame of its own, and it counts** — a tap that acts is two partials (STICKY_DESIGN_TOKENS
-  §5) `[HOST]`.
+  ([STICKY_EPAPER_WAVEFORMS §3.7](../../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits))
+  `[MEAS]`.
+- **A touch's pressed look is a frame of its own, and it counts** — a tap that acts is two partials (MOTION §4)
+  `[HOST]`.
 - **Batch what changes together under one lock** — set every object's new state inside one `lvgl_display::Lock()`, so
   LVGL's next frame draws them all (the `esp-idf-app` skill's lifecycle rules).
 
@@ -153,7 +156,7 @@ when its owner is destroyed.**
   [LIFECYCLE](../../esp-idf-app/references/lifecycle.md)).
 - **On cover by an overlay** — `OnCovered(true)` pauses what only changes the look (`lv_timer_pause`), and
   `OnCovered(false)` resumes it and draws once; an update behind an overlay costs a refresh no one sees
-  (STICKY_DESIGN_TOKENS §5).
+  (APP_ARCHITECTURE §7 → Overlays).
 - **Buffers go with their owner** — a popped screen is deleted from an `lv_async_call` after the event that popped it,
   so what it allocated is freed in its destructor, never left for the next screen.
 - **A stop never draws** — it runs as the screen's objects go, so it touches none of them.
@@ -174,8 +177,8 @@ order, and a grey is a dither.**
   collapses to black or white at the next partial (MOTION §7.1; `PackMono` thresholds L8 at 128) `[FW]`.
 - **Overlap by geometry, not alpha** — trim each object to its box; what must overlap draws later in the tree.
 - **A grey is one of the dither codes** — `kDitherDark`, `kDitherLight` and the sparse three, which `OneBitWhite` turns
-  into a pattern locked to the panel's pixels (STICKY_DESIGN_TOKENS §4.1) `[FW]`; the four true greys are for a
-  greyscale full refresh of an image on a still screen (MOTION §7).
+  into a pattern locked to the panel's pixels (`components/lvgl_display/include/glass_rules.h`) `[FW]`. The four true
+  greys are for a greyscale full refresh of an image on a still screen (MOTION §7).
 - **A custom draw draws into the event's layer** — `lv_event_get_layer(e)` in a draw event, as `components/ui/ui.cpp`,
   `components/ui/keyline.cpp` and `components/widgets/src/menu_list.cpp` do; FolloUp makes no `lv_canvas` `[FW]`.
 - **The check** — `render_checks.py` R1 fails `lv_obj_set_style_blend_mode`, `lv_obj_set_style_opa_layered` and their
@@ -434,7 +437,7 @@ to a glass where nothing animates, and the reason for each is the glass.**
 | Topic | Where |
 | --- | --- |
 | Each refresh, its presets and measured times | [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
-| The refresh policy, the twenty partials, the press look's cost | [STICKY_DESIGN_TOKENS §5](../../../../docs/STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback) |
+| The refresh policy, the twenty partials, the press look's cost | [STICKY_EPAPER_WAVEFORMS §3.7](../../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits), [MOTION §4](../../motion/references/motion.md#4-the-press-and-where-a-change-comes-from) |
 | Nothing animates; what a change costs on the glass | [MOTION](../../motion/references/motion.md) |
 | Where memory goes | [APP_ARCHITECTURE §11](../../../../docs/APP_ARCHITECTURE.md#11-memory-placement) |
 | The chip, its memory, the panel's facts; the traps | [STICKY_HARDWARE_SPECS §2](../../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts), [§8](../../../../docs/STICKY_HARDWARE_SPECS.md#8-traps) |

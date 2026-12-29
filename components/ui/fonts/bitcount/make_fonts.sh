@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compiles Bitcount Single at one bit a pixel for LVGL: the type scale's ladder at weights 600 and 700, and 400 at 26 and 30 px
-# (STICKY_DESIGN_TOKENS §3). The three TTFs are the upright Regular, SemiBold and Bold instances of Bitcount Single's variable
+# (TYPOGRAPHY §18). The three TTFs are the upright Regular, SemiBold and Bold instances of Bitcount Single's variable
 # font from petrvanblokland/TYPETR-Bitcount (OFL.txt), Version 1.001 — wght 400, 600 and 700, ELXP 0, ELSH 0, slnt 0,
 # CRSV 0 — cut with fontTools' instancer. Bitcount draws on a 100-unit cell, a tenth of the em, so a size that is a multiple of
 # 10 px puts every cell on whole panel pixels; the smallest, 26 px, is the one size off the tens, its cells 2 and 3 px wide
@@ -9,7 +9,7 @@
 # Tools: Node with lv_font_conv 1.5.3 (npx, offline once fetched), and Python with fontTools (`pip install fonttools`, tested with
 # 4.64.0 — the library that cut the instances). `PYTHON=/path/to/python bash make_fonts.sh` picks one that has it.
 # Before lv_font_conv, deepen_descenders.py writes copies of the three TTFs into patched/, with "p" and "q" one cell deeper than
-# "g", "y" and "j" (STICKY_DESIGN_TOKENS §3); the three TTFs here are only read, and patched/ is removed on exit.
+# "g", "y" and "j" (TYPOGRAPHY §18); the three TTFs here are only read, and patched/ is removed on exit.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,6 +21,11 @@ fi
 trap 'rm -rf patched' EXIT
 "$PYTHON" deepen_descenders.py patched
 
+# The compiled glyph ranges are no DESIGN.md token, by the person's choice (2026-12-28): they live here. TEXT_RANGE is
+# ASCII and ° · × – — ’ • …, at 26 to 80 px; FIGURE_RANGE the space, the hyphen, the figures and the colon, at 100 px
+# and up. Bitcount has no arrows, so no string uses one. A character outside them draws LVGL's placeholder box
+# (LV_USE_FONT_PLACEHOLDER, on by LVGL's default); what that looks like on the glass, and the first string that needs
+# more (an accent, a currency), is not yet seen.
 TEXT_SIZES=(26 30 40 50 60 70 80)   # ASCII and the marks below; Bitcount has no arrows
 FIGURE_SIZES=(100 120 160)          # figures only: a time or a count
 TEXT_RANGE="0x20-0x7E,0xB0,0xB7,0xD7,0x2013,0x2014,0x2019,0x2022,0x2026"

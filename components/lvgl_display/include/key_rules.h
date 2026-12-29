@@ -2,7 +2,7 @@
 // nothing — it begins a recording and its release ends it (FOLLOUP_UI_PORT §14) — and when an OK is a second one, pressed before
 // the last OK's frame was drawn, and dropped; when two OKs are a double press, which locks and unlocks; and which presses a hold on input drops. Pure and constexpr, as glass_rules.h
 // is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
-// STICKY_DESIGN_TOKENS §5). input.cpp's keypad read is their one caller.
+// INPUT §11.1). input.cpp's keypad read is their one caller.
 
 #pragma once
 

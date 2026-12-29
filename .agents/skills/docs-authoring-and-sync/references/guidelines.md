@@ -1,13 +1,13 @@
 # Documentation Guidelines
 
 How to write, restructure, and maintain **every doc in `docs/`** of FolloUp, the ESP-IDF firmware for the reTerminal
-Sticky — the board's spec, the refresh, the firmware's shape, the screens' port and the token mapping — and the rules
+Sticky — the board's spec, the refresh, the firmware's shape and the screens' port — and the rules
 kept in the kit. The goal is **complete and scannable**: everything a designer or developer needs is written down, and
 a coding agent finds it without reading the whole doc. Shorter is not the goal — findable is.
 
 FolloUp's docs take no `<PREFIX>` (`DOC_PREFIX` is empty in `.agents/project.py`, which the doc checks read). The
 topic's first word names its subject — `STICKY_` for the board and the glass (`STICKY_HARDWARE_SPECS`,
-`STICKY_EPAPER_WAVEFORMS`, `STICKY_DESIGN_TOKENS`, `STICKY_UI_KIT_PORT`), `FOLLOUP_` for FolloUp's own screens
+`STICKY_EPAPER_WAVEFORMS`), `FOLLOUP_` for FolloUp's own screens
 (`FOLLOUP_UI_PORT`), none for the firmware's shape (`APP_ARCHITECTURE`). A doc is cited by its whole name.
 
 **Where they live.** In the `docs-authoring-and-sync` skill, beside the steps, templates and checks that apply them —
@@ -78,7 +78,7 @@ Each doc is one of the types in this table, which sets how it opens and what it 
 
 | Type | Typical docs | Opens with | Must also contain |
 | --- | --- | --- | --- |
-| Rules and reference | `DESIGN.md` (the design brief), `STICKY_DESIGN_TOKENS`, `DOCUMENTATION_GUIDELINES` | Rules (Do / Never) | Task lookup, reference tables, traps, exceptions, the reason behind each rule |
+| Rules and reference | `DESIGN.md` (the design brief), `DOCUMENTATION_GUIDELINES` | Rules (Do / Never) | Task lookup, reference tables, traps, exceptions, the reason behind each rule |
 | Interface | `STICKY_HARDWARE_SPECS` (the board: pins, buses, power, sleep), `API` (an external service's contract, such as Gemini's) | Critical constraints | Tables of values with their sources; stable `§n` cited from code |
 | System explanation | `APP_ARCHITECTURE`, `STICKY_EPAPER_WAVEFORMS`, `FOLLOUP_UI_PORT` | The shape of the system and its contracts | How it works, decisions and the alternatives that don't work, measurements, traps; in the architecture doc, the technology stack (§4.7) |
 | Configuration | `CONFIG` (`sdkconfig.defaults` settings, `partitions.csv`, managed component versions) | The settings that matter | The reason for every non-default setting |

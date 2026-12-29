@@ -19,7 +19,7 @@ when a flow needs it, the `ux-designer`'s brief.
 
 **The glass.** 480 × 800 portrait, one to one, at 235 ppi — the 800 × 480 panel turned on its side (DESIGN → Layout →
 The one glass). Every product refresh, partial or full, paints one bit a pixel, greys as their dithers; only the bench
-build's greyscale refresh paints four levels (STICKY_DESIGN_TOKENS §5).
+build's greyscale refresh paints four levels (STICKY_EPAPER_WAVEFORMS §3.7).
 
 ## When to use
 
@@ -159,7 +159,7 @@ build's greyscale refresh paints four levels (STICKY_DESIGN_TOKENS §5).
 | Topic | Where |
 | --- | --- |
 | The glass, the greys, the type, the components | [DESIGN.md](../../../DESIGN.md) |
-| Each role on both refreshes, the token header | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |
+| Each role on both refreshes, the token header | [CONTRAST](../design-system/references/contrast.md); [DESIGN_BRIEF §15](../design-system/references/brief.md#15-tokens-in-code) |
 | The gates a mock passes | The `ui-designer` skill, `references/gates.md` |
 | The technique of the smallest visual that makes the point | Inspired by [HumanLayer's show-me](https://github.com/humanlayer/skills/tree/main/plugins/show-me) |
 | Mermaid's diagram types and syntax | [Mermaid](https://mermaid.js.org/intro/) |

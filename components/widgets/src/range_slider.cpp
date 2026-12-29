@@ -13,6 +13,10 @@ namespace dt = design_tokens;
 namespace {
 // The deck's parts, ported: a fill inset spacing.xs on all four sides, a knob inset by the same from the fill's end, and a
 // minimum fill that holds the knob alone, so the knob reaches the track's edge at the bottom.
+// The deck's slider is 36 high, its fill 30 and its knob 6 × 24, as its source reads; × 1.416 that is 51, 42 and
+// 8.5 × 34 (widgets.h gives the rule). FolloUp's is 52 (`spacing.slider-height`), its fill 44 and its knob 8 × 36. The
+// knob's 8 × 36 is no DESIGN.md token of its own, by the person's choice (2026-12-28): it is `spacing.sm` wide and the
+// fill's height less two `spacing.xs` insets, and lives here.
 constexpr int32_t kInset = dt::kSpacingXs;
 constexpr int32_t kFillHeight = dt::kSpacingSliderHeight - 2 * kInset;
 constexpr int32_t kKnobWidth = dt::kSpacingSm;

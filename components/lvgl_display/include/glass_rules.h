@@ -1,6 +1,7 @@
 // The glass's rules that need no hardware: the codes a grey fill is drawn with, which pixel of the one-bit frame each
 // draws white, and how long a full refresh waits after the last one. Pure and constexpr, so tests/host checks them on
-// the computer with no board (STICKY_DESIGN_TOKENS §4, §5).
+// the computer with no board (tests/host/glass_rules_test.cpp). The dithers' patterns are told here; the counts and the
+// wait are STICKY_EPAPER_WAVEFORMS §3.7's.
 
 #pragma once
 
@@ -11,7 +12,10 @@ namespace lvgl_display {
 // A grey fill's code in LVGL's L8 frame: one step above the plain grey, so the one-bit frame draws it as a dither —
 // a fixed black-and-white pattern locked to the glass's pixels — that every partial refresh keeps, while a grey text
 // or line of the plain level still thresholds to solid black or white. A greyscale refresh reads both as the grey
-// (DESIGN → Colors → The four levels; STICKY_DESIGN_TOKENS §4).
+// (DESIGN → Colors → The four levels). ui::Fill gives a fill its code; text and lines take ui::Level. An anti-aliased
+// edge pixel thresholds too, unless its blend lands exactly on a code, when it draws as the dither — rare, and one
+// reason words sit only on the light dither. Both patterns read as distinct greys, and alike, on a V1.0 and a V2.0
+// (seen on the glass).
 inline constexpr uint8_t kDitherDark = 0x56;   // #555555's fill: one pixel in four white
 inline constexpr uint8_t kDitherLight = 0xAB;  // #AAAAAA's fill: three pixels in four white
 
@@ -20,6 +24,12 @@ inline constexpr uint8_t kDitherLight = 0xAB;  // #AAAAAA's fill: three pixels i
 // staggered, the device's own chrome — the status bar's and the footer tiles' fill (DESIGN → Colors → Roles → chrome). They
 // are no panel level — a greyscale refresh reads them, like any code, by its top two bits, as white. Their codes sit
 // mid-range in that band, away from white and from the plain greys, so a rounded edge's blend rarely lands on one.
+// The sixteenth is black at every fourth column on every fourth row, the eighth at every fourth column on every second
+// row, and the staggered eighth on every other dot of the light dither's lattice. Each black pixel is one of the light
+// dither's, so the keyline and the one-bit packing meet no new position. The one-bit font draws every stroke pixel as
+// the text colour, so a glyph in a sparse dither keeps the pattern with no grey edge
+// (tests/host/disabled_words_lvgl_test.cpp). Disabled words in both are legible on a V1.0 and a V2.0 (seen on the
+// glass).
 inline constexpr uint8_t kDitherSixteenth = 0xC1;       // one pixel in sixteen black: a disabled control's words on its face
 inline constexpr uint8_t kDitherEighth = 0xC2;          // one pixel in eight black: a disabled row's name on the page
 inline constexpr uint8_t kDitherEighthDiamond = 0xC3;   // one pixel in eight black, staggered: the chrome's fill
@@ -62,15 +72,16 @@ constexpr bool OneBitWhite(uint8_t value, int column, int row)
     }
     if (value == kDitherEighthDiamond) {
         // Black where the column and row are both even and (column / 2 + row / 2) is even: every other dot of the light
-        // dither's lattice, in a checker, so a staggered diamond with no horizontal ruling — seven in eight.
+        // dither's lattice, in a checker, so a staggered diamond with no horizontal ruling — seven in eight: the plain
+        // eighth's lightness, #F0F0F0 in linear light, without its rows of dots.
         return !((column & 1) == 0 && (row & 1) == 0 && (((column >> 1) + (row >> 1)) & 1) == 0);
     }
     return value >= 128;
 }
 
-// Which partial refreshes count toward the limit that forces a full one (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): every one,
-// or — while the keyboard is open — only the frames a typing press caused, so the ring moving between keys and rows draws
-// partials that do not count — up to the ceiling below.
+// Which partial refreshes count toward the limit that forces a full one (DESIGN → Motion;
+// STICKY_EPAPER_WAVEFORMS §3.7): every one, or — while the keyboard is open — only the frames a typing press caused, so
+// the ring moving between keys and rows draws partials that do not count — up to the ceiling below.
 enum class PartialCounting : uint8_t { kEvery, kTypingOnly };
 
 // How many partials a frame adds to the count: one — a new screen too, on either controller (STICKY_EPAPER_WAVEFORMS §3.4) —
@@ -87,14 +98,14 @@ constexpr bool PartialsOverLimit(uint32_t partials, uint32_t counted, uint32_t l
     return counted != 0 && partials + counted > limit;
 }
 
-// The ceiling on the partials that do not count: while only typing counts, a ring move and a page switch's frame add to a second
+// The ceiling on the partials that do not count: while only typing counts, a ring move's frame adds to a second
 // count, and the frame that would take it past this many is drawn full, so the dither and the rings of a long walk never build up
 // unseen. A page switch (Shift, 123, ABC, #+=) is not among them: it counts as one partial, like a typing press. The 60 is a start,
-// to be tuned on the glass (STICKY_DESIGN_TOKENS §5).
+// to be tuned on the glass (STICKY_EPAPER_WAVEFORMS §3.7).
 inline constexpr uint32_t kUncountedPartialLimit = 60;
 
 // How long a full or grey refresh waits so two never run back to back: the rest of the last one's own time since it
-// ended, or nothing when none has run (STICKY_DESIGN_TOKENS §5).
+// ended, or nothing when none has run (STICKY_EPAPER_WAVEFORMS §3.7).
 constexpr uint32_t FlashWaitMs(bool flashed_before, int64_t since_ms, uint32_t flash_ms)
 {
     if (!flashed_before || since_ms >= static_cast<int64_t>(flash_ms)) {

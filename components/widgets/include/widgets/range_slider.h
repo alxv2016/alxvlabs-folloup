@@ -1,8 +1,8 @@
-// A range slider, ported from the agent deck's (STICKY_DESIGN_TOKENS §9): a light-dither track `spacing.slider-height` high with a black fill inset
-// `spacing.xs`, a white knob bar at the fill's end, and the value in `caption` right-aligned in the fill beside the knob —
-// on the track past the knob when the fill is too short. OK opens it for editing (the ring thickens to
-// `spacing.stroke.edit`), UP and DOWN step it — one partial refresh a step — and OK closes it; a finger's drag lands its
-// value on lift (DESIGN → Components → The kit).
+// A range slider, ported from the agent deck's (widgets.h says what the deck is): a light-dither track
+// `spacing.slider-height` high with a black fill inset `spacing.xs`, a white knob bar at the fill's end, and the value
+// in `caption` right-aligned in the fill beside the knob — on the track past the knob when the fill is too short. OK
+// opens it for editing (the ring thickens to `spacing.stroke.edit`), UP and DOWN step it — one partial refresh a step —
+// and OK closes it; a finger's drag lands its value on lift (DESIGN → Components → The kit).
 
 #pragma once
 

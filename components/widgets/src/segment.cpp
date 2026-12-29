@@ -22,6 +22,11 @@ void OnItemClicked(lv_event_t *e)
 
 }  // namespace
 
+// The deck's segment is a 252 × 48 track, its items inset and apart 6, as its source reads; × 1.416 that is 357 × 68
+// and 8.5 (widgets.h gives the rule). FolloUp's track is `spacing.target`, 64, high, `rounded.xl`, its items 48 high,
+// `rounded.md`, inset and apart `spacing.sm`, 8. The track's 8 px inset is the item's ring's reach (4 + 4), so the ring
+// ends on the track's edge and a neighbour's 8 px gap holds it, the track's 16 concentric with the item's 8 and the
+// ring.
 lv_obj_t *MakeSegment(lv_obj_t *parent, const char *const labels[], int count, int chosen)
 {
     constexpr lv_style_selector_t kOnDisabled = static_cast<lv_style_selector_t>(LV_STATE_DISABLED) | LV_STATE_CHECKED;

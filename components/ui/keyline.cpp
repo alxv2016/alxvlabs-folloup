@@ -124,6 +124,14 @@ void DrawMarkCb(lv_event_t *e)
 
 }  // namespace
 
+// The ring is drawn in LV_EVENT_DRAW_MAIN_BEGIN, before the object's own draw, so no extra object is made. LVGL 9.6's
+// `text_outline_stroke` is vector-only and anti-aliased, which a one-bit face cannot use. The callers: the button's
+// word and glyph, the icon button, the toggle icon button, the chip, the segment's items, the choice card, the radio
+// row, the keyboard's character keys, the status bar, the banner and the timeline's counter. On LVGL's L8 frame,
+// tests/host/keyline_lvgl_test.cpp finds no ink pixel with the dither's code within 2 px of it on `band` and on
+// `chrome`, the ink equal to the mark's own bits, and no keyline on a black pill, a black or white button or a disabled
+// face; and tests/host/home_lvgl_test.cpp finds the same on the status bar, the banner and the five tiles, reading the
+// frame's own codes, since the greyscale reading takes the chrome for white (both on the host render, not the glass).
 void AddKeyline(lv_obj_t *obj, lv_obj_t *face)
 {
     const bool is_label = lv_obj_check_type(obj, &lv_label_class);

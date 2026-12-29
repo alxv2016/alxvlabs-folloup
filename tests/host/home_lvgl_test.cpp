@@ -842,6 +842,9 @@ void TestBadges()
 // The chrome: the status bar's ground and the footer tiles' faces are the staggered eighth (DESIGN → Colors → Roles → chrome). On the
 // glass's one-bit frame a patch clear of ink is exactly one black pixel in eight; a greyscale frame reads the sparse code as white, so the
 // bar and the tiles have no fill there, only ink; and the tile's rounded corners stand outside it, white, as at every refresh.
+// So the bar's 15 702 px of ground and each tile's about 2 800 vanish on a greyscale frame (counted on the host
+// render), which no product screen draws (STICKY_EPAPER_WAVEFORMS §3.7; DESIGN → Exceptions → The chrome on a greyscale
+// refresh).
 void TestChrome()
 {
     Show(Card::kP1);
@@ -1072,6 +1075,10 @@ int PixelsOutside(const Frame &a, const Frame &b, int x0, int x1)
     return outside;
 }
 
+// The sleep mark (DESIGN → Components → Status bar): `asleep` shows the earlier firmware's leaf, 24 × 24, in the power
+// mark's place, `step-gap` ink to ink from the leftmost glyph and centred by its ink on the bar, with the star and
+// without it; absent when the flag is off; the mark's box and keyline the only pixels that change; and the power mark
+// wins when both are set. It compares no mock.
 void TestSleepMark()
 {
     for (const bool star : {true, false}) {

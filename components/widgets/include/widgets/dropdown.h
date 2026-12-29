@@ -41,7 +41,11 @@ struct Dropdown {
 // characters; a longer one grows the row) — and starts on `selected` (the first when that is outside the options). OK
 // or a tap opens the select sheet; SetDropdownOpener swaps in something else. Hand the struct back to the functions below
 // by pointer: it lives as long as the field.
-// The chevron is 14 x 28 at one bit, `spacing.md` after the value, in the value's ink (`text-disabled` when disabled).
+// The chevron is 18 x 34 at one bit, `spacing.md` after the value, in the value's ink (`text-disabled` when disabled).
+// The field's 3 px edge (`stroke.default`, `rounded.xl`) is drawn at rest and focused, and not while it is disabled.
+// With kAbove the name is `caption`, `pair-sm` 8 over the field, the row's own name hidden and its value in
+// `text-primary`. The sheet is the field's opener: MakeDropdown installs OpenSelectSheet, and SetDropdownOpener swaps
+// in another.
 Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *options, int count, int selected = 0,
                        DropdownName where = DropdownName::kBeside);
 int DropdownSelected(const Dropdown *dropdown);

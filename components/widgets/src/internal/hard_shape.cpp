@@ -18,6 +18,10 @@ void FreeMask(lv_event_t *e)
 
 }  // namespace
 
+// The halo an anti-aliased rounded fill leaves where its edge meets a dither is 1 to 2 px of white; a one-bit mask has
+// none. The banner's shape and the white disc in it are two such masks (banner.cpp). On the host render, home_lvgl_test
+// finds no pixel off the dither between the disc and the words and nothing outside the shape but white, on both
+// refreshes; hard_shape_lvgl_test holds the mask itself.
 lv_obj_t *MakeHardShape(lv_obj_t *parent, int32_t w, int32_t h, lv_color_t colour, InsideFn inside, const void *ctx)
 {
     const int32_t stride = (w + 7) / 8;

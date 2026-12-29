@@ -26,7 +26,7 @@ DESIGN → Accessibility → Conformance, and a floor it sets above AA wins over
 **In this repo.** `a11y_check.py` reads the C and C++ files `UI_PATHS` in `.agents/project.py` names, and says so when
 it read none; `contrast.py` needs nothing, and the `design-system` skill's design check takes its contrast formula from
 it. Both need git and Python 3.9+. The `ui-designer` skill applies these floors at its three gates; `design-system`
-keeps the pairs in STICKY_DESIGN_TOKENS §2.2; `input-and-feedback` holds what each key and touch does and how the buzzer
+keeps the pairs in CONTRAST §2; `input-and-feedback` holds what each key and touch does and how the buzzer
 answers it; `motion` holds the refresh and finds anything that animates; and the `harness` skill's `verify.py run` runs
 both scripts' self-tests and the accessibility check on the UI files.
 
@@ -166,12 +166,12 @@ python3 .agents/skills/accessibility/scripts/contrast.py --refresh full "<fg>" "
 python3 .agents/skills/accessibility/scripts/contrast.py --min 3 "<fg>" dither-light      # a mark on the band
 ```
 
-1. Take the roles the screen paints, from STICKY_DESIGN_TOKENS §2.1 — in each state, and composited (`#rrggbbaa` over
+1. Take the roles the screen paints, from [CONTRAST §1](../design-system/references/contrast.md#1-roles-on-both-refreshes) — in each state, and composited (`#rrggbbaa` over
    its ground) when translucent. A dither fill is named, never its hex: `dither-dark`, `dither-light`, `eighth`,
    `eighth-diamond`, `sixteenth`.
 2. Run the pair on both refreshes; a FAIL is a finding, and the fix is a role whose painted value passes, never a
    smaller floor.
-3. A pair the product keeps painting is a row in STICKY_DESIGN_TOKENS §2.2, with DESIGN.md's front matter in the same
+3. A pair the product keeps painting is a row in [CONTRAST §2](../design-system/references/contrast.md#2-contrast-pairs), with DESIGN.md's front matter in the same
    change, which the design check recomputes; a mock's pairs go in its values file at the `ui-designer`'s first gate.
 
 ### Deciding a screen's accessibility, before it is built
@@ -288,7 +288,7 @@ or to the `bench-runner` to reach the screen with `key up|down|ok`; it never cla
 | The floors, with how to meet and test each on the Sticky, and every criterion mapped | [references/criteria.md](references/criteria.md) |
 | The focus model for the three keys and touch | [references/focus.md](references/focus.md); the WAI-ARIA Authoring Practices Guide (*Developing a Keyboard Interface*, *Dialog (Modal) Pattern*) |
 | FolloUp's design: greys, dithers, type, motion, sound, focus and input, accessibility and its conformance table | [DESIGN.md](../../../DESIGN.md) |
-| The roles on both refreshes and the contrast pairs; the ring outside; paging and the swipe | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) §2, §9, §10 |
+| The roles on both refreshes and the contrast pairs; the ring outside; paging and the swipe | [CONTRAST §1–§2](../design-system/references/contrast.md); [FOCUS §7](references/focus.md#7-the-focus-ring); [INPUT §11](../input-and-feedback/references/input.md#11-the-firmwares-input-paging-and-swipe) |
 | Screens, the router, focus, slide-off, the pressed look, overlays, the status line | [APP_ARCHITECTURE](../../../docs/APP_ARCHITECTURE.md) §7 |
 | The refresh, the full refresh and the wait between two | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) §3.4 |
 | The keys, the GT911, the IMU, the charge LED | [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md) §3, §6.3, §9 |

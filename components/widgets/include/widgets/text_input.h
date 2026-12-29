@@ -1,21 +1,34 @@
 // The text input and the password input: BYTE-90's input components ported to the glass, the field the keyboard types into
-// (DESIGN → Components → The kit; STICKY_DESIGN_TOKENS §11). A white frame `spacing.content` × `spacing.target`, a
+// (DESIGN → Components → The kit). A white frame `spacing.content` × `spacing.target`, a
 // `spacing.stroke.default` outline, `rounded.xl`; the typed words in `label` `spacing.md` in from the edge, a placeholder in
 // `caption` after a still caret (never blinking), and at the right end an icon button: the clear cross on a text input while it
-// holds text, the eye on a password input. The button is the kit's icon button drawn `spacing.xl` square with square corners —
+// holds text, the eye on a password input. The button is the kit's icon button drawn 34 px square (`spacing.xl` +
+// `spacing.stroke.hairline`, the eye's own size, the person's D of 2026-12-22, not a token) with square corners —
 // the frame's `rounded.xl` less the gap `spacing.md` is none, so its corner and its ring share the frame's corner centre — and
 // hit across the `spacing.target` square at the frame's right end (DESIGN → Exceptions → The icon button).
 //
 // A password input masks what is typed with bullets, keeping the last typed character in the clear for
 // `motion.password-reveal` (1500 ms) and then masking it; the next typing press, Delete, the eye and the field going away end
 // it at once. The eye shows the ACTION a press takes: the open eye while the text is hidden, the slashed eye while it shows.
-// The hide when the time is up is no press and counts nothing toward the partial limit.
+// The hide when the time is up is no press: with the keyboard open it counts nothing toward the partial limit.
 //
 // A value longer than the field holds (19 characters) shows its tail, the caret in view. On a page the frame is a focus stop
 // (OK activates it, through the handler the page sets) and its button the next; inside the keyboard the frame is a stop too, with no handler, so OK on it
 // does nothing but tick, and the caret always shows (MakeTextInput's `in_keyboard`); the walk's first stop is the field and its button the next, and KeyboardJoinField puts the field and then the button first in the walk. A disabled
 // input is the light-dither face with no outline, its words `text-disabled`, its button the same tile; the reason is the page's,
 // in words under it. Everything runs under lvgl_display::Lock().
+//
+// In the walk: LVGL puts every button-class object in the default group as it is made, so the frame and the button join
+// it by themselves and the walk is built after. The frame passes no state to its children (no state trickle, which
+// would pass LV_STATE_FOCUSED and LV_STATE_FOCUS_KEY too, and a focused field would ring the button as well): disabled
+// is passed by hand (SetInputEnabled). The group skips a hidden button, so the cross going leaves the walk, and its
+// handler first hands focus to the next shown, enabled stop (router::SetHiddenHandingFocus). The field keeps its
+// button's action words for IconButtonWords, which only the host tests read: no screen shows them. After
+// the eye or the cross the frame sends LV_EVENT_VALUE_CHANGED, and the caller tells the keyboard (KeyboardTextChanged).
+// tests/host/text_input_lvgl_test.cpp checks, on a page and in the keyboard and for both inputs: the field focused
+// rings the field alone and the next move the button alone; the walk's order, the wrap both ways and the place a page
+// switch keeps; that joining the field leaves the group's editing off and Cancel closes it; and that no label on the
+// keyboard's screen is a hint at any stop.
 
 #pragma once
 

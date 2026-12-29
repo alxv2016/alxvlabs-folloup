@@ -7,8 +7,9 @@ or `DESIGN.md` in a repo without the kit — scripts/_config.py) stays true to i
     python3 .agents/skills/design-system/scripts/design_check.py --test       # the check's own cases
 
 On FolloUp, DESIGN.md is in Google's DESIGN.md format: its tokens are YAML front matter, and it holds none of the
-tables below, so a run on it says so and checks nothing. The tables are docs/STICKY_DESIGN_TOKENS.md's — each colour
-role on a full and a partial refresh, and the contrast pairs — checked by `--file docs/STICKY_DESIGN_TOKENS.md`
+tables below, so a run on it says so and checks nothing. The tables are references/contrast.md's in this skill — each
+colour role on a full and a partial refresh, and the contrast pairs — checked by
+`--file .agents/skills/design-system/references/contrast.md`
 (CHECKS "design-tokens" in .agents/project.py). D3's work, the front matter against design_tokens.h, is
 tests/host/token_parity.py's (DESIGN_BRIEF §16).
 
@@ -321,7 +322,7 @@ def brief_hits(path: Path, code: bool = False, quiet: bool = True) -> int:
     colours, pairs, names = parse(path.read_text())
     if not quiet and not colours and not pairs and not names:
         print(f"{where} holds no token table and no contrast-pairs table — D1 to D6 had no rows to test; a brief in "
-              f"Google's DESIGN.md format keeps them in a supporting doc, checked with --file")
+              f"Google's DESIGN.md format keeps them in a supporting file, checked with --file")
     blanks = list(BLANKS)
     under, wrong = check_pairs(colours, pairs, where)
     say("D1", "contrast pair under its floor", under)

@@ -123,6 +123,9 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text)
     return MakeTextView(parent, lines, text, TextViewSpec{});
 }
 
+// The words stand kInset inside the view, so the first glyph is 12 px from the ring's inner edge and 16 from its outer
+// edge when focused (18 open for reading). In a full 432 px view the band is 416 px, 26 characters of 16 px
+// `caption-loose`; the content's 660 px hold 16 lines of 40 px with the two insets, 15 new lines a page.
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const TextViewSpec &spec)
 {
     constexpr int32_t kInset = dt::kSpacingSm;  // the words stand this far inside the view, on every side the ring is

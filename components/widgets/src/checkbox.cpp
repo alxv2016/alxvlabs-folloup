@@ -36,6 +36,8 @@ lv_obj_t *MakeFace(lv_obj_t *parent, int32_t size, int32_t radius, const lv_imag
 }
 }  // namespace
 
+// The checkbox has no deck figure: it is the toggle's look as a square, "like the switch" in the person's words. 44 px
+// across (`check-size`), `rounded.md`, with a 3 px edge (`stroke.default`) while off.
 lv_obj_t *MakeCheckbox(lv_obj_t *parent)
 {
     lv_obj_t *box = MakeFace(parent, dt::kSpacingCheckSize, dt::kRoundedMd, &widgets_mark_glyph_check);
@@ -50,6 +52,8 @@ lv_obj_t *MakeCheckbox(lv_obj_t *parent)
     return box;
 }
 
+// The 24 px mark's check, `glyph_check_s16`, is BYTE-90's check box-averaged to 16 × 12 at half coverage
+// (make_marks.py's CHECK_CROP), so it stands 4 px clear left and right and 6 above and below in the box.
 lv_obj_t *MakeCheckMark(lv_obj_t *parent, bool checked)
 {
     lv_obj_t *box = MakeFace(parent, dt::kSpacingLg, dt::kRoundedSm, &widgets_mark_glyph_check_s16);

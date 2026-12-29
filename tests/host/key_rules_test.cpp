@@ -4,7 +4,7 @@
 // stops it at once and nothing is queued; OK never repeats, and a held OK is taken once however long it is held and presses
 // nothing at its release — a hold begins a recording and its release ends it (`EndsAt`); and an OK pressed before the last OK's frame was drawn is dropped, the way
 // opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
-// STICKY_DESIGN_TOKENS §5). While input is held, a press begun meanwhile is dropped to its release, and one begun before
+// INPUT §11.1). While input is held, a press begun meanwhile is dropped to its release, and one begun before
 // passes to its end (FOLLOUP_UI_PORT §19). OK pressed while UP is held is the power chord, and that OK presses nothing
 // (`UpOkChord`, FOLLOUP_UI_PORT §19). Two OKs within the earlier firmware's 180 ms are a double press, which locks and unlocks: a single press waits
 // the window out where a double press means something, the second begins inside the window and is let go inside it, and a press held as long

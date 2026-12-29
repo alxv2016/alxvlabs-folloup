@@ -8,6 +8,10 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's radio row is 60 high, its words 14 in, its mark 30 (edge 3, dot 18), as its source reads; × 1.416 that is
+// 85, 20 and 42.5 (widgets.h gives the rule). FolloUp's is 80 at least (`list-row-height`), its words 20 in
+// (`card-inset`), its mark 42 (`mark`; edge 4, dot 26, `mark-dot`). On `label`'s 36 px line boxes it is 4 + 36 n + 4
+// high, at least 80: 80, 80, 116 and 152 for one to four lines. The group is choice_card.cpp's (detail::MakeChoice).
 lv_obj_t *MakeRadioRow(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *row = lv_button_create(parent);

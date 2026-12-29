@@ -6,6 +6,8 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's page dots are 6 px, the current a 20 × 6 pill, 6 apart, as its source reads; × 1.416 that is 8.5 and 28
+// (widgets.h gives the rule). FolloUp's are 8 (`page-dot`), the current 28 × 8 (`page-pill`), 8 apart (`sm`).
 lv_obj_t *MakePageDots(lv_obj_t *parent, int count, int current)
 {
     lv_obj_t *dots = detail::Bare(parent);

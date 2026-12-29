@@ -62,9 +62,10 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 # (APP_ARCHITECTURE §11).
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 
-# LVGL on the glass (STICKY_DESIGN_TOKENS §5, §6): 8-bit grey; its allocations in PSRAM first, by lvgl_display's own
-# allocator (lv_mem_psram.cpp), so screens leave internal RAM to the drivers; fonts compiled at one bit a pixel, so no
-# font engine; no theme, so nothing carries a pressed tint or a transition the glass cannot show.
+# LVGL on the glass: 8-bit grey (ESP_IDF_SETUP §5); its allocations in PSRAM first, by lvgl_display's own allocator
+# (lv_mem_psram.cpp), so screens leave internal RAM to the drivers (APP_ARCHITECTURE §7); fonts compiled at one bit a
+# pixel, so no font engine (TYPOGRAPHY §18); no LVGL theme, so nothing carries a pressed tint or a transition the glass
+# cannot show.
 CONFIG_LV_COLOR_DEPTH_8=y
 CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
@@ -74,7 +75,10 @@ CONFIG_LV_USE_THEME_SIMPLE=n
 CONFIG_LV_USE_THEME_MONO=n
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_DEF_REFR_PERIOD=10
-# The art is LVGL's LZ4 images, unpacked in RAM as a picture is drawn (components/widgets/marks/make_art.py).
+# The art is LVGL's LZ4 images, unpacked in RAM as a picture is drawn (components/widgets/marks/make_art.py): the
+# wordmark and the six Welcome illustrations are 6,425 bytes together for 93,157 bytes of one-bit rows. If either
+# LV_USE_LZ4 or LV_BIN_DECODER_RAM_LOAD is off, art.c stops the build with an #error; LV_USE_LZ4_INTERNAL is LVGL's
+# own copy of the decoder. tests/host/run.sh's LVGL_CONF sets all three for the host.
 CONFIG_LV_USE_LZ4=y
 CONFIG_LV_USE_LZ4_INTERNAL=y
 CONFIG_LV_BIN_DECODER_RAM_LOAD=y

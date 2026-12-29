@@ -25,11 +25,17 @@ void SetSpan(lv_obj_t *piece, int32_t from, int32_t to)
     lv_obj_remove_flag(piece, LV_OBJ_FLAG_HIDDEN);
 }
 
-// The lane's right edge: `spacing.scroll-x` + its width on the glass, the host's right edge at the content column's.
+// The deck's lane is 6 × 176, its pieces 6 apart, 7 from the glass, as its source reads; × 1.416 that is 8.5 × 249
+// (widgets.h gives the rule). FolloUp's is 8 × 248 (`scroll-thumb`, `scroll-length`), its pieces 8 apart (`sm`), its
+// left edge at x 467 (`scroll-x`): 1 px clear of the 6 px editing ring round a full-width view
+// (24 + 432 = 456, + 4 + 6 = 466), and 5 px from the glass's edge. Everything fitting hides it. The lane's right edge:
+// `spacing.scroll-x` + its width on the glass, the host's right edge at the content column's.
 constexpr int32_t kBeyondHost = dt::kSpacingScrollX + kStroke - (dt::kSpacingEdge + dt::kSpacingContent);
 
 // LVGL clips a child to its parent's area plus the parent's ext draw size, whatever the overflow: the lane stands past the
-// host's right edge by more than a focus ring reaches, so the host's reach is the lane's.
+// host's right edge by more than a focus ring reaches (19 px at `scroll-x`), so the host's reach is the lane's; without
+// it the lane would not draw at all. IndicatorCentre says where it is centred: on the glass's height for a list that
+// fills the content column (Home's), on the view itself for a view in a page that holds more (the kit page's).
 void LaneReachCb(lv_event_t *e)
 {
     const int32_t beyond = static_cast<int32_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));

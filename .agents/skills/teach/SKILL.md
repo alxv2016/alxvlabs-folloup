@@ -20,7 +20,8 @@ the conversation.
 **Where to look.** The firmware's shape is [APP_ARCHITECTURE](../../../docs/APP_ARCHITECTURE.md), the board
 [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md), the refresh
 [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md), the tokens in code
-[STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md), the screens
+[DESIGN_BRIEF §15](../design-system/references/brief.md#15-tokens-in-code) and
+[CONTRAST](../design-system/references/contrast.md), the screens
 [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md), and the harness [HARNESS](../../HARNESS.md) and
 [AGENT_HARNESS](../../AGENT_HARNESS.md). It has no script.
 

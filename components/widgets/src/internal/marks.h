@@ -1,5 +1,5 @@
-// The 1-bit marks make_marks.py compiles from the agent deck's and BYTE-90's art (STICKY_DESIGN_TOKENS §9; DESIGN → Components →
-// The kit, Icons). Private to widgets.
+// The 1-bit marks make_marks.py compiles from the agent deck's and BYTE-90's art (widgets.h says what each is; DESIGN →
+// Components → The kit, Icons). Private to widgets.
 
 #pragma once
 

@@ -1,7 +1,7 @@
 // Host tests of the glass's rules (components/lvgl_display/include/glass_rules.h): the dither patterns, the fill
-// codes, the back-to-back wait and the scans' budgets, run on the computer with no board (STICKY_DESIGN_TOKENS §4,
-// §5; STICKY_EPAPER_WAVEFORMS §3.3). A dither is
-// checked over a whole 4 x 4 cell of the panel's pixels, the period of the sparsest pattern.
+// codes, the back-to-back wait and the scans' budgets, run on the computer with no board (glass_rules.h for
+// the dithers; STICKY_EPAPER_WAVEFORMS §3.7 for the counts and the wait, STICKY_EPAPER_WAVEFORMS §3.3 for the
+// scans). A dither is checked over a whole 4 x 4 cell of the panel's pixels, the period of the sparsest pattern.
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -214,10 +214,11 @@ void TestPartialCounting()
     Check(pages.fulls == 1 && pages.partials == 0, "the 21st page switch is drawn full");
 }
 
-// The pressed look's frame is a partial like any other and counts toward the twenty (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): a tap that
-// acts is the pressed frame and then the result — two partials, a change of screen's result is one partial like any other, on a V1.0 as on a
-// V2.0 — so a full refresh comes after ten such taps on both, where it was twenty with no pressed frame. With the keyboard open the router
-// notes the pressed frame as one that counts (lvgl_display::NoteTyping), so it counts there too.
+// The pressed look's frame is a partial like any other and counts toward the twenty (DESIGN → Motion; MOTION §4): a tap
+// that acts is the pressed frame and then the result — two partials, a change of screen's result is one partial like
+// any other, on a V1.0 as on a V2.0 — so a full refresh comes after ten such taps on both, where it was twenty with no
+// pressed frame. With the keyboard open the router notes the pressed frame as one that counts
+// (lvgl_display::NoteTyping), so it counts there too.
 void TestPressedFrameCounts()
 {
     // A V1.0 and a V2.0 count alike: the controller is no input to the count, only the frame's kind.

@@ -4,6 +4,20 @@
 // the page turn pages, as they do everywhere: a swipe over one is that view's, never the page's. A focused widget comes
 // into view at once with its ring, by the theme's ui::ShowWhenFocused — never LVGL's animated scroll, which the glass
 // would draw frame by frame.
+//
+// What it shows, each with a disabled sample where the widget can be disabled (route `kit`, host-only):
+//   - buttons and rows: buttons, buttons with a glyph, icon buttons, toggle rows, toggle icon rows, checkbox rows,
+//     radio button rows, rows, chips and segments;
+//   - progress and choice: progress, step and page dots, radio rows, choice cards and sliders;
+//   - lists and text: a paged list view and text view, and Wi-Fi network rows;
+//   - overlays: the failed-join dialog, the keyboard opened from two buttons, and dropdowns that open the select sheet
+//     — one of three options, one of eight whose last option is two lines, and a disabled one;
+//   - pickers and pagers: rollers (Count stops, Hour and Minute go round, the footer unchanged while one is open) and a
+//     horizontal pager of chips;
+//   - status blocks.
+// The carousel has its own screen, Welcome, and the section view its Settings. The keyboard and the dialog here are
+// samples with no real outcome, so they sound no outcome: Join with too short a password is a disabled action, which
+// gets the tick alone, and a destructive action confirmed gets the press's tick.
 
 #include "kit_page.h"
 
@@ -325,8 +339,8 @@ void KitButtons(lv_obj_t *content)
     widgets::MakeButton(glyph_compact, "Refresh", widgets::ButtonVariant::kOutline, (dt::kSpacingContent - dt::kSpacingMd) / 2,
                         widgets::Glyph::kRefresh);  // a half button's widest word beside a glyph
 
-    // The icon button (DESIGN → Exceptions): no word, so the footer's hint says the action; the four variants, then all
-    // four disabled.
+    // The icon button (DESIGN → Exceptions): no word on the glass, its action words kept for the host tests
+    // alone; the four variants, then all four disabled.
     widgets::MakeSectionHeading(content, "Icon buttons");
     lv_obj_t *icons = ButtonRow(content);
     widgets::MakeIconButton(icons, widgets::IconAction::kPlay, widgets::ButtonVariant::kAction, "Play");

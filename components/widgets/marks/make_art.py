@@ -19,6 +19,10 @@ method 2, the compressed and the plain sizes, then one LZ4 block), about a fourt
 it to the same one-bit rows as it opens the picture to draw it, which needs LV_USE_LZ4 and LV_BIN_DECODER_RAM_LOAD — sdkconfig.defaults
 on the board, tests/host/run.sh on the computer; art.c fails to build without them. The block is checked against a decoder here
 before it is written. Python's standard library only.
+
+A clone cannot run this script: the earlier firmware's folder (`folloup-sticky`) is outside this repo, so art.c is
+committed and a change to the art needs that folder. The art compiles into the widgets component alone, which already
+holds the marks, so the layering rules stand as they are (APP_ARCHITECTURE §2).
 """
 import re
 import struct

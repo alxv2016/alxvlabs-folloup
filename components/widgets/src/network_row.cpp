@@ -104,7 +104,8 @@ void Fill(lv_obj_t *row, bool locked, int signal, NetworkState state)
     // The signal glyph, alone, at the row's right end whatever the name's length and centred on the row's height: no word under it (DESIGN →
     // Exceptions → The signal glyph without a word). The unlit bars are the strongest glyph in the light dither (on the black row the
     // dark dither: as faint, mirrored), the lit bars over them on the same canvas, black (white on black); the count of lit bars and the
-    // faint rest are the reading.
+    // faint rest are the reading. Seen on the glass of a V1.0 and a V2.0: the unlit bars read as faint grey strokes, so
+    // they need no 2 px outline.
     lv_obj_t *canvas = detail::Bare(row);
     lv_obj_add_flag(canvas, LV_OBJ_FLAG_FLOATING);
     lv_obj_set_size(canvas, kSignalGlyphWidth, kSignalGlyphHeight);

@@ -20,7 +20,7 @@ over this page.
 
 **The target.** The reTerminal Sticky's e-paper glass, 480 × 800 portrait, one to one, at 235 ppi (DESIGN → Layout →
 The one glass): every product refresh at one bit a pixel with greys as dithers (four levels only on the bench build's
-greyscale refresh, STICKY_DESIGN_TOKENS §5), UP, DOWN and OK with GT911 touch, the buzzer's eight sounds, no screen
+greyscale refresh, STICKY_EPAPER_WAVEFORMS §3.7), UP, DOWN and OK with GT911 touch, the buzzer's eight sounds, no screen
 reader. Two boards run one image — a V1.0 on the SSD1677 and a
 V2.0 on the SSD2677 — and their refreshes differ (STICKY_EPAPER_WAVEFORMS §4).
 
@@ -179,7 +179,7 @@ Input: a described screen, component or flow. Everything here is written in the 
 
 1. **Build from the draft's values, unchanged** (Do 5), with the kit's widgets; tokens only.
 2. **Update DESIGN.md in the same change** — a new component's entry, a new contrast pair, an exception and its reason,
-   each in its DESIGN.md section, then STICKY_DESIGN_TOKENS and the token header (the `design-system` skill).
+   each in its DESIGN.md section, then CONTRAST and the token header (the `design-system` skill).
 3. **Run the checks** — `V run`: the design and token checks, the accessibility, layout, typography, motion, input and
    string checks, the build and the `host` tests; leave no new hit.
 4. **Put the host frame beside the draft** — the `host` check draws the screen with the firmware's own code
@@ -317,7 +317,7 @@ python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test     # its
 | How a review is scored: verdict, evidence, R1–R20, the screen audit, the report | [references/rubric.md](references/rubric.md) |
 | How the experience works — the UX brief, flows, states, the laws of UX | The `ux-designer` skill |
 | Principles, tokens, contrast pairs, components, the one glass | [DESIGN.md](../../../DESIGN.md) |
-| Each role on both refreshes, the token header, the refresh policy | [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |
+| Each role on both refreshes, the token header, the refresh policy | [CONTRAST](../design-system/references/contrast.md); [DESIGN_BRIEF §15](../design-system/references/brief.md#15-tokens-in-code); [STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits) |
 | The refreshes and their measured times | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
 | The port of FolloUp's screens and their items | [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md) |
 | Contrast, focus, target size, the floors | The `accessibility` skill |

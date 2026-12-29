@@ -7,6 +7,9 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's chip is 48 high, padded 18, with a 3 px edge when chosen, as its source reads; × 1.416 that is 68, 25 and
+// 4.2 (widgets.h gives the rule). FolloUp's is 64 high (`target`), padded 24 (`lg`, as a compact button with its 3 px
+// edge is), its chosen edge 4 (`stroke.strong`).
 lv_obj_t *MakeChip(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *chip = lv_button_create(parent);

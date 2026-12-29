@@ -9,6 +9,14 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's status block is a 60 px mark 16 from a 22 px heading over a 16 px line, as its source reads; × 1.416 that
+// is 85 and 23 (widgets.h gives the rule). FolloUp's mark is cut from an 85 px art box (`status-mark`) and compiled
+// trimmed to its ink — the check 57 × 41, the clock 73 × 73, the link-off 73 × 68 (marks.c) — so at most 73 wide,
+// flush left in a slot of 73 (`status-mark-slot`), 24 (`lg`) from the slot to its words, so every block's words
+// stand at x 121 on a full-width page (`edge` + 73 + `lg`); a block with no mark leaves the slot empty. The heading is
+// `label` over its description in `body`, `pair-md` apart between their own boxes: Glue takes the line boxes' leading
+// back, and the title's p/q cell is taken back after it, so the description stands 16 px under the title by that
+// measure. tests/host/section_gaps_lvgl_test.cpp measures the gap, the words at one x and the marks within the slot.
 lv_obj_t *MakeStatusBlock(lv_obj_t *parent, const char *heading, const char *description, StatusMark mark)
 {
     const lv_image_dsc_t *art = mark == StatusMark::kCheck     ? &widgets_mark_status_check

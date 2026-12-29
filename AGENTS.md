@@ -31,7 +31,7 @@ and the code: find out which is intended before changing either
 | [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature, each ported over the live model — [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) |
 | [`components/epaper`](components/epaper/), [`ssd1677`](components/ssd1677/), [`ssd2677`](components/ssd2677/) | The display drivers: the panel interface and bus, and each controller — how the glass is refreshed is [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) |
 | [`web/portal`](web/portal/), [`components/web_portal`](components/web_portal/) | The setup page a phone opens on the Sticky's access point: the page's source, contract, mock, stills and `embed.py` in `web/portal`, Byte 90's web look kept outside DESIGN.md; its gzipped build in `components/web_portal/www`, and the shared component that serves it with a captive DNS — [APP_ARCHITECTURE §10](docs/APP_ARCHITECTURE.md#10-the-setup-page) |
-| [`DESIGN.md`](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: principles, and every token in its front matter — its code side is [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) |
+| [`DESIGN.md`](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: principles, and every token in its front matter — its code side is the token header in [`components/design_tokens`](components/design_tokens/) |
 | [`tests/`](tests/) | The host tests (`tests/host/`) and the bench scripts that flash, check, drive and photograph a Sticky (`tests/bench/`) |
 | `docs/` | The knowledge: rules, reasons, decisions, open items |
 | [`STICKY_assets/`](STICKY_assets/) | Seeed's files for the reTerminal Sticky: the schematic (`schematic/`), the block diagram (`images/`), the 3D model (`drawings/`, kept out of git — STICKY_HARDWARE_SPECS §9 links Seeed's download) — [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) is read from them |
@@ -258,6 +258,7 @@ the product: the target and the person's sign-off are what show it works.
 | [DESIGN_BRIEF](.agents/skills/design-system/references/brief.md) | How DESIGN.md is written and kept: roles, the four levels, surfaces, components, tokens in the C++ header; kept in the design-system skill |
 | [LAYOUT](.agents/skills/design-system/references/layout.md) | How screens are laid out on the 480 × 800 portrait glass — regions, spacing, density, paging, screens driven by touch and keys, LVGL flex and grid; kept in the design-system skill |
 | [TYPOGRAPHY](.agents/skills/design-system/references/typography.md) | How type is applied on the e-paper — roles, hierarchy, the face, the measure, emphasis, digits, the size floor, compiled fonts; kept in the design-system skill |
+| [CONTRAST](.agents/skills/design-system/references/contrast.md) | Each colour role on a full and a partial refresh, and every pair's contrast ratio on both; kept in the design-system skill |
 | [UI_REVIEW_RUBRIC](.agents/skills/ui-designer/references/rubric.md) | How a UI change is scored, one item per rule; kept in the ui-designer skill |
 | [DESIGN_GATES](.agents/skills/ui-designer/references/gates.md) | The three design gates on the Sticky and how each yes is recorded; kept in the ui-designer skill |
 | [INPUT](.agents/skills/input-and-feedback/references/input.md) | How GT911 touch and the UP, DOWN and OK keys are specified, built and walked: one outcome per press, the swipe and paging, focus, hold OK; kept in the input-and-feedback skill |
@@ -279,10 +280,8 @@ the product: the target and the person's sign-off are what show it works.
 | [HARNESS](.agents/HARNESS.md) | This repo's harness: the guard case by case, what is logged, checks by path, the hand-over gate, the person's approvals |
 | [DESIGN](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: brand, principles, colours, type, layout, depth, shapes, motion, voice, components, focus and input, accessibility |
 | [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) | How the firmware is put together: the parts, the layering rules, boot order, adding a feature, versions |
-| [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the glass is refreshed on each controller: the waveforms, the SSD1677's scans, the presets, their measured times, the panel's safety rules |
-| [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware implements DESIGN.md: each role on both refreshes and the contrast proof, fonts, the token header, the refresh policy and feedback, enforcement |
+| [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the glass is refreshed on each controller: the waveforms, the SSD1677's scans, the presets, the refresh policy (what counts, what draws full, what waits), their measured times, the panel's safety rules |
 | [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky board: constraints, firmware facts, pins, buses, power, sleep and wake, bring-up order, traps |
-| [STICKY_UI_KIT_PORT](docs/STICKY_UI_KIT_PORT.md) | The plan for porting the agent deck's and BYTE-90's UI to the e-ink kit: each item's source, target, status (Done, Drafting, Not started, Blocked), dependency and decision, in port order |
 | [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | The port of FolloUp's own screens onto the kit with the old logic kept: the rules, the port order, each screen's status, how Home is built, the model, what is kept on purpose |
 
 Sync rules: a doc changes in the same commit as the code it describes, and a heading keeps its number (DESIGN.md's,

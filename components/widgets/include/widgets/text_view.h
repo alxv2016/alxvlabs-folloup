@@ -20,6 +20,8 @@ struct TextViewSpec {
     TextRole role = TextRole::kCaptionLoose;
     int32_t width = 0;                      // the view's width; 0 is `spacing.content`
     int32_t lane_room = 0;                  // taken from the words' width while the view has more than one page: room for a lane inside it
+                                            // (the Sticky's 408 px view runs its words in 392, or 380 while it has
+                                            // pages)
     int32_t lane_beyond = kLaneAtScrollX;   // where the lane stands (MakeScrollIndicator's `beyond`)
     bool centre_lines = false;              // each line centred in its line box (ui::FitLineBox), as a card's words are; the default sits at the top
     bool lane_by_lines = false;             // the thumb is the view's share of the text's own lines; the default's, of whole pages

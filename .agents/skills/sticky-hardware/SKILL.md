@@ -289,4 +289,4 @@ check says it was skipped and passes.
 | Exercising each part of the board in this firmware — a screen per part (display, greys, touch, buttons and buzzer, sensors, clock, power, storage, microphone), the refresh benchmark, the `bench`, `anim`, `pages`, `stop` and `speed` words; in the bench build only | [`components/hw_test`](../../../components/hw_test/hw_test.cpp), flashed as build-run-test → The bench build says |
 | Seeed's ESP-IDF demos, the reference for both controllers | [sticky-esp-idf-peripherals](https://github.com/Seeed-Projects/sticky-esp-idf-peripherals), [sticky-esp-idf-dashboard](https://github.com/Seeed-Projects/sticky-esp-idf-dashboard) |
 | The ESP-IDF project, its layering and lifecycle rules | [`esp-idf-app`](../esp-idf-app/SKILL.md) |
-| The design system on the glass, and how the firmware implements it | [DESIGN.md](../../../DESIGN.md), [STICKY_DESIGN_TOKENS](../../../docs/STICKY_DESIGN_TOKENS.md) |
+| The design system on the glass, and how the firmware implements it | [DESIGN.md](../../../DESIGN.md), [CONTRAST](../design-system/references/contrast.md), [DESIGN_BRIEF §15](../design-system/references/brief.md#15-tokens-in-code) |

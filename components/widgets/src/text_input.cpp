@@ -106,12 +106,18 @@ void Refresh(State *s)
     }
 }
 
+// The reveal: a password's last typed character stays in the clear for `motion.password-reveal`, 1500 ms (LVGL's own
+// password show time), then is masked. The next typing press (InputAppend) masks it in its own redraw and starts the
+// time again; Delete, the eye, SetInputText and the field going away end it, and the frame's delete event stops the
+// one-shot timer. The hide is no press and never calls NoteTyping, so while the keyboard is open (kTypingOnly) it
+// counts nothing toward kRefreshPartialLimit and adds one to the uncounted ceiling; with every partial counting
+// (kEvery), it counts as any partial does (STICKY_EPAPER_WAVEFORMS §3.7).
 void OnRevealOver(lv_timer_t *timer)
 {
     State *s = static_cast<State *>(lv_timer_get_user_data(timer));
     s->timer = nullptr;  // a one-shot timer frees itself after this call
     s->last_clear = false;
-    Refresh(s);  // no press made this frame: it counts nothing toward the partial limit
+    Refresh(s);  // no press made this frame: with the keyboard open it counts nothing toward the partial limit
 }
 
 void Changed(State *s)
@@ -197,7 +203,9 @@ lv_obj_t *MakeFrame(lv_obj_t *parent, int32_t width, State *s)
     return frame;
 }
 
-// The typed area: `spacing.md` in from the edge to the button's hit square, which the frame's own right end holds.
+// The typed area: `spacing.md` in from the edge to the button's hit square, which the frame's own right end holds — 352
+// px in a 432 px field, so (352 − 3) / 18 is 19 characters of `label` beside the 3 × 36 caret; a longer value shows its
+// last 19, the caret in view. The placeholder is `caption`, `spacing.sm` after the caret's place.
 void MakeTypedRow(State *s, int32_t width, const char *placeholder)
 {
     const int32_t area = width - dt::kSpacingTarget - dt::kSpacingMd;
@@ -231,7 +239,12 @@ void MakeTypedRow(State *s, int32_t width, const char *placeholder)
 }
 
 // The button: the icon button, ghost, 34 px (kButton) and square, kButtonInset from the frame's right; its hit area is
-// the 64 px square at the frame's right end.
+// the 64 px square at the frame's right end, the frame's edges its own. Its face, disabled look, group join and ring
+// are the icon button's: RingOutside, 4 px, `spacing.focus-offset` out, 8 px of reach.
+// tests/host/text_input_lvgl_test.cpp checks the three distances and the square's corner points on LVGL's real layout,
+// and that the eyes, 34 x 30 on one box, stand whole in the button with 2 px clear above and below. Seen on the glass
+// of a V1.0 and a V2.0: the eye and the clear cross read inside the `rounded.xl` corner, and the ring's white gap to
+// the outline shows.
 void MakeButton(State *s)
 {
     const IconAction action = s->password ? IconAction::kEyeOpen : IconAction::kClear;

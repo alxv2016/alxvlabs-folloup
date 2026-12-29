@@ -12,7 +12,7 @@ A review scores the change, an audit the product: bare, only the strings on the 
 the changed UI files are read (a new file: all of them); a string the change never touched never caps its review.
 Measures, by dimension (the keys of .agents/evals/weights.json):
   short      strings longer than their element's room, in characters of the element's type — none. The room is the
-             project's own arithmetic (STICKY_DESIGN_TOKENS §4.2, §9, §11.4; DESIGN → Components): a half or standard
+             project's own arithmetic (LAYOUT §7.4; DESIGN → Components; `widgets/src/text_input.cpp`): a half or standard
              button 10 characters of `label`, 7 beside a glyph; a full-width or compact button 22; a home row's name 22 and
              its line 33; a Wi-Fi network's name 28; a text field 19; a status bar's title 36 of `caption`; a dialog's and
              the keyboard's buttons 10 and 6. A string whose element is not in ROOMS wraps or is not measured.

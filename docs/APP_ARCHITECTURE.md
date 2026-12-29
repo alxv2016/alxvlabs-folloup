@@ -49,9 +49,9 @@ down at the board — never at a feature.**
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's eight sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format; the microphone's listener (`StartListening`, `ReadLevel`, `StopListening`) reads levels through `microphone_service`, which owns the channel and `PDM_EN` (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `microphone_service`, `design_tokens` — the sounds' note type is the tokens' |
 | `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus; LVGL's allocator, PSRAM first (`lv_mem_psram.cpp`, §7) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the title bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
-| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
+| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as the agent deck's widgets are from its theme (`widgets/include/widgets/widgets.h` says what the deck is), with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
-| `components/design_tokens` | DESIGN.md's tokens as one header (STICKY_DESIGN_TOKENS §6) | — |
+| `components/design_tokens` | DESIGN.md's tokens as one header ([DESIGN_BRIEF §15](../.agents/skills/design-system/references/brief.md#15-tokens-in-code)) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
 | `components/storage_service` | The earlier firmware's storage service, ported with its logic kept (FOLLOUP_UI_PORT §19): the card mounted before the panel and kept mounted, every operation with the shared bus held, Format SD on a worker of its own. A shared component that names no feature | `board`, `board_config`, ESP-IDF's `esp_driver_gpio`, `esp_driver_sdspi`, `sdmmc`, `fatfs`, `esp_timer` and `log` |
 | `components/recording_archive_service` | The earlier firmware's archive of recordings on the card, ported with its logic kept (FOLLOUP_UI_PORT §19). A shared component that names no feature | `storage_service`, `recording_service` (public: its clip type is in the archive's header), `espressif/cjson`, ESP-IDF's `esp_timer`, `log` and `freertos` |
@@ -135,7 +135,7 @@ main task's stack never used (§11, Measuring).
 - **A screen is a route on the router's stack** (§7), built into the root the router makes, styled by `ui::StyleScreen`. The root takes `ui`'s `NewTitleBar` (the keyboard's, white over a hairline) or the kit's `MakeStatusBar` (FolloUp's, the device's state on
   `chrome`). It holds the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
   values come from `design_tokens.h`, never a literal
-  (STICKY_DESIGN_TOKENS §6). Its routes are registered in a `kBoardUp` boot step (§3, §7).
+  (DESIGN_BRIEF §15). Its routes are registered in a `kBoardUp` boot step (§3, §7).
 - **No header unless another component needs one** — and never another feature, which would break E4.
 - **A bench feature is a line in `main/bench_features.def`, not `app_features.def`; the shipped image holds none of its code.**
   - **The option**: `CONFIG_FOLLOUP_BENCH_FEATURES` (`main/Kconfig.projbuild`) defaults to n and is on in `sdkconfig.bench`, built in `build-bench/`
@@ -296,9 +296,14 @@ A screen is entered when it becomes the top one and exited when it stops being t
   look must be conditioned on the input. A widget with a pressed look calls `router::PressedLookForTouchOnly(control)` once, which adds the router's one handler
   for `LV_EVENT_PRESSED`. It runs after the class's own, in the same event and before any frame. It takes `LV_STATE_PRESSED` off again unless the event came from the
   pointer (`lv_event_get_indev`), the control is not disabled and `router::NoPressedLook` has not marked it. The mark is LVGL's second user flag, bit 1; it is on the footer's tile of the screen the person is on, Home's own
-  Home tile on Home. For a press it lets stand it calls `lvgl_display::NoteTyping()`, so the
-  pressed frame counts toward the twenty partials even with the keyboard open (STICKY_DESIGN_TOKENS §5). The frame is LVGL's own next refresh; the lift waits in the
-  input queue until it lands, so the press acts after it. `tests/host/press_lvgl_test.cpp` drives the pointer, the keypad and a hold through the router's hooks `[HOST]`.
+  Home tile on Home, and on a footer tile with no callback. For a press it lets stand it calls
+  `lvgl_display::NoteTyping()`, so the pressed frame counts toward the twenty partials even with the keyboard open
+  ([STICKY_EPAPER_WAVEFORMS §3.7](STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits)).
+  The frame is LVGL's own next refresh; the lift waits in the input queue until it lands, so the press acts after it.
+  `tests/host/press_lvgl_test.cpp` drives the pointer, the keypad and a hold through the router's hooks `[HOST]`.
+- **The Sticky tile is pressed-looked like the other footer tiles** — it opens an overlay, not a screen, so it is never the
+  screen the person is on. A Home row whose screen is not built is pressed-looked like any row: its press ticks, the look
+  lifts to rest and nothing opens (the person's decision, 2026-12-01: menu items show a tap).
 
 ### Moving focus by hand
 

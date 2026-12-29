@@ -1,9 +1,9 @@
 // Host test of the radio rows' and choice cards' groups on LVGL's real objects, groups and input, on the computer with no board: the
 // rows (or cards) that share a parent are a group; OK or a tap on one chooses it, clears the others and then sends
 // LV_EVENT_VALUE_CHANGED on it, once; choosing the chosen one sends nothing; moving the focus never chooses; the programmatic set
-// sends nothing; a card of any number is a group of one and sends on each flip (DESIGN → Components → The kit; STICKY_DESIGN_TOKENS §9).
-// run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
-// sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
+// sends nothing; a card of any number is a group of one and sends on each flip (DESIGN → Components → The kit, Radio
+// row, choice card). run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into
+// build/host/lvgl, once, and the sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 

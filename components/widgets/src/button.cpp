@@ -43,6 +43,14 @@ void StyleButtonFace(lv_obj_t *button, ButtonVariant variant)
 }
 }  // namespace detail
 
+// The deck's standard button is 150 × 44, a 2 px edge reserved on every variant and its words 12 in, as its source
+// reads; × 1.416 that is 212 × 62, 2.8 and 17 (widgets.h gives the rule). FolloUp's is 212 × 64 (`button-width`,
+// `target`), its edge 3 (`stroke.default`) and its padding 16 (`md`). The deck's glyph beside words is a 24 px icon 9
+// from them (34 and 13 scaled); here it is 44 px of art (`spacing.icon`; ink 24 to 38 on its longer side, from marks.c)
+// and 16 of white (`md`) from its ink to the first letter, which the host render measures as 15, the font's glyph
+// offset taking one. A half button, 208 px, holds 170 px inside its 3 px edge and `md` either side
+// (208 − 2 × 3 − 2 × 16): 7 characters beside a glyph. `Refresh`, the widest, beside its 32 px glyph (32 × 30,
+// marks.c) is 32 + 16 + 7 × 18 = 174 px, so it sits 2 px into the padding on each side, inside the edge, unclipped.
 lv_obj_t *MakeButton(lv_obj_t *parent, const char *label, ButtonVariant variant, int32_t width, Glyph glyph)
 {
     lv_obj_t *button = lv_button_create(parent);
@@ -91,7 +99,8 @@ lv_obj_t *MakeLink(lv_obj_t *parent, const char *label)
     lv_obj_set_scrollable(link, false);
     detail::StyleButtonFace(link, ButtonVariant::kGhost);
     // The box is the words' own: no padding, no reserved edge, `rounded.md` (the radius of an inset item; the button's
-    // `rounded.lg` would round a 24 px box into a pill), so the ring follows the words.
+    // `rounded.lg`, 12, would curve 24 of the 32 px of caption's line box, nearly a pill), so the ring follows the
+    // words.
     lv_obj_set_size(link, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_all(link, 0, 0);
     lv_obj_set_style_border_width(link, 0, 0);

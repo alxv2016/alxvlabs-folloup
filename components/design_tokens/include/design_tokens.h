@@ -1,7 +1,7 @@
-// Every token in DESIGN.md's front matter, by role, as the firmware uses it (STICKY_DESIGN_TOKENS §6). A value changes
+// Every token in DESIGN.md's front matter, by role, as the firmware uses it (DESIGN_BRIEF §15). A value changes
 // in DESIGN.md first, then here — never only here. A token's path is its symbol: colors.text-primary →
 // kColorTextPrimary. A colour is its panel level, 0 to 3, with the hex it stands for in a comment
-// (STICKY_DESIGN_TOKENS §2.1).
+// (CONTRAST §1).
 
 #pragma once
 
@@ -12,7 +12,8 @@ namespace design_tokens {
 
 // --- Colours: levels 0 (black) to 3 (white); a partial refresh shows 0 and 1 black, 2 and 3 white ------------------
 // Levels 4 to 6 are no panel level: the three sparse dithers, one black pixel in sixteen, in eight, and in eight staggered —
-// a disabled control's words, elevation 1's offset, and the chrome's fill; `ui::Fill` gives their codes (STICKY_DESIGN_TOKENS §2.1, §4).
+// a disabled control's words, elevation 1's offset, and the chrome's fill; `ui::Fill` gives their codes, glass_rules.h
+// their patterns (CONTRAST §1; DESIGN → Elevation & Depth → Dither).
 
 inline constexpr uint8_t kColorScalePrimary0 = 0;  // #000000
 inline constexpr uint8_t kColorScalePrimary1 = 1;  // #555555
@@ -48,7 +49,10 @@ inline constexpr uint8_t kColorKnob = kColorWhite;             // #FFFFFF
 inline constexpr uint8_t kColorTextDisabled = kColorScaleSparseSixteenth;      // #F8F8F8
 inline constexpr uint8_t kColorTextDisabledPage = kColorScaleSparseEighth;     // #F0F0F0
 
-// --- Type: Bitcount Single at one bit a pixel (STICKY_DESIGN_TOKENS §3) -----------------------------------------------
+// --- Type: Bitcount Single at one bit a pixel (TYPOGRAPHY §18) -------------------------------------------------------
+// Each primitive is one compiled font, components/ui/fonts/bitcount/bitcount_<weight>_<size>.c; the two 400s,
+// bitcount_400_30.c and bitcount_400_26.c, hold the same glyph range as the other sizes to 80 px. No primitive is
+// under 26.
 
 struct TypeRole {
     int16_t size_px;
@@ -59,7 +63,7 @@ struct TypeRole {
 // The primitives: the scale, each size a multiple of 10 px so the font's cells — a tenth of the em — fall on whole
 // pixels, but the smallest, 26 px, whose cells fall 2 and 3 px wide. Its line is 1.2 em to 40 px, then tapers, each step on the 4 px grid and never under the font's own height:
 // 56 at 50, 64 at 60, 72 at 70, 80 at 80. 100 px and up hold figures only, on the height of their digits
-// (STICKY_DESIGN_TOKENS §3; tests/host/line_floor_lvgl_test.cpp holds the floor).
+// (TYPOGRAPHY §6; tests/host/line_floor_lvgl_test.cpp holds the floor).
 inline constexpr TypeRole kTypographyScale26Regular = {26, 32, 400};  // the second regular weight: a supporting line
 inline constexpr TypeRole kTypographyScale26Semibold = {26, 32, 600};
 inline constexpr TypeRole kTypographyScale26Bold = {26, 32, 700};
@@ -83,7 +87,9 @@ inline constexpr TypeRole kTypographyScale120Bold = {120, 80, 700};
 inline constexpr TypeRole kTypographyScale160Semibold = {160, 108, 600};
 inline constexpr TypeRole kTypographyScale160Bold = {160, 108, 700};
 
-// The roles: each one primitive (DESIGN → Typography → Scale and roles).
+// The roles: each one primitive (DESIGN → Typography → Scale and roles). `body` is scale-30-regular's size and weight
+// on a 40 px line. Google's linter allows no group under `typography`, so DESIGN.md writes each role's values out, its
+// primitive named beside it (DESIGN_BRIEF §1); here a role is that primitive by name.
 inline constexpr TypeRole kTypographyHero = kTypographyScale60Bold;
 inline constexpr TypeRole kTypographyDisplay = kTypographyScale50Bold;
 inline constexpr TypeRole kTypographyHeadline = kTypographyScale40Bold;
@@ -106,7 +112,7 @@ inline constexpr int16_t kRoundedXl = 16;
 inline constexpr int16_t kRounded2xl = 32;
 inline constexpr int16_t kRoundedFull = 9999;
 
-// --- Elevation: how high a surface stands off the page (STICKY_DESIGN_TOKENS §2.1; DESIGN → Elevation & Depth) ----------------
+// --- Elevation: how high a surface stands off the page (DESIGN → Elevation & Depth → Elevation) ----------------------
 
 struct ElevationLevel {
     int16_t outline_px;  // the edge of a raised surface
@@ -180,8 +186,8 @@ inline constexpr ElevationLevel kElevation1 = {kSpacingStrokeStrong, kColorShado
 inline constexpr ElevationLevel kElevation2 = {kSpacingStrokeStrong, kColorShadow2, kSpacingOverlayOffset, kSpacingStrokeHairline};
 inline constexpr ElevationLevel kElevation3 = {kSpacingStrokeStrong, kColorShadow3, kSpacingOverlayOffset, kSpacingStrokeHairline};
 
-// --- Touch: how a swipe turns a page (DESIGN → Focus and input → Buttons and touch; STICKY_DESIGN_TOKENS §10 owns the
-// distances and the 100 ms window, held under a finger on a V1.0 and a V2.0) -------------------------------------------
+// --- Touch: how a swipe turns a page (DESIGN → Focus and input → Buttons and touch; INPUT §7 owns the distances and
+// the 100 ms window, held under a finger on a V1.0 and a V2.0) --------------------------------------------------------
 
 inline constexpr int16_t kTouchSwipeDistance = kSpacingTarget;  // px of travel that commits a page turn: one target, 64
 inline constexpr int16_t kTouchFlickDistance = 24;       // px a flick must have travelled at least
@@ -202,7 +208,7 @@ inline constexpr uint32_t kMotionKeyRepeatPeriodMs = 500;  // then this often wh
 inline constexpr uint32_t kMotionToastDwellDelayMs = 5000;  // a toast's outcome leaves this long after it shows
 inline constexpr uint32_t kMotionSaveDwellDelayMs = 5000;   // a hands-free recording's save sheet saves as Note this long after it shows or the last press or touch
 
-// --- Refresh and feedback (STICKY_DESIGN_TOKENS §5) ------------------------------------------------------------------
+// --- Refresh and feedback (STICKY_EPAPER_WAVEFORMS §3.7; MOTION §13 says where the three delays below are timed) -----
 
 inline constexpr int kRefreshPartialLimit = 20;
 inline constexpr uint32_t kFeedbackTickMs = 100;
@@ -210,7 +216,7 @@ inline constexpr uint32_t kWaitIndicatorDelayMs = kMotionWaitIndicatorDelayMs;
 inline constexpr uint32_t kSelfUpdateMinMs = kMotionSelfUpdateDelayMs;
 inline constexpr uint32_t kClockTickMs = kMotionClockTickDelayMs;
 
-// --- Sound: the buzzer's words, in the agent deck's note format (DESIGN → Accessibility; STICKY_DESIGN_TOKENS §5) ------
+// --- Sound: the buzzer's words, in the agent deck's note format (DESIGN → Accessibility; FEEDBACK §10) ---------------
 // A note is {wave, hz, hz_end, ms, volume}: where it starts (0 a rest), where it slides to by its end (0 for none), its
 // length, and on (255) or off (0) — the buzzer has no level but its duty. devices' note player plays them
 // (STICKY_HARDWARE_SPECS §4.2).
@@ -262,7 +268,7 @@ inline constexpr SoundNote kSoundLock[] = {
 inline constexpr SoundNote kSoundUnlock[] = {
     {SoundWave::kPulse50, 3136, 0, 45, 255}, {SoundWave::kPulse50, 0, 0, 15, 0}, {SoundWave::kPulse50, 4186, 0, 45, 255}};
 
-// --- What the tokens' arithmetic keeps true, checked as the header compiles (STICKY_DESIGN_TOKENS §6) -------------
+// --- What the tokens' arithmetic keeps true, checked as the header compiles (DESIGN_BRIEF §15) --------------------
 // A value changed alone that breaks one of these fails the build, not the glass.
 
 inline constexpr int16_t kFocusRingReach = kSpacingFocusOffset + kSpacingStrokeFocus;  // how far a focus ring stands out: 8

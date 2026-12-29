@@ -40,6 +40,10 @@ enum class Glyph : uint8_t {
 // cut to their weight): they step through its follow-ups, and carry no word. The mic is not here: it is a status
 // glyph, so it can never become a button.
 // Delete (the bin), Refresh (another idea), Follow up (the check) and Transcribe (the star) are Vibe check's foot, each an action there and never anywhere else.
+// One cross: kClose and kClear both draw Glyph::kClose (GlyphOfAction in icon_button.cpp), 30 x 30, which a text
+// field's 34 px clear button holds with 2 px each side; the toast's error mark is the warning, never the cross. A
+// button's glyph is a child image recoloured to its words' colour (detail::NewMark), and takes `text-disabled` from the
+// disabled state the button passes down to it (state trickle).
 enum class IconAction : uint8_t { kBack, kClose, kPlay, kPause, kStop, kClear, kEyeOpen, kEyeSlashed, kSettings, kWifi, kTime, kSticky, kHome, kPrev, kNext,
                                   kDelete, kRefresh, kFollowUp, kTranscribe };
 

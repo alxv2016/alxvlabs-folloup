@@ -1,8 +1,9 @@
 # widgets builds DESIGN.md's kit as LVGL objects, one header and one source per widget, as the agent deck's widgets
-# component does (STICKY_DESIGN_TOKENS §9 says what the deck is); ui is its theme — the fonts, the styles, the focus ring — and design_tokens its values
-# (DESIGN → Components → The kit; STICKY_DESIGN_TOKENS §9). marks/marks.c is the deck's check, clock and link-off art and
-# BYTE-90's and the earlier firmware's glyphs at one bit, compiled by marks/make_marks.py; marks/art.c is the FolloUp wordmark and the six
-# Welcome illustrations of the earlier firmware at one bit, compiled by marks/make_art.py.
+# component does (include/widgets/widgets.h says what the deck is); ui is its theme — the fonts, the styles, the focus
+# ring — and design_tokens its values (DESIGN → Components → The kit). marks/marks.c is the deck's check, clock and
+# link-off art and BYTE-90's and the earlier firmware's glyphs at one bit, compiled by marks/make_marks.py; marks/art.c
+# is the FolloUp wordmark and the six Welcome illustrations of the earlier firmware at one bit, compiled by
+# marks/make_art.py.
 idf_component_register(SRCS "src/internal/base.cpp"
                             "src/internal/pressed.cpp"
                             "src/internal/setting_row.cpp"

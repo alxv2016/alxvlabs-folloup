@@ -17,7 +17,7 @@ lv_obj_t *Bare(lv_obj_t *parent);
 // A pill: a bare object whose radius is its own half height.
 lv_obj_t *Pill(lv_obj_t *parent);
 // `ui::LetRingOut`: lets the focus ring a child draws outside `obj` out of it. Call it on every container between a control
-// with its ring outside and the page (STICKY_DESIGN_TOKENS §9).
+// with its ring outside and the page (FOCUS §7).
 void LetRingOut(lv_obj_t *obj);
 // A black outline of `width`.
 void Outline(lv_obj_t *obj, int32_t width);
@@ -36,13 +36,14 @@ lv_color_t DisabledOnPage();
 // the control. Not clickable; whether it shows at all (a check only while checked) is the caller's `image_opa` styles.
 lv_obj_t *NewMark(lv_obj_t *parent, const lv_image_dsc_t *mark, uint8_t rest, uint8_t checked);
 // One line in `role`, on the role's line box (`ui::FitLineBox`), so a name over a detail line stands a line box's spare room
-// further apart (STICKY_DESIGN_TOKENS §9); LVGL ends one that does not fit with "..." (three full stops).
+// further apart (line_box.h says why); LVGL ends one that does not fit with "..." (three full stops).
 lv_obj_t *Line(lv_obj_t *parent, ui::Type role, const char *text, bool secondary);
 // Words that wrap, in `role`, each line on the role's line box — the same for a name or a detail line that may take two.
 lv_obj_t *Words(lv_obj_t *parent, ui::Type role, const char *text, bool secondary = false);
 // Words that wrap in `role`, each line on the role's line box, with no colour of its own: the states of the row or card they
 // stand in reach them (a disabled one's `text-disabled`). A choice card's name and detail, and a radio row's words, are these;
-// the label is as wide as its parent's content, so a parent that is a flex item sets its own width first.
+// the label is as wide as its parent's content, so a parent that is a flex item sets its own width first. Shared by the
+// choice card and the radio row (choice_card.cpp, radio_row.cpp).
 lv_obj_t *WrapWords(lv_obj_t *parent, const char *text, ui::Type role);
 // Adds the object to the focus group, its ring outside it (`ui::RingOutside`), and has it brought into view at once.
 void Focusable(lv_obj_t *obj);

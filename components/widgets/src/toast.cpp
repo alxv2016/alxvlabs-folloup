@@ -45,6 +45,10 @@ void NoteUnseen()
     s_unseen = s_dwell_held && OutcomeUp();
 }
 
+// The three marks are the person's own art, cut by make_marks.py from marks/source/ (info.png, task_alt.png,
+// warning.png): a wait and an info draw the info mark, a done the task mark and an error the warning — never the cross,
+// which is Close's. Each stands centred by its ink in the 32 px mark slot (`spacing.xl`), `kToastGap` (`step-gap`, 12
+// px) from the words.
 const lv_image_dsc_t *MarkOf(ToastKind kind)
 {
     switch (kind) {

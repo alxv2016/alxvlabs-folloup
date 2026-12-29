@@ -8,6 +8,8 @@
 namespace widgets {
 namespace dt = design_tokens;
 
+// The deck's step bar is a 9 px stroke, its steps 8 apart, as its source reads; × 1.416 that is 13 and 11 (widgets.h
+// gives the rule). FolloUp's is 12 (`progress`), its steps 12 apart (`step-gap`).
 StepBar MakeStepBar(lv_obj_t *parent, int32_t width, int count)
 {
     StepBar bar{};

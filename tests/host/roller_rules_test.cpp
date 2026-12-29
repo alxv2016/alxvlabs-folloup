@@ -1,6 +1,6 @@
 // Host tests of the roller's rules (components/widgets/src/internal/roller_rules.h), on the computer with no board: a step, the
 // wrap of a circular list and the stop of any other, the blank neighbour, what a tap does, and what keeping and cancelling an edit
-// leave (STICKY_DESIGN_TOKENS §9).
+// leave (DESIGN → Components → The kit, Roller).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

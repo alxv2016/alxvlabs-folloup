@@ -1,6 +1,6 @@
 // The roller's rules, with no LVGL in it: how a step moves the value, where a list wraps and where it stops, which neighbour
 // stands in a row, what a tap on a row does, and what keeping and cancelling an edit leave. Pure and constexpr, so
-// tests/host checks it on the computer with no board (STICKY_DESIGN_TOKENS §9).
+// tests/host checks it on the computer with no board (DESIGN → Components → The kit, Roller).
 //
 // The roller shows three rows: the value above, the value, the value below. UP steps to the value above — the earlier index —
 // and DOWN to the one below. A circular roller (hours, minutes, months) wraps with the tick alone; any other stops at its ends,

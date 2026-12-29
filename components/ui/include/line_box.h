@@ -12,10 +12,14 @@ namespace ui {
 // Makes a label whole line boxes tall, its words centred in each: the line box (a role's line height token or any
 // primitive's) less the label's compiled font, split above and below as padding, the odd pixel above. The font alone is
 // shorter than the line box and LVGL draws a line from the top of its text area, so a bare label stands closer to the one
-// beside it than its role's pitch; a name over a detail line stands on line boxes (STICKY_DESIGN_TOKENS §9
-// is the rule, STICKY_DESIGN_TOKENS §3 gives a role's line). Call it after the label's font and long mode are set. A dotted
+// beside it than its role's pitch; so a name over a detail line stands on line boxes (TYPOGRAPHY §6 gives a role's
+// line). Call it after the label's font and long mode are set. A dotted
 // label, which LVGL ends in "..." only at a fixed height, is made one line box tall; a wrapped one is n line boxes tall for n lines, given
-// `text-line-space` of the line box less the font.
+// `text-line-space` of the line box less the font. So a one-line `label` is 36 px and a `caption` 32, and a block of n
+// lines n line boxes: a toggle row's name over its reason, a status block's heading over its line, a home row's title,
+// a detail row and a choice card stand on them (widgets::detail::Line, Words, WrapWords and widgets::MakeListRow call
+// it). tests/host/fit_line_box_lvgl_test.cpp checks it on LVGL's real label code for `label`, `caption` and
+// `caption-loose`, with odd and even spare pixels, dotted and wrapped.
 void FitLineBox(lv_obj_t *label, int32_t line_px);
 
 // How many px "p" and "q" end under the next deepest glyph of ASCII — the cell the font's box holds under every word, which only "p" and "q" use

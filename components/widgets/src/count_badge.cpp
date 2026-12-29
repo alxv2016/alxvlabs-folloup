@@ -35,6 +35,10 @@ void SetCountBadge(lv_obj_t *badge, int n)
     lv_obj_set_size(badge, width, dt::kSpacingXl);
     // The digits' ink centred in the box: the label's top-left is set so the ink's first column and row stand half the spare
     // in (the odd pixel goes on the left and above: an odd ink in an even box is half a pixel off the middle at best).
+    // In `caption` (26 px) a digit's advance is 16, its left bearing 0 and right 3, its ink 17 above the baseline and 1
+    // below: 13 × 18 px. So the ink stands 7 px from the top and the bottom for every count, and 18 and 17 from the
+    // sides for "3" or "5" in the 48 px box, 10 and 9 for "12", "99" and "128". tests/host/home_lvgl_test.cpp
+    // (TestBadges) holds it at rest and on a focused row, on the host render.
     const lv_area_t ink = ui::TextInk(font, digits);
     const int32_t ink_w = ink.x2 - ink.x1 + 1;
     const int32_t ink_h = ink.y2 - ink.y1 + 1;
@@ -53,6 +57,10 @@ lv_obj_t *MakeCountBadge(lv_obj_t *parent, int n)
     lv_obj_set_style_bg_color(badge, ui::Level(dt::kColorBadge), 0);
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(badge, dt::kRoundedFull, 0);  // a pill: LVGL clamps it to half the height; the box is wider than it is high at every count (DESIGN → Components → Count badge)
+    // The 16 px radius thresholds to one bit with no grey: from the top row down, the cap's edge stands x = 12, 9, 7,
+    // 6, 5, 4, 3, 2, 2, 1, 1, 1, 0, 0, 0, 0 in from the box's end, a 3 px first step, and the flat run between the caps
+    // is 16 px at 48 wide. TestBadges finds the ink inside the pill inset by 3 px at rest and 5 focused (host render).
+    // The focused face, the box less the 2 px border, is a pill of radius 14 concentric with the box's 16, 28 px high.
     lv_obj_t *label = lv_label_create(badge);
     lv_obj_set_style_text_font(label, ui::Font(ui::Type::kCaption), 0);
     lv_obj_set_style_text_color(label, ui::Level(dt::kColorTextOnFill), 0);

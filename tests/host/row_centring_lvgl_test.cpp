@@ -2,15 +2,17 @@
 // computer with no board: every kind of row the kit has — a toggle row, a toggle icon row, a checkbox row, a radio button row, a
 // value row, a dropdown, a Home row, a radio row, a choice card, a Wi-Fi network row, a list view's rows, and the select sheet's
 // options — is built with one line of content and with more, and the centre of its content block must be within 1 px of the
-// row's own centre (DESIGN → Components → The kit: a row's content is centred on its height; STICKY_DESIGN_TOKENS §9).
+// row's own centre (DESIGN → Components → The kit: a row's content is centred on its height).
 //
 // LVGL sizes a flex track to its tallest child, so a row's minimum height on the root alone pads below the content; the pattern
 // that holds is a content column that takes the row's height and centres its lines. This test is what keeps a later change from
 // drifting a row without anyone seeing. The content block is the box round the row's visible leaf objects — its words (line
 // boxes included), its images and its controls; each case prints the offset it measured, in px, positive below the row's centre.
-// A dropdown with its name above (DropdownName::kAbove) is also checked for where that name and the reason under it stand.
-// run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
-// for the ESP-IDF headers (tests/host/stubs).
+// A row with a fixed height centres its track instead (value_row.cpp, widgets::MakeListRow). On 2026-11-21 every row
+// measured 0 px, and an option row whose column had lost its minimum height measured −12 px: the test sees that drift.
+// A dropdown with its name above (DropdownName::kAbove) is also checked for where that name and the reason under it
+// stand. run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below,
+// against stand-ins for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
 // Build and run: bash tests/host/run.sh
 

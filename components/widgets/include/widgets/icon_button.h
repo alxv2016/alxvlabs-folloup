@@ -18,9 +18,10 @@ namespace widgets {
 // the light dither with the glyph `text-disabled`, in every variant alike.
 //
 // There is no screen reader, so a glyph is the button's only name: `action_words` is the action in words — "Play",
-// "Go back" — for the footer's hint for OK while the button is focused (IconButtonWords); kept by pointer, so a literal.
+// "Go back" — kept by pointer, so a literal, and read back by IconButtonWords. No screen shows them (a footer holds no
+// hint: DESIGN → Layout); the host tests find and check a button by them.
 lv_obj_t *MakeIconButton(lv_obj_t *parent, IconAction action, ButtonVariant variant, const char *action_words);
-// The words MakeIconButton was given, for the hint.
+// The words MakeIconButton was given, for the host tests.
 const char *IconButtonWords(lv_obj_t *button);
 
 }  // namespace widgets

@@ -302,7 +302,7 @@ void TestEditKeeps()
 }
 
 // At an end, a step or a turn that changes nothing asks the at-end cue, after the press's own tick; one that moves never
-// does (STICKY_DESIGN_TOKENS §5).
+// does (FEEDBACK §10).
 void TestAtEnd()
 {
     widgets::SetRangeSliderValue(s_page.slider, 90);

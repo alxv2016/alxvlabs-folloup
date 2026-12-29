@@ -1,12 +1,14 @@
 // Where the scroll indicator's thumb stands for a page, with no LVGL in it: pure arithmetic, so tests/host checks it on
-// the computer with no board (DESIGN → Components → The kit; STICKY_DESIGN_TOKENS §9).
+// the computer with no board (DESIGN → Components → The kit).
 //
 // The thumb travels `room` px (the lane less the thumb) over `pages` pages. Its outer ends never step in and out: it
 // leaves an end only when `hold` (a gap and a dot of track) fits behind it, so an interior page is never inside the first
 // or last `hold` px. A short list's pages are proportional, `room * page / (pages - 1)`, and already clear that zone. A
 // crowded one (proportional steps under `hold`: past 15 pages at 248 px) would put pages 0 and 1, and the last two, on the
 // same spot, so only the first page keeps 0 and only the last keeps `room`, and the pages between spread evenly from
-// `hold` to `room - hold` — every page turn moves the thumb.
+// `hold` to `room - hold` — every page turn moves the thumb. The hold at the ends is the deck's own `draw()`, as its
+// source reads; here it is 16 px, a gap and a dot (`spacing.sm` + `spacing.scroll-thumb`). tests/host/scroll_test.cpp
+// checks the rule for 1 to 60 pages.
 
 #pragma once
 

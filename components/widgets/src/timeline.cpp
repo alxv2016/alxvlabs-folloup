@@ -84,6 +84,10 @@ lv_obj_t *Plain(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
 
 // Where each header and recording stands. A page is the room of the window: a day's header and `step-gap` under it, then whole rows, each
 // with `step-gap` under it, and a header never stands alone at a page's foot. A day that runs onto the next page is headed again.
+// The sheet holds one `kTimelineBand` page after another, the window scrolled to a page and the lane's thumb on it, so
+// no page shows a part of the next: 81 px rows on a 93 px pitch and a header with its gap 44 make four rows a page for
+// twelve recordings over four days, and five under one header for 999. tests/host/followups_lvgl_test.cpp pages 999
+// recordings and holds that the counter's "999 of 999" fits its band.
 std::vector<Place> LayOut(const TimelineDay *days, int day_count, int32_t pitch, int *pages)
 {
     std::vector<Place> out;

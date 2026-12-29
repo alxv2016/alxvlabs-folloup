@@ -3,9 +3,9 @@
 How FolloUp's type is applied on the reTerminal Sticky's glass. The principles and their reasons are kept beside this
 page at [typography.md](typography.md) (cited `TYPOGRAPHY §n`); this page indexes them in one-line rules and holds the
 steps: choosing type for a screen, building it, and the review. The type scale — every role's Bitcount size, line and
-weight, and the glyph ranges — is FolloUp's own, in [DESIGN → Typography](../../../../DESIGN.md#typography) and
-[STICKY_DESIGN_TOKENS §3](../../../../docs/STICKY_DESIGN_TOKENS.md#3-type); that file wins over the reference, and the
-reference over this page.
+weight, and the glyph ranges — is FolloUp's own, in [DESIGN → Typography](../../../../DESIGN.md#typography), with what
+is compiled in [TYPOGRAPHY §18](typography.md#18-compiled-fonts-and-glyph-ranges). DESIGN.md wins over the reference,
+and the reference over this page.
 
 **The type.** Bitcount Single, a monospaced pixel font, compiled into the firmware at one bit a pixel. Its sizes are 26 px
 and then multiples of 10 px. Weights are 600 and 700, and 400 at 26 and 30 px only. It is read at a glance
@@ -124,7 +124,7 @@ python3 .agents/skills/design-system/scripts/typography_check.py <file> …   # 
 - [ ] The run read the UI files you expected — its last line counts the C and C++ files it read; "read no UI files"
   means the run checked nothing
 - [ ] (build) The header's `static_assert`: every type size a multiple of 10 px but 26, every line to 80 px a multiple
-  of 4 (STICKY_DESIGN_TOKENS §6)
+  of 4 (DESIGN_BRIEF §15)
 - [ ] (host) The screen audit — at most three sizes on a view, each pair's size ratio and weight order
   (TYPOGRAPHY §17.1–§17.3); the line-floor test — no line under its font's own height (TYPOGRAPHY §6)
 - [ ] Every text a role from the brief, through `ui::Font`, used for its job (Do 1, Do 2, Do 14)
@@ -145,7 +145,7 @@ where it should wrap — the draft, the review and the glass find those.
 ## 5. Traps
 
 - **A label shows a box on the glass** → its characters are outside the fonts' ranges → add them to `make_fonts.sh`'s
-  ranges and name them in STICKY_DESIGN_TOKENS §3 (Do 5).
+  ranges and name them in TYPOGRAPHY §18 (Do 5).
 - **Every layout in one size moved by a pixel or two** → a glyph added to the ranges raised the font's `line_height` or
   `base_line` → compare the metrics when the ranges change (TYPOGRAPHY §18).
 - **A heading and its body look equally heavy** → below 50 px Bitcount's 600 and 700 look alike → rank by size, as
@@ -155,7 +155,7 @@ where it should wrap — the draft, the review and the glass find those.
 - **Supporting words read heavier on the glass than in the mock** → `text-secondary` is dark grey on a greyscale frame
   and black after a partial refresh → rank by size or weight, never by grey (Do 21).
 - **A two-line block is taller than its line pitch says** → a single line is the font's own height, and a block of n
-  lines is n − 1 pitches and one font height → count it so (TYPOGRAPHY §6; STICKY_DESIGN_TOKENS §3).
+  lines is n − 1 pitches and one font height → count it so (TYPOGRAPHY §6).
 - **Every heading looks equally important** → each step changed size, weight and inversion at once → one property per
   step (Do 4).
 
@@ -166,7 +166,7 @@ where it should wrap — the draft, the review and the glass find those.
 | Topic | Where |
 | --- | --- |
 | The principles, the spec, the review | [typography.md](typography.md) |
-| FolloUp's face, scale, roles and reading | [DESIGN → Typography](../../../../DESIGN.md#typography); [STICKY_DESIGN_TOKENS §3](../../../../docs/STICKY_DESIGN_TOKENS.md#3-type) |
+| FolloUp's face, scale, roles and reading | [DESIGN → Typography](../../../../DESIGN.md#typography); [TYPOGRAPHY §18](typography.md#18-compiled-fonts-and-glyph-ranges) |
 | Line spacing, emphasis, capitals, justification, paragraph spacing | Matthew Butterick, *Practical Typography*; Robert Bringhurst, *The Elements of Typographic Style* |
 | A modular scale | Tim Brown, "More Meaningful Typography", A List Apart |
 | Character height at a viewing distance | ANSI/HFES 100-2007, *Human Factors Engineering of Computer Workstations*; ISO 9241-303 |

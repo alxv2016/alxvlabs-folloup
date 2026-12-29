@@ -54,7 +54,7 @@ void FirstScreen()
 }
 
 // A widget's cue, as the buzzer's sound word: the glass's controls ask by event, and only the shell knows the buzzer plays
-// them (STICKY_DESIGN_TOKENS §5).
+// them (FEEDBACK §10).
 void PlayCue(lvgl_display::Cue cue)
 {
     switch (cue) {
@@ -87,7 +87,7 @@ void StartUi()
     board::Display display{};
     ESP_ERROR_CHECK(board::InitDisplay(&display, have_ambient ? &ambient.temperature_c : nullptr));
 
-    // Home is the first frame the glass shows, drawn full (STICKY_DESIGN_TOKENS §5).
+    // Home is the first frame the glass shows, drawn full (STICKY_EPAPER_WAVEFORMS §3.7).
     bool touch_ok = false;
     ESP_ERROR_CHECK(lvgl_display::Start(display, &touch_ok, FirstScreen));
     lvgl_display::SetPressFeedback(devices::Tick);

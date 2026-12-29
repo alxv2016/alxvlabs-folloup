@@ -1877,7 +1877,9 @@ the design skills and the `ui-designer` read it before any UI work. Agents desig
   principles are the person's: an agent proposes a change to one, and the person decides.
 - **This repo's `DESIGN.md` follows Google's DESIGN.md spec instead of these table shapes.** Its tokens sit in its YAML
   front matter, its sections are unnumbered and cited by name (`DESIGN.md → Motion`), and its colour roles and
-  contrast pairs on both refreshes are tabled in STICKY_DESIGN_TOKENS, which the design check reads in its place.
+  contrast pairs on both refreshes are tabled in the design-system skill's
+  [contrast reference](skills/design-system/references/contrast.md) (CONTRAST §1, §2), which the design check reads in
+  its place.
 - **The template ships a demo** with real, passing values, so the checks have something to run on from the first
   commit. A new project writes its own over it, keeping the sections and the table shapes. FolloUp's is filled, so
   this repo's design-system skill carries no starter.

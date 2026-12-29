@@ -9,7 +9,7 @@ gets it. People read it to design how FolloUp is driven by its keys; coding agen
 **Where it lives.** In the `accessibility` skill, beside the floors in [criteria.md](criteria.md) and the steps in
 [its SKILL.md](../SKILL.md). The design it serves is DESIGN → Focus and input and DESIGN → Components → States; the
 firmware that builds it is the router, `components/router` (APP_ARCHITECTURE §7), the key read in
-`components/lvgl_display/input.cpp` and the ring in `components/ui` (STICKY_DESIGN_TOKENS §9).
+`components/lvgl_display/input.cpp` and the ring in `components/ui` (`ui::RingOutside`).
 
 **Source of truth.** WCAG 2.2 (2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 2.4.13 at AAA, 3.2.1); the WAI-ARIA Authoring
 Practices Guide — *Developing a Keyboard Interface* and the *Dialog (Modal) Pattern*, whose keyboard model the three
@@ -17,6 +17,10 @@ keys map onto; LVGL 9's groups, keypad input device and states. A standard wins 
 DESIGN.md may go further, never below.
 
 **Stability.** Cite this doc as `FOCUS §n`. Do not renumber; add new material under the next free number.
+
+| Tag | Meaning |
+| --- | --- |
+| `[D]` | Derived — calculated from cited values, not measured |
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -75,7 +79,7 @@ a finger.**
 | Job | Keys | Touch |
 | --- | --- | --- |
 | Move focus one stop | UP and DOWN — `LV_KEY_PREV` and `LV_KEY_NEXT` | — |
-| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page, or on a section view, a screenful less one row (STICKY_DESIGN_TOKENS §10) |
+| Turn a page | UP or DOWN leaving the page's first or last stop | A swipe up or down on a list view or a text view, one page, or on a section view, a screenful less one row (INPUT §11.2) |
 | Activate what is focused | OK — `LV_KEY_ENTER` | A tap on the control, acting on the lift |
 | Change a value inside one stop | UP and DOWN, while it is open for editing; OK opens and closes it | A tap or a horizontal drag on a slider's track; a tap on a roller's row |
 | Close the top overlay, one level | OK on its Cancel — or, for the save sheet, a row | A tap on Cancel |
@@ -92,7 +96,7 @@ a finger.**
 - **A step moves focus, and the page follows (§6); it never scrolls content by a pixel.** Content turns by page, so a
   step that leaves the glass turns the page (DESIGN → Layout → Paging).
 - **The focus order wraps at both ends, across pages.** DOWN on the last row of the last page reaches the first row of
-  the first page; a swipe at either end turns nothing and wraps nothing (STICKY_DESIGN_TOKENS §10). Every group wraps
+  the first page; a swipe at either end turns nothing and wraps nothing (INPUT §7). Every group wraps
   (`lv_group_set_wrap`).
 - **A key never acts on something the person cannot see is focused.** With no ring on the glass — a screen just opened,
   an overlay opened by touch, or after a touch — the first UP, DOWN or OK rings the focused control, or the first in
@@ -200,7 +204,7 @@ moved by a touch turns nothing.**
 - **Only the keys need it.** A key can reach a row on the next page; a finger can touch only what is already on the
   glass.
 - **Turn to the ring, not to the control's edge.** The ring reaches past the control — 8 px, 10 px open for editing —
-  so the page brings the control's box and that reach into view (`ui::ShowWhenFocused`, STICKY_DESIGN_TOKENS §10.1).
+  so the page brings the control's box and that reach into view (`ui::ShowWhenFocused`).
 - **Turn at once.** LVGL's own `LV_OBJ_FLAG_SCROLL_ON_FOCUS` scrolls with `LV_ANIM_ON`, which the glass would draw
   frame by frame; the kit clears it and scrolls with `LV_ANIM_OFF` (DESIGN → Motion → Nothing animates).
 - **Nothing pinned covers a focused control** (WCAG 2.4.11). The status bar, the status band and the footer are regions
@@ -217,10 +221,13 @@ against everything it touches (ACCESSIBILITY §2).
 
 - **An outline, not a border.** A border is part of the box, so the content would shift when focus arrives; an outline
   takes no space. The ring is `outline_width` `spacing.stroke.focus`, 4 px, at `outline_pad` `spacing.focus-offset`
-  outside the control's outer edge, its outline included, with white between (`ui::RingOutside`, STICKY_DESIGN_TOKENS
-  §9).
+  outside the control's outer edge, its outline included, with white between (`ui::RingOutside`). It reaches 8 px past
+  the control, chosen or not.
 - **The ring's corner is the control's radius plus its pad and width**, so it shares the control's corner centre: 20
-  round a `rounded.lg` control, 8 round a square one (DESIGN → Shapes → Corners).
+  outside and 16 inside round a `rounded.lg` control, 8 round a square one (DESIGN → Shapes → Corners).
+- **A segment's ring is round the focused item, inside the track** — the track's `spacing.sm` inset is the ring's
+  reach. The ring ends on the track's edge, and the 8 px gap to the next item holds it. The track's `rounded.xl` 16
+  is concentric with the item's `rounded.md` 8 and the ring `[D]`.
 - **Room in every clipping ancestor.** A container that holds a stop lets the ring out (`ui::LetRingOut`, an
   `ext_draw_size` of the larger reach) or pads it; a list view's band is 8 px wider and taller than its rows all round.
   LVGL clips a child to its parent's area unless the parent has `LV_OBJ_FLAG_OVERFLOW_VISIBLE`, and then to its extra
@@ -237,7 +244,8 @@ against everything it touches (ACCESSIBILITY §2).
   for the keys only (DESIGN → Components → States).
 - **Open for editing looks different again**, with the same geometry so nothing moves: the ring at
   `spacing.stroke.edit`, 6 px, on `LV_STATE_FOCUS_KEY | LV_STATE_EDITED` (`ui::RingEditing`) — a heavier black line, not
-  a grey, so grey does not carry it.
+  a grey, so grey does not carry it. It reaches 10 px, so it stands 14 px inside the glass's edge on a 24 px margin,
+  and a name 16 px above a slider leaves 6 px of line box and 9 px of glyph clear of it `[D]`.
 - **The ring is the focused control's state and nothing else draws it**, so it can never sit apart from the position.
   A control that draws its ring on a child forwards the state to it — a text view's band.
 - **A style's state with the higher value wins** — `FOCUS_KEY` outranks `FOCUSED`, `EDITED` outranks both — so a ring
@@ -301,7 +309,7 @@ it.** Three keys and one touch panel serve every layer, so the order is decided 
 | 2 | The router's first-press rule | A press with no ring on the glass, which only rings (§2, §4) |
 | 3 | The topmost overlay | Every step and OK, and every touch outside it, which it eats |
 | 4 | A control open for editing | UP and DOWN, until OK closes it |
-| 5 | A drag something claimed — a list view's band, a slider's horizontal drag | That contact's every move, until the finger lifts (STICKY_DESIGN_TOKENS §10.3) |
+| 5 | A drag something claimed — a list view's band, a slider's horizontal drag | That contact's every move, until the finger lifts (INPUT §11.3) |
 | 6 | A screen's own key observer | The presses it registered for, before focus navigation |
 | 7 | Focus navigation | Every other step |
 | 8 | The screen | A contact no owner above took |
@@ -343,7 +351,7 @@ one way to hide a focused control — never per screen.** Every per-screen copy 
 - **A key press scrolls the page in a run of partials** → a widget kept LVGL's `LV_OBJ_FLAG_SCROLL_ON_FOCUS`, which
   scrolls with `LV_ANIM_ON` → `ui::ShowWhenFocused` (§6).
 - **The ring is cut at a list's edge** → the container clips at its own area → `ui::LetRingOut`, or pad it; the screen
-  audit reads every stop's ring (§7; STICKY_DESIGN_TOKENS §9).
+  audit reads every stop's ring (§7; `tests/host/screen_audit_lvgl_test.cpp`).
 - **Hiding a control sends the ring to the top of the screen** → the hidden control held `LV_STATE_FOCUSED`, and LVGL
   focused the group's next member, wrapping → hand focus on before hiding (§8).
 - **The ring vanishes as the keys reach a row on the next page** → a handler clears the ring on

@@ -74,8 +74,8 @@ level 2 white on a partial, and a grey fill draws as its dither on every refresh
 
 | Criterion | The floor | How to meet it | How to test |
 | --- | --- | --- | --- |
-| WCAG 1.4.3 Contrast (Minimum) | Text 4.5:1; large text — 24 px regular or 18.66 px bold, converted to the glass (§6) — 3:1 | Words only black on white, white on black, black on the light dither or on `chrome` (DESIGN → Elevation & Depth → Dither); a pair the product keeps painting is a row in STICKY_DESIGN_TOKENS §2.2 | `contrast.py --refresh partial` and `--refresh full` on each pair; the design check recomputes §2.2's table on every change |
-| WCAG 1.4.11 Non-text Contrast | 3:1 for the parts of a control needed to see it is there and what state it is in (a toggle's thumb, a checkbox's box, a slider's fill and knob), the focus ring, glyphs that carry meaning | A `spacing.stroke.default` black outline where a control's face is white or a dither; the black thumb, fill or chosen item where the track is a dither, whose own edge is 1.3:1 and no boundary (STICKY_DESIGN_TOKENS §2.2) | `contrast.py --min 3`, against each ground the part touches |
+| WCAG 1.4.3 Contrast (Minimum) | Text 4.5:1; large text — 24 px regular or 18.66 px bold, converted to the glass (§6) — 3:1 | Words only black on white, white on black, black on the light dither or on `chrome` (DESIGN → Elevation & Depth → Dither); a pair the product keeps painting is a row in CONTRAST §2 | `contrast.py --refresh partial` and `--refresh full` on each pair; the design check recomputes CONTRAST §2's table on every change |
+| WCAG 1.4.11 Non-text Contrast | 3:1 for the parts of a control needed to see it is there and what state it is in (a toggle's thumb, a checkbox's box, a slider's fill and knob), the focus ring, glyphs that carry meaning | A `spacing.stroke.default` black outline where a control's face is white or a dither; the black thumb, fill or chosen item where the track is a dither, whose own edge is 1.3:1 and no boundary (CONTRAST §2) | `contrast.py --min 3`, against each ground the part touches |
 | WCAG 1.4.1 Use of Colour | Grey is never the only way to tell something | Chosen is an inversion, focus the ring, an error a mark and words, a disabled control its reason in words (DESIGN → Components → States) | Every screen in its partial-refresh form: one bit a pixel, everything still reads |
 
 - **Measure each refresh.** A partial thresholds each solid pixel at half — level 0 and 1 black, 2 and 3 white
@@ -84,10 +84,10 @@ level 2 white on a partial, and a grey fill draws as its dither on every refresh
   `text-secondary` is 7.5:1 on a greyscale frame and 21:1 on a partial. Dark grey on black is 2.8:1 on a greyscale
   frame and 1:1 on a partial, so it is never painted (DESIGN → Colors → Contrast floors).
 - **Measure a dither as its pattern's average in linear light.** A dither is locked to the glass's pixels and survives
-  every refresh, so it is not thresholded: `contrast.py` takes `dither-dark` (one white pixel in four),
-  `dither-light` (three in four), `eighth`, `eighth-diamond` (`chrome`) and `sixteenth` by name. Black words on the light
-  dither are 16:1; white words on the dark dither 3.5:1, under the floor, so words never stand there
-  (STICKY_DESIGN_TOKENS §2.2).
+  every refresh, so it is not thresholded. Its names in `contrast.py` are `dither-dark` (one white pixel in four),
+  `dither-light` (three in four), `eighth`, `eighth-diamond` (`chrome`) and `sixteenth`. Black words on the light
+  dither are 16:1. White words on the dark dither are 3.5:1, under the floor, so words never stand there
+  (CONTRAST §2).
 - **Every word and mark on a dither carries the white keyline**, `spacing.stroke.hairline` round its ink, so the dots
   never touch a stroke (DESIGN → Elevation & Depth → Dither). The ratio assumes the keyline; a word drawn without it
   breaks up however its average measures.
@@ -101,7 +101,7 @@ level 2 white on a partial, and a grey fill draws as its dither on every refresh
   solid `caption` beside it (DESIGN → Components → States → Disabled). An elevation offset is decoration. A hint, a
   timestamp, the status bar's clock and a count badge's digits carry meaning and meet 4.5:1.
 - **A focus ring meets 3:1 against what it touches** — the white between it and the control, and the ground outside
-  it: black on white, 21:1, whether the control is chosen or not (STICKY_DESIGN_TOKENS §9).
+  it: black on white, 21:1, whether the control is chosen or not (FOCUS §7).
 - **The charge LED speaks in colour** — yellow-green on USB, red while charging (STICKY_HARDWARE_SPECS §9) — and the
   firmware does not drive it, so the glass says the same in words and glyphs: the status bar's battery and its
   charging state. A status light the firmware drives meets WCAG 1.4.1 and 2.3.1 as the `input-and-feedback` skill's
@@ -176,7 +176,7 @@ where the next step starts, overlays, the ring itself, what takes focus, each ke
 | WCAG 2.1.1 Keyboard | Every action works from the keys, without a specific timing for an individual press | Every control is a stop in its screen's or overlay's group, which the router binds to the keys (APP_ARCHITECTURE §7); a page of facts is a stop, so the keys reach every page; holding OK records, and nothing else needs a hold (§8) |
 | WCAG 2.1.2 No Keyboard Trap | Focus can always leave by the input that moved it | OK closes a control open for editing; every overlay closes by Cancel, or the save sheet by a row; every screen has Back on the glass (EN 301 549 5.1.6.2) |
 | WCAG 2.4.3 Focus Order | Focus moves in an order that keeps meaning | A group focuses in the order objects joined it, so a screen builds its controls top to bottom; the keyboard walks the field, its button, every key from row 1 to the bottom row, Cancel, the action (DESIGN → Focus and input) |
-| WCAG 2.4.7 Focus Visible | The focused control shows it | The one ring, `spacing.stroke.focus` black, `spacing.focus-offset` outside the control, styled on `LV_STATE_FOCUS_KEY` by `ui` (STICKY_DESIGN_TOKENS §9); never an outline or border zeroed there without a replacement |
+| WCAG 2.4.7 Focus Visible | The focused control shows it | The one ring, `spacing.stroke.focus` black, `spacing.focus-offset` outside the control, styled on `LV_STATE_FOCUS_KEY` by `ui` (FOCUS §7); never an outline or border zeroed there without a replacement |
 | WCAG 2.4.11 Focus Not Obscured (Minimum) | The focused control is never wholly hidden by something on top | The status bar, the status band and the footer are regions that never cover content; the page turns to a focused row with the ring's reach (`ui::ShowWhenFocused`); the toast alone covers, and DESIGN → Exceptions declares it |
 | WCAG 3.2.1 On Focus | Taking focus changes nothing on its own | The ring passing over a row opens nothing, plays nothing and changes no value |
 
@@ -217,9 +217,9 @@ whatever a gesture does, a key does too.**
 - **A key acts on its press as LVGL reads it; holding OK is a hold** — `lvgl_display` takes a hold of OK, so its
   release presses nothing (`OkHold`, `key_rules.h`), and the recording that begins at 1 s is announced by
   `sound.recording-start` (§8).
-- **A swipe is decided on the lift and turns one page, never a pixel** — 64 px of travel, or a flick at the end of a
-  drag of 24 px; a drag pulled back or a finger that rested turns nothing, and nothing follows the finger
-  (STICKY_DESIGN_TOKENS §10). A cancelled swipe commits nothing.
+- **A swipe is decided on the lift and turns one page, never a pixel.** It takes 64 px of travel, or a flick at the end
+  of a drag of 24 px. A drag pulled back or a finger that rested turns nothing, and nothing follows the finger
+  (INPUT §7). A cancelled swipe commits nothing.
 - **A touch outside a dialog or a sheet is eaten** — the tick, and nothing reaches the page behind (DESIGN → Focus and
   input).
 
@@ -291,7 +291,7 @@ to do, in words, where the person is.**
   an error raised mid-entry interrupts the person for a value they have not finished.
 - **Ask for an entry in the fewest presses** — a roller for a number or a time (Time's Day, Hour and Minute), a select
   sheet to pick from, never letters to spell. The keyboard walks key by key and costs many presses a letter
-  (STICKY_DESIGN_TOKENS §11).
+  (DESIGN → Focus and input).
 - **A disabled control's reason is on the glass** beside it, in solid `caption`, or the control stays enabled and
   explains on press — prefer explaining over disabling (DESIGN → Components → States → Disabled).
 - **An enabled control never looks disabled, and a disabled one never looks enabled** — the look is the only state a
@@ -343,10 +343,10 @@ keys' feel or the buzzer's loudness — those are judged on the device.
 | Tool | Catches | Misses |
 | --- | --- | --- |
 | `contrast.py` with `--refresh partial` and `--refresh full`, dithers by name | A pair under its floor as each refresh paints it | The glass's own white and black, glare, a missing keyline |
-| The design check (the `design-system` skill) | STICKY_DESIGN_TOKENS §2.2's pairs recomputed against DESIGN.md on every change | A pair never filed |
+| The design check (the `design-system` skill) | CONTRAST §2's pairs recomputed against DESIGN.md on every change | A pair never filed |
 | `a11y_check.py`, this skill's pattern check on the UI's C and C++ | The focus ring removed (A10), text dimmed with opacity (A11), a keypad with no group (A12), a touch hold that acts (A14) | Focus order, words that make sense, contrast as drawn, holding OK, everything a person sees |
 | `motion_check.py`, the `motion` skill's check | Anything set to animate: `LV_ANIM_ON`, scroll on focus, `lv_anim`, fades, spinners, screen-load transitions | A redraw the change did not need, a self-update faster than `motion.self-update` |
-| The screen audit, `tests/host/screen_audit_lvgl_test.cpp` | Every stop of every screen and overlay focused as a key does: a ring cut off or a second ring, an instruction on a screen (STICKY_DESIGN_TOKENS §9) | A sibling or an overlay drawn over a ring; legibility on the glass |
+| The screen audit, `tests/host/screen_audit_lvgl_test.cpp` | Every stop of every screen and overlay focused as a key does: a ring cut off or a second ring, an instruction on a screen (FOCUS §7) | A sibling or an overlay drawn over a ring; legibility on the glass |
 | The focus and press host tests, `focus_rules_lvgl_test.cpp`, `press_lvgl_test.cpp`, `slide_off_lvgl_test.cpp`, `swipe_lvgl_test.cpp` | The first press that only rings, the pressed look kept to a finger, slide-off, one swipe one page | The glass, the GT911, timing under a real refresh |
 
 No accessibility auditor exists for LVGL; the walks find the rest.

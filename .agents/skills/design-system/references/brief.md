@@ -9,8 +9,8 @@ compiled Bitcount fonts. People read it to know how to decide a value; coding ag
 
 **Where it lives.** In the `design-system` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
 FolloUp's own values and choices live in [DESIGN.md](../../../../DESIGN.md), cited by heading path
-(`DESIGN → Colors → Roles`), and win over this reference. How the firmware implements them is
-[STICKY_DESIGN_TOKENS](../../../../docs/STICKY_DESIGN_TOKENS.md).
+(`DESIGN → Colors → Roles`), and win over this reference. How the firmware carries them is §15 here, with each colour on
+both refreshes and the contrast proof in [CONTRAST](contrast.md). How a screen looks on the glass beats both.
 
 **The device.** A 480 × 800 portrait glass at 235 ppi, one to one, on a 3.97-inch e-paper panel — SSD1677 on a V1.0 board,
 SSD2677 on a V2.0 — with four grey levels on a greyscale full refresh and one bit a pixel on every other refresh. LVGL 9
@@ -22,6 +22,7 @@ and no haptics.
 | Tag | Meaning |
 | --- | --- |
 | `[D]` | Derived — calculated from cited values, not measured |
+| `[SEEN]` | Seen on the glass by the person, on a V1.0 or V2.0 board running this repo's firmware |
 
 | § | Section | Look here for |
 | --- | --- | --- |
@@ -79,16 +80,18 @@ calls the tokens normative and the prose their context.
   repeats must match it.
 - **Keep Google's section names and order, unnumbered** — Google's tools find a section by its name. Skills and code
   comments cite a section by heading path: `DESIGN → Motion → Press`.
-- **DESIGN.md holds no kit tables; STICKY_DESIGN_TOKENS §2 restates the colours for the design check.** Its role table
-  is `| Token | Kind | Full refresh | Partial refresh | Use |` and its pairs table
+- **DESIGN.md holds no kit tables; CONTRAST §1 and §2 restate the colours for the design check.** The role table is
+  `| Token | Kind | Full refresh | Partial refresh | Use |` and the pairs table
   `| Foreground | Background | Floor | Full refresh | Partial refresh |` — the two refreshes are the value sets the
-  check reads (§5, §16). The two change in the same change.
+  check reads (§5, §16). The front matter, those tables and `design_tokens.h` change in the same change.
 - **Write each colour as quoted hex** — `"#555555"`, quoted so YAML does not read the `#` as a comment; a role is a
   reference to its level (`"{colors.scale.primary.1}"`).
 - **Write the front matter as block mappings** — one `key: value` a line, nested by two spaces, a comment after `#`.
   `tests/host/token_parity.py` reads it with Python's standard library.
 - **Google's linter runs on DESIGN.md** — `npx @google/design.md lint DESIGN.md` checks references, sections, their
-  order and each component's contrast (STICKY_DESIGN_TOKENS §7); it fetches from npm, so the guard asks first.
+  order and each component's contrast (§16); it fetches from npm, so the guard asks first.
+- **The linter allows no group under `typography`**, so each role's values are written out, its primitive named beside
+  it.
 
 ## 2. Principles
 
@@ -159,19 +162,21 @@ written with its floor and checked on both refreshes.**
 | The glass | What the brief decides |
 | --- | --- |
 | Levels | Two bits a pixel in the controller's RAM for a greyscale full refresh; one bit for a partial or mono refresh, where a level under 2 is black and 2 or more white (STICKY_HARDWARE_SPECS §2) |
-| Dithers | Each fill code `ui::Fill` gives (`kDitherDark` `0x56`, `kDitherLight` `0xAB`, `kDitherSixteenth`, `kDitherEighth`) and the pattern the one-bit packing draws (STICKY_DESIGN_TOKENS §4.1) |
+| Dithers | Each fill code `ui::Fill` gives (`kDitherDark` `0x56`, `kDitherLight` `0xAB`, `kDitherSixteenth`, `kDitherEighth`) and the pattern the one-bit packing draws (`components/lvgl_display/include/glass_rules.h`) |
 | Ghosting | Partial refreshes leave traces that build up, so the brief names when a full refresh clears the glass (§12) |
 | Two boards | The V1.0's glossy glass and the V2.0's matte draw the same frame differently; a value is judged on both |
 
 ## 5. The two refreshes
 
 **FolloUp has one theme and two value sets: each role's value on a greyscale full refresh and on a partial refresh.**
-STICKY_DESIGN_TOKENS §2.1 gives both columns, and the design check reads them as it would two themes.
+CONTRAST §1 gives both columns, and the design check reads them as it would two themes.
 
 - **Design every frame in its partial-refresh form first** — most frames are partial, so a screen must read in pure
   black and white (DESIGN → Overview → Principles, 2).
 - **Every role has a value on both refreshes** (D5), and every pair is checked on both: `text-secondary` is 7.46 : 1 on a
-  greyscale frame and 21 : 1 after a partial one, which turns it black (STICKY_DESIGN_TOKENS §2.2).
+  greyscale frame and 21 : 1 after a partial one, which turns it black (CONTRAST §2).
+- **The dithers hold on the glass** — the light and dark dithers read as distinct greys, and alike, on a V1.0 and a
+  V2.0, and the sparse dithers of a disabled control's words are legible on both `[SEEN]`.
 - **A greyscale full refresh reads every sparse code as white** — the chrome's fill and a disabled control's words
   vanish there, so neither is the only sign of anything (DESIGN → Exceptions → The chrome on a greyscale refresh).
 - **There is no dark theme, no high-contrast theme and no theme setting** — black on white is the product, and the
@@ -191,14 +196,14 @@ rules' ([typography-rules.md](typography-rules.md)).
   roles).
 - **The type scale is the list of fonts compiled into the firmware.** `lv_font_conv` 1.5.3 converts each size and
   weight to C arrays at one bit a pixel, kept in flash, so a stroke is solid black on every refresh and no font engine
-  runs on the device (STICKY_DESIGN_TOKENS §3).
+  runs on the device (TYPOGRAPHY §18).
 - **Every size is a multiple of 10 px but the smallest, 26** — Bitcount's cell is a tenth of the em, so its cells fall on
   whole pixels; a size between draws them unevenly. The header's `static_assert` holds it.
 - **Weights 600 and 700, and 400 at 26 and 30 px only** — a lighter weight breaks up at one bit a pixel; below 50 px the
   600 and 700 look alike, so size carries the hierarchy there.
 - **A compiled font holds only the glyphs it is given** — ASCII and · ° × – — ’ • … at 26 to 80 px, figures and the
   colon from 100 px; Bitcount has no arrows. A character outside the ranges draws LVGL's placeholder box. Every string
-  FolloUp shows is drawn from these ranges (STICKY_DESIGN_TOKENS §3, §8).
+  FolloUp shows is drawn from these ranges (TYPOGRAPHY §18).
 - **A role's weight is the same in every state**: focus, a press and a choice never change it, since a heavier weight
   is a wider word and the layout moves.
 - **Every character is 0.6 em wide** — Bitcount is monospaced, so a changing number keeps its width with no tabular
@@ -220,7 +225,8 @@ reading.**
 - **No one-off values.** Map a value used once onto the scale, or register it as an exception with its reason (§14;
   LAYOUT §7.5).
 - **A pixel is the glass's own pixel**, at 235 ppi — 0.108 mm, so 1 mm is 9.25 px `[D]`. There is no CSS pixel, point or
-  dp in between; a widget ported from the agent deck keeps its size in millimetres (STICKY_DESIGN_TOKENS §9).
+  dp in between, and nothing is scaled at run time; a widget ported from the agent deck keeps its size in millimetres
+  (`components/widgets/include/widgets/widgets.h`).
 - **The focus ring has a reach** — a 4 px stroke 4 px out, 8 px past the control (`kFocusRingReach`), 10 px for the
   6 px editing ring — and the gaps and margins that hold it are at least that (LAYOUT §7.4).
 - **Every touch target is `spacing.target`, 64 px — 6.9 mm** — a control drawn smaller pads its hit area to it, and two
@@ -264,7 +270,8 @@ outline.**
 - **A raised surface's boundary is its outline**, `stroke.strong`, black on white; where its offset cannot be told from
   the ground, the outline and the keyline carry the edge.
 - **A full-glass overlay draws neither** — the keyboard has no edge to lift off.
-- **`ui::AddOffset` draws every level from one table**, `kElevation0` to `kElevation3` (STICKY_DESIGN_TOKENS §4.1).
+- **`ui::AddOffset` draws every level from one table**, `kElevation0` to `kElevation3` (`kLevels` in
+  `components/ui/ui.cpp`). Each level reads on a V1.0 and a V2.0 `[SEEN]`.
 
 ## 10. Layers
 
@@ -300,10 +307,10 @@ overlays.**
 **Nothing animates: every motion token is a step and a delay, and the refresh is the motion.**
 
 - **Every motion token is `steps(1, start)` with no duration** — a change is the next frame; a token holds only the time
-  the code waits (`kMotionWaitIndicatorDelayMs`) (STICKY_DESIGN_TOKENS §6).
+  the code waits (`kMotionWaitIndicatorDelayMs`) (§15).
 - **The refresh policy is part of the brief** — a partial refresh for a change, a full one for the first frame after
   waking, after twenty partial refreshes, on closing the keyboard and on Home pressed on Home. The V1.0's
-  scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates; STICKY_DESIGN_TOKENS §5; STICKY_EPAPER_WAVEFORMS §3.4).
+  scans and their clean-up are part of it too (DESIGN → Motion → Nothing animates; STICKY_EPAPER_WAVEFORMS §3.4, §3.7).
 - **The feedback ladder is tokens too** — the buzzer's tick within 100 ms of every press, a wait silent for its first
   second (`motion.wait-indicator`), nothing updating on its own faster than every 5 s (`motion.self-update`), the clock
   once a minute (`motion.clock-tick`), a held key's repeat (`motion.key-repeat-delay`, `motion.key-repeat-period`).
@@ -357,7 +364,7 @@ view its four.**
   the fonts, the styles, `ui::Level`, `ui::Fill`, the one focus ring (`ui::RingOutside`, `ui::RingEditing`,
   `ui::LetRingOut`). `components/widgets` builds the kit from it, one builder per widget. Every state comes from the
   same styles (`LV_STATE_FOCUSED`, `LV_STATE_PRESSED`, `LV_STATE_CHECKED`, `LV_STATE_DISABLED`). A screen restyles none of
-  them with its own `lv_obj_set_style_*` calls (STICKY_DESIGN_TOKENS §6, §9).
+  them with its own `lv_obj_set_style_*` calls (§15; FOCUS §7).
 - **The kit is the one source of the design, and no UI layer drifts from it** (the person, 2026-12-23: "We don't want any ui layer
   to drift in the repo"). What the screens are laid out from — a side margin, a gap, a rule, a title's place, a card's surface,
   an empty block — is built once, in `components/widgets/include/widgets/layout.h` and `ui::NewRule`, from the screens the person approved on
@@ -384,19 +391,33 @@ view its four.**
 front matter by a host test.**
 
 - **`components/design_tokens/include/design_tokens.h`** — `inline constexpr` values in `namespace design_tokens`,
-  named in `TOKEN_FILES` in `.agents/project.py` (STICKY_DESIGN_TOKENS §6).
+  named in `TOKEN_FILES` in `.agents/project.py`. It is written by hand: `token_parity.py` catches the one-sided
+  change a generator would prevent, and leaves the comments, derived symbols and `static_assert`s where a person writes
+  them.
 - **A token's path is its symbol** — `colors.text-primary` → `kColorTextPrimary`, `spacing.stroke.focus` →
   `kSpacingStrokeFocus`, `rounded.sm` → `kRoundedSm`, `sound.tick` → `kSoundTick[]`.
 - **A colour is stored as its level, with the hex in a comment** — `kColorTextSecondary = 1;  // #555555`; the sparse
   dithers are levels 4 to 6. `ui::Level` paints a level solid and `ui::Fill` gives a grey its dither code.
+- **A sparse colour's level follows the token it names, by path** — the eighth and the staggered eighth share a hex,
+  `#F0F0F0`, so `token_parity.py` cannot take it from the value; its self-test fails `chrome` moved to the plain eighth.
 - **A type token is a struct of its size, line box and weight**; `ui::Font(role)` gives the compiled font LVGL draws it
   in.
-- **A motion token holds its delay; a sound its notes** — `{wave, hz, hz_end, ms, volume}` each.
+- **A motion token holds its delay; a sound its notes** — `{wave, hz, hz_end, ms, volume}` each. A motion symbol ends
+  `DelayMs`, or `Ms` where the delay is 0; nothing animates, so a token that changes a duration or a timing needs its
+  symbol decided first. A sound's limits carry their unit, `kSoundBandLowHz`, `kSoundTickMaxMs`.
 - **`tests/host/token_parity.py` holds the front matter and the header equal both ways** — a value changed on one side
-  alone fails the host tests; a header-only symbol is in its `HEADER_ONLY` list with its reason (STICKY_DESIGN_TOKENS §7).
+  alone fails the host tests. A header-only symbol is in its `HEADER_ONLY` list with its reason: `kNoShadow`, the
+  derived `kFocusRingReach` and `detail::kScale`, the touch thresholds (INPUT §7) and the refresh policy's two counts.
+  A second name for a motion delay is in `ALIASES`, held equal to its token. An entry the header no longer declares, or
+  a token now names, fails as stale. Any other symbol needs its token in DESIGN.md first.
 - **Prove the arithmetic at compile time** — `static_assert`s at the header's foot: two rings never touch, the footer
   holds its buttons' rings, a row is at least a target, every type size on the 10 px cell, every sound in the buzzer's
   band. A broken token fails the build, not a review.
+- **The other asserts**: a flick's movement is inside its distance, every line to 80 px is a multiple of 4, the tick is
+  at most 40 ms and every other sound 600 ms, and `display.cpp` checks that the content and its edges fill the glass's
+  480 px. The type check walks `detail::kScale`, so a new primitive joins that list.
+- **A component reads the header through two layers** — `components/ui`, the theme, and `components/widgets`, the kit.
+  A widget's sizes are tokens, so a widget sized for 235 ppi keeps its size in millimetres.
 - **A screen reads tokens and shared styles, never a primitive or a literal.**
 
 ## 16. The checks
@@ -413,9 +434,15 @@ front matter by a host test.**
 | D6 | A translucent surface or fill |
 | T1 | A colour literal in a C or C++ UI file — LVGL's colour constructors and palette, a colour-named call, a label recolour — outside comments, and never an address or a register value |
 
-- **The design check proves STICKY_DESIGN_TOKENS §2** — `design_check.py --file docs/STICKY_DESIGN_TOKENS.md`, the
-  `design-tokens` check in `.agents/project.py`. Run with no `--file`, it reads DESIGN.md, finds no kit table there and
-  says so.
+- **The design check proves CONTRAST §1 and §2** — `design_check.py --file
+  .agents/skills/design-system/references/contrast.md`, the `design-tokens` check in `.agents/project.py`. Run with no
+  `--file`, it reads DESIGN.md, finds no kit table there and says so.
+- **`token_parity.py` compares the front matter with the header** — `bash tests/host/run.sh` runs it and its `--test`.
+  It reads the colours, type, radius, spacing, elevation, motion and sound tokens with their refs resolved: a colour by
+  level and comment hex, a type token by size, line and weight, an elevation by each field, a sound by each note. A
+  field the header's struct has no place for fails. A mismatch names the token's path, both values and the header's
+  line. It does not read the components, a type token's family, or CONTRAST's tables, which agree with the front matter
+  by hand (CONTRAST §3).
 - **Both scripts say how many files they read**, and a run that read none says so, so a pass is never an empty one.
 - **What no script reads** is this list:
   - a spacing value on the base but off the scale (the layout check finds one off the base);
@@ -441,7 +468,7 @@ front matter by a host test.**
 | `spacing.focus-offset`, `spacing.stroke.focus`, `spacing.stroke.edit` | The ring's reach: 4 px out, 4 px wide; 6 px open for editing |
 | `spacing.target` | The touch target, 64 px |
 | The line | 24 characters of `body` across `spacing.content` |
-| Pages | How many rows a page holds, with and without the footer (STICKY_DESIGN_TOKENS §4.2) |
+| Pages | How many rows a page holds, with and without the footer (LAYOUT §8) |
 
 - **Every value lands on the 4 px base**, except a stroke, which is its own whole-pixel step, and a size the brief
   argues (the menu row's 60, the banner's 74).

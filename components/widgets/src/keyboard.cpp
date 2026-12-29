@@ -27,8 +27,11 @@ constexpr int32_t kGridHeight = kKeyRows * dt::kSpacingTarget + (kKeyRows - 1) *
 constexpr int32_t kFieldY = dt::kSpacingMd;                                                      // 16
 constexpr int32_t kFieldHeight = dt::kSpacingTarget;
 constexpr int32_t kCountY = kFieldY + kFieldHeight + dt::kSpacingSm;                             // 88
-constexpr int32_t kGridY = kCountY + dt::kTypographyCaption.line_px + dt::kSpacingMd;          // 128: the count line and a gap
-// The number pad has no count line, so its grid moves up into the count line's place: a gap under the field.
+// 136: the count line's 32 and a gap.
+constexpr int32_t kGridY = kCountY + dt::kTypographyCaption.line_px + dt::kSpacingMd;
+// The grid's six rows end at 136 + 444 = 580 of the body's 660 (800 less the status bar's 44 and the footer's 96), so
+// 80 px of white stand between the last key row and the footer: no hint line, and the keys' rings stay clear of the
+// footer's. The number pad has no count line, so its grid moves up into the count line's place: a gap under the field.
 constexpr int32_t kPadGridY = kFieldY + kFieldHeight + dt::kSpacingMd;                           // 96
 constexpr int32_t kPadPitchX = kPadKeyWidth + dt::kSpacingKeyGap;
 constexpr int32_t kPadPitchY = kPadKeyHeight + dt::kSpacingKeyGap;
@@ -82,7 +85,9 @@ const char *Typed(const KeyboardState *kb)
     return text != nullptr ? text : "";
 }
 
-// Everything the text changes here: the count line, and whether the action may be pressed.
+// Everything the text changes here: the count line, and whether the action may be pressed. The count line names itself
+// as the disabled action's reason through LinkDisabledReason, which draws nothing, and the screen audit's
+// disabled-reason check (tests/host/screen_audit_lvgl_test.cpp) reads that line as the reason.
 void Refresh(KeyboardState *kb)
 {
     const int n = static_cast<int>(std::strlen(Typed(kb)));
@@ -120,8 +125,11 @@ void TypeChar(KeyboardState *kb, char c)
 }
 
 // Closes: off the overlay stack — the screen it opened over comes back, drawn full (the router asks it: DESIGN → Motion), focus
-// on what opened it — its screen deleted after this event, then the answer, when there is one to give. What was typed is still
-// in the target: the field in the slot goes with the screen, after the answer.
+// on what opened it — its screen queued for deletion after this event, then the answer, when there is one to give.
+// What was typed is still in the target: the field in the slot goes with the screen, after the answer. The order: the
+// counting set back to every partial, the overlay closed (the page under it kept, not built again, and focus back on
+// what opened it, ringed when it carried the ring), the screen's delete queued by lv_obj_delete_async, and then
+// `done`, inside the same event while the screen is still alive; LVGL deletes it after the event.
 void Close(KeyboardState *kb, bool answer, bool accepted)
 {
     if (kb->finished) {
@@ -271,7 +279,11 @@ void BuildKeys(KeyboardState *kb)
 }
 
 // The walk, in the order of the glass: the field, its button, every key row by row left to right, Cancel, the action, and round
-// again. No row level and no editing: UP and DOWN step through the keys, OK presses the focused one.
+// again. No row level and no editing: UP and DOWN step through the keys, OK presses the focused one. A key is the stop
+// and a row is not (the person's decision): each key has ui::RingOutside's one ring, `spacing.stroke.focus` 4 px and
+// `spacing.focus-offset` out, so it reaches 8 px and leaves 4 of the 12 px `spacing.key-gap` clear. No key is ever
+// LV_STATE_EDITED, so input.cpp sends UP and DOWN as focus moves. A hold of OK does nothing here (DESIGN → Focus and
+// input): it never records, types or cancels, and the way out is Cancel, from any stop.
 void BuildWalk(KeyboardState *kb)
 {
     lv_group_t *group = kb->overlay.group;

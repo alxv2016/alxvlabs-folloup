@@ -1,5 +1,5 @@
 # ui is DESIGN.md's look in LVGL: Bitcount Single at each type role, compiled at one bit a pixel (fonts/bitcount, licence
-# fonts/bitcount/OFL.txt), and the components built from the token header (STICKY_DESIGN_TOKENS §3, §6).
+# fonts/bitcount/OFL.txt), and the components built from the token header (TYPOGRAPHY §18; DESIGN_BRIEF §15).
 # Regenerate the Bitcount files with fonts/bitcount/make_fonts.sh.
 idf_component_register(SRCS "ui.cpp"
                             "line_box.cpp"

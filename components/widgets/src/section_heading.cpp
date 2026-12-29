@@ -12,7 +12,9 @@ lv_obj_t *MakeSectionHeading(lv_obj_t *parent, const char *text, HeadingX x)
     lv_obj_t *heading = ui::NewLabel(parent, ui::Type::kCaption, text, true);
     lv_obj_set_style_pad_left(heading, x == HeadingX::kRowWords ? dt::kSpacingMd : 0, 0);
     lv_obj_set_style_pad_right(heading, dt::kSpacingMd, 0);
-    // `section` over the heading: the parent's own gap above it is part of it.
+    // `section` over the heading: the parent's own gap above it is part of it, so `pad_top` is `section` less the
+    // parent's `pad_row` and the two add up to 48 whatever the parent sets. The page's first heading, with nothing
+    // above it, keeps `spacing.lg` (LAYOUT §7.1; tests/host/section_gaps_lvgl_test.cpp).
     const int32_t gap = lv_obj_get_style_pad_row(parent, LV_PART_MAIN);
     lv_obj_set_style_pad_top(heading, first ? dt::kSpacingLg : dt::kSpacingSection - gap, 0);
     return heading;

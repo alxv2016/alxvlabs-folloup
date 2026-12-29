@@ -2,7 +2,7 @@
 // time, "n of N" and the dot beside it, Back absent on the first card and Next reading "Done" on the last, a swipe left
 // or right turning one card on the lift and the at-end sound past either end, the ring staying on its stop through a
 // turn and handed to Next when Back goes, Skip the link on the indicator's row with its 96 x 64 tap rectangle, the
-// order Skip, Back, Next, and Skip and Done leaving (STICKY_DESIGN_TOKENS §9).
+// order Skip, Back, Next, and Skip and Done leaving (DESIGN → Components → The kit, Carousel).
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/keyline.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/*.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
@@ -21,12 +21,12 @@
 namespace dt = design_tokens;
 
 namespace {
-// What the tokens give; the literals the draft names are these (STICKY_DESIGN_TOKENS §9).
+// What the tokens give; the literals the draft names are these (DESIGN → Components → The kit, Carousel).
 constexpr int kSlot = (dt::kSpacingContent - 2 * dt::kSpacingMd) / 3;           // 133, a footer button
 constexpr int kCaptionLine = dt::kTypographyCaption.line_px;                     // 32, Skip's box height
 constexpr int kReach = (dt::kSpacingTarget - kCaptionLine) / 2;                  // 16, Skip's hit area past its box
 constexpr int kOver = (dt::kSpacingXl - kCaptionLine) / 2;                       // 0, the box fills its 32 px row
-// Golden: "Skip" in `caption` is 48 px wide; a font change moves it, and the draft with it.
+// Golden: "Skip" in `caption` is 64 px wide, four characters of 16 px; a font change moves it, and the draft with it.
 constexpr int kSkipWords = 64;
 constexpr int kHitWidth = kSkipWords + 2 * kReach;                               // 96
 }  // namespace

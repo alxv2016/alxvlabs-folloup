@@ -167,9 +167,11 @@ Espressif's LVGL port runs only LVGL's task, tick and lock.**
 - **The drivers.** `board::InitDisplay()` reads the controller's ID and creates the `ssd1677` or `ssd2677` driver on
   the `epaper` bus (STICKY_HARDWARE_SPECS §1.2); one image serves both boards. How each refreshes the glass is
   STICKY_EPAPER_WAVEFORMS.
-- **The port has no e-paper path.** `espressif/esp_lvgl_port` runs LVGL's task, its tick and its lock; the display,
-  its flush and refresh policy, touch (the GT911) and the three keys are `lvgl_display`'s (APP_ARCHITECTURE §1, §5).
-  LVGL draws 8-bit grey, folded to the panel's one-bit or four-level frame (STICKY_DESIGN_TOKENS §5).
+- **The port has no e-paper path.** `espressif/esp_lvgl_port` runs LVGL's task, its tick and its lock. The rest is
+  `lvgl_display`'s: the display, its flush and refresh policy, touch (the GT911) and the three keys
+  (APP_ARCHITECTURE §1, §5).
+  LVGL draws 8-bit grey, folded to the panel's one-bit or four-level frame (CONTRAST §1; when each is drawn,
+  STICKY_EPAPER_WAVEFORMS §3.7).
 - **LVGL is touched only under the lock** — `lvgl_display::Lock()` and `Unlock()`, which wrap `lvgl_port_lock`, or
   from LVGL's own task, whose events and timers hold it. The lifecycle rules say who may call what, from where
   ([lifecycle.md §3](lifecycle.md#3-threading)).

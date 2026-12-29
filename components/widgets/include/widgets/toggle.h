@@ -1,5 +1,6 @@
-// The toggle: a pill track with a pill thumb, ported from the agent deck's switch (STICKY_DESIGN_TOKENS §9) — off is the light dither with a black
-// thumb left, on a black track with a white thumb right (DESIGN → Components → The kit).
+// The toggle: a pill track with a pill thumb, ported from the agent deck's switch (widgets.h says what the deck is) —
+// off is the light dither with a black thumb left, on a black track with a white thumb right (DESIGN → Components → The
+// kit).
 
 #pragma once
 

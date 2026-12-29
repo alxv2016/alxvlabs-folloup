@@ -68,6 +68,8 @@ void MakeChoice(lv_obj_t *obj, bool many)
     lv_obj_add_event_cb(obj, OnClicked, LV_EVENT_CLICKED, many ? static_cast<void *>(&s_many_tag) : static_cast<void *>(&s_one_tag));
 }
 
+// SetRadioChosen and SetChoiceChosen: the state alone, the group cleared when they choose, and nothing sent.
+// tests/host/choice_group_lvgl_test.cpp drives OK and a tap through LVGL's real input.
 void SetChoice(lv_obj_t *obj, bool chosen)
 {
     if (chosen && IsOne(obj)) {
@@ -85,7 +87,8 @@ lv_obj_t *MakeMark(lv_obj_t *parent, bool many)
     lv_obj_set_style_bg_opa(mark, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(mark, ui::Level(dt::kColorBackground), 0);
     Outline(mark, dt::kSpacingStrokeStrong);
-    // Disabled: no edge of any kind, the white disc or box kept as a knocked-out part, its check or dot `text-disabled-page` on it.
+    // Disabled: no edge of any kind, the white disc or box kept as a knocked-out part, its check or dot
+    // `text-disabled-page` on it (a build decision the draft left open).
     lv_obj_set_style_border_opa(mark, LV_OPA_TRANSP, LV_STATE_DISABLED);
     if (many) {
         // A checkbox's check: the deck's art at one bit, shown while the card is chosen.
@@ -115,6 +118,12 @@ lv_obj_t *MakeMark(lv_obj_t *parent, bool many)
 }
 }  // namespace detail
 
+// The deck's choice card is its mark + 24 high at least, its words 14 in and 12 from the mark, as its source
+// reads; × 1.416 that is 76, 20 and 17 (widgets.h gives the rule). FolloUp's is 74 at least (`mark` + 2 × `md`), its
+// words 20 in (`card-inset`) and 16 from the mark (`md`). With a `label` name over a one-line `caption` detail it is
+// 100 (16 + 36 + 32 + 16, the caption's line box 32); with two detail lines 132 (16 + 36 + 2 × 32 + 16), and 140 with a
+// name of three lines (16 + 3 × 36 + 16). That height is no DESIGN.md token of its own, by the person's choice
+// (2026-12-28): it is that sum, and lives here.
 lv_obj_t *MakeChoiceCard(lv_obj_t *parent, const char *text, bool many, const char *supporting)
 {
     lv_obj_t *card = lv_button_create(parent);

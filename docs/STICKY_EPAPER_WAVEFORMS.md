@@ -10,9 +10,9 @@ the drivers in `components/ssd1677/ssd1677.cpp` and `components/ssd2677/ssd2677.
 scan engine in `components/lvgl_display/display.cpp`, and the controller's detection in
 `components/board/board_display.cpp`. The controllers' datasheets and Seeed's reference driver are the sources of
 their command sequences. Related: [STICKY_HARDWARE_SPECS §4.5](STICKY_HARDWARE_SPECS.md#45-display-controllers) holds
-the two controllers' facts, which this doc does not restate. [STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)
-holds the refresh rules the screens' design depends on. The steps for flashing, the boot check and the refresh log on the
-board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md](../.agents/skills/build-run-test/SKILL.md)).
+the two controllers' facts, which this doc does not restate. The refresh policy the screens depend on is §3.7. The steps
+for flashing, the boot check and the refresh log on the board are in the `build-run-test` skill
+([.agents/skills/build-run-test/SKILL.md](../.agents/skills/build-run-test/SKILL.md)).
 
 **Stability.** Code comments cite this doc's `§n`. Do not renumber; add new material under the next free number.
 
@@ -23,8 +23,9 @@ board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md
 | `[INK]` | From InkBoy (`github.com/kuslota/InkBoy`), whose scan method our SSD1677 scans adapt |
 | `[OSS]` | From the open-source drivers that load a waveform into an SSD2677's RAM: SolarOS (`github.com/nilseuropa/solar_os` at `8147f3e0`), on a Sticky V2.0, and the FreeInk SDK (`github.com/Free-Ink/freeink-sdk` at `9969055`), whose tables come from the Onyx Picco's firmware on a 3.97-inch SSD2677 panel |
 | `[FW]` | Proven by our firmware running on the board |
-| `[MEAS]` | Measured on the board on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark, a bench screen then and the bench build's `hw_test` now (`bench`, run with `console_word.py --listen 120 bench` on a build from `tests/bench/flash.py --build-dir build-bench`), took the median of 30 partial frames per preset |
-| `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
+| `[MEAS]` | Measured on the board on the date its line gives, else on 2026-11-19 with firmware `folloup` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark, a bench screen then and the bench build's `hw_test` now (`bench`, run with `console_word.py --listen 120 bench` on a build from `tests/bench/flash.py --build-dir build-bench`), took the median of 30 partial frames per preset |
+| `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives; a §3.7 sighting with no date was on a V1.0 or V2.0 board running this repo's firmware |
+| `[HOST]` | Measured on the computer, not the glass: a host test or LVGL's software renderer drawing the real widgets |
 | `[P]` | The person's decision, recorded with `verify.py decision`, its date in the line |
 | `[D]` | Derived from the cited values, not measured |
 | `[?]` | Unverified — tracked in Open items |
@@ -104,8 +105,7 @@ flowchart TD
   window the OTP's partial waveform runs `[FW]`.
 - **Draw every full refresh with the OTP's waveform** — the scans' waveform is for partials only `[FW]`.
 - **Keep the full refresh after 20 partials by the OTP's waveform, and after 150 scan frames at the next pause of 2 s**
-  — ghosting builds up over many partials, and a full refresh mid-motion would interrupt it
-  ([STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)) `[FW]`.
+  — ghosting builds up over many partials, and a full refresh mid-motion would interrupt it (§3.7) `[FW]`.
 - **Read the panel at 2 MHz and write it at 20 MHz** — the SSD2677 reads at 2.5 MHz at most and both controllers write
   at 20 MHz at most. The ID probe is the only read once the SHT40 gives the temperature (`kPanelReadHz`,
   `kPanelWriteHz` in `components/board_config/include/board_config.h`) `[DS]` `[FW]`.
@@ -213,7 +213,7 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
   the leaf reads on the ink is the open item in §7.
   A full about to come clears it too: after standby, after a failed refresh, or the full after 150 scan
   frames. A pass still due holds off the standby `[FW]`. The pass counts toward neither the 20 partials nor the
-  15 % ceiling, as scans do not (STICKY_DESIGN_TOKENS §5): it drives only the moved pixels, and the full after 150 scan
+  15 % ceiling, as scans do not (§3.7): it drives only the moved pixels, and the full after 150 scan
   frames bounds it `[FW]`. On a V1.0 it ran once, about 2.2 s after a test animation stopped, and never in its motion
   `[SEEN]`.
 - **The clean-up waits out a hold within an animation, and never flashes** — the rest is 2 s because an animation
@@ -329,6 +329,90 @@ send it yet** `[OSS]`.
 Where it lives: `components/ssd2677/include/ssd2677_lut.h` builds, reads and sums a table, and
 `tests/host/ssd2677_lut_test.cpp` checks it against FreeInk's fast table byte for byte and SolarOS's pulse; the driver
 sends none yet, and the bench path is in §7.
+
+### 3.7 The refresh policy: what counts, what draws full, what waits
+
+**A frame is a partial unless a full or grey refresh is asked for or due; `lvgl_display` counts the partials since the
+last full one and keeps two full refreshes apart.** The order in which a frame's refresh is chosen is §3.4's.
+[DESIGN → Motion](../DESIGN.md#nothing-animates) names these full refreshes: after waking, after the
+partial limits, after 150 scan frames, as the keyboard closes, and for Home pressed on Home.
+
+#### What draws a full refresh
+
+- **The first frame after boot.**
+- **The first frame after the panel sleeps** — releasing `lvgl_display::HoldGlass` draws the whole screen full `[FW]`.
+- **A call to `lvgl_display::RequestFull`** — Home's tile pressed on Home, the lock screen as it locks, and
+  `router::CloseOverlay` as a full-glass overlay closes: the keyboard, and the lock screen as it unlocks.
+- **A limit** — the frame after `kRefreshPartialLimit` (20) counted partials, or after `kUncountedPartialLimit` (60)
+  uncounted ones; and on the V1.0, a 2 s pause after 150 frames by scans.
+- **The one-bit frame after a greyscale refresh.** Greyscale is for a still image
+  ([DESIGN → Colors → The four levels](../DESIGN.md#the-four-levels)); only the bench build's screens ask for one.
+- **A recovery** — a partial that fails is drawn again in full at once, and the frame after a failed refresh, settle or
+  standby is full, since the glass is then unknown.
+
+#### Sleep, sheets and dialogs
+
+- **Going to sleep draws no full refresh** — auto-sleep's mark is drawn, then the panel sleeps.
+  - **On a V2.0, and on a V1.0 that does not scan the frame**, the mark is one partial.
+  - **On a V1.0's default preset at 15–35 °C**, scans draw it, and `SleepPanel` runs their clean-up pass at once (§3.3).
+  - **The mark changes 335 px in a 27 × 27 box** `[HOST]` — counted over the status bar's rows of the partial frames
+    `p1` and `p1_asleep_b1`, which `tests/host/home_lvgl_test.cpp` saves.
+- **A bottom sheet and a dialog open and close on a partial** — the router asks no full refresh for them. A sheet's
+  close leaves no ghost where its inverted chosen row stood, on a V1.0 and a V2.0 `[SEEN]`.
+
+#### What counts while the keyboard is open
+
+- **Only a typing press, a page switch or a finger's pressed look counts toward the 20** `[P]` 2026-11-21, the pressed
+  look `[P]` 2026-12-01 — the keyboard sets `lvgl_display::SetPartialCounting(PartialCounting::kTypingOnly)` as it opens
+  and `kEvery` as it closes.
+- **`lvgl_display::NoteTyping` marks a frame as counted** — a character or Space, Delete on a non-empty text, the
+  field's clear cross, a page switch (Shift, 123, ABC, #+=; one partial), and a finger's pressed look
+  ([APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#the-pressed-look)). A ring move and a password's last character hiding
+  do not call it.
+- **`Send` reads the flag once a frame**, so a frame that joins a ring move and a typing press counts.
+- **The arithmetic is `PartialsCounted` and `PartialsOverLimit`** (`glass_rules.h`) — a frame that counts none is never
+  forced full by the 20. With the count at 0 as the keyboard opens, and short of the ceiling below, the 21st typed
+  character is drawn full.
+- **The uncounted frames add to a count of their own** — the 61st uncounted frame since the last full refresh is drawn
+  full. On a V2.0 the keyboard's opening frame is already one of them. A full or grey refresh resets both counts.
+  `tests/host/glass_rules_test.cpp` runs both rules against a counter `[HOST]`.
+- **60 is a start** `[P]` 2026-11-21, to be tuned on the glass `[?]` (§7). What the uncounted moves leave, dither
+  and black rings, builds up between those full refreshes with no ghost on a V1.0 and a V2.0 `[SEEN]`.
+- **Opening the keyboard is not a typing press**; closing it is a full refresh.
+
+#### Scans count nothing on a V1.0
+
+- **`Send` returns from `SendByScans` before either count** — a ring move or a typed character drawn by scans adds to
+  neither, and nor does `P6 Clean-up`'s pass at rest (`CleanUpAtRest`). Its bound is the full refresh after 150 scan
+  frames. `Keep waveform` never scans, so both counts apply as on a V2.0 (§3.4, §3.5).
+
+#### Two full refreshes never run back to back
+
+- **A full or grey asked for too soon waits in `Send`** (`WaitAfterFlash`; `FlashWaitMs` in `glass_rules.h`, host
+  tested) — the last full or grey refresh's own time, counted from its end, sets the gap. The frame waits out what is
+  left of it, then runs with what LVGL drew. It is never dropped.
+- **The gap follows the controller and the temperature** — it is the last refresh's measured time: about 1 s after a
+  full on a V2.0 and 1.6 s on a V1.0, 1.25 s and 1.31 s after a grey (§4) `[MEAS]`.
+- **Held times on the bench build's pages** `[MEAS]` 2026-11-20, from the log's `full refresh held %lu ms` line.
+  - Leaving Four greys straight after it lands held the full 546–607 ms on a V2.0 and 587–852 ms on a V1.0.
+  - Two Full presses held the second 1443–1523 ms on a V1.0.
+- **A press during the wait still ticks**, and is replayed after it, in the frame after the held one.
+- **A failed refresh sets no gap**, since it flashed nothing, so a retry never waits on a busy timeout. The full that
+  redraws a failed partial runs at once.
+
+#### The status line's refresh
+
+- **A line shown, replaced or retracted is one partial of the band alone, 480 × 80** — the band is
+  `spacing.list-row-height` under the status bar, y 44 to 123, and nothing below it moves `[HOST]`
+  (`tests/host/status_line_lvgl_test.cpp`; [APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#the-status-line)).
+- **Each partial by the OTP counts toward the 20** — on a V1.0's default preset at 15–35 °C, scans draw the band, so
+  it counts none (§3.4). A line that leaves with its screen costs no refresh of its own.
+- **Its lower rule leaves no trace** — the 2 px hairline is the thinnest feature on the glass, and a retraction leaves
+  none on a V1.0 or a V2.0: the band reads as plain words with no box, so the rule shows only while news does `[SEEN]`.
+- **Only the bench build's screens reserve a band**; no product screen does.
+
+Where it lives: `components/lvgl_display/display.cpp`, `components/lvgl_display/include/glass_rules.h` and
+`components/widgets/src/keyboard.cpp`.
 
 ---
 
@@ -506,4 +590,6 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset, on the bench build's moving test (`anim`, in `hw_test`) |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
 | Whether a new screen on a V1.0 that changes more than 15 % of the pixels, so drawn by one OTP partial, leaves the old page's ghost — the one partial the first look rejected, before `P6 Clean-up`, did `[SEEN]`; the person's look of 2026-12-23 was of a change the scans drew | Open | A V1.0's screens that change most of the glass (the first of each flow), the glass looked at after the partial and again after a day's use |
+| Whether 60 uncounted partials while the keyboard is open (`kUncountedPartialLimit`, §3.7) is the right ceiling before a full refresh `[?]` | Open | A long key walk on a V1.0 and a V2.0, the glass looked at for ghosting before the full |
+| Whether a V2.0 shows a ghost over a password field after a long password — each character counted once draws two partials there, the second its hiding after `motion.password-reveal` `[?]` | Open | A long password typed on a V2.0, the field looked at |
 | Whether auto-sleep's leaf, drawn by scans and finished by the clean-up pass at once before `SleepPanel`'s standby and deep sleep (§3.3), reads clean on a V1.0 for the minutes before the chip sleeps, and whether the supply left on at deep sleep before this change had marked the glass | Open | The leaf photographed on a V1.0 after the panel sleeps, with the pass and without |

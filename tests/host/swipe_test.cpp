@@ -1,6 +1,6 @@
 // Host tests of the page swipe's decision (components/widgets/src/internal/swipe_rules.h): which drags turn a page and
 // which place, on the computer with no board — a slow drag, a flick, a long drag, a pull-back, a rested finger, both
-// directions and the thresholds' edges (STICKY_DESIGN_TOKENS §10).
+// directions and the thresholds' edges (INPUT §7).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>

@@ -1,7 +1,7 @@
 // LVGL on the e-paper glass — its display and input drivers: a 480 x 800 portrait display kept in 8-bit grey, folded
 // onto the native 800 x 480 frame and refreshed by the controller's driver (ssd1677 or ssd2677); the GT911 and the
-// three buttons as inputs. Every frame is drawn as a partial refresh will show it (STICKY_DESIGN_TOKENS §1, §5). The
-// look — fonts, styles, components — is ui's.
+// three buttons as inputs. Every frame is drawn as a partial refresh will show it (DESIGN → Do's and Don'ts;
+// STICKY_EPAPER_WAVEFORMS §3.7). The look — fonts, styles, components — is ui's.
 //
 // Call LVGL only while holding Lock(), from any task but the LVGL task's own callbacks, which already hold it.
 
@@ -28,14 +28,14 @@ void Unlock();
 
 enum class Refresh : uint8_t { kNone, kPartial, kFull, kGray };
 
-// The next frame is drawn as a full refresh, then partials resume (STICKY_DESIGN_TOKENS §5).
+// The next frame is drawn as a full refresh, then partials resume (STICKY_EPAPER_WAVEFORMS §3.7).
 void RequestFull();
 // The next frame is drawn in four greys as a full refresh; the frame after it is a full one-bit refresh, since the
 // SSD1677's greyscale write leaves the driver's one-bit copy stale.
 void RequestGray();
 // Which partial refreshes count toward `kRefreshPartialLimit` (glass_rules.h `PartialCounting`): every one, or — while the
 // keyboard is open — only those a typing press or a page switch caused, which the keyboard says with NoteTyping; the rest
-// count toward a ceiling of their own, `kUncountedPartialLimit` (STICKY_DESIGN_TOKENS §5).
+// count toward a ceiling of their own, `kUncountedPartialLimit` (STICKY_EPAPER_WAVEFORMS §3.7).
 void SetPartialCounting(PartialCounting counting);
 // The press now handled changed the typed text, or switched the keyboard's page: the next frame drawn counts toward the limit
 // even when only typing counts.
@@ -114,7 +114,7 @@ void SetGroup(lv_group_t *group);
 void SetPressFeedback(void (*tick)());
 
 // A sound a control asks for beyond the press's tick, by its word in DESIGN.md's sound tokens: a widget asks PlayCue, and the
-// shell sets the player that sounds it (devices), so no widget reaches the buzzer itself (STICKY_DESIGN_TOKENS §5).
+// shell sets the player that sounds it (devices), so no widget reaches the buzzer itself (FEEDBACK §10).
 enum class Cue : uint8_t {
     kAtEnd,    // a step that can go no further: a page turned past the last or first, a slider stepped past its end
     kSuccess,  // news of a thing done, said as its words are drawn: the router's status line (`sound.success`)
