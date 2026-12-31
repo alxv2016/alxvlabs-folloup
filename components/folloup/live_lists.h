@@ -88,6 +88,12 @@ private:
     FollowupsData view_{};
 };
 
+// A recording's whole words as the card holds them, trimmed (FOLLOUP_UI_PORT §19, Whole words): nullptr when the card
+// cannot give them or they are only blanks, and the list's words stand. Good until the next call.
+using ReadWords = const char *(*)(const char *recording_id);
+// The old's TrimTranscript: the words without the blanks around them.
+std::string Trim(const std::string &text);
+
 // The Sticky's follow-ups (FOLLOUP_UI_PORT §19), ported from the earlier firmware's
 // `BuildFollowUpStickyItems` (`app_shell.cpp`): the open rows of Follow-ups' list, `follow_up` set and
 // `follow_up_completed` not, in the list's order, each with its day's header as its date. The strings are copied, so
@@ -101,13 +107,17 @@ public:
     const StickyData &View() const { return view_; }
     // Fills the Sticky from `followups`, Follow-ups' list as its screen reads it.
     void Build(const FollowupsData &followups);
+    // The follow-up at `index`'s whole words, read by `read` the first time it is asked for until the next Build, the
+    // answer kept whether or not the card gave them: nullptr when it did not, or the follow-up has no transcript.
+    const char *Whole(int index, ReadWords read);
 
 private:
     struct Item {
-        std::string date, time, duration, words;
+        std::string id, date, time, duration, words, whole;
         StickyTag tag = StickyTag::kNote;
         bool transcript = false;
         StickyWords words_state = StickyWords::kNone;
+        bool asked = false;  // `read` has been asked for its whole words since the Build
     };
 
     std::vector<Item> items_;
@@ -119,7 +129,8 @@ private:
 // list's rows one after another, the one on show, and how many the session began with. A session begins as the
 // screen is entered (the old's `PrepareForShow`); a deck that grows raises that count and one that empties resets it.
 // The idea on show stays while it is in the deck; when it goes, another is picked at random. The view points into the
-// ideas list's strings, so it is good until that list next changes; Follow takes the change.
+// ideas list's strings, so it is good until that list next changes; Follow takes the change. With a reader set, the
+// idea on show with a transcript carries its whole words from the card, read once while it stays on show in a session.
 class IdeaDeck {
 public:
     // A random number: esp_random on the device.
@@ -136,14 +147,23 @@ public:
     void Follow(const FollowupsData &ideas, Random random);
     // Refresh: a different idea at random, as the old's `SelectRandomIdea(true)`; false with fewer than two.
     bool Another(Random random);
+    // Where the idea on show's whole words come from; nullptr keeps the list's.
+    void SetReader(ReadWords read) { read_ = read; }
 
 private:
     void Link(const FollowupsData &ideas, Random random, bool begin);
     void Pick(Random random, bool avoid_shown);
     int IndexOfShown() const;  // the idea on show's place in items_, or -1
+    void TakeWhole();          // the idea on show's whole words, read once while it stays on show
 
     std::vector<IdeaItem> items_;
     std::string shown_;  // the id on show; empty with none
+    ReadWords read_ = nullptr;
+    std::string whole_id_, whole_;  // the idea on show the whole words are for, and what the card gave
+    bool asked_ = false;            // the card was asked for whole_id_'s words
+    bool whole_ok_ = false;         // the card gave them
+    int whole_at_ = -1;             // the item now carrying them, or -1
+    const char *list_words_ = nullptr;  // that item's own words, given back when another is shown
     int initial_ = 0;
     IdeasData view_{};
 };

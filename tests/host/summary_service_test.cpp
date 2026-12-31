@@ -18,6 +18,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -58,6 +59,10 @@ bool s_card_fails = false;
 std::vector<archive::RecordingEntry> s_listing;
 esp_err_t s_list_status = ESP_OK;
 int s_list_calls = 0;
+// A recording's words as the card holds them, when they differ from the listing's (the index's); "" fails the read.
+std::map<std::string, std::string> s_card_words;
+bool s_words_fail = false;            // every ReadTranscript fails
+std::vector<std::string> s_words_reads;  // each ReadTranscript's id, in order
 bool s_gemini_ready = true;
 bool s_has_key = true;
 std::vector<std::string> s_generated;  // every prompt GenerateText was asked
@@ -135,6 +140,24 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
     ++s_list_calls;
     *status = s_list_status;
     return s_list_status == ESP_OK ? s_listing : std::vector<RecordingEntry>();
+}
+bool ReadTranscript(const std::string &recording_id, std::string *words)
+{
+    s_words_reads.push_back(recording_id);
+    if (s_words_fail) {
+        return false;
+    }
+    if (const auto found = s_card_words.find(recording_id); found != s_card_words.end()) {
+        *words = found->second;
+        return !found->second.empty();
+    }
+    for (const RecordingEntry &entry : s_listing) {
+        if (entry.recording_id == recording_id && !entry.transcript_text.empty()) {
+            *words = entry.transcript_text;
+            return true;
+        }
+    }
+    return false;
 }
 }  // namespace recording_archive_service
 
@@ -506,6 +529,45 @@ void TestCountSources()
     Check(ss::CountSources({}, ss::SummaryKind::kNotes, Now()) == 0, "an empty card: none");
 }
 
+// The sources' words are the card's, read whole for each transcribed recording in the window (FOLLOUP_UI_PORT §19,
+// Whole words); the index's stand when the card cannot give them, and an audio-only recording is read nowhere.
+void TestWholeWords()
+{
+    Reset();
+    s_card_words = {{"rec_note", "  Call the bank about the card limit before Friday.\n"}, {"rec_idea", ""}};
+    s_words_reads.clear();
+    Summarize(ss::SummaryKind::kNotes);
+    const std::string prompt = s_generated.empty() ? "" : s_generated[0];
+    Check(prompt.find("Transcript:\nCall the bank about the card limit before Friday.\n\nEntry 2:\nDate: 2026-12-22\n"
+                      "Transcript:\nPaint the fence.\n\n") != std::string::npos,
+          "the note's whole words from the card, trimmed; the idea's from the index, its file unreadable");
+    Check(prompt.find("Call the bank.\n") == std::string::npos, "the index's cut words are not sent beside them");
+    std::vector<std::string> read = s_words_reads;
+    std::sort(read.begin(), read.end());
+    Check(read == std::vector<std::string>{"rec_idea", "rec_note"},
+          "each transcribed recording in the window read once: the audio-only, the old and the to-do not");
+    const ss::CacheMetadata &m = ss::GetSnapshot().notes.metadata;
+    Check(m.transcript_item_count == 2 && m.missing_transcript_item_count == 1,
+          "the counts are the index's: a file that fails to read still has its words");
+
+    Reset();
+    s_card_words = {{"rec_note", " \n "}};
+    s_words_fail = true;
+    Summarize(ss::SummaryKind::kNotes);
+    const std::string fallback = s_generated.empty() ? "" : s_generated[0];
+    Check(fallback.find("Transcript:\nCall the bank.\n\nEntry 2:\nDate: 2026-12-22\nTranscript:\nPaint the fence.\n\n") !=
+              std::string::npos,
+          "no card words at all: the index's words, as before");
+    s_words_fail = false;
+    Reset();
+    s_card_words = {{"rec_note", " \n "}};
+    Summarize(ss::SummaryKind::kNotes);
+    Check(!s_generated.empty() && s_generated[0].find("Transcript:\nCall the bank.\n") != std::string::npos,
+          "the card's words only blanks: the index's stand");
+    s_card_words.clear();
+    s_words_reads.clear();
+}
+
 void TestLogHoldsNoWords()
 {
     bool clean = true;
@@ -541,6 +603,7 @@ int main()
     TestCountFallback();
     TestRefreshAndReset();
     TestCountSources();
+    TestWholeWords();
     TestLogHoldsNoWords();
     fs::remove_all(folder, ec);
     std::printf("summary service: %d checks, %d failed\n", s_checks, s_failures);

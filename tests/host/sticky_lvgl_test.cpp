@@ -484,6 +484,45 @@ void TestLiveReadOnce()
     Settle();
 }
 
+// The card's whole words for the follow-up shown (FOLLOUP_UI_PORT §19, Whole words): the card's file, which the index
+// holds only the start of, and the index's words when the file cannot be read; an audio-only one reads nothing.
+void FiveWithWholeWords()
+{
+    Five(kOffsite);
+    world::card_words["20261206-084000-s102"] = kOffsiteLong;
+}
+
+void FiveUnreadable()
+{
+    Five(kOffsite);
+    world::card_words["20261206-084000-s102"] = kOffsiteLong;
+    world::words_read_ok = false;
+}
+
+void TestWholeWords()
+{
+    Open(FiveWithWholeWords);
+    Check(TextOf(P().words.label) == kMaya && world::words_reads == std::vector<std::string>{"20261206-091500-s101"},
+          "the first follow-up's words, read from the card as it is shown, and none other read");
+    folloup::sticky::Step(1);
+    Settle();
+    Check(TextOf(P().words.label) == kOffsiteLong && widgets::TextViewPages(P().words) == 3,
+          "the idea's whole words from the card, three pages, where the index holds one (" + TextOf(P().words.label) + ")");
+    folloup::sticky::Step(1);
+    Settle();
+    Check(TextOf(P().words.label) == "No transcript" && world::words_reads.size() == 2, "audio only: nothing read");
+    folloup::sticky::Step(-1);
+    Settle();
+    Check(TextOf(P().words.label) == kOffsiteLong && world::words_reads.size() == 2, "back to the idea: not read again");
+    folloup::sticky::Close();
+    Settle();
+
+    Open(FiveUnreadable, 1);
+    Check(TextOf(P().words.label) == kOffsite, "the card's file unreadable: the index's words (" + TextOf(P().words.label) + ")");
+    folloup::sticky::Close();
+    Settle();
+}
+
 // The card and its parts where the approved mock puts them: 2 of 5, the second follow-up.
 void TestGeometry()
 {
@@ -845,6 +884,7 @@ int main()
     TestWidest();
     TestPageBehind();
     TestLiveReadOnce();
+    TestWholeWords();
     SaveStates();
     if (s_geo != nullptr) {
         std::fclose(s_geo);

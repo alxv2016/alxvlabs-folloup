@@ -42,16 +42,6 @@ const char *TagWords(archive::RecordingTag tag)
     }
 }
 
-// The old's TrimTranscript: the words without the blanks around them.
-std::string Trim(const std::string &text)
-{
-    const size_t begin = text.find_first_not_of(" \t\r\n");
-    if (begin == std::string::npos) {
-        return {};
-    }
-    return text.substr(begin, text.find_last_not_of(" \t\r\n") - begin + 1);
-}
-
 // The newest first, in the archive's order, which its cap archives from the end of (archive::Newer): the lists and the
 // cap never disagree on which recording is the oldest.
 bool Newer(const archive::RecordingEntry *a, const archive::RecordingEntry *b)
@@ -83,6 +73,15 @@ std::string TimeOf(const archive::RecordingMetadata &metadata, LocalTimeFn local
 }
 
 }  // namespace
+
+std::string Trim(const std::string &text)
+{
+    const size_t begin = text.find_first_not_of(" \t\r\n");
+    if (begin == std::string::npos) {
+        return {};
+    }
+    return text.substr(begin, text.find_last_not_of(" \t\r\n") - begin + 1);
+}
 
 List::List()
 {
@@ -340,8 +339,8 @@ void StickyList::Build(const FollowupsData &followups)
             if (!row.pinned || row.checked) {
                 continue;
             }
-            items_.push_back({day.label, row.time, row.duration, row.words, StickyTagOf(row.tag), !row.audio_only,
-                              StickyWordsOf(row.body)});
+            items_.push_back({row.recording_id, day.label, row.time, row.duration, row.words, {},
+                              StickyTagOf(row.tag), !row.audio_only, StickyWordsOf(row.body)});
         }
     }
     view_items_.clear();
@@ -351,6 +350,23 @@ void StickyList::Build(const FollowupsData &followups)
                                item.words_state, item.words.c_str()});
     }
     view_ = {view_items_.data(), static_cast<int>(view_items_.size()), !followups.card};
+}
+
+const char *StickyList::Whole(int index, ReadWords read)
+{
+    if (index < 0 || index >= static_cast<int>(items_.size()) || read == nullptr) {
+        return nullptr;
+    }
+    Item &item = items_[static_cast<size_t>(index)];
+    if (item.words_state != StickyWords::kTranscript) {
+        return nullptr;
+    }
+    if (!item.asked) {
+        item.asked = true;
+        const char *whole = read(item.id.c_str());
+        item.whole = whole != nullptr ? whole : "";
+    }
+    return item.whole.empty() ? nullptr : item.whole.c_str();
 }
 
 namespace {
@@ -377,6 +393,7 @@ IdeaDeck::IdeaDeck()
 
 void IdeaDeck::Begin(const FollowupsData &ideas, Random random)
 {
+    whole_id_.clear();  // a session reads the card again: its words may have changed since the last
     Link(ideas, random, true);
 }
 
@@ -393,7 +410,44 @@ bool IdeaDeck::Another(Random random)
     const std::string previous = shown_;
     Pick(random, true);
     view_.shown = IndexOfShown();
+    TakeWhole();
     return shown_ != previous;
+}
+
+// The idea on show with a transcript gets its whole words: read the first time it is on show, the answer kept, a
+// failure too, while it stays; the card is read again when another idea, or none, is shown and it comes back, or a
+// session begins. The idea that last carried them gets its list's words back first, so no item points at words
+// that are gone.
+void IdeaDeck::TakeWhole()
+{
+    if (whole_at_ >= 0 && whole_at_ < static_cast<int>(items_.size())) {
+        items_[static_cast<size_t>(whole_at_)].words = list_words_;
+    }
+    whole_at_ = -1;
+    const int shown = view_.shown;
+    if (read_ == nullptr || shown < 0) {
+        whole_id_.clear();
+        return;
+    }
+    if (whole_id_ != shown_) {
+        whole_id_ = shown_;
+        asked_ = false;
+    }
+    IdeaItem &item = items_[static_cast<size_t>(shown)];
+    if (item.words_state != IdeaWords::kTranscript) {
+        return;
+    }
+    if (!asked_) {
+        asked_ = true;
+        const char *whole = read_(shown_.c_str());
+        whole_ok_ = whole != nullptr;
+        whole_ = whole_ok_ ? whole : "";
+    }
+    if (whole_ok_) {
+        list_words_ = item.words;
+        item.words = whole_.c_str();
+        whole_at_ = shown;
+    }
 }
 
 int IdeaDeck::IndexOfShown() const
@@ -413,6 +467,7 @@ int IdeaDeck::IndexOfShown() const
 void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
 {
     items_.clear();
+    whole_at_ = -1;  // the items are the list's again
     for (int d = 0; d < ideas.day_count; ++d) {
         const FollowupDay &day = ideas.days[d];
         for (int i = 0; i < day.count; ++i) {
@@ -442,6 +497,7 @@ void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
              .gemini = false,
              .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false},
              .other_busy = false};
+    TakeWhole();
 }
 
 // The old's `SelectRandomIdea`: one at random, and the next one round when that is the one on show and another is

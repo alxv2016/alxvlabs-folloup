@@ -48,10 +48,14 @@ const char *TagWords(StickyTag tag)
     return "Note";
 }
 
-const char *WordsOf(const StickyItem &item)
+// The words of the follow-up at `index`: its transcript whole from the card, the list's when the card cannot give it.
+const char *WordsOf(const StickyItem &item, int index)
 {
     switch (item.words_state) {
-    case StickyWords::kTranscript: return item.words;
+    case StickyWords::kTranscript: {
+        const char *whole = StickyTranscript(index);
+        return whole != nullptr ? whole : item.words;
+    }
     case StickyWords::kPending:    return words::kTranscribing;
     case StickyWords::kNone:       break;
     }
@@ -72,7 +76,7 @@ void Show(Card *c, int index)
     }
     widgets::SetRecordLine(c->header.line,
                            {.audio_only = !item.transcript_glyph, .time = item.time, .duration = item.duration, .tag = TagWords(item.tag), .pinned = true});
-    widgets::SetTextView(c->words, WordsOf(item));
+    widgets::SetTextView(c->words, WordsOf(item, index));
 }
 
 void OnClose(lv_event_t *)

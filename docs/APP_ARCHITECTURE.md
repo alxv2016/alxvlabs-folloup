@@ -735,9 +735,9 @@ fonts, is an ordinary cache read and is safe.
 | `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
 | `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |
 | `main` | 8,192 | Internal | ESP-IDF's; the boot reads NVS on it |
-| `live_status` | 8,192 | PSRAM | The card, the battery and the screens under LVGL's lock |
+| `live_status` | 8,192 | PSRAM | The card, the battery and the screens under LVGL's lock; Vibe check redrawn after a listing reads a new idea on show's words from the card (§12) |
 | `gemini_auth` | 8,192 | PSRAM | The key is a RAM copy |
-| `transcription`, `summary` | 8,192 each | PSRAM | The key is a RAM copy; the clip is in PSRAM, the summaries on the card |
+| `transcription`, `summary` | 8,192 each | PSRAM | The key is a RAM copy; the clip is in PSRAM, the summaries and each source's words on the card |
 | `storage`, `arc_refresh` | 6,144 each | PSRAM | The SD card, never the flash; `arc_refresh` also fills Home under the LVGL lock after a scan, and logs the stack it left at each worker's end: at least 3,296 B never used after a write's scan on a V1.0 at 205 recordings, in three runs after `index forget` (`[MEAS]` 2026-12-29). LVGL's task renders Home, so a hidden Home costs this stack the same, read from the code |
 | `arc_cache` | 4,096 | Internal | Writes the index's copy to the flash, and a flash write turns off the cache PSRAM sits behind; priority 1. It kept 2,552 B never used (`[MEAS]` 2026-12-30, a V1.0) |
 | `arc_move` | 6,144 (`kRefreshTaskStack`) | PSRAM | Archive's moves: the SD card only, never the flash; priority 2 |
@@ -821,6 +821,10 @@ moves those older than the newest 100, the open ones apart, to a folder on the c
 - **The boot reads the flash's copy, and the card only when there is no copy for it.** With a copy, Home and the
   lists stand from it and the card is read behind them; with none, the boot scans the card before any screen
   (`StartCard` in `live_model.cpp`; The index in the flash, below).
+- **A recording shown whole reads its own words from the card as it is shown**, one file in one hold of the bus,
+  never a listing (`archive::ReadTranscript`; FOLLOUP_UI_PORT §19, Whole words, has who reads, when, and the
+  measured times). The read is never retried after a remount, so a bad file never sets the index aside. The index
+  still holds each transcript whole.
 
 A list keeps up with the card: the listing that holds a new clip comes a median of 0.97 s after its save, over 75
 saves at 127 to 203 recordings (`[MEAS]`, the run's board log), against 14 s at 110 with a rescan after each write.

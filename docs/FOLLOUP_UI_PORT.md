@@ -206,7 +206,7 @@ The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`
 
 **Every screen reads `folloup::Home()`, `Status()`, `Followups()` and the other readers in `model.h` and nothing else, so the logic behind them changes no screen.** The model holds the data the screens share, and no variant data: every screen draws the live model's, on the device and in the host tests alike (`[P]` 2026-12-23, "the mock data was suppose to be temporary for the UI work only. I would like to drop it completely"; §1 rule 8).
 
-- **The `SetLive...` tables are the model's one hand-off from the live model.** `model.h` includes no service's header, so a screen reaches a service only through a table: `SetLive` (Home and the bar), `SetLiveFollowups`, `SetLiveNotes`, `SetLiveTodos`, `SetLiveIdeas`, `SetLiveSticky`, `SetLiveSummary`, `SetLiveTranscribe`, `SetLiveRecord`, `SetLiveSettings`, `SetLiveWifi`, `SetLiveClock` and `SetLiveWelcome`. With no table installed a read is empty (`kNoHome`, `kNoList`, `kNoSticky`, no card, no network, the clock unset) and a write fails or changes nothing.
+- **The `SetLive...` tables are the model's one hand-off from the live model.** `model.h` includes no service's header, so a screen reaches a service only through a table. The tables are `SetLive` (Home and the bar), `SetLiveFollowups`, `SetLiveNotes`, `SetLiveTodos`, `SetLiveIdeas`, `SetLiveSticky`, `SetLiveWords` (a recording's whole words, §19), `SetLiveSummary`, `SetLiveTranscribe`, `SetLiveRecord`, `SetLiveSettings`, `SetLiveWifi`, `SetLiveClock`, `SetLiveWelcome` and `SetLiveVoice`. With no table installed a read is empty (`kNoHome`, `kNoList`, `kNoSticky`, no card, no network, the clock unset) and a write fails or changes nothing.
 - **The install order** is the boot's (APP_ARCHITECTURE §3), and it leaves a window:
   - At `kBoardUp` the live model installs the clock, the card, the lists, Settings' storage and Welcome's flag, before `StartUi` builds Home.
   - At `kReady` it installs the recorder and transcription, the summaries, Gemini and Wi-Fi, each under the display's lock.
@@ -583,6 +583,8 @@ The earlier firmware's files named in the rows are kept outside the repo.
   - The transcript state: the earlier firmware knows only whether there is a transcript, so "Transcribing…" against "No transcript" comes from the transcription service's pending or failed flag.
   - The card's presence.
   - Home's badge and both lists come from the same recordings.
+  - The Sticky's follow-up shown, its words whole from the card (`StickyTranscript`, §19, Whole words); the item's
+    `words` stay the list's, which it shows when the card cannot give them.
 
 ### Differences from the mocks' notes
 
@@ -685,7 +687,7 @@ None in the glass.
 ### The screen
 
 - **`vibe.cpp`** is the status bar, the title "Vibe check" in `headline` (y 60), the panel and the global footer. Its route is `vibe-check`, registered with `followups` and `summary`; Home's third row opens it. Its data is `folloup::Ideas()` and `Status()` and nothing else.
-- **The panel** is `card::MakeSurface` (`card.cpp`), the surface the Sticky is built on, shared so the two cannot drift: white, `rounded.2xl`, the light-dither edge 2 px, `OVERFLOW_VISIBLE` with an inner container. The Sticky adds its elevation 3 offset and its touch catcher; Vibe check adds neither, so it is flat (`[P]` 2026-11-30). It stands at (16, 132), 448 by 572, ending at the footer's top, y 704. The Sticky is built on the same card, and `sticky_lvgl_test` (72 checks) holds its frames.
+- **The panel** is `card::MakeSurface` (`card.cpp`), the surface the Sticky is built on, shared so the two cannot drift: white, `rounded.2xl`, the light-dither edge 2 px, `OVERFLOW_VISIBLE` with an inner container. The Sticky adds its elevation 3 offset and its touch catcher; Vibe check adds neither, so it is flat (`[P]` 2026-11-30). It stands at (16, 132), 448 by 572, ending at the footer's top, y 704. The Sticky is built on the same card, and `sticky_lvgl_test` (89 checks) holds its frames.
 - **Inside**, from the top: the date `caption-strong` at (36, 152) and the counter `caption`, right-aligned at the 20 px inset, from two ideas. The record line stands at y 196 (`step-gap` 12 under the date's line): the transcript or audio glyph, time, a dot, duration and the tag "Idea" at the right. The words' box is at y 240, 408 by 360, then 20 px of `card-inset`. The foot is at y 620, 64 high, with 20 px to the card's foot.
 - **The words** are `MakeTextView` at `title`, 408 wide: nine whole lines of 36 px, `sm` 8 inside (340) and 20 spare under the last line, so the view ends `card-inset` over the foot and its ring reaches the foot's gap. A page is nine lines and the last line of one is the first of the next, the lane 4 px inside the right edge. The long idea (V3) runs two pages, and the last page begins on a whole line (`TestPages`).
 - **The record line's times** have no leading zero, so the dot and the length move 16 px between "9:15 AM" and "10:42 AM".
@@ -726,7 +728,7 @@ None in the glass.
 
 - **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `model.h`, with `card`, `count`, `shown`, `initial`, `wifi`, `gemini`, the `transcribe` request and `other_busy`, another owner's request running. Durations are 1 to 10 s (§5). The deck, Wi-Fi and Gemini are the live ones through `LiveIdeas` and `LiveTranscribe`; the request's phase, generation and told flag are the model's own (§4).
 - **The writes** `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe` and `FinishTranscribe` return what the model decided (`kDone`, `kFailed`, `kNoCard`) and show in the live list. Follow up flags the recording in the live lists as well (§19, Vibe check's deck).
-- **The live model gives** the recordings of the Idea kind, the next idea's pick, and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
+- **The live model gives** the recordings of the Idea kind, the next idea's pick with its words whole from the card (§19, Whole words), and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
 
 ### Differences from the approved draw
 
@@ -943,7 +945,7 @@ None in the glass.
 
 - **Open** finds the recording by id in the live lists (`FindInLists`), so Details shows the row the person chose. A recording Details finds in a list gets its day label as the title, and a follow-up's pin where it came from Follow-ups. A recording still being transcribed that no list request holds starts Details' own. `OpenDetailsFrom` names the list the next Open is from (`DetailsFrom`), and `OwnerOf` says whose request the recording follows (§4).
 - **The model's one `DetailsData` stands in PSRAM**, zero until an Open fills it, with `CopyLive` copying the live recording so a list read again under it changes nothing (§4).
-- **The live model gives** the recording by its id, with its day, time, length, kind, follow-up flag, transcript and the transcription's states, and whether Gemini is ready. A list reads the recording again when it is shown, and when Details pops.
+- **The live model gives** the recording by its id, with its day, time, length, kind, follow-up flag, transcript — whole from the card, the list's when the card cannot give it (§19, Whole words) — and the transcription's states, and whether Gemini is ready. A list reads the recording again when it is shown, and when Details pops.
 
 ### Differences from the approved draw
 
@@ -1442,6 +1444,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    101 to 186 ms on a V1.0 with Follow-ups' writes at 25 recordings (`[MEAS]` 2026-12-21), and grows with the card. So a
    write brings the archive's index in step instead, and a scan a write still needs runs on the archive's worker, in holds (APP_ARCHITECTURE §12;
    `recording_archive_service.h`). The lists are changed in place, and listed again only as The lists' writes, below, says.
+   A recording shown whole reads its one `.txt` there, in one hold, as a write does (Whole words, below).
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
    `<id>.json` and `<id>.txt` — so a card written by it reads as it is. One folder is new: `archive/<YYYY-MM>/`, where
    Archive in Settings moves the recordings older than the newest 100, the open ones apart (APP_ARCHITECTURE §12,
@@ -1755,7 +1758,8 @@ listing on LVGL's task.**
   A row being transcribed says "Transcribing…" (Transcribe).
 - **None open** shows the approved empty page, "No SD card" with no card; the old showed a toast in place of the card.
 - **Built as it opens**, on LVGL's task, from the list the screens read (`Sticky()` through `LiveSticky`): no card is
-  read there (rule 3), every write already shows, and the old's listing at each opening is not needed. The Sticky's
+  listed there (rule 3), every write already shows, and the old's listing at each opening is not needed. A follow-up
+  shown reads its whole words from the card (Whole words, below). The Sticky's
   list copies its strings, so a listing that swaps Follow-ups' list while the card is up changes nothing on it. The
   card points at that copy, and `sticky::Open()` reads `Sticky()` only when no card is up, so the copy is never
   rebuilt under it (`sticky_lvgl_test`, `TestLiveReadOnce`). It shows what it opened on until it closes, as the
@@ -1771,7 +1775,7 @@ writes go to the card as the other lists' do.**
   `IsIdeaCandidate` (`vibe_check_page_coordinator.cpp`), in Follow-ups' order (§19, the lists). They are
   `live_lists::Kind::kIdeas`, listed with the other three lists in the same pass, so the deck costs no listing of its
   own. Each idea is its row's: the day's header as its date, the time, the length, and the transcript, trimmed, or
-  "No transcript".
+  "No transcript". The idea on show has its words whole from the card (Whole words, below).
 - **The counter, "6 of 9",** is the ideas left of those the session began with (`live_lists::IdeaDeck`, which
   `tests/host/live_lists_test.cpp` checks). A session begins as the screen is built (`BeginIdeas`), as the old's
   `PrepareForShow` did, with the deck's size as its total. The total only grows: an idea saved during the session
@@ -1796,6 +1800,65 @@ writes go to the card as the other lists' do.**
 - **Transcribe is enabled** on an idea with no transcript while Wi-Fi is joined, Gemini is ready and no transcription
   runs; otherwise the approved line under "No transcript" names what holds it back (§10). It goes through the session (§19, Transcribe). An
   idea with its transcript has no Transcribe.
+
+### Whole words
+
+**A recording shown whole — Details, the Sticky's follow-up, Vibe check's idea on show, and Summarize's sources —
+takes its words from its `.txt` on the card as it is shown, one file in one hold of the bus; the index's words stand
+when the card cannot give them.** The index then needs to hold only what a row shows. For now it still holds every
+transcript whole, so the words read the same.
+
+- **The read** is `recording_archive_service::ReadTranscript`: the index's folder for the recording first, then the
+  other, up to `kMaxTranscriptBytes`, 64 KB, twice the 32 KB Gemini may answer with (Transcribe). It refuses at once
+  with no card or while Format SD runs. A file missing, empty, over the cap or unreadable is a failure, never retried
+  after a remount, so a bad file cannot set the index aside (APP_ARCHITECTURE §12). Its log names no words.
+- **Details** reads at each Open of a recording with a transcript, and again when a transcript lands in it, the words
+  just written (`model.cpp`'s `ReadWhole`). The list's row keeps the index's words.
+- **The Sticky** reads a follow-up the first time it is shown after the Sticky is built (`StickyTranscript`,
+  `live_lists::StickyList::Whole`), and keeps the answer, a failure too, until the next opening.
+- **Vibe check** reads the idea on show once while it stays on show in a session (`live_lists::IdeaDeck::SetReader`).
+  Refresh to another idea reads that one; coming back to it, a new session, or the card out and in reads it again. A listing that takes
+  the idea on show away has the next one read on the status task, under the display's lock, as it redraws the deck.
+- **Summarize** reads each transcribed recording in its window on the `summary` task (`CollectSourceEntries`). The
+  counts, `CountSources` and the metadata's, stay the index's, so a file that cannot be read still counts as
+  transcribed and sends the index's words.
+- **An audio-only recording reads nothing**, and no read under the display's lock takes more than one file (rule 3).
+- **A read is a card operation** (`RunWithMountedFilesystem`), so for its one hold the card reads busy, as during
+  any write or listing: a hold of OK landing in it is refused (`kStorageBusy`). Summarize's reads take one hold a
+  source, with the card free between them. Summarize keeps reading the card, though it costs a busy card's refusals
+  for as long as the reads run (`[P]` 2026-12-31, "Keep the reads (Recommended)"): with the index cut to a row's
+  start, a summary of the index's words would summarize snippets.
+- **Decided and not built: what a failed read shows once the index holds only a row's start.** The start will end in
+  "…", so it reads as cut, and Summarize will count that recording as missing, with no new words or states (`[P]`
+  2026-12-31, "Snippet with … (Recommended)").
+
+#### Whole words: walk and host tests
+
+**A screen's read takes 3 to 72 ms on a V1.0, longer when it waits for the bus** (`[MEAS]` 2026-12-30, 208 recordings,
+the bench build). It is not walked on a V2.0.
+
+| Read | Bytes | Time |
+| --- | --- | --- |
+| Details, two Opens | 42 and 90 | 3 and 61 ms |
+| The Sticky, opened and two of its Nexts | 57 to 73 | 28 to 72 ms |
+| The Sticky, a third Next, just after a clean-up refresh | 38 | 255 ms; the time counts the wait for the bus, likely the refresh's `[?]` |
+| The Sticky, Previous to a follow-up already shown | none | No read |
+| Vibe check, opened, Refreshes and opened again, in two walks (the second 2026-12-31) | 40 to 73 | 8 to 72 ms; an idea come back to is read again |
+| Summarize on Notes, 143 sources | 8 to 90 | 4 to 732 ms, the median 51 ms; 8.1 s together |
+
+After the walk LVGL's task had 860 B of its 8,192 never used, against 776 to 840 B before the reads; `live_status` had
+6,256 B, and `summary` 3,636 B.
+
+| Host test | Checks | What it holds of the reads |
+| --- | --- | --- |
+| `archive_test` | 580 | Both folders, the cap and its edge, an unreadable file, no card, a format running |
+| `live_lists_test` | 97 | The Sticky's and the deck's reads, each kept; the deck's read again after an audio-only idea or the card out |
+| `live_model_test` | 774 | Details, a transcript landing in it, the Sticky and Vibe check through the live model |
+| `summary_service_test` | 77 | The prompt's words from the card, and the index's when a read fails |
+| `sticky_lvgl_test` | 89 | The card's words on the glass, on three pages, and the index's when a read fails |
+
+The world stand-ins answer from `world::card_words`, else the listing's transcript, so every approved frame is
+unchanged.
 
 ### Settings' storage and Format SD
 
@@ -2957,7 +3020,8 @@ through the approved requests, unchanged** (`[P]` 2026-12-21, "focus on the logi
 - **The outcome lands on LVGL's task.** The service tells its end on its own task, with no lock held; `live_model`
   hands it to LVGL's next pass, where the session writes the transcript (`SaveTranscript`), every live list takes the
   words in place, and the model's request lands on its owner — Vibe check's, Notes' or To-dos' after a save (told by
-  Record on whatever screen is on top), or Details' own. A transcript saved lists the card again at the next poll, so
+  Record on whatever screen is on top), or Details' own. Details shows the words as the card now holds them (Whole
+  words). A transcript saved lists the card again at the next poll, so
   the summaries' sources count it (Summarize, below).
 - **"Transcribing…" is a mark on the live lists**, never on the card: the row of the recording being transcribed says
   it in every list, the Sticky and Vibe check's deck, and each listing while it runs marks it again. A save's row joins
@@ -3002,8 +3066,8 @@ transcripts, one request at a time, each kept on the card in `summaries/`; `live
 approved Summary, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
 
 - **The sources are the earlier firmware's**: the archive's recordings of the kind — a To-do for the to-dos', a Note or an Idea
-  for the notes' — saved in the last three days, oldest first, each with its transcript. An audio-only recording is
-  counted and left out: summarizing never transcribes. While the clock reads under a week past 1970, every recording is
+  for the notes' — saved in the last three days, oldest first, each with its transcript, read whole from the card
+  (Whole words). An audio-only recording is counted and left out: summarizing never transcribes. While the clock reads under a week past 1970, every recording is
   in the window.
 - **The requests are the earlier firmware's** (`gemini_service::GenerateText` and `CountTokens`): `countTokens`
   measures the prompt, where a refused count falls back to four characters a token; `generateContent` of
@@ -3046,13 +3110,13 @@ sentences.**
 ### Summarize's host tests and walk
 
 - **`summary_service_test`** runs the service on a temporary card folder with stand-ins for the archive and Gemini,
-  in 68 checks. Gemini counts 50 tokens for each `j`, which the earlier firmware's words never hold, so a case reaches
+  in 77 checks. Gemini counts 50 tokens for each `j`, which the earlier firmware's words never hold, so a case reaches
   each budget on purpose. It checks the refusals, the card's summaries at Init, and the window, kinds and order. It
   checks the prompts word for word, the metadata, and the files on the card. It checks every failure a request can
   reach, with the summary before it kept. The chunk and rollup splits that fail and `summary_empty` are guards kept
   from the earlier firmware, which no input reaches. It checks the oldest dropped first, and the chunked path's four
   parts, chunks and rollup. It checks a rollup that never fits, a refused count, a refresh and a format,
-  `CountSources`, and no words in the log.
+  `CountSources`, each source's words from the card or the index's, and no words in the log.
 - **`gemini_transcribe_test`** adds `GenerateText` and `CountTokens`: one request each of the earlier firmware's
   model, the prompt as its one part, temperature 0 for the generation alone, and Google's errors kept. An empty prompt and no key ask
   nothing, and no line logged holds a prompt's or an answer's words.
@@ -3060,7 +3124,7 @@ sentences.**
   sources at a listing, and Summarize refused with no Wi-Fi or Gemini. It checks an outcome landed once and drawn, an
   outcome told again that does not end the next request, and an older event dropped. It checks that the same words
   draw nothing, Google's limit, a recount after none to summarize, and a request never started, either way. It checks
-  a link change, a card change and a format, in 745 checks in all.
+  a link change, a card change and a format, in 774 checks in all.
 - **The walk on a V1.0 passed** (`[MEAS]`, 2026-12-23). Gemini read ready 25 s after boot. Summarize on Notes counted 9
   recordings in the window, 2 transcribed and 7 audio only, and sent one request of 172 tokens. The summary of 397
   characters landed 2.4 s after the press, and the `summary` task kept 3556 of its 8192 bytes unused. It ran to two
@@ -3167,7 +3231,7 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
     frame;
   - a leaving that fell through, which gives the keys back and clears the mark. It has 28 checks.
 - **`live_model_test`** checks the leaving's steps in order, on battery and on USB, the RTC cleared again when the
-  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 745 checks.
+  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 774 checks.
 - **The walks on a V1.0 passed** (`[FW]`, 2026-12-23):
   - the chord opened the dialog over Home, over Notes and over the Sticky, the ring on Cancel, and Cancel left the
     screen as it was;

@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,10 @@ std::vector<std::string> s_transcribed, s_followed, s_completed;
 std::vector<archive::RecordingEntry> s_listing;
 esp_err_t s_list_status = ESP_OK;
 int s_lists = 0;
+// A recording's words as the card holds them, when they differ from the listing's (the index's); "" fails the read.
+std::map<std::string, std::string> s_card_words;
+bool s_words_fail = false;               // every ReadTranscript fails
+std::vector<std::string> s_words_reads;  // each ReadTranscript's id, in order
 void (*s_while_listing)() = nullptr;  // runs inside a listing: a write landing on another task meanwhile
 bool s_write_ok = true;
 std::vector<std::string> s_deleted, s_retagged;
@@ -355,6 +360,24 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
     }
     *status = s_list_status;
     return s_list_status == ESP_OK ? s_listing : std::vector<RecordingEntry>();
+}
+bool ReadTranscript(const std::string &recording_id, std::string *words)
+{
+    s_words_reads.push_back(recording_id);
+    if (s_words_fail) {
+        return false;
+    }
+    if (const auto found = s_card_words.find(recording_id); found != s_card_words.end()) {
+        *words = found->second;
+        return !found->second.empty();
+    }
+    for (const RecordingEntry &entry : s_listing) {
+        if (entry.recording_id == recording_id && !entry.transcript_text.empty()) {
+            *words = entry.transcript_text;
+            return true;
+        }
+    }
+    return false;
 }
 bool DeleteRecording(const std::string &recording_id)
 {
@@ -1103,6 +1126,7 @@ void TestNoTables()
     folloup::SetLiveTodos(nullptr);
     folloup::SetLiveIdeas(nullptr);
     folloup::SetLiveSticky(nullptr);
+    folloup::SetLiveWords(nullptr);
     folloup::SetLiveSummary(nullptr);
     folloup::SetLiveRecord(nullptr);
     folloup::SetLiveTranscribe(nullptr);
@@ -1125,6 +1149,8 @@ void TestNoTables()
           "no table: To-dos is the empty list, and a write fails");
     Check(folloup::Sticky().items == nullptr && folloup::Sticky().count == 0 && !folloup::Sticky().no_card,
           "no table: the Sticky is empty");
+    Check(folloup::StickyTranscript(0) == nullptr && s_words_reads.empty(),
+          "no table: the Sticky has no whole words, and the card is not read");
     Check(!folloup::Ideas().card && folloup::Ideas().count == 0 && !folloup::ShowAnotherIdea() && !folloup::StartTranscribe("r"),
           "no table: Vibe check has no deck, and neither another idea nor a transcription starts");
     Check(!folloup::Summary().card && !folloup::Summary().wifi && !folloup::RequestSummary(folloup::SummaryKind::kNotes),
@@ -3238,6 +3264,110 @@ void TestTranscribeDetails()
     s_active_screen = nullptr;
 }
 
+// The words a recording shows whole are the card's, read as it is shown (FOLLOUP_UI_PORT §19, Whole words): Details'
+// Open and a transcript landing in it, the Sticky's follow-up, and Vibe check's idea on show, the list's words, which
+// stand for the index's, kept when the card cannot give them; an audio-only recording reads nothing.
+
+// The follow-ups' card with rec_c, yesterday's, transcribed: the index holds "Call the vet", the card more.
+void CardWithWholeWords()
+{
+    CardWithFollowups();
+    s_listing[2].transcript_text = "Call the vet";
+    s_listing[2].metadata.has_transcript = true;
+    s_card_words = {{"rec_c", "Call the vet about the dog's shots on Friday"}};
+    s_words_fail = false;
+    Boot();
+    s_words_reads.clear();
+}
+
+void TestWholeWordsDetails()
+{
+    CardWithWholeWords();
+    Check(folloup::OpenDetails("rec_c") &&
+              std::string(folloup::Details().item.words) == "Call the vet about the dog's shots on Friday" &&
+              s_words_reads == std::vector<std::string>{"rec_c"},
+          "Details opens on the card's whole words, read once");
+    Check(std::string(Row(folloup::Followups(), "rec_c")->words) == "Call the vet",
+          "Follow-ups' row keeps the list's words");
+    Check(folloup::OpenDetails("rec_a") && !folloup::Details().item.has_transcript && s_words_reads.size() == 1,
+          "an audio-only recording: Details reads nothing");
+    s_words_fail = true;
+    Check(folloup::OpenDetails("rec_c") && std::string(folloup::Details().item.words) == "Call the vet" &&
+              s_words_reads.size() == 2,
+          "the card cannot give them: Details shows the list's words");
+    s_words_fail = false;
+    s_card_words.clear();
+}
+
+// The Sticky: rec_a today, audio only, then rec_c.
+void TestWholeWordsSticky()
+{
+    CardWithWholeWords();
+    const folloup::StickyData &sticky = folloup::Sticky();
+    Check(sticky.count == 2 && std::string(sticky.items[1].words) == "Call the vet", "the Sticky's own words, the list's");
+    const char *whole = folloup::StickyTranscript(1);
+    Check(whole != nullptr && std::string(whole) == "Call the vet about the dog's shots on Friday" &&
+              s_words_reads == std::vector<std::string>{"rec_c"},
+          "the Sticky's follow-up shown: the card's whole words");
+    Check(folloup::StickyTranscript(1) != nullptr && s_words_reads.size() == 1, "shown again: not read again");
+    Check(folloup::StickyTranscript(0) == nullptr && folloup::StickyTranscript(2) == nullptr && s_words_reads.size() == 1,
+          "audio only, or no follow-up there: nothing read");
+    folloup::Sticky();
+    Check(folloup::StickyTranscript(1) != nullptr && s_words_reads.size() == 2, "the Sticky opened again: read again");
+    s_card_words.clear();
+}
+
+// A transcript landing in Details: the card's words, just written.
+void TestWholeWordsLanding()
+{
+    CardWithWholeWords();
+    static int screen;
+    s_details_root = reinterpret_cast<lv_obj_t *>(&screen);
+    s_active_screen = s_details_root;
+    s_gemini_ready = s_gemini_network = true;
+    Check(folloup::OpenDetails("rec_a") && folloup::StartDetailsTranscription(), "Transcribe on the audio-only to-do");
+    s_card_words["rec_a"] = "Buy milk, eggs and bread.";
+    s_words_reads.clear();
+    TranscriptionEnds("Buy milk");
+    Check(folloup::Details().item.has_transcript &&
+              std::string(folloup::Details().item.words) == "Buy milk, eggs and bread." &&
+              s_details_drawn_words == "Buy milk, eggs and bread." && !s_words_reads.empty() &&
+              s_words_reads.back() == "rec_a",
+          "the words land in Details from the card, and it is drawn with them");
+    folloup::MarkDetailsTold();
+    s_details_root = nullptr;
+    s_active_screen = nullptr;
+    s_card_words.clear();
+    s_gemini_ready = s_gemini_network = false;
+}
+
+// Vibe check: the idea on show carries the card's words.
+void TestWholeWordsVibe()
+{
+    CardWithIdeas();
+    for (archive::RecordingEntry &entry : s_listing) {
+        if (entry.recording_id.rfind("rec_i", 0) == 0) {
+            entry.transcript_text = "An idea";
+            entry.metadata.has_transcript = true;
+            s_card_words[entry.recording_id] = "The whole of " + entry.recording_id;
+        }
+    }
+    Boot();
+    s_words_reads.clear();
+    folloup::BeginIdeas();
+    const std::string shown = ShownIdea();
+    Check(!shown.empty() && std::string(folloup::Ideas().items[folloup::Ideas().shown].words) == "The whole of " + shown &&
+              s_words_reads == std::vector<std::string>{shown},
+          "Vibe check opens on the idea's whole words from the card");
+    Check(folloup::ShowAnotherIdea() &&
+              std::string(folloup::Ideas().items[folloup::Ideas().shown].words) == "The whole of " + ShownIdea() &&
+              s_words_reads.size() == 2,
+          "Refresh: the next idea's whole words");
+    s_card_words.clear();
+    s_words_reads.clear();
+    s_gemini_ready = s_gemini_network = false;
+}
+
 // Details opened from Notes on a live note: its Transcribe is Notes' request, landed as Notes' with the list due to
 // draw it (FOLLOUP_UI_PORT §13); the next Open, from no list, is Details' own; and the Gemini star changing draws
 // Details on top again, so Transcribe follows it.
@@ -3600,6 +3730,10 @@ int main()
     TestRecordRaces();
     TestTranscribeIdea();
     TestTranscribeDetails();
+    TestWholeWordsDetails();
+    TestWholeWordsSticky();
+    TestWholeWordsLanding();
+    TestWholeWordsVibe();
     TestTranscribeDetailsFromNotes();
     TestTranscribeAfterSave();
     TestTranscribeStale();

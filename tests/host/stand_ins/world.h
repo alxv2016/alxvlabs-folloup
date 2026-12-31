@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <ctime>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,13 @@ void Count();
 archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, const std::tm &started, uint32_t ms,
                                   const char *transcript, bool follow_up = false, bool completed = false,
                                   bool follow_up_completed = false);
+
+// A recording's words as the card holds them (ReadTranscript), when they differ from `listing`'s transcript, which
+// stands for the index's; "" there is a file that fails to read. words_read_ok false fails every read, and
+// words_reads logs each read's id in order.
+extern std::map<std::string, std::string> card_words;
+extern bool words_read_ok;
+extern std::vector<std::string> words_reads;
 
 // --- Archive (APP_ARCHITECTURE §12) ----------------------------------------------------------------------------------
 // The stand-in's CountArchivable counts `listing` by the archive's own rule (Newer past kKeptRecordings, Archivable);

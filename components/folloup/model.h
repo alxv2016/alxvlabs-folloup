@@ -140,10 +140,21 @@ inline const StickyItem &StickyAt(const StickyData &data, int index)
 // `read`'s follow-ups (FOLLOUP_UI_PORT §19, the Sticky's follow-ups), built anew at each call and good until the next:
 // the card calls it once, as it opens, and never while one is up.
 const StickyData &Sticky();
+// The follow-up at `index` of the last Sticky()'s whole words, as the card holds them (FOLLOUP_UI_PORT §19, Whole
+// words), read the first time the card shows it: nullptr when the card cannot give them, and its `words` stand.
+const char *StickyTranscript(int index);
 struct LiveSticky {
     const StickyData &(*read)();
+    const char *(*whole)(int index) = nullptr;
 };
 void SetLiveSticky(const LiveSticky *live);
+
+// Where Details' whole words come from: the card's, read as a recording opens or its transcript lands, nullptr when the
+// card cannot give them and the list's words stand (FOLLOUP_UI_PORT §19, Whole words). Good until the next read.
+struct LiveWords {
+    const char *(*read)(const char *recording_id);
+};
+void SetLiveWords(const LiveWords *live);
 
 // --- Summary (FOLLOUP_UI_PORT §9) ----------------------------------------------------------------------------------------------------
 

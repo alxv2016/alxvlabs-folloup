@@ -566,9 +566,27 @@ IdeaWrite DeleteTodoLive(const char *recording_id)
     return DeleteFrom(kTodosList, recording_id);
 }
 
-// The Sticky, built as it opens, on LVGL's task with the lock held, from Follow-ups' list as it stands: no card read
-// there (FOLLOUP_UI_PORT §19, rule 3), and every write already shown in it. The old listed the card at each opening.
-// A follow-up just added from Notes or To-dos joins it at the next listing, as it joins Follow-ups' list.
+// A recording's whole words from the card, trimmed, for the screen that shows them whole (FOLLOUP_UI_PORT §19, Whole
+// words): one file read, nullptr when the card cannot give them or they are only blanks. Every caller holds the
+// display's lock — LVGL's task, or the status task redrawing Vibe check — so one string serves them; good until the next.
+std::string s_whole;
+
+const char *ReadWholeLive(const char *recording_id)
+{
+    std::string words;
+    if (recording_id == nullptr || !archive::ReadTranscript(recording_id, &words)) {
+        return nullptr;
+    }
+    s_whole = live_lists::Trim(words);
+    return s_whole.empty() ? nullptr : s_whole.c_str();
+}
+
+constexpr LiveWords kLiveWords = {ReadWholeLive};
+
+// The Sticky, built as it opens, on LVGL's task with the lock held, from Follow-ups' list as it stands: no listing of
+// the card there (FOLLOUP_UI_PORT §19, rule 3), and every write already shown in it. The old listed the card at each
+// opening. A follow-up just added from Notes or To-dos joins it at the next listing, as it joins Follow-ups' list. The
+// follow-up on show reads its whole words from the card the first time it is shown (Whole words).
 live_lists::StickyList s_sticky;
 
 const StickyData &ReadSticky()
@@ -577,7 +595,12 @@ const StickyData &ReadSticky()
     return s_sticky.View();
 }
 
-constexpr LiveSticky kLiveSticky = {ReadSticky};
+const char *StickyWholeLive(int index)
+{
+    return s_sticky.Whole(index, ReadWholeLive);
+}
+
+constexpr LiveSticky kLiveSticky = {ReadSticky, StickyWholeLive};
 
 // Vibe check's deck over the ideas list, on LVGL's task with the lock held: read, it follows the list as it now is,
 // so every write and listing shows in it; Begin starts a session as the screen is built.
@@ -1546,6 +1569,8 @@ void StartCard()
     SetLiveIdeas(&kLiveIdeas);
     SetLiveTodos(&kLiveTodos);
     SetLiveSticky(&kLiveSticky);
+    SetLiveWords(&kLiveWords);
+    s_deck.SetReader(ReadWholeLive);
     SetLiveSettings(&kLiveSettings);
 }
 

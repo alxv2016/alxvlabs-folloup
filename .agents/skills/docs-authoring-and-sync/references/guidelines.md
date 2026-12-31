@@ -291,6 +291,8 @@ For its topic, a doc captures the items below.
 - **Measurement conditions**: the build and the commit, the board (V1.0 SSD1677 or V2.0 SSD2677), the waveform or
   preset, the temperature the SHT40 read, USB or battery, the managed components' versions, the method (the refresh
   log, a stopwatch, a photo of the glass) and how many runs.
+- **State a measured range only for the cases it covers.** One caller's range is never given as every caller's, and a
+  slower case in the same log stands beside it.
 - **Mark anything unverified** (`[?]`, "unverified") and track it as an open item.
 - **A tuned constant's comment carries its method, date and value** — `// <value>: <how measured>, <date>,
   <conditions>, <runs>` — not "placeholder" or "feels right". A value nobody has measured says so (`[?]`,
@@ -469,6 +471,8 @@ my-firmware/
   a value in a table is a claim.
 - **Change docs in the same commit as the code they describe.** Before changing a token, component, API, route,
   setting or stored key, grep `docs/` for its name.
+- **When a count or a value moves, grep the docs for the old number.** A test's count of checks can stand in several
+  sections; change each one.
 - **Grep for the behaviour, not only the name, before changing it.** A comment that explains a behaviour is a claim,
   like a doc. When several comments explain a behaviour as intended, changing it means changing all of them. A
   justifying comment shows someone considered the behaviour, not that it is still right.

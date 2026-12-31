@@ -417,6 +417,119 @@ void TestIdeaDeckGrowsAndEnds()
     Check(view.count == 0 && !view.card, "no card: the empty page says so");
 }
 
+// The card's whole words as a reader gives them (FOLLOUP_UI_PORT §19, Whole words): each id's answer, nullptr where
+// the map holds none, and every read logged.
+std::vector<std::string> s_reads;
+std::vector<std::pair<std::string, const char *>> s_whole;
+const char *ReadWhole(const char *recording_id)
+{
+    s_reads.emplace_back(recording_id);
+    for (const auto &[id, words] : s_whole) {
+        if (id == recording_id) {
+            return words;
+        }
+    }
+    return nullptr;
+}
+
+void TestTrim()
+{
+    using folloup::live_lists::Trim;
+    Check(Trim("  Buy milk \n") == "Buy milk" && Trim("\t\r\n ") == "" && Trim("") == "" && Trim("a") == "a",
+          "Trim: the blanks around the words go, the words' own stay");
+    Check(Trim(" one\ntwo ") == "one\ntwo", "Trim: a line break inside the words stays");
+}
+
+// The Sticky's whole words: read the first time each is asked for, kept until the next Build, a failure kept too.
+void TestStickyWhole()
+{
+    List followups;
+    followups.Build(true, Card(), Kind::kFollowups, &kToday, Utc);
+    StickyList sticky;
+    sticky.Build(followups.View());
+    s_reads.clear();
+    s_whole = {{"rec_a", "Buy milk, eggs and bread"}};
+    Check(sticky.Whole(0, nullptr) == nullptr && s_reads.empty(), "no reader: no whole words, and nothing read");
+    const char *whole = sticky.Whole(0, ReadWhole);
+    Check(whole != nullptr && std::strcmp(whole, "Buy milk, eggs and bread") == 0 && s_reads.size() == 1 &&
+              s_reads[0] == "rec_a",
+          "the to-do's whole words, read by its id");
+    Check(std::strcmp(sticky.View().items[0].words, "Buy milk") == 0,
+          "the Sticky's own words stay the list's: the whole words come beside them");
+    s_whole = {{"rec_a", "Changed"}};
+    whole = sticky.Whole(0, ReadWhole);
+    Check(whole != nullptr && std::strcmp(whole, "Buy milk, eggs and bread") == 0 && s_reads.size() == 1,
+          "asked again: the kept answer, the card not read again");
+    Check(sticky.Whole(1, ReadWhole) == nullptr && sticky.Whole(1, ReadWhole) == nullptr && s_reads.size() == 2,
+          "the card gives none: nullptr, and the failure kept, read once");
+    Check(sticky.Whole(4, ReadWhole) == nullptr && s_reads.size() == 2, "audio only: nothing read");
+    Check(sticky.Whole(-1, ReadWhole) == nullptr && sticky.Whole(5, ReadWhole) == nullptr && s_reads.size() == 2,
+          "no follow-up there: nothing read");
+    sticky.Build(followups.View());
+    whole = sticky.Whole(0, ReadWhole);
+    Check(whole != nullptr && std::strcmp(whole, "Changed") == 0 && s_reads.size() == 3,
+          "built again: the card read again");
+}
+
+// Vibe check's whole words: the idea on show read once while it stays, a failure too; again when it comes back or a
+// session begins.
+void TestIdeaDeckWhole()
+{
+    const std::vector<archive::RecordingEntry> entries = FourIdeas();
+    List ideas;
+    ideas.Build(true, entries, Kind::kIdeas, &kToday, Utc);
+    folloup::live_lists::IdeaDeck deck;
+    deck.SetReader(ReadWhole);
+    s_reads.clear();
+    s_whole = {{"rec_2_000000", "The whole of idea two"}, {"rec_1_000000", "The whole of idea one"}};
+    s_random = 2;
+    deck.Begin(ideas.View(), NextRandom);
+    const folloup::IdeasData &view = deck.View();
+    Check(view.shown == 2 && std::strcmp(view.items[2].words, "The whole of idea two") == 0 && s_reads.size() == 1 &&
+              s_reads[0] == "rec_2_000000",
+          "a session begins: the idea on show carries its whole words, read once");
+    Check(std::strcmp(view.items[1].words, "Words") == 0, "an idea not on show keeps the list's words");
+    deck.Follow(ideas.View(), NextRandom);
+    Check(std::strcmp(view.items[2].words, "The whole of idea two") == 0 && s_reads.size() == 1,
+          "the card changes under it: the kept words, not read again");
+    s_random = 3;
+    Check(deck.Another(NextRandom) && view.shown == 3 && std::strcmp(view.items[3].words, "The whole of idea one") == 0 &&
+              s_reads.size() == 2,
+          "Refresh: the next idea's whole words read");
+    Check(std::strcmp(view.items[2].words, "Words") == 0, "the idea no longer on show has its list's words back");
+    s_random = 0;
+    Check(deck.Another(NextRandom) && view.shown == 0 && s_reads.size() == 2, "audio only on show: nothing read");
+    Check(std::strcmp(view.items[3].words, "Words") == 0, "and the one before it has its list's words back");
+    s_random = 3;
+    Check(deck.Another(NextRandom) && view.shown == 3 && std::strcmp(view.items[3].words, "The whole of idea one") == 0 &&
+              s_reads.size() == 3,
+          "back from an audio-only idea: the card read again");
+    s_random = 1;
+    s_whole = {};
+    Check(deck.Another(NextRandom) && view.shown == 1 && std::strcmp(view.items[1].words, "Words") == 0 &&
+              s_reads.size() == 4,
+          "the card gives none: the list's words stand");
+    deck.Follow(ideas.View(), NextRandom);
+    Check(std::strcmp(view.items[1].words, "Words") == 0 && s_reads.size() == 4, "the failure kept: not read again");
+    s_whole = {{"rec_3_000000", "Now on the card"}};
+    deck.Begin(ideas.View(), NextRandom);
+    Check(view.shown == 1 && std::strcmp(view.items[1].words, "Now on the card") == 0 && s_reads.size() == 5,
+          "a new session: the card read again");
+    List none;
+    none.Build(false, {}, Kind::kIdeas, &kToday, Utc);
+    deck.Follow(none.View(), NextRandom);
+    Check(view.shown == -1 && s_reads.size() == 5, "the card out: no idea on show, nothing read");
+    deck.Follow(ideas.View(), NextRandom);
+    Check(view.shown == 1 && std::strcmp(view.items[1].words, "Now on the card") == 0 && s_reads.size() == 6,
+          "the card back: the idea on show read again, not the answer kept from before");
+
+    folloup::live_lists::IdeaDeck plain;
+    s_reads.clear();
+    plain.Begin(ideas.View(), NextRandom);
+    Check(s_reads.empty() && std::strcmp(plain.View().items[plain.View().shown].words, "Words") == 0,
+          "no reader: the list's words, nothing read");
+}
+
 }  // namespace
 
 int main()
@@ -429,6 +542,9 @@ int main()
     TestIdeasList();
     TestIdeaDeck();
     TestIdeaDeckGrowsAndEnds();
+    TestTrim();
+    TestStickyWhole();
+    TestIdeaDeckWhole();
     std::printf("live lists test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

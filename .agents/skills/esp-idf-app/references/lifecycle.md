@@ -101,7 +101,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | --- | --- | --- | --- |
 | `buzzer` | 6 | `devices` | Plays one sound at a time on LEDC; above the watcher, so a tick reaches the coil within a switch of the press |
 | `eink_input` | 5 | `lvgl_display` | Polls the keys and the GT911 every 10 ms, ticks, queues changes; above LVGL's, so a press is read while a refresh holds LVGL's |
-| LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel |
+| LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel; the screens' card writes, and the one `.txt` that Details, the Sticky's follow-up and Vibe check's idea on show read as they are shown (FOLLOUP_UI_PORT §19, Whole words) |
 | `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans, the clean-up at rest (STICKY_EPAPER_WAVEFORMS §3.3) |
 | `httpd` | 3 | `web_portal` | The setup page's HTTP server on the access point alone, while it is up; under LVGL and the input watcher, so a page load never delays a refresh or a key (APP_ARCHITECTURE §10) |
 | `portal_dns` | 3 | `web_portal` | The setup page's captive DNS, answering the access point's address, beside `httpd`; started and stopped with it, and retried by a 2 s `esp_timer` while either half is down (FOLLOUP_UI_PORT §19) |
@@ -111,7 +111,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | `arc_refresh` | 2 | `recording_archive_service` | The card's scan, or its read against the flash's copy of the index: started by `RefreshAsync()` (at `kReady` behind a boot from the copy, and when Archive's count is unknown), by a write the archive's index cannot follow, and by an Archive whose move failed; one at a time, it scans again for a request made while it ran, and ends with the last; it runs the consumer's event handler — `folloup`'s live model, which takes the lock before drawing Home |
 | `arc_move` | 2 | `recording_archive_service` | Archive's moves on the card, five recordings a hold of the bus, on a PSRAM stack; ends with the Archive; runs the progress handler and the event handler (APP_ARCHITECTURE §12) |
 | `arc_cache` | 1 | `recording_archive_service` | Writes the index's copy to the flash once no change has come for 3 s, on an internal stack; ends when nothing is due |
-| `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting or dropping a card that came or went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists in and redraws the one on top under the lock |
+| `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting or dropping a card that came or went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists and Vibe check's ideas in and redraws the one on top under the lock; Vibe check redrawn there reads a new idea on show's one `.txt` from the card, in one hold (FOLLOUP_UI_PORT §19, Whole words) |
 
 - **The refresh blocks LVGL's task.** The flush callback sends each frame on LVGL's own task, under the engine mutex
   and the bus lock, so no key read and no `lv_timer` runs while a refresh is on the glass. A long refresh is a long

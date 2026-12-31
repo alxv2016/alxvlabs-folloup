@@ -1057,6 +1057,58 @@ bool RunMutate(MutateContext *context)
     return true;
 }
 
+struct ReadTranscriptContext {
+    const char *base = nullptr;      // the file's name without its extension
+    bool todos_first = false;        // the index has it in `todos/`: look there first
+    std::string *words = nullptr;
+};
+
+// One `.txt` read whole, from the folder the index names first, then the other. Never ESP_FAIL, ESP_ERR_INVALID_STATE
+// or ESP_ERR_TIMEOUT: RunWithMountedFilesystem retries those after a remount, which moves the mount's generation and so
+// sets the index aside (APP_ARCHITECTURE §12) — one unreadable file would cost a whole read of the card on every show.
+esp_err_t ReadTranscriptOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *read = static_cast<ReadTranscriptContext *>(context);
+    if (mount_point == nullptr || read == nullptr || read->base == nullptr || read->words == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const char *folders[2] = {"recordings", "todos"};
+    if (read->todos_first) {
+        std::swap(folders[0], folders[1]);
+    }
+    for (const char *folder : folders) {
+        const std::string path = JoinPath(JoinPath(mount_point, folder), read->base) + ".txt";
+        errno = 0;
+        FILE *file = std::fopen(path.c_str(), "rb");
+        if (file == nullptr) {
+            if (errno == ENOENT) {
+                continue;
+            }
+            ESP_LOGD(kTag, "Transcript of %s did not open: errno %d", read->base, errno);
+            return ESP_ERR_INVALID_RESPONSE;
+        }
+        long size = -1;
+        if (std::fseek(file, 0, SEEK_END) == 0) {
+            size = std::ftell(file);
+        }
+        if (size <= 0 || static_cast<size_t>(size) > kMaxTranscriptBytes) {
+            std::fclose(file);
+            return size < 0 ? ESP_ERR_INVALID_RESPONSE : ESP_ERR_INVALID_SIZE;
+        }
+        std::string words(static_cast<size_t>(size), '\0');
+        const bool whole = std::fseek(file, 0, SEEK_SET) == 0 &&
+                           std::fread(words.data(), 1, words.size(), file) == words.size();
+        std::fclose(file);
+        if (!whole) {
+            ESP_LOGD(kTag, "Transcript of %s did not read", read->base);
+            return ESP_ERR_INVALID_RESPONSE;
+        }
+        *read->words = std::move(words);
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
 struct LoadClipContext {
     const char *recording_id = nullptr;
     recording_service::RecordedClipPtr *out_clip = nullptr;
@@ -2333,6 +2385,47 @@ recording_service::RecordedClipPtr LoadClip(const std::string &recording_id)
     context.out_clip = &clip;
     (void)storage_service::RunWithMountedFilesystem(LoadClipOnMountedFilesystem, &context);
     return clip;
+}
+
+bool ReadTranscript(const std::string &recording_id, std::string *words)
+{
+    if (recording_id.empty() || words == nullptr) {
+        return false;
+    }
+    // No card, or Format SD running: answered at once, never waiting on the card's mutex or trying a mount.
+    const storage_service::Snapshot card = storage_service::GetSnapshot();
+    if (!card.mounted || card.mode == storage_service::Mode::kFormatting) {
+        return false;
+    }
+    std::string base = recording_id;
+    bool todos_first = false;
+    {
+        // The index set aside keeps its entries (ForgetIndexLocked), so its folder is still the best first guess.
+        std::lock_guard<std::mutex> lock(s_mutex);
+        for (const Indexed &indexed : s_index) {
+            if (indexed.id.size() == recording_id.size() &&
+                std::equal(indexed.id.begin(), indexed.id.end(), recording_id.begin())) {
+                base.assign(indexed.base.begin(), indexed.base.end());
+                todos_first = indexed.in_todos;
+                break;
+            }
+        }
+    }
+    std::string read;
+    ReadTranscriptContext context = {};
+    context.base = base.c_str();
+    context.todos_first = todos_first;
+    context.words = &read;
+    const int64_t started_us = esp_timer_get_time();
+    const esp_err_t err = storage_service::RunWithMountedFilesystem(ReadTranscriptOnMountedFilesystem, &context);
+    // The read's size and time, never its words: what showing a recording whole costs (APP_ARCHITECTURE §12).
+    ESP_LOGI(kTag, "Transcript read: %s, %u bytes in %lld ms", err == ESP_OK ? "ok" : esp_err_to_name(err),
+             static_cast<unsigned>(read.size()), static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
+    if (err != ESP_OK) {
+        return false;
+    }
+    *words = std::move(read);
+    return true;
 }
 
 const char *TagName(RecordingTag tag)

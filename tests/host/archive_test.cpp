@@ -56,7 +56,9 @@ void Check(bool ok, const std::string &what)
 std::string s_mount;
 bool s_card_fails = false;
 bool s_card_out = false;  // the card taken out: the storage service says it is not mounted
+bool s_formatting = false;  // Format SD running: the storage service's mode says so
 int s_card_runs = 0;      // each handler the archive ran on the card: a read or a write of it
+esp_err_t s_last_handler_err = ESP_OK;  // what the last handler returned, before any retry the service would make
 std::function<void()> s_mid_listing;  // run once, after the next run on the card
 uint32_t s_mount_generation = 1;      // storage_service::MountGeneration(): a remount adds one
 uint64_t s_card_identity = 0x5d1c0ffee;  // storage_service::CardIdentity(): another card, another value
@@ -147,6 +149,7 @@ esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *conte
         return ESP_FAIL;
     }
     const esp_err_t err = handler(s_mount.c_str(), context);
+    s_last_handler_err = err;
     if (s_mid_listing) {  // a write from another task, landing as this run's reading of the card ends
         std::function<void()> write = std::move(s_mid_listing);
         s_mid_listing = nullptr;
@@ -161,6 +164,7 @@ Snapshot GetSnapshot()
     snapshot.initialized = true;
     snapshot.inserted = !s_card_out;
     snapshot.mounted = !s_card_out;
+    snapshot.mode = s_formatting ? Mode::kFormatting : Mode::kAppMounted;
     return snapshot;
 }
 
@@ -1464,6 +1468,82 @@ void TestReadBehindMeetsCard()
     (void)archive::Refresh();
 }
 
+// ReadTranscript: the words as the card's `.txt` holds them now, in one run on the card, from either folder, whatever
+// the index holds; refused at once with no card or a format running; false for a file missing, empty, too big or
+// unreadable, never with a code the storage service would remount for.
+void TestReadTranscript()
+{
+    const archive::SaveResult note = Save(archive::RecordingTag::kNote);
+    const archive::SaveResult todo = Save(archive::RecordingTag::kTask);
+    Check(archive::SaveTranscript(note.recording_id, "Order the M3 inserts").transcript_saved &&
+              archive::SaveTranscript(todo.recording_id, "Reflow the board").transcript_saved,
+          "two transcripts saved");
+    const fs::path note_txt = fs::path(s_mount) / "recordings" / (note.recording_id + ".txt");
+    const fs::path todo_txt = fs::path(s_mount) / "todos" / (todo.recording_id + ".txt");
+
+    std::string words;
+    int runs = s_card_runs;
+    Check(archive::ReadTranscript(note.recording_id, &words) && words == "Order the M3 inserts" &&
+              s_card_runs == runs + 1,
+          "a Note's words read from recordings/ in one run on the card");
+    Check(archive::ReadTranscript(todo.recording_id, &words) && words == "Reflow the board",
+          "a To-do's words read from todos/");
+
+    // The card's words, not the index's: the file rewritten behind the archive's back reads as it is now.
+    WriteAll(note_txt, "Order the M2 inserts\n");
+    Check(archive::ReadTranscript(note.recording_id, &words) && words == "Order the M2 inserts\n",
+          "the card's words, untrimmed, whatever the index holds");
+    bool indexed = false;
+    for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
+        indexed = indexed || (entry.recording_id == note.recording_id && entry.transcript_text == "Order the M3 inserts");
+    }
+    Check(indexed, "while the listing still gives the index's words");
+
+    words = "kept";
+    runs = s_card_runs;
+    s_card_out = true;
+    Check(!archive::ReadTranscript(note.recording_id, &words) && words == "kept" && s_card_runs == runs,
+          "no card: refused at once, the words untouched, no run on the card");
+    s_card_out = false;
+    s_formatting = true;
+    Check(!archive::ReadTranscript(note.recording_id, &words) && s_card_runs == runs,
+          "a format running: refused at once, no run on the card");
+    s_formatting = false;
+
+    Check(!archive::ReadTranscript("rec_missing", &words) && s_last_handler_err == ESP_ERR_NOT_FOUND,
+          "an id on neither folder is not found");
+    WriteAll(todo_txt, "");
+    Check(!archive::ReadTranscript(todo.recording_id, &words) && s_last_handler_err == ESP_ERR_INVALID_SIZE,
+          "an empty file gives nothing");
+    WriteAll(todo_txt, std::string(archive::kMaxTranscriptBytes + 1, 'x'));
+    Check(!archive::ReadTranscript(todo.recording_id, &words) && words == "kept",
+          "a file over the cap gives nothing");
+    WriteAll(todo_txt, std::string(archive::kMaxTranscriptBytes, 'x'));
+    Check(archive::ReadTranscript(todo.recording_id, &words) && words.size() == archive::kMaxTranscriptBytes,
+          "a file of the cap reads whole");
+
+    // A file the card will not give: false with a code the storage service never remounts for, so the index stands.
+    fs::permissions(note_txt, fs::perms::none);
+    const bool unreadable = !archive::ReadTranscript(note.recording_id, &words);
+    const esp_err_t err = s_last_handler_err;
+    fs::permissions(note_txt, fs::perms::owner_read | fs::perms::owner_write);
+    Check(unreadable && err != ESP_FAIL && err != ESP_ERR_INVALID_STATE && err != ESP_ERR_TIMEOUT,
+          "an unreadable file fails with no code the service retries after a remount");
+    Check(archive::IndexStands(), "and the index still stands");
+    s_card_fails = true;
+    Check(!archive::ReadTranscript(note.recording_id, &words), "a card that fails gives nothing");
+    s_card_fails = false;
+
+    fs::remove(note_txt);
+    Check(!archive::ReadTranscript(note.recording_id, &words), "a transcript gone from the card gives nothing");
+    WriteAll(note_txt, "Order the M2 inserts");
+    archive::InvalidateIndex();
+    Check(archive::ReadTranscript(note.recording_id, &words) && words == "Order the M2 inserts",
+          "the index set aside: still found");
+    Check(!archive::ReadTranscript("", &words) && !archive::ReadTranscript(note.recording_id, nullptr),
+          "no id or nowhere to put the words is refused");
+}
+
 void TestResetForFormat()
 {
     s_events.clear();
@@ -1503,6 +1583,7 @@ int main()
     TestCache();
     TestReadBehindMeetsCard();
     TestJournalMoveFails();
+    TestReadTranscript();
     TestResetForFormat();
 
     fs::remove_all(folder, ec);

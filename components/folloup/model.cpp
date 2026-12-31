@@ -39,6 +39,7 @@ const LiveNotes *s_live_notes = nullptr;
 const LiveTodos *s_live_todos = nullptr;
 const LiveIdeas *s_live_ideas = nullptr;
 const LiveSticky *s_live_sticky = nullptr;
+const LiveWords *s_live_words = nullptr;
 const LiveSummary *s_live_summary = nullptr;
 const LiveTranscribe *s_live_transcribe = nullptr;
 const LiveRecord *s_live_record = nullptr;
@@ -235,9 +236,19 @@ const StickyData &Sticky()
     return s_live_sticky != nullptr ? s_live_sticky->read() : kNoSticky;
 }
 
+const char *StickyTranscript(int index)
+{
+    return s_live_sticky != nullptr && s_live_sticky->whole != nullptr ? s_live_sticky->whole(index) : nullptr;
+}
+
 void SetLiveSticky(const LiveSticky *live)
 {
     s_live_sticky = live;
+}
+
+void SetLiveWords(const LiveWords *live)
+{
+    s_live_words = live;
 }
 
 // The card's list, and the request a save or an Open started (FOLLOUP_UI_PORT §19, slice 5).
@@ -552,6 +563,12 @@ const FollowupItem *CopyLive(const FollowupItem &found, const char *&day)
     return &s_live_copy.item;
 }
 
+// The card's whole words for the recording, or nullptr: the list's then stand.
+const char *ReadWhole(const char *recording_id)
+{
+    return s_live_words != nullptr && s_live_words->read != nullptr ? s_live_words->read(recording_id) : nullptr;
+}
+
 // A recording's transcript, copied into Details' own copy.
 void TakeLiveWords(const char *words)
 {
@@ -571,7 +588,8 @@ void SyncDetails()
         const char *day = nullptr;
         const FollowupItem *found = FindInLists(s_details.item.recording_id, day);
         if (found != nullptr && found->body == FollowupBody::kTranscript) {
-            TakeLiveWords(found->words);
+            const char *whole = ReadWhole(s_details.item.recording_id);  // the words just written to the card
+            TakeLiveWords(whole != nullptr ? whole : found->words);
         }
     }
     s_details.gemini = LiveGeminiReady();
@@ -616,6 +634,11 @@ bool OpenDetails(const char *recording_id)
     // (FOLLOUP_UI_PORT §19): a follow-up the old completed, `follow_up` cleared, stands in Follow-ups with no pin.
     const bool pinned = found->pinned;
     found = CopyLive(*found, day);
+    // Details shows the words whole: the card's, the list's when the card cannot give them (FOLLOUP_UI_PORT §19).
+    if (const char *whole = transcript ? ReadWhole(found->recording_id) : nullptr; whole != nullptr) {
+        s_live_copy.words = whole;
+        s_live_copy.item.words = s_live_copy.words.c_str();
+    }
     // An outcome of Details' own that was told is over: no Open shows it again. Its generation stays, so the next request's is new.
     if ((s_details_own.phase == TranscribePhase::kSucceeded || s_details_own.phase == TranscribePhase::kFailed) && s_details_own.told) {
         s_details_own = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, s_details_own.generation, false};

@@ -555,8 +555,10 @@ std::vector<archive::RecordingEntry> FilterWindowedEntries(const std::vector<arc
     return filtered;
 }
 
-// The transcribed recordings as sources. An audio-only one is counted as missing and skipped: summarizing never
-// transcribes, as the old's did not — one Gemini request a recording is slow, and one failure would sink the run.
+// The transcribed recordings as sources, each one's words whole from the card, one file a hold of the bus, or the
+// index's when the card cannot give them (FOLLOUP_UI_PORT §19, Whole words). An audio-only one is counted as missing
+// and skipped, read nowhere: summarizing never transcribes, as the old's did not — one Gemini request a recording is
+// slow, and one failure would sink the run.
 std::vector<SourceEntry> CollectSourceEntries(const std::vector<archive::RecordingEntry> &entries,
                                               CacheMetadata *metadata)
 {
@@ -566,6 +568,11 @@ std::vector<SourceEntry> CollectSourceEntries(const std::vector<archive::Recordi
         if (transcript.empty()) {
             ++metadata->missing_transcript_item_count;
             continue;
+        }
+        if (std::string whole; archive::ReadTranscript(entry.recording_id, &whole)) {
+            if (std::string trimmed = TrimCopy(whole); !trimmed.empty()) {
+                transcript = std::move(trimmed);
+            }
         }
         ++metadata->transcript_item_count;
         sources.push_back({ResolveEntryUnixSeconds(entry), std::move(transcript), entry.metadata, 0, 0});
@@ -850,6 +857,7 @@ bool RequestSummary(SummaryKind kind)
     return false;
 }
 
+// Counted from the index's words, reading no card: a recording has words there exactly when it has a transcript.
 int CountSources(const std::vector<archive::RecordingEntry> &entries, SummaryKind kind, int64_t now)
 {
     const int64_t cutoff = WindowCutoff(now);

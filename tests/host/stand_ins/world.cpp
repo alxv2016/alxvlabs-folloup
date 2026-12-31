@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 
 #include "app_hooks.h"
@@ -25,6 +26,9 @@ namespace world {
 
 bool mounted, card_changed, refresh_ok, write_ok, write_busy, formatting, stats_ok;
 std::vector<archive::RecordingEntry> listing;
+std::map<std::string, std::string> card_words;
+bool words_read_ok;
+std::vector<std::string> words_reads;
 esp_err_t list_status, format_answer;
 int save_fails_at, used_percent;
 uint64_t free_bytes, total_bytes;
@@ -256,6 +260,9 @@ void ResetCard()
     card_changed = false;
     refresh_ok = true;
     listing.clear();
+    card_words.clear();
+    words_read_ok = true;
+    words_reads.clear();
     list_status = ESP_OK;
     write_ok = true;
     save_fails_at = 0;
@@ -605,6 +612,32 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
         *status = list_status;
     }
     return list_status == ESP_OK && mounted ? listing : std::vector<RecordingEntry>();
+}
+// As the archive's own: refused with no card or during a format, before any read; otherwise one read, logged in
+// words_reads, of card_words' entry for the id, else the listed recording's transcript; nothing there fails.
+bool ReadTranscript(const std::string &recording_id, std::string *words)
+{
+    if (recording_id.empty() || words == nullptr || !mounted || formatting) {
+        return false;
+    }
+    words_reads.push_back(recording_id);
+    if (!words_read_ok) {
+        return false;
+    }
+    if (const auto found = card_words.find(recording_id); found != card_words.end()) {
+        if (found->second.empty()) {
+            return false;
+        }
+        *words = found->second;
+        return true;
+    }
+    for (const RecordingEntry &entry : listing) {
+        if (entry.recording_id == recording_id && entry.metadata.has_transcript && !entry.transcript_text.empty()) {
+            *words = entry.transcript_text;
+            return true;
+        }
+    }
+    return false;
 }
 namespace {
 template <typename Change>

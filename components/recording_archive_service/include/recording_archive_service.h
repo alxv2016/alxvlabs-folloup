@@ -211,6 +211,15 @@ bool DeleteRecording(const std::string &recording_id);
 // Reads a recording's WAV back into a clip (to transcribe it again); nullptr when it cannot be read.
 recording_service::RecordedClipPtr LoadClip(const std::string &recording_id);
 
+// The longest transcript ReadTranscript reads: twice the 32 KB Gemini may answer with (FOLLOUP_UI_PORT §19, Transcribe).
+constexpr size_t kMaxTranscriptBytes = 64 * 1024;
+// A recording's transcript as its `.txt` on the card holds it, untrimmed: the words a screen or a summary shows whole,
+// read from the card on the caller's task in one hold of the bus, never from the index. The folder the index has it in
+// is tried first, then the other. False, *words untouched: at once, touching no bus, with no card mounted or Format SD
+// running; when neither folder holds the file; when it is empty or over kMaxTranscriptBytes; or when the card fails
+// reading it, never retried after a remount, which would set the index aside (APP_ARCHITECTURE §12).
+bool ReadTranscript(const std::string &recording_id, std::string *words);
+
 // Each rewrites one recording's metadata, then follows the index. False when the recording's `.wav` is not found or the
 // write failed.
 bool MarkRecordingCompleted(const std::string &recording_id, bool completed);
