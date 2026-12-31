@@ -110,13 +110,16 @@ std::vector<std::string> s_touched;
 constexpr size_t kMostChanged = 8;
 
 // The index's copy in the flash (index_cache.h; APP_ARCHITECTURE §12). Under s_mutex. Every change to the index marks
-// the copy due; the cache task writes it once no change has come for kCacheQuietUs.
+// the copy due; the cache task writes it once no change has come for kCacheQuietUs, or at once with a new recording in
+// it: a check never brings in a recording the copy lacks, so one lost to a power cut would be gone from the lists.
 bool s_cache_due = false;  // the index changed since the copy was written
+bool s_cache_now = false;  // a write or a check added a recording since: the copy waits for no quiet
 std::vector<uint64_t> s_cache_clear;  // the cards a format emptied: no copy of theirs may load
 bool s_cache_running = false;
 int64_t s_cache_change_us = 0;
 std::mutex s_cache_write_mutex;  // one writer of the flash at a time: the task, or FlushCache
 constexpr int64_t kCacheQuietUs = 3000000;
+constexpr int64_t kCachePollUs = 100000;  // how often a task waiting for quiet looks for a new recording
 // The cache task: its stack in internal RAM, since a flash write turns off the cache PSRAM is read through
 // (APP_ARCHITECTURE §11). Priority 1, under every other task of the app, as the flash's erases are slow. Only the
 // power-off's FlushCache waits on them, and s_cache_write_mutex then lends this task LVGL's priority.
@@ -1759,6 +1762,7 @@ bool WriteCache()
         clear.swap(s_cache_clear);
         save = s_cache_due && s_index_valid && s_index_card != 0;
         s_cache_due = false;
+        s_cache_now = false;
         if (save) {
             EncodeIndexLocked(&payload);
             card = s_index_card;
@@ -1791,7 +1795,8 @@ bool WriteCache()
     return ok;
 }
 
-// Writes the copy once the index has had no change for kCacheQuietUs, and again while changes keep coming.
+// Writes the copy once the index has had no change for kCacheQuietUs, at once with a new recording in it, and again
+// while changes keep coming.
 void CacheTask(void *)
 {
     for (;;) {
@@ -1802,10 +1807,10 @@ void CacheTask(void *)
                 s_cache_running = false;
                 break;
             }
-            wait_us = s_cache_change_us + kCacheQuietUs - esp_timer_get_time();
+            wait_us = s_cache_now ? 0 : s_cache_change_us + kCacheQuietUs - esp_timer_get_time();
         }
         if (wait_us > 0) {
-            vTaskDelay(pdMS_TO_TICKS(wait_us / 1000) + 1);
+            vTaskDelay(pdMS_TO_TICKS(std::min(wait_us, kCachePollUs) / 1000) + 1);
             continue;
         }
         if (!WriteCache()) {  // what it could not write stays due; ending here, the task never spins on a bad flash
@@ -2090,6 +2095,7 @@ void ApplyCheckLocked(const NamesContext &names, const std::vector<ReadAgain> &r
         Indexed *indexed = FindIndexed(base.c_str());
         if (indexed == nullptr) {
             s_index.push_back(std::move(fresh));
+            s_cache_now = true;
             ++counts->changed;
         } else if (!SameRecording(*indexed, fresh)) {
             *indexed = std::move(fresh);
@@ -2492,6 +2498,7 @@ SaveResult SaveClip(const recording_service::RecordedClip &clip, const SaveOptio
             saved.in_todos = IsTodoRecordingTag(options.tag);
             SetIndexedMetadata(&saved, context.written);
             s_index.push_back(std::move(saved));
+            s_cache_now = true;
             return true;
         });
     } else {

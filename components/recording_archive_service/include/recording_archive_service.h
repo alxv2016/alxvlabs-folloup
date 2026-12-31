@@ -211,10 +211,11 @@ bool UnseenCard(uint64_t *card);
 // cards' kept, and the handler fires.
 void ResetForFormat();
 
-// The index's copy in the flash is written on a task of its own once no change to the index has come for 3 s; a write
-// the flash refused stays due for the next change or FlushCache, which writes it now if one is due: true when nothing
-// is due or it was written. The power-off calls it, so a change made just before is not lost. On the board, call it
-// only from a task whose stack is in internal RAM: a flash write turns off the cache PSRAM sits behind.
+// The index's copy in the flash is written on a task of its own, at once after a new recording and otherwise once no
+// change to the index has come for 3 s; a write the flash refused stays due for the next change or FlushCache, which
+// writes it now if one is due: true when nothing is due or it was written. The power-off calls it, so a change made
+// just before is not lost. On the board, call it only from a task whose stack is in internal RAM: a flash write turns
+// off the cache PSRAM sits behind.
 bool FlushCache();
 
 // Every recording the Sticky lists, Notes, Ideas and To-dos, unsorted, each with its metadata and its snippet: the

@@ -810,7 +810,7 @@ walk on both builds, shipping configuration, 10 loops).
 **The Sticky lists the recordings from an index it keeps, checks the card against it with one listing of the folders,
 and reads a recording's own files only when they are asked for.** Nothing reads the whole card but Scan files, which
 the person starts. Notes, To-dos and Follow-ups are each built in under 0.9 s at every count measured, and a save
-takes at most 1.2 s. The Sticky never moves a recording by itself: Archive in Settings moves those older than the
+takes at most 1.5 s. The Sticky never moves a recording by itself: Archive in Settings moves those older than the
 newest 100, the open ones apart, to a folder on the card that nothing on the Sticky reads (Archive, below). Each cost
 comes from the code's shape.
 
@@ -914,7 +914,17 @@ card's index with no file read** (`index_cache.h`; `partitions.csv`, 8 MB at `0x
 | Whose it is | One card's: `storage_service::CardIdentity()`, a hash of the card's CID, its capacity and its volume's serial number, read at mount. A format makes a new serial from the date and time, so a card formatted elsewhere is a card not seen. With the clock not set, two formats can make the same one. A serial that does not read gives identity 0, for which no copy is loaded or kept. A copy for another card is never loaded. |
 | Which cards | Eight, 1 MB each (`kCards`; `[P]` 2026-12-30, "8 cards (Recommended)"). A card with no copy takes an empty slot, else that of the card used longest ago, told by one sequence over all the slots. A card put back in and loaded is saved again when another was used since, so it is not the next to lose its slot. |
 | How it is written | Into the half of the card's slot not holding its newest copy: erased a sector at a time, then the copy written, then its header last, with the sequence, length, card and both CRCs. A power cut part way leaves the other half whole, and the next boot loads it. When the slot was just taken from another card, that half is the other card's, so the card is one not seen before. |
-| When it is written | Each change to the index marks the copy due; the `arc_cache` task writes it once no change has come for 3 s (`kCacheQuietUs`), so a run of saves writes once. A write the flash refuses stays due for the next change. Power-off writes a change still due before the chip can lose its rail (`archive::FlushCache`, on LVGL's task). Both stacks are in internal RAM, and the copy goes to the flash through a 4 KB internal buffer: a flash write turns off the cache PSRAM sits behind. A write of 208 recordings took 379 to 399 ms; the `arc_cache` task's 4,096-byte stack kept 2,064 B never used (`[MEAS]` 2026-12-31, the V1.0). Format SD clears the formatted card's copies and no other card's: under the identity it had before, when the index was that card's, and under its new one. |
+| When it is written | Each change to the index marks the copy due; the `arc_cache` task writes it once no change has come for 3 s (`kCacheQuietUs`), so a run of marks writes once. A new recording waits for no quiet: its copy is written as soon as the index has it (`s_cache_now`; `[P]` 2026-12-31), from the save or, with no index of this mount, from the check after it. After a restart no check brings in a recording the copy lacks. A write the flash refuses stays due for the next change. Power-off writes a change still due before the chip can lose its rail (`archive::FlushCache`, on LVGL's task). Both stacks are in internal RAM, and the copy goes to the flash through a 4 KB internal buffer: a flash write turns off the cache PSRAM sits behind. Format SD clears the formatted card's copies and no other card's: under the identity it had before, when the index was that card's, and under its new one. |
+
+**A recording is safe from a power cut about 0.2 s after its save is told**, with a reset of the board standing for
+the cut (`[MEAS]` 2026-12-31, a V1.0, five saves at 209 to 213 recordings):
+
+| What | Measured |
+| --- | --- |
+| The write, which starts before the `record: saved` line | 387 to 410 ms, whole 85 to 205 ms after that line; 379 to 399 ms at 208 recordings, with no save beside it |
+| A reset once the copy was whole | Three saves, each listed at the next boot |
+| A reset inside the write | One save: the copy before it loaded whole, and the recording was left out until Scan files |
+| A save, with the write running beside its end | 1,057 to 1,412 ms; 505 to 972 ms on the build of 2026-12-29, at 197 to 203 recordings |
 
 ### Archive
 
@@ -1080,7 +1090,8 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 | Item | Status | Unblocked by |
 | --- | --- | --- |
 | How long a whole Scan files must take: finding each file by name in a full folder is likely most of it (Scan files) | Open | A trace of one hold's opens, by name and by position in the folder |
-| Recordings on a known card that the index lacks, with no toast to say so: copied there on a computer, or saved less than 3 s before the power was cut, when the flash's copy lacks them too. The log alone counts them (The check of the card). A card not seen before counts as known after a restart once anything is saved on it, so one restarted before its toast showed is never told of, and its old summaries show again | Open | The person's word on bringing in a recording saved just before a power cut, and on telling of the rest |
+| Recordings on a known card that the index lacks, with no toast to say so: copied there on a computer, or saved as the power was cut, before the flash's copy with them was whole (The index in the flash). The log alone counts them (The check of the card). A card not seen before counts as known after a restart once anything is saved on it, so one restarted before its toast showed is never told of, and its old summaries show again | Open | The person's word on telling of them |
+| How much of a save's time is the flash's write that runs beside its end (The index in the flash) | Open | Saves timed on one build with the write at once and after its quiet |
 | A recording Archive moves while a list built before it is still on the stack: that list's next write to it fails, as for a recording gone, until the lists rebuild from the index Archive leaves. Read from the code | Open | A walk that archives with a list open beneath Settings |
 | The internal RAM a boot's first listing after a write takes, about 104 B a recording: read from the code, likely each list's second buffer (`s_lists[].buffers` in `live_model.cpp`), whose words are snippets under 512 B, which land in internal RAM. Measured with whole transcripts in the lists | Open | A heap trace across a boot's first and second listing after a write, on the bench build |
 | A card pulled and put back, another card put in, and a card swapped while the chip sleeps: each check is seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card |

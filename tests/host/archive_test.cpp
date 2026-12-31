@@ -13,8 +13,8 @@
 // TestUnseenCard: a card with recordings and no index of it lists none until Scan files, and says so.
 // TestCache holds the index's copy in the flash to its promise, on a stand-in for the flash that keeps NOR's rules:
 // a boot lists from the copy, the check against the card keeps what was written meanwhile, and a copy cut short,
-// corrupt, too big or of another card never loads; eight cards' copies stand apart, a ninth takes the slot of the one
-// used longest ago, and a format clears one card's.
+// corrupt, too big or of another card never loads; a new recording is in it with no wait; eight cards' copies stand
+// apart, a ninth takes the slot of the one used longest ago, and a format clears one card's.
 // TestScanFiles holds Scan files to its promise: the lists match the card only once the whole card is read, any other
 // end leaves them as they were, and nothing on the card is written.
 // host-sources: components/recording_archive_service/recording_archive_service.cpp
@@ -33,6 +33,7 @@
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "../../components/recording_archive_service/index_cache.h"
@@ -84,7 +85,7 @@ void OnEvent(const archive::Event &event, void *context)
 
 bool s_worker_fails = false;  // the next task the archive starts is refused, as xTaskCreateWithCaps refuses one
 
-int s_cache_kicks = 0;  // the cache task asked for: not run when asked, as it waits for quiet; FlushCache writes instead
+int s_cache_kicks = 0;  // the cache task asked for: not run when asked, as it may wait for quiet; a test runs it
 void (*s_cache_task)(void *) = nullptr;  // that task, for a test to run
 
 // The archive's tasks run inline on the test's thread, so an Archive or a scan has ended when its start returns.
@@ -1470,6 +1471,60 @@ void TestCacheUnchangedCard()
           "and once the transcript changed past its snippet, the copy is written again, by the task the check starts");
 }
 
+int64_t s_quiet_ms = 0;  // how long the cache task has waited, in RunCacheTask
+std::function<void()> s_mid_quiet;  // run once, at its first wait
+
+// Runs the cache task to its end, the clock moving on by each of its waits. Returns how long it waited, in ms.
+int64_t RunCacheTask()
+{
+    s_quiet_ms = 0;
+    host_stub::g_task_delay = [](TickType_t ticks) {
+        s_quiet_ms += ticks;
+        host_stub::g_now_us += static_cast<int64_t>(ticks) * 1000;
+        if (const std::function<void()> then = std::exchange(s_mid_quiet, nullptr)) {
+            then();
+        }
+    };
+    s_cache_task(nullptr);
+    host_stub::g_task_delay = nullptr;
+    return s_quiet_ms;
+}
+
+// A new recording reaches the copy with no wait for quiet, as no check brings in one the copy lacks: the power may be
+// cut just after a save. Any other change waits, and so a run of them is written once.
+void TestCacheNewRecording()
+{
+    const OwnCard own("new_recording");
+    if (!own.made()) {
+        return;
+    }
+    Check(archive::CheckCard() && RunCacheTask() >= 0, "the new recording's card is checked");
+    const std::string first = Save(archive::RecordingTag::kNote).recording_id;
+    Check(RunCacheTask() == 0 && CopyLists(first), "a new recording is in the copy with no wait");
+    Reboot();
+    Check(archive::CheckCard() && Listed(first), "so the power cut just after it leaves it listed");
+    (void)RunCacheTask();
+
+    Check(archive::MarkRecordingFollowUp(first, true, false), "a mark");
+    const int64_t quiet = RunCacheTask();
+    Check(quiet >= 3000 && quiet < 3500 && CopyLists(first, "|follow"),
+          "waits for 3 s of quiet: " + std::to_string(quiet) + " ms");
+
+    std::string second;
+    Check(archive::MarkRecordingFollowUp(first, false, false), "another mark, and a save as the task waits");
+    s_mid_quiet = [&] { second = Save(archive::RecordingTag::kTask).recording_id; };
+    const int64_t cut_short = RunCacheTask();
+    Check(cut_short <= 101 && CopyLists(second), "cuts the wait short: " + std::to_string(cut_short) + " ms");
+
+    // Saved under a mount not checked yet, and an older mark written before that check: the check adds the recording,
+    // and its copy waits no longer than a save's.
+    Check(archive::CheckCard() && archive::MarkRecordingFollowUp(first, true, false), "a mark, then a remount");
+    ++s_mount_generation;
+    const std::string third = Save(archive::RecordingTag::kNote).recording_id;
+    Check(RunCacheTask() > 1000, "the mark's copy waits for what is left of its quiet, the recording not in it");
+    Check(archive::CheckCard() && RunCacheTask() == 0 && CopyLists(third), "one a check brings in waits no longer");
+}
+
 // No copy loads for another card or after a format, and a copy too big for its half is not written.
 void TestCacheRefused(const std::vector<std::string> &ids)
 {
@@ -1648,6 +1703,7 @@ void TestCache()
     const std::string saved = TestCacheChecked(ids, counts);
     TestCacheFallsBack(ids, saved);
     TestCacheUnchangedCard();
+    TestCacheNewRecording();
     TestCacheTwoCards();
     TestCacheRefused(ids);
     TestCacheEightCards();
