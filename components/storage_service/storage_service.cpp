@@ -55,7 +55,8 @@ struct QueuedRequest {
 
 bool s_initialized = false;
 esp_err_t s_mount_result = ESP_ERR_INVALID_STATE;
-std::atomic<bool> s_write_busy = false;
+// The operations and formats now on the card: a count, as one may end while another still runs.
+std::atomic<int> s_writes_busy = 0;
 // Card detect as Init found it, then as ReconcileCard last read it: a card is mounted only on the change from out to
 // in, so one that will not mount is not retried on every poll (card_detect.h). Written by Init at kBoardUp, then only
 // by ReconcileCard's one caller, the status task started at kReady.
@@ -119,8 +120,8 @@ uint64_t IdentityOf(const sdmmc_card_t &card, uint32_t volume_serial)
 
 class WriteBusyGuard {
 public:
-    WriteBusyGuard() { s_write_busy.store(true, std::memory_order_relaxed); }
-    ~WriteBusyGuard() { s_write_busy.store(false, std::memory_order_relaxed); }
+    WriteBusyGuard() { s_writes_busy.fetch_add(1, std::memory_order_relaxed); }
+    ~WriteBusyGuard() { s_writes_busy.fetch_sub(1, std::memory_order_relaxed); }
     WriteBusyGuard(const WriteBusyGuard &) = delete;
     WriteBusyGuard &operator=(const WriteBusyGuard &) = delete;
 };
@@ -365,8 +366,13 @@ void RefreshMountedSnapshotAndNotify(esp_err_t error)
     {
         std::lock_guard<std::mutex> card_lock(s_card_mutex);
         std::lock_guard<std::mutex> state_lock(s_state_mutex);
-        s_snapshot.mode = CardMounted() ? Mode::kAppMounted : Mode::kError;
         RefreshSnapshotStorageLocked();
+        if (s_snapshot.mode == Mode::kFormatting) {
+            // An operation that ended beside a format: only CompleteOperation ends the format, or the Sticky could
+            // power off, sleep or start another in the middle of it (FOLLOUP_UI_PORT §19).
+            return;
+        }
+        s_snapshot.mode = CardMounted() ? Mode::kAppMounted : Mode::kError;
         // A status refresh, not an operation's result: a finished format is told once by CompleteOperation, never again
         // on each later read (the old's fix for its format dialog popping on every list).
         SetOperationLocked(Operation::kNone, OperationPhase::kIdle, error);
@@ -579,7 +585,7 @@ bool IsCardInserted()
 
 bool IsWriteBusy()
 {
-    return s_write_busy.load(std::memory_order_relaxed);
+    return s_writes_busy.load(std::memory_order_relaxed) > 0;
 }
 
 Snapshot GetSnapshot()

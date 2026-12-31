@@ -1922,9 +1922,17 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   the mount point too, and ESP-IDF 6.1's FAT driver answers a `mkdir` of its volume's root with EINVAL: the first
   V1.0 walk's format wiped the card and then failed there (2026-12-22, `[FW]`). `storage_service_test` runs the
   worker inline with a `mkdir` that answers so.
-- **While the card formats** it is neither listed nor read, and a write a screen asks for fails at once, as one the
+- **While the card formats** nothing starts a listing or a read of it, and a write a screen asks for fails at once, as one the
   card refused: the format holds the card for seconds, which the write would otherwise wait out on LVGL's task.
 - **Access point** is live (The access point, below). `live_model_test`, `TestSettingsStorage`.
+
+#### Only the format's own outcome ends it
+
+**A card operation that ends while a format runs leaves the card reading as formatting, and tells no event**
+(`storage_service`). It may hold the card as the format is asked for, or get in between two of the format's steps. The
+card also reads as busy from the moment the worker begins the format. If the operation's end counted as the format's,
+the Sticky could power off, sleep or take a second format midway. `FormatOutlastsOtherOperations` in
+`storage_service_test` runs both cases `[HOST]`. Neither is walked on a board.
 
 #### Nothing leaves Settings while a format runs
 

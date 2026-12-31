@@ -67,7 +67,11 @@ void SetEventHandler(EventHandler handler, void *context);
 // read that never waits.
 bool IsMounted();
 bool IsCardInserted();
+// True while any RunWithMountedFilesystem, or a format its worker has begun, is on the card or waits for it. A format
+// still queued shows only in the snapshot's mode.
 bool IsWriteBusy();
+// Its mode is kFormatting from RequestFormatSdCard to the format's own outcome, whatever other operation ends
+// meanwhile; such an operation's end sends no event.
 Snapshot GetSnapshot();
 bool GetStorageStats(StorageStats *stats);
 // Mounts the card if it is not, then runs `handler` with the shared bus held; a failure with the card still in is

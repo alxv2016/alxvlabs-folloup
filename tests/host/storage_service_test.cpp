@@ -5,7 +5,8 @@
 // mount is tried once on arrival, not on every poll), RunWithMountedFilesystem's one retry after a remount when a
 // handler fails with ESP_FAIL and the card is still in, GetStorageStats with and without a mount, and that every bus
 // lock is released. Format SD on its worker, run inline: the default folders made below the mount point and never the
-// mount point itself, which ESP-IDF 6.1's FAT driver refuses with EINVAL, and a folder refused failing the format.
+// mount point itself, which ESP-IDF 6.1's FAT driver refuses with EINVAL, and a folder refused failing the format; and
+// a format read as running, and the card as busy, until its own outcome, whatever operation ends beside it.
 // ListFolder's one pass over a folder's entries on FatFS's fake, with the first and last file found again by name, and
 // the folder calls a handler makes — each file's entry visited, one file's stamp — refused outside the handler and from
 // any task but its own. Init runs once a process, so each boot is a scenario in a child process of its own.
@@ -55,6 +56,7 @@ int s_mounts = 0;           // mount attempts
 int s_unmounts = 0;
 int s_bus_depth = 0;        // the shared bus's lock, held while above 0
 int s_bus_locks = 0;
+void (*s_on_bus_free)() = nullptr;  // runs each time the bus is let go, as another task waiting for it would
 int s_deselects = 0;        // GPIO8, the card's chip select, driven high
 uint64_t s_total_bytes = 1000;
 uint64_t s_free_bytes = 250;
@@ -75,7 +77,7 @@ struct Handler {
     int calls = 0;
     int fail_times = 0;
     esp_err_t fail_with = ESP_FAIL;
-    bool bus_held = true;
+    bool bus_held = true;  // and the card read as busy
     std::string mount_point;
 };
 
@@ -84,7 +86,7 @@ esp_err_t RunHandler(const char *mount_point, void *context)
     auto *handler = static_cast<Handler *>(context);
     ++handler->calls;
     handler->mount_point = mount_point;
-    handler->bus_held = handler->bus_held && s_bus_depth > 0;
+    handler->bus_held = handler->bus_held && s_bus_depth > 0 && storage_service::IsWriteBusy();
     return handler->calls <= handler->fail_times ? handler->fail_with : ESP_OK;
 }
 
@@ -112,6 +114,12 @@ void LockSharedBus()
 void UnlockSharedBus()
 {
     --s_bus_depth;
+    if (s_bus_depth == 0 && s_on_bus_free != nullptr) {
+        void (*const run)() = s_on_bus_free;
+        s_on_bus_free = nullptr;  // what it runs takes the bus and lets it go too
+        run();
+        s_on_bus_free = run;
+    }
 }
 }  // namespace board
 
@@ -512,8 +520,7 @@ void RunWorker()
     }
 }
 
-// A card at boot, formatted: the folders are made below the mount point, the mount point never, and the outcome told.
-void FormatMakesFolders()
+void BootWithWorker()
 {
     host_stub::g_task_create = NoteWorker;
     host_stub::g_queue_create = MakeQueue;
@@ -522,6 +529,69 @@ void FormatMakesFolders()
     ss::SetEventHandler(OnEvent, nullptr);
     s_card_in = true;
     Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+}
+
+// A format under way, as the callers that must wait for it read it.
+bool Formatting()
+{
+    const ss::Snapshot card = ss::GetSnapshot();
+    return card.mode == ss::Mode::kFormatting && card.operation == ss::Operation::kFormatSd &&
+           card.phase == ss::OperationPhase::kStarted;
+}
+
+esp_err_t AskForFormat(const char *, void *context)
+{
+    *static_cast<esp_err_t *>(context) = ss::RequestFormatSdCard();
+    return ESP_OK;
+}
+
+int s_reads_beside = 0;  // operations run between the format's steps
+int s_lost_track = 0;    // those whose end left the format reading as over, or the card as idle
+
+// Another task's operation, let in between two of the format's steps; every second one fails once and remounts.
+void ReadBesideTheFormat()
+{
+    Handler read;
+    read.fail_times = s_reads_beside++ % 2;
+    (void)ss::RunWithMountedFilesystem(RunHandler, &read);
+    s_lost_track += Formatting() && ss::IsWriteBusy() ? 0 : 1;
+}
+
+// The card's other operations end while a format runs, and the format still reads as running until its own outcome.
+void FormatOutlastsOtherOperations()
+{
+    BootWithWorker();
+    esp_err_t asked = ESP_FAIL;
+    Check(ss::RunWithMountedFilesystem(AskForFormat, &asked) == ESP_OK && asked == ESP_OK,
+          "Format SD asked for while an operation has the card");
+    Check(Formatting(), "the operation ends: the card still reads as formatting");
+    Check(s_events == 2 && s_last_event.phase == ss::OperationPhase::kStarted,
+          "and its end tells nothing over the format's start");
+    Check(ss::RequestFormatSdCard() == ESP_ERR_INVALID_STATE, "a second format is refused");
+    Check(ss::RecoverAfterLightSleep() == ESP_OK && Formatting(), "a remount leaves the format running too");
+    s_card_in = false;
+    Check(ss::RecoverAfterLightSleep() == ESP_OK && Formatting() && !ss::GetSnapshot().inserted,
+          "a card taken out shows as out, the format still running");
+    s_card_in = true;
+
+    s_on_bus_free = ReadBesideTheFormat;
+    RunWorker();
+    s_on_bus_free = nullptr;
+    Check(s_reads_beside == 4, "an operation between each of the format's steps and after the last");
+    Check(s_lost_track == 0, "none ends the format or leaves the card reading as idle");
+    Check(s_last_event.operation == ss::Operation::kFormatSd && s_last_event.phase == ss::OperationPhase::kSucceeded,
+          "the format's own outcome is told");
+    Check(ss::GetSnapshot().mode == ss::Mode::kAppMounted && !ss::IsWriteBusy(), "then the card is free");
+    Handler after;
+    Check(ss::RunWithMountedFilesystem(RunHandler, &after) == ESP_OK &&
+              ss::GetSnapshot().operation == ss::Operation::kNone,
+          "and the next operation clears the outcome, as before");
+}
+
+// A card at boot, formatted: the folders are made below the mount point, the mount point never, and the outcome told.
+void FormatMakesFolders()
+{
+    BootWithWorker();
     const uint32_t generation = ss::MountGeneration();
     const uint64_t identity = ss::CardIdentity();
     Check(ss::RequestFormatSdCard() == ESP_OK && s_worker != nullptr, "Format SD queued on the worker");
@@ -767,6 +837,7 @@ int main()
     InChild(CardAtBoot, "a card at boot");
     InChild(BadCardAtBoot, "a bad card at boot");
     InChild(FormatMakesFolders, "Format SD makes the folders");
+    InChild(FormatOutlastsOtherOperations, "a format outlasts the card's other operations");
     InChild(ListFolderReadsEntries, "a folder listed by FatFs");
     InChild(ListFolderTimesWholeNames, "a folder's names timed only when whole");
     InChild(FolderCallsInAHandler, "the folder calls a handler makes");
