@@ -22,8 +22,10 @@
 
 #include "board.h"
 #include "board_config.h"
+#include "diskio_sdmmc.h"
 #include "driver/gpio.h"
 #include "esp_vfs_fat.h"
+#include "ff.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "storage_service.h"
@@ -142,6 +144,65 @@ esp_err_t esp_vfs_fat_info(const char *, uint64_t *out_total_bytes, uint64_t *ou
     *out_total_bytes = s_total_bytes;
     *out_free_bytes = s_free_bytes;
     return ESP_OK;
+}
+
+namespace {
+// The card's folders as FatFs reads them: a folder's path, as "<drive>:/<name>", and its entries in order.
+struct FakeEntry {
+    const char *name;
+    uint64_t size;
+    WORD date;
+    WORD time;
+    BYTE attrib;
+};
+std::string s_listed_path;                // the path the last f_opendir was given
+std::vector<FakeEntry> s_entries;         // what the folder holds
+bool s_folder_exists = true;
+int s_readdir_fails_at = -1;              // f_readdir answers FR_DISK_ERR at this entry; -1 for never
+bool s_listed_with_bus = true;            // every folder call ran with the bus held
+int s_open_dirs = 0;                      // opened and not yet closed
+}  // namespace
+
+BYTE ff_diskio_get_pdrv_card(const sdmmc_card_t *card)
+{
+    return card == &s_card ? 1 : 0xFF;  // the card on drive 1, so a path that assumed drive 0 shows
+}
+
+FRESULT f_opendir(FF_DIR *dp, const TCHAR *path)
+{
+    s_listed_path = path;
+    s_listed_with_bus = s_listed_with_bus && s_bus_depth > 0;
+    if (!s_folder_exists) {
+        return FR_NO_PATH;
+    }
+    dp->position = 0;
+    ++s_open_dirs;
+    return FR_OK;
+}
+
+FRESULT f_readdir(FF_DIR *dp, FILINFO *fno)
+{
+    s_listed_with_bus = s_listed_with_bus && s_bus_depth > 0;
+    if (dp->position == s_readdir_fails_at) {
+        return FR_DISK_ERR;
+    }
+    if (dp->position >= static_cast<int>(s_entries.size())) {
+        fno->fname[0] = '\0';  // the end of the folder
+        return FR_OK;
+    }
+    const FakeEntry &entry = s_entries[dp->position++];
+    std::snprintf(fno->fname, sizeof fno->fname, "%s", entry.name);
+    fno->fsize = entry.size;
+    fno->fdate = entry.date;
+    fno->ftime = entry.time;
+    fno->fattrib = entry.attrib;
+    return FR_OK;
+}
+
+FRESULT f_closedir(FF_DIR *)
+{
+    --s_open_dirs;
+    return FR_OK;
 }
 
 namespace {
@@ -410,6 +471,55 @@ void FormatMakesFolders()
           "a folder the card refuses: the format fails at it, and says so");
 }
 
+// A card at boot, a folder listed by FatFs: files counted with their sizes and dates from the entries, folders skipped,
+// the path on the card's own drive, the bus held throughout, and a missing folder or a failed read told apart.
+void ListFolderReadsEntries()
+{
+    s_card_in = true;
+    Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    // 2026-12-30 14:07:22: year 46 since 1980, month 12, day 30; hour 14, minute 7, second 22 / 2.
+    const WORD date = static_cast<WORD>(46 << 9 | 12 << 5 | 30);
+    const WORD time = static_cast<WORD>(14 << 11 | 7 << 5 | 11);
+    s_entries = {{"rec_1_2.wav", 48044, date, time, 0},
+                 {"old", 0, date, time, AM_DIR},
+                 {"rec_1_2.json", 0, 0, 0, 0},
+                 {"rec_1_2.txt", 312, date, time, 0}};
+    ss::FolderListing listing;
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK, "a folder listed");
+    Check(s_listed_path == "1:/recordings", "on the card's own drive, not the mount point: " + s_listed_path);
+    Check(listing.files == 3 && listing.sized == 2 && listing.dated == 2,
+          "three files, the folder skipped; two sized, two dated");
+    Check(listing.sample_size == 48044 && listing.sample_date == date && listing.sample_time == time &&
+              std::strcmp(listing.sample_name, "rec_1_2.wav") == 0,
+          "the first file's size, date, time and name");
+    Check(s_listed_with_bus && s_open_dirs == 0, "listed with the bus held, the folder closed");
+
+    s_folder_exists = false;
+    Check(ss::ListFolder("todos", &listing) == ESP_ERR_NOT_FOUND, "a missing folder is not found");
+    Check(listing.files == 0, "and counts nothing");
+    s_folder_exists = true;
+
+    s_readdir_fails_at = 1;
+    const int mounts = s_mounts;
+    Check(ss::ListFolder("recordings", &listing) == ESP_FAIL, "a read that fails mid-folder fails");
+    Check(s_mounts == mounts + 1 && s_open_dirs == 0, "after the one retry's remount, each folder closed");
+    s_readdir_fails_at = -1;
+
+    // A first name longer than the listing keeps is cut to 47 characters and ended.
+    const std::string long_name(60, 'x');
+    s_entries = {{long_name.c_str(), 10, date, time, 0}};
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.files == 1, "a long name listed");
+    Check(std::string(listing.sample_name) == long_name.substr(0, sizeof listing.sample_name - 1),
+          "and cut to fit: " + std::string(listing.sample_name));
+    s_entries.clear();
+    Check(ss::ListFolder("todos", &listing) == ESP_OK && listing.files == 0 && listing.sample_name[0] == '\0',
+          "an empty folder lists no files and no first name");
+
+    Check(ss::ListFolder(nullptr, &listing) == ESP_ERR_INVALID_ARG && ss::ListFolder("todos", nullptr) ==
+              ESP_ERR_INVALID_ARG,
+          "no folder or no listing is refused");
+}
+
 // Runs one boot in a child process and adds its checks to the parent's; a child that crashes fails.
 void InChild(void (*scenario)(), const char *name)
 {
@@ -452,6 +562,7 @@ int main()
     InChild(CardAtBoot, "a card at boot");
     InChild(BadCardAtBoot, "a bad card at boot");
     InChild(FormatMakesFolders, "Format SD makes the folders");
+    InChild(ListFolderReadsEntries, "a folder listed by FatFs");
     std::printf("storage service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

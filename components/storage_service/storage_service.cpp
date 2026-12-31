@@ -4,8 +4,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 #include <sys/stat.h>
 
@@ -19,6 +22,7 @@
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
+#include "diskio_sdmmc.h"  // after ff.h, whose types it uses
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -417,6 +421,54 @@ void Worker(void *)
     }
 }
 
+struct ListFolderContext {
+    const char *folder = nullptr;
+    FolderListing *listing = nullptr;
+};
+
+// Under RunWithMountedFilesystem's bus and card lock. FatFS names the volume by its drive number, not the VFS mount
+// point, so the path is "<drive>:/<folder>". The entries are on the heap: FILINFO holds a whole long name.
+esp_err_t ListFolderOnMountedFilesystem(const char *, void *context)
+{
+    auto *args = static_cast<ListFolderContext *>(context);
+    FolderListing &out = *args->listing;
+    out = {};
+    char path[64];
+    std::snprintf(path, sizeof path, "%u:/%s", static_cast<unsigned>(ff_diskio_get_pdrv_card(s_card)), args->folder);
+    const std::unique_ptr<FF_DIR> dir(new (std::nothrow) FF_DIR());
+    const std::unique_ptr<FILINFO> info(new (std::nothrow) FILINFO());
+    if (dir == nullptr || info == nullptr) {
+        return ESP_ERR_NO_MEM;
+    }
+    const int64_t started_us = esp_timer_get_time();
+    FRESULT res = f_opendir(dir.get(), path);
+    if (res == FR_OK) {
+        while ((res = f_readdir(dir.get(), info.get())) == FR_OK && info->fname[0] != '\0') {
+            if ((info->fattrib & AM_DIR) != 0) {
+                continue;
+            }
+            if (out.files == 0) {
+                out.sample_size = static_cast<uint32_t>(info->fsize);
+                out.sample_date = info->fdate;
+                out.sample_time = info->ftime;
+                // Cut to fit by length: snprintf's cut is a build error under -Werror=format-truncation.
+                const size_t length = strnlen(info->fname, sizeof out.sample_name - 1);
+                std::memcpy(out.sample_name, info->fname, length);
+                out.sample_name[length] = '\0';
+            }
+            ++out.files;
+            out.sized += info->fsize > 0 ? 1 : 0;
+            out.dated += info->fdate != 0 ? 1 : 0;
+        }
+        f_closedir(dir.get());
+    }
+    out.elapsed_us = esp_timer_get_time() - started_us;
+    if (res == FR_NO_PATH || res == FR_NO_FILE) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return res == FR_OK ? ESP_OK : ESP_FAIL;
+}
+
 }  // namespace
 
 esp_err_t Init()
@@ -634,6 +686,15 @@ const char *MountPoint()
 uint64_t CardIdentity()
 {
     return s_card_identity.load();
+}
+
+esp_err_t ListFolder(const char *folder, FolderListing *listing)
+{
+    if (folder == nullptr || listing == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    ListFolderContext context = {.folder = folder, .listing = listing};
+    return RunWithMountedFilesystem(ListFolderOnMountedFilesystem, &context);
 }
 
 uint32_t MountGeneration()

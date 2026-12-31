@@ -94,6 +94,24 @@ uint32_t MountGeneration();
 // differently. Read under no lock, so it may be called from a handler RunWithMountedFilesystem runs. The archive keys
 // its cache in the flash by it (APP_ARCHITECTURE §12).
 uint64_t CardIdentity();
+
+// One FatFS pass over a folder below the mount point, reading each file's name, size and modified time from the
+// folder's own entries and opening no file. It times what a quick check of the archive's index against the card would
+// cost. Kept for the bench's `index scan` (APP_ARCHITECTURE §12); nothing on the card changes.
+struct FolderListing {
+    int files = 0;               // entries that are files; folders are skipped
+    int sized = 0;               // files whose entry gives a size above 0
+    int dated = 0;               // files whose entry gives a modified date (FAT's packed date is not 0)
+    int64_t elapsed_us = 0;      // from f_opendir to f_closedir, with the bus already held
+    uint32_t sample_size = 0;    // the first file's size, in bytes
+    uint16_t sample_date = 0;    // the first file's FAT date: year since 1980 << 9 | month << 5 | day
+    uint16_t sample_time = 0;    // and FAT time: hour << 11 | minute << 5 | second / 2
+    char sample_name[48] = {};   // and name, cut to fit
+};
+// ESP_ERR_NOT_FOUND when the folder is missing or no card is in, ESP_FAIL when FatFS fails mid-pass. It runs through
+// RunWithMountedFilesystem, so a failed pass is tried once more after a remount, which moves MountGeneration() and so
+// sets the archive's index aside.
+esp_err_t ListFolder(const char *folder, FolderListing *listing);
 const char *ModeName(Mode mode);
 const char *OperationName(Operation operation);
 const char *OperationPhaseName(OperationPhase phase);

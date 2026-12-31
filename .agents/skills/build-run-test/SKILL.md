@@ -118,7 +118,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget, page and index forget
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget, page and index forget|count|archive|restore|scan
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)
@@ -240,7 +240,10 @@ write scans the card on the `arc_refresh` worker, which logs `arc_refresh: N B o
 is read against the flash's copy); `index archive` runs Archive with no Settings button, `@index archive started`
 then a line `@index archive <outcome> <moved> of <total>` before each hold after the first and at its end; and
 `index restore` moves every archived recording back, `@index restored <n>`. Archive and restore move a person's
-recordings on the card: run them only when the task asks.
+recordings on the card: run them only when the task asks. `index scan` changes nothing: it lists the recordings and
+todos folders with FatFS, one hold of the bus each, and answers `@index scan <folder> <files> files in <ms> ms,
+<sized> sized, <dated> dated, first <name> <bytes> B <date> <time>` for each, `@index scan <folder> 0 files in <ms>
+ms` for an empty one, or `@index scan <folder> error <why>`.
 
 ```sh
 python tests/bench/console_word.py --listen 3 index forget   # then a write: a mark, a save
@@ -271,6 +274,12 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
 
 ## Traps
 
+- **A new bench subword is missing from a list of its word's subwords** → each word's subwords are listed in many
+  places: APP_ARCHITECTURE §4's switch table, the Kconfig prompt and help, the word's header, `sdkconfig.bench`, the
+  README, this skill's console block and help line, the bench-runner's description, the word's usage string and host
+  test, the guard's trace pattern (`INDEX_WORDS` for `index`) and HARNESS §2.6, which lists what the guard keeps →
+  `git grep` an existing subword beside the word's name, and add the new one to each hit, the guard and HARNESS §2.6
+  together with the person's yes.
 - **A host test fails to link, `Undefined symbols` for `ui::` and `widgets::`** → its `// host-sources:` line was
   wrapped onto the next comment lines: `run.sh` reads only that one line → keep `// host-sources:` on one line however
   long, and leave it out of any comment rewrap.

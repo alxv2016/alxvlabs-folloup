@@ -1,8 +1,9 @@
 // Host test of the archive's bench word (components/folloup/index_bench.cpp), on the computer with no board: the
 // `index` console word against a stand-in for the archive. It checks that `index forget` sets the archive's index aside
 // once and answers `@index forgotten`, that `index count`, `index archive` and `index restore` answer what the archive
-// returned in the bench's lines, and that `index` alone or with another subword answers its error with the usage and
-// changes nothing (APP_ARCHITECTURE §12).
+// returned in the bench's lines, that `index scan` answers each folder the storage service listed, with the first
+// file's FAT date and time unpacked, or the folder's error, and that `index` alone or with another subword answers its
+// error with the usage and changes nothing (APP_ARCHITECTURE §12).
 // host-sources: tests/host/stubs/bench/index_bench.cpp components/app_hooks/app_hooks.cpp
 // Build and run: bash tests/host/run.sh index_bench
 
@@ -13,6 +14,7 @@
 
 #include "app_hooks.h"
 #include "recording_archive_service.h"
+#include "storage_service.h"
 
 #define CONFIG_FOLLOUP_BENCH_INDEX_WORD 1
 #include "../../components/folloup/index_bench.h"
@@ -91,6 +93,31 @@ int RestoreArchived()
 }
 }  // namespace recording_archive_service
 
+namespace storage_service {
+std::string s_listed;      // the folders ListFolder was asked for, in order
+bool s_todos_empty = false;  // the todos folder lists with no files; else it fails
+
+// The recordings folder listed, 2026-12-30 14:07:22 its first file's time; the todos folder failed, or empty.
+esp_err_t ListFolder(const char *folder, FolderListing *listing)
+{
+    s_listed += std::string(folder) + ";";
+    *listing = {};
+    if (std::string(folder) != "recordings") {
+        listing->elapsed_us = 2'340;
+        return s_todos_empty ? ESP_OK : ESP_FAIL;
+    }
+    listing->files = 618;
+    listing->sized = 412;
+    listing->dated = 618;
+    listing->elapsed_us = 168'470;
+    listing->sample_size = 48044;
+    listing->sample_date = static_cast<uint16_t>(46 << 9 | 12 << 5 | 30);
+    listing->sample_time = static_cast<uint16_t>(14 << 11 | 7 << 5 | 11);
+    std::snprintf(listing->sample_name, sizeof listing->sample_name, "%s", "rec_1_2.wav");
+    return ESP_OK;
+}
+}  // namespace storage_service
+
 int main()
 {
     namespace archive = recording_archive_service;
@@ -111,7 +138,18 @@ int main()
     Check(Run("index restore") == "@index restored 105\n", "index restore answers how many moved back");
     Check(archive::s_restores == 1, "and restores once");
 
-    const char *usage = "(try: index forget|count|archive|restore)\n";
+    const std::string scanned = Run("index scan");
+    Check(scanned == "@index scan recordings 618 files in 168.4 ms, 412 sized, 618 dated, first rec_1_2.wav 48044 B "
+                     "2026-12-30 14:07:22\n@index scan todos error ESP_FAIL\n",
+          "index scan answers each folder's listing, its first file's date unpacked, and a folder that failed: " +
+              scanned);
+    Check(storage_service::s_listed == "recordings;todos;", "and lists the recordings folder, then todos");
+    storage_service::s_todos_empty = true;
+    const std::string empty = Run("index scan");
+    Check(empty.ends_with("\n@index scan todos 0 files in 2.3 ms\n"),
+          "an empty folder answers its count and time, with no first file: " + empty);
+
+    const char *usage = "(try: index forget|count|archive|restore|scan)\n";
     const std::string alone = Run("index");
     Check(alone == std::string("@index error no subword ") + usage, "index alone answers its usage: " + alone);
     const std::string other = Run("index drop");
