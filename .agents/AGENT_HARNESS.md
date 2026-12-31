@@ -909,7 +909,7 @@ each command, and the exit codes follow it.
 | `decline <file> "<their words>" --kind <kind> --route <r> [--judge <agent>] [--edit <path>]` | Records the person's no to a draft or the built screen, in the task and the judgements log, routed like a lesson (§9.2); that file is never approved |
 | `kitlog "<file: what it now does; …>"` | Logs a change to a skill or an agent in `.agents/evals/actions.jsonl`, with its files; refuses a summary that leaves a changed file unnamed. `finish` waits for a log that covers the files as they are (§11.3) |
 | `kitdiff <out.diff>` | Writes the whole diff of the skills and agents — tracked changes and every new file in full — to show the person on request |
-| `decision "<text>"` | Records the person's word for this task; judges read it in `status` and do not block on it |
+| `decision "<text>" [--by agent]` | Records the person's word for this task; judges read it in `status` and do not block on it. `--by agent` records a note of the agent's own instead, which `finish` labels as the agent's and which settles nothing |
 | `target --where … --build … [--health-exit N] [--walk "<what>" --walk-exit N]` | Records what ran on the target, against a fingerprint of the deployed code — a `--walk` only when the guard logged one since the last edit to the code — and logs every run with how many findings and decisions were recorded by then. A walk and a health check that both exit `0` stand for the sign-off where `WALK_SIGNS_OFF` is set |
 | `signoff "<text>"` | Records the person's yes on the target, in their words; refuses when nothing ran there or the code changed since |
 | `finding "<text>" --route <r> [--source person\|agent] [--judge <j> --caught yes\|no] [--for-run N] [--supersedes "<start>"]` | Records a lesson in the task and the judgements log (§9.2); `--for-run N`, for a lesson recorded after run N on the target, closes the gap before that run; `--supersedes` retires an earlier lesson no change can meet (§9.4) |
@@ -1040,6 +1040,7 @@ the file and open it, and a screenshot named that way often goes unlooked at.
 - Review: <judge> pass — <note>
 - Approved by the person: <kind> <file>
 - Decided by the person: <text>
+- Noted by the agent: <text>
 - Target: <build> on <where>; health check exit <n>; walk "<what>" exit <n> — <what was read>
 - Signed off on the target by the person: <their words>
 - No sign-off asked: built, run and walked on the target, which stands for it

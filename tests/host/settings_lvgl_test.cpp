@@ -27,7 +27,9 @@
 #include "design_tokens.h"
 #include "esp_timer.h"
 #include "../../components/app_shell/screen_home.h"
+#include "../../components/folloup/archive_news.h"
 #include "../../components/folloup/footer.h"
+#include "../../components/folloup/greetings.h"
 #include "../../components/folloup/hands_free.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/lock_screen.h"
@@ -266,6 +268,7 @@ void SaveBoxes(const std::string &name)
     boxes.Add("sd_bar", p.sd_bar.root);
     boxes.Add("sd_label", p.sd_label);
     boxes.Add("sd_free", p.sd_free);
+    boxes.Add("archive", p.archive);
     boxes.Add("format", p.format);
     boxes.Add("setup_guide", p.setup_guide);
     boxes.Add("footer", p.footer);
@@ -633,16 +636,16 @@ void TestLayout()
           "the rows read Mic On and Wake word On, a new Sticky's");
     Check(vrule.x1 == 28 && vrule.x2 == 451 && vrule.H() == 2 && vrule.y1 == wake.y1 - 1, "the same hairline stands between them (y " + N(vrule.y1) + ")");
     Check(Hidden(p.wake_word.reason), "no reason under Wake word while Mic is on");
-    // Storage follows at once: the page is one column, and Setup guide is cut by its foot.
-    Check(Coords(p.h_storage).y1 == 476 && Coords(p.format).y1 == 608 && Coords(p.setup_guide).y1 == 684 && Coords(p.setup_guide).y2 > band.y2,
-          "Storage stands under Voice, from y 476, Format SD at 608, Setup guide from 684 and cut at the foot (" + N(Coords(p.h_storage).y1) + ", " + N(Coords(p.format).y1) + ", " + N(Coords(p.setup_guide).y1) + ")");
+    // Storage follows at once: the page is one column, Format SD is cut by its foot and Setup guide is past it.
+    Check(Coords(p.h_storage).y1 == 476 && Coords(p.archive).y1 == 608 && Coords(p.format).y1 == 688 && Coords(p.format).y2 > band.y2 && Coords(p.setup_guide).y1 > band.y2,
+          "Storage stands under Voice, from y 476, Archive recordings at 608, Format SD from 688 and cut at the foot (" + N(Coords(p.h_storage).y1) + ", " + N(Coords(p.archive).y1) + ", " + N(Coords(p.format).y1) + ")");
     Check(mic.y1 - ap.y2 - 1 == 56 && Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
           "the toggle is 72 by 32 at the column's right edge, 16 over and under it");
-    // The lane: two places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
+    // The lane: four places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
     const Box lane = Coords(p.view.indicator.lane);
-    Check(widgets::SectionViewPositions(p.view) == 2 && Position() == 0 && Offset() == 0 && !Hidden(p.view.indicator.lane), "two places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
-    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().y2 == 507,
-          "the lane at x 467, 248 long from y 282, the thumb at y 282-507 (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
+    Check(widgets::SectionViewPositions(p.view) == 4 && Position() == 0 && Offset() == 0 && !Hidden(p.view.indicator.lane), "four places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
+    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().y2 == 470,
+          "the lane at x 467, 248 long from y 282, the thumb at y 282-470 (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
     SaveFrame("g1_rest");
 }
 
@@ -654,7 +657,7 @@ std::vector<uint8_t> OverPage()
     return std::vector<uint8_t>(s_l8 + 100 * kW, s_l8 + 108 * kW);
 }
 
-// The end of the page, one row step down: the Network heading has left, Storage stands whole with 12 px of white under Setup guide: 12 to the status, 16 to Format SD, 12 to Setup guide.
+// The end of the page, three item steps down: Network has left, Voice's heading stands at the top and Storage whole under its rows: 12 to the status, 16 to Archive recordings, 16 to Format SD, 12 to Setup guide.
 void TestLayoutStorage()
 {
     Ready();
@@ -663,21 +666,24 @@ void TestLayoutStorage()
     const Box band = Coords(p.view.frame), lane = Coords(p.view.indicator.lane);
     const std::vector<uint8_t> over = OverPage();
     Swipe(+1);
-    Check(Position() == 1 && Offset() == 56 && Thumb().y1 == 304 && Thumb().y2 == lane.y2, "a swipe up stands the page at its end, 56 down, the thumb at y 304-529 (" + N(Offset()) + ", " + N(Thumb().y1) + ")");
-    const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), fmt = Coords(p.format), setup = Coords(p.setup_guide);
-    Check(hs.y1 == 420 && hs.y1 == Coords(p.wake_word.root).y2 + 1 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg,
-          "the Storage heading stands `lg` 24 under the Wake word row, from y 420 (" + N(hs.y1) + ")");
+    Check(Position() == 3 && Offset() == 184 && Thumb().y1 == 341 && Thumb().y2 == lane.y2, "a swipe up stands the page at its end, 184 down, the thumb from y 341 (" + N(Offset()) + ", " + N(Thumb().y1) + ")");
+    const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), arch = Coords(p.archive), fmt = Coords(p.format),
+              setup = Coords(p.setup_guide);
+    Check(hs.y1 == 292 && hs.y1 == Coords(p.wake_word.root).y2 + 1 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg,
+          "the Storage heading stands `lg` 24 under the Wake word row, from y 292 (" + N(hs.y1) + ")");
     Check(lv_obj_get_style_opa(p.h_network, LV_PART_MAIN) == LV_OPA_TRANSP && OverPage() == over, "what has gone off the top is not drawn: the title's foot is as at the top");
-    Check(Coords(p.wifi.root).y1 == 108 && lv_obj_get_style_opa(lv_obj_get_parent(p.wifi.root), LV_PART_MAIN) == LV_OPA_COVER, "the Wi-Fi row stands at the page's top");
-    Check(fmt.y1 == 552 && setup.y1 == 628 && setup.y2 == 691, "Format SD at y 552 and Setup guide at 628 to 691, 12 px over the footer");
+    Check(Coords(p.h_voice).y1 == 108 && lv_obj_get_style_opa(p.h_voice, LV_PART_MAIN) == LV_OPA_COVER, "the Voice heading stands at the page's top");
+    Check(arch.y1 == 424 && fmt.y1 == 504 && setup.y1 == 580 && setup.y2 == 643, "Archive recordings at y 424, Format SD at 504 and Setup guide at 580 to 643 (" + N(arch.y1) + ", " + N(fmt.y1) + ", " + N(setup.y1) + ")");
     const int status_y = hs.y2 + 1 + dt::kSpacingStepGap;
     Check(bar.y1 == status_y && bar.x1 == 24 + 44 + 4 && bar.x2 == 455 && bar.H() == 12, "the bar stands `step-gap` 12 under the heading, `xs` after the glyph's 44 px box, to the column's right edge (" + N(bar.x1) + ".." + N(bar.x2) + ", y " + N(bar.y1) + ")");
     Check(icon.W() == 26 && icon.H() == 34 && icon.x1 == 24 + (44 - 26) / 2 && icon.y1 == status_y + (48 - 34) / 2, "the SD card glyph, 26 by 34, is centred in its 44 box and the status's 48 (" + N(icon.x1) + ", " + N(icon.y1) + ")");
     Check(TextOf(p.sd_label) == "SD card" && label.x1 == bar.x1 && label.y1 == bar.y2 + 1 + dt::kSpacingXs && label.H() == 32, "\"SD card\" stands under the bar's left, `xs` 4 down, on a 32 px line");
     Check(TextOf(p.sd_free) == "28.4 GB free" && fr.x2 == 455 && fr.y1 == label.y1, "\"28.4 GB free\" ends at the column's right edge on the same line (" + TextOf(p.sd_free) + ")");
-    Check(fmt.x1 == 24 && fmt.W() == 432 && fmt.H() == 64 && fmt.y1 == status_y + 48 + dt::kSpacingMd, "Format SD stands `md` 16 under the status, the column wide (y " + N(fmt.y1) + ")");
-    Check(setup.x1 == 24 && setup.W() == 432 && setup.H() == 64 && setup.y1 == fmt.y2 + 1 + dt::kSpacingStepGap, "Setup guide stands `step-gap` 12 under it (y " + N(setup.y1) + ")");
-    Check(Label(p.format) == "Format SD" && Label(p.setup_guide) == "Setup guide" && !Disabled(p.format), "the buttons read Format SD and Setup guide, Format SD enabled");
+    Check(arch.x1 == 24 && arch.W() == 432 && arch.H() == 64 && arch.y1 == status_y + 48 + dt::kSpacingMd, "Archive recordings stands `md` 16 under the status, the column wide (y " + N(arch.y1) + ")");
+    Check(fmt.x1 == 24 && fmt.W() == 432 && fmt.H() == 64 && fmt.y1 == arch.y2 + 1 + dt::kSpacingMd, "Format SD stands `md` 16 under it (y " + N(fmt.y1) + ")");
+    Check(setup.x1 == 24 && setup.W() == 432 && setup.H() == 64 && setup.y1 == fmt.y2 + 1 + dt::kSpacingStepGap, "Setup guide stands `step-gap` 12 under Format SD (y " + N(setup.y1) + ")");
+    Check(Label(p.archive) == "Archive recordings" && Label(p.format) == "Format SD" && Label(p.setup_guide) == "Setup guide" && !Disabled(p.archive) && !Disabled(p.format),
+          "the buttons read Archive recordings, Format SD and Setup guide, each enabled");
     Check(setup.y2 + dt::kFocusRingReach < band.y2, "Setup guide and its ring end inside the page");
     SaveFrame("g1_store");
     Swipe(-1);
@@ -690,22 +696,21 @@ void TestCutButton()
     Ready();
     Open();
     const fs::Parts p = P();
-    Box setup = Coords(p.setup_guide);
+    const Box cut = Coords(p.format);
     lv_obj_t *focused = lv_group_get_focused(G());
     ResetDirty();
-    Finger(240, setup.y1 + 10, true);
+    Finger(240, cut.y1 + 10, true);
     Settle();
-    Finger(240, setup.y1 + 10, false);
+    Finger(240, cut.y1 + 10, false);
     Settle();
-    Check(router::Depth() == 2 && lv_group_get_focused(G()) == focused && !lv_obj_has_state(p.setup_guide, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
-          "a tap on the cut Setup guide does nothing: no screen, no focus, no pressed look, no refresh (" + N(s_frames) + " frames)");
-    Swipe(+1, setup.y1 + 10);
-    Check(router::Depth() == 2 && Offset() == 56, "a swipe starting on it moves the page and opens nothing");
-    setup = Coords(p.setup_guide);
-    Tap(setup);
-    Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root(), "whole, it takes the tap");
+    Check(!widgets::DialogOpen() && lv_group_get_focused(G()) == focused && !lv_obj_has_state(p.format, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
+          "a tap on the cut Format SD does nothing: no dialog, no focus, no pressed look, no refresh (" + N(s_frames) + " frames)");
+    Swipe(+1, cut.y1 + 10);
+    Check(router::Depth() == 2 && !widgets::DialogOpen() && Offset() == 184, "a swipe starting on it moves the page and opens nothing");
+    Tap(Coords(p.setup_guide));
+    Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root(), "whole, Setup guide takes the tap");
     Click(folloup::welcome::PartsNow().carousel.skip);
-    Check(router::Depth() == 2 && Offset() == 56, "and Settings keeps its place");
+    Check(router::Depth() == 2 && Offset() == 184, "and Settings keeps its place");
 }
 
 // The walk is the old Settings' controls with Voice's two between them, then the five tiles; it opens on the Wi-Fi toggle with no ring.
@@ -714,13 +719,13 @@ void TestStops()
     Ready();
     Open();
     const fs::Parts q = P();
-    Check(lv_group_get_obj_count(G()) == 11, "eleven stops: the six controls and the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
-    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle, q.format, q.setup_guide};
-    for (uint32_t i = 0; i < 6; ++i) {
+    Check(lv_group_get_obj_count(G()) == 12, "twelve stops: the seven controls and the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
+    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle, q.archive, q.format, q.setup_guide};
+    for (uint32_t i = 0; i < 7; ++i) {
         Check(lv_group_get_obj_by_index(G(), i) == order[i], "stop " + N(static_cast<int>(i)) + " is the screen's own, in the walk's order");
     }
     for (uint32_t i = 0; i < 5; ++i) {
-        Check(lv_group_get_obj_by_index(G(), 6 + i) == Tile(i), "stop " + N(static_cast<int>(6 + i)) + " is footer tile " + N(static_cast<int>(i)));
+        Check(lv_group_get_obj_by_index(G(), 7 + i) == Tile(i), "stop " + N(static_cast<int>(7 + i)) + " is footer tile " + N(static_cast<int>(i)));
     }
     Check(lv_group_get_focused(G()) == q.wifi.toggle && !Ringed(q.wifi.toggle) && Position() == 0, "Settings opens at the top, on the Wi-Fi toggle with no ring");
     Check(lv_obj_get_group(q.title) == nullptr && lv_obj_get_group(q.h_network) == nullptr && lv_obj_get_group(q.h_voice) == nullptr && lv_obj_get_group(q.sd_icon) == nullptr && lv_obj_get_group(q.description) == nullptr &&
@@ -734,6 +739,8 @@ void TestStops()
     SaveFrame("g1_ring_mic");
     Ring(q.wake_word.toggle);
     SaveFrame("g1_ring_wake");
+    Ring(q.archive);
+    SaveFrame("g1_ring_archive");
     Ring(q.format);
     SaveFrame("g1_ring_format");
     Ring(q.setup_guide);
@@ -751,6 +758,10 @@ void TestRings()
     const Box toggle = Coords(P().wifi.toggle);
     const Box ring = Ink(toggle.x2 + 1, toggle.y1 - 12, kBeforeLane, toggle.y2 + 12);
     Check(ring.x2 == toggle.x2 + dt::kFocusRingReach && ring.x2 == 463, "the Wi-Fi toggle's ring stands out its whole 8 px, ink to x " + N(ring.x2) + " from the toggle's " + N(toggle.x2));
+    Ring(P().archive);
+    const Box arch = Coords(P().archive);
+    const Box ring_a = Ink(arch.x2 + 1, arch.y1, kBeforeLane, arch.y2);
+    Check(ring_a.x2 == arch.x2 + dt::kFocusRingReach, "Archive recordings' ring stands out its whole 8 px, ink to x " + N(ring_a.x2));
     Ring(P().format);
     const Box fmt = Coords(P().format);
     const Box ring_f = Ink(fmt.x2 + 1, fmt.y1, kBeforeLane, fmt.y2);
@@ -784,7 +795,7 @@ void TestAccessPoint()
     Ring(p.access_point.toggle);
     SaveFrame("g3_ring_ap");
     Ring(p.format);
-    Check(Position() == 3 && Offset() == 282 && Coords(p.format).y1 == 424 && Coords(p.setup_guide).y2 == 563,
+    Check(Position() == 3 && Offset() == 282 && Coords(p.format).y1 == 504 && Coords(p.setup_guide).y2 == 643,
           "Setup guide, the stop after Format SD, whole: the page stands 282 down, its end (" + N(Offset()) + ", Format SD at " + N(Coords(p.format).y1) + ")");
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
@@ -901,10 +912,10 @@ void TestStorage()
     Ring(q.format);
     const int storage_y = Coords(q.h_storage).y1;
     CardIn(false);
-    Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format && Ringed(q.format),
+    Check(Position() == 3 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format && Ringed(q.format),
           "the card taken out with the page at its end leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
     CardIn(true);
-    Check(Position() == 1 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
+    Check(Position() == 3 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
     // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
     Ready();
     world::free_bytes = 512 * kMiB;
@@ -917,19 +928,19 @@ void TestStorage()
     SaveFrame("g7_extremes");
 }
 
-// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page moves by rows, as far
-// as keeps the stop on each side of the ring whole: to its end at Format SD, where it stays while the tiles are walked, and to its top at Wi-Fi.
+// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page moves by items, as far
+// as keeps the stop on each side of the ring whole: one place at Archive recordings, to its end at Format SD, where it stays while the tiles are walked, and to its top at Wi-Fi.
 void TestWalk()
 {
     Ready();
     Open();
     const fs::Parts p = P();
-    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
-    const int position[] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0};
+    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.archive, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
+    const int position[] = {0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 0};
     Check(lv_group_get_focused(G()) == order[0], "Settings opens on the Wi-Fi toggle");
     for (size_t i = 1; i < sizeof order / sizeof order[0]; ++i) {
         Down();
-        Check(lv_group_get_focused(G()) == order[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide and the five tiles, and wraps");
+        Check(lv_group_get_focused(G()) == order[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide and the five tiles, and wraps");
         Check(Position() == position[i], "DOWN step " + N(static_cast<int>(i)) + " leaves the page at position " + N(position[i]) + " (" + N(Position()) + ")");
     }
     Up();
@@ -939,12 +950,14 @@ void TestWalk()
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 1, "UP from the tiles reaches Setup guide at the page's end");
+    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 3, "UP from the tiles reaches Setup guide at the page's end");
     Up();
     Up();
     Up();
+    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 3, "UP to Wake word finds the stop on each side whole, and the page stays");
     Up();
-    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1, "UP to the Access point row finds every stop whole, and the page stays");
+    Up();
+    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1, "UP to the Access point row moves the page as far as keeps Wi-Fi whole, one place under the top");
     Up();
     Check(lv_group_get_focused(G()) == p.wifi.toggle && Position() == 0, "UP to Wi-Fi, the first stop, stands the page at its top, the Network heading shown");
 }
@@ -955,27 +968,27 @@ void TestWalkAccessPoint()
     Ready();
     AccessPointByTap(true);
     const fs::Parts p = P();
-    lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.format, p.setup_guide};
-    const int down_at[] = {0, 0, 0, 120, 282, 282};
-    for (size_t i = 1; i < 6; ++i) {
+    lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.archive, p.format, p.setup_guide};
+    const int down_at[] = {0, 0, 0, 120, 282, 282, 282};
+    for (size_t i = 1; i < 7; ++i) {
         Down();
         Check(lv_group_get_focused(G()) == down[i] && Offset() == down_at[i], "access point on, DOWN step " + N(static_cast<int>(i)) + " stands the page " + N(down_at[i]) + " down (" + N(Offset()) + ")");
     }
-    const int up_at[] = {282, 282, 120, 56, 0};
-    for (size_t i = 0; i < 5; ++i) {
+    const int up_at[] = {282, 282, 282, 120, 56, 0};
+    for (size_t i = 0; i < 6; ++i) {
         Up();
-        Check(lv_group_get_focused(G()) == down[4 - i] && Offset() == up_at[i], "access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" + N(Offset()) + ")");
+        Check(lv_group_get_focused(G()) == down[5 - i] && Offset() == up_at[i],"access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" + N(Offset()) + ")");
     }
     // A swipe is a screenful less one row, so from the top it reaches the end; the focus, gone off the top, goes to the first control whole in view with no ring.
     Swipe(+1);
     Check(Offset() == 282 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle), "a swipe up reaches the end, the focus on Mic, the first control whole in view (" + N(Offset()) + ")");
     Swipe(-1, 130);  // from the Voice heading: a finger that lands on a control moves the focus to it
     Check(Offset() == 0 && lv_group_get_focused(G()) == p.mic.toggle, "a swipe down reaches the top, the focus where it was, still whole");
-    // With Mic off the keys skip Wake word, so the stop kept ahead of Mic is Format SD.
+    // With Mic off the keys skip Wake word, so the stop kept ahead of Mic is Archive recordings.
     folloup::SetMic(false);
     Open();
     Ring(P().mic.toggle);
-    Check(Offset() == 120 && Coords(P().format).y2 <= Coords(P().view.frame).y2, "with Mic off, Mic ringed keeps Format SD whole, the stop after it (" + N(Offset()) + ")");
+    Check(Offset() == 120 && Coords(P().archive).y2 <= Coords(P().view.frame).y2, "with Mic off, Mic ringed keeps Archive recordings whole, the stop after it (" + N(Offset()) + ")");
     folloup::SetMic(true);
     Open();
 }
@@ -991,8 +1004,8 @@ void TestTurn()
     Settle();
     ResetDirty();
     PressKey(LV_KEY_NEXT);
-    Check(Offset() == 56 && lv_group_get_focused(G()) == p.format && Ringed(p.format) && s_refreshes == 1,
-          "DOWN from Wake word rings Format SD and steps the page in ONE refresh (" + N(s_refreshes) + ")");
+    Check(Offset() == 56 && lv_group_get_focused(G()) == p.archive && Ringed(p.archive) && s_refreshes == 1,
+          "DOWN from Wake word rings Archive recordings and steps the page in ONE refresh (" + N(s_refreshes) + ")");
     Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 691, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("turn_key");
     ResetDirty();
@@ -1003,14 +1016,14 @@ void TestTurn()
     // A swipe down stands the page at its top; the ring goes, and the focus, still whole, stays on Wake word.
     const int at_end = s_at_end;
     ResetDirty();
-    // From y 440, the Storage heading at the end and the Wake word row at the top: no button, so no pressed look is drawn.
+    // From y 440, the Storage heading there and the Wake word row at the top: no button, so no pressed look is drawn.
     Swipe(-1, 440);
     // Two frames that differ: the finger down takes the ring, the lift moves the page. The display sends no frame identical to the glass.
     Check(Offset() == 0 && !Ringed(p.wake_word.toggle) && s_at_end == at_end && s_frames == 2 && lv_group_get_focused(G()) == p.wake_word.toggle,
           "a swipe drops the ring and moves the page, two frames, the focus where it was (" + N(s_frames) + " frames, " + N(Offset()) + ")");
     ResetDirty();
     Swipe(+1, 440);
-    Check(Offset() == 56 && s_frames == 1, "with no ring a swipe is the page's one frame (" + N(s_frames) + ")");
+    Check(Offset() == 184 && s_frames == 1, "with no ring a swipe is the page's one frame (" + N(s_frames) + ")");
     KeyDown();
     Check(lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && !widgets::DialogOpen(), "the next key rings the focus where it is and presses nothing");
     // A focus the swipe leaves cut or gone goes to the first control whole in view.
@@ -1025,7 +1038,7 @@ void TestTurn()
     Check(Offset() == 0 && s_at_end == at_end + 1, "a swipe down at the top moves nothing and sounds at-end");
     Swipe(+1);
     Swipe(+1, 640);
-    Check(Offset() == 56 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
+    Check(Offset() == 184 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
 
     // A drag that starts on a control is the swipe's, not a press.
     const Box setup = Coords(p.setup_guide);
@@ -1034,13 +1047,13 @@ void TestTurn()
     const bool mic_was = folloup::Voice().mic;
     const Box mic = Coords(p.mic.toggle);
     Swipe(+1, (mic.y1 + mic.y2) / 2, (mic.x1 + mic.x2) / 2);
-    Check(Offset() == 56 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle moves the page and flips nothing");
+    Check(Offset() == 184 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle moves the page and flips nothing");
     Swipe(-1, 250);
 
     // With focus on a tile the swipe leaves it there.
     Ring(Tile(2));
     Swipe(+1, 500);
-    Check(Position() == 1 && lv_group_get_focused(G()) == Tile(2), "a swipe leaves the focus on the footer where it was");
+    Check(Position() == 3 && lv_group_get_focused(G()) == Tile(2), "a swipe leaves the focus on the footer where it was");
 }
 
 // Mic and Wake word: each kept at once; Mic off disables Wake word, which keeps and shows its state with the reason under its name, is
@@ -1086,13 +1099,13 @@ void TestVoice()
     Open();
     const fs::Parts r = P();
     Check(!On(r.mic) && Disabled(r.wake_word.toggle) && std::string(widgets::NavFooterMicName(r.footer)) == "Can\xE2\x80\x99t record: mic is off", "built with Mic off, Settings shows it from the start");
-    // The keys skip it: DOWN from Mic reaches Format SD, and UP from Format SD reaches Mic, ringed.
+    // The keys skip it: DOWN from Mic reaches Archive recordings, and UP from there reaches Mic, ringed.
     Ring(r.mic.toggle);
     PressKey(LV_KEY_NEXT);
-    Check(lv_group_get_focused(G()) == r.format && Position() == 1, "DOWN from Mic skips Wake word to Format SD");
+    Check(lv_group_get_focused(G()) == r.archive && Position() == 1, "DOWN from Mic skips Wake word to Archive recordings");
     PressKey(LV_KEY_PREV);
     Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 1,
-          "UP from Format SD skips Wake word back to Mic, the ring on it, the page as it stood");
+          "UP from Archive recordings skips Wake word back to Mic, the ring on it, the page as it stood");
     SaveFrame("v_micoff_ring_mic");
     Flip(r.mic.toggle);
     Check(folloup::Voice().mic && !Disabled(r.wake_word.toggle) && Hidden(r.wake_word.reason) && Coords(r.wake_word.root).H() == 64, "Mic on again brings Wake word back as it was");
@@ -1132,7 +1145,7 @@ void TestRows()
     Check(folloup::Welcome().from_settings && folloup::Welcome().card == 0 && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opened from Setup guide stands on card 1");
     Click(folloup::welcome::PartsNow().carousel.skip);
     Check(router::Depth() == 2 && lv_screen_active() == P().root, "Skip on Welcome returns to Settings");
-    Check(Position() == 1, "on the Storage position it left");
+    Check(Position() == 3, "on the Storage position it left");
 }
 
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
@@ -1148,35 +1161,17 @@ void TestFormatNoCard()
     PressKey(LV_KEY_ENTER);
     Check(!widgets::DialogOpen() && widgets::ToastShowing() && ToastWords() == no_card && s_error == bad0 + 1, "Format SD with no card tells so, with the error sound and no dialog (" + ToastWords() + ")");
     Check(s_refreshes == 1, "the toast and the ring going are ONE refresh (" + N(s_refreshes) + ")");
+    // The keys stand the page at its end on Format SD, so the card stands clear under it: the ring stays, and OK on it says it again.
     const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
-    Check(card.y1 <= format.y2 && !Ringed(P().format) && lv_group_get_focused(G()) == P().format && !Disabled(P().format),
-          "the card stands over Format SD, so no ring shows and none peeks out above it; Format SD stays enabled and keeps its place (card y " + N(card.y1) + ", Format SD " +
-              N(format.y1) + ".." + N(format.y2) + ")");
+    Check(format.y2 + 8 < card.y1 && Ringed(P().format) && lv_group_get_focused(G()) == P().format && !Disabled(P().format),
+          "the card stands clear under Format SD, so its ring stays; Format SD stays enabled (card y " + N(card.y1) + ", Format SD " + N(format.y1) + ".." + N(format.y2) + ")");
     SaveFrame("g4_nocard_press");
-    // OK, UP or DOWN: the press takes the card down and rings Format SD again, and does nothing else.
-    for (const uint32_t key : {uint32_t{LV_KEY_ENTER}, uint32_t{LV_KEY_NEXT}, uint32_t{LV_KEY_PREV}}) {
-        const std::string name = key == LV_KEY_ENTER ? "OK" : key == LV_KEY_NEXT ? "DOWN" : "UP";
-        if (!widgets::ToastShowing()) {
-            PressKey(LV_KEY_ENTER);
-            Check(widgets::ToastShowing() && !Ringed(P().format), "OK on the ringed Format SD tells it again, the ring off (" + name + ")");
-        }
-        const int draws = widgets::ToastDraws(), bad = s_error;
-        ResetDirty();
-        PressKey(key);
-        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format), name + " takes the card down and rings Format SD, the focus where it was");
-        Check(s_error == bad && widgets::ToastDraws() == draws && !widgets::DialogOpen(), name + " does nothing else: no second try, no error sound");
-        Check(s_refreshes == 1, "the card going and the ring coming back are ONE refresh (" + N(s_refreshes) + ")");
-    }
-    SaveFrame("g4_nocard_gone");
-    PressKey(LV_KEY_NEXT);
-    Check(lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "with the card gone, DOWN steps on to Setup guide");
-    // A card taken away with no press: the ring comes back with it.
-    Ring(P().format);
+    const int draws = widgets::ToastDraws(), bad2 = s_error;
     PressKey(LV_KEY_ENTER);
-    Check(widgets::ToastShowing() && !Ringed(P().format), "the card over Format SD again");
-    widgets::ClearToast();
-    Settle();
-    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format), "a card taken down with no press gives Format SD its ring back");
+    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_error == bad2 + 1 && Ringed(P().format), "a second OK there says it again and draws nothing");
+    PressKey(LV_KEY_NEXT);
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "DOWN there moves to Setup guide and takes the card away at once");
+    SaveFrame("g4_nocard_gone");
     // By touch: no ring at any point, a finger on Format SD leaves the card standing, a finger anywhere else takes it down.
     Open();
     ShowStorageBySwipe();
@@ -1188,24 +1183,6 @@ void TestFormatNoCard()
           "a second tap on Format SD says it again: one error sound, nothing drawn anew (" + N(s_error - bad1) + ")");
     Tap(Coords(P().title));
     Check(!widgets::ToastShowing() && !Ringed(P().format), "a tap elsewhere takes it away, with no ring");
-    // Tapped, then a button: the card goes and Format SD is ringed, and OK did not press it.
-    Tap(Coords(P().format));
-    const int bad2 = s_error;
-    PressKey(LV_KEY_ENTER);
-    Check(!widgets::ToastShowing() && Ringed(P().format) && s_error == bad2, "after a tap, OK takes the card down and rings Format SD, and presses nothing");
-    // With the access point on the page ends lower, and Format SD stands clear above the card: the ring stays, and OK on it says it again.
-    AccessPointByTap(true);
-    Ring(P().setup_guide);
-    Ring(P().format);
-    PressKey(LV_KEY_ENTER);
-    Check(widgets::ToastShowing() && Coords(P().format).y2 + 8 < Coords(widgets::ToastNow().box).y1 && Ringed(P().format),
-          "where the card does not reach Format SD, its ring stays (Format SD ends " + N(Coords(P().format).y2) + ", card y " + N(Coords(widgets::ToastNow().box).y1) + ")");
-    const int draws = widgets::ToastDraws(), bad3 = s_error;
-    PressKey(LV_KEY_ENTER);
-    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_error == bad3 + 1 && Ringed(P().format), "a second OK there says it again and draws nothing");
-    PressKey(LV_KEY_NEXT);
-    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "DOWN there moves to Setup guide and takes the card away at once");
-    AccessPointByTap(false);
 }
 
 // The dialog Format SD opened is closed by Cancel: no card stands, then or after.
@@ -1232,12 +1209,7 @@ void TestFormatStaleNoCard()
         Ring(P().format);
         PressKey(LV_KEY_ENTER);
         CardIn(true);
-        Check(ToastWords() == no_card && Ringed(P().format) == access_point, how + "the card goes in and the news stands until a press");
-        if (!access_point) {
-            // Under the card Format SD has no focus to press: the first OK only takes the card down.
-            PressKey(LV_KEY_ENTER);
-            Check(!widgets::ToastShowing() && Ringed(P().format) && !widgets::DialogOpen(), how + "OK takes the card down and rings Format SD");
-        }
+        Check(ToastWords() == no_card && Ringed(P().format), how + "the card goes in and the news stands until a press");
         PressKey(LV_KEY_ENTER);
         CancelWithNoCardNews(how);
         Check(Ringed(P().format), how + "and ringed again");
@@ -1250,12 +1222,12 @@ void TestFormatStaleNoCard()
     Tap(Coords(P().format));
     CardIn(true);
     const Box format = Coords(P().format), card = Coords(widgets::ToastNow().box);
-    Check(ToastWords() == no_card && format.y1 < card.y1 && card.y1 <= format.y2, "by touch: the card stands over Format SD's lower part");
-    Tap({format.x1, format.y1, format.x2, card.y1 - 1});
+    Check(ToastWords() == no_card && format.y2 < card.y1, "by touch: the card stands under Format SD");
+    Tap(format);
     CancelWithNoCardNews("by touch: ");
 }
 
-// A tap on a card only takes it away. At the page's top a refused Mic flip's card stands over Format SD, which the tap must not press, and a swipe
+// A tap on a card only takes it away. At the page's top a refused Mic flip's card stands over Archive recordings, which the tap must not press, and a swipe
 // that starts on the card moves nothing.
 void TestTapOnToast()
 {
@@ -1270,17 +1242,18 @@ void TestTapOnToast()
         } else {
             Tap(Coords(P().mic.root));
         }
-        const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
-        Check(widgets::ToastShowing() && format.y1 > card.y1 && format.y2 < card.y2, how + "the card stands over the whole of Format SD");
+        const Box card = Coords(widgets::ToastNow().box), arch = Coords(P().archive);
+        Check(widgets::ToastShowing() && arch.y1 > card.y1 && arch.y2 < card.y2,
+              how + "the card stands over the whole of Archive recordings (card " + N(card.y1) + ".." + N(card.y2) + ", button " + N(arch.y1) + ".." + N(arch.y2) + ")");
         const int stores = s_voice_stores, draws = widgets::ToastDraws(), bad = s_error;
         const lv_obj_t *focus = lv_group_get_focused(G());  // the Mic toggle after a key, Wi-Fi's after taps
-        Tap(format);
+        Tap(arch);
         Check(!widgets::ToastShowing() && !widgets::DialogOpen() && router::Depth() == 2 && s_voice_stores == stores && s_error == bad && widgets::ToastDraws() == draws,
-              how + "a tap on the card over Format SD takes it away and opens nothing");
-        Check(!Ringed(P().mic.toggle) && !Ringed(P().format) && lv_group_get_focused(G()) == focus, how + "with no ring, the focus where it was");
-        Tap(format);
-        Check(widgets::DialogOpen(), how + "the next tap presses Format SD");
-        widgets::CloseDialog();
+              how + "a tap on the card over Archive recordings takes it away and opens nothing");
+        Check(!Ringed(P().mic.toggle) && !Ringed(P().archive) && lv_group_get_focused(G()) == focus, how + "with no ring, the focus where it was");
+        Tap(arch);
+        Check(ToastWords() == "Nothing to archive. The newest 100 stay.", how + "the next tap presses Archive recordings (" + ToastWords() + ")");
+        widgets::ClearToast();
         Settle();
     }
     Ready();
@@ -1291,7 +1264,7 @@ void TestTapOnToast()
     Swipe(+1, (card.y1 + card.y2) / 2);
     Check(!widgets::ToastShowing() && Offset() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe that starts on the card takes it away and moves nothing");
     Swipe(+1, (card.y1 + card.y2) / 2);
-    Check(Offset() == 56, "the next swipe from there moves the page (" + N(Offset()) + ")");
+    Check(Offset() == 184, "the next swipe from there moves the page (" + N(Offset()) + ")");
     Ready();
 }
 
@@ -1347,7 +1320,7 @@ void TestFormatWait()
 }
 
 // A format asked by keys with OK on Format SD, and its end: the ring waits on Setup guide, under the wait's card, and is Format SD's again when the
-// format ends. Where the outcome's card reaches Format SD it holds that ring, and the next button takes the card down, rings it and presses nothing.
+// format ends, clear of the outcome's card at either end of the page.
 void FormatByKeysEnds(bool access_point, bool succeeds)
 {
     const std::string how = std::string(access_point ? "access point on, " : "access point off, ") + (succeeds ? "success: " : "failure: ");
@@ -1370,19 +1343,9 @@ void FormatByKeysEnds(bool access_point, bool succeeds)
         FormatEnds(storage_service::OperationPhase::kFailed, ESP_FAIL);
     }
     const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
-    const bool covered = card.y1 <= format.y2 + dt::kFocusRingReach;
     Check(lv_group_get_focused(G()) == P().format && !Ringed(P().setup_guide),
           how + "the focus is back on Format SD (Format SD " + N(format.y1) + ".." + N(format.y2) + ", card y " + N(card.y1) + ")");
-    Check(Ringed(P().format) == !covered, how + (covered ? "the outcome's card reaches it, so it has no ring yet" : "the card is clear of it, so it is ringed at once"));
-    // The page ends 56 down with the access point off: only the failure's two lines reach Format SD there.
-    Check(covered == (!access_point && !succeeds), how + "the card reaches Format SD only for a failure with the access point off");
-    if (covered) {
-        const int bad = s_error, ok = s_success;
-        ResetDirty();
-        PressKey(LV_KEY_ENTER);
-        Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().format && Ringed(P().format) && !widgets::DialogOpen() && s_error == bad && s_success == ok && s_refreshes == 1,
-              how + "the next OK takes the card down and rings Format SD, in one refresh, and presses nothing");
-    }
+    Check(card.y1 > format.y2 + dt::kFocusRingReach && Ringed(P().format), how + "the outcome's card is clear of Format SD and its ring, so it is ringed at once");
 }
 
 // The outcome lands: the card is empty again and the button enabled; the wait of TestFormatWait is still running. Then the focus and ring a format
@@ -1457,10 +1420,10 @@ void TestFormatCardGone()
 }
 
 // Whether nothing has started over Settings: no recording, no overlay, Settings on top with its wait standing, and no sound.
-void CheckNothingStarts(const std::string &what, int error0)
+void CheckNothingStarts(const std::string &what, int error0, const std::string &wait = kWait25)
 {
     Check(folloup::Record().phase == folloup::RecordPhase::kIdle && !router::OverlayOpen() && lv_screen_active() == P().root &&
-              ToastWords() == kWait25 && s_error == error0,
+              ToastWords() == wait && s_error == error0,
           what + ": nothing records, nothing covers Settings, the wait stands and nothing sounds (" + ToastWords() + ")");
 }
 
@@ -1825,7 +1788,11 @@ void TestBootWindow()
     Check(!folloup::Settings().wifi && std::string(folloup::Settings().ap_name).empty(), "before kReady: no radio and no access point's name");
     Check(!On(P().wifi) && TextOf(P().wifi.state) == "Off", "before kReady: the Wi-Fi row reads Off");
     world::board_up_only = false;
+    const int timers = world::TimerCount(), locked = world::timers_made_locked;
     world::Boot();  // kReady: Wi-Fi's table installed
+    Check(world::TimerCount() > timers && world::TimerCount() - timers == world::timers_made_locked - locked,
+          "kReady's steps make each timer under LVGL's lock, its task already running (archive_news): " + std::to_string(world::TimerCount() - timers) +
+              " made, " + std::to_string(world::timers_made_locked - locked) + " under the lock");
     Settle();
     Check(lv_screen_active() == P().root, "Settings is still on top");
     Check(On(P().wifi) && TextOf(P().wifi.state) == "On", "once Wi-Fi's table is installed, Settings on top is drawn again: the Wi-Fi row reads On (" + TextOf(P().wifi.state) + ")");
@@ -3367,7 +3334,585 @@ void TestVoiceRefused()
     Ready();
 }
 
-void RunChecks()
+// --- Archive recordings (APP_ARCHITECTURE §12; the draft archive_mock1) -------------------------------------------------------------------
+
+const std::string kArchiveOlderNews = "Archive older recordings in Settings.";
+
+// `older` recordings past the newest 100 the card keeps, each one Archive may move, and the card read again.
+void Recordings(int older)
+{
+    world::listing.clear();
+    for (int i = 0; i < older + 100; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "rec_%d_0", 1000 + i);
+        world::listing.push_back(world::Recording(id, recording_archive_service::RecordingTag::kNote, world::At(2026, 1, 1 + i / 100, i / 60 % 24, i % 60), 3000, ""));
+    }
+    world::Count();
+    CardRead();
+}
+
+// Settings on top with `older` recordings Archive may move: put on the card with Settings up, where the news is never told.
+void ArchiveReady(int older)
+{
+    widgets::ClearToast();
+    Ready();
+    Open();
+    Recordings(older);
+}
+
+// DOWN until the focus is on `target`, as a person walks.
+void WalkTo(lv_obj_t *target)
+{
+    for (int i = 0; i < 12; ++i) {
+        PressKey(LV_KEY_NEXT);
+        if (lv_group_get_focused(G()) == target) {
+            return;
+        }
+    }
+    Check(false, "DOWN reaches the control");
+}
+
+// The keys' path to the dialog's yes: OK on the ringed control, DOWN to Archive, OK. The wait's frame is not yet drawn.
+void ArchiveByKeys()
+{
+    WalkTo(P().archive);
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_NEXT);
+    PressKey(LV_KEY_ENTER);
+}
+
+// The status task's poll, `seconds` on.
+void PollAfter(int seconds)
+{
+    host_stub::g_now_us += static_cast<int64_t>(seconds) * 1000 * 1000;
+    world::Poll();
+    Settle();
+}
+
+// The archive ends and the status task lands it.
+void ArchiveFinishes(recording_archive_service::ArchiveOutcome outcome)
+{
+    world::ArchiveEnds(outcome);
+    PollAfter(1);
+}
+
+// The dialog's message, its second child (widgets/dialog.h).
+std::string DialogMessage()
+{
+    lv_obj_t *catcher = Child(lv_screen_active(), lv_obj_get_child_count(lv_screen_active()) - 1);
+    return TextOf(Child(Child(Child(catcher, 0), 0), 1));
+}
+
+// The draft's frames, under its names, for the gate-2 sheet: at rest, at Storage, the ring on each button, the dialog, the wait and each word Archive says.
+void TestArchiveFrames()
+{
+    ArchiveReady(105);
+    SaveFrame("button_rest");
+    ShowStorageBySwipe();
+    SaveFrame("button_storage");
+
+    ArchiveReady(105);
+    WalkTo(P().archive);
+    SaveFrame("button_ring_archive");
+    PressKey(LV_KEY_NEXT);
+    SaveFrame("button_ring_format");
+    PressKey(LV_KEY_NEXT);
+    SaveFrame("button_ring_setup");
+
+    ArchiveReady(105);
+    WalkTo(P().archive);
+    PressKey(LV_KEY_ENTER);
+    SaveFrame("button_dialog");
+    Check(widgets::DialogOpen() && lv_group_get_focused(G()) == DialogStop(0) && Label(DialogStop(0)) == "Cancel" && Label(DialogStop(1)) == "Archive",
+          "\"Archive recordings?\" opens on Cancel, its other button Archive");
+    Check(DialogMessage() == "105 older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.", "it says how many would move (" + DialogMessage() + ")");
+    PressKey(LV_KEY_NEXT);
+    SaveFrame("button_dialog_action");
+    const int started = world::archive_started;
+    PressKey(LV_KEY_ENTER);
+    SaveFrame("button_wait0");
+    world::DrawFrame();
+    Check(world::archive_started == started + 1, "once the wait's frame is whole, the archive starts");
+    world::ArchiveMoves(40);
+    PollAfter(5);
+    SaveFrame("button_wait40");
+    ArchiveFinishes(recording_archive_service::ArchiveOutcome::kDone);
+    SaveFrame("button_done");
+
+    // By touch: no ring; one recording, and a count of four digits.
+    ArchiveReady(1);
+    ShowStorageBySwipe();
+    Click(P().archive);
+    SaveFrame("button_dialog_one");
+    Check(DialogMessage() == "1 older recording leaves your lists but stays on the card. Open to-dos and follow-ups stay.", "one recording reads in the singular (" + DialogMessage() + ")");
+    Click(DialogStop(0));
+    Recordings(1105);
+    Click(P().archive);
+    SaveFrame("button_dialog_big");
+    Click(DialogStop(1));
+    world::DrawFrame();
+    world::ArchiveMoves(1000);
+    PollAfter(5);
+    SaveFrame("button_wait_big");
+    ArchiveFinishes(recording_archive_service::ArchiveOutcome::kStopped);
+    SaveFrame("button_stopped_big");
+    Check(ToastWords() == "Archived 1000 of 1105. Try again for the rest.", "stopped part way, it says how many of how many (" + ToastWords() + ")");
+    widgets::ClearToast();
+}
+
+// While recordings move, no phrase, hold, hands-free start or press starts anything over the wait `wait0`.
+void TestArchiveWaitStartsNothing(const std::string &wait0)
+{
+    namespace hf = folloup::hands_free;
+    // Nothing starts over it.
+    const int error0 = s_error;
+    s_heard = true;
+    hf::Poll();
+    Settle();
+    Check(!s_listening, "the wake word does not listen while recordings move");
+    CheckNothingStarts("a phrase heard while recordings move", error0, wait0);
+    folloup::record::Begin();
+    Settle();
+    CheckNothingStarts("a hold told while recordings move", error0, wait0);
+    folloup::record::BeginHandsFree();
+    Settle();
+    CheckNothingStarts("a hands-free start while recordings move", error0, wait0);
+    Click(P().archive);
+    Check(!widgets::DialogOpen(), "a press on the disabled Archive recordings asks nothing");
+    Check(!folloup::settings::AccessPointFailed() && ToastWords() == wait0, "an access point that fails to start leaves the wait standing");
+}
+
+// The wait's count steps on the glass no faster than every 5 s, in one frame.
+void TestArchiveWaitSteps(const std::string &wait0)
+{
+    world::ArchiveMoves(5);
+    ResetDirty();
+    PollAfter(1);
+    Check(ToastWords() == wait0 && s_frames == 0, "1 s on, the count has not stepped on the glass (" + ToastWords() + ")");
+    ResetDirty();
+    PollAfter(4);
+    Check(ToastWords() == "Archiving\xE2\x80\xA6 5 of 105. Nothing responds." && s_frames == 1, "5 s on, it steps in one frame (" + ToastWords() + ", " + N(s_frames) + ")");
+    world::ArchiveMoves(5);
+    PollAfter(2);
+    Check(ToastWords() == "Archiving\xE2\x80\xA6 5 of 105. Nothing responds.", "2 s after a step it waits for the next one");
+    PollAfter(3);
+    Check(ToastWords() == "Archiving\xE2\x80\xA6 10 of 105. Nothing responds.", "and steps again 5 s after it");
+}
+
+// The outcome is told once, with its sound; presses act again and the ring goes back to Archive recordings.
+void TestArchiveWaitEnds()
+{
+    namespace hf = folloup::hands_free;
+    const Marks end;
+    ArchiveFinishes(recording_archive_service::ArchiveOutcome::kDone);
+    Check(ToastWords() == "Archived 105 recordings" && ToastIsDone() && end.Ok() == 1 && end.Bad() == 0, "the outcome, with the success sound (" + ToastWords() + ")");
+    Check(!world::input_held && !folloup::Archiving() && !folloup::NothingResponds(), "presses act again");
+    Check(!Disabled(P().archive) && Label(P().archive) == "Archive recordings" && widgets::DisabledReason(P().archive) == nullptr, "Archive recordings is as it was");
+    Check(lv_group_get_focused(G()) == P().archive && Ringed(P().archive), "and ringed again, where the person left it");
+    Check(world::listing.size() == 100, "the newest 100 stay on the card");
+    const Marks again;
+    Open();
+    Check(!widgets::ToastShowing() && again.Ok() == 0, "Settings built again tells it no more");
+    hf::Poll();
+    Check(s_listening, "and the wake word listens again");
+    hf::ReleaseMic();
+}
+
+// Cancel moves nothing. The yes: nothing responds until the outcome, as during a format; the button is disabled and reads "Archiving…" with the wait as its
+// reason; the count steps no faster than every 5 s; the outcome is told once, with its sound, and the ring goes back to Archive recordings.
+void TestArchiveWait()
+{
+    namespace hf = folloup::hands_free;
+    const std::string wait0 = "Archiving\xE2\x80\xA6 0 of 105. Nothing responds.";
+    ArchiveReady(105);
+    const int started = world::archive_started;
+    WalkTo(P().archive);
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_ENTER);  // Cancel
+    world::DrawFrame();
+    Check(!widgets::DialogOpen() && !widgets::ToastShowing() && !world::input_held && world::archive_started == started && !folloup::Archiving() &&
+              lv_group_get_focused(G()) == P().archive,
+          "Cancel closes it and nothing moves, the focus back on Archive recordings");
+
+    hf::ReleaseMic();
+    hf::Poll();
+    Check(s_listening, "on Settings at rest, the wake word listens");
+    const Marks marks;
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_NEXT);
+    PressKey(LV_KEY_ENTER);
+    Check(folloup::Archiving() && folloup::NothingResponds() && !folloup::Formatting() && world::input_held, "from the yes every press is dropped");
+    Check(Disabled(P().archive) && Label(P().archive) == "Archiving\xE2\x80\xA6", "Archive recordings is disabled and reads Archiving\xE2\x80\xA6 (" + Label(P().archive) + ")");
+    Check(ToastWords() == wait0 && marks.Ok() == 0 && marks.Bad() == 0, "the wait toast says how far, with no sound (" + ToastWords() + ")");
+    Check(widgets::DisabledReason(P().archive) == widgets::ToastNow().words, "its reason is the wait toast's words");
+    Check(lv_group_get_focused(G()) == P().setup_guide, "the focus waits on Setup guide");
+    Check(world::archive_started == started, "nothing moves before the wait is on the glass");
+    world::DrawFrame();
+    Check(world::archive_started == started + 1 && world::ArchiveRunning(), "once the wait's frame is whole, the archive starts, once");
+
+    TestArchiveWaitStartsNothing(wait0);
+    TestArchiveWaitSteps(wait0);
+    TestArchiveWaitEnds();
+}
+
+// An archive whose task never starts, or refuses to, is told as failed, and presses act again.
+void TestArchiveStartFails()
+{
+    // The task that never starts: past the bound, given up as failed, and a late frame asks nothing.
+    ArchiveReady(105);
+    const int started = world::archive_started;
+    ArchiveByKeys();
+    const Marks marks;
+    PollAfter(121);
+    Check(ToastWords() == "Couldn\xE2\x80\x99t archive. Try again." && marks.Bad() == 1 && !world::input_held, "the wait's frame never whole: given up as failed (" + ToastWords() + ")");
+    world::DrawFrame();
+    Check(world::archive_started == started, "a frame after the give-up starts nothing");
+    KeyDown();
+
+    // The archive refuses to start.
+    ArchiveReady(105);
+    world::archive_starts = false;
+    ArchiveByKeys();
+    world::DrawFrame();
+    PollAfter(1);
+    Check(ToastWords() == "Couldn\xE2\x80\x99t archive. Try again." && !world::input_held, "a task that cannot start: failed (" + ToastWords() + ")");
+    KeyDown();
+}
+
+// It ends while another screen covers Settings: told when Settings is back, once.
+void TestArchiveEndsUnderCover()
+{
+    ArchiveReady(105);
+    ArchiveByKeys();
+    world::DrawFrame();
+    router::PushRoute("cover");
+    Settle();
+    const Marks under;
+    ArchiveFinishes(recording_archive_service::ArchiveOutcome::kDone);
+    Check(under.Ok() == 0, "under another screen it sounds nothing");
+    router::Pop();
+    Settle();
+    Check(ToastWords() == "Archived 105 recordings" && under.Ok() == 1, "back on Settings it is told (" + ToastWords() + ")");
+    widgets::ClearToast();
+}
+
+// Each way it can end, in the draft's words, with its mark and sound, and presses acting again. A card taken out reads No card as the outcome shows.
+void TestArchiveOutcomes()
+{
+    using Outcome = recording_archive_service::ArchiveOutcome;
+    struct Case {
+        const char *frame;
+        int older, moved;
+        Outcome outcome;
+        const char *words;
+        bool done, info;
+    };
+    const Case cases[] = {
+        {"button_done_one", 1, 0, Outcome::kDone, "Archived 1 recording", true, false},
+        {"button_stopped", 105, 40, Outcome::kStopped, "Archived 40 of 105. Try again for the rest.", false, false},
+        {"button_failed", 105, 0, Outcome::kFailed, "Couldn\xE2\x80\x99t archive. Try again.", false, false},
+        {"button_gone", 105, 0, Outcome::kNoCard, "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.", false, false},
+        {nullptr, 105, 0, Outcome::kUnread, "Still reading the SD card. Try again soon.", false, false},
+        {nullptr, 105, 0, Outcome::kNothing, "Nothing to archive. The newest 100 stay.", false, true},
+    };
+    for (const Case &c : cases) {
+        const std::string what = std::string(c.words) + ": ";
+        ArchiveReady(c.older);
+        ArchiveByKeys();
+        world::DrawFrame();
+        world::ArchiveMoves(c.moved);
+        if (c.outcome == Outcome::kNoCard) {
+            CardIn(false);
+        }
+        const Marks marks;
+        ArchiveFinishes(c.outcome);
+        Check(ToastWords() == c.words, what + "the toast says it (" + ToastWords() + ")");
+        Check(c.done ? ToastIsDone() && marks.Ok() == 1 && marks.Bad() == 0 : c.info ? ToastIsInfo() && marks.Ok() == 1 && marks.Bad() == 0 : ToastIsWarning() && marks.Bad() == 1 && marks.Ok() == 0,
+              what + "with its mark and its sound (ok " + N(marks.Ok()) + ", error " + N(marks.Bad()) + ")");
+        Check(!world::input_held && !folloup::Archiving() && !Disabled(P().archive) && Label(P().archive) == "Archive recordings", what + "presses act again, the button as it was");
+        Check(lv_group_get_focused(G()) == P().archive, what + "the focus back on Archive recordings");
+        if (c.outcome == Outcome::kNoCard) {
+            Check(TextOf(P().sd_free) == "No card", what + "the status says No card");
+        }
+        if (c.frame != nullptr) {
+            SaveFrame(c.frame);
+        }
+        KeyDown();
+        Check(!widgets::ToastShowing(), what + "the next press takes it away");
+    }
+    TestArchiveStartFails();
+    TestArchiveEndsUnderCover();
+}
+
+// What an earlier press was told is no longer true: the card goes back, and the press asks, the card gone with it.
+void TestArchiveRefusalCardBack()
+{
+    ArchiveReady(105);
+    CardIn(false);
+    ShowStorageBySwipe();
+    Click(P().archive);
+    CardIn(true);
+    Click(P().archive);
+    Check(widgets::DialogOpen() && !widgets::ToastShowing(), "a card gone in since: the press asks, and the stale \"No SD card\" card is gone");
+    Click(DialogStop(0));
+}
+
+// With the index set aside, a press tells "Try again soon" and asks a read after its frame; Settings shown asks none.
+void TestArchiveRefusalIndexSetAside()
+{
+    // The index set aside, as after a wake from light sleep: the press asks the archive to read the card, so "Try again soon" is true. The
+    // read is asked once the toast's frame has ended: its first hold of the bus the panel shares would hold that frame back.
+    ArchiveReady(105);
+    world::index_stands = false;
+    const int asked = world::refresh_asyncs;
+    ShowStorageBySwipe();
+    Click(P().archive);
+    Check(ToastWords() == "Still reading the SD card. Try again soon." && world::refresh_asyncs == asked && world::FrameWaiting(), "with the index set aside the press tells \"Try again soon\" and waits for its frame (" + ToastWords() + ")");
+    world::DrawFrame();
+    Check(world::refresh_asyncs == asked + 1, "and asks for a read of the card once the toast's frame has ended");
+    world::index_stands = true;
+    widgets::ClearToast();
+
+    // Settings on top again with the index set aside reads nothing: only a press asks, after its toast is on the glass.
+    ArchiveReady(105);
+    router::PushRoute("cover");
+    Settle();
+    world::index_stands = false;
+    const int shown = world::refresh_asyncs;
+    router::Pop();
+    Settle();
+    Check(world::refresh_asyncs == shown && !world::FrameWaiting() && !widgets::ToastShowing(), "Settings back on top asks for no read of the card, drawing nothing");
+    world::index_stands = true;
+}
+
+// A press that can move nothing asks nothing and says why, with the error sound, or with the info one's success sound: the button stays enabled and raised it.
+void TestArchiveRefusals()
+{
+    struct Case {
+        const char *frame, *words;
+        bool info;
+    };
+    const Case cases[] = {
+        {"button_nothing", "Nothing to archive. The newest 100 stay.", true},
+        {"button_nocard", "No SD card. Insert one to archive.", false},
+        {"button_reading", "Still reading the SD card. Try again soon.", false},
+        {"button_transcribing", "A recording is transcribing. Try again when it\xE2\x80\x99s done.", false},
+    };
+    for (const Case &c : cases) {
+        const std::string what = std::string(c.words) + ": ";
+        const std::string kind = c.frame;
+        ArchiveReady(kind == "button_nothing" ? 0 : 105);
+        if (kind == "button_nocard") {
+            CardIn(false);
+        }
+        world::card_read = kind != "button_reading";
+        world::transcription_in_flight = kind == "button_transcribing";
+        WalkTo(P().archive);
+        const Marks marks;
+        const int started = world::archive_started;
+        PressKey(LV_KEY_ENTER);
+        SaveFrame(c.frame);
+        Check(!widgets::DialogOpen() && ToastWords() == c.words && !world::input_held && !Disabled(P().archive), what + "it asks nothing and says why (" + ToastWords() + ")");
+        Check(c.info ? ToastIsInfo() && marks.Bad() == 0 && marks.Ok() == 1 : ToastIsWarning() && marks.Bad() == 1 && marks.Ok() == 0, what + "with its mark and sound");
+        const Box card = Coords(widgets::ToastNow().box), button = Coords(P().archive);
+        if (card.y1 <= button.y2) {
+            Check(!Ringed(P().archive), what + "the card stands over the button, so no ring shows");
+            PressKey(LV_KEY_ENTER);
+            Check(!widgets::ToastShowing() && Ringed(P().archive) && !widgets::DialogOpen(), what + "the next press takes the card away and rings the button, pressing nothing");
+        } else {
+            const Marks again;
+            PressKey(LV_KEY_ENTER);
+            Check(again.Draws() == 0 && again.Bad() == (c.info ? 0 : 1) && again.Ok() == (c.info ? 1 : 0), what + "a second press says it again and draws nothing");
+        }
+        Check(world::archive_started == started, what + "nothing moves");
+        widgets::ClearToast();
+    }
+    world::card_read = true;
+    world::transcription_in_flight = false;
+
+    TestArchiveRefusalCardBack();
+    TestArchiveRefusalIndexSetAside();
+}
+
+// Home at rest with `older` recordings that can move, the news looked for once.
+void Home(int older)
+{
+    widgets::ClearToast();
+    Ready();
+    Recordings(older);
+    Settle();
+    folloup::archive_news::Poll();
+    Settle();
+}
+
+// Whether the toast standing is the news that older recordings can be archived.
+bool Told()
+{
+    return widgets::ToastShowing() && ToastWords() == kArchiveOlderNews;
+}
+
+// The news looked for again, and the glass settled.
+void Look()
+{
+    folloup::archive_news::Poll();
+    Settle();
+}
+
+// The draft's Home: three recordings, and the news as it draws it.
+void TestArchiveNewsFrames()
+{
+    widgets::ClearToast();
+    Ready();
+    world::listing.push_back(world::Recording("20261129-091500-a001", recording_archive_service::RecordingTag::kNote, world::At(2026, 11, 29, 9, 15), 4000, "Call the plumber about the tap"));
+    world::listing.push_back(world::Recording("20261128-181000-a002", recording_archive_service::RecordingTag::kTask, world::At(2026, 11, 28, 18, 10), 6000, "Buy oat milk", true));
+    world::listing.push_back(world::Recording("20261127-080000-a003", recording_archive_service::RecordingTag::kIdea, world::At(2026, 11, 27, 8, 0), 9000, "A shelf for the hallway"));
+    world::Count();
+    CardRead();
+    // Home picks its greeting at random: the draft's frames drew this one.
+    for (size_t i = 0; i < folloup::kGreetingCount; ++i) {
+        if (std::strcmp(folloup::kGreetings[i], "Pick up where you left off") == 0) {
+            folloup::home::SetGreeting(i);
+        }
+    }
+    Settle();
+    widgets::ClearToast();  // a reminder an earlier case left standing: Home at rest shows none
+    Settle();
+    Check(!widgets::ToastShowing(), "Home at rest, as the approved frame, shows no toast");
+    SaveFrame("home_rest");
+    folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kInfo, kArchiveOlderNews.c_str(), folloup::kFooterToastLowest);
+    Settle();
+    SaveFrame("home_toast");
+    widgets::ClearToast();
+}
+
+// The news at 25 recordings that can move and again at 50, each mark kept.
+void TestArchiveNewsEvery25()
+{
+    Home(24);
+    Check(!widgets::ToastShowing() && !world::arch_mark_stored, "24 that can move: nothing is said");
+    const Marks marks;
+    Recordings(25);
+    Look();
+    Check(Told() && ToastIsInfo() && marks.Ok() == 1 && marks.Bad() == 0, "25: \"Archive older recordings in Settings.\", an info with its success sound (" + ToastWords() + ")");
+    Check(world::arch_mark_stored && world::arch_mark_value == 1, "the mark 25 is kept (" + N(world::arch_mark_value) + ")");
+    widgets::ClearToast();
+    Recordings(49);
+    Look();
+    Check(!widgets::ToastShowing(), "26 to 49 say nothing more");
+    Recordings(50);
+    Look();
+    Check(Told() && world::arch_mark_value == 2, "50 says it again, the mark 50 kept (" + N(world::arch_mark_value) + ")");
+    widgets::ClearToast();
+}
+
+// The mark is read back after a restart, and comes down with the count below it.
+void TestArchiveNewsMarkKept()
+{
+    // A restart: the mark is read back.
+    world::Boot();
+    Settle();
+    Look();
+    Check(!widgets::ToastShowing() && world::arch_mark_value == 2, "after a restart, 50 is not told again");
+    Recordings(74);
+    Look();
+    Check(!widgets::ToastShowing(), "nor anything under 75");
+    Recordings(75);
+    Look();
+    Check(Told() && world::arch_mark_value == 3, "75 is");
+    widgets::ClearToast();
+
+    // Archived or deleted below the mark: the mark comes down with the count, and the next 25 more is told.
+    Recordings(10);
+    Look();
+    Check(!widgets::ToastShowing() && world::arch_mark_value == 0, "below 25 the mark goes back to none (" + N(world::arch_mark_value) + ")");
+    Recordings(25);
+    Look();
+    Check(Told(), "and 25 again is told");
+    widgets::ClearToast();
+}
+
+// One thing the glass may hold that holds the news back: its name, and how it is put up and taken away.
+struct Held {
+    const char *what;
+    void (*hold)();
+    void (*release)();
+};
+
+// The news is held back while `held` stands, with no mark kept, and told once it has gone.
+void CheckNewsHeldBy(const Held &held)
+{
+    const std::string what = held.what;
+    Home(10);
+    Check(!widgets::ToastShowing() && world::arch_mark_value == 0, what + ": the mark starts at none");
+    held.hold();
+    Settle();
+    Recordings(30);
+    Look();
+    Check(!Told() && world::arch_mark_value == 0, what + " holds the news, and no mark is kept (" + ToastWords() + ")");
+    held.release();
+    Settle();
+    Look();
+    Check(Told() && world::arch_mark_value == 1, what + " gone, it is told (" + ToastWords() + ")");
+    widgets::ClearToast();
+    Settle();
+}
+
+// It waits for what the glass holds, and is told once that has gone.
+void TestArchiveNewsWaits()
+{
+    static const Held kHeld[] = {
+        {"a transcription", [] { world::transcription_in_flight = true; }, [] { world::transcription_in_flight = false; }},
+        {"another toast", [] { folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kDone, "Saved as note", folloup::kFooterToastLowest); }, [] { widgets::ClearToast(); }},
+        {"the Sticky card", [] { folloup::sticky::Open(); }, [] { folloup::sticky::Close(); }},
+        {"the keyboard",
+         [] {
+             widgets::KeyboardConfig config{};
+             config.title = "Device name";
+             config.max_length = 63;
+             config.action = "Save";
+             (void)widgets::OpenKeyboard(config);
+         },
+         [] { lv_obj_send_event(lv_group_get_obj_by_index(G(), lv_group_get_obj_count(G()) - 2), LV_EVENT_CLICKED, nullptr); }},
+        {"a dialog",
+         [] {
+             widgets::DialogConfig dialog{};
+             dialog.title = "Delete recording?";
+             dialog.message = "It is removed from the card.";
+             dialog.action = "Delete";
+             widgets::OpenDialog(dialog);
+         },
+         [] { widgets::CloseDialog(); }},
+        {"the lock screen", [] { folloup::lock_screen::Show(); }, [] { folloup::lock_screen::Hide(false); }},
+        {"Settings", [] { router::PushRoute("settings"); }, [] { router::PopToRoot(); }},
+        {"a recording", [] { folloup::record::Begin(); },
+         [] {
+             world::session.duration_ms = 100;
+             world::session.phase = recording_session_service::Phase::kFailed;
+             world::session.last_error_code = "recording_too_short";
+             folloup::record::End();
+             Settle();
+             widgets::ClearToast();
+         }},
+        {"a finger on the glass", [] { world::input_down = true; }, [] { world::input_down = false; }},
+    };
+    for (const Held &held : kHeld) {
+        CheckNewsHeldBy(held);
+    }
+    Recordings(0);
+    Look();
+}
+
+// The news on Home: once 25 recordings can move, then once at each 25 more, the mark kept through restarts; it waits for whatever the glass holds.
+void TestArchiveNews()
+{
+    TestArchiveNewsFrames();
+    TestArchiveNewsEvery25();
+    TestArchiveNewsMarkKept();
+    TestArchiveNewsWaits();
+}
+
+// The page at boot, its layout and rings, the access point, and the keys' news and refusals.
+void RunLayoutAndKeyChecks()
 {
     TestBootWindow();
     TestAccessPointNeedsRadio();
@@ -3398,6 +3943,11 @@ void RunChecks()
     TestKeyNewsAfterToast();
     TestKeyNewsHeldAsSettingsLeft();
     TestKeyNewsAfterFormat();
+}
+
+// The controls: the password, the toggles, Storage, the walk, the page's turn, Voice and the rows.
+void RunControlChecks()
+{
     TestPasswordLeavesTheGlass();
     TestToggles();
     TestStorage();
@@ -3408,6 +3958,11 @@ void RunChecks()
     TestVoiceFocus();
     TestVoiceRefused();
     TestRows();
+}
+
+// Format SD from its refusal to each outcome, and the toasts and outcomes around it.
+void RunFormatChecks()
+{
     TestFormatNoCard();
     TestFormatStaleNoCard();
     TestTapOnToast();
@@ -3421,10 +3976,28 @@ void RunChecks()
     TestFormatWaitsForCard();
     TestToastOverSetupGuide();
     TestOutcomeUnderCover();
+}
+
+// The footer's tile, the model, the live card, Archive recordings and its news, and the view's teardown.
+void RunCardAndArchiveChecks()
+{
     TestFooterTile();
     TestModel();
     TestLiveCard();
+    TestArchiveFrames();
+    TestArchiveWait();
+    TestArchiveOutcomes();
+    TestArchiveRefusals();
+    TestArchiveNews();
     TestViewTeardown();
+}
+
+void RunChecks()
+{
+    RunLayoutAndKeyChecks();
+    RunControlChecks();
+    RunFormatChecks();
+    RunCardAndArchiveChecks();
 }
 
 // LVGL's memory, the host display and the two input devices bound to one group.
@@ -3476,6 +4049,7 @@ int main()
     // up and Wi-Fi's table not yet installed (TestBootWindow).
     world::Reset();
     world::board_up_only = true;
+    folloup::archive_news::Install();  // the threshold news, as folloup::Install wires it (TestArchiveNews)
     world::Boot();
     // A live voice that keeps what Settings writes, as live_voice.cpp keeps it in NVS; its listener is asked only by TestFormatHoldsVoice, which
     // says when the phrase is heard.

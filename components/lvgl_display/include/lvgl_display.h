@@ -56,7 +56,8 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // Runs `run` once, on LVGL's task under the lock, when the next refresh LVGL runs has ended and the SSD1677's scans it
 // set going have too: the frame whole on the glass. With no refresh in 3 s, as when nothing was invalidated, the
 // screen is drawn again, and `run` follows that frame. For work that takes the shared SPI bus for long — Format SD,
-// only once its wait is on the glass, and Record's save once "Saving…" is (FOLLOUP_UI_PORT §19). Call it under the
+// only once its wait is on the glass, Record's save once "Saving…" is (FOLLOUP_UI_PORT §19), and Archive's moves and
+// the card read its press asks, once their wait or toast is (APP_ARCHITECTURE §12). Call it under the
 // lock, after invalidating what must be shown; a second call before the first ran replaces it, so its callers keep
 // out of each other's way.
 void AfterNextFrame(void (*run)());

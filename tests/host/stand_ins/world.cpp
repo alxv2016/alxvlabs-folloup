@@ -3,6 +3,7 @@
 
 #include "world.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -33,7 +34,11 @@ std::tm now;
 int zone, percent, current_ma;
 esp_err_t battery_err;
 uint8_t onboarded_value;
+bool arch_mark_stored;
+uint8_t arch_mark_value;
 int voice_reads;
+bool card_read, index_stands, archive_starts;
+int archive_started, refresh_asyncs;
 recording_session_service::Snapshot session;
 bool press_down_ok, long_press_ok, tag_saves, transcription_in_flight, gemini_ready, gemini_network;
 bool gemini_configured, gemini_refused;
@@ -67,6 +72,39 @@ bool s_installed = false;
 bool s_ready = false;
 int s_saves = 0;
 struct StopTask {};
+archive::ArchiveHandler s_move_handler = nullptr;  // the Archive under way: whom it tells, and its counts
+void *s_move_context = nullptr;
+int s_moved = 0, s_to_move = 0;
+
+// The movable recordings' ids, oldest first: those past the newest kKeptRecordings that Archive lets go.
+std::vector<std::string> Movable()
+{
+    std::vector<const archive::RecordingEntry *> order;
+    for (const archive::RecordingEntry &entry : listing) {
+        order.push_back(&entry);
+    }
+    std::sort(order.begin(), order.end(), [](const archive::RecordingEntry *a, const archive::RecordingEntry *b) {
+        return archive::Newer(a->metadata, a->recording_id.c_str(), b->metadata, b->recording_id.c_str());
+    });
+    std::vector<std::string> ids;
+    for (size_t i = order.size(); i > archive::kKeptRecordings; --i) {
+        if (archive::Archivable(order[i - 1]->metadata)) {
+            ids.push_back(order[i - 1]->recording_id);
+        }
+    }
+    return ids;
+}
+
+void Move(int count)
+{
+    for (const std::string &id : Movable()) {
+        if (count-- <= 0) {
+            break;
+        }
+        std::erase_if(listing, [&id](const archive::RecordingEntry &entry) { return entry.recording_id == id; });
+        ++s_moved;
+    }
+}
 
 void Tell()
 {
@@ -77,7 +115,7 @@ void Tell()
     }
 }
 
-// Counted again and told, as the archive rescans after each write.
+// Counted again and told, as the archive counts and tells after each write.
 void Rescan()
 {
     Count();
@@ -130,6 +168,40 @@ void Count()
     }
 }
 
+bool ArchiveRunning() { return s_move_handler != nullptr; }
+
+void ArchiveMoves(int count)
+{
+    if (s_move_handler == nullptr) {
+        return;
+    }
+    Move(count);
+    archive::ArchiveProgress progress;
+    progress.moved = s_moved;
+    progress.total = s_to_move;
+    s_move_handler(progress, s_move_context);
+}
+
+void ArchiveEnds(archive::ArchiveOutcome outcome)
+{
+    if (s_move_handler == nullptr) {
+        return;
+    }
+    if (outcome == archive::ArchiveOutcome::kDone) {
+        Move(s_to_move - s_moved);
+    }
+    const archive::ArchiveHandler handler = s_move_handler;
+    s_move_handler = nullptr;
+    if (s_moved > 0) {
+        Rescan();
+    }
+    archive::ArchiveProgress progress;
+    progress.outcome = outcome;
+    progress.moved = s_moved;
+    progress.total = s_to_move;
+    handler(progress, s_move_context);
+}
+
 std::tm At(int year, int month, int day, int hour, int minute)
 {
     std::tm t = {};
@@ -166,12 +238,20 @@ archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, con
     return entry;
 }
 
-void Reset()
+namespace {
+
+// The finger and the panel: nothing on the glass, no refresh running, the panel never slept.
+void ResetGlass()
 {
     input_down = false;
     refresh_busy = false;
     panel_sleeps = 0;
     panel_sleep_answer = ESP_OK;
+}
+
+// The card: mounted, empty, every write and scan answering, its space a 32 GB card's.
+void ResetCard()
+{
     mounted = true;
     card_changed = false;
     refresh_ok = true;
@@ -186,6 +266,11 @@ void Reset()
     total_bytes = 30421ULL << 20;    // a 32 GB card's 30421 MiB
     used_percent = 12;
     format_answer = ESP_OK;
+}
+
+// The clock not yet set, and the gauge reading half a battery off USB.
+void ResetClockAndPower()
+{
     clock_valid = false;
     now = {};
     clock_write_ok = true;
@@ -196,8 +281,26 @@ void Reset()
     percent = 50;
     current_ma = 0;
     usb = false;
+}
+
+// The marks kept in NVS, and the archive's index and Archive standing ready.
+void ResetMarksAndArchive()
+{
     onboarded_stored = true;
     onboarded_value = 1;
+    arch_mark_stored = false;
+    arch_mark_value = 0;
+    card_read = true;
+    index_stands = true;
+    archive_starts = true;
+    archive_started = 0;
+    refresh_asyncs = 0;
+    s_move_handler = nullptr;
+}
+
+// No recording session, presses and saves answering, and nothing transcribing.
+void ResetRecording()
+{
     session = {};
     press_down_ok = true;
     long_press_ok = true;
@@ -206,6 +309,11 @@ void Reset()
     tag_transcribes = false;
     transcription_in_flight = false;
     transcribing_id.clear();
+}
+
+// Gemini with no key and no summaries, Wi-Fi with no network, and the board's own access point.
+void ResetGeminiAndWifi()
+{
     gemini_ready = false;
     gemini_network = false;
     gemini_configured = false;
@@ -217,9 +325,22 @@ void Reset()
     scan = {};
     wifi_accept = true;
     wifi_erase_ok = true;
-    const uint8_t board_mac[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};  // the access point "Followup-A1B2C3", as the approved frames draw it
+    // The access point "Followup-A1B2C3", as the approved frames draw it.
+    const uint8_t board_mac[6] = {0x24, 0x0A, 0xC4, 0xA1, 0xB2, 0xC3};
     std::memcpy(mac, board_mac, sizeof mac);
     std::snprintf(ap_password, sizeof ap_password, "%s", "k7m2x9pq4rtn");
+}
+
+}  // namespace
+
+void Reset()
+{
+    ResetGlass();
+    ResetCard();
+    ResetClockAndPower();
+    ResetMarksAndArchive();
+    ResetRecording();
+    ResetGeminiAndWifi();
     s_saves = 0;
     board_up_only = false;
     Count();
@@ -413,6 +534,32 @@ esp_err_t RequestFormatSdCard()
 // --- The archive --------------------------------------------------------------------------------------------------------
 namespace recording_archive_service {
 void Init() {}
+void InvalidateIndex() {}  // the stand-in lists its world's card every time: it keeps no index to set aside
+bool IndexStands() { return index_stands; }  // true unless set aside: its writes tell the handler before they return
+bool CardRead() { return card_read; }
+bool Reading() { return false; }     // RefreshAsync reads the world's card before it returns
+bool LoadCache() { return false; }   // no flash here: every boot reads the world's card, as one with no copy does
+void RefreshAsync()
+{
+    ++refresh_asyncs;
+    (void)Refresh();
+}
+int CountArchivable()
+{
+    return mounted && card_read && index_stands ? static_cast<int>(world::Movable().size()) : -1;
+}
+bool StartArchive(ArchiveHandler handler, void *context)
+{
+    if (!archive_starts || world::s_move_handler != nullptr) {
+        return false;
+    }
+    ++archive_started;
+    world::s_moved = 0;
+    world::s_to_move = CountArchivable();
+    world::s_move_handler = handler;
+    world::s_move_context = context;
+    return true;
+}
 void SetEventHandler(EventHandler handler, void *context)
 {
     world::s_archive_handler = handler;
@@ -420,7 +567,7 @@ void SetEventHandler(EventHandler handler, void *context)
 }
 Snapshot GetSnapshot() { return counts; }
 // As the archive's own: a scan that reads the card tells the handler, one that fails does not.
-bool Refresh()
+bool Refresh(bool)
 {
     if (refresh_ok) {
         world::Rescan();
@@ -540,7 +687,7 @@ esp_err_t PowerOff() { return ESP_OK; }  // the rail never falls here: PowerOff 
 esp_err_t EnterDeepSleep(bool) { return ESP_OK; }
 }  // namespace board
 
-// --- NVS: only app_state/onboarded is kept; a read of the voice namespace is counted ---------------------------------
+// --- NVS: only app_state's onboarded and arch_told are kept; a read of the voice namespace is counted ----------------
 esp_err_t nvs_open(const char *name_space, nvs_open_mode_t mode, nvs_handle_t *out_handle)
 {
     *out_handle = 7;
@@ -551,6 +698,10 @@ esp_err_t nvs_open(const char *name_space, nvs_open_mode_t mode, nvs_handle_t *o
 }
 esp_err_t nvs_get_u8(nvs_handle_t, const char *key, uint8_t *out_value)
 {
+    if (std::string(key) == "arch_told" && arch_mark_stored) {
+        *out_value = arch_mark_value;
+        return ESP_OK;
+    }
     if (std::string(key) != "onboarded" || !onboarded_stored) {
         return ESP_ERR_NVS_NOT_FOUND;
     }
@@ -562,6 +713,9 @@ esp_err_t nvs_set_u8(nvs_handle_t, const char *key, uint8_t value)
     if (std::string(key) == "onboarded") {
         onboarded_stored = true;
         onboarded_value = value;
+    } else if (std::string(key) == "arch_told") {
+        arch_mark_stored = true;
+        arch_mark_value = value;
     }
     return ESP_OK;
 }
@@ -868,10 +1022,34 @@ bool refresh_busy = false;
 int panel_sleeps = 0;
 esp_err_t panel_sleep_answer = ESP_OK;
 bool FrameWaiting() { return s_after_frame != nullptr; }
+int timers_made_locked = 0;
+namespace {
+int s_lock_depth = 0;
+int s_timers_at_lock = 0;
+}  // namespace
+int TimerCount()
+{
+    int n = 0;
+    for (lv_timer_t *t = lv_timer_get_next(nullptr); t != nullptr; t = lv_timer_get_next(t)) {
+        ++n;
+    }
+    return n;
+}
 }  // namespace world
 namespace lvgl_display {
-bool Lock(uint32_t) { return true; }
-void Unlock() {}
+bool Lock(uint32_t)
+{
+    if (world::s_lock_depth++ == 0) {
+        world::s_timers_at_lock = world::TimerCount();
+    }
+    return true;
+}
+void Unlock()
+{
+    if (world::s_lock_depth > 0 && --world::s_lock_depth == 0) {
+        world::timers_made_locked += world::TimerCount() - world::s_timers_at_lock;
+    }
+}
 void AfterNextFrame(void (*run)()) { world::s_after_frame = run; }
 bool RefreshBusy() { return world::refresh_busy; }
 void HoldInput(bool held) { world::input_held = held; }

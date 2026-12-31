@@ -85,6 +85,7 @@ archive::Snapshot s_counts = {};
 bool s_refresh_ok = true;
 int s_archive_inits = 0;
 int s_refreshes = 0;
+bool s_refresh_in_holds = false;  // the last Refresh's: a few recordings a hold of the bus
 archive::EventHandler s_handler = nullptr;
 void *s_handler_context = nullptr;
 std::vector<archive::RecordingTag> s_saved;
@@ -155,6 +156,7 @@ int s_nvs_commits = 0;
 lv_obj_t *s_footer = nullptr;
 int s_applies = 0;
 folloup::HomeData s_applied = {};
+Banner s_banner_at_refresh = Banner::kNone;  // Home's banner when the last Refresh began
 int s_locks = 0;
 int s_unlocks = 0;
 
@@ -189,6 +191,7 @@ int s_format_requests = 0;
 storage_service::EventHandler s_storage_handler = nullptr;
 int s_archive_resets = 0;
 int s_settings_changes = 0;
+int s_settings_changes_at_refresh = 0;  // s_settings_changes when the last Refresh began
 int s_key_news_calls = 0;
 // The sounds the live model asked for beyond a press's tick (lvgl_display::PlayCue).
 int s_cue_success = 0;
@@ -275,16 +278,37 @@ esp_err_t RequestFormatSdCard()
 
 namespace recording_archive_service {
 void Init() { ++s_archive_inits; }
+bool s_index_stands = true;  // false: a write's event came with the index set aside, as a refused worker tells it
+bool IndexStands() { return s_index_stands; }
 void SetEventHandler(EventHandler handler, void *context)
 {
     s_handler = handler;
     s_handler_context = context;
 }
 Snapshot GetSnapshot() { return s_counts; }
+// The flash's copy of the index: when there is one, it is loaded with the counts and the handler told, as the archive's
+// own LoadCache does, and the boot scans on the worker.
+bool s_copy = false;
+int s_async_refreshes = 0;
+bool LoadCache()
+{
+    if (s_copy) {
+        Fire();
+    }
+    return s_copy;
+}
+void RefreshAsync() { ++s_async_refreshes; }
+// Archive is settings_lvgl_test's (TestArchiveWait and the rest): here nothing can be counted and none starts.
+int CountArchivable() { return -1; }
+bool Reading() { return false; }
+bool StartArchive(ArchiveHandler, void *) { return false; }
 // As the archive's own: a scan that reads the card tells the handler, one that fails does not.
-bool Refresh()
+bool Refresh(bool in_holds)
 {
     ++s_refreshes;
+    s_refresh_in_holds = in_holds;
+    s_banner_at_refresh = s_applied.banner;  // what Home said as the scan began: the glass draws through its holds
+    s_settings_changes_at_refresh = s_settings_changes;
     if (s_refresh_ok) {
         Fire();
     }
@@ -297,7 +321,7 @@ SaveResult SaveClip(const recording_service::RecordedClip &, const SaveOptions &
     result.success = static_cast<int>(s_saved.size()) != s_save_fails_at;
     result.recording_id = "rec_" + std::to_string(s_saved.size());
     if (result.success) {
-        Fire();  // the archive rescans after each write
+        Fire();  // the archive tells its handler after each write, from its index
     }
     return result;
 }
@@ -1135,10 +1159,23 @@ void TestHomeFromTheArchive()
     s_mounted = true;
     s_counts = Counts(true, 7, 3, 4, 1, 2);
     Boot();
-    Check(s_refreshes == 1, "a card at boot is scanned once");
+    Check(s_refreshes == 1 && !s_refresh_in_holds,
+          "a card at boot is scanned once, in one hold: the panel draws nothing yet");
     Check(home.banner == Banner::kNone, "recordings: no banner");
     Check(home.notes == 3 && home.todos == 4 && home.followups == 2, "the archive's counts are Home's badges");
     Check(home.todos_done == 1 && home.todos_total == 4, "the tracker counts the to-dos done");
+
+    // A copy of the index in the flash: Home from it, with no scan on the main task, and the card read behind it.
+    recording_archive_service::s_copy = true;
+    s_counts = Counts(true, 9, 5, 4, 2, 3);
+    const int refreshes = s_refreshes;
+    Boot();
+    Check(s_refreshes == refreshes && recording_archive_service::s_async_refreshes == 0,
+          "a boot from the flash's copy reads no card on the main task, nor starts the read before kReady");
+    Check(home.notes == 5 && home.todos == 4 && home.followups == 3 && home.todos_done == 2,
+          "and Home's badges and tracker are the copy's");
+    recording_archive_service::s_copy = false;
+    recording_archive_service::s_async_refreshes = 0;
 
     // An empty card: the first capture.
     s_counts = Counts(true, 0, 0, 0, 0, 0);
@@ -1309,16 +1346,9 @@ void CheckGeminiStarted()
     Check(app_hooks::RunConsoleWord("gemini check") && s_gemini_word == "check", "with what follows it handed on");
 }
 
-void TestStatusTask()
+// A card taken out shows the no-card banner; put back, the banner goes before its scan in holds draws the counts.
+void TestStatusCardOutAndBack()
 {
-    app_hooks::RunBoot(app_hooks::Phase::kReady);
-    Check(s_status_task != nullptr, "kReady starts the status task");
-    if (s_status_task == nullptr) {
-        return;
-    }
-    CheckWifiStarted();
-    CheckGeminiStarted();
-
     // A card taken out: the poll draws Home with the no-card banner itself.
     s_mounted = false;
     s_card_changed = true;
@@ -1326,33 +1356,46 @@ void TestStatusTask()
     RunStatusTask(1);
     Check(s_applied.banner == Banner::kNoCard && s_applies == applies + 1, "a card taken out: Home shows no card");
 
-    // A card put back and scanned: the scan's event draws Home, once.
+    // A card put back and scanned a few recordings a hold, the glass drawing meanwhile: Home drops the no-card banner
+    // before the scan, then the scan's event draws its counts.
     s_mounted = true;
     s_counts = Counts(true, 2, 2, 0, 0, 0);
     const int refreshes = s_refreshes;
+    const int settings_changes = s_settings_changes;
     applies = s_applies;
     RunStatusTask(1);
-    Check(s_refreshes == refreshes + 1 && s_applies == applies + 1 && s_applied.notes == 2,
-          "a card put back: scanned and drawn once");
+    Check(s_settings_changes_at_refresh > settings_changes,
+          "a card put back: Settings shows its space before the scan, so Archive and Format SD see the card");
+    Check(s_refreshes == refreshes + 1 && s_applies == applies + 2 && s_applied.notes == 2,
+          "a card put back: drawn with the card in, scanned, and drawn with its counts");
+    Check(s_refresh_in_holds, "and scanned a few recordings a hold, as the glass draws meanwhile");
+    Check(s_banner_at_refresh == Banner::kNone, "and Home no longer says No SD card while the scan reads the card");
+}
 
-    // Swapped for a card whose scan fails: the archive keeps the last card's counts, and Home shows none of them.
+// Swapped for a card whose scan fails: the archive keeps the last card's counts, and Home shows none of them.
+void TestStatusScanFails()
+{
     s_refresh_ok = false;
-    applies = s_applies;
+    const int applies = s_applies;
     RunStatusTask(1);
-    Check(s_applies == applies + 1 && s_applied.notes == -1 && s_applied.todos_total == 0,
-          "a card swapped for one whose scan fails: no counts, not the last card's");
+    Check(s_applies == applies + 2 && s_applied.notes == -1 && s_applied.todos_total == 0,
+          "a card swapped for one whose scan fails: no counts, not the last card's, before the scan and after it");
+    Check(s_banner_at_refresh == Banner::kNone, "a card swapped: no banner while its scan reads");
     Check(s_applied.banner == Banner::kNone, "a card swapped for one whose scan fails: no banner");
     s_refresh_ok = true;
     RunStatusTask(1);
     Check(s_applied.notes == 2, "its scan reads on the next change: the counts are back");
+}
 
-    // The battery is read once a minute: not on the 29th poll, on the 30th.
+// The battery is read once a minute: not on the 29th poll, on the 30th; a changed one sets every bar.
+void TestStatusBattery()
+{
     s_card_changed = false;
     s_percent = 63;
     int reads = s_battery_reads;
     RunStatusTask(29);
     Check(s_battery_reads == reads && folloup::Status().battery_percent == 64, "the battery is not read before a minute");
-    applies = s_applies;
+    const int applies = s_applies;
     int bars = s_bar_sets;
     RunStatusTask(30);
     Check(s_battery_reads == reads + 1 && folloup::Status().battery_percent == 63, "a minute on: the battery is read");
@@ -1363,6 +1406,28 @@ void TestStatusTask()
     Check(s_battery_reads == reads + 1 && s_bar_sets == bars, "an unchanged battery draws nothing");
     Check(s_locks == s_unlocks, "every lock is released");
     s_percent = 64;
+}
+
+// The status task from kReady: the read behind the flash's copy, then the card's comings and goings and the battery.
+void TestStatusTask()
+{
+    // A boot from the flash's copy: kReady, once Home's first frame is under way, starts the card's read behind it.
+    recording_archive_service::s_copy = true;
+    Boot();
+    recording_archive_service::s_copy = false;
+    recording_archive_service::s_async_refreshes = 0;
+    app_hooks::RunBoot(app_hooks::Phase::kReady);
+    Check(recording_archive_service::s_async_refreshes == 1, "kReady starts the read behind the flash's copy");
+    Check(s_status_task != nullptr, "kReady starts the status task");
+    if (s_status_task == nullptr) {
+        return;
+    }
+    CheckWifiStarted();
+    CheckGeminiStarted();
+
+    TestStatusCardOutAndBack();
+    TestStatusScanFails();
+    TestStatusBattery();
 }
 
 // USB plugged in or out shows within one poll, with the battery read with it; one bar set each way. After
@@ -1783,7 +1848,7 @@ void TestFollowupsRelisted()
     RunStatusTask(1);
     Check(s_lists == lists && s_draws == draws, "nothing changed: no listing");
 
-    // A write's own rescan: the list was changed in place, so the card is not listed again and nothing is drawn.
+    // A write's own event: the list was changed in place, so the card is not listed again and nothing is drawn.
     folloup::SetFollowupCompleted("rec_c", true);
     RunStatusTask(1);
     Check(s_lists == lists && s_draws == draws, "after a write: no second listing, nothing drawn");
@@ -1804,6 +1869,18 @@ void TestFollowupsRelisted()
     Check(folloup::Followups().days[0].count == 3, "a listing begun before a write is not swapped in");
     RunStatusTask(1);
     Check(folloup::Followups().days[0].count == 4 && s_draws == draws + 2, "the next poll lists it again");
+
+    // A write whose worker could not start: its event comes before the return with the index set aside, so it is not
+    // taken as the write's own, and the card is listed once at the next poll.
+    const int lists_before = s_lists;
+    recording_archive_service::s_index_stands = false;
+    folloup::SetFollowupCompleted("rec_c", false);
+    recording_archive_service::s_index_stands = true;
+    RunStatusTask(1);
+    Check(s_lists == lists_before + 1, "a write with the index set aside: the card listed once");
+    folloup::SetFollowupCompleted("rec_c", true);
+    RunStatusTask(1);
+    Check(s_lists == lists_before + 1, "the next write with the index standing: no listing");
 
     s_followups_root = nullptr;
     Check(s_locks == s_unlocks, "every lock is released");
@@ -2690,18 +2767,13 @@ void TestFormatSdNeverAsked()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
-// Format SD failing: the card gone mid-format is no card, as the old's mapping; any other error is a failure; a card
-// not ready at the yes ends it at once with no hold on presses; one that refuses after the frame, or fails to queue,
-// is ended by the status task once, and presses act again.
-void TestFormatSdFails()
+// Whether Format SD's request has ended failed, and with which failure: TestFormatSdFails's scenarios share it.
+using FormatFailedFn = bool (*)(folloup::FormatFailure);
+
+// The card gone mid-format, or out between the yes and the frame, is no card; any other error is a failure.
+void TestFormatSdFailsMidFormat(FormatFailedFn failed)
 {
-    CardWithNotes();
     using folloup::FormatFailure;
-    using folloup::FormatPhase;
-    const auto failed = [](FormatFailure failure) {
-        const folloup::FormatRequest &format = folloup::Settings().format;
-        return format.phase == FormatPhase::kFailed && format.failure == failure;
-    };
     const int resets = s_archive_resets;
     const int refreshes = s_refreshes;
     Check(folloup::StartFormat(), "Format SD asked");
@@ -2711,6 +2783,7 @@ void TestFormatSdFails()
     RunStatusTask(1);
     Check(failed(FormatFailure::kNoCard) && s_archive_resets == resets, "the card not found: no card, nothing reset");
     Check(s_refreshes == refreshes + 1, "a failed format may have wiped the card: the archive is scanned again");
+    Check(s_refresh_in_holds, "a failed format's scan reads a few recordings a hold: the glass draws meanwhile");
     Check(!s_input_held, "presses act again with the failure");
     s_mounted = true;
     RunStatusTask(1);
@@ -2731,7 +2804,13 @@ void TestFormatSdFails()
     storage_service::Tell(storage_service::OperationPhase::kFailed, ESP_FAIL);
     RunStatusTask(1);
     Check(failed(FormatFailure::kGeneric), "another error: a failure");
+}
 
+// A card not ready at the yes fails at once; one that refuses after the frame, or fails to queue, is ended once.
+void TestFormatSdFailsAtTheYes(FormatFailedFn failed)
+{
+    using folloup::FormatFailure;
+    using folloup::FormatPhase;
     uint32_t generation = folloup::Settings().format.generation;
     s_formatting = true;  // the card busy at the yes
     Check(folloup::StartFormat() && failed(FormatFailure::kGeneric), "a card not ready at the yes: failed at once");
@@ -2756,6 +2835,12 @@ void TestFormatSdFails()
     storage_service::Tell(storage_service::OperationPhase::kFailed, ESP_ERR_TIMEOUT);  // late, from another task
     RunStatusTask(1);
     Check(folloup::Settings().format.generation == generation + 2, "an outcome with no format running ends nothing");
+}
+
+// The card out at the yes is no card at once, and with no card read Format SD asks nothing.
+void TestFormatSdFailsCardOut(FormatFailedFn failed)
+{
+    using folloup::FormatFailure;
     s_format_answer = ESP_ERR_INVALID_STATE;
     s_mounted = false;  // taken out since Settings read it
     Check(folloup::StartFormat() && failed(FormatFailure::kNoCard), "the card out at the yes: no card, at once");
@@ -2766,6 +2851,23 @@ void TestFormatSdFails()
     const int requests = s_format_requests;
     Check(!folloup::StartFormat() && s_format_requests == requests, "with no card read, Format SD asks nothing");
     s_mounted = true;
+}
+
+// Format SD failing: the card gone mid-format is no card, as the old's mapping; any other error is a failure; a card
+// not ready at the yes ends it at once with no hold on presses; one that refuses after the frame, or fails to queue,
+// is ended by the status task once, and presses act again.
+void TestFormatSdFails()
+{
+    CardWithNotes();
+    using folloup::FormatFailure;
+    using folloup::FormatPhase;
+    const auto failed = [](FormatFailure failure) {
+        const folloup::FormatRequest &format = folloup::Settings().format;
+        return format.phase == FormatPhase::kFailed && format.failure == failure;
+    };
+    TestFormatSdFailsMidFormat(failed);
+    TestFormatSdFailsAtTheYes(failed);
+    TestFormatSdFailsCardOut(failed);
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
@@ -3034,7 +3136,7 @@ const folloup::IdeaItem *Idea(const char *id)
 }
 
 // Vibe check's Transcribe on the device: refused while Gemini is not ready, then the session's start, the rows saying
-// "Transcribing…" through a listing, and the transcript in place in every list, its own rescan costing no listing.
+// "Transcribing…" through a listing, and the transcript in place in every list, its own event costing no listing.
 void TestTranscribeIdea()
 {
     using IW = folloup::IdeaWords;

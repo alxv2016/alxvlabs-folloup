@@ -146,6 +146,16 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **Flash and PSRAM modes** are `CONFIG_ESPTOOLPY_FLASHMODE_QIO`, `CONFIG_ESPTOOLPY_FLASHFREQ_80M`,
   `CONFIG_SPIRAM_MODE_OCT` and `CONFIG_SPIRAM_SPEED_80M` in `sdkconfig.defaults` — the file to edit; `sdkconfig` is
   generated.
+- **The flash's upper 16 MB holds data, never code.** The W25Q256 is one of the quad chips whose 32-bit addresses
+  ESP-IDF's flash driver supports, so `esp_partition_read`, `esp_partition_write` and `esp_partition_erase_range` reach
+  a data partition above 16 MB. On quad flash the cache maps above 16 MB only with the experimental
+  `CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH`, so no app and no `esp_partition_mmap` goes there. Also,
+  esptool writes above 16 MB only through its flasher stub, never the ROM loader. Both facts are from Espressif's SPI flash
+  guide, "32-bit Address Support of QSPI Flash Chips", and esptool's known limitations (ESP-IDF 6.1.1). The factory
+  app ends at 16 MB (`0xFF0000` from `0x10000`), so no image can reach past what the cache maps. Above it, the index
+  cache's partition, `idxcache` at `0x1800000` (APP_ARCHITECTURE §5), is erased, written and read back across resets
+  on a V1.0 `[FW]` (2026-12-30). A 26,387-byte copy of 206 recordings took 387 to 399 ms to write, from a task
+  whose stack is in internal RAM, and 9 ms to load `[FW]` (2026-12-30). Not yet on a V2.0 (§10).
 - **A zero-initialized variable marked `EXT_RAM_BSS_ATTR` stands in PSRAM** (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in
   `sdkconfig.defaults`), which keeps a large buffer out of the scarce internal RAM. Read it never from an interrupt or while a flash
   write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
@@ -840,6 +850,7 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | --- | --- | --- |
 | Whether V2.0 changes anything off the pin map — Seeed's demos drive both controllers with one pin map, but the schematic in `STICKY_assets/` is Rev 01 and names no controller | Open | Seeed's schematic for V2.0, or the team |
 | Whether the CH343P's Q4 on GPIO0 disturbs the sensor I2C bus when a serial monitor toggles DTR or RTS | Open | A logic analyser on GPIO0 while a monitor opens the port |
+| A data partition above 16 MB (§2) on a V2.0, and how long a sector's erase keeps the cache off — saved and read back on a V1.0, the whole write 387 to 399 ms, the cache-off of one erase not measured. The index write starts 3 s after the last change whether or not the microphone is capturing, and the I2S interrupt is not IRAM-safe (`CONFIG_I2S_ISR_IRAM_SAFE` off), with a DMA ring of about 90 ms `[D]`: whether an erase drops audio is neither shown nor ruled out | Open | The index cache saved and read back across a reset on a V2.0; a trace of one erase's cache-off time; a recording, and "Hey Sticky" listening, while the index writes, heard for a gap |
 | A frame's transfer with the card writing (§4.3), with a date and a build | Open | A refresh timed while the card writes |
 | The IMU motion thresholds in §6.3 on this firmware, with a date and a build — the earlier firmware's are in code (`[FW]`), unwalked here | Open | The motion log on the board, picked up and set down |
 | This firmware's light sleep (§6.4) on battery alone, 30 minutes into auto-sleep: the latch holds through it on a V1.0 and a V2.0; on a V2.0, OK alone wakes it and touch answers after `RestartTouch`, as a V1.0 on USB showed on 2026-12-23 | Open | The board asleep on battery, woken by OK, on both boards, a touch and UP and DOWN tried while asleep |

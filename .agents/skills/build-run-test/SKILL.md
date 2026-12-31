@@ -118,7 +118,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget and page
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget, page and index forget
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)
@@ -233,6 +233,20 @@ the log's `live: page cue: success|error|silent (recording)` line; `clock` reads
 a join, a disconnect, a forget, a scan or the key: those touch the live network or a secret, and stay walked through a
 phone.
 
+`index forget`, behind its own switch too, sets the archive's index aside as a wake from light sleep does, and answers
+`@index forgotten`. On USB auto-sleep never sleeps the chip, so this is how the bench reaches the write after a wake: the next
+write scans the card on the `arc_refresh` worker, which logs `arc_refresh: N B of stack never used` at its end
+(APP_ARCHITECTURE §12). `index count` answers `@index archivable <n>`, how many Archive would move (-1 until the card
+is read against the flash's copy); `index archive` runs Archive with no Settings button, `@index archive started`
+then a line `@index archive <outcome> <moved> of <total>` before each hold after the first and at its end; and
+`index restore` moves every archived recording back, `@index restored <n>`. Archive and restore move a person's
+recordings on the card: run them only when the task asks.
+
+```sh
+python tests/bench/console_word.py --listen 3 index forget   # then a write: a mark, a save
+python tests/bench/console_word.py --listen 120 index archive
+```
+
 Flash the shipping build back from `build/` before the hand-over.
 
 ### The Gemini key
@@ -260,6 +274,10 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
 - **A host test fails to link, `Undefined symbols` for `ui::` and `widgets::`** → its `// host-sources:` line was
   wrapped onto the next comment lines: `run.sh` reads only that one line → keep `// host-sources:` on one line however
   long, and leave it out of any comment rewrap.
+- **A `key ok` presses a toggle the walk never meant to** → the console answers a key once it lands, not where the
+  ring is, and a press during a card read or under a toast may not move the ring → before any `key ok` on a screen
+  holding a toggle or a button the walk must not press, take a frame and see the ring on the control meant (the
+  bench-runner's Boundaries say the same).
 - **A run is recorded against the wrong board** → `flash.py` and `boot_check.py` take whichever Sticky is attached, and
   the two boards swap on one cable → take the board and port for `verify.py target` from that run's own output — the
   port `flash.py` printed and `boot_check.py`'s panel line (SSD1677 V1.0, SSD2677 V2.0) — never from the run before.

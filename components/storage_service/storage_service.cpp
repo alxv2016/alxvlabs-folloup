@@ -66,6 +66,31 @@ Snapshot s_snapshot = {};
 EventHandler s_event_handler = nullptr;
 void *s_event_context = nullptr;
 sdmmc_card_t *s_card = nullptr;
+std::atomic<uint32_t> s_mount_generation = 0;  // each mount and unmount: MountGeneration()
+std::atomic<uint64_t> s_card_identity = 0;     // CardIdentity(): set at a mount, 0 at an unmount
+
+// FNV-1a over the CID's fields and the card's size, never 0, so 0 can mean no card.
+uint64_t IdentityOf(const sdmmc_card_t &card)
+{
+    uint64_t hash = 14695981039346656037ULL;
+    const auto mix = [&](uint64_t value, int bytes) {
+        for (int i = 0; i < bytes; ++i) {
+            hash ^= (value >> (8 * i)) & 0xFF;
+            hash *= 1099511628211ULL;
+        }
+    };
+    mix(static_cast<uint64_t>(card.cid.mfg_id), 4);
+    mix(static_cast<uint64_t>(card.cid.oem_id), 4);
+    for (const char c : card.cid.name) {
+        mix(static_cast<uint8_t>(c), 1);
+    }
+    mix(static_cast<uint64_t>(card.cid.revision), 4);
+    mix(static_cast<uint64_t>(card.cid.serial), 4);
+    mix(static_cast<uint64_t>(card.cid.date), 4);
+    mix(static_cast<uint64_t>(card.csd.capacity), 4);
+    mix(static_cast<uint64_t>(card.csd.sector_size), 4);
+    return hash == 0 ? 1 : hash;
+}
 
 class WriteBusyGuard {
 public:
@@ -132,6 +157,8 @@ esp_err_t CardMount()
         ESP_LOGW(kTag, "mount %s: %s", kMountPoint, esp_err_to_name(err));
         return err;
     }
+    s_mount_generation.fetch_add(1);
+    s_card_identity.store(IdentityOf(*s_card));
     sdmmc_card_print_info(stdout, s_card);
     return ESP_OK;
 }
@@ -143,6 +170,8 @@ void CardUnmount()
     }
     esp_vfs_fat_sdcard_unmount(kMountPoint, s_card);
     s_card = nullptr;
+    s_card_identity.store(0);
+    s_mount_generation.fetch_add(1);
 }
 
 esp_err_t CardFormat()
@@ -600,6 +629,16 @@ esp_err_t RequestFormatSdCard()
 const char *MountPoint()
 {
     return kMountPoint;
+}
+
+uint64_t CardIdentity()
+{
+    return s_card_identity.load();
+}
+
+uint32_t MountGeneration()
+{
+    return s_mount_generation.load();
 }
 
 const char *ModeName(Mode mode)

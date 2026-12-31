@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
@@ -27,6 +28,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "index_cache.h"
 #include "storage_service.h"
 
 namespace recording_archive_service {
@@ -38,8 +40,8 @@ constexpr int64_t kMinValidEpoch = 1704067200;  // 2024-01-01 UTC: an earlier cl
 // The scan's worker. Priority 2, under LVGL's task (4), the key and touch watcher (5) and the panel's scan task (3), so
 // a scan that waits on the card never delays a refresh or a press; the bench console shares 2. Not pinned: the old
 // pinned it to its "system" core by its own task table, for no reason tied to the card, and this firmware pins none of
-// its tasks. 6144 bytes: the event handler runs on it, and the live model's lays out and draws Home
-// (FOLLOUP_UI_PORT §19).
+// its tasks. 6144 bytes: the event handler runs on it, and the live model's fills Home, which LVGL's
+// task then renders (APP_ARCHITECTURE §11).
 constexpr const char *kRefreshTaskName = "arc_refresh";
 constexpr uint32_t kRefreshTaskStack = 6144;
 constexpr UBaseType_t kRefreshTaskPriority = 2;
@@ -51,7 +53,94 @@ std::mutex s_mutex;
 Snapshot s_snapshot = {};
 EventHandler s_event_handler = nullptr;
 void *s_event_context = nullptr;
-std::atomic<bool> s_refresh_in_flight{false};
+// The refresh worker's state, under s_mutex: a worker is running; a scan is asked of it; that scan tells the handler
+// even with no change.
+bool s_refresh_in_flight = false;
+bool s_scan_asked = false;
+bool s_scan_force = false;
+// The reads in holds running now, on any task: the worker's, a listing on the status or summary task, Refresh(true).
+std::atomic<int> s_held_reads = 0;
+
+// The index's memory, in PSRAM: under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512 a std::string's buffer of under 512
+// bytes lands in internal RAM, a cost for every recording on the card (APP_ARCHITECTURE §11, "Where an allocation
+// goes"). The recording service's allocator, which falls back to internal RAM and aborts only when both are full.
+using recording_service::PsramAllocator;
+using PsramString = std::basic_string<char, std::char_traits<char>, PsramAllocator<char>>;
+
+// One recording as the index keeps it: what ListRecordings gives, with the paths left to be joined again from the
+// folder and the file's base name. `metadata.recording_id` is kept empty, its id held in PSRAM in `id`; `has_id` says
+// whether the metadata named one (a listing's entry takes its id from the file's name when it does not).
+struct Indexed {
+    PsramString id;
+    PsramString base;  // the file's name without its extension: what the writes find a recording by
+    PsramString transcript;
+    int64_t modified_unix_seconds = 0;
+    RecordingMetadata metadata = {};
+    bool has_id = false;
+    bool in_todos = false;  // in `todos/`; else `recordings/`
+};
+using Index = std::vector<Indexed, PsramAllocator<Indexed>>;
+
+// The archive as the last whole listing read it, then kept in step by every write the archive makes, so a write needs
+// no scan and a listing no read of the card (APP_ARCHITECTURE §12). Valid from the first whole listing, a scan's
+// included, until a format or a write that may have left the card unlike it; a listing or a scan then reads the card
+// again and adopts what it read, unless a write landed meanwhile (`s_index_generation`). Under s_mutex.
+Index s_index;
+bool s_index_valid = false;
+uint32_t s_index_generation = 0;
+std::string s_index_mount;  // the mount point the index's paths are joined from
+uint32_t s_index_mount_generation = 0;  // storage_service::MountGeneration() as the index's card was read
+uint64_t s_index_card = 0;  // storage_service::CardIdentity() of the card the index lists
+
+// The index's copy in the flash (index_cache.h; APP_ARCHITECTURE §12). Under s_mutex. Loaded at boot, the index stands
+// before the card is read: `s_from_cache` until the worker has read the card against it, and the recordings written
+// meanwhile are `s_touched`, whose entries in the index win over what that read found. Every change to a standing
+// index marks the copy due; the cache task writes it once no change has come for kCacheQuietUs.
+bool s_from_cache = false;
+std::vector<std::string> s_touched;
+bool s_cache_due = false;    // the index changed since the copy was written
+bool s_cache_clear = false;  // a format emptied the card: no copy may load
+bool s_cache_running = false;
+int64_t s_cache_change_us = 0;
+std::mutex s_cache_write_mutex;  // one writer of the flash at a time: the task, or FlushCache
+constexpr int64_t kCacheQuietUs = 3000000;
+// The cache task: its stack in internal RAM, since a flash write turns off the cache PSRAM is read through
+// (APP_ARCHITECTURE §11). Priority 1, under every other task of the app, as the flash's erases are slow and nothing
+// waits on them.
+constexpr const char *kCacheTaskName = "arc_cache";
+constexpr uint32_t kCacheTaskStack = 4096;
+constexpr UBaseType_t kCacheTaskPriority = 1;
+// The recordings a read in holds takes in one hold of the bus — the worker's against the copy or its scan, a listing
+// on the status or summary task, Refresh(true) — so the panel refreshes between holds: 0.14 to 1.9 s a hold at 206
+// recordings, longer the further into a folder (APP_ARCHITECTURE §12).
+constexpr size_t kCheckPerHold = 8;
+// The rest after each hold. The worker outranks the main task and the status task, so with no rest it takes the
+// card's lock again the moment it lets it go, and a lower task waiting on that lock waits out the whole read: the
+// boot's main task did, and Home's first frame came 7.7 s later than with no copy (APP_ARCHITECTURE §12).
+constexpr uint32_t kCheckRestMs = 50;
+
+// A recording Archive moves: its files' base name, the folder it is in, and the month it goes under.
+struct Victim {
+    std::string base;
+    bool in_todos = false;
+    std::string month;  // `YYYY-MM` from its local date, or `undated`
+};
+// What a move of one recording's files did: every file moved; refused before any moved, a file of the same name being
+// there; or failed partway, the ones done put back.
+enum class Moved : uint8_t { kMoved, kRefused, kFailed };
+// The recordings the archive refused this boot, a file of the same name in its folder: never picked again until the
+// next boot, so one refusal never stops an Archive. Under s_mutex.
+std::vector<std::string> s_refused;
+// The moves to the archive in one hold of the bus, between which the panel can refresh. A move is three renames, each a
+// search of a folder that grows with the card: on a V1.0 holds of 10 grew from 3.3 s to 12.2 s as 106 moved, so five a
+// hold keep Archive's "N of M" near its 5 s step (APP_ARCHITECTURE §12).
+constexpr size_t kArchivePerHold = 5;
+// The hold's moves, written before them and removed after: `<folder>/<base> <month>` a line (FinishMoves).
+constexpr const char *kMovingName = "moving";
+// Archive's task: the SD card only, so its stack is in PSRAM (APP_ARCHITECTURE §11); the event handler and the progress
+// handler run on it, as on the refresh worker, so it is that worker's size and priority.
+constexpr const char *kArchiveTaskName = "arc_move";
+bool s_archiving = false;  // an Archive is running; under s_mutex
 
 struct WavHeader {
     char riff[4];
@@ -190,9 +279,14 @@ bool WriteFileBytes(const std::string &path, const void *data, size_t size)
         return false;
     }
 
-    const bool ok = size == 0 || std::fwrite(data, 1, size, file) == size;
-    const int write_errno = errno;
-    std::fclose(file);
+    bool ok = size == 0 || std::fwrite(data, 1, size, file) == size;
+    int write_errno = errno;
+    // The buffered tail and FATFS's directory entry are written at the close, which a full or failing card refuses: a
+    // write is whole only once it closes, as the index takes it to be (APP_ARCHITECTURE §12).
+    if (std::fclose(file) != 0 && ok) {
+        ok = false;
+        write_errno = errno;
+    }
     if (!ok) {
         ESP_LOGW(kTag, "Write file failed: %s errno=%d (%s)", path.c_str(), write_errno, std::strerror(write_errno));
     }
@@ -217,8 +311,11 @@ bool WriteClipWav(const std::string &path, const recording_service::RecordedClip
         ok = std::fwrite(samples, sizeof(int16_t), sample_count, file) == sample_count;
     });
 
-    const int write_errno = errno;
-    std::fclose(file);
+    int write_errno = errno;
+    if (std::fclose(file) != 0 && ok) {  // the tail goes to the card at the close, as WriteFileBytes's does
+        ok = false;
+        write_errno = errno;
+    }
     if (!ok) {
         ESP_LOGW(kTag, "Write WAV failed: %s errno=%d (%s)", path.c_str(), write_errno, std::strerror(write_errno));
     }
@@ -366,10 +463,15 @@ bool ResolveExistingBasePath(const std::string &mount_point, const std::string &
     return false;
 }
 
+int64_t FileModifiedSeconds(const std::string &path);
+
+// Each write's context carries back the metadata it wrote and the file's new modification time, for the index.
 struct SaveClipContext {
     const recording_service::RecordedClip *clip = nullptr;
     SaveOptions options = {};
     SaveResult *result = nullptr;
+    ArchiveMetadata written = {};
+    int64_t modified = 0;
 };
 
 esp_err_t SaveClipOnMountedFilesystem(const char *mount_point, void *context)
@@ -428,6 +530,8 @@ esp_err_t SaveClipOnMountedFilesystem(const char *mount_point, void *context)
              result.recording_path.c_str());
     LogFileStat("WAV file", result.recording_path);
     LogFileStat("Metadata JSON", result.metadata_path);
+    save->written = metadata;
+    save->modified = FileModifiedSeconds(result.metadata_path);
     return ESP_OK;
 }
 
@@ -435,10 +539,13 @@ struct SaveTranscriptContext {
     const char *recording_id = nullptr;
     const char *transcript = nullptr;
     SaveResult *result = nullptr;
+    ArchiveMetadata written = {};
+    int64_t modified = 0;
 };
 
-// Sets has_transcript in the recording's metadata; false when it could not be read, parsed or written.
-bool MarkTranscriptInMetadata(const SaveResult &result)
+// Sets has_transcript in the recording's metadata, which goes back through `written`; false when it could not be read,
+// parsed or written.
+bool MarkTranscriptInMetadata(const SaveResult &result, ArchiveMetadata *written)
 {
     ArchiveMetadata metadata = {};
     std::string metadata_json;
@@ -449,7 +556,11 @@ bool MarkTranscriptInMetadata(const SaveResult &result)
     const std::string updated_json = SerializeMetadata(metadata);
     ESP_LOGI(kTag, "Updating metadata JSON for transcript: id=%s bytes=%u", result.recording_id.c_str(),
              static_cast<unsigned>(updated_json.size()));
-    return WriteFileBytes(result.metadata_path, updated_json.data(), updated_json.size());
+    if (!WriteFileBytes(result.metadata_path, updated_json.data(), updated_json.size())) {
+        return false;
+    }
+    *written = std::move(metadata);
+    return true;
 }
 
 void LogTranscriptSaved(const SaveResult &result)
@@ -501,7 +612,10 @@ esp_err_t SaveTranscriptOnMountedFilesystem(const char *mount_point, void *conte
         return ESP_FAIL;
     }
 
-    result.metadata_saved = MarkTranscriptInMetadata(result);
+    result.metadata_saved = MarkTranscriptInMetadata(result, &save->written);
+    if (result.metadata_saved) {
+        save->modified = FileModifiedSeconds(result.metadata_path);
+    }
     result.success = result.transcript_saved;
     result.status_message = result.transcript_saved ? "Transcript ready" : "Transcript save failed";
     if (!result.metadata_saved) {
@@ -529,89 +643,25 @@ void NotifyHandler()
     }
 }
 
-// ESP_OK when the folder was counted whole, or is absent; an error when the card failed partway, so a passing failure
-// is never taken for an emptied archive.
-esp_err_t ScanDirectoryInto(const std::string &directory, Snapshot *snapshot)
+// One recording in the counts, for a scan's listing and the index alike. Follow-ups lists a completed follow-up in
+// its place, and Home's badge counts every row it lists (FOLLOUP_UI_PORT §5): the old counted `follow_up` alone, and
+// its complete cleared that flag.
+void CountRecording(const ArchiveMetadata &metadata, Snapshot *snapshot)
 {
-    errno = 0;
-    DIR *dir = opendir(directory.c_str());
-    if (dir == nullptr) {
-        if (errno == ENOENT) {
-            return ESP_OK;  // the folder is made by the first save into it
-        }
-        ESP_LOGW(kTag, "opendir(%s) failed: errno=%d", directory.c_str(), errno);
-        return ESP_FAIL;
+    snapshot->recording_count++;
+    if (metadata.follow_up || metadata.follow_up_completed) {
+        snapshot->follow_up_recording_count++;
     }
-
-    esp_err_t status = ESP_OK;
-    while (true) {
-        errno = 0;
-        struct dirent *entry = readdir(dir);
-        if (entry == nullptr) {
-            if (errno != 0) {
-                ESP_LOGW(kTag, "readdir(%s) failed: errno=%d", directory.c_str(), errno);
-                status = ESP_FAIL;
-            }
-            break;
-        }
-
-        const std::string name = entry->d_name;
-        if (name.size() < 6 || name.compare(name.size() - 5, 5, ".json") != 0) {
-            continue;
-        }
-
-        std::string json;
-        if (!ReadTextFile(JoinPath(directory, name), &json)) {
-            ESP_LOGW(kTag, "Read failed for %s during scan", name.c_str());
-            status = ESP_FAIL;
-            break;
-        }
-        ArchiveMetadata metadata = {};
-        if (!ParseMetadata(json, &metadata)) {
-            continue;  // corrupt metadata: not counted
-        }
-
-        snapshot->recording_count++;
-        // Follow-ups lists a completed follow-up in its place, and Home's badge counts every row it lists
-        // (FOLLOUP_UI_PORT §5): the old counted `follow_up` alone, and its complete cleared that flag.
-        if (metadata.follow_up || metadata.follow_up_completed) {
-            snapshot->follow_up_recording_count++;
-        }
-        if (IsTodoRecordingTag(metadata.tag)) {
-            snapshot->todo_recording_count++;
-            if (metadata.completed) {
-                snapshot->completed_todo_count++;
-            } else {
-                snapshot->incomplete_todo_count++;
-            }
+    if (IsTodoRecordingTag(metadata.tag)) {
+        snapshot->todo_recording_count++;
+        if (metadata.completed) {
+            snapshot->completed_todo_count++;
         } else {
-            snapshot->notes_recording_count++;  // a Note or an Idea
+            snapshot->incomplete_todo_count++;
         }
+    } else {
+        snapshot->notes_recording_count++;  // a Note or an Idea
     }
-    closedir(dir);
-    return status;
-}
-
-struct ScanContext {
-    Snapshot *snapshot = nullptr;
-};
-
-esp_err_t ScanArchiveOnMountedFilesystem(const char *mount_point, void *context)
-{
-    auto *scan = static_cast<ScanContext *>(context);
-    if (mount_point == nullptr || scan == nullptr || scan->snapshot == nullptr) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    *scan->snapshot = {};  // a retry after a remount starts the count again
-    scan->snapshot->initialized = true;
-    esp_err_t err = ScanDirectoryInto(JoinPath(mount_point, "recordings"), scan->snapshot);
-    if (err == ESP_OK) {
-        err = ScanDirectoryInto(JoinPath(mount_point, "todos"), scan->snapshot);
-    }
-    if (err == ESP_OK) {
-        scan->snapshot->available = true;
-    }
-    return err;
 }
 
 struct MutateContext {
@@ -624,6 +674,8 @@ struct MutateContext {
     bool set_tag = false;
     RecordingTag tag = RecordingTag::kNote;
     bool applied = false;
+    ArchiveMetadata written = {};
+    int64_t modified = 0;
 };
 
 // Rewrites the metadata in place: a recording whose tag changes stays in the folder it was saved to.
@@ -659,7 +711,12 @@ esp_err_t MutateMetadataOnMountedFilesystem(const char *mount_point, void *conte
 
     const std::string updated = SerializeMetadata(metadata);
     mutate->applied = WriteFileBytes(metadata_path, updated.data(), updated.size());
-    return mutate->applied ? ESP_OK : ESP_FAIL;
+    if (!mutate->applied) {
+        return ESP_FAIL;
+    }
+    mutate->written = std::move(metadata);
+    mutate->modified = FileModifiedSeconds(metadata_path);
+    return ESP_OK;
 }
 
 int64_t FileModifiedSeconds(const std::string &path)
@@ -674,8 +731,10 @@ int64_t FileModifiedSeconds(const std::string &path)
 enum class EntryRead : uint8_t { kListed, kSkipped, kFailed };
 
 // One `<id>.json` of a folder as a listing's entry, with its transcript when it has one. A file that is not metadata,
-// or whose metadata is corrupt, is skipped; one that cannot be read is the card's error.
-EntryRead ReadEntry(const std::string &directory, const std::string &name, RecordingEntry *entry)
+// or whose metadata is corrupt, is skipped; one that cannot be read is the card's error. A transcript on the card
+// that cannot be read lists the entry with no words, as before the index, and clears `*whole`, so the listing is kept
+// as the index only with the words the index set aside held for it (AdoptListingLocked).
+EntryRead ReadEntry(const std::string &directory, const std::string &name, RecordingEntry *entry, bool *whole)
 {
     if (name.size() < 6 || name.compare(name.size() - 5, 5, ".json") != 0) {
         return EntryRead::kSkipped;
@@ -702,14 +761,20 @@ EntryRead ReadEntry(const std::string &directory, const std::string &name, Recor
         std::string transcript;
         if (ReadTextFile(entry->transcript_path, &transcript)) {
             entry->transcript_text = std::move(transcript);
+        } else {
+            errno = 0;
+            struct stat st = {};
+            if (stat(entry->transcript_path.c_str(), &st) == 0 || errno != ENOENT) {
+                *whole = false;  // the words may be on the card and were not read: kept only with the index's
+            }
         }
     }
     return EntryRead::kListed;
 }
 
 // ESP_OK when the folder was read whole, or is absent; an error when the card failed partway, so a caller can tell an
-// empty archive from a failed read.
-esp_err_t ListEntriesInDirectory(const std::string &directory, std::vector<RecordingEntry> *entries)
+// empty archive from a failed read. `*whole` is cleared by a transcript not read (ReadEntry).
+esp_err_t ListEntriesInDirectory(const std::string &directory, std::vector<RecordingEntry> *entries, bool *whole)
 {
     errno = 0;
     DIR *dir = opendir(directory.c_str());
@@ -735,7 +800,7 @@ esp_err_t ListEntriesInDirectory(const std::string &directory, std::vector<Recor
         }
 
         RecordingEntry entry = {};
-        const EntryRead read = ReadEntry(directory, dir_entry->d_name, &entry);
+        const EntryRead read = ReadEntry(directory, dir_entry->d_name, &entry, whole);
         if (read == EntryRead::kFailed) {
             status = ESP_FAIL;
             break;
@@ -750,7 +815,15 @@ esp_err_t ListEntriesInDirectory(const std::string &directory, std::vector<Recor
 
 struct ListEntriesContext {
     std::vector<RecordingEntry> *entries = nullptr;
+    size_t in_recordings = 0;  // the entries listed from `recordings/`, which come first
+    std::string mount;
+    uint32_t mount_generation = 0;  // the mount the card was read under
+    uint64_t card = 0;              // storage_service::CardIdentity() then
+    bool whole = true;  // false when a transcript the card holds could not be read: adopted only with the index's words
+    int holds = 0;      // the holds of the bus a read in holds took (ListEntriesInHolds)
 };
+
+int FinishMoves(const char *mount_point);
 
 esp_err_t ListEntriesOnMountedFilesystem(const char *mount_point, void *context)
 {
@@ -758,12 +831,230 @@ esp_err_t ListEntriesOnMountedFilesystem(const char *mount_point, void *context)
     if (mount_point == nullptr || list == nullptr || list->entries == nullptr) {
         return ESP_ERR_INVALID_ARG;
     }
+    (void)FinishMoves(mount_point);  // an Archive cut short is finished before the card is read
     list->entries->clear();  // a retry after a remount lists again from empty
-    esp_err_t err = ListEntriesInDirectory(JoinPath(mount_point, "recordings"), list->entries);
+    list->mount = mount_point;
+    list->mount_generation = storage_service::MountGeneration();  // the bus is held: no mount changes meanwhile
+    list->card = storage_service::CardIdentity();
+    list->whole = true;
+    esp_err_t err = ListEntriesInDirectory(JoinPath(mount_point, "recordings"), list->entries, &list->whole);
+    list->in_recordings = list->entries->size();
     if (err == ESP_OK) {
-        err = ListEntriesInDirectory(JoinPath(mount_point, "todos"), list->entries);
+        err = ListEntriesInDirectory(JoinPath(mount_point, "todos"), list->entries, &list->whole);
     }
     return err;
+}
+
+// --- The index ------------------------------------------------------------------------------------------------------
+
+// The metadata a recording's file holds, kept with its id in PSRAM and `metadata.recording_id` released.
+void SetIndexedMetadata(Indexed *indexed, const ArchiveMetadata &metadata)
+{
+    indexed->has_id = !metadata.recording_id.empty();
+    indexed->id.assign(indexed->has_id ? metadata.recording_id.c_str() : indexed->base.c_str());
+    indexed->metadata = metadata;
+    std::string().swap(indexed->metadata.recording_id);
+}
+
+Indexed MakeIndexed(const ArchiveMetadata &metadata, const std::string &base, bool in_todos, int64_t modified,
+                    const std::string &transcript)
+{
+    Indexed indexed;
+    indexed.base.assign(base.c_str());
+    indexed.transcript.assign(transcript.c_str(), transcript.size());
+    indexed.modified_unix_seconds = modified;
+    indexed.in_todos = in_todos;
+    SetIndexedMetadata(&indexed, metadata);
+    return indexed;
+}
+
+// A listing's entry as the index keeps it: its base name is its metadata file's, as ReadEntry joined it.
+Indexed IndexedFromEntry(const RecordingEntry &entry, bool in_todos)
+{
+    const size_t slash = entry.metadata_path.find_last_of('/');
+    const std::string file = slash == std::string::npos ? entry.metadata_path : entry.metadata_path.substr(slash + 1);
+    const std::string base = file.size() > 5 ? file.substr(0, file.size() - 5) : file;  // less ".json"
+    return MakeIndexed(entry.metadata, base, in_todos, entry.modified_unix_seconds, entry.transcript_text);
+}
+
+// The entry a whole listing of the card would give for it, as ReadEntry builds it.
+RecordingEntry EntryFromIndexed(const Indexed &indexed)
+{
+    const std::string base_path =
+        JoinPath(JoinPath(s_index_mount, indexed.in_todos ? "todos" : "recordings"), indexed.base.c_str());
+    RecordingEntry entry;
+    entry.recording_id = indexed.id.c_str();
+    entry.recording_path = base_path + ".wav";
+    entry.transcript_path = base_path + ".txt";
+    entry.metadata_path = base_path + ".json";
+    entry.transcript_text.assign(indexed.transcript.c_str(), indexed.transcript.size());
+    entry.modified_unix_seconds = indexed.modified_unix_seconds;
+    entry.metadata = indexed.metadata;
+    if (indexed.has_id) {
+        entry.metadata.recording_id = entry.recording_id;
+    }
+    return entry;
+}
+
+// The counts a scan of the card would give: a scan is a listing, which skips the corrupt files the index lacks, and
+// CountRecording counts each.
+Snapshot CountIndex()
+{
+    Snapshot counts = {};
+    counts.initialized = true;
+    counts.available = true;
+    for (const Indexed &indexed : s_index) {
+        CountRecording(indexed.metadata, &counts);
+    }
+    return counts;
+}
+
+// The recording whose files are named `base`, as the writes find one on the card; null when the index has none.
+Indexed *FindIndexed(const char *base)
+{
+    for (Indexed &indexed : s_index) {
+        if (std::strcmp(indexed.base.c_str(), base) == 0) {
+            return &indexed;
+        }
+    }
+    return nullptr;
+}
+
+// The index set aside: a listing reads the card again. Under s_mutex.
+void ForgetIndexLocked()
+{
+    s_index_valid = false;
+    s_from_cache = false;
+    s_touched.clear();
+    ++s_index_generation;
+}
+
+// The standing index changed: its copy in the flash is due. Under s_mutex; KickCache, after it is let go, starts the
+// writer.
+void MarkCacheDueLocked()
+{
+    if (s_index_valid) {
+        s_cache_due = true;
+        s_cache_change_us = esp_timer_get_time();
+    }
+}
+
+void KickCache();
+
+void ForgetIndex()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    ForgetIndexLocked();
+}
+
+// A listing of the card becomes the index when it read every transcript, and no write, scan or format came since
+// `generation` was read, before the card was. A transcript that did not read takes the words the index set aside last
+// held for it, on this card, so after a wake one unreadable file keeps neither the index from standing nor Archive
+// from counting; with none to take — a card just put in, or a boot with no flash copy — the listing is not kept, and
+// the next reads the card again: Archive answers "Still reading" while the file stays unreadable (APP_ARCHITECTURE
+// §12, What is open). False, and the index as it was,
+// otherwise. Under s_mutex.
+bool AdoptListingLocked(const std::vector<RecordingEntry> &entries, const ListEntriesContext &context,
+                        uint32_t generation)
+{
+    if (generation != s_index_generation) {
+        return false;
+    }
+    Index fresh;
+    fresh.reserve(entries.size());
+    for (size_t i = 0; i < entries.size(); ++i) {
+        Indexed indexed = IndexedFromEntry(entries[i], i >= context.in_recordings);
+        if (!context.whole && indexed.metadata.has_transcript && indexed.transcript.empty()) {
+            const auto kept = std::find_if(s_index.begin(), s_index.end(), [&](const Indexed &last) {
+                return last.base == indexed.base && !last.transcript.empty();
+            });
+            if (s_index_card != context.card || kept == s_index.end()) {
+                return false;
+            }
+            indexed.transcript = kept->transcript;
+        }
+        fresh.push_back(std::move(indexed));
+    }
+    s_index.swap(fresh);
+    s_index_mount = context.mount;
+    s_index_mount_generation = context.mount_generation;
+    s_index_card = context.card;
+    s_index_valid = true;
+    s_from_cache = false;
+    s_touched.clear();
+    MarkCacheDueLocked();
+    return true;
+}
+
+bool ScanAndApply(bool force_notify, bool in_holds);
+void ScanOnWorker(bool force_notify);
+void ApplyScan(const std::vector<RecordingEntry> &entries, const ListEntriesContext &context, uint32_t generation,
+               bool force_notify);
+
+// The index stands for the card now mounted: it was read under this mount, and nothing has set it aside. Under s_mutex;
+// `mount_generation` is storage_service::MountGeneration(), read before s_mutex is taken.
+bool IndexStandsLocked(uint32_t mount_generation)
+{
+    return s_index_valid && mount_generation == s_index_mount_generation;
+}
+
+// After a write the card took: `follow` brings the index in step with it, the counts are taken from the index, and the
+// handler is told, as a rescan told it — with no read of the card. With no index, one read under another mount, or one
+// `follow` cannot bring in step (it returns false), the index is set aside and the card is scanned on the refresh
+// worker, never on the caller's task: a write runs on LVGL's task, and a scan of a full card outlasts its watchdog
+// (APP_ARCHITECTURE §12).
+// `base` is the recording written: with the index loaded from the flash and the card not yet read against it, the
+// worker's read keeps the index's entry for it.
+template <typename Follow>
+void FollowWrite(const std::string &base, Follow follow)
+{
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    bool followed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        ++s_index_generation;  // a listing begun before the write does not adopt what it read
+        if (IndexStandsLocked(mount_generation)) {
+            followed = follow();
+            if (followed) {
+                s_snapshot = CountIndex();
+                if (s_from_cache) {
+                    s_touched.push_back(base);
+                }
+                MarkCacheDueLocked();
+            } else {
+                ForgetIndexLocked();
+            }
+        }
+    }
+    if (followed) {
+        KickCache();
+        NotifyHandler();
+    } else {
+        ScanOnWorker(true);
+    }
+}
+
+// A mark's rewrite of one recording's metadata, and the index brought in step with it. A recording not on the card
+// changed nothing; any other failure may have left the file half-written, so the card is read again.
+bool RunMutate(MutateContext *context)
+{
+    const esp_err_t err = storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, context);
+    if (!context->applied) {
+        if (err != ESP_ERR_NOT_FOUND) {
+            ForgetIndex();
+        }
+        return false;
+    }
+    FollowWrite(context->recording_id, [&] {
+        Indexed *indexed = FindIndexed(context->recording_id);
+        if (indexed == nullptr) {
+            return false;
+        }
+        SetIndexedMetadata(indexed, context->written);
+        indexed->modified_unix_seconds = context->modified;
+        return true;
+    });
+    return true;
 }
 
 struct LoadClipContext {
@@ -856,16 +1147,17 @@ const char *FindRecordingFolder(const char *mount_point, const char *recording_i
     return nullptr;
 }
 
-// Moves each file of the recording that exists from base_path to trash_base. A file of the same id already in the
-// trash is refused, never overwritten; a move that fails puts back the ones done.
-bool MoveRecordingFiles(const std::string &base_path, const std::string &trash_base)
+// Moves each file of the recording that exists from base_path to target_base, in the trash or the archive. A file of
+// the same id already there is refused, never overwritten, before any moves; a move that fails puts back the ones done.
+// A recording with no file left in its folder moves nothing, and is moved.
+Moved MoveRecordingFiles(const std::string &base_path, const std::string &target_base)
 {
     std::array<bool, kRecordingSuffixes.size()> source_exists = {};
     for (size_t index = 0; index < kRecordingSuffixes.size(); ++index) {
         source_exists[index] = FileExists(base_path + kRecordingSuffixes[index]);
-        if (source_exists[index] && FileExists(trash_base + kRecordingSuffixes[index])) {
-            ESP_LOGW(kTag, "Trash target already exists: %s%s", trash_base.c_str(), kRecordingSuffixes[index]);
-            return false;
+        if (source_exists[index] && FileExists(target_base + kRecordingSuffixes[index])) {
+            ESP_LOGW(kTag, "Move target already exists: %s%s", target_base.c_str(), kRecordingSuffixes[index]);
+            return Moved::kRefused;
         }
     }
     std::array<bool, kRecordingSuffixes.size()> moved = {};
@@ -874,22 +1166,22 @@ bool MoveRecordingFiles(const std::string &base_path, const std::string &trash_b
             continue;
         }
         const std::string src = base_path + kRecordingSuffixes[index];
-        const std::string dst = trash_base + kRecordingSuffixes[index];
+        const std::string dst = target_base + kRecordingSuffixes[index];
         errno = 0;
         if (std::rename(src.c_str(), dst.c_str()) != 0) {
-            ESP_LOGW(kTag, "Move to trash failed: %s -> %s errno=%d (%s)", src.c_str(), dst.c_str(), errno,
+            ESP_LOGW(kTag, "Move failed: %s -> %s errno=%d (%s)", src.c_str(), dst.c_str(), errno,
                      std::strerror(errno));
             for (size_t rollback = 0; rollback < index; ++rollback) {
                 if (moved[rollback]) {
-                    (void)std::rename((trash_base + kRecordingSuffixes[rollback]).c_str(),
+                    (void)std::rename((target_base + kRecordingSuffixes[rollback]).c_str(),
                                       (base_path + kRecordingSuffixes[rollback]).c_str());
                 }
             }
-            return false;
+            return Moved::kFailed;
         }
         moved[index] = true;
     }
-    return true;
+    return Moved::kMoved;
 }
 
 // Never unlinks: the recording's files move to `trash/<folder>/` under the same id, out of the scan's and the listing's
@@ -913,8 +1205,818 @@ esp_err_t DeleteRecordingOnMountedFilesystem(const char *mount_point, void *cont
     if (!EnsureDirectoryExists(trash_root) || !EnsureDirectoryExists(trash_dir)) {
         return ESP_FAIL;
     }
-    del->deleted = MoveRecordingFiles(base_path, JoinPath(trash_dir, del->recording_id));
+    del->deleted = MoveRecordingFiles(base_path, JoinPath(trash_dir, del->recording_id)) == Moved::kMoved;
     return del->deleted ? ESP_OK : ESP_FAIL;
+}
+
+// The archive's folder for a recording: `YYYY-MM` from its local date, read as digits so no metadata names a path, or
+// `undated`.
+std::string MonthOf(const ArchiveMetadata &metadata)
+{
+    const std::string &date = metadata.created_local_date;
+    const auto digits = [&](size_t from, size_t to) {
+        for (size_t at = from; at < to; ++at) {
+            if (date[at] < '0' || date[at] > '9') {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (date.size() >= 7 && digits(0, 4) && date[4] == '-' && digits(5, 7)) {
+        return date.substr(0, 7);
+    }
+    return "undated";
+}
+
+// A folder name a journal line may give: digits and dashes, as MonthOf makes, or `undated`; never a path.
+bool PlainMonth(const std::string &month)
+{
+    if (month == "undated") {
+        return true;
+    }
+    return month.size() == 7 && std::all_of(month.begin(), month.end(), [](char c) {
+               return (c >= '0' && c <= '9') || c == '-';
+           });
+}
+
+// Finishes the moves a journal names, left by a power cut or a failed hold: each recording's files still in its folder
+// move on to the archive, unless one of them is there already, which a move refuses. Then the journal goes, unless a
+// move failed: kept, the next listing finishes it, so no recording stays split between its folder and the archive. A
+// listing runs it before it reads the card, so no recording is listed with part of its files gone. Returns how many
+// finished.
+int FinishMoves(const char *mount_point)
+{
+    const std::string journal = JoinPath(JoinPath(mount_point, "archive"), kMovingName);
+    if (!FileExists(journal)) {
+        return 0;
+    }
+    std::string text;
+    if (!ReadTextFile(journal, &text)) {
+        return 0;  // the card's error: the next listing tries again
+    }
+    int finished = 0;
+    bool failed = false;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t slash = line.find('/');
+        const size_t space = line.rfind(' ');
+        if (slash == std::string::npos || space == std::string::npos || space < slash) {
+            continue;
+        }
+        const std::string folder = line.substr(0, slash);
+        const std::string base = line.substr(slash + 1, space - slash - 1);
+        const std::string month = line.substr(space + 1);
+        if ((folder != "recordings" && folder != "todos") || base.empty() || base.find('/') != std::string::npos ||
+            base.find("..") != std::string::npos || !PlainMonth(month)) {
+            continue;
+        }
+        const std::string from = JoinPath(JoinPath(mount_point, folder), base);
+        const std::string target_folder = JoinPath(JoinPath(mount_point, "archive"), month);
+        bool left = false;
+        for (const char *suffix : kRecordingSuffixes) {
+            left = left || FileExists(from + suffix);
+        }
+        if (!left) {
+            continue;  // moved whole, or never begun and gone some other way
+        }
+        if (!EnsureDirectoryExists(target_folder)) {
+            failed = true;
+            continue;
+        }
+        const Moved moved = MoveRecordingFiles(from, JoinPath(target_folder, base));
+        if (moved == Moved::kMoved) {
+            ESP_LOGW(kTag, "Finished moving %s to archive/%s", base.c_str(), month.c_str());
+            ++finished;
+        }
+        failed = failed || moved == Moved::kFailed;
+    }
+    if (failed) {
+        ESP_LOGW(kTag, "A move the journal names failed; keeping it for the next listing");
+    } else {
+        (void)std::remove(journal.c_str());
+    }
+    return finished;
+}
+
+// Moves each victim's files from its folder to `archive/<month>/`, the hold's journal written first and removed once
+// every move moved or was refused; a failed one leaves it for the next listing. A card that fails leaves every move
+// kFailed.
+std::vector<Moved> ArchiveVictims(const char *mount_point, const std::vector<Victim> &victims)
+{
+    std::vector<Moved> moved(victims.size(), Moved::kFailed);
+    const std::string root = JoinPath(mount_point, "archive");
+    if (victims.empty() || !EnsureDirectoryExists(root)) {
+        return moved;
+    }
+    std::string lines;
+    for (const Victim &victim : victims) {
+        lines += std::string(victim.in_todos ? "todos/" : "recordings/") + victim.base + " " + victim.month + "\n";
+    }
+    const std::string journal = JoinPath(root, kMovingName);
+    if (!WriteFileBytes(journal, lines.data(), lines.size())) {
+        return moved;  // no journal, no moves: a power cut could split one
+    }
+    for (size_t index = 0; index < victims.size(); ++index) {
+        const Victim &victim = victims[index];
+        const std::string folder = JoinPath(root, victim.month);
+        if (!EnsureDirectoryExists(folder)) {
+            continue;
+        }
+        const std::string from = JoinPath(JoinPath(mount_point, victim.in_todos ? "todos" : "recordings"), victim.base);
+        moved[index] = MoveRecordingFiles(from, JoinPath(folder, victim.base));
+        if (moved[index] == Moved::kMoved) {
+            ESP_LOGI(kTag, "Archived %s to archive/%s", victim.base.c_str(), victim.month.c_str());
+        }
+    }
+    if (std::none_of(moved.begin(), moved.end(), [](Moved m) { return m == Moved::kFailed; })) {
+        (void)std::remove(journal.c_str());
+    }
+    return moved;
+}
+
+struct ArchiveContext {
+    const std::vector<Victim> *victims = nullptr;
+    std::vector<Moved> moved;
+};
+
+// Returns ESP_OK whatever the moves did, which `moved` carries: an error would have the storage service run it again
+// after a remount, and a move is never retried in the dark.
+esp_err_t ArchiveOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *archive = static_cast<ArchiveContext *>(context);
+    if (mount_point == nullptr || archive == nullptr || archive->victims == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    archive->moved = ArchiveVictims(mount_point, *archive->victims);
+    return ESP_OK;
+}
+
+// The recordings Archive may move, oldest first: past the newest kKeptRecordings in the lists' order, Archivable, and
+// not refused this boot. Under s_mutex, the index standing.
+std::vector<const Indexed *> OlderLocked()
+{
+    std::vector<const Indexed *> ranked;
+    ranked.reserve(s_index.size());
+    for (const Indexed &indexed : s_index) {
+        ranked.push_back(&indexed);
+    }
+    std::vector<const Indexed *> older;
+    if (ranked.size() <= kKeptRecordings) {
+        return older;
+    }
+    std::sort(ranked.begin(), ranked.end(), [](const Indexed *a, const Indexed *b) {
+        return Newer(a->metadata, a->id.c_str(), b->metadata, b->id.c_str());
+    });
+    for (size_t index = ranked.size(); index-- > kKeptRecordings;) {
+        const Indexed &indexed = *ranked[index];
+        if (Archivable(indexed.metadata) &&
+            std::find(s_refused.begin(), s_refused.end(), indexed.base.c_str()) == s_refused.end()) {
+            older.push_back(&indexed);
+        }
+    }
+    return older;
+}
+
+// The next `most` of them, as the moves name them. Under s_mutex, the index standing.
+std::vector<Victim> PickOlderLocked(size_t most)
+{
+    std::vector<Victim> victims;
+    for (const Indexed *indexed : OlderLocked()) {
+        if (victims.size() == most) {
+            break;
+        }
+        victims.push_back({std::string(indexed->base.c_str()), indexed->in_todos, MonthOf(indexed->metadata)});
+    }
+    return victims;
+}
+
+// The index follows the moves to the archive: the moved leave it, and one refused is not picked again until the next
+// boot. False when a move failed, which may have left a recording split between its folder and the archive, and sets
+// the index aside. `*archived` counts the moved. Under s_mutex.
+bool FollowMovesLocked(const std::vector<Victim> &victims, const std::vector<Moved> &moved, int *archived)
+{
+    ++s_index_generation;  // a listing begun before the moves does not adopt what it read
+    bool ok = true;
+    for (size_t index = 0; index < victims.size(); ++index) {
+        const Moved outcome = index < moved.size() ? moved[index] : Moved::kFailed;
+        const std::string &base = victims[index].base;
+        if (outcome == Moved::kMoved) {
+            std::erase_if(s_index, [&](const Indexed &indexed) { return indexed.base == base.c_str(); });
+            ++*archived;
+        } else if (outcome == Moved::kRefused) {
+            s_refused.push_back(base);
+        } else {
+            ok = false;
+        }
+    }
+    if (!ok) {
+        ForgetIndexLocked();
+    } else {
+        MarkCacheDueLocked();
+    }
+    return ok;
+}
+
+struct ArchiveTaskArgs {
+    ArchiveHandler handler = nullptr;
+    void *context = nullptr;
+};
+ArchiveTaskArgs s_archive_args;  // under s_mutex, set by StartArchive for its task
+
+void ArchiveTask(void *)
+{
+    ArchiveTaskArgs args;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        args = s_archive_args;
+    }
+    (void)ArchiveOlder(args.handler, args.context);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_archiving = false;
+    }
+    const unsigned left = static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr));
+    ESP_LOGI(kTag, "%s: %u B of stack never used", kArchiveTaskName, left);
+    vTaskDeleteWithCaps(nullptr);
+}
+
+// One recording of the archive as the bench's restore moves it back: its month's folder, its base name, its folder.
+struct Archived {
+    std::string month;
+    std::string base;
+    bool to_todos = false;
+};
+
+struct RestoreContext {
+    std::vector<Archived> found;  // filled by the first hold
+    const std::vector<Archived> *moving = nullptr;  // a later hold's
+    int moved = 0;
+};
+
+// The first hold: finishes any journal's moves, then reads each `archive/<month>/<id>.json` for the folder its tag
+// sends it back to. The names are gathered before any move, as a folder is never renamed into while it is read.
+esp_err_t FindArchivedOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *restore = static_cast<RestoreContext *>(context);
+    restore->found.clear();
+    (void)FinishMoves(mount_point);
+    const std::string root = JoinPath(mount_point, "archive");
+    std::vector<std::string> months;
+    if (DIR *dir = opendir(root.c_str())) {
+        while (struct dirent *entry = readdir(dir)) {
+            const std::string name = entry->d_name;
+            if (PlainMonth(name)) {
+                months.push_back(name);
+            }
+        }
+        closedir(dir);
+    } else {
+        return errno == ENOENT ? ESP_OK : ESP_FAIL;
+    }
+    for (const std::string &month : months) {
+        const std::string folder = JoinPath(root, month);
+        std::vector<std::string> bases;
+        if (DIR *dir = opendir(folder.c_str())) {
+            while (struct dirent *entry = readdir(dir)) {
+                const std::string name = entry->d_name;
+                if (name.size() > 5 && name.compare(name.size() - 5, 5, ".json") == 0) {
+                    bases.push_back(name.substr(0, name.size() - 5));
+                }
+            }
+            closedir(dir);
+        }
+        for (const std::string &base : bases) {
+            std::string json;
+            ArchiveMetadata metadata = {};
+            if (ReadTextFile(JoinPath(folder, base + ".json"), &json) && ParseMetadata(json, &metadata)) {
+                restore->found.push_back({month, base, IsTodoRecordingTag(metadata.tag)});
+            }
+        }
+    }
+    return ESP_OK;
+}
+
+// A later hold: moves its share back. Always ESP_OK, as Archive's holds, so no move is run twice after a remount.
+esp_err_t RestoreOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *restore = static_cast<RestoreContext *>(context);
+    for (const Archived &archived : *restore->moving) {
+        const std::string folder = JoinPath(mount_point, archived.to_todos ? "todos" : "recordings");
+        if (!EnsureDirectoryExists(folder)) {
+            continue;
+        }
+        const std::string from = JoinPath(JoinPath(JoinPath(mount_point, "archive"), archived.month), archived.base);
+        if (MoveRecordingFiles(from, JoinPath(folder, archived.base)) == Moved::kMoved) {
+            ++restore->moved;
+        }
+    }
+    return ESP_OK;
+}
+
+// --- The index's copy in the flash ----------------------------------------------------------------------------------
+
+// The payload (index_cache::kFormat 1): a u32 count, then each recording as flags (bit 0 has_id, 1 in_todos, 2
+// time_valid, 3 has_transcript, 4 completed, 5 follow_up, 6 follow_up_completed), the tag, the metadata's version, its
+// instant, its duration, the file's modification time, then its base name, its id when it has one and its local date,
+// each a u16 length and the bytes, and its words, a u32 length and the bytes. Little-endian, as the chip is.
+void Put(index_cache::Bytes *out, const void *data, size_t length)
+{
+    const auto *bytes = static_cast<const uint8_t *>(data);
+    out->insert(out->end(), bytes, bytes + length);
+}
+
+template <typename T>
+void PutValue(index_cache::Bytes *out, T value)
+{
+    Put(out, &value, sizeof(value));
+}
+
+void PutText(index_cache::Bytes *out, const char *text, size_t length, bool wide)
+{
+    if (wide) {
+        PutValue<uint32_t>(out, static_cast<uint32_t>(length));
+    } else {
+        PutValue<uint16_t>(out, static_cast<uint16_t>(std::min<size_t>(length, UINT16_MAX)));
+        length = std::min<size_t>(length, UINT16_MAX);
+    }
+    Put(out, text, length);
+}
+
+void EncodeIndexLocked(index_cache::Bytes *out)
+{
+    out->clear();
+    PutValue<uint32_t>(out, static_cast<uint32_t>(s_index.size()));
+    for (const Indexed &indexed : s_index) {
+        const RecordingMetadata &m = indexed.metadata;
+        const uint8_t flags = (indexed.has_id ? 1 : 0) | (indexed.in_todos ? 2 : 0) | (m.time_valid ? 4 : 0) |
+                              (m.has_transcript ? 8 : 0) | (m.completed ? 16 : 0) | (m.follow_up ? 32 : 0) |
+                              (m.follow_up_completed ? 64 : 0);
+        PutValue<uint8_t>(out, flags);
+        PutValue<uint8_t>(out, static_cast<uint8_t>(m.tag));
+        PutValue<int32_t>(out, m.version);
+        PutValue<int64_t>(out, m.created_unix_seconds);
+        PutValue<uint32_t>(out, m.duration_ms);
+        PutValue<int64_t>(out, indexed.modified_unix_seconds);
+        PutText(out, indexed.base.c_str(), indexed.base.size(), false);
+        if (indexed.has_id) {
+            PutText(out, indexed.id.c_str(), indexed.id.size(), false);
+        }
+        PutText(out, m.created_local_date.c_str(), m.created_local_date.size(), false);
+        PutText(out, indexed.transcript.c_str(), indexed.transcript.size(), true);
+    }
+}
+
+// Reads the payload back; false at the first field that runs past its end or does not make sense.
+class PayloadReader {
+public:
+    explicit PayloadReader(const index_cache::Bytes &bytes) : at_(bytes.data()), left_(bytes.size()) {}
+
+    template <typename T>
+    bool Value(T *value)
+    {
+        if (left_ < sizeof(T)) {
+            return false;
+        }
+        std::memcpy(value, at_, sizeof(T));
+        at_ += sizeof(T);
+        left_ -= sizeof(T);
+        return true;
+    }
+
+    template <typename String>
+    bool Text(String *text, bool wide)
+    {
+        uint32_t length = 0;
+        if (wide) {
+            if (!Value(&length)) {
+                return false;
+            }
+        } else {
+            uint16_t narrow = 0;
+            if (!Value(&narrow)) {
+                return false;
+            }
+            length = narrow;
+        }
+        if (left_ < length) {
+            return false;
+        }
+        text->assign(reinterpret_cast<const char *>(at_), length);
+        at_ += length;
+        left_ -= length;
+        return true;
+    }
+
+    bool AtEnd() const { return left_ == 0; }
+
+private:
+    const uint8_t *at_;
+    size_t left_;
+};
+
+bool DecodeIndex(const index_cache::Bytes &payload, Index *index)
+{
+    PayloadReader reader(payload);
+    uint32_t count = 0;
+    if (!reader.Value(&count) || count > payload.size()) {
+        return false;
+    }
+    index->clear();
+    index->reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        Indexed indexed;
+        RecordingMetadata &m = indexed.metadata;
+        uint8_t flags = 0, tag = 0;
+        if (!reader.Value(&flags) || !reader.Value(&tag) || tag > static_cast<uint8_t>(RecordingTag::kIdea) ||
+            !reader.Value(&m.version) || !reader.Value(&m.created_unix_seconds) || !reader.Value(&m.duration_ms) ||
+            !reader.Value(&indexed.modified_unix_seconds) || !reader.Text(&indexed.base, false) ||
+            indexed.base.empty()) {
+            return false;
+        }
+        indexed.has_id = (flags & 1) != 0;
+        indexed.in_todos = (flags & 2) != 0;
+        m.time_valid = (flags & 4) != 0;
+        m.has_transcript = (flags & 8) != 0;
+        m.completed = (flags & 16) != 0;
+        m.follow_up = (flags & 32) != 0;
+        m.follow_up_completed = (flags & 64) != 0;
+        m.tag = static_cast<RecordingTag>(tag);
+        if (!indexed.has_id) {
+            indexed.id.assign(indexed.base.c_str());  // a listing's entry takes its id from the file's name
+        } else if (!reader.Text(&indexed.id, false)) {
+            return false;
+        }
+        if (!reader.Text(&m.created_local_date, false) || !reader.Text(&indexed.transcript, true)) {
+            return false;
+        }
+        index->push_back(std::move(indexed));
+    }
+    return reader.AtEnd();
+}
+
+// Writes what is due: a clear after a format, then the standing index for its card. Holds s_cache_write_mutex, so the
+// task and FlushCache never write at once. On the board, call it only from a task whose stack is in internal RAM.
+bool WriteCache()
+{
+    const index_cache::Store *store = index_cache::DefaultStore();
+    std::lock_guard<std::mutex> writing(s_cache_write_mutex);
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    bool clear = false;
+    bool save = false;
+    uint64_t card = 0;
+    size_t count = 0;
+    index_cache::Bytes payload;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        clear = s_cache_clear;
+        save = s_cache_due && IndexStandsLocked(mount_generation) && s_index_card != 0;
+        s_cache_clear = false;
+        s_cache_due = false;
+        if (save) {
+            EncodeIndexLocked(&payload);
+            card = s_index_card;
+            count = s_index.size();
+        }
+    }
+    if (!clear && !save) {
+        return true;  // nothing due, or no standing index to write
+    }
+    if (store == nullptr) {
+        return false;
+    }
+    const int64_t start = esp_timer_get_time();
+    bool ok = true;
+    if (clear) {
+        ok = index_cache::Clear(*store);
+    }
+    if (save) {
+        ok = index_cache::Save(*store, card, payload) && ok;
+    }
+    ESP_LOGI(kTag, "Index %s the flash: %u recordings, %u bytes in %lld ms", ok ? "written to" : "NOT written to",
+             static_cast<unsigned>(count), static_cast<unsigned>(payload.size()),
+             static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    return ok;
+}
+
+// Writes the copy once the index has had no change for kCacheQuietUs, and again while changes keep coming.
+void CacheTask(void *)
+{
+    for (;;) {
+        int64_t wait_us = 0;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (!s_cache_due && !s_cache_clear) {
+                s_cache_running = false;
+                break;
+            }
+            wait_us = s_cache_change_us + kCacheQuietUs - esp_timer_get_time();
+        }
+        if (wait_us > 0) {
+            vTaskDelay(pdMS_TO_TICKS(wait_us / 1000) + 1);
+            continue;
+        }
+        (void)WriteCache();
+    }
+    const unsigned left = static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr));
+    ESP_LOGI(kTag, "%s: %u B of stack never used", kCacheTaskName, left);
+    vTaskDelete(nullptr);
+}
+
+void KickCache()
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_cache_running || (!s_cache_due && !s_cache_clear)) {
+            return;
+        }
+        s_cache_running = true;
+    }
+    // Its stack in internal RAM: a write to the flash turns off the cache that PSRAM is read through.
+    if (index_cache::DefaultStore() == nullptr ||
+        xTaskCreate(CacheTask, kCacheTaskName, kCacheTaskStack, nullptr, kCacheTaskPriority, nullptr) != pdPASS) {
+        if (index_cache::DefaultStore() != nullptr) {
+            ESP_LOGW(kTag, "Failed to start %s: the copy waits for the next change", kCacheTaskName);
+        }
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_cache_running = false;
+    }
+}
+
+// The same recordings, in any order: what decides whether the card's read changed what the copy showed.
+bool SameIndex(const Index &a, const Index &b)
+{
+    if (a.size() != b.size()) {
+        return false;
+    }
+    const auto by_base = [](const Index &index) {
+        std::vector<const Indexed *> sorted;
+        for (const Indexed &indexed : index) {
+            sorted.push_back(&indexed);
+        }
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const Indexed *x, const Indexed *y) { return std::strcmp(x->base.c_str(), y->base.c_str()) < 0; });
+        return sorted;
+    };
+    const std::vector<const Indexed *> left = by_base(a), right = by_base(b);
+    for (size_t i = 0; i < left.size(); ++i) {
+        const Indexed &x = *left[i], &y = *right[i];
+        const RecordingMetadata &m = x.metadata, &n = y.metadata;
+        if (x.base != y.base || x.id != y.id || x.has_id != y.has_id || x.in_todos != y.in_todos ||
+            x.transcript != y.transcript || x.modified_unix_seconds != y.modified_unix_seconds ||
+            m.version != n.version || m.created_unix_seconds != n.created_unix_seconds ||
+            m.created_local_date != n.created_local_date || m.time_valid != n.time_valid ||
+            m.duration_ms != n.duration_ms || m.has_transcript != n.has_transcript || m.tag != n.tag ||
+            m.completed != n.completed || m.follow_up != n.follow_up ||
+            m.follow_up_completed != n.follow_up_completed) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The card's files as the read against the copy takes them: names first, in one short hold, then the files a few at a
+// time.
+struct CardName {
+    std::string name;  // `<base>.json`
+    bool in_todos = false;
+};
+
+struct NamesContext {
+    std::vector<CardName> names;
+    std::string mount;
+    uint32_t mount_generation = 0;
+    uint64_t card = 0;
+};
+
+esp_err_t ListNamesOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *names = static_cast<NamesContext *>(context);
+    names->names.clear();
+    (void)FinishMoves(mount_point);  // an Archive cut short is finished before the card is read
+    names->mount = mount_point;
+    names->mount_generation = storage_service::MountGeneration();
+    names->card = storage_service::CardIdentity();
+    for (const bool in_todos : {false, true}) {
+        const std::string folder = JoinPath(mount_point, in_todos ? "todos" : "recordings");
+        errno = 0;
+        DIR *dir = opendir(folder.c_str());
+        if (dir == nullptr) {
+            if (errno == ENOENT) {
+                continue;
+            }
+            return ESP_FAIL;
+        }
+        esp_err_t status = ESP_OK;
+        for (;;) {
+            errno = 0;
+            struct dirent *entry = readdir(dir);
+            if (entry == nullptr) {
+                status = errno == 0 ? ESP_OK : ESP_FAIL;
+                break;
+            }
+            const std::string name = entry->d_name;
+            if (name.size() >= 6 && name.compare(name.size() - 5, 5, ".json") == 0) {
+                names->names.push_back({name, in_todos});
+            }
+        }
+        closedir(dir);
+        if (status != ESP_OK) {
+            return status;
+        }
+    }
+    return ESP_OK;
+}
+
+struct ReadNamesContext {
+    const std::vector<CardName> *names = nullptr;
+    size_t from = 0, to = 0;
+    std::vector<RecordingEntry> *entries = nullptr;
+    std::vector<bool> *in_todos = nullptr;
+    size_t kept = 0;   // the entries before this hold: a retry after a remount starts from them again
+    bool whole = true;
+};
+
+esp_err_t ReadNamesOnMountedFilesystem(const char *mount_point, void *context)
+{
+    auto *read = static_cast<ReadNamesContext *>(context);
+    read->entries->resize(read->kept);
+    read->in_todos->resize(read->kept);
+    for (size_t i = read->from; i < read->to; ++i) {
+        const CardName &name = (*read->names)[i];
+        RecordingEntry entry = {};
+        const std::string folder = JoinPath(mount_point, name.in_todos ? "todos" : "recordings");
+        const EntryRead outcome = ReadEntry(folder, name.name, &entry, &read->whole);
+        if (outcome == EntryRead::kFailed) {
+            // The names were listed holds ago, and a delete from a list may have moved this one to the trash since:
+            // its write keeps it in s_touched, so it is skipped, not the card's error.
+            struct stat info = {};
+            if (stat(JoinPath(folder, name.name).c_str(), &info) != 0 && errno == ENOENT) {
+                continue;
+            }
+            return ESP_FAIL;
+        }
+        if (outcome == EntryRead::kListed) {
+            read->entries->push_back(std::move(entry));
+            read->in_todos->push_back(name.in_todos);
+        }
+    }
+    return ESP_OK;
+}
+
+// ListEntriesInHolds' read, below, with no count of it.
+esp_err_t ReadEntriesInHolds(ListEntriesContext *list)
+{
+    NamesContext names;
+    if (esp_err_t err = storage_service::RunWithMountedFilesystem(ListNamesOnMountedFilesystem, &names);
+        err != ESP_OK) {
+        return err;
+    }
+    std::vector<bool> in_todos;
+    list->entries->clear();
+    list->whole = true;
+    list->holds = 1;
+    for (size_t from = 0; from < names.names.size(); from += kCheckPerHold) {
+        vTaskDelay(pdMS_TO_TICKS(kCheckRestMs));  // after the names' hold too: each hold lets a lower task through
+        if (storage_service::MountGeneration() != names.mount_generation) {
+            return ESP_ERR_INVALID_STATE;
+        }
+        ++list->holds;
+        ReadNamesContext read = {.names = &names.names,
+                                 .from = from,
+                                 .to = std::min(names.names.size(), from + kCheckPerHold),
+                                 .entries = list->entries,
+                                 .in_todos = &in_todos,
+                                 .kept = list->entries->size(),
+                                 .whole = true};
+        if (esp_err_t err = storage_service::RunWithMountedFilesystem(ReadNamesOnMountedFilesystem, &read);
+            err != ESP_OK) {
+            return err;
+        }
+        list->whole = list->whole && read.whole;
+    }
+    if (storage_service::MountGeneration() != names.mount_generation) {
+        return ESP_ERR_INVALID_STATE;  // a remount during the last hold: what it read may be of either mount
+    }
+    // The names come `recordings/` first, and the entries keep their order.
+    list->in_recordings = static_cast<size_t>(std::count(in_todos.begin(), in_todos.end(), false));
+    list->mount = names.mount;
+    list->mount_generation = names.mount_generation;
+    list->card = names.card;
+    return ESP_OK;
+}
+
+// The card listed whole as ListEntriesOnMountedFilesystem lists it, but a few recordings a hold of the bus, as the
+// read behind the flash's copy reads: the names in one hold, then kCheckPerHold entries a hold with a rest before
+// each, so the panel refreshes between them. For every read made while the glass draws, after a wake from light sleep
+// above all: one hold for the whole card kept the glass still 15.2 to 15.7 s at 206 recordings on the V1.0
+// (APP_ARCHITECTURE §12; the person's "Read in holds"). ESP_ERR_INVALID_STATE when the card was remounted meanwhile,
+// the last hold included, an error when it failed. Reading() is true while it runs, on any task.
+esp_err_t ListEntriesInHolds(ListEntriesContext *list)
+{
+    s_held_reads.fetch_add(1);
+    const esp_err_t err = ReadEntriesInHolds(list);
+    s_held_reads.fetch_sub(1);
+    return err;
+}
+
+enum class Checked : uint8_t { kDone, kFailed, kScan };
+
+// The copy's index made of what the card read: the read's entries, but for the recordings written meanwhile, whose
+// entries the index keeps. A transcript on the card that did not read takes the copy's words, read whole when the copy
+// was made, so the read still ends and Archive and its count are not held for good by one file; false with no words
+// to take, for a whole scan instead. Under s_mutex.
+bool FreshFromCopyLocked(const ListEntriesContext &list, Index *fresh)
+{
+    const auto touched = [](const char *base) {
+        return std::find(s_touched.begin(), s_touched.end(), base) != s_touched.end();
+    };
+    const auto copy_words = [](const PsramString &base) -> const Indexed * {
+        for (const Indexed &kept : s_index) {
+            if (kept.base == base) {
+                return kept.transcript.empty() ? nullptr : &kept;
+            }
+        }
+        return nullptr;
+    };
+    const std::vector<RecordingEntry> &entries = *list.entries;
+    fresh->reserve(entries.size());
+    for (size_t i = 0; i < entries.size(); ++i) {
+        Indexed indexed = IndexedFromEntry(entries[i], i >= list.in_recordings);
+        if (touched(indexed.base.c_str())) {
+            continue;
+        }
+        if (!list.whole && indexed.metadata.has_transcript && indexed.transcript.empty()) {
+            const Indexed *kept = copy_words(indexed.base);
+            if (kept == nullptr) {
+                ESP_LOGW(kTag, "A transcript on the card did not read and the copy has no words; listing the card");
+                return false;
+            }
+            ESP_LOGW(kTag, "A transcript on the card did not read; its words are the flash's copy's");
+            indexed.transcript = kept->transcript;
+        }
+        fresh->push_back(std::move(indexed));
+    }
+    for (const Indexed &indexed : s_index) {
+        if (touched(indexed.base.c_str())) {
+            fresh->push_back(indexed);  // written since the copy: the index has it as the card does now
+        }
+    }
+    return true;
+}
+
+// The card read against the index the flash's copy gave, kCheckPerHold recordings a hold of the bus, so Home and the
+// lists stand from the copy while it reads and the panel refreshes between holds. The read becomes the index, but for
+// the recordings written meanwhile, whose entries the index keeps. kScan, for a whole scan instead, when the index was
+// set aside or the card remounted meanwhile, or a transcript did not read and the copy has no words for it; kFailed
+// when the card failed, the copy's index kept.
+Checked CheckCopyAgainstCard()
+{
+    const int64_t start = esp_timer_get_time();
+    const uint32_t read_under = storage_service::MountGeneration();
+    std::vector<RecordingEntry> entries;
+    ListEntriesContext list;
+    list.entries = &entries;
+    if (ListEntriesInHolds(&list) != ESP_OK) {
+        if (storage_service::MountGeneration() != read_under) {
+            return Checked::kScan;  // remounted during the read
+        }
+        ESP_LOGW(kTag, "Reading the card against the flash's copy failed; keeping the copy");
+        return Checked::kFailed;
+    }
+    bool changed = false;
+    size_t count = 0;
+    {
+        const uint32_t mount_generation = storage_service::MountGeneration();
+        std::lock_guard<std::mutex> lock(s_mutex);
+        Index fresh;
+        if (!s_from_cache || !IndexStandsLocked(mount_generation) || mount_generation != list.mount_generation ||
+            !FreshFromCopyLocked(list, &fresh)) {
+            return Checked::kScan;
+        }
+        changed = !SameIndex(fresh, s_index);
+        s_index.swap(fresh);
+        s_index_card = list.card;
+        s_from_cache = false;
+        s_touched.clear();
+        ++s_index_generation;
+        s_snapshot = CountIndex();
+        count = s_index.size();
+        if (changed) {
+            MarkCacheDueLocked();
+        }
+    }
+    ESP_LOGI(kTag, "Card read against the flash's copy: %u recordings, %s, in %d holds and %lld ms",
+             static_cast<unsigned>(count), changed ? "changed" : "the same", list.holds,
+             static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    KickCache();
+    NotifyHandler();  // the card is read now: a list or Archive waiting on it goes on
+    return Checked::kDone;
 }
 
 bool SnapshotCountsEqual(const Snapshot &lhs, const Snapshot &rhs)
@@ -929,18 +2031,70 @@ bool SnapshotCountsEqual(const Snapshot &lhs, const Snapshot &rhs)
 // Scans the card and adopts the result; notifies when the counts or their availability changed, or always with
 // force_notify (after a write the caller knows of). The old also compared against counts cached in NVS at boot; with no
 // cache, the first scan after boot turns `available` true, and that is a change too, even on an empty card whose counts
-// stay zero (FOLLOUP_UI_PORT §19).
-bool ScanAndApply(bool force_notify)
+// stay zero (FOLLOUP_UI_PORT §19). The scan is a whole listing, kept as the index, so the listing after it reads no
+// card: the boot read each recording twice, a count and then a listing (APP_ARCHITECTURE §12). `in_holds` lists the
+// card a few recordings a hold (ListEntriesInHolds), for any read while the glass draws — the refresh worker's, and
+// Refresh(true) on the status task; Refresh() lists it in one, faster at the boot with no flash copy, before the panel.
+bool ScanAndApply(bool force_notify, bool in_holds)
 {
-    Snapshot scanned = {};
-    scanned.initialized = true;
-    ScanContext context = {.snapshot = &scanned};
-    const esp_err_t err = storage_service::RunWithMountedFilesystem(ScanArchiveOnMountedFilesystem, &context);
+    // An index from the flash's copy is read against the card a few recordings a hold, and stands meanwhile; the
+    // handler is told when it ends, the counts changed or not.
+    bool from_cache = false;
+    {
+        const uint32_t mount_generation = storage_service::MountGeneration();
+        std::lock_guard<std::mutex> lock(s_mutex);
+        from_cache = s_from_cache && IndexStandsLocked(mount_generation);
+    }
+    if (from_cache) {
+        const Checked checked = CheckCopyAgainstCard();
+        if (checked != Checked::kScan) {
+            return checked == Checked::kDone;
+        }
+    }
+    // A scan is asked for when the card may not be what the index says — a card put in, a format that failed, a write
+    // the index could not follow — so the index is set aside until this listing replaces it.
+    uint32_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        ForgetIndexLocked();
+        generation = s_index_generation;
+    }
+    std::vector<RecordingEntry> entries;
+    ListEntriesContext context = {
+        .entries = &entries, .in_recordings = 0, .mount = {}, .mount_generation = 0, .whole = true};
+    const int64_t start = esp_timer_get_time();
+    const esp_err_t err = in_holds
+                              ? ListEntriesInHolds(&context)
+                              : storage_service::RunWithMountedFilesystem(ListEntriesOnMountedFilesystem, &context);
     if (err != ESP_OK) {
         // A failed scan never replaces counts known good with a partial or empty one.
         ESP_LOGW(kTag, "Archive scan failed: %s; keeping existing counts", esp_err_to_name(err));
         return false;
     }
+    if (in_holds) {
+        ESP_LOGI(kTag, "Card listed in holds: %u recordings in %lld ms", static_cast<unsigned>(entries.size()),
+                 static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    }
+    ApplyScan(entries, context, generation, force_notify);
+    return true;
+}
+
+// A scan's listing, kept as the index if nothing overtook it, and its counts made the snapshot; the handler is told
+// when they changed, or always with force_notify.
+void ApplyScan(const std::vector<RecordingEntry> &entries, const ListEntriesContext &context, uint32_t generation,
+               bool force_notify)
+{
+    Snapshot scanned = {};
+    scanned.initialized = true;
+    scanned.available = true;
+    for (const RecordingEntry &entry : entries) {
+        CountRecording(entry.metadata, &scanned);
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        (void)AdoptListingLocked(entries, context, generation);  // the counts are the listing's either way
+    }
+    KickCache();
 
     bool changed = false;
     {
@@ -952,14 +2106,67 @@ bool ScanAndApply(bool force_notify)
     if (changed || force_notify) {
         NotifyHandler();
     }
-    return true;
 }
 
+// Scans until no scan is asked for: one asked while this one ran may have come after its read of the card (a write
+// that waited for the bus), so its counts could lack that write. The flags are read and cleared under s_mutex.
 void RefreshWorkerTask(void *)
 {
-    (void)ScanAndApply(false);
-    s_refresh_in_flight.store(false, std::memory_order_release);
+    for (;;) {
+        bool force_notify = false;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (!s_scan_asked) {
+                s_refresh_in_flight = false;
+                break;
+            }
+            force_notify = s_scan_force;
+            s_scan_asked = false;
+            s_scan_force = false;
+        }
+        // A scan that fails tells no one and keeps the counts, as Refresh does: the lists hold the write in place, and
+        // Home's counts lack it until the next write or scan (APP_ARCHITECTURE §12, What is open). An event here would
+        // mark the archive read for a card whose scan failed.
+        (void)ScanAndApply(force_notify, true);
+    }
+    // The handler fills Home on this stack under the LVGL lock: what it left is what kRefreshTaskStack is held to.
+    const unsigned left = static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr));
+    ESP_LOGI(kTag, "arc_refresh: %u B of stack never used", left);
     vTaskDeleteWithCaps(nullptr);
+}
+
+// Scans the card on its own task, so the caller holds neither the card nor its own task while it reads. With
+// force_notify (after a write) the handler is told even when the counts come out the same. A scan already running
+// scans once more after it, telling the handler if any request asked to be told.
+void ScanOnWorker(bool force_notify)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_scan_asked = true;
+        s_scan_force = s_scan_force || force_notify;
+        if (s_refresh_in_flight) {
+            return;
+        }
+        s_refresh_in_flight = true;
+    }
+    // Its stack in PSRAM: it scans the SD card, never the flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(RefreshWorkerTask, kRefreshTaskName, kRefreshTaskStack, nullptr, kRefreshTaskPriority,
+                            nullptr, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        bool tell = force_notify;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            tell = tell || s_scan_force;  // a request made meanwhile asked to be told too
+            s_refresh_in_flight = false;
+            s_scan_asked = false;
+            s_scan_force = false;
+        }
+        // The counts stay as they were. The handler is told on the caller's task, before a write returns, with the
+        // index set aside: IndexStands() says so, and a listing on the status task reads the card and makes it again.
+        ESP_LOGW(kTag, "Failed to start archive refresh worker");
+        if (tell) {
+            NotifyHandler();
+        }
+    }
 }
 
 }  // namespace
@@ -983,7 +2190,16 @@ SaveResult SaveClip(const recording_service::RecordedClip &clip, const SaveOptio
         result.error_message = esp_err_to_name(err);
     }
     if (result.success) {
-        (void)Refresh();
+        FollowWrite(result.recording_id, [&] {
+            // A listing on another task may have read the new clip from the card, and been kept, between the write and
+            // this: it is replaced, never listed twice.
+            std::erase_if(s_index, [&](const Indexed &indexed) { return indexed.base == result.recording_id.c_str(); });
+            s_index.push_back(MakeIndexed(context.written, result.recording_id, IsTodoRecordingTag(options.tag),
+                                          context.modified, std::string()));
+            return true;
+        });
+    } else {
+        ForgetIndex();  // a clip written without its metadata, or a card that failed: read the card again
     }
     return result;
 }
@@ -1011,9 +2227,23 @@ SaveResult SaveTranscript(const std::string &recording_id, const std::string &tr
         result.error_code = "storage_error";
         result.error_message = esp_err_to_name(err);
     }
-    if (result.transcript_saved) {
+    if (result.transcript_saved && result.metadata_saved) {
         // has_transcript is now true: the event lets an open screen show the transcript in place of the audio.
-        (void)Refresh();
+        FollowWrite(recording_id, [&] {
+            Indexed *indexed = FindIndexed(recording_id.c_str());
+            if (indexed == nullptr) {
+                return false;
+            }
+            SetIndexedMetadata(indexed, context.written);
+            indexed->transcript.assign(transcript.c_str(), transcript.size());
+            indexed->modified_unix_seconds = context.modified;
+            return true;
+        });
+    } else if (result.transcript_saved) {
+        ForgetIndex();  // the words without has_transcript, or a metadata file left half-written: read the card
+        ScanOnWorker(true);
+    } else if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+        ForgetIndex();
     }
     return result;
 }
@@ -1021,8 +2251,29 @@ SaveResult SaveTranscript(const std::string &recording_id, const std::string &tr
 std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
 {
     std::vector<RecordingEntry> entries;
-    ListEntriesContext context = {.entries = &entries};
-    const esp_err_t err = storage_service::RunWithMountedFilesystem(ListEntriesOnMountedFilesystem, &context);
+    const bool mounted = storage_service::GetSnapshot().mounted;
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    uint32_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (mounted && IndexStandsLocked(mount_generation)) {
+            entries.reserve(s_index.size());
+            for (const Indexed &indexed : s_index) {
+                entries.push_back(EntryFromIndexed(indexed));
+            }
+            if (status != nullptr) {
+                *status = ESP_OK;
+            }
+            return entries;
+        }
+        generation = s_index_generation;
+    }
+    ListEntriesContext context = {
+        .entries = &entries, .in_recordings = 0, .mount = {}, .mount_generation = 0, .whole = true};
+    // A few recordings a hold of the bus: the callers are the status task and the summary task, while the panel draws,
+    // and after a wake a whole card in one hold kept the glass still 15 s (APP_ARCHITECTURE §12). The boot's main task
+    // reads here too, before the panel, when its scan's listing was not kept: the rests cost it 50 ms a hold.
+    const esp_err_t err = ListEntriesInHolds(&context);
     if (status != nullptr) {
         *status = err;
     }
@@ -1030,8 +2281,26 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
         // A partial listing is never handed back as the whole archive.
         ESP_LOGW(kTag, "ListRecordings failed: %s", esp_err_to_name(err));
         entries.clear();
+        return entries;
     }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        (void)AdoptListingLocked(entries, context, generation);
+    }
+    KickCache();
     return entries;
+}
+
+void InvalidateIndex()
+{
+    ForgetIndex();
+}
+
+bool IndexStands()
+{
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return IndexStandsLocked(mount_generation);
 }
 
 bool DeleteRecording(const std::string &recording_id)
@@ -1043,7 +2312,12 @@ bool DeleteRecording(const std::string &recording_id)
     context.recording_id = recording_id.c_str();
     (void)storage_service::RunWithMountedFilesystem(DeleteRecordingOnMountedFilesystem, &context);
     if (context.deleted) {
-        (void)Refresh();
+        FollowWrite(recording_id, [&] {
+            std::erase_if(s_index, [&](const Indexed &indexed) { return indexed.base == recording_id.c_str(); });
+            return true;
+        });
+    } else {
+        ForgetIndex();  // a move to the trash refused or put back, or a card that failed
     }
     return context.deleted;
 }
@@ -1087,9 +2361,9 @@ Snapshot GetSnapshot()
     return s_snapshot;
 }
 
-bool Refresh()
+bool Refresh(bool in_holds)
 {
-    return ScanAndApply(true);  // after a write: always notify, so a screen redraws
+    return ScanAndApply(true, in_holds);  // after a write: always notify, so a screen redraws
 }
 
 void ResetForFormat()
@@ -1102,29 +2376,24 @@ void ResetForFormat()
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_snapshot = empty;
+        ForgetIndexLocked();  // the next listing reads the card as the format left it
+        s_refused.clear();    // the archive's folder went with the rest
+        s_cache_clear = true;  // the same card, emptied: its copy in the flash would list what the format took
     }
+    KickCache();
     NotifyHandler();
 }
 
 void RefreshAsync()
 {
-    bool expected = false;
-    if (!s_refresh_in_flight.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
-        return;  // a scan is already running
-    }
-    // Its stack in PSRAM: it scans the SD card, never the flash (APP_ARCHITECTURE §11).
-    if (xTaskCreateWithCaps(RefreshWorkerTask, kRefreshTaskName, kRefreshTaskStack, nullptr, kRefreshTaskPriority,
-                            nullptr, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
-        s_refresh_in_flight.store(false, std::memory_order_release);
-        ESP_LOGW(kTag, "Failed to start archive refresh worker");
-    }
+    ScanOnWorker(false);  // a scan already running scans once more, and tells only a change
 }
 
 void Init()
 {
     // The old read its counts from an NVS cache here, so Home drew them before any card I/O. This firmware stores
     // nothing in NVS until the person decides it (FOLLOUP_UI_PORT §19): the archive starts unscanned, and the counts
-    // arrive with RefreshAsync's scan.
+    // arrive with the flash's copy (LoadCache) or the boot's scan (Refresh).
     Snapshot unscanned = {};
     unscanned.initialized = true;
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -1140,11 +2409,7 @@ bool MarkRecordingCompleted(const std::string &recording_id, bool completed)
     context.recording_id = recording_id.c_str();
     context.set_completed = true;
     context.completed = completed;
-    (void)storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, &context);
-    if (context.applied) {
-        (void)Refresh();
-    }
-    return context.applied;
+    return RunMutate(&context);
 }
 
 bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed)
@@ -1157,11 +2422,7 @@ bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool
     context.set_follow_up = true;
     context.follow_up = follow_up;
     context.follow_up_completed = follow_up_completed;
-    (void)storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, &context);
-    if (context.applied) {
-        (void)Refresh();
-    }
-    return context.applied;
+    return RunMutate(&context);
 }
 
 bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag)
@@ -1173,11 +2434,204 @@ bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag)
     context.recording_id = recording_id.c_str();
     context.set_tag = true;
     context.tag = tag;
-    (void)storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, &context);
-    if (context.applied) {
-        (void)Refresh();  // a Note made a Task moves between the counts
+    return RunMutate(&context);  // a Note made a Task moves between the counts, which the index's count follows
+}
+
+bool LoadCache()
+{
+    const index_cache::Store *store = index_cache::DefaultStore();
+    const uint64_t card = storage_service::CardIdentity();
+    if (store == nullptr || card == 0 || !storage_service::GetSnapshot().mounted) {
+        return false;
     }
-    return context.applied;
+    const int64_t start = esp_timer_get_time();
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    index_cache::Bytes payload;
+    Index loaded;
+    if (!index_cache::Load(*store, card, &payload) || !DecodeIndex(payload, &loaded)) {
+        ESP_LOGI(kTag, "No copy of this card's index in the flash: the card is read");
+        return false;
+    }
+    index_cache::Bytes().swap(payload);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_index_valid) {
+            return false;  // a listing came first: it is the card's own
+        }
+        s_index.swap(loaded);
+        s_index_mount = storage_service::MountPoint();
+        s_index_mount_generation = mount_generation;
+        s_index_card = card;
+        s_index_valid = true;
+        s_from_cache = true;
+        s_touched.clear();
+        ++s_index_generation;
+        s_snapshot = CountIndex();
+    }
+    ESP_LOGI(kTag, "Index loaded from the flash: %d recordings in %lld ms", GetSnapshot().recording_count,
+             static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    NotifyHandler();
+    return true;
+}
+
+bool CardRead()
+{
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return IndexStandsLocked(mount_generation) && !s_from_cache;
+}
+
+bool Reading()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_refresh_in_flight || s_held_reads.load() > 0;
+}
+
+bool FlushCache()
+{
+    return WriteCache();
+}
+
+int CountArchivable()
+{
+    const uint32_t mount_generation = storage_service::MountGeneration();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (!IndexStandsLocked(mount_generation) || s_from_cache) {
+        return -1;
+    }
+    return static_cast<int>(OlderLocked().size());
+}
+
+// Archive's moves, kArchivePerHold a hold of the bus, the handler told before each hold after the first. True when they
+// stopped short: a hold failed, the index was set aside (`*forgot` when the moves left it out of step with the card),
+// or the card went. Fewer moved than picked were refused, a file of that name already in the archive: the rest still
+// move, and the end tells what moved as done, the refused ones left in the lists and never picked again this boot. Said
+// as "Try again for the rest", the retry would find nothing to move (the person's "Report what moved", 2026-12-30;
+// APP_ARCHITECTURE §12).
+bool MoveOlder(ArchiveProgress *progress, ArchiveHandler handler, void *context, bool *forgot)
+{
+    while (progress->moved < progress->total) {
+        const uint32_t mount_generation = storage_service::MountGeneration();
+        std::vector<Victim> victims;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (!IndexStandsLocked(mount_generation)) {
+                return true;
+            }
+            victims =
+                PickOlderLocked(std::min(kArchivePerHold, static_cast<size_t>(progress->total - progress->moved)));
+        }
+        if (victims.empty()) {
+            return false;  // fewer than counted: a write between holds kept one, or one was refused
+        }
+        if (handler != nullptr && progress->moved > 0) {
+            handler(*progress, context);  // only before a hold that will run, so the end is never a step behind
+        }
+        ArchiveContext hold = {.victims = &victims, .moved = {}};
+        const esp_err_t err = storage_service::RunWithMountedFilesystem(ArchiveOnMountedFilesystem, &hold);
+        int moved = 0;
+        bool whole = true;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            whole = FollowMovesLocked(victims, hold.moved, &moved);
+            if (whole) {
+                s_snapshot = CountIndex();
+            }
+        }
+        progress->moved += moved;
+        if (err != ESP_OK || !whole) {
+            *forgot = !whole;
+            return true;
+        }
+    }
+    return false;
+}
+
+ArchiveProgress ArchiveOlder(ArchiveHandler handler, void *context)
+{
+    ArchiveProgress progress;
+    const auto end = [&](ArchiveOutcome outcome) {
+        progress.outcome = outcome;
+        if (handler != nullptr) {
+            handler(progress, context);
+        }
+        return progress;
+    };
+    if (!storage_service::GetSnapshot().mounted) {
+        return end(ArchiveOutcome::kNoCard);  // pulled after the press found it: told as gone, not as still reading
+    }
+    bool unread = false;
+    {
+        const uint32_t mount_generation = storage_service::MountGeneration();
+        std::lock_guard<std::mutex> lock(s_mutex);
+        unread = !IndexStandsLocked(mount_generation) || s_from_cache;  // the copy may name files the card lacks
+        progress.total = unread ? 0 : static_cast<int>(OlderLocked().size());
+    }
+    if (unread) {
+        return end(ArchiveOutcome::kUnread);  // the handler is called outside s_mutex, as NotifyHandler's are
+    }
+    if (progress.total == 0) {
+        return end(ArchiveOutcome::kNothing);
+    }
+    const int64_t start = esp_timer_get_time();
+    bool forgot = false;  // the index set aside: the card is read again
+    const bool stopped = MoveOlder(&progress, handler, context, &forgot);  // a move failed, or the card gone
+    ESP_LOGI(kTag, "Archived %d of %d recordings in %lld ms", progress.moved, progress.total,
+             static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    if (progress.moved > 0 && !forgot) {
+        KickCache();  // the next boot's lists lack what moved
+        NotifyHandler();
+    } else if (forgot) {
+        ScanOnWorker(true);  // what the card holds now is read again, and the handler told
+    }
+    if (!stopped) {
+        progress.total = progress.moved;  // all that was left to move moved, but any the archive refused
+        return end(progress.moved > 0 ? ArchiveOutcome::kDone : ArchiveOutcome::kNothing);
+    }
+    if (!storage_service::GetSnapshot().mounted) {
+        return end(ArchiveOutcome::kNoCard);
+    }
+    return end(progress.moved > 0 ? ArchiveOutcome::kStopped : ArchiveOutcome::kFailed);
+}
+
+bool StartArchive(ArchiveHandler handler, void *context)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_archiving) {
+            return false;
+        }
+        s_archiving = true;
+        s_archive_args = {.handler = handler, .context = context};
+    }
+    // Its stack in PSRAM: it moves files on the SD card, never the flash (APP_ARCHITECTURE §11).
+    if (xTaskCreateWithCaps(ArchiveTask, kArchiveTaskName, kRefreshTaskStack, nullptr, kRefreshTaskPriority, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        ESP_LOGW(kTag, "Failed to start %s", kArchiveTaskName);
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_archiving = false;
+        return false;
+    }
+    return true;
+}
+
+int RestoreArchived()
+{
+    RestoreContext restore;
+    if (storage_service::RunWithMountedFilesystem(FindArchivedOnMountedFilesystem, &restore) != ESP_OK) {
+        return -1;
+    }
+    for (size_t at = 0; at < restore.found.size(); at += kArchivePerHold) {
+        const auto first = restore.found.begin() + static_cast<std::ptrdiff_t>(at);
+        const std::vector<Archived> hold(first, first + static_cast<std::ptrdiff_t>(
+                                                            std::min(kArchivePerHold, restore.found.size() - at)));
+        restore.moving = &hold;
+        (void)storage_service::RunWithMountedFilesystem(RestoreOnMountedFilesystem, &restore);
+    }
+    ESP_LOGI(kTag, "Restored %d of %u archived recordings", restore.moved, static_cast<unsigned>(restore.found.size()));
+    ForgetIndex();
+    ScanOnWorker(true);
+    return restore.moved;
 }
 
 }  // namespace recording_archive_service

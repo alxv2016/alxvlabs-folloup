@@ -483,6 +483,18 @@ struct KeyNews {
     bool told;
 };
 
+// Archive (APP_ARCHITECTURE §12): where one stands, and how the last ended. kMoving from the yes in "Archive
+// recordings?" to the outcome; kNothing none was left to move, kUnread the card not yet read, kNoCard the card taken
+// out part way, kStopped some moved and not the rest, kFailed none moved.
+enum class ArchivePhase : uint8_t { kIdle, kMoving, kDone, kNothing, kUnread, kNoCard, kStopped, kFailed };
+
+struct ArchiveRequest {
+    ArchivePhase phase;
+    bool told;             // the outcome of this generation has been shown as a toast
+    uint16_t moved, total;  // how many have moved, of how many
+    uint32_t generation;   // bumps at the start, at each step of the count and at the outcome
+};
+
 struct SettingsData {
     bool wifi;                  // the Wi-Fi toggle (`s_wifi_enabled`)
     bool access_point;          // the Access point toggle (`s_access_point_mode`)
@@ -494,6 +506,7 @@ struct SettingsData {
     int8_t used_percent;        // the bar's fill, 0 to 100; 0 with no card
     FormatRequest format;
     KeyNews key = {KeyNewsKind::kNone, 0, true};  // the Gemini key's latest news, from live_gemini
+    ArchiveRequest archive = {ArchivePhase::kIdle, false, 0, 0, 0};
 };
 
 // Settings reads this, and Status(), and nothing else: the radio and the access point from LiveWifi, the card and the format's request from LiveSettings.
@@ -508,8 +521,28 @@ void MarkFormatTold();
 // A format runs: from the yes in "Format SD card?" until the card's outcome lands, however long, or until one whose card was never asked is given up
 // as failed past its bound. Meanwhile nothing leaves Settings, covers it, locks the Sticky or sleeps it ("This should not be possible during a SD
 // format", the person, 2026-12-28; FOLLOUP_UI_PORT §19, Settings' storage and Format SD): every press is dropped (lvgl_display::HoldInput), and what no
-// press starts — the wake word, the bench's `route`, auto-sleep and the bench's `sleep now` — asks this. Under the display's lock.
+// press starts asks NothingResponds, below. Under the display's lock.
 bool Formatting();
+// An Archive runs: from the yes in "Archive recordings?" until its outcome, every press is dropped as for a format.
+// Under the display's lock.
+bool Archiving();
+// Nothing responds: a format or an Archive runs. What no press starts — the wake word, a recording, the bench's
+// `route`, auto-sleep and the bench's `sleep now` — asks this, as the threshold toast does. Under the display's lock.
+bool NothingResponds();
+// Why Archive cannot run now, or kNone when it can, with `count` the recordings it would move: no card, the card not
+// yet read, a transcription running, or nothing past the newest 100 to move. Asks the card to be read when nothing
+// else will (APP_ARCHITECTURE §12). On LVGL's task.
+enum class ArchiveRefusal : uint8_t { kNone, kNoCard, kUnread, kTranscribing, kNothing };
+ArchiveRefusal CheckArchive(int *count);
+// Archive, once the person confirmed `count`: the moves begin once the wait is on the glass, through LiveSettings'
+// `start_archive`. False when it did not start. MarkArchiveTold: the screen has shown the outcome as a toast.
+bool StartArchive(int count);
+void MarkArchiveTold();
+// For the threshold toast: how many Archive would move, -1 while that is not known, and the last mark told, which is
+// kept through restarts (archive_rules.h).
+int ArchivableCount();
+int ArchiveToldMark();
+void KeepArchiveToldMark(int mark);
 // The screen has shown the key's current news as a toast, or it was dropped: `told`, once for each news, whatever the screen's rebuilds.
 void MarkKeyTold();
 // The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
@@ -520,6 +553,14 @@ struct LiveSettings {
     bool (*start_format)();
     void (*told)();
     void (*key_told)() = nullptr;  // MarkKeyTold goes here
+    // Archive (APP_ARCHITECTURE §12): `archivable_now` counts for CheckArchive, `start_archive` and `archive_told` are
+    // StartArchive's and MarkArchiveTold's, `archivable`, `told_mark` and `keep_mark` the threshold toast's.
+    int (*archivable_now)() = nullptr;
+    bool (*start_archive)(int count) = nullptr;
+    void (*archive_told)() = nullptr;
+    int (*archivable)() = nullptr;
+    int (*told_mark)() = nullptr;
+    void (*keep_mark)(int mark) = nullptr;
 };
 void SetLiveSettings(const LiveSettings *live);
 

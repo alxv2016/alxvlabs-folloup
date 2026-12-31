@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "lvgl_display.h"
+#include "lvgl_private.h"  // lv_group_t's list of stops, which PlaceRows orders
 #include "router/router.h"
 #include "widgets/checkbox.h"
 #include "widgets/list_row.h"
@@ -36,10 +39,26 @@ struct Place {
     bool continued;
 };
 
-struct RowInfo {
-    lv_obj_t *obj;
-    lv_obj_t *mark;
-    int day, item, page;
+// A recording as the timeline keeps it: its own copy of what it says, where LayOut put it, and its row while its page
+// is built.
+struct Row {
+    TimelineItem item;     // its strings in `text`
+    char *text;            // one allocation of LVGL's heap, which is PSRAM first whatever its size
+                           // (APP_ARCHITECTURE §11)
+    lv_obj_t *obj, *mark;  // nullptr while its page is not built
+    void *node;            // its place in the focus group's list, for PlaceRows
+    int day, index, page;  // `index` in its day
+};
+
+// A day's header on a page and the recordings under it there: what is built and deleted with its page.
+struct Head {
+    char *label;                  // the day's, in LVGL's heap; a continued header shares its day's first
+    lv_obj_t *tag, *word, *rail;  // nullptr while the page is not built; `word` and `rail` also where there is none
+    int page;
+    int y;             // on its page
+    int first, count;  // its rows, of State::rows
+    bool continued;
+    bool ruled;  // a rail stands down its rows: every day but the timeline's last
 };
 
 struct State {
@@ -54,7 +73,8 @@ struct State {
     std::string continued;
     TimelineOpen open;
     void *open_user;
-    std::vector<RowInfo> rows;
+    std::vector<Row> rows;    // every recording
+    std::vector<Head> heads;  // every header of every page
     int page, pages;
     int32_t row_h, pitch;
     bool no_checkbox;
@@ -120,6 +140,16 @@ std::vector<Place> LayOut(const TimelineDay *days, int day_count, int32_t pitch,
     return out;
 }
 
+// The recording whose built row is `obj`, or -1: another control, or a row of the sheet that is being replaced.
+int RowIndex(const State *s, const lv_obj_t *obj)
+{
+    if (obj == nullptr) {
+        return -1;
+    }
+    const uintptr_t index = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(const_cast<lv_obj_t *>(obj)));
+    return index < s->rows.size() && s->rows[index].obj == obj ? static_cast<int>(index) : -1;
+}
+
 // The counter says which recording the focus is on, or the page's first when it is on none of them. `focused` is the row that is taking it
 // when the group has not named it yet.
 void UpdateCounter(State *s, lv_obj_t *focused = nullptr)
@@ -128,27 +158,30 @@ void UpdateCounter(State *s, lv_obj_t *focused = nullptr)
     if (total == 0) {
         return;
     }
-    int at = -1, first = -1;
     if (focused == nullptr && s->group != nullptr) {
         focused = lv_group_get_focused(s->group);
     }
-    for (int i = 0; i < total; ++i) {
-        if (s->rows[static_cast<size_t>(i)].page == s->page && first < 0) {
-            first = i;
-        }
-        if (s->rows[static_cast<size_t>(i)].obj == focused && s->rows[static_cast<size_t>(i)].page == s->page) {
+    int at = RowIndex(s, focused);
+    if (at >= 0 && s->rows[at].page != s->page) {
+        at = -1;
+    }
+    for (int i = 0; at < 0 && i < total; ++i) {
+        if (s->rows[i].page == s->page) {
             at = i;
         }
     }
     char words[32];
-    std::snprintf(words, sizeof words, "%d of %d", (at >= 0 ? at : first) + 1, total);
+    std::snprintf(words, sizeof words, "%d of %d", at + 1, total);
     lv_label_set_text(s->counter_words, words);
 }
 
-// The page lands at once: the window scrolled to it, the indicator's thumb on its place.
+void BuildWindow(State *s, int shown);  // below, with what builds a page
+
+// The page lands at once: its window of pages built, the window scrolled to it, the indicator's thumb on its place.
 void ShowPage(State *s, int page)
 {
     page = std::clamp(page, 0, std::max(0, s->pages - 1));
+    BuildWindow(s, page);
     lv_obj_update_layout(s->band);
     lv_obj_scroll_to_y(s->band, page * kBand, LV_ANIM_OFF);
     s->page = page;
@@ -160,8 +193,11 @@ void ShowPage(State *s, int page)
 void OnRowFocused(lv_event_t *e)
 {
     State *s = static_cast<State *>(lv_event_get_user_data(e));
-    const size_t index = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(e)));
-    if (index < s->rows.size() && s->rows[index].page != s->page) {
+    const int index = RowIndex(s, lv_event_get_target_obj(e));
+    if (index < 0) {
+        return;
+    }
+    if (s->rows[index].page != s->page) {
         ShowPage(s, s->rows[index].page);
     }
     UpdateCounter(s, lv_event_get_target_obj(e));
@@ -170,16 +206,16 @@ void OnRowFocused(lv_event_t *e)
 void OnRowClicked(lv_event_t *e)
 {
     State *s = static_cast<State *>(lv_event_get_user_data(e));
-    const size_t index = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(e)));
-    if (s->open != nullptr && index < s->rows.size()) {
-        s->open(s->rows[index].day, s->rows[index].item, s->open_user);
+    const int index = RowIndex(s, lv_event_get_target_obj(e));
+    if (s->open != nullptr && index >= 0) {
+        s->open(s->rows[index].day, s->rows[index].index, s->open_user);
     }
 }
 
-// The first row of a page, or nullptr.
+// The first row of a page whose window is built, or nullptr.
 lv_obj_t *FirstRowOn(const State *s, int page)
 {
-    for (const RowInfo &row : s->rows) {
+    for (const Row &row : s->rows) {
         if (row.page == page) {
             return row.obj;
         }
@@ -187,14 +223,17 @@ lv_obj_t *FirstRowOn(const State *s, int page)
     return nullptr;
 }
 
-bool IsRow(const State *s, const lv_obj_t *obj)
+// The recordings' strings and the days' labels, the copies Keep made.
+void FreeStrings(std::vector<Row> &rows, std::vector<Head> &heads)
 {
-    for (const RowInfo &row : s->rows) {
-        if (row.obj == obj) {
-            return true;
+    for (const Row &row : rows) {
+        lv_free(row.text);
+    }
+    for (const Head &head : heads) {
+        if (!head.continued) {
+            lv_free(head.label);
         }
     }
-    return false;
 }
 
 // A swipe turns one page and, if the focus was on a row, takes it to the new page's first.
@@ -208,7 +247,7 @@ void TurnPage(lv_obj_t *band, int32_t dir)
         return;
     }
     lv_obj_t *focused = s->group != nullptr ? lv_group_get_focused(s->group) : nullptr;
-    const bool keep = focused != nullptr && IsRow(s, focused);
+    const bool keep = RowIndex(s, focused) >= 0;
     ShowPage(s, page);
     if (keep) {
         if (lv_obj_t *first = FirstRowOn(s, page); first != nullptr) {
@@ -219,33 +258,48 @@ void TurnPage(lv_obj_t *band, int32_t dir)
 
 void OnBandDelete(lv_event_t *e)
 {
-    delete Of(lv_event_get_target_obj(e));
-}
-
-int IndexInGroup(lv_group_t *group, const lv_obj_t *obj)
-{
-    const uint32_t n = lv_group_get_obj_count(group);
-    for (uint32_t i = 0; i < n; ++i) {
-        if (lv_group_get_obj_by_index(group, i) == obj) {
-            return static_cast<int>(i);
+    State *s = Of(lv_event_get_target_obj(e));
+    // The band goes before its rows, and a focused row's going hands the focus to another of them: none may call into a
+    // state that is gone.
+    for (const Row &row : s->rows) {
+        if (row.obj != nullptr) {
+            lv_obj_remove_event_cb(row.obj, OnRowFocused);
+            lv_obj_remove_event_cb(row.obj, OnRowClicked);
         }
     }
-    return -1;
+    FreeStrings(s->rows, s->heads);
+    delete s;
 }
 
-// The rows, just added at the end of the group, move to where the timeline stands in the walk: LVGL has a swap and no insert, and a swap keeps
-// the focus on the same object.
+// The rows built stand together, in order, where the timeline stands in the walk. A row just made was added at the
+// group's end and LVGL has no insert, so the group's own list is ordered: one walk finds each row's node, and each node
+// moves once, before the first control after the rows. A node moved keeps the focus on its object and sends no event.
 void PlaceRows(State *s)
 {
-    for (size_t i = 0; i < s->rows.size(); ++i) {
-        lv_obj_t *row = s->rows[i].obj;
-        if (lv_obj_get_group(row) != s->group) {
+    if (s->group == nullptr) {
+        return;
+    }
+    for (const Row &built : s->rows) {
+        lv_obj_t *row = built.obj;
+        if (row != nullptr && lv_obj_get_group(row) != s->group) {
             lv_group_remove_obj(row);
             lv_group_add_obj(s->group, row);
         }
-        const int target = s->slot + static_cast<int>(i);
-        for (int k = IndexInGroup(s->group, row) - 1; k >= target; --k) {
-            lv_group_swap_obj(row, lv_group_get_obj_by_index(s->group, static_cast<uint32_t>(k)));
+    }
+    lv_ll_t *stops = &s->group->obj_ll;
+    void *after = nullptr;  // the first control after the rows; nullptr: they end the walk
+    int others = 0;
+    for (void *node = lv_ll_get_head(stops); node != nullptr; node = lv_ll_get_next(stops, node)) {
+        const int index = RowIndex(s, *static_cast<lv_obj_t **>(node));
+        if (index >= 0) {
+            s->rows[index].node = node;
+        } else if (others++ == s->slot) {
+            after = node;
+        }
+    }
+    for (const Row &row : s->rows) {
+        if (row.obj != nullptr) {
+            lv_ll_move_before(stops, row.node, after);
         }
     }
 }
@@ -341,57 +395,145 @@ Timeline MakeTimeline(lv_obj_t *parent, const TimelineConfig &config)
 
 namespace {
 
-// The rails, first in the sheet so a row's ring is over them: one for each day on each page, from `step-gap` under its header to its last cell; none on
-// the timeline's last day.
-void AddRails(const State *s, lv_obj_t *sheet, const std::vector<Place> &places, const TimelineDay *days, int day_count)
+// Points each of `item`'s strings at a copy of it, all in one allocation of LVGL's heap, which is returned for the
+// free.
+char *CopyStrings(TimelineItem &item)
 {
-    struct Rail {
-        int page, day;
-        int32_t y1, y2;
-    };
-    std::vector<Rail> rails;
-    for (const Place &p : places) {
-        if (p.kind == 0) {
-            const int32_t y1 = p.y + kHeadH + dt::kSpacingStepGap;
-            rails.push_back({p.page, p.day, y1, y1});
-        } else if (!rails.empty() && rails.back().day == p.day && rails.back().page == p.page) {
-            rails.back().y2 = p.y + s->pitch;
+    size_t size = 0;
+    for (const char *text : {item.time, item.duration, item.tag, item.words}) {
+        size += text != nullptr ? std::strlen(text) + 1 : 0;
+    }
+    char *block = static_cast<char *>(lv_malloc(size));
+    LV_ASSERT_MALLOC(block);
+    char *at = block;
+    for (const char **text : {&item.time, &item.duration, &item.tag, &item.words}) {
+        if (*text != nullptr) {
+            const size_t length = std::strlen(*text) + 1;
+            std::memcpy(at, *text, length);
+            *text = at;
+            at += length;
         }
     }
+    return block;
+}
+
+// The timeline's own copy of the data, laid out. The caller's arrays need only outlive SetTimeline, and a page is built
+// long after it.
+void Keep(State *s, const std::vector<Place> &places, const TimelineDay *days, int day_count)
+{
     int last_day = -1;
     for (int d = 0; d < day_count; ++d) {
         if (days[d].count > 0) {
             last_day = d;
         }
     }
-    for (const Rail &r : rails) {
-        if (r.day == last_day || r.y2 <= r.y1) {
-            continue;
+    const size_t heads =
+        static_cast<size_t>(std::count_if(places.begin(), places.end(), [](const Place &p) { return p.kind == 0; }));
+    s->heads.reserve(heads);
+    s->rows.reserve(places.size() - heads);
+    for (const Place &p : places) {
+        if (p.kind == 0) {
+            char *label = p.continued ? s->heads.back().label : lv_strdup(days[p.day].label);
+            LV_ASSERT_MALLOC(label);
+            s->heads.push_back({label, nullptr, nullptr, nullptr, p.page, p.y, static_cast<int>(s->rows.size()), 0,
+                                p.continued, p.day != last_day});
+        } else {
+            Row row{days[p.day].items[p.item], nullptr, nullptr, nullptr, nullptr, p.day, p.item, p.page};
+            row.text = CopyStrings(row.item);
+            s->rows.push_back(row);
+            ++s->heads.back().count;
         }
-        lv_obj_t *rail = Plain(sheet, kRailX, r.page * kBand + r.y1, dt::kSpacingStrokeHairline, r.y2 - r.y1);
-        lv_obj_set_style_bg_color(rail, ui::Fill(dt::kColorBand), 0);
-        lv_obj_set_style_bg_opa(rail, LV_OPA_COVER, 0);
     }
 }
 
-// The headers and the rows, each where LayOut put it.
-void AddBlocks(State *s, lv_obj_t *sheet, const std::vector<Place> &places, const TimelineDay *days)
+// Rows placed in front of the focused control tell it of its focus again, with the input LVGL names for the group, so a
+// list a key press reloads (a delete answered with OK) comes back ringed. lv_group_swap_obj sends that, and swapping
+// `row` there and back leaves the walk as it was. A control before the timeline has no row placed in front of it.
+void TellFocusAgain(const State *s, lv_obj_t *row)
 {
-    for (const Place &p : places) {
-        const int32_t y = p.page * kBand + p.y;
-        if (p.kind == 0) {
-            lv_obj_t *head = MakeTag(sheet, days[p.day].label);
-            lv_obj_set_pos(head, kMargin, y);
-            if (p.continued) {
-                lv_obj_t *word = ui::NewLine(sheet, ui::Type::kCaption, s->continued.c_str());
-                lv_obj_set_pos(word, kMargin + TagWidth(days[p.day].label) + dt::kSpacingSm, y + (kHeadH - ui::LineBox(ui::Type::kCaption)) / 2);
-            }
-        } else {
-            const size_t index = s->rows.size();
-            lv_obj_t *mark = nullptr;
-            lv_obj_t *row = MakeRow(s, sheet, days[p.day].items[p.item], y + kRowOff, index, &mark);
-            s->rows.push_back({row, mark, p.day, p.item, p.page});
+    lv_obj_t *focused = s->group != nullptr ? lv_group_get_focused(s->group) : nullptr;
+    if (focused == nullptr || RowIndex(s, focused) >= 0) {
+        return;
+    }
+    for (int i = 0; i < s->slot; ++i) {
+        if (lv_group_get_obj_by_index(s->group, static_cast<uint32_t>(i)) == focused) {
+            return;
         }
+    }
+    lv_group_swap_obj(row, focused);
+    lv_group_swap_obj(focused, row);
+}
+
+// Whether the window around the page `shown` holds `page`: it and its neighbours, and always the first and the last,
+// where the walk wraps to.
+bool InWindow(const State *s, int page, int shown)
+{
+    return std::abs(page - shown) <= 1 || page == 0 || page == s->pages - 1;
+}
+
+// A page that left the window: its header, its rail and its rows go. None of them holds the focus: the focused row's
+// page is the one shown.
+void Unbuild(State *s, Head &head)
+{
+    for (int i = head.first; i < head.first + head.count; ++i) {
+        lv_group_remove_obj(s->rows[i].obj);
+        lv_obj_delete(s->rows[i].obj);
+        s->rows[i].obj = s->rows[i].mark = nullptr;
+    }
+    for (lv_obj_t **part : {&head.tag, &head.word, &head.rail}) {
+        if (*part != nullptr) {
+            lv_obj_delete(*part);
+            *part = nullptr;
+        }
+    }
+}
+
+// The header and the rows under it, each where LayOut put it.
+void Build(State *s, Head &head)
+{
+    const int32_t y = head.page * kBand + head.y;
+    head.tag = MakeTag(s->sheet, head.label);
+    lv_obj_set_pos(head.tag, kMargin, y);
+    if (head.continued) {
+        head.word = ui::NewLine(s->sheet, ui::Type::kCaption, s->continued.c_str());
+        lv_obj_set_pos(head.word, kMargin + TagWidth(head.label) + dt::kSpacingSm,
+                       y + (kHeadH - ui::LineBox(ui::Type::kCaption)) / 2);
+    }
+    int32_t row_y = y + kHeadH + dt::kSpacingStepGap + kRowOff;
+    for (int i = head.first; i < head.first + head.count; ++i, row_y += s->pitch) {
+        Row &row = s->rows[i];
+        row.obj = MakeRow(s, s->sheet, row.item, row_y, static_cast<size_t>(i), &row.mark);
+    }
+}
+
+// Builds the pages that came into the window around `shown`, in the sheet and in their place in the walk, and deletes
+// those that left it.
+void BuildWindow(State *s, int shown)
+{
+    bool built = false;
+    for (Head &head : s->heads) {
+        if (head.tag != nullptr && !InWindow(s, head.page, shown)) {
+            Unbuild(s, head);
+        }
+    }
+    // The rails of the pages coming in, before their headers and rows so a row's ring is over them: from `step-gap`
+    // under a day's header to its last cell on the page; none on the timeline's last day.
+    for (Head &head : s->heads) {
+        if (head.tag == nullptr && head.ruled && InWindow(s, head.page, shown)) {
+            head.rail = Plain(s->sheet, kRailX, head.page * kBand + head.y + kHeadH + dt::kSpacingStepGap,
+                              dt::kSpacingStrokeHairline, head.count * s->pitch);
+            lv_obj_set_style_bg_color(head.rail, ui::Fill(dt::kColorBand), 0);
+            lv_obj_set_style_bg_opa(head.rail, LV_OPA_COVER, 0);
+        }
+    }
+    for (Head &head : s->heads) {
+        if (head.tag == nullptr && InWindow(s, head.page, shown)) {
+            Build(s, head);
+            built = true;
+        }
+    }
+    if (built) {
+        PlaceRows(s);
     }
 }
 
@@ -403,41 +545,52 @@ void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_coun
     int pages = 1;
     const std::vector<Place> places = LayOut(days, day_count, s->pitch, &pages);
 
-    // The rows, rails and headers are built apart, in a new sheet, so the old one's focus can be handed to the new one.
+    // The window of pages is built apart, in a new sheet, so the old one's focus can be handed to the new one. The old
+    // data is set aside, its strings freed once nothing of the old sheet is left.
     lv_obj_t *old_sheet = s->sheet;
-    const int old_rows = static_cast<int>(s->rows.size());
-    lv_obj_t *sheet = Plain(timeline.band, 0, 0, lv_pct(100), pages * kBand);
-    s->sheet = sheet;
+    std::vector<Row> old_rows = std::move(s->rows);
+    std::vector<Head> old_heads = std::move(s->heads);
     s->rows.clear();
+    s->heads.clear();
+    const int old_built = static_cast<int>(
+        std::count_if(old_rows.begin(), old_rows.end(), [](const Row &row) { return row.obj != nullptr; }));
+    s->sheet = Plain(timeline.band, 0, 0, lv_pct(100), pages * kBand);
     s->pages = pages;
-    AddRails(s, sheet, places, days, day_count);
-    AddBlocks(s, sheet, places, days);
-    PlaceRows(s);
+    Keep(s, places, days, day_count);
 
     // The focus: the row asked for, or the first, taking the old one's place and its ring. The focus that was on an old row goes to the new one, ringed as
     // it was; with no new row it goes to the stop the rows stood before in the walk, the first after them, never to the group's other end.
     const int total = static_cast<int>(s->rows.size());
     const int at = focus >= 0 && focus < total ? focus : 0;
-    lv_obj_t *target = total > 0 ? s->rows[static_cast<size_t>(at)].obj : nullptr;
+    const int landing = total > 0 ? s->rows[at].page : 0;
+    BuildWindow(s, landing);
+    lv_obj_t *target = total > 0 ? s->rows[at].obj : nullptr;
+    if (target != nullptr) {
+        TellFocusAgain(s, target);
+    }
     lv_obj_t *next = target;
     if (next == nullptr && s->group != nullptr) {
-        const uint32_t after = static_cast<uint32_t>(s->slot + total + old_rows);
+        const uint32_t after = static_cast<uint32_t>(s->slot + old_built);
         next = after < lv_group_get_obj_count(s->group) ? lv_group_get_obj_by_index(s->group, after) : nullptr;
     }
     router::DeleteHandingFocus(old_sheet, next);
     if (target != nullptr && focus >= 0 && lv_group_get_focused(s->group) != target) {
         lv_group_focus_obj(target);
     }
-    ShowPage(s, target != nullptr ? s->rows[static_cast<size_t>(at)].page : 0);
+    ShowPage(s, landing);
+    FreeStrings(old_rows, old_heads);
 }
 
 void SetTimelineChecked(const Timeline &timeline, int index, bool checked)
 {
     State *s = Of(timeline.band);
-    if (index < 0 || static_cast<size_t>(index) >= s->rows.size() || s->rows[static_cast<size_t>(index)].mark == nullptr) {
+    if (s->no_checkbox || index < 0 || static_cast<size_t>(index) >= s->rows.size()) {
         return;
     }
-    SetCheckMark(s->rows[static_cast<size_t>(index)].mark, checked);
+    s->rows[index].item.checked = checked;  // a row whose page is not built draws it when it is
+    if (s->rows[index].mark != nullptr) {
+        SetCheckMark(s->rows[index].mark, checked);
+    }
     UpdateCounter(s);
 }
 
@@ -451,7 +604,7 @@ void SetTimelineOpener(const Timeline &timeline, TimelineOpen open, void *user)
 lv_obj_t *TimelineRow(const Timeline &timeline, int index)
 {
     const State *s = Of(timeline.band);
-    return index >= 0 && static_cast<size_t>(index) < s->rows.size() ? s->rows[static_cast<size_t>(index)].obj : nullptr;
+    return index >= 0 && static_cast<size_t>(index) < s->rows.size() ? s->rows[index].obj : nullptr;
 }
 
 int TimelineRows(const Timeline &timeline)

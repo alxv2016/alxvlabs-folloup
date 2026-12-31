@@ -12,7 +12,7 @@ struct Moment {
     bool locked;         // the lock screen stands: a lock a voice could pass is no lock
     bool recording;      // a recording or its "Save recording as" sheet: the microphone is Record's
     bool card;           // the SD card is in: nothing records without it
-    bool formatting;     // a format runs: nothing responds until its outcome, a voice no more than a press (FOLLOUP_UI_PORT §19)
+    bool formatting;     // a format or an Archive runs: a voice does no more than a press (FOLLOUP_UI_PORT §19)
 };
 
 // The listener listens while the phrase could be answered at the glass: by a recording, or, while a clip is written

@@ -51,6 +51,20 @@ archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, con
                                   const char *transcript, bool follow_up = false, bool completed = false,
                                   bool follow_up_completed = false);
 
+// --- Archive (APP_ARCHITECTURE §12) ----------------------------------------------------------------------------------
+// The stand-in's CountArchivable counts `listing` by the archive's own rule (Newer past kKeptRecordings, Archivable);
+// -1 with no card, or with either of these false. StartArchive keeps the handler: the test moves and ends the Archive.
+extern bool card_read;                        // the card read against the flash's copy (CardRead)
+extern bool index_stands;                     // IndexStands
+extern bool archive_starts;                   // what StartArchive answers
+extern int archive_started;                   // StartArchive's calls that took
+extern int refresh_asyncs;                    // RefreshAsync's calls
+bool ArchiveRunning();                        // started and not yet ended
+// The oldest `count` movable recordings leave `listing`, and the handler hears kMoving, as before a hold.
+void ArchiveMoves(int count);
+// The handler hears how it ended; with kDone the rest move first, and the archive tells the change.
+void ArchiveEnds(archive::ArchiveOutcome outcome = archive::ArchiveOutcome::kDone);
+
 // --- The clock, the gauge, USB and NVS -------------------------------------------------------------------------------
 extern bool clock_valid;
 extern std::tm now;                           // the local time ReadLocalTime answers
@@ -63,7 +77,9 @@ extern int percent, current_ma;
 extern bool usb;                              // USB plugged in
 extern bool onboarded_stored;                 // NVS's app_state/onboarded
 extern uint8_t onboarded_value;
-extern int voice_reads;                       // NVS's voice namespace opened to read Mic and Wake word
+extern bool arch_mark_stored;                 // NVS's app_state/arch_told, the archive's told mark over 25
+extern uint8_t arch_mark_value;
+extern int voice_reads;                      // NVS's voice namespace opened to read Mic and Wake word
 
 // A local time: year, month 1–12, day, hour, minute.
 std::tm At(int year, int month, int day, int hour, int minute);
@@ -181,5 +197,9 @@ extern bool refresh_busy;        // what RefreshBusy answers: a V1.0's scans sti
 extern int panel_sleeps;               // SleepPanel's calls since Reset()
 extern esp_err_t panel_sleep_answer;   // what SleepPanel answers: ESP_OK, or ESP_ERR_TIMEOUT as a BUSY timeout would
 bool FrameWaiting();                   // something waits for the next frame's end (lvgl_display::AfterNextFrame)
+// LVGL's timers now, and how many were made while lvgl_display's lock was held, since the test began: a boot step on
+// the main task makes its timer under the lock, as LVGL's task is already running (archive_news, hands_free).
+int TimerCount();
+extern int timers_made_locked;
 
 }  // namespace world

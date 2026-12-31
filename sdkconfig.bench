@@ -7,5 +7,8 @@ CONFIG_FOLLOUP_BENCH_GEMINI_KEY=y
 CONFIG_FOLLOUP_BENCH_AP_WORD=y
 # The console's page word, the setup page's time writes run on the Sticky with no phone (FOLLOUP_UI_PORT §19).
 CONFIG_FOLLOUP_BENCH_PAGE_WORD=y
+# The console's index word: count, archive and restore, which move the person's recordings on the card, and forget,
+# the archive's index set aside with no sleep (APP_ARCHITECTURE §4).
+CONFIG_FOLLOUP_BENCH_INDEX_WORD=y
 # The features in main/bench_features.def, the hardware test among them (APP_ARCHITECTURE §4).
 CONFIG_FOLLOUP_BENCH_FEATURES=y

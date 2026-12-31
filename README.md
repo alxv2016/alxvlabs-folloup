@@ -35,7 +35,9 @@ a paid account lifts them.
 ### Everything on your SD card
 
 Recordings, transcripts and summaries are stored on the Sticky's microSD card. Your thoughts stay with you, on your
-own storage.
+own storage. Home opens in seconds, even with hundreds of recordings, from a copy of your lists the Sticky keeps in its
+own flash while it reads the card behind it. When the lists grow long, Archive recordings in Settings moves the older
+ones to an archive folder on the card, keeping the newest 100 and every open to-do and follow-up in view.
 
 ### Vibe-check your ideas
 
@@ -156,7 +158,9 @@ The firmware keeps a small serial console for the bench. Type a word into a moni
 | `help` | Lists them |
 
 A bench build adds the hardware test, with its own screens and the words `bench`, `anim`, `pages`, `stop` and `speed`. It adds
-`gemini key <key>`, `gemini forget` and `wifi ap on|off` too, and `page`, which makes the setup page's time writes with no phone.
+`gemini key <key>`, `gemini forget` and `wifi ap on|off` too, `page`, which makes the setup page's time writes with
+no phone, and `index`: `index forget` sets the archive's index aside as a wake does, `index count` says what Archive
+would move, and `index archive` and `index restore` move your recordings to the card's archive folder and back.
 The shipped firmware holds none of it. Build it with
 `idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build` and flash it with `python3 tests/bench/flash.py --build-dir build-bench`.
 

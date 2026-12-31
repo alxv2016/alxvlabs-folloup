@@ -725,14 +725,20 @@ def word_in(word, args: list[str]) -> bool:
 
 # The arguments an action's line may keep: what says which board, which build and which key a walk pressed, never a
 # free word — a Wi-Fi password is one. The word a gate matched, the value after one of these, and an address.
-# After `key` only a key's name is kept: `gemini key <the key>` puts a secret there.
+# After `key` only a key's name is kept: `gemini key <the key>` puts a secret there. After `index` only its subword,
+# so the line says whether recordings were moved (`archive`, `restore`) or only counted.
 TRACE_NEXT = {"-p", "--port", "-B", "--build-dir", "--partition-name", "key"}
 KEY_NAMES = r"up|down|ok|hold|chord|double"  # bench_console's `key` words
+INDEX_WORDS = r"forget|count|archive|restore"  # folloup's bench word `index` (index_bench.cpp)
+CHOSEN_NEXT = {"key": KEY_NAMES, "index": INDEX_WORDS}  # a word whose next is kept only when it is one of these
 
 
 def traced_args(words, args: list[str]) -> str:
     def after(i: int) -> bool:
-        return bool(i) and args[i - 1] in TRACE_NEXT and (args[i - 1] != "key" or re.fullmatch(KEY_NAMES, args[i]))
+        if not i or (args[i - 1] not in TRACE_NEXT and args[i - 1] not in CHOSEN_NEXT):
+            return False
+        chosen = CHOSEN_NEXT.get(args[i - 1])
+        return chosen is None or bool(re.fullmatch(chosen, args[i]))
     kept = [a for i, a in enumerate(args) if any(word_in(w, [a]) for w in words) or a in TRACE_NEXT
             or after(i) or re.fullmatch(r"0x[0-9a-fA-F]+", a)]
     return " ".join(kept)
@@ -1823,6 +1829,10 @@ def action_cases() -> list[tuple[str, bool]]:
                      "AIzaFAKE" not in line("python3 tests/bench/console_word.py gemini key AIzaFAKE")),
                     ("a feature's console word is named in its line",
                      '"page"' in line("python3 tests/bench/console_word.py page zone 1")),
+                    ("an index word's line names what it did to the recordings",
+                     '"index restore"' in line("python3 tests/bench/console_word.py index restore")),
+                    ("a free word after index never reaches the log",
+                     "hunter2" not in line("python3 tests/bench/console_word.py index hunter2")),
                     ("a bench flash names its build folder",
                      '"--build-dir build-v2"' in line("python3 tests/bench/flash.py --build-dir build-v2")),
                     ("a wrapped flash is logged", "flash" in line(f"python3 {quiet} idf.py flash"))]

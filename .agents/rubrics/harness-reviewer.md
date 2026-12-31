@@ -50,6 +50,7 @@ A result without evidence counts as unsure.
 
 | Item | Since | From the person | Looks for |
 | --- | --- | --- | --- |
+| L1 | 2026-12-30 | "Finish label": the agent's own walks were printed as "Decided by the person" | In `status`, a `decision` the person never gave — a walk, a measurement, the agent's own result — recorded without `--by agent`: a record finding under `record` |
 
 ## Quality
 

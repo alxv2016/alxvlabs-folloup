@@ -99,13 +99,15 @@ KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
 # at boot, timezone_service keeps the time zone and the time override there, wifi_service the Wi-Fi network it last joined and the access
-# point's password, gemini_service the Gemini key, and the folloup feature Welcome's first-run flag and Settings' Mic
-# and Wake word. Change this, and the texts that use it, when a feature keeps something more there.
+# point's password, gemini_service the Gemini key, and the folloup feature Welcome's first-run flag, Settings' Mic
+# and Wake word, and the last mark "Archive older recordings in Settings." was told at (`app_state/arch_told`). Change
+# this, and the texts that use it, when a feature keeps something more there.
 KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding "
         "against the network, which sets the clock at the next join, the Wi-Fi network is forgotten "
         "until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the "
         "next time it is turned on, the Gemini key is forgotten until it is entered again, Mic and Wake word turn "
-        "back on in Settings, and Welcome opens at the next boot as at a first run")
+        "back on in Settings, the reminder to archive older recordings shows again once 25 can be archived, and "
+        "Welcome opens at the next boot as at a first run")
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
 ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "

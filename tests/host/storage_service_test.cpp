@@ -53,7 +53,9 @@ int s_bus_locks = 0;
 int s_deselects = 0;        // GPIO8, the card's chip select, driven high
 uint64_t s_total_bytes = 1000;
 uint64_t s_free_bytes = 250;
-sdmmc_card_t s_card = {};
+sdmmc_card_t s_card = {.cid = {.mfg_id = 3, .oem_id = 0x5344, .name = "SN32G", .revision = 0x80, .serial = 12345,
+                                .date = 0x16a},
+                        .csd = {.capacity = 62333952, .sector_size = 512}};
 int s_events = 0;
 storage_service::Snapshot s_last_event = {};
 
@@ -273,14 +275,36 @@ void MountedCardOutAndBackIn()
           "a card gone is not retried");
 
     const int unmounts = s_unmounts;
+    const uint32_t generation = ss::MountGeneration();
+    const uint64_t identity = ss::CardIdentity();
+    Check(identity != 0, "a mounted card has an identity");
     Check(ss::ReconcileCard() && s_unmounts == unmounts + 1, "taken out: the poll unmounts");
+    Check(ss::MountGeneration() == generation + 1,
+          "taken out: the mount count moves, so the archive's index is not served");
     Check(!ss::GetSnapshot().mounted && !ss::IsMounted(), "taken out: not mounted");
+    Check(ss::CardIdentity() == 0, "taken out: no identity");
     Check(!ss::GetStorageStats(&stats), "taken out: no stats");
     Check(!ss::ReconcileCard(), "still out: nothing");
 
     s_card_in = true;
     Check(ss::ReconcileCard() && ss::GetSnapshot().mounted && s_mounts == mounts + 1, "put back: mounted again");
-    Check(!ss::ReconcileCard(), "a mounted card stays: nothing");
+    Check(ss::MountGeneration() == generation + 2, "put back: the mount count moves again, the card maybe another");
+    Check(ss::CardIdentity() == identity, "the same card put back reads the same identity");
+    s_card.cid.serial += 1;  // another card of the same make, swapped while out
+    Check(ss::ReconcileCard() == false, "a mounted card's registers are read only at a mount");
+    s_card_in = false;
+    (void)ss::ReconcileCard();
+    s_card_in = true;
+    Check(ss::ReconcileCard() && ss::CardIdentity() != identity && ss::CardIdentity() != 0,
+          "another card reads another identity");
+    s_card.cid.serial -= 1;
+    s_card_in = false;
+    (void)ss::ReconcileCard();
+    s_card_in = true;
+    (void)ss::ReconcileCard();
+    Check(ss::CardIdentity() == identity && ss::MountGeneration() == generation + 6, "and the first again its own");
+    Check(!ss::ReconcileCard() && ss::MountGeneration() == generation + 6,
+          "a mounted card stays: nothing, and the count stays");
 
     Check(ss::RecoverAfterLightSleep() == ESP_OK && ss::GetSnapshot().mounted, "after light sleep: mounted again");
     Check(ss::RequestFormatSdCard() == ESP_ERR_NO_MEM, "no worker on the host: Format SD is refused");
@@ -363,10 +387,13 @@ void FormatMakesFolders()
     ss::SetEventHandler(OnEvent, nullptr);
     s_card_in = true;
     Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    const uint32_t generation = ss::MountGeneration();
     Check(ss::RequestFormatSdCard() == ESP_OK && s_worker != nullptr, "Format SD queued on the worker");
     Check(s_last_event.phase == ss::OperationPhase::kStarted && ss::GetSnapshot().mode == ss::Mode::kFormatting,
           "its start told, the card formatting");
     RunWorker();
+    Check(ss::MountGeneration() == generation + 2,
+          "formatted: unmounted and mounted again, the mount count moved twice");
     const std::vector<std::string> folders = {"/sdcard/recordings", "/sdcard/todos",          "/sdcard/summaries",
                                               "/sdcard/files",      "/sdcard/trash",          "/sdcard/trash/recordings",
                                               "/sdcard/trash/todos"};

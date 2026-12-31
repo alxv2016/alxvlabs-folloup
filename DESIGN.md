@@ -1278,6 +1278,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   It holds until Sync (the person, 2026-12-25, `time_sync_mock1.png`).
 - **A signal in words** is Strong, Fair, Weak or Very weak, never "None" beside "Connected"; a network's facts are
   named Network, Status, Signal, IP address and Subnet mask.
+- **Archive** — move older recordings out of the lists, still on the SD card, never "Delete", "Remove", "Clear",
+  "Hide" or "Clean up" (the person, 2026-12-30, "Keep them as drawn").
 
 ### Labels and states
 
@@ -1409,7 +1411,8 @@ serves, reached and used by the keys and by touch.
 - **A screen holds two boxed buttons at most** (the person, 2026-11-27: "there should never be 3 buttons on screen"). A
   third option is the ghost button, a link with no box, or a chip in the content's body under the words it acts on. It
   is never a third boxed button beside the two or over them. A boxed button is the action, outline or tonal button with
-  words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not.
+  words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not. Settings, with Archive
+  recordings, is the one screen with a third (Exceptions → Settings' third boxed button).
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
   tonal button (the light dither, black words, `button-tonal`), never a screen's second
   action, and the ghost button (words alone, `button-ghost`), which reads as a link. A compact button is any of them as
@@ -1809,7 +1812,7 @@ serves, reached and used by the keys and by touch.
     error, Mic off or a recorder that won't start, replaces the outcome with that error. Where the toast stands over the control that raised it, the control has no focus
     for a button to press: any button takes the toast away, rings the control and presses nothing. A finger on whatever part of it still shows leaves the toast up; a finger on the toast is
     the toast's (Exceptions → The toast covers what is under it). A press on it that now does a different job takes the toast down: Format SD's,
-    once a card is in, asks to format.
+    once a card is in, asks to format, and Archive recordings', once it can, asks to archive.
   - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
     lasts (FOLLOUP_UI_PORT §9).
   - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
@@ -1938,7 +1941,7 @@ serves, reached and used by the keys and by touch.
   only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
   the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while its own transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
   When that outcome goes, after its 5 s or at the next press, and the transcription still runs, the wait shows again, so a Transcribe busy with its own request always has a toast on screen as its reason (the person, 2026-12-06).
-  Summarize's and Format SD's waits come back the same way, after a recording's outcome has replaced them.
+  Summarize's, Format SD's and Archive recordings' waits come back the same way, after a recording's outcome has replaced them.
   The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
   "No transcript", a half line below it, its linked reason. Another recording's transcription disables it in the same way, as a cause: no focus comes back when it ends, and its reason is the line
   there, or "Transcribing…" in the box when the idea on show is the one (Components → Vibe check).
@@ -1968,8 +1971,11 @@ serves, reached and used by the keys and by touch.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
 - **Holding OK records, on every screen** — OK is the AI button: a hold records and its release opens the save sheet. A hold never goes
   back or cancels; Back, Cancel and Skip on the glass do. The recording starts when the hold is taken, at 1 s, with no preview of the tile before it, and ends at its release or at 10 s.
-  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes; a standing wait stays, as it does for a press. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, with no SD card or while it formats, or while a
-  recording is being written or a transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that closes with no row chosen is Exceptions → The save sheet has no Cancel's.
+  The footer's mic becomes the black tile while it runs, and a standing outcome toast goes; a standing wait stays, as it
+  does for a press. A hold does nothing while a dialog, a sheet, the keyboard or the Sticky is open, or with no SD card.
+  It does nothing while the card formats or recordings archive, nor while a recording is being written or a
+  transcription runs; the last two sound `sound.error` at the 1 s, and the others make no sound. A save sheet that
+  closes with no row chosen is Exceptions → The save sheet has no Cancel's.
   The one exception is the lock screen: locked, a hold does nothing. The hold's length, and how a hold is told from a press, a wake and power-off, are open (DESIGN → Open items).
 - **OK pressed twice locks and unlocks**; locked, UP, DOWN, a single OK and a touch do nothing, and unlocking returns to
   the screen it covered. "Twice" is two presses 180 ms apart at most, the earlier firmware's window, and means something only with no
@@ -1988,6 +1994,9 @@ serves, reached and used by the keys and by touch.
   never asked the card gives up, past three times its estimate and at least 2 minutes. The card is untouched, so it says "Couldn’t format the
   SD card. Try again." with its sound, and presses act again. The person, 2026-12-28: "It should fail and give up, show a toast and allow the
   user to ether try again or move on".
+- **While recordings archive, nothing responds**, the same way — from Archive in "Archive recordings?" to its outcome (the person, 2026-12-30:
+  "Blocking, like Format SD"). Its wait counts, "Archiving… 40 of 105. Nothing responds.", a step no faster than `motion.self-update`. Only an
+  Archive whose wait never shows whole on the glass gives up, after 2 minutes, as "Couldn’t archive. Try again."
 - **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep mark added to the status
   row; the lock screen's clock, when locked. The Sticky sleeps in two stages (the person's, 2026-12-23), and never while USB is plugged in:
   after 3 minutes still and untouched it sleeps, the panel off and the glass keeping its frame with the sleep mark, and a key, a touch or picking the Sticky up wakes it —
@@ -2535,7 +2544,12 @@ A recording's toast over Summary, Details or Vibe check, and any toast over Time
   Over every other screen the news stands at the footer's tiles as before. The buttons' rings and presses are out of reach while they are covered, as under any toast (Exceptions → The toast covers what is under it).
 - **Why:** the person chose it (2026-12-06, "Cover it, as an exception", "Cover Back too"; 2026-12-07, "Cover them too", and for Time and Wi-Fi "Cover the button, both"): a recording's news can arrive over any screen, and the foot rule would have left a button's
   edge showing round the card. The news is transient and goes after 5 s or at the next press.
-- **Where it stops:** the news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top, and every toast Time and Wi-Fi tell. Summary's, Details' and Vibe check's own toasts stand as their sections say.
+- **Where it stops:**
+  - The news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top.
+  - "Archive older recordings in Settings." over those three, at that screen's own toast spot, as the approved mock's spec states.
+  - Every toast Time and Wi-Fi tell.
+
+  Summary's, Details' and Vibe check's own toasts stand as their sections say.
 
 ### The toast's outcome leaves by itself
 
@@ -2647,6 +2661,16 @@ A setup page write sounds on the Sticky with its words on the page.
 - **Why:** the person asked for it (2026-12-27, "There should be a sound cue on device with any change in the web portal", then "Success + error"): the
   person at the phone hears that the Sticky took the change without looking up. The words stand on the page they are reading.
 - **Where it stops:** the setup page's writes (FOLLOUP_UI_PORT §19, The setup page's cue). An outcome of the glass's own keeps its words on the glass.
+
+### Settings' third boxed button
+
+Settings holds three boxed buttons: Archive recordings, Format SD and Setup guide.
+
+- **What:** a third boxed button, against Components → Button's two at most. Archive recordings is an outline button the column wide, under the SD
+  card's status and `spacing.md` over Format SD. By touch, with the page at its end, all three show at once.
+- **Why:** the person's choice of 2026-12-30, "B: full-width button", over a chip under the status. It reads as the storage's first action, beside the
+  card's status, and its box is as large as its neighbours'.
+- **Where it stops:** Settings' Archive recordings alone (FOLLOUP_UI_PORT §15). The one black button stays Format SD.
 
 ## Open items
 

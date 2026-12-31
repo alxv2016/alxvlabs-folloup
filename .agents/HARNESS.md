@@ -242,7 +242,7 @@ and, asked whether commits should still wait for them: "Yes, keep asking". An eF
 | Logged | What the line keeps |
 | --- | --- |
 | `LOGGED_COMMANDS` marked `writes` — `idf.py`, `ninja` or `cmake --build` flashing or erasing (`flash`, `app-flash`, `bootloader-flash`, `partition-table-flash`, `encrypted-*`, `dfu-flash`, `secure-*-flash`, `erase-flash`, `erase-otadata`); `esptool*` `write-flash`, `write-mem`, `erase-flash`, `erase-region`; `parttool*` and `otatool*` writes and erases; `espota*`; `openocd` `program_esp*`; the bench's `flash.py` | What it did, the port (`-p`), the build folder (`-B`), the partition — never the rest of the command |
-| `LOGGED_COMMANDS` that touch the board without writing it — `boot_check.py` (a reset and the boot read), `console_word.py` (the bench words in `CONSOLE_WORDS`: `key`, `shot`, `route`, `page`, …) | What it did and the word sent — never a value after it, which may be a Wi-Fi password or a Gemini key; after `key`, only a key's name (`up`, `down`, `ok`, `hold`, `chord`, `double`) |
+| `LOGGED_COMMANDS` that touch the board without writing it — `boot_check.py` (a reset and the boot read), `console_word.py` (the bench words in `CONSOLE_WORDS`: `key`, `shot`, `route`, `page`, `index`, …) | What it did and the word sent — never a value after it, which may be a Wi-Fi password or a Gemini key; after `key`, only a key's name (`up`, `down`, `ok`, `hold`, `chord`, `double`); after `index`, only its subword (`forget`, `count`, `archive`, `restore`), so a line says when recordings moved |
 | Installing ESP-IDF — `eim install` or `wizard`, `idf_tools* install` | What it installed |
 | Deleting files in the repo — `rm`, `unlink`, `rmdir`, `trash`, `shred`, `git rm`, `rsync --del*`, a `find` from the root whose names keep clear of the harness and `.git`, a move out of the repo | Each path, and whether git holds it (`not_in_git`) — a path git does not hold is lost for good |
 | Deleting a branch — `git branch -d` or `-D` | The branch; its commits stay in the reflog |
@@ -377,7 +377,8 @@ line in `actions.jsonl`. A file that cannot be read, has no words, or claims mor
 | A skill or an agent changed with no `verify.py kitlog`, or changed after the last one (the `kit-log` gate in `GATES`) | §2.6 — the person traces each kit edit by its line |
 
 The person's `decision "no visible change: <why>"` lifts the screen gate's rows and the target's; `"design given:
-<where>"` lifts the two draft rows. Neither lifts the kit log.
+<where>"` lifts the two draft rows. Neither lifts the kit log. A note of the agent's own, `decision "<text>" --by
+agent` — a walk it ran on another build, say — is printed as `Noted by the agent` and lifts nothing.
 
 ```markdown
 ## Verified
@@ -388,6 +389,7 @@ The person's `decision "no visible change: <why>"` lifts the screen gate's rows 
 - Approved by the person: <kind> <file>
 - Target: <build> on <where>; health check exit <n>; walk "<script and words>" exit <n> (logged: <the guard's line>) — <what was read>
 - Decided by the person: <text>
+- Noted by the agent: <text>
 - Signed off on the target by the person: <their words>
 - No sign-off asked: built, run and walked on the target, which stands for it (.agents/HARNESS.md §9)
 - Declined by the person: <kind> <file> — <their words>

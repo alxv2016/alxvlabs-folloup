@@ -55,9 +55,10 @@ const char *HeldBy(bool busy)
     if (Record().phase != RecordPhase::kIdle) {
         return "a recording";
     }
-    // A format from its yes, before the card is asked too: the panel's sleep would take AfterNextFrame's one slot, and the
-    // format would never start (FOLLOUP_UI_PORT §19, Nothing leaves Settings while a format runs).
-    if (busy || Formatting()) {
+    // A format or an Archive from its yes, before the card is asked too: the panel's sleep would take
+    // AfterNextFrame's one slot, and it would never start (FOLLOUP_UI_PORT §19, Nothing leaves Settings while a
+    // format runs).
+    if (busy || NothingResponds()) {
         return "the card or a time sync";
     }
     return widgets::ToastTimed() ? "a toast" : "";

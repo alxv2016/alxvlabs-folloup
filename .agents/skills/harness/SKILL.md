@@ -73,7 +73,8 @@ flowchart TD
    effect needs their word instead: `verify.py decision "no visible change: <why>"`; a design they handed over:
    `verify.py decision "design given: <where>"` (HARNESS §9; AGENT_HARNESS §20).
 6. **Record the person's word with `verify.py decision`** the moment they decide something a judge may flag; every
-   judge reads `status` first and does not block on it. A rule meant to last also goes into the doc that owns it.
+   judge reads `status` first and does not block on it. A rule meant to last also goes into the doc that owns it. A
+   note of your own, such as a walk on another build, takes `--by agent`, so `finish` never prints it as theirs.
 7. **Treat a judge as evidence, not a verdict on its own** — a finding with no quoted line or output is unsure; read
    it yourself before acting.
 8. **Put the change on the Sticky when it needs it, without asking** — flashing, erasing, writing below the app,

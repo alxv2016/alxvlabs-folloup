@@ -85,6 +85,15 @@ bool ReconcileCard();
 // ESP_ERR_INVALID_STATE unless the card is mounted and idle.
 esp_err_t RequestFormatSdCard();
 const char *MountPoint();
+// Counts every mount and unmount of the card, from any task: a reading of the card taken under one count is of the
+// card mounted then. The archive's index is served only under the count it was read under (APP_ARCHITECTURE §12). A
+// card swapped within one ReconcileCard poll keeps its mount, and so its count, until a read fails and remounts.
+uint32_t MountGeneration();
+// The mounted card's identity, from its CID register (maker, product name, revision, serial number and date) and its
+// size: 0 with no card mounted. The same card reads the same after any mount, a format included; another card reads
+// differently. Read under no lock, so it may be called from a handler RunWithMountedFilesystem runs. The archive keys
+// its cache in the flash by it (APP_ARCHITECTURE §12).
+uint64_t CardIdentity();
 const char *ModeName(Mode mode);
 const char *OperationName(Operation operation);
 const char *OperationPhaseName(OperationPhase phase);

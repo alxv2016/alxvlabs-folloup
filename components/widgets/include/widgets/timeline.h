@@ -51,19 +51,24 @@ using TimelineOpen = void (*)(int day, int item, void *user);
 // The window the pages show through is 530 tall (`kTimelineBand`) and a page holds the whole rows that fit it: with the record line and one line
 // of words a row is 81 px and a day's header and its gap 44, so four rows and a header or two to a page. Rows join the focus group where the
 // timeline stood in it when it was made, in order across every day; focus on a row on another page turns the page, and a swipe turns one.
+//
+// Only a window of pages is built, so a list opens as fast with 500 recordings as with 10 (APP_ARCHITECTURE §12): the
+// page shown and its neighbours, so UP and DOWN always find the next row, and the first and the last, where the group's
+// walk wraps to. Turning a page builds what came into the window, in its place in the walk, and deletes what left it.
 inline constexpr int32_t kTimelineBand = 530;
 
 Timeline MakeTimeline(lv_obj_t *parent, const TimelineConfig &config);
 // Fills the timeline with `days` (newest first; the arrays and their strings need only outlive the call), pages it, and lands on the page of
 // recording `focus` (across every day; -1 or past the end: the first) with the focus on it — ringed if the focus that was in the timeline
-// was. Rows are built for every recording; call it again to change the data.
+// was. The timeline keeps its own copy of the data; call it again to change it.
 void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_count, int focus = -1);
 // Ticks or unticks the box of recording `index` in place, and says the counter again: a completed follow-up keeps its row, so nothing else moves.
 void SetTimelineChecked(const Timeline &timeline, int index, bool checked);
 void SetTimelineOpener(const Timeline &timeline, TimelineOpen open, void *user);
-// The row of recording `index` across every day, for the screen and the tests; nullptr past the end.
+// The row of recording `index` across every day, for the screen and the tests; nullptr past the end, and for a
+// recording whose page is not built. The page shown, and the first and the last, always are.
 lv_obj_t *TimelineRow(const Timeline &timeline, int index);
-int TimelineRows(const Timeline &timeline);
+int TimelineRows(const Timeline &timeline);  // every recording, built or not
 int TimelinePage(const Timeline &timeline);   // 0-based
 int TimelinePages(const Timeline &timeline);
 

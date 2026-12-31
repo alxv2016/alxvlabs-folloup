@@ -52,46 +52,11 @@ std::string Trim(const std::string &text)
     return text.substr(begin, text.find_last_not_of(" \t\r\n") - begin + 1);
 }
 
-bool Timed(const archive::RecordingEntry &entry)
-{
-    return entry.metadata.time_valid && entry.metadata.created_unix_seconds > 0;
-}
-
-// The id's own order: `rec_<seconds>_<microseconds>` since boot, read as numbers, so within one boot it is the save
-// order and it never changes. An id of another form comes after, by its text.
-struct IdKey {
-    bool parsed = false;
-    long long seconds = 0;
-    unsigned micros = 0;
-};
-
-IdKey KeyOf(const std::string &id)
-{
-    IdKey key;
-    key.parsed = std::sscanf(id.c_str(), "rec_%lld_%u", &key.seconds, &key.micros) == 2;
-    return key;
-}
-
-// The newest first. A recording with its instant goes by it. One saved with no clock goes by its id, never by the
-// file's modification time, which the old used (EntryUnixSeconds): Mark complete rewrites the file, and the row would
-// jump (FOLLOUP_UI_PORT §19, the lists). The id breaks every tie, so each listing gives one order.
+// The newest first, in the archive's order, which its cap archives from the end of (archive::Newer): the lists and the
+// cap never disagree on which recording is the oldest.
 bool Newer(const archive::RecordingEntry *a, const archive::RecordingEntry *b)
 {
-    const bool ta = Timed(*a), tb = Timed(*b);
-    if (ta != tb) {
-        return ta;
-    }
-    if (ta && a->metadata.created_unix_seconds != b->metadata.created_unix_seconds) {
-        return a->metadata.created_unix_seconds > b->metadata.created_unix_seconds;
-    }
-    const IdKey ka = KeyOf(a->recording_id), kb = KeyOf(b->recording_id);
-    if (ka.parsed != kb.parsed) {
-        return ka.parsed;
-    }
-    if (ka.parsed && (ka.seconds != kb.seconds || ka.micros != kb.micros)) {
-        return ka.seconds != kb.seconds ? ka.seconds > kb.seconds : ka.micros > kb.micros;
-    }
-    return a->recording_id > b->recording_id;
+    return archive::Newer(a->metadata, a->recording_id.c_str(), b->metadata, b->recording_id.c_str());
 }
 
 // The day a recording is grouped under: its local date's ten characters when it had one and it reads as a date,

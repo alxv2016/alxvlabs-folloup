@@ -47,6 +47,8 @@ using archive::RecordingTag;
 
 namespace {
 lv_indev_t *s_keys = nullptr;
+uint32_t s_key = 0;       // the button Press holds down
+bool s_key_down = false;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
 int s_success = 0, s_error = 0;  // the sounds the screen asked for
@@ -375,8 +377,8 @@ int IndexOf(const char *id)
     return -1;
 }
 
-// The recording `id` gone from the card behind the screen's back, as another task's write would: the archive rescans and tells the live
-// model, and the status task's next poll lists the card again.
+// The recording `id` gone from the card behind the screen's back, as another task's write would: the archive tells the
+// live model, and the status task's next poll lists the card again.
 void DeletedElsewhere(const std::string &id)
 {
     for (auto it = world::listing.begin(); it != world::listing.end(); ++it) {
@@ -822,6 +824,323 @@ void TestWidestCounter()
     Settle();
 }
 
+// --- A list of 500: only the window of pages is built (APP_ARCHITECTURE §12) -----------------------------------------
+
+constexpr int kMany = 500;
+
+// The timeline with a footer of two controls after it, and `before` controls ahead of it, on a screen and a focus group
+// of its own.
+struct Long {
+    lv_obj_t *screen = nullptr;
+    lv_group_t *group = nullptr;
+    std::vector<lv_obj_t *> before, after;
+    widgets::Timeline t{};
+};
+
+lv_obj_t *Stop(Long &l, int32_t y)
+{
+    lv_obj_t *button = lv_button_create(l.screen);
+    lv_obj_set_pos(button, 0, y);
+    lv_obj_set_size(button, 64, 64);
+    lv_group_add_obj(l.group, button);
+    return button;
+}
+
+// Fills the timeline with 500 recordings over six days, "rec 0" to "rec 499", and then writes over every string it was
+// given: the timeline keeps its own copy. A day with none stands among them.
+void SetMany(const widgets::Timeline &t, int focus)
+{
+    const int counts[] = {1, 3, 200, 0, 146, 150};
+    std::vector<std::string> words(kMany), labels;
+    std::vector<widgets::TimelineItem> items;
+    std::vector<widgets::TimelineDay> days;
+    for (int i = 0; i < kMany; ++i) {
+        words[i] = "rec " + N(i);
+        items.push_back({false, "10:42 AM", "10 s", "Note", false, false, words[i].c_str()});
+    }
+    for (size_t d = 0; d < 6; ++d) {
+        labels.push_back("Day " + N(static_cast<int>(d)));
+    }
+    for (size_t d = 0, first = 0; d < 6; first += counts[d], ++d) {
+        days.push_back({labels[d].c_str(), items.data() + first, counts[d]});
+    }
+    widgets::SetTimeline(t, days.data(), static_cast<int>(days.size()), focus);
+    for (std::string &text : words) {
+        text.assign(text.size(), '#');
+    }
+    for (std::string &text : labels) {
+        text.assign(text.size(), '#');
+    }
+    Settle();
+}
+
+int BuiltOf(const widgets::Timeline &t)
+{
+    int built = 0;
+    for (int i = 0; i < widgets::TimelineRows(t); ++i) {
+        built += widgets::TimelineRow(t, i) != nullptr;
+    }
+    return built;
+}
+
+// The walk is the controls before, the built rows in the recordings' order, then the footer's two.
+bool InOrder(const Long &l)
+{
+    std::vector<lv_obj_t *> want = l.before;
+    for (int i = 0; i < widgets::TimelineRows(l.t); ++i) {
+        if (lv_obj_t *row = widgets::TimelineRow(l.t, i); row != nullptr) {
+            want.push_back(row);
+        }
+    }
+    want.insert(want.end(), l.after.begin(), l.after.end());
+    if (lv_group_get_obj_count(l.group) != want.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < want.size(); ++i) {
+        if (lv_group_get_obj_by_index(l.group, static_cast<uint32_t>(i)) != want[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether the focus is on recording `index`'s row, ringed, on the glass, with its own words, and the counter says it.
+bool On(const Long &l, int index)
+{
+    lv_obj_t *row = widgets::TimelineRow(l.t, index);
+    return row != nullptr && lv_group_get_focused(l.group) == row && lv_obj_has_state(row, LV_STATE_FOCUS_KEY) &&
+           lv_obj_is_visible(row) && TextOf(BodyOf(row)) == "rec " + N(index) &&
+           TextOf(Child(l.t.counter, 1)) == N(index + 1) + " of " + N(kMany);
+}
+
+// A press and release of a button, as LVGL's keypad reads them.
+void Press(uint32_t key)
+{
+    s_key = key;
+    for (bool down : {true, false}) {
+        s_key_down = down;
+        s_ms += 33;
+        lv_indev_read(s_keys);
+    }
+    lv_obj_update_layout(lv_screen_active());
+}
+
+Long MakeLong(int before)
+{
+    Long l;
+    l.screen = lv_obj_create(nullptr);
+    lv_screen_load(l.screen);
+    l.group = lv_group_create();
+    lvgl_display::SetGroup(l.group);
+    for (int i = 0; i < before; ++i) {
+        l.before.push_back(Stop(l, 728));
+    }
+    widgets::TimelineConfig config{};
+    config.continued_word = "continued";
+    l.t = widgets::MakeTimeline(l.screen, config);
+    for (int i = 0; i < 2; ++i) {
+        l.after.push_back(Stop(l, 728));
+    }
+    return l;
+}
+
+// The long list just filled: only the window's rows are built, in order, and a tick reaches a row built or not.
+void TestWindowBuilt(Long &l, const std::string &at)
+{
+    const int pages = widgets::TimelinePages(l.t);
+    Check(widgets::TimelineRows(l.t) == kMany && pages > 90, at + "500 recordings over " + N(pages) + " pages");
+    // Page 1, its neighbour and the last: no more rows are built than three pages hold, and the band holds no more than
+    // that.
+    Check(BuiltOf(l.t) >= 6 && BuiltOf(l.t) <= 3 * 5,
+          at + "only the window's rows are built (" + N(BuiltOf(l.t)) + ")");
+    Check(lv_obj_get_child_count(l.t.band) == 1 && lv_obj_get_child_count(Child(l.t.band, 0)) <= 3 * 9,
+          at + "and the sheet holds only their objects (" +
+              N(static_cast<int>(lv_obj_get_child_count(Child(l.t.band, 0)))) + ")");
+    Check(widgets::TimelineRow(l.t, 0) != nullptr && widgets::TimelineRow(l.t, kMany - 1) != nullptr &&
+              widgets::TimelineRow(l.t, 250) == nullptr,
+          at + "the first and the last recordings are built, one in the middle is not");
+    Check(InOrder(l), at + "the walk is in order");
+
+    // A box ticked while its row is not built, and one that is.
+    widgets::SetTimelineChecked(l.t, 250, true);
+    widgets::SetTimelineChecked(l.t, 3, true);
+    Check(lv_obj_has_state(Mark(widgets::TimelineRow(l.t, 3)), LV_STATE_CHECKED), at + "a built row is ticked at once");
+}
+
+// DOWN through every recording: the ring on each in turn, a page at a time, never more than five pages built, and
+// recording 251's tick kept while its row was not built.
+void TestWindowKeys(Long &l, const std::string &at)
+{
+    const int pages = widgets::TimelinePages(l.t);
+    lv_group_focus_obj(widgets::TimelineRow(l.t, 0));
+    lv_obj_add_state(widgets::TimelineRow(l.t, 0), LV_STATE_FOCUS_KEY);
+    int bad = -1, most = 0, last_page = 0;
+    bool ordered = true, pages_step = true, ticked = false;
+    for (int i = 0; i < kMany && bad < 0; ++i) {
+        if (i > 0) {
+            Press(LV_KEY_NEXT);
+        }
+        if (!On(l, i)) {
+            bad = i;
+            break;
+        }
+        const int page = widgets::TimelinePage(l.t);
+        pages_step = pages_step && (page == last_page || page == last_page + 1);
+        if (page != last_page) {
+            ordered = ordered && InOrder(l);
+        }
+        last_page = page;
+        most = std::max(most, BuiltOf(l.t));
+        if (i == 250) {
+            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED);
+        }
+    }
+    Check(bad < 0, at + "DOWN reaches every recording in turn, ringed, with its words and its count (first wrong: " +
+                       N(bad) + ")");
+    Check(pages_step && last_page == pages - 1, at + "one page at a time, to the last");
+    Check(ordered, at + "the walk is in order on every page");
+    Check(most <= 5 * 5, at + "never more than five pages of rows are built (" + N(most) + ")");
+    Check(ticked, at + "a box ticked before its row was built is ticked when its page is");
+}
+
+// From the last recording: the footer, the wrap both ways, then UP through every recording, recording 251's tick
+// cleared while its row was not built.
+void TestWindowWrap(Long &l, int before, const std::string &at)
+{
+    const int pages = widgets::TimelinePages(l.t);
+    Press(LV_KEY_NEXT);
+    Press(LV_KEY_NEXT);
+    Check(lv_group_get_focused(l.group) == l.after[1], at + "DOWN from the last recording goes to the footer");
+    Press(LV_KEY_NEXT);
+    if (before > 0) {
+        Press(LV_KEY_NEXT);
+    }
+    Check(On(l, 0) && widgets::TimelinePage(l.t) == 0,
+          at + "the footer's last wraps to the first recording, on page 1");
+    for (int i = 0; i < before; ++i) {
+        Press(LV_KEY_PREV);
+    }
+    Press(LV_KEY_PREV);
+    Press(LV_KEY_PREV);
+    Check(lv_group_get_focused(l.group) == l.after[0], at + "UP from the first recording goes back to the footer");
+    widgets::SetTimelineChecked(l.t, 250, false);
+    Press(LV_KEY_PREV);
+    Check(On(l, kMany - 1) && widgets::TimelinePage(l.t) == pages - 1,
+          at + "UP from the footer lands on the very last recording");
+    int bad = -1;
+    bool ticked = true;
+    for (int i = kMany - 2; i >= 0 && bad < 0; --i) {
+        Press(LV_KEY_PREV);
+        if (!On(l, i)) {
+            bad = i;
+        } else if (i == 250) {
+            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED);
+        }
+    }
+    Check(bad < 0, at + "UP reaches every recording in turn (first wrong: " + N(bad) + ")");
+    Check(!ticked, at + "a box cleared while its row was not built is clear when its page is");
+}
+
+// Swipes with the focus on a row, then on the footer: each turns a page whose rows are built, and a fill from the
+// middle lands on its recording.
+void TestWindowSwipes(Long &l, const std::string &at)
+{
+    // Swipes, the focus on a row: a page on and a page back.
+    const auto swipe = [](bool forward, int x = 240) {
+        const int travel = 9 + dt::kTouchSwipeDistance;  // LVGL's scroll limit and the swipe's distance (TestSwipe)
+        Drag(x, forward ? 500 : 200, forward ? 500 - travel : 200 + travel, 1);
+    };
+    lv_obj_add_state(widgets::TimelineRow(l.t, 0), LV_STATE_FOCUS_KEY);
+    for (int i = 1; i <= 6; ++i) {
+        swipe(true);
+        int first = -1;
+        for (int r = 0; r < kMany && first < 0; ++r) {
+            lv_obj_t *row = widgets::TimelineRow(l.t, r);
+            first = row != nullptr && lv_obj_is_visible(row) ? r : -1;
+        }
+        Check(widgets::TimelinePage(l.t) == i && first > 0 &&
+                  lv_group_get_focused(l.group) == widgets::TimelineRow(l.t, first) && InOrder(l) &&
+                  TextOf(BodyOf(widgets::TimelineRow(l.t, first))) == "rec " + N(first),
+              at + "swipe " + N(i) + " turns to page " + N(i + 1) + " and takes the focus to its first recording");
+    }
+    swipe(false);
+    Check(widgets::TimelinePage(l.t) == 5 && InOrder(l), at + "a swipe back turns a page back");
+
+    // Swipes, the focus on the footer: the page turns alone, and its rows are there to see.
+    lv_group_focus_obj(l.after[0]);
+    for (int i = 0; i < 6; ++i) {
+        swipe(true, 8);  // beside the rows: a finger that lands on one takes the focus to it
+    }
+    int shown = 0, first = -1;
+    for (int r = 0; r < kMany; ++r) {
+        lv_obj_t *row = widgets::TimelineRow(l.t, r);
+        if (row != nullptr && lv_obj_is_visible(row)) {
+            first = first < 0 ? r : first;
+            ++shown;
+        }
+    }
+    Check(widgets::TimelinePage(l.t) == 11 && shown >= 4 && lv_group_get_focused(l.group) == l.after[0] && InOrder(l) &&
+              TextOf(Child(l.t.counter, 1)) == N(first + 1) + " of " + N(kMany),
+          at + "swipes from the footer turn pages whose rows are built (" + N(widgets::TimelinePage(l.t)) + ", " +
+              N(shown) + " rows)");
+
+    // Landing in the middle, then filled again.
+    SetMany(l.t, 250);
+    Check(lv_group_get_focused(l.group) == widgets::TimelineRow(l.t, 250) &&
+              TextOf(Child(l.t.counter, 1)) == "251 of 500" && BuiltOf(l.t) <= 25 && InOrder(l),
+          at + "filled with the focus on recording 251, it lands there");
+}
+
+// A list a key press fills again (a delete answered with OK) comes back with its ring; then the band goes with a row
+// focused and no other control, and no row calls into what is gone.
+void TestWindowReload(lv_obj_t *back, lv_group_t *keys)
+{
+    Long l = MakeLong(0);
+    SetMany(l.t, -1);
+    widgets::SetTimelineOpener(
+        l.t, [](int, int, void *user) { SetMany(*static_cast<widgets::Timeline *>(user), 0); }, &l.t);
+    lv_group_focus_obj(widgets::TimelineRow(l.t, 0));
+    lv_obj_remove_state(widgets::TimelineRow(l.t, 0), LV_STATE_FOCUS_KEY);
+    lv_obj_t *old_row = widgets::TimelineRow(l.t, 0);
+    Press(LV_KEY_ENTER);
+    Settle();
+    Check(widgets::TimelineRow(l.t, 0) != old_row && On(l, 0) && InOrder(l),
+          "a list a key press fills again comes back ringed");
+    for (lv_obj_t *button : l.after) {
+        lv_obj_delete(button);
+    }
+    Check(lv_group_get_obj_count(l.group) == static_cast<uint32_t>(BuiltOf(l.t)) &&
+              lv_group_get_focused(l.group) == widgets::TimelineRow(l.t, 0),
+          "with the footer gone, the group holds only the built rows, the first focused");
+    lv_screen_load(back);
+    lvgl_display::SetGroup(keys);
+    lv_obj_delete(l.screen);
+    Settle();
+    Check(lv_group_get_obj_count(l.group) == 0, "the band deleted with a row focused leaves the group empty");
+    lv_group_delete(l.group);
+    Settle();
+}
+
+void TestWindow()
+{
+    lv_obj_t *back = lv_screen_active();
+    lv_group_t *keys = lvgl_display::Group();
+    for (int before : {0, 1}) {
+        const std::string at = N(before) + " before: ";
+        Long l = MakeLong(before);
+        SetMany(l.t, -1);
+        TestWindowBuilt(l, at);
+        TestWindowKeys(l, at);
+        TestWindowWrap(l, before, at);
+        TestWindowSwipes(l, at);
+        lv_screen_load(back);
+        lvgl_display::SetGroup(keys);
+        lv_obj_delete(l.screen);
+        lv_group_delete(l.group);
+    }
+    TestWindowReload(back, keys);
+}
+
 // The recording `id`'s transcription started as a person starts it: OK on its row, Open, Transcribe on its details, then Back. The
 // `details` route is registered once, here, after TestActions has seen Open do nothing without it; the transcription is never landed, so
 // its rows say "Transcribing…" in every listing from now on.
@@ -1012,7 +1331,10 @@ bool Start()
     lv_display_set_theme(display, nullptr);
     s_keys = lv_indev_create();
     lv_indev_set_type(s_keys, LV_INDEV_TYPE_KEYPAD);
-    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
+    lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) {
+        data->key = s_key;
+        data->state = s_key_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    });
     s_bound = lv_group_create();
     lv_group_set_default(s_bound);
     lv_indev_set_group(s_keys, s_bound);
@@ -1063,6 +1385,7 @@ int main()
     TestStickyTile();
     SaveStates();
     TestWidestCounter();
+    TestWindow();
     TestLive();
     TestLiveCovered();
     if (s_geo != nullptr) {

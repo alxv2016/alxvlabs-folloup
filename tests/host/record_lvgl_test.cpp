@@ -775,6 +775,27 @@ void TestSavedIds()
     Land();
     world::Poll();
     Check(ToastWords() == "Couldn\xE2\x80\x99t save the recording. Check the SD card." && folloup::TotalRows(folloup::Notes().list) == 15, "then a save the card refuses adds no row");
+    world::save_fails_at = 0;
+}
+
+// Archive pressed while a recording waits for its frame to be saved, the index set aside as after a wake: the press
+// asks no read of the card, which would take the one slot the save waits in (lvgl_display::AfterNextFrame), and the
+// save still lands.
+void TestArchiveWhileSaving()
+{
+    Fresh(Card::kHome, false);
+    SaveAs(0);
+    Check(Phase() == RecordPhase::kSaving && world::FrameWaiting(), "a clip waits for its frame to be saved");
+    world::index_stands = false;
+    const int asked = world::refresh_asyncs;
+    int count = 0;
+    Check(folloup::CheckArchive(&count) == folloup::ArchiveRefusal::kUnread && world::refresh_asyncs == asked,
+          "Archive pressed meanwhile is told the card is unread and asks nothing yet");
+    const size_t on_card = world::listing.size();
+    Land();
+    Check(Phase() == RecordPhase::kIdle && world::listing.size() == on_card + 1,
+          "the save's frame ends: the recording is written");
+    world::index_stands = true;
 }
 
 // A clip too short, with no speech, or the recorder that cannot start: told as errors, nothing kept, no sheet.
@@ -2339,6 +2360,7 @@ void RunChecks()
     TestHoldKeepsWait();
     TestOverTimeAndWifi();
     TestSavedIds();
+    TestArchiveWhileSaving();
 }
 
 // LVGL, its display, the keypad and its group, ui and the router; false, having said why, when one does not start.

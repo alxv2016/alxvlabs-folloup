@@ -94,17 +94,19 @@ each once and never overwrites a file that exists.**
 | `components/` | `app_hooks`, `app_shell`, `board_config`, `board`, the display drivers, `devices`, `lvgl_display`, `ui`, `widgets`, `router`, `design_tokens`, the features | Yes |
 | `sdkconfig.defaults` | The settings that differ from ESP-IDF's defaults, each with its reason | Yes |
 | `sdkconfig` | The full configuration, generated from the defaults | No |
-| `partitions.csv` | The flash layout: NVS at `0x9000`, one factory app | Yes |
+| `partitions.csv` | The flash layout: NVS at `0x9000`, one factory app, the archive's index cache | Yes |
 | `dependencies.lock` | The resolved versions of the managed components | Yes |
 | `managed_components/`, `build/` | Downloads and build output | No |
 
 - **`sdkconfig.defaults` is the source.** `idf.py set-target` and `reconfigure` generate `sdkconfig` from it; an edit
   to `sdkconfig` is lost the next time it is regenerated. After a change to the defaults, `rm sdkconfig && idf.py
   reconfigure` applies it.
-- **The partition table** holds NVS, the PHY data and one factory app filling the rest of the 32 MB. Over-the-air
-  updates need `otadata` and two app slots, which a release that updates in the field decides; the app is under a
-  thirtieth of its slot (APP_ARCHITECTURE §5). Browser flashing writes the bootloader, the table and the app as three
-  parts so NVS is kept (APP_ARCHITECTURE §8).
+- **The partition table** holds NVS, the PHY data and one factory app that ends at 16 MB. The last 8 MB is
+  `idxcache`, the archive's index kept in the flash (APP_ARCHITECTURE §12). The 8 MB between them is free for data
+  alone. Nothing that runs goes above 16 MB: the quad flash maps only the first 16 MB (STICKY_HARDWARE_SPECS §2). So
+  over-the-air updates split the factory slot into `otadata` and two app slots inside the first 16 MB, which a release
+  that updates in the field decides (APP_ARCHITECTURE §5). Browser flashing writes the bootloader, the table and
+  the app as three parts so NVS is kept (APP_ARCHITECTURE §8).
 - **Managed components** — LVGL 9 and `espressif/esp_lvgl_port` 2 — are declared in `main/idf_component.yml`,
   resolved once into `dependencies.lock`, and changed on purpose with `idf.py update-dependencies`. A version range
   names a major release (`^2`), so the lock — not the range — decides the build. Seeed's `gt911`, `bq27220`,

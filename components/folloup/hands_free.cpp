@@ -4,6 +4,7 @@
 #include "hands_free_rules.h"
 #include "lock_screen.h"
 #include "lvgl.h"
+#include "lvgl_display.h"
 #include "model.h"
 #include "record.h"
 #include "router/router.h"
@@ -28,7 +29,7 @@ hands_free_rules::Moment Now()
             lock_screen::Locked(),
             record.phase == RecordPhase::kRecording || record.phase == RecordPhase::kChoosing,
             record.card,
-            Formatting()};
+            NothingResponds()};
 }
 
 void OnTimer(lv_timer_t *)
@@ -36,9 +37,12 @@ void OnTimer(lv_timer_t *)
     Poll();
 }
 
+// A kReady step runs on the main task, with LVGL's task already running, so the timer list is LVGL's to guard.
 void Hook()
 {
+    lvgl_display::Lock();
     lv_timer_create(OnTimer, kPollMs, nullptr);
+    lvgl_display::Unlock();
 }
 
 }  // namespace

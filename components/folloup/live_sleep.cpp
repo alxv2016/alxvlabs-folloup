@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl_display.h"
+#include "recording_archive_service.h"
 #include "storage_service.h"
 #include "timezone_service.h"
 #include "wifi_service.h"
@@ -63,6 +64,10 @@ bool SleepChip()
     if (lvgl_display::SuspendTick(false) != ESP_OK) {
         ESP_LOGE(kTag, "LVGL's tick not resumed");
     }
+    // A card can be swapped while the chip sleeps, card detect reading in before and after: the archive's index is set
+    // aside, so the next listing reads the card (APP_ARCHITECTURE §12). Also on a sleep given up after glitch wakes,
+    // which slept too; on one never entered it costs one read of the card.
+    recording_archive_service::InvalidateIndex();
     if (err != ESP_OK) {
         ESP_LOGE(kTag, "light sleep not entered: %s", esp_err_to_name(err));
         return false;

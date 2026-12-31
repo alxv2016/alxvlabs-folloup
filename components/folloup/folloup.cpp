@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "app_hooks.h"
+#include "archive_news.h"
 #include "details.h"
 #include "esp_log.h"
 #include "followups.h"
@@ -12,6 +13,7 @@
 // The live model is installed wherever the ported services' headers are found: the device's, and on the host their
 // stand-ins (tests/host/stubs/services), which folloup_lvgl_test builds this file over (FOLLOUP_UI_PORT §19).
 #if __has_include("recording_archive_service.h")
+#include "index_bench.h"
 #include "live_model.h"
 #include "live_sleep.h"
 #include "live_voice.h"
@@ -78,13 +80,14 @@ RouteAsk s_route_queue[kRouteQueue];
 size_t s_route_count = 0;
 
 // On LVGL's task, as a key's press would run it: a screen is built on LVGL's 8 KB stack, never the console's 4 KB.
-// While a format runs it is dropped as a press is, `busy`: nothing leaves Settings until the outcome (FOLLOUP_UI_PORT §19).
+// While a format or an Archive runs it is dropped as a press is, `busy`: nothing leaves Settings until the outcome
+// (FOLLOUP_UI_PORT §19).
 void RunRoutes(void *)
 {
     for (size_t i = 0; i < s_route_count; ++i) {
         const RouteAsk &ask = s_route_queue[i];
         esp_err_t err = ESP_OK;
-        if (Formatting()) {
+        if (NothingResponds()) {
             std::printf("@route %s busy\n", ask.id);
             continue;
         }
@@ -161,6 +164,7 @@ void Install()
     auto_sleep::Install();
     lock_screen::Install();
     hands_free::Install();  // "Hey Sticky" starts a recording (FOLLOUP_UI_PORT §20)
+    archive_news::Install();  // "Archive older recordings in Settings." (APP_ARCHITECTURE §12)
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();
     live_sleep::Install();  // slice 6: auto-sleep's board side (FOLLOUP_UI_PORT §19)
@@ -169,6 +173,9 @@ void Install()
     wake_bench::Install();  // the bench word `wake`, the wake word's trial (FOLLOUP_UI_PORT §20)
 #ifdef CONFIG_FOLLOUP_BENCH_PAGE_WORD
     page_bench::Install();  // the bench build's word `page`, the setup page's time writes (FOLLOUP_UI_PORT §19)
+#endif
+#ifdef CONFIG_FOLLOUP_BENCH_INDEX_WORD
+    index_bench::Install();  // the bench build's word `index`, the archive's index set aside (APP_ARCHITECTURE §12)
 #endif
 #endif
 }

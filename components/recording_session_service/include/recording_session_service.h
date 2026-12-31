@@ -97,8 +97,8 @@ bool HandlePowerPressDown(const Context &context);
 bool HandlePowerLongPressStart(const Context &context);
 bool HandlePowerPressUp(const Context &context);
 // Saves the clip with the tag at `selected_index`, or throws it away for Discard, on the caller's task: the archive's
-// write and its rescan. With Gemini ready the saved clip's transcription starts, and the phase is Transcribing. False
-// when no clip was waiting on a choice, or the clip was not saved.
+// write, which follows its index with no rescan. With Gemini ready the saved clip's transcription starts, and the
+// phase is Transcribing. False when no clip was waiting on a choice, or the clip was not saved.
 bool SubmitTagSelection(int selected_index);
 // The recording `recording_id`, already on the card, is read back and transcribed, on the caller's task: the phase is
 // Transcribing. False, with nothing started, while a transcription runs; false and Failed when its audio did not load

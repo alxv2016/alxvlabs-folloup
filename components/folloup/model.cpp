@@ -989,6 +989,69 @@ void MarkFormatTold()
     }
 }
 
+// --- Archive --------------------------------------------------------------------------------------------------------
+
+bool Archiving()
+{
+    if (s_live_settings == nullptr) {
+        return false;
+    }
+    SettingsData data = {};
+    s_live_settings->storage(&data);
+    return data.archive.phase == ArchivePhase::kMoving;
+}
+
+bool NothingResponds()
+{
+    return Formatting() || Archiving();
+}
+
+ArchiveRefusal CheckArchive(int *count)
+{
+    *count = 0;
+    if (s_live_settings == nullptr || s_live_settings->archivable_now == nullptr || !Settings().card) {
+        return ArchiveRefusal::kNoCard;
+    }
+    *count = s_live_settings->archivable_now();
+    if (*count < 0) {
+        return ArchiveRefusal::kUnread;
+    }
+    if (TranscriptionRunning()) {
+        return ArchiveRefusal::kTranscribing;
+    }
+    return *count == 0 ? ArchiveRefusal::kNothing : ArchiveRefusal::kNone;
+}
+
+bool StartArchive(int count)
+{
+    return s_live_settings != nullptr && s_live_settings->start_archive != nullptr &&
+           s_live_settings->start_archive(count);
+}
+
+void MarkArchiveTold()
+{
+    if (s_live_settings != nullptr && s_live_settings->archive_told != nullptr) {
+        s_live_settings->archive_told();
+    }
+}
+
+int ArchivableCount()
+{
+    return s_live_settings != nullptr && s_live_settings->archivable != nullptr ? s_live_settings->archivable() : -1;
+}
+
+int ArchiveToldMark()
+{
+    return s_live_settings != nullptr && s_live_settings->told_mark != nullptr ? s_live_settings->told_mark() : 0;
+}
+
+void KeepArchiveToldMark(int mark)
+{
+    if (s_live_settings != nullptr && s_live_settings->keep_mark != nullptr) {
+        s_live_settings->keep_mark(mark);
+    }
+}
+
 void MarkKeyTold()
 {
     if (s_live_settings != nullptr && s_live_settings->key_told != nullptr) {

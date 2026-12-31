@@ -52,7 +52,8 @@ TimelinePage MakeTimelinePage(lv_obj_t *root, bool no_checkbox, widgets::Timelin
 
 void ShowTimelinePage(const TimelinePage &page, const FollowupsData &data, int focus, bool every_row_pinned, const char *empty_words)
 {
-    // The timeline's days from the model's: the arrays are built for the call and the timeline keeps nothing of them.
+    // The timeline's days from the model's: the arrays are built for the call, and the timeline copies their words into
+    // its own blocks, so it keeps no pointer into them.
     std::vector<widgets::TimelineItem> items;
     std::vector<widgets::TimelineDay> days;
     items.reserve(static_cast<size_t>(TotalRows(data)));
@@ -183,8 +184,10 @@ bool ReturnedTo(RecordingsPage &page)
 int FocusedRow(const widgets::Timeline &timeline)
 {
     lv_group_t *group = lvgl_display::Group();
-    for (int i = 0; group != nullptr && i < widgets::TimelineRows(timeline); ++i) {
-        if (widgets::TimelineRow(timeline, i) == lv_group_get_focused(group)) {
+    const lv_obj_t *focused = group != nullptr ? lv_group_get_focused(group) : nullptr;
+    // Never with nothing focused: a row that is not built is nullptr too.
+    for (int i = 0; focused != nullptr && i < widgets::TimelineRows(timeline); ++i) {
+        if (widgets::TimelineRow(timeline, i) == focused) {
             return i;
         }
     }

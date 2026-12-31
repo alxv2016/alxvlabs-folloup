@@ -52,6 +52,25 @@ constexpr const char *kFormatDone = "SD card formatted";
 constexpr const char *kFormatFailed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
 constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again.";
 constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
+// Archive's words (the person's yes, archive_mock1, 2026-12-30: "Keep them as drawn"; FOLLOUP_UI_PORT §15).
+constexpr const char *kArchive = "Archive recordings";
+constexpr const char *kArchiving = "Archiving\xE2\x80\xA6";
+constexpr const char *kArchiveTitle = "Archive recordings?";
+constexpr const char *kArchiveMany =
+    "%d older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.";
+constexpr const char *kArchiveOne =
+    "1 older recording leaves your lists but stays on the card. Open to-dos and follow-ups stay.";
+constexpr const char *kArchiveAction = "Archive";
+constexpr const char *kArchiveWait = "Archiving\xE2\x80\xA6 %d of %d. Nothing responds.";
+constexpr const char *kArchivedMany = "Archived %d recordings";
+constexpr const char *kArchivedOne = "Archived 1 recording";
+constexpr const char *kArchiveNothing = "Nothing to archive. The newest 100 stay.";
+constexpr const char *kArchiveNoCard = "No SD card. Insert one to archive.";
+constexpr const char *kArchiveUnread = "Still reading the SD card. Try again soon.";
+constexpr const char *kArchiveTranscribing = "A recording is transcribing. Try again when it\xE2\x80\x99s done.";
+constexpr const char *kArchiveStopped = "Archived %d of %d. Try again for the rest.";
+constexpr const char *kArchiveFailed = "Couldn\xE2\x80\x99t archive. Try again.";
+constexpr const char *kArchiveGone = "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.";
 // The access point's start failed (the person's yes, option B of `ap_fail_strings.md`, 2026-12-24; FOLLOUP_UI_PORT §19, The access point).
 constexpr const char *kAccessPointFailed = "Access point didn\xE2\x80\x99t start. Try again.";
 // The Gemini key's news (the person's yes, `key_toast_strings2.md`, 2026-12-26; FOLLOUP_UI_PORT §19, The Gemini key's news).
@@ -79,11 +98,14 @@ constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
 constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
 constexpr int32_t kDescH = 3 * kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
-// line. Format SD `md` under it and Setup guide `step-gap` under that, each the column wide.
+// line. Archive recordings `md` under it, Format SD `md` under that and Setup guide `step-gap` under that, each the
+// column wide. Archive recordings is the screen's third boxed button (DESIGN → Exceptions, Settings' third boxed
+// button).
 constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
 constexpr int32_t kBarX = dt::kSpacingIcon + dt::kSpacingXs;
 constexpr int32_t kStatusY = kHeadingBlock + dt::kSpacingStepGap;
-constexpr int32_t kFormatY = kStatusY + kStatusH + dt::kSpacingMd;
+constexpr int32_t kArchiveY = kStatusY + kStatusH + dt::kSpacingMd;
+constexpr int32_t kFormatY = kArchiveY + kRowH + dt::kSpacingMd;
 constexpr int32_t kSetupY = kFormatY + kRowH + dt::kSpacingStepGap;
 constexpr int32_t kStorageH = kSetupY + kRowH;
 
@@ -99,6 +121,11 @@ struct State {
     bool generation_seen = false;  // this screen has looked at the format's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
+    bool archive_seen = false;     // as `generation_seen` and `generation`, for Archive's request
+    uint32_t archive_generation = 0;
+    int archive_count = 0;         // what "Archive recordings?" asked about
+    char archive_words[96] = {};   // the words of the request's toast as last told: its wait, or its outcome
+    lv_obj_t *archive_parked = nullptr;  // as `parked`, for Archive recordings
     lv_obj_t *network = nullptr, *voice = nullptr;  // the two toggle sections, as tall as what they show
     lv_obj_t *wake_host = nullptr;  // Wake word's row's holder, as tall as the row: taller while its reason shows
     lv_obj_t *status = nullptr;                     // the SD card's status: the glyph, the bar and its two words
@@ -117,6 +144,15 @@ bool Busy(const SettingsData &data)
 {
     return data.format.phase == FormatPhase::kStarted;
 }
+
+// An Archive is moving recordings: nothing responds until it ends, as during a format.
+bool Moving(const SettingsData &data)
+{
+    return data.archive.phase == ArchivePhase::kMoving;
+}
+
+const char *ArchiveWaitWords(const ArchiveRequest &request);
+bool ToastSays(const char *words);
 
 void LinkReason(const SettingsData &data);
 
@@ -199,6 +235,9 @@ void OnToastGone()
     }
     if (Busy(Settings())) {
         ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(Settings().format), kFooterToastLowest);
+        LinkReason(Settings());
+    } else if (Moving(Settings())) {
+        ShowNews(s.p.root, widgets::ToastKind::kWait, ArchiveWaitWords(Settings().archive), kFooterToastLowest);
         LinkReason(Settings());
     } else if (OnTop(s.p.root) && KeyNewsHeld() && s_key_after == nullptr) {
         StartKeyAfterPress();
@@ -324,6 +363,68 @@ void OnFormat(lv_event_t *)
     OpenFormatDialog();
 }
 
+void OnArchiveAnswered(bool accepted, void *)
+{
+    if (accepted && s.p.root != nullptr && StartArchive(s.archive_count)) {
+        const SettingsData &data = Settings();
+        Apply(data, Status());
+    }
+}
+
+// Why a press asks nothing, in words.
+const char *ArchiveRefusalWords(ArchiveRefusal refusal)
+{
+    switch (refusal) {
+    case ArchiveRefusal::kNoCard:
+        return kArchiveNoCard;
+    case ArchiveRefusal::kUnread:
+        return kArchiveUnread;
+    case ArchiveRefusal::kTranscribing:
+        return kArchiveTranscribing;
+    case ArchiveRefusal::kNothing:
+    case ArchiveRefusal::kNone:
+        break;
+    }
+    return kArchiveNothing;
+}
+
+void OpenArchiveDialog(int count)
+{
+    char message[128] = {};
+    std::snprintf(message, sizeof message, count == 1 ? kArchiveOne : kArchiveMany, count);
+    widgets::DialogConfig dialog{};
+    dialog.title = kArchiveTitle;
+    dialog.message = message;  // the dialog's label keeps its own copy
+    dialog.action = kArchiveAction;
+    dialog.destructive = true;  // opens on Cancel
+    dialog.done = OnArchiveAnswered;
+    widgets::OpenDialog(dialog);
+}
+
+// Archive recordings stays enabled and answers why it cannot act, as Format SD does with no card; else it asks first,
+// saying how many would move, and opens on Cancel (APP_ARCHITECTURE §12).
+void OnArchive(lv_event_t *)
+{
+    if (s.p.root == nullptr || Moving(Settings())) {
+        return;
+    }
+    int count = 0;
+    const ArchiveRefusal refusal = CheckArchive(&count);
+    if (refusal != ArchiveRefusal::kNone) {
+        const widgets::ToastKind kind =
+            refusal == ArchiveRefusal::kNothing ? widgets::ToastKind::kInfo : widgets::ToastKind::kError;
+        // Raised by the button: a second OK or tap draws nothing.
+        widgets::ShowToast(s.p.root, kind, ArchiveRefusalWords(refusal), kFooterToastLowest, s.p.archive);
+        return;
+    }
+    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveUnread) || ToastSays(kArchiveTranscribing) ||
+        ToastSays(kArchiveNothing)) {
+        widgets::ClearToast();  // what an earlier press was told is no longer true
+    }
+    s.archive_count = count;
+    OpenArchiveDialog(count);
+}
+
 // Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_UI_PORT §5, §18).
 void OnSetupGuide(lv_event_t *)
 {
@@ -398,10 +499,74 @@ void ShowFormatButton(const SettingsData &data)
     SetButtonOff(s.p.format, Busy(data), Busy(data), s.p.setup_guide, s.parked, /*park_unringed=*/false);
 }
 
-// Why Format SD is disabled, said in words the screen already shows and linked to it: the wait toast. Called after the toast is told, so the wait's words exist.
+// Archive recordings the same while recordings move, reading "Archiving…" (APP_ARCHITECTURE §12).
+void ShowArchiveButton(const SettingsData &data)
+{
+    lv_label_set_text(lv_obj_get_child(s.p.archive, 0), Moving(data) ? kArchiving : kArchive);
+    SetButtonOff(s.p.archive, Moving(data), Moving(data), s.p.setup_guide, s.archive_parked, /*park_unringed=*/false);
+}
+
+// Why Format SD or Archive recordings is disabled, said in words the screen already shows and linked to it: the wait
+// toast. Called after the toast is told, so the wait's words exist.
 void LinkReason(const SettingsData &data)
 {
     widgets::LinkDisabledReason(s.p.format, Busy(data) ? widgets::ToastNow().words : nullptr);
+    widgets::LinkDisabledReason(s.p.archive, Moving(data) ? widgets::ToastNow().words : nullptr);
+}
+
+// The wait's words for a move under way: how many have moved, of how many.
+const char *ArchiveWaitWords(const ArchiveRequest &request)
+{
+    std::snprintf(s.archive_words, sizeof s.archive_words, kArchiveWait, static_cast<int>(request.moved),
+                  static_cast<int>(request.total));
+    return s.archive_words;
+}
+
+// Archive's news as the Toast, once, as the format's: a wait whenever the screen is built while it lasts, and drawn
+// again at each step of its count; an outcome once in all.
+void TellArchive(const ArchiveRequest &request)
+{
+    const bool outcome = request.phase != ArchivePhase::kIdle && request.phase != ArchivePhase::kMoving;
+    if (request.phase == ArchivePhase::kIdle || (outcome && request.told)) {
+        return;
+    }
+    if (!outcome) {
+        ShowNews(s.p.root, widgets::ToastKind::kWait, ArchiveWaitWords(request), kFooterToastLowest);
+        return;
+    }
+    widgets::ToastKind kind = widgets::ToastKind::kError;
+    const auto say = [](const char *words) { std::snprintf(s.archive_words, sizeof s.archive_words, "%s", words); };
+    const int moved = request.moved;
+    switch (request.phase) {
+    case ArchivePhase::kDone:
+        kind = widgets::ToastKind::kDone;
+        if (moved == 1) {
+            say(kArchivedOne);
+        } else {
+            std::snprintf(s.archive_words, sizeof s.archive_words, kArchivedMany, moved);
+        }
+        break;
+    case ArchivePhase::kNothing:
+        kind = widgets::ToastKind::kInfo;
+        say(kArchiveNothing);
+        break;
+    case ArchivePhase::kUnread:
+        say(kArchiveUnread);
+        break;
+    case ArchivePhase::kNoCard:
+        say(kArchiveGone);
+        break;
+    case ArchivePhase::kStopped:
+        std::snprintf(s.archive_words, sizeof s.archive_words, kArchiveStopped, moved, static_cast<int>(request.total));
+        break;
+    case ArchivePhase::kIdle:
+    case ArchivePhase::kMoving:
+    case ArchivePhase::kFailed:
+        say(kArchiveFailed);
+        break;
+    }
+    ShowNews(s.p.root, kind, s.archive_words, kFooterToastLowest);
+    MarkArchiveTold();
 }
 
 // The format's news as the Toast, once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen built again after that
@@ -493,7 +658,7 @@ void BuildVoice()
     s.wake_host = lv_obj_get_parent(s.p.wake_word.root);
 }
 
-// Storage: the heading, the SD card's status, then Format SD and Setup guide.
+// Storage: the heading, the SD card's status, then Archive recordings, Format SD and Setup guide.
 void BuildStorage()
 {
     lv_obj_t *section = widgets::MakeSection(s.p.view);
@@ -508,6 +673,7 @@ void BuildStorage()
     s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, kSdCard);
     lv_obj_set_pos(s.p.sd_label, kBarX, dt::kSpacingProgress + dt::kSpacingXs);
     s.p.sd_free = ui::NewLine(s.status, ui::Type::kCaption, "");
+    s.p.archive = Button(section, kArchive, widgets::ButtonVariant::kOutline, kArchiveY, OnArchive);
     s.p.format = Button(section, kFormatSd, widgets::ButtonVariant::kAction, kFormatY, OnFormat);
     s.p.setup_guide = Button(section, kSetupGuide, widgets::ButtonVariant::kOutline, kSetupY, OnSetupGuide);
 }
@@ -557,6 +723,7 @@ void Enter(void *)
     s.active = true;
     widgets::SetToastGone(OnToastGone);
     s.generation_seen = false;
+    s.archive_seen = false;
     const SettingsData &data = Settings();
     Apply(data, Status());
 }
@@ -597,10 +764,13 @@ bool StorageChanged()
 
 namespace {
 
-// Whether the toast standing is a format's outcome, told once and never again.
-bool FormatOutcomeShowing()
+// Whether the toast standing is a format's or an Archive's outcome, told once and never again.
+bool StorageOutcomeShowing()
 {
-    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone);
+    const ArchivePhase archive = Settings().archive.phase;
+    const bool archived =
+        archive != ArchivePhase::kIdle && archive != ArchivePhase::kMoving && ToastSays(s.archive_words);
+    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone) || archived;
 }
 
 // Whether a toast stands on Settings that is not the key's own news: a format's wait or outcome, any news a recording or its transcription ends with,
@@ -642,7 +812,8 @@ bool Recording()
 void TellKey(const SettingsData &data)
 {
     const KeyNews &news = data.key;
-    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || OtherToastShowing() || Recording() || s_key_after != nullptr) {
+    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || Moving(data) || OtherToastShowing() ||
+        Recording() || s_key_after != nullptr) {
         return;
     }
     if (lock_screen::UnlockSounding()) {
@@ -695,9 +866,10 @@ bool AccessPointFailed()
     if (!s.active || !ShowIfStale()) {
         return false;
     }
-    // A format's outcome standing on the glass keeps it: it is told only once, and the toggle Off says the rest
-    // (FOLLOUP_UI_PORT §19, The access point).
-    if (FormatOutcomeShowing()) {
+    // A format's or an Archive's outcome standing on the glass keeps it: it is told only once, and the toggle Off says
+    // the rest (FOLLOUP_UI_PORT §19, The access point). So does an Archive's wait, the one thing that says why nothing
+    // responds.
+    if (StorageOutcomeShowing() || Moving(Settings())) {
         return false;
     }
     // The toggle's revert and the toast are one pass on LVGL's task: the display takes its frame after both, so the
@@ -729,6 +901,7 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
     widgets::UpdateSectionView(s.p.view);  // the sections stand as tall as they now are; the position shown stays
     ShowStorage(data);
     ShowFormatButton(data);
+    ShowArchiveButton(data);
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.p.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
     // News is told only while Settings is the screen on top; one that lands under another screen waits for `Enter`, untold.
@@ -736,6 +909,11 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
         s.generation_seen = true;
         s.generation = data.format.generation;
         TellFormat(data.format);
+    }
+    if (s.active && (!s.archive_seen || data.archive.generation != s.archive_generation)) {
+        s.archive_seen = true;
+        s.archive_generation = data.archive.generation;
+        TellArchive(data.archive);
     }
     if (s.active) {
         TellKey(data);  // after the format's news, which it never takes the place of

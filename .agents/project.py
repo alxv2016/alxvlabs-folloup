@@ -42,7 +42,7 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 # CMakeLists.txt — draw nothing, and the port of the old logic changes them alone, with no UI judge (the person,
 # 2026-12-21: "stop doing ui ux work, focus on the logic port"). A new screen's files are added here.
 FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
-    "card.*", "details.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
+    "archive_news.*", "card.*", "details.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
     "network_details.*", "news.*", "notes.*", "power_off.*", "record.*", "request_button.*", "settings.*",
     "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
@@ -161,7 +161,7 @@ ASK_COMMANDS = [
 # The first row that fits is the one logged.
 CONSOLE_WORDS = ("key", "sound", "shot", "help", "heap", "stacks",  # bench_console's
                  "sleep", "route", "clock", "welcome", "gemini", "wifi", "wake", "mic",  # folloup's (OnConsoleWord)
-                 "page",  # folloup's, in the bench build alone
+                 "page", "index",  # folloup's, in the bench build alone (index archive and restore move recordings)
                  "bench", "anim", "pages", "stop", "speed")  # and the hardware test's, in the bench build
 LOGGED_COMMANDS = [
     # Writing the board, through idf.py, the build tool under it, esptool, the partition tools, the network or JTAG

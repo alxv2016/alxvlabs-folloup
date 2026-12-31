@@ -25,6 +25,7 @@ attempts, stops at the retry limit, and refuses a hand-over while anything is op
     verify.py decline <file> "<the person's no, in their words>" --kind ux|mock|motion|copy|built --route ROUTE
                       [--judge AGENT] [--edit PATH]   # their no, routed like a lesson; that file is never approved
     verify.py decision "<what the person decided>"   # settled for this task: the judges read it in `status`
+    verify.py decision "<what the agent saw or did>" --by agent   # the agent's own note: settles nothing
     verify.py target --where "<where it ran>" --build "<which build>" [--health-exit N] [--note TEXT]   # every run
                       [--walk "<what a script walked>" --walk-exit N]   # both exits 0: stands for the sign-off where
                       # project.py's WALK_SIGNS_OFF is set, believed only when the guard logged a walk since the code
@@ -1361,7 +1362,8 @@ def accountability_problems(task: dict) -> list[str]:
                             f"miss teaches the judge: record it again with --route rubric --judge {x['judge']} "
                             "--caught no and its Learned item")
     judged = [a for a in task.get("approvals", []) if a.get("kind") in JUDGED_KINDS] + task.get("signoffs", [])
-    no_taste = any(d.get("text", "").lower().startswith("no taste:") for d in task.get("decisions", []))
+    no_taste = any(d.get("text", "").lower().startswith("no taste:") for d in task.get("decisions", [])
+                   if by_person(d))
     if judged and not task.get("tastes") and not no_taste:
         problems.append("the person judged a draft, a built screen or the target and no taste is recorded — their "
                         "words on how it looks or feels: verify.py taste --judge <agent> --dimension <dim> \"<their "
@@ -2051,10 +2053,24 @@ def cmd_decision(args: argparse.Namespace) -> int:
     """The person's word on something a judge might flag — settled for this task. A rule meant to last goes into the
     doc that owns it as well."""
     with task_update() as task:
-        task["decisions"].append({"text": args.text, "at": now()})
+        task["decisions"].append({"text": args.text, "at": now(), "by": args.by})
+    if args.by == "agent":
+        print(f"note recorded: {args.text} — the agent's own, so it settles nothing and lifts no gate")
+        return 0
     print(f"decision recorded: {args.text} — the judges read it in `verify.py status`; a rule meant to last goes in "
           "its doc too")
     return 0
+
+
+def by_person(decision: dict) -> bool:
+    """The person's word, and not a note of the agent's own; a decision recorded before `--by` was the person's."""
+    return decision.get("by", "person") == "person"
+
+
+def person_decisions(task: dict) -> int:
+    """How many decisions are the person's: the target log counts these alone, so an agent's own note between two runs
+    on the target never closes the gap a change with nothing recorded leaves (unrecorded_redeploys)."""
+    return sum(1 for d in task.get("decisions", []) if by_person(d))
 
 
 def walked(target: dict) -> bool:
@@ -2106,7 +2122,7 @@ def cmd_target(args: argparse.Namespace) -> int:
         # (unrecorded_redeploys).
         task.setdefault("target_log", []).append({"at": task["target"]["at"], "deployed": task["target"]["deployed"],
                                                   "findings": len(task.get("findings", [])),
-                                                  "decisions": len(task.get("decisions", []))})
+                                                  "decisions": person_decisions(task)})
     print(f"target recorded: {args.build} on {args.where}"
           + (f", health check exit {args.health_exit}" if args.health_exit is not None else "")
           + (f", walk \"{args.walk}\" exit {args.walk_exit}" if args.walk else "")
@@ -3089,7 +3105,7 @@ def gate_problems(task: dict, files: list[str]) -> list[str]:
     before the first run that built the change, and a later draft followed by a run that built one — or the person's
     recorded word that waives it."""
     problems = []
-    words = [d["text"].lower() for d in task.get("decisions", [])]
+    words = [d["text"].lower() for d in task.get("decisions", []) if by_person(d)]
     no_visible = any(w.startswith(NO_VISIBLE_CHANGE) for w in words)
     design_given = any(w.startswith(DESIGN_GIVEN) for w in words)
     all_gated = gated_paths()
@@ -3176,7 +3192,10 @@ def cmd_status(_: argparse.Namespace) -> int:
         code = built_state(a, task) if a["kind"] in KINDS_AFTER else ""
         print(f"approved by the person: {a['kind']} {Path(a['file']).name} at {a['at']}{approval_state(a)}{code}")
     for d in task.get("decisions", []):
-        print(f"decision (the person's, settled — a judge does not block on it): {d['text']}")
+        if by_person(d):
+            print(f"decision (the person's, settled — a judge does not block on it): {d['text']}")
+        else:
+            print(f"note (the agent's own, settles nothing): {d['text']}")
     if task.get("target"):
         t = task["target"]
         print(f"target: {t['build']} on {t['where']} at {t['at']}"
@@ -3250,7 +3269,7 @@ def cmd_finish(_: argparse.Namespace) -> int:
         kept = built_state(a, task) if a["kind"] in KINDS_AFTER and not gated_holds(a.get("code")) else ""
         print(f"- Approved by the person: {a['kind']} {Path(a['file']).name}{approval_state(a)}{kept}")
     for d in task.get("decisions", []):
-        print(f"- Decided by the person: {d['text']}")
+        print(f"- {'Decided by the person' if by_person(d) else 'Noted by the agent'}: {d['text']}")
     if target:
         print(f"- Target: {target['build']} on {target['where']}, {target['at']}"
               + (f"; health check exit {target['health_exit']}" if target.get("health_exit") is not None else "")
@@ -3601,6 +3620,10 @@ def self_test() -> int:
         if got != want:
             bad += 1
             print(f"FAIL redeploys, {name}: {got} gap(s), want {want}")
+    noted = {"decisions": [{"text": "the person's"}, {"text": "mine", "by": "agent"}, {"text": "theirs", "by": "person"}]}
+    if person_decisions(noted) != 2:
+        bad += 1
+        print(f"FAIL redeploys, an agent's note counted as a decision: {person_decisions(noted)}, want 2")
     redeploys = redeploys + [(n, l, w) for n, l, _, w in late]
     ported = autonomy_self_test()
     bad += sum(1 for _, ok in ported if not ok)
@@ -3696,6 +3719,8 @@ def autonomy_self_test() -> list[tuple[str, bool]]:
         ("a sign-off with a taste", {"signoffs": [{"text": "looks right"}], "tastes": [{"judge": "ui-designer"}]}, 0),
         ("a built yes with no taste, said why", {"approvals": [{"kind": "built"}],
                                                  "decisions": [{"text": "no taste: a refactor, nothing judged"}]}, 0),
+        ("a built yes with the agent's own no taste", {"approvals": [{"kind": "built"}],
+                                                       "decisions": [{"text": "no taste: mine", "by": "agent"}]}, 1),
         ("a mock yes with no taste", {"approvals": [{"kind": "mock"}]}, 1),
         ("a superseded lesson with no judge", {"findings": [{**mine(), "superseded_by": "t"}]}, 0),
     ]
@@ -4302,6 +4327,16 @@ def cli_self_test() -> list[tuple[str, bool]]:
         _, said = cli("finish")
         out.append(("cli: the person's acceptance lets it through", code == 0 and "is below the bar" not in said
                     and "Accepted below the bar by the person" in said))
+        cli("decision", "keep the newest 100")
+        cli("decision", "walked image abc on the bench", "--by", "agent")
+        _, said = cli("finish")
+        out.append(("cli: finish tells the person's decision from the agent's own note",
+                    "- Decided by the person: keep the newest 100" in said
+                    and "- Noted by the agent: walked image abc on the bench" in said
+                    and "Decided by the person: walked" not in said))
+        out.append(("cli: only the person's word lifts a gate; a decision from before --by is theirs",
+                    by_person({"text": "x"}) and by_person({"text": "x", "by": "person"})
+                    and not by_person({"text": "no visible change: x", "by": "agent"})))
         rows = [json.loads(ln) for ln in (root / EVALS / "scores.jsonl").read_text().splitlines()]
         out.append(("cli: every score and the taste are logged", [r["kind"] for r in rows] == ["review", "taste",
                                                                                                 "review"]))
@@ -4527,6 +4562,9 @@ def main() -> int:
     a.add_argument("--note")
     dc = sub.add_parser("decision")
     dc.add_argument("text")
+    dc.add_argument("--by", choices=["person", "agent"], default="person",
+                    help="whose word it is: the person's (the default), or a note of the agent's own, such as a walk "
+                         "it ran, which settles nothing and lifts no gate")
     t = sub.add_parser("target")
     t.add_argument("--where", required=True, help="where it ran: a browser at localhost:3000, a simulator, a device")
     t.add_argument("--build", required=True, help="which build: dev, production, a branch or commit")

@@ -46,7 +46,7 @@ the port, and where the temporary pieces are.
 | 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, and what the 26 px scale forced |
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, and what differs from the approved draw |
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, and what differs from the approved draw |
-| 15 | [How Settings is built](#15-how-settings-is-built) | The page that moves by rows, Voice, the description under the access point, the storage status, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
+| 15 | [How Settings is built](#15-how-settings-is-built) | The page that moves by rows, Voice, the description under the access point, the storage status, Archive recordings and the news that asks for it, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
 | 16 | [How Wi-Fi is built](#16-how-wi-fi-is-built) | The old page's items and where each stands, the list of five and its one-line rows, the keyboard step, the foot, the news, the empty states, the shared radio, and what differs from the approved draw |
 | 17 | [How Time is built](#17-how-time-is-built) | The old page's items and where each stands, the column and its rollers, what each control does, the Day roller's length, the network's time, the news, and what differs from the approved draw |
 | 18 | [How Welcome is built](#18-how-welcome-is-built) | The old carousel's items and where each stands, the card and its illustration, the labels, what each control does, the first run and Setup guide, and what differs from the approved draw |
@@ -185,7 +185,8 @@ flowchart TD
 | `vibe.cpp`, `vibe.h` | The Vibe check screen (§10) |
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
-| `settings.cpp`, `settings.h` | The Settings screen: the page that moves by rows, the toggles, Voice, the storage status, Format SD with its dialog and news (§15), and the live card drawn when it changes (§19) |
+| `settings.cpp`, `settings.h` | The Settings screen: the page that moves by rows, the toggles, Voice, the storage status, Archive recordings and Format SD with their dialogs and news (§15), and the live card drawn when it changes (§19) |
+| `archive_news.cpp`, `archive_news.h`, `archive_rules.h` | "Archive older recordings in Settings.": when it is told, and the mark each telling raises (§15) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `network_details.cpp`, `network_details.h` | The network details page over Wi-Fi: the network in use's five facts, Back, and Forget with its dialog and error news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
@@ -449,6 +450,14 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A hands-free recording's "Save recording as" sheet, in a held recording's look and words, saves the clip as a Note when 5 s pass with no press or touch, whatever row has the ring, and the Note is transcribed like any other; each press or touch restarts the full 5 s. A held recording's sheet waits. The sheet does not meet WCAG 2.2.1, declared as an exception. How it is built: §20, The hands-free save sheet | `[P]` 2026-12-28 | The person: "after a user says hey sticky and records their message. There should be a grace period for them to tag what type of recording it is always the hands free recording should default to Note so the user doesn't have to reach for the device", then "5 s", "Keep "Save recording as"", "Restarts the wait", "Yes, like any Note", "Always Note" and "Declare the exception" (§20, The hands-free save sheet; DESIGN → Exceptions → The hands-free save sheet saves as Note) |
 | A list's transcription outcome nobody has seen is kept when a newer request starts on that list, from Details or a save. The list tells it first when it is next shown, then the newer request's wait once that toast goes, each once, with no new words or states (§11) | `[P]` 2026-12-29 | The person, shown that a newer request wiped the untold outcome so its toast never showed: "Keep it until shown" |
 | Vibe check's Transcribe is disabled while another owner's transcription runs, as Details' is: Details' busy line under "No transcript", broken before "it’s done.", is its linked reason, after Wi-Fi's and Gemini's causes; when the idea on show is the one being transcribed, "Transcribing…" in its box is the reason, with no line. No new word, token, widget, sound or toast (§10) | `[P]` 2026-12-29 | The person, shown that it looked enabled and a press did nothing: "Disable like Details", then "Mock 2" for the draft |
+| Archive keeps the newest 100 recordings and every older open follow-up and open To-do; the Sticky never archives by itself; the control is in Settings, the button "Archive recordings" | `[P]` 2026-12-30 | The person's answers to the UX brief: "Newest 100 + open", "Archive older in Settings" (APP_ARCHITECTURE §12) |
+| "Archive older recordings in Settings." is told once 25 recordings can be archived, then once at each 25 more | `[P]` 2026-12-30 | The person: "25+ can move" |
+| While recordings archive, nothing responds, as during a format | `[P]` 2026-12-30 | The person: "Blocking, like Format SD" |
+| Archive recordings is an outline button the column wide between the SD card's status and Format SD, Settings' third boxed button (DESIGN → Exceptions) | `[P]` 2026-12-30 | The person, over a chip: "B: full-width button" |
+| "Archive older recordings in Settings." also waits while the Sticky's card or the keyboard is open | `[P]` 2026-12-30 | The person: "Yes, wait for them too" |
+| Archive's words are the draft's 18 strings | `[P]` 2026-12-30 | The person, shown the dialog's five lines: "Keep them as drawn" |
+| "Archive older recordings in Settings."'s last mark comes down only after a full 25 drop: told at 50, it is told at 50 again only once the count has fallen to 25 or below | `[P]` 2026-12-30 | The person, over the mark falling to the next 25 below: "After a full 25 drop" |
+| A recording Archive refuses, a file of its name being in the archive, stays listed with no message, and the outcome counts what moved: "Archived 104 recordings", or "Nothing to archive. The newest 100 stay." when every pick was refused | `[P]` 2026-12-30 | The person: "Report what moved". "Try again for the rest." would send them to a retry with nothing to move (APP_ARCHITECTURE §12) |
 
 ---
 
@@ -490,7 +499,6 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the same ADC ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk on USB watching the bolt over many polls; or `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
 | The empty pin at a 64 px art box: its strokes run 8 px along the axes against the kit's 4 px weight (mock 3's cut, 6); Follow-ups' and the Sticky's empty pages were not on the 2026-12-07 walk | Open, the person judges | A look at the glass (Follow-ups and the Sticky's empty pages) |
-| Follow-ups builds a row for every recording: 12 objects, about 5.2 KB of LVGL's heap a row on the host (64-bit pointers, so about half on the board, not measured there); 999 rows cost 5.2 MB. Notes and To-dos build theirs the same way: on a V1.0 a row cost about 30 to 60 ms of LVGL's task to open, rising with the count, and Notes at 71 rows held it past the 5 s task watchdog (`[MEAS]` 2026-12-29, APP_ARCHITECTURE §12) | Open | The live lists hold every recording on the card, with no bound (§19, the lists): the person's decision on building only the pages near the one shown, and on a cap with an archive (APP_ARCHITECTURE §12, What is open) |
 | The Sticky's pressed footer tile and its two 12 px-apart buttons by touch, the card's light-dither edge over a day on the glass, and the status bar redrawing on the minute while the card is up | Open | The person's walk on the glass |
 | Vibe check's disabled Transcribe (a transcription running, no Wi-Fi, no Gemini) and the cause under "No transcript", in the lighter `body` with a half-line gap, are built from the approved words' build notes and not drawn by the approved draft | Open, the person looks | The person's look at the built sheets (`vibe_side2_*`) and on the glass |
 | Vibe check's ring off the focused foot button while a toast covers it, and back when an outcome goes: by itself after its 5 s, or at the next press, which only shows it and presses nothing; a wait toast outlives presses, so a press while one stands shows the ring over it (kept, §5) | Open, the person looks | A look on the glass: whether the press that shows the ring costs a tap when the person meant to act |
@@ -529,7 +537,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 - **On return from Details** Follow-ups applies its rows again, the focus staying on the recording it was on (§5, §11).
 - **The window** stands `lg` 24 under the title, 530 tall, from y 132.
 - **The timeline** is `widgets::Timeline` (DESIGN → Components → Timeline).
-  - Days are laid out into pages of whole rows, built once into a sheet one page tall each, and shown by scrolling the window to a page, never by pixel.
+  - Days are laid out into pages of whole rows on a sheet one page tall each, shown by scrolling the window to a page, never by pixel. Only the page shown, its two neighbours and the first and last pages are built (APP_ARCHITECTURE §12).
   - The rows join the focus group where the timeline stood in it. The walk is every recording across every day, then the five tiles.
   - Focus on a row of another page turns the page; a swipe turns one.
 - **Its parts** are `MakeTag`, `MakeRecordLine`, `MakeCheckMark`, `MakeListRowShell` and `MakeScrollIndicator`.
@@ -1037,8 +1045,8 @@ None in the glass.
 - **Network, Voice, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
   - **While the access point is on, its network, password and address stand as their own block under the row**: `caption` on three 32 px lines at the name's x, `pair-md` under the name's line box: "Join" and the name, "Password" and the password, "Then open" and the address. The words are option A of the access point's description strings, and the host frame `g3_ap_on` is 0 px against mock `ap_password_mock1`. The longest line is 21 characters of the 27 the column holds. The password shows in clear while the access point is on, and the lines go with it off. The logic's side is in The access point, below.
   - **Voice stands lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
-- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Format SD, a primary button the column wide, stands `md` under the status, and Setup guide, a secondary one, `step-gap` under it.
-- **The walk** is Wi-Fi, Access point, Mic, Wake word, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Under the status stand three buttons the column wide: Archive recordings, a secondary one, `md` under it; Format SD, a primary one, `md` under that; and Setup guide, a secondary one, `step-gap` under it (`archive_mock1`, kept outside the repo, form B; DESIGN → Exceptions → Settings' third boxed button).
+- **The walk** is Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
 
 ### Voice and the page's turn
 
@@ -1046,30 +1054,43 @@ None in the glass.
 
 - **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 348 and 412 with the access point off.
 - **While Mic is off**, Wake word is disabled and shows its remembered On or Off in the disabled face with "Mic is off" under its name.
-- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0 or 56 px with the access point off, and at 0, 56, 120 or 282 with it on. At the top, the Storage block and Format SD show under Voice, and Setup guide is cut at the foot, taking no tap. The last position leaves 12 px of white under Setup guide, 140 px with the access point on. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
+- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0, 56, 120 or 184 px with the access point off, and at 0, 56, 120 or 282 with it on. At the top, the Storage status and Archive recordings show under Voice, Format SD is cut at the foot, taking no tap, and Setup guide is past it. The last position leaves 60 px of white under Setup guide, with the access point on or off. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
 - **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; [INPUT §11.2](../.agents/skills/input-and-feedback/references/input.md#112-pages)). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
 - **A toast stands over the page's lowest rows and buttons** (DESIGN → Exceptions → The toast covers what is under it), and the focused control it covers has no ring while it does (§9).
-  - **Format SD's "no card" toast covers Format SD** at both positions the page has with the access point off: the whole button at the top and its lower part at the end. So there OK on Format SD draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings Format SD again and does nothing else: no second try, no error sound, no step. A tap on what shows of Format SD, its upper part at the end, leaves the toast up and sounds the error again, as before. A tap on the card only takes it away. At the top none of Format SD shows, so a tap there does not press it. Where Format SD stands clear above the toast, at the end of the page with the access point on, its ring stays, a second OK says it again and DOWN steps on (`TestFormatNoCard` `[HOST]`).
-  - **A card put in leaves that toast standing** until a press or its 5 s. A press that then reaches Format SD, a tap on what shows of it or an OK on it where it is clear, asks to format, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard` `[HOST]`).
-  - **Format SD's wait** takes the ring off the control it covers the same way.
+  - **Archive recordings' refusals cover it** where it stands low: one place under the top, where the keys ring it. So there OK draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings Archive recordings again and does nothing else: no second try, no error sound, no step. A tap on the card only takes it away, so a tap on the card over the button presses nothing (`TestArchiveRefusals`, `TestTapOnToast` `[HOST]`).
+  - **Format SD stands clear above every toast with the page at its end**, where the keys stand it to ring Format SD and a swipe stands it. So there its "no card" toast leaves it ringed, a second OK says it again and DOWN steps on (`TestFormatNoCard` `[HOST]`). With the access point off and the keys having left the page one place under the top, Format SD is whole at y 632 to 695 and takes a tap, and a two-line toast, from y 600, covers it (`[D]`, from `settings.cpp`'s positions).
+  - **A card put in leaves either "no card" toast standing** until a press or its 5 s. A press that then reaches its button asks, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard`, `TestArchiveRefusals` `[HOST]`).
 
 ### What each control does
 
 - **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`set_access_point(on && Radio())`; the toggle is `live_wifi`'s, §19, The access point), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
+- **Archive recordings** is the next section's.
 - **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK or tap on the button says it again and draws nothing, and the focus moving off takes it away; where the toast covers the button, a second OK only takes the toast down. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A transcription's outcome or an access point failure can replace the wait, and when that toast goes, at the next press or after its 5 s, the wait comes back while the format still runs (`OnToastGone`, as Vibe check's, §10; "Leave as is", §5).
-- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). The outcome's card can reach Format SD, as the failure's two lines do with the access point off. There Format SD has no ring until the card goes. The next button press takes it down and rings Format SD, pressing nothing, and the card's 5 s give the ring back too. Elsewhere it is ringed at once (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0; at the page's end with the access point off the wait's three lines stand over the button's lower part.
+- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). The outcome's card stands clear of Format SD and its ring, so it is ringed at once (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once. A format's outcome never lands so: nothing covers Settings while a format runs, and once the card is asked a format ends only with its outcome (§19, A format waits for its card). `TestOutcomeUnderCover` pins the rule by pushing a screen as no press can.
 - **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
+
+### Archive recordings
+
+- **Archive recordings** moves the older recordings off the lists, still on the card (APP_ARCHITECTURE §12). The button stays enabled and answers a press that can do nothing, with a toast it raised: "No SD card. Insert one to archive.", "Still reading the SD card. Try again soon.", "A recording is transcribing. Try again when it’s done.", looked at in that order, or, as an info, "Nothing to archive. The newest 100 stay." With something to move it opens the kit's dialog "Archive recordings?" ("105 older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.", or "1 older recording leaves…") on Cancel, with Cancel and the destructive Archive.
+- **The wait is a format's** (§19, Nothing leaves Settings while a format runs): the yes drops every press, the move starts once the wait's frame is whole, and the button is disabled and reads "Archiving…" with the wait, "Archiving… 40 of 105. Nothing responds.", as its linked reason. The count steps on the glass at most every 5 s (`motion.self-update`), one partial a step. The ring waits on Setup guide and goes back. A move not started 2 minutes after the yes, its wait's frame never whole, is given up as failed, so presses act again.
+- **The outcome** is told once, with the sound a toast makes, as the format's is (`TestArchiveWait`, `TestArchiveOutcomes` `[HOST]`). An access point's failed start never replaces the wait or the outcome.
+  - Done: "Archived 105 recordings" or "Archived 1 recording", counting what moved.
+  - A recording refused because a file of its name is in the archive stays listed with no message of its own. When every pick is refused the outcome is "Nothing to archive. The newest 100 stay." (`[P]` 2026-12-30, "Report what moved", §5).
+  - Some moved and then one failed: "Archived 40 of 105. Try again for the rest."
+  - None moved, the first failing: "Couldn’t archive. Try again."
+  - The card gone: "Couldn’t archive: no SD card. Insert one and try again."
+- **"Archive older recordings in Settings."** is an info toast on any screen but Settings and Welcome, told once 25 recordings can be archived and then once at each 25 more (`archive_rules.h`). The last mark told is kept through restarts, in NVS (`app_state/arch_told`), and comes down only when an archive or a delete brings the count a full 25 under it, so one recording deleted and one saved never tells it again. It waits while a recording or a transcription runs, another toast stands, a dialog, a sheet, the keyboard, the Sticky's card or the lock screen is up, the unlock sound plays, nothing responds, or a finger or a key is down (`archive_news.cpp`; `TestArchiveNews` and `archive_rules_test` `[HOST]`).
 
 ### The data the model holds
 
 **Settings reads `Settings()`, `Status()` and `Voice()` and nothing else.** Its Voice toggles write `SetMic` and `SetWakeWord`, which keep at once (§20).
 
-- **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, and the `FormatRequest` (phase, failure, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`; a format lands as a success, a failure or no card.
+- **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, the `FormatRequest` (phase, failure, generation and whether it is told) and the `ArchiveRequest` (phase, moved of total, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`, and for Archive `CheckArchive`, `StartArchive` and `MarkArchiveTold`; a format lands as a success, a failure or no card. The news reads `ArchivableCount` and `ArchiveToldMark`.
 - **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag are the model's own (§4), and the access point is live (§19, The access point).
 - **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`, with the password while the access point is on. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
-- **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, and the format and its outcome.
+- **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, the format and its outcome, and Archive's count, move and told mark (APP_ARCHITECTURE §12).
 
 ### Differences from the approved draw
 
@@ -1088,6 +1109,7 @@ None in the glass.
 **These are built from the approved words and rules and judged on the built sheets, not counted against a frame.**
 
 - The wait, the three outcomes and the no-card press, over Setup guide and the footer's tiles; Format SD in its disabled face; and the card after a format (`settings_built_states`).
+- Archive recordings, its dialog, wait, outcomes, refusals and the news on Home are drawn (`archive_mock1`, form B): the host's frames of 24 states are 0 px against it.
 - **New to the kit:** the `glyph_sd_card` mark (`Glyph::kSdCard`, cut by `make_marks.py`). Registered in DESIGN (Components → Icons).
 
 ---
@@ -1416,17 +1438,19 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    slice lands; the host tests boot the live model over stand-ins of the services (§4, §6).
 3. **Never scan the card on LVGL's task.** The archive's worker lists and counts, and the result reaches a screen under `lvgl_display::Lock()`.
    A write a screen asks for (Delete, Mark complete) runs on LVGL's task and answers at once, as the screens expect. The refresh runs on
-   that same task and the bus lock is recursive, so a write waits only for another task's hold. The archive rescans after each write, as
-   the old did: a write with its rescan holds LVGL's task 101 to 186 ms on a V1.0, measured on Follow-ups' writes (the
-   walk's measure below, `[MEAS]`); Notes' and To-dos' writes take the same rescan. The lists are changed in place, and the card is listed again only for a row a
-   write adds to a list, which only a listing builds.
+   that same task and the bus lock is recursive, so a write waits only for another task's hold. A rescan after a write holds LVGL's task
+   101 to 186 ms on a V1.0 with Follow-ups' writes at 25 recordings (`[MEAS]` 2026-12-21), and grows with the card. So a
+   write brings the archive's index in step instead, and a scan a write still needs runs on the archive's worker, in holds (APP_ARCHITECTURE §12;
+   `recording_archive_service.h`). The lists are changed in place, and listed again only as The lists' writes, below, says.
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
-   `<id>.json` and `<id>.txt` — so a card written by it reads as it is. Format SD names the card `FOLLOUP`, as the old did, so the build
+   `<id>.json` and `<id>.txt` — so a card written by it reads as it is. One folder is new: `archive/<YYYY-MM>/`, where
+   Archive in Settings moves the recordings older than the newest 100, the open ones apart (APP_ARCHITECTURE §12,
+   Archive). Format SD names the card `FOLLOUP`, as the old did, so the build
    turns FatFs's volume labels on (`CONFIG_FATFS_USE_LABEL` in `sdkconfig.defaults`).
 5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it") and the time override beside it (`[P]` 2026-12-25, "Until a re-sync"). It holds the Wi-Fi
    network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), and the Gemini key in plain NVS (`[P]` 2026-12-22,
    "Plain NVS, old's names"), and Welcome's first-run flag (`[P]` 2026-12-23, "Plain NVS, old's names"), each by the person's
-   decision (APP_ARCHITECTURE §8). The old archive cached its counts there; the scan at boot replaces the cache. The secrets also follow the
+   decision (APP_ARCHITECTURE §8). It also holds the Archive news's last mark, `app_state/arch_told` (§15): the approved brief archive_ux1.md (kept outside the repo) says "The last mark told is kept through restarts" (`[P]` 2026-12-30, "25+ can move"). The old archive cached its counts there; the boot's scan, or the index's copy in the flash (APP_ARCHITECTURE §12), replaces the cache. The secrets also follow the
    `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, has
@@ -1441,7 +1465,7 @@ reaches each screen the slice turned real by `key` words.
 - **The walk checks** the counts on Home against the lists, and the banner with no card and with an empty one. It also reads how long a
   scan holds the bus: the log prints it, and it must not stall a refresh.
 - **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms; the
-  boot scan takes 108 ms for 16 recordings and 181 ms for 25; each archive write holds the bus 101 to 186 ms.
+  boot scan takes 108 ms for 16 recordings and 181 ms for 25.
 
 ### Known gaps of slice 1
 
@@ -1485,7 +1509,9 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
 
 - **A card put in or taken out after boot is noticed**: the live model reads card detect every 2 s, and
   `storage_service::ReconcileCard` tries once to mount a card that came, and scans it, or unmounts one that went;
-  Home is redrawn either way. A card whose mount failed is tried again only once it is taken out and put back
+  Home is redrawn either way. A card that came is drawn first — Home with no counts and no "No SD card", Settings
+  with its space — and Home again with its counts when the scan, a few recordings a hold, ends
+  (APP_ARCHITECTURE §12, Reads in holds). A card whose mount failed is tried again only once it is taken out and put back
   (`card_detect.h`, which `tests/host/card_detect_test.cpp` checks). A card swapped within one poll keeps its mount
   until the next read fails and remounts. It plays no sound: Home's redraw is the whole answer. The old noticed a
   card only at boot (2026-12-21).
@@ -1660,8 +1686,12 @@ their writes go to the card and show at once.**
 
 ### The lists' writes
 
-**A write changes the lists in place and answers at once; the card is listed again only for a row a write adds to a
-list.**
+**A write changes the lists in place and answers at once. While the archive's index stands, the lists are listed again
+only for a row a write adds to a list, from the index with no read of the card**. With the index set aside, after a
+wake or a remount, a write has the card read on the archive's worker, in holds. That read becomes the index and makes
+the lists due, so their listing reads the card no second time; a scan that fails leaves them as the write changed
+them. A listing that runs before the read ends reads the card itself, in holds too (APP_ARCHITECTURE §12, Reads in
+holds).
 
 - **Follow-ups' Mark complete and Mark incomplete** write `follow_up_completed` and keep `follow_up` set
   (`MarkRecordingFollowUp(id, true, completed)`), so the row keeps its place and Home's badge still counts it (§5).
@@ -1686,11 +1716,14 @@ list.**
 **The status task lists the card once for all three lists, off LVGL's task, and a screen draws a new list only when
 it is on top.**
 
-- **Listing the card** happens off LVGL's task, once for all three lists. At boot it runs on the main task after the
-  scan, so the lists open on the card's rows. After that, the status task lists the card at its next 2 s poll once the
-  lists are due: an archive event the screens did not cause, a card coming or going, the day turning, the zone saved,
-  or a write that adds a row. Any other write's own rescan leaves them not due (rule 3). The task builds the new lists
-  aside, with no lock held, then swaps in each that differs under the display's lock. A listing begun before a write
+- **Listing the card** happens off LVGL's task, once for all three lists. At boot it runs on the main task from the
+  index, so the lists open on the card's rows: the index the boot's scan made, or the flash's copy loaded with no
+  scan, the card then read behind it from a `kReady` step (APP_ARCHITECTURE §12). After that, the status task lists the card
+  at its next 2 s poll once the lists are due: an archive event the screens did not cause, a card coming or going, the
+  day turning, the zone saved, or a write that adds a row. Any other write's own event leaves them not due while the
+  index stands (The lists' writes). A listing reads the archive's index, and the card only once the index is set aside
+  (APP_ARCHITECTURE §12). The task builds the new lists aside, with no lock held, then swaps in each that differs under
+  the display's lock. A listing begun before a write
   landed is dropped and listed again at the next poll. A listing that fails keeps the last good lists and is tried at
   the next two polls, then not until the next change.
 - **A listing's time** is in the log. At boot, the three lists took 373 ms on a V1.0 for a card of 21 notes and 11 to-dos;
@@ -1770,7 +1803,7 @@ writes go to the card as the other lists' do.**
 service's worker; its outcome empties the archive, as the old's app_shell did.**
 
 - **The status** is the card's free space and fill (`GetStorageStats`), read on the status task, never on LVGL's:
-  at boot after the scan, then after each change that makes the lists due, a card come or gone or an archive event.
+  at boot, then after each change that makes the lists due, a card come or gone or an archive event.
   The free space is the old's `FormatStorageBytes` (`live_rules::FreeWords`): one decimal of the largest unit it
   fills, in 1024s, "28.4 GB free", down to whole bytes. The card shows only when it is in, mounted and its space
   read, the old's `has_sd_card`; otherwise "No card". The space is not read while a write or a format holds the
@@ -1807,6 +1840,8 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
 
 **From the yes to the outcome nothing leaves Settings, covers it or locks the Sticky** (`folloup::Formatting`;
 `[P]` 2026-12-28, "This should not be possible during a SD format", §5). The wait says so: "Nothing responds."
+**The same holds while recordings archive** (`[P]` 2026-12-30, "Blocking, like Format SD", §5): every hold below,
+`folloup::NothingResponds()`, covers both (`TestArchiveWait` `[HOST]`).
 
 - **Every press** is dropped at the watcher with no tick (`HoldInput`, `PressDrop`): the double press that locks,
   Back and the footer's tiles, a swipe, a hold of OK, and the power chord, whose dialog also refuses while the card
@@ -1818,7 +1853,7 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   once its worker lets it go, before the outcome lands (`TestFormatHoldsVoice` in `settings_lvgl_test`,
   `hands_free_rules_test` `[HOST]`).
 - **The bench's `route`** answers `@route <id> busy` and moves nothing (`TestRouteWhileFormatting` in `folloup_lvgl_test` `[HOST]`).
-- **Sleep** never comes: auto-sleep and the bench's `sleep now` are held off from the yes (`Formatting()` in
+- **Sleep** never comes: auto-sleep and the bench's `sleep now` are held off from the yes (`NothingResponds()` in
   `auto_sleep`'s `HeldBy`; `[P]` 2026-12-28, "Close it", §5), and while the card formats by `live_sleep`'s `Busy`
   too. Before the card is asked, the panel's sleep would take `AfterNextFrame`'s one slot from the ask, and the
   format would never start; `sleep now` goes through the same hold-off, which drops it (`TestFormatHoldsSleep` in
@@ -2021,7 +2056,8 @@ approved ones.**
   is idle, from a wait that ran out, is discarded at the next hold, so the session never
   refuses every hold.
 - **The save waits until "Saving…" is on the glass** (`lvgl_display::AfterNextFrame`, as Format SD's request
-  does), then runs on LVGL's task. `SubmitTagSelection` writes the WAV and its metadata and rescans, and the outcome
+  does), then runs on LVGL's task. `SubmitTagSelection` writes the WAV and its metadata and adds it to the archive's
+  index (rule 3), and the outcome
   lands at once through `record::LandSave`. A to-do is the session's Task. With Gemini not ready the save says
   "Recording saved"; with it ready the clip's transcription starts (§19, Transcribe). On a V1.0 the write took 260 to
   278 ms for a 4 to 5 s clip and 465 ms for 10 s (`[MEAS]`, Record's walk), holding LVGL's task that long. The wait
@@ -3384,7 +3420,7 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 
 - **A phrase heard starts Record's clip** (`record::BeginHandsFree`, `record.cpp`): the same `StartClip` as a hold's, so the start cue, the black mic tile, the 10 s cap (`kMaxRecordingMs`) and the "Save recording as" sheet, ringed on Note, are a hold's (§14, §19 Record's hold and save). Nothing is drawn while it listens: no mark, no word.
 - **The clip starts fresh as the cue plays, with no pre-roll.** A pre-roll would put "Hey Sticky" at the head of the clip, and Gemini would transcribe it into the note. The listener lets the microphone go before it reports the phrase, so the recorder finds it free (STICKY_HARDWARE_SPECS §4.2).
-- **It listens only while all of these hold** (`hands_free_rules::Listen`): Mic on, Wake word on, awake (`Asleep()` false), no overlay (`router::OverlayOpen()`), not locked, no recording and no "Save recording as" sheet, a card in, no format running (`Formatting()`). Each but sleep is a condition under which a hold records nothing and says nothing, and a lock a voice could pass is no lock; while a format runs nothing responds (§19, Settings' storage and Format SD).
+- **It listens only while all of these hold** (`hands_free_rules::Listen`): Mic on, Wake word on, awake (`Asleep()` false), no overlay (`router::OverlayOpen()`), not locked, no recording and no "Save recording as" sheet, a card in, no format or archive running (`NothingResponds()`). Each but sleep is a condition under which a hold records nothing and says nothing, and a lock a voice could pass is no lock (§19, Settings' storage and Format SD).
 - **A clip being written or a transcription running does not stop it.** A phrase heard then is refused as a hold is, with `sound.error` and nothing drawn (`StartClip`'s `RecordStart::kNotNow`), so the person hears that the Sticky heard and is busy (B4 of the hands-free UX brief, under the person's "Brief's plan").
 - **A hold of OK stops the listener before it records** (`hands_free::ReleaseMic`, from `StartClip`, through the live voice's `release`). The listener holds `microphone_service`'s one claim while Home is at rest, so without the stop the recorder's `Enable` is refused.
   - The hold waits on LVGL's task until `wake_word::MicHeld()` falls, 400 ms at most (`kReleaseWaitMs`, `live_voice.cpp`), whatever the poll last asked, so a stop the poll sent that is still in flight is waited for too. The poll's own stops do not wait. The log says `the wake word let the microphone go in about N ms`; run E reports it.
@@ -3518,7 +3554,7 @@ switch due to an error it should flip back to it's original state and show the e
 
 **The stress walk measured what listening costs, what the cutoff hears and how hands-free recordings start and end.**
 
-- **Listening costs, on a V1.0** (`[MEAS]`, 2026-12-26): inference about 4.0 ms on average (3,970 µs) and 9.9 ms at worst; core 1 about 18 % busy; arena 26,540 of 30,000 B; the listener's stack 4,588 B never used; 0 read errors. The app image is 2,350,528 B, about 237 KB larger, with 93 % of the app partition free (APP_ARCHITECTURE §5).
+- **Listening costs, on a V1.0** (`[MEAS]`, 2026-12-26): inference about 4.0 ms on average (3,970 µs) and 9.9 ms at worst; core 1 about 18 % busy; arena 26,540 of 30,000 B; the listener's stack 4,588 B never used; 0 read errors. The app image is 2,350,528 B, about 237 KB larger, which left 93 % of a 0x1FF0000 app partition free, the measured build's slot (today's: APP_ARCHITECTURE §5).
 - **What the cutoff hears** (`[MEAS]`, 2026-12-26, V1.0, `tests/bench/wake_walk.py`, macOS voices at the board's bottom edge):
   - **Run D, 17 voices, at 0.90:** 6 of 17 heard — Karen, Moira, Eddy (US), Shelley (UK), Reed (UK) and Aman, at 0.99 to 1.00. Flo (0.87), Sandy (UK, 0.78), Rocko (0.69) and Flo (UK, 0.70) fall under it; Daniel, Reed (US), Sandy (US), Grandma, Grandpa and Eddy (UK) are near 0.
   - **Runs A, B and C, 100 s each:** peak means 0.02, 0.00 and 0.11; 0 false wakes at every cutoff; the microphone's median level 4 %.
