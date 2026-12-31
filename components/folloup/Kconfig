@@ -38,7 +38,8 @@ menu "FolloUp bench"
             attached: auto-sleep never sleeps the chip on USB, and a forced sleep needs a hand on OK to wake it
             (FOLLOUP_UI_PORT §19, Auto-sleep). It also counts what Archive would move (index count), runs Archive
             (index archive) and moves the card's archive back to the lists (index restore), the bench's way back.
-            And it times one FatFS listing of the card's folders, changing nothing (index scan). Off in every
-            shipped build: the person chose a bench-only word (2026-12-29). The bench turns it on in sdkconfig.bench.
+            And it times one FatFS listing of the card's folders and finding a file in each by name, changing
+            nothing (index scan). Off in every shipped build: the person chose a bench-only word (2026-12-29). The
+            bench turns it on in sdkconfig.bench.
 
 endmenu

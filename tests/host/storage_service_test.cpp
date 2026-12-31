@@ -6,7 +6,9 @@
 // handler fails with ESP_FAIL and the card is still in, GetStorageStats with and without a mount, and that every bus
 // lock is released. Format SD on its worker, run inline: the default folders made below the mount point and never the
 // mount point itself, which ESP-IDF 6.1's FAT driver refuses with EINVAL, and a folder refused failing the format.
-// Init runs once a process, so each boot is a scenario in a child process of its own.
+// ListFolder's one pass over a folder's entries on FatFS's fake, with the first and last file found again by name, and
+// the folder calls a handler makes — each file's entry visited, one file's stamp — refused outside the handler and from
+// any task but its own. Init runs once a process, so each boot is a scenario in a child process of its own.
 // host-sources: components/storage_service/storage_service.cpp
 // Build and run: bash tests/host/run.sh storage_service
 
@@ -17,6 +19,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -155,7 +158,8 @@ struct FakeEntry {
     WORD time;
     BYTE attrib;
 };
-std::string s_listed_path;                // the path the last f_opendir was given
+std::string s_listed_path;                // the path the last f_opendir or f_stat was given
+std::string s_opened_path;                // the path the last f_opendir was given
 std::vector<FakeEntry> s_entries;         // what the folder holds
 bool s_folder_exists = true;
 int s_readdir_fails_at = -1;              // f_readdir answers FR_DISK_ERR at this entry; -1 for never
@@ -171,6 +175,7 @@ BYTE ff_diskio_get_pdrv_card(const sdmmc_card_t *card)
 FRESULT f_opendir(FF_DIR *dp, const TCHAR *path)
 {
     s_listed_path = path;
+    s_opened_path = path;
     s_listed_with_bus = s_listed_with_bus && s_bus_depth > 0;
     if (!s_folder_exists) {
         return FR_NO_PATH;
@@ -203,6 +208,26 @@ FRESULT f_closedir(FF_DIR *)
 {
     --s_open_dirs;
     return FR_OK;
+}
+
+// A file's entry, found by its name after the path's last "/" among the folder's entries.
+FRESULT f_stat(const TCHAR *path, FILINFO *fno)
+{
+    s_listed_path = path;
+    s_listed_with_bus = s_listed_with_bus && s_bus_depth > 0;
+    const char *slash = std::strrchr(path, '/');
+    const char *name = slash != nullptr ? slash + 1 : path;
+    for (const FakeEntry &entry : s_entries) {
+        if (std::strcmp(entry.name, name) == 0) {
+            std::snprintf(fno->fname, sizeof fno->fname, "%s", entry.name);
+            fno->fsize = entry.size;
+            fno->fdate = entry.date;
+            fno->ftime = entry.time;
+            fno->fattrib = entry.attrib;
+            return FR_OK;
+        }
+    }
+    return FR_NO_FILE;
 }
 
 namespace {
@@ -486,13 +511,15 @@ void ListFolderReadsEntries()
                  {"rec_1_2.txt", 312, date, time, 0}};
     ss::FolderListing listing;
     Check(ss::ListFolder("recordings", &listing) == ESP_OK, "a folder listed");
-    Check(s_listed_path == "1:/recordings", "on the card's own drive, not the mount point: " + s_listed_path);
+    Check(s_opened_path == "1:/recordings", "on the card's own drive, not the mount point: " + s_opened_path);
     Check(listing.files == 3 && listing.sized == 2 && listing.dated == 2,
           "three files, the folder skipped; two sized, two dated");
     Check(listing.sample_size == 48044 && listing.sample_date == date && listing.sample_time == time &&
               std::strcmp(listing.sample_name, "rec_1_2.wav") == 0,
           "the first file's size, date, time and name");
     Check(s_listed_with_bus && s_open_dirs == 0, "listed with the bus held, the folder closed");
+    Check(listing.first_stamp_us >= 0 && listing.last_stamp_us >= 0 && s_listed_path == "1:/recordings/rec_1_2.txt",
+          "the first and the last file found by name, the last one last: " + s_listed_path);
 
     s_folder_exists = false;
     Check(ss::ListFolder("todos", &listing) == ESP_ERR_NOT_FOUND, "a missing folder is not found");
@@ -504,13 +531,6 @@ void ListFolderReadsEntries()
     Check(ss::ListFolder("recordings", &listing) == ESP_FAIL, "a read that fails mid-folder fails");
     Check(s_mounts == mounts + 1 && s_open_dirs == 0, "after the one retry's remount, each folder closed");
     s_readdir_fails_at = -1;
-
-    // A first name longer than the listing keeps is cut to 47 characters and ended.
-    const std::string long_name(60, 'x');
-    s_entries = {{long_name.c_str(), 10, date, time, 0}};
-    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.files == 1, "a long name listed");
-    Check(std::string(listing.sample_name) == long_name.substr(0, sizeof listing.sample_name - 1),
-          "and cut to fit: " + std::string(listing.sample_name));
     s_entries.clear();
     Check(ss::ListFolder("todos", &listing) == ESP_OK && listing.files == 0 && listing.sample_name[0] == '\0',
           "an empty folder lists no files and no first name");
@@ -518,6 +538,123 @@ void ListFolderReadsEntries()
     Check(ss::ListFolder(nullptr, &listing) == ESP_ERR_INVALID_ARG && ss::ListFolder("todos", nullptr) ==
               ESP_ERR_INVALID_ARG,
           "no folder or no listing is refused");
+}
+
+// A card at boot, names at the length the listing keeps: a longer one cut to 47 characters and not looked up, each end
+// of the folder judged by its own name, and a name of exactly 47 characters whole, so found at both ends.
+void ListFolderTimesWholeNames()
+{
+    s_card_in = true;
+    Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    const WORD date = static_cast<WORD>(46 << 9 | 12 << 5 | 30);
+    const WORD time = static_cast<WORD>(14 << 11 | 7 << 5 | 11);
+    ss::FolderListing listing;
+
+    // A first name longer than the listing keeps is cut to 47 characters and ended.
+    const std::string long_name(60, 'x');
+    s_entries = {{long_name.c_str(), 10, date, time, 0}};
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.files == 1, "a long name listed");
+    Check(std::string(listing.sample_name) == long_name.substr(0, sizeof listing.sample_name - 1),
+          "and cut to fit: " + std::string(listing.sample_name));
+    Check(listing.first_stamp_us == -1 && listing.last_stamp_us == -1, "a name that was cut is not timed");
+    // Each end is judged by its own name: a short first name is timed while a long last one is not, and a name of
+    // exactly the 47 characters kept is whole, so timed.
+    s_entries = {{"rec_1_2.wav", 48044, date, time, 0}, {long_name.c_str(), 10, date, time, 0}};
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.first_stamp_us >= 0 &&
+              listing.last_stamp_us == -1,
+          "a short first name timed, a long last one not");
+    // A cut first name is not looked up as what was kept of it: here that would find the other file, named so.
+    const std::string kept_name(sizeof listing.sample_name - 1, 'x');
+    s_entries = {{long_name.c_str(), 10, date, time, 0}, {kept_name.c_str(), 10, date, time, 0}};
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.first_stamp_us == -1 &&
+              listing.last_stamp_us >= 0,
+          "a long first name not timed, even when its cut names another file");
+    const std::string whole_name(sizeof listing.sample_name - 1, 'y');
+    s_entries = {{whole_name.c_str(), 10, date, time, 0}};
+    Check(ss::ListFolder("recordings", &listing) == ESP_OK && listing.first_stamp_us >= 0 &&
+              listing.last_stamp_us >= 0 && s_listed_path == "1:/recordings/" + whole_name,
+          "a 47-character name is whole and timed at both ends");
+    s_entries.clear();
+}
+
+// The folder calls a handler makes: each file's entry visited with its stamp, the listing stopped when the visitor
+// says, one file's stamp by its path, and both refused outside a handler, where the card is not held.
+struct Visit {
+    std::vector<std::string> names;
+    std::vector<ss::FileStamp> stamps;
+    size_t stop_after = 99;
+    esp_err_t err = ESP_OK;
+    ss::FileStamp stamp;
+    esp_err_t stamp_err = ESP_OK;
+    const char *stamp_path = "recordings/rec_1_2.txt";
+};
+
+bool Note(const char *name, const ss::FileStamp &stamp, void *context)
+{
+    auto *visit = static_cast<Visit *>(context);
+    visit->names.push_back(name);
+    visit->stamps.push_back(stamp);
+    return visit->names.size() < visit->stop_after;
+}
+
+esp_err_t VisitAndStamp(const char *, void *context)
+{
+    auto *visit = static_cast<Visit *>(context);
+    visit->err = ss::VisitFolderOnMounted("recordings", Note, visit);
+    visit->stamp_err = ss::StampOnMounted(visit->stamp_path, &visit->stamp);
+    return ESP_OK;
+}
+
+// The hold belongs to the handler's task alone: another task calling while the handler runs is refused, not let in.
+esp_err_t VisitFromAnotherTask(const char *, void *context)
+{
+    auto *visit = static_cast<Visit *>(context);
+    std::thread other([visit] {
+        visit->err = ss::VisitFolderOnMounted("recordings", Note, visit);
+        visit->stamp_err = ss::StampOnMounted(visit->stamp_path, &visit->stamp);
+    });
+    other.join();
+    return ESP_OK;
+}
+
+void FolderCallsInAHandler()
+{
+    s_card_in = true;
+    Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    const WORD date = static_cast<WORD>(46 << 9 | 12 << 5 | 30);
+    s_entries = {{"rec_1_2.json", 410, date, 100, 0},
+                 {"old", 0, date, 0, AM_DIR},
+                 {"rec_1_2.txt", 312, date, 101, 0},
+                 {"rec_3_4.json", 398, 0, 0, 0}};
+
+    Visit all;
+    Check(ss::RunWithMountedFilesystem(VisitAndStamp, &all) == ESP_OK && all.err == ESP_OK, "a folder visited");
+    Check(all.names == std::vector<std::string>{"rec_1_2.json", "rec_1_2.txt", "rec_3_4.json"},
+          "each file in the folder's order, the folder skipped");
+    Check(all.stamps[1] == ss::FileStamp{.size = 312, .date = date, .time = 101} && all.stamps[2].date == 0,
+          "each with its size, FAT date and time; a file with no date reads 0");
+    Check(all.stamp_err == ESP_OK && all.stamp == all.stamps[1], "a file's stamp is its entry's");
+    Check(s_listed_path == "1:/recordings/rec_1_2.txt" && s_listed_with_bus && s_open_dirs == 0,
+          "the stamp on the card's own drive, with the bus held, the folder closed");
+
+    Visit two;
+    two.stop_after = 2;
+    two.stamp_path = "recordings/rec_9_9.txt";
+    Check(ss::RunWithMountedFilesystem(VisitAndStamp, &two) == ESP_OK && two.names.size() == 2 && two.err == ESP_OK,
+          "a visitor that says stop stops the listing");
+    Check(two.stamp_err == ESP_ERR_NOT_FOUND, "a missing file's stamp is not found");
+    Check(s_open_dirs == 0, "a stopped listing still closes its folder");
+
+    Visit other;
+    Check(ss::RunWithMountedFilesystem(VisitFromAnotherTask, &other) == ESP_OK &&
+              other.err == ESP_ERR_INVALID_STATE && other.stamp_err == ESP_ERR_INVALID_STATE && other.names.empty(),
+          "while a handler runs, another task's calls are refused");
+
+    ss::FileStamp stamp;
+    Check(ss::VisitFolderOnMounted("recordings", Note, &all) == ESP_ERR_INVALID_STATE &&
+              ss::StampOnMounted("recordings/rec_1_2.txt", &stamp) == ESP_ERR_INVALID_STATE,
+          "outside a handler, both are refused");
+    s_entries.clear();
 }
 
 // Runs one boot in a child process and adds its checks to the parent's; a child that crashes fails.
@@ -563,6 +700,8 @@ int main()
     InChild(BadCardAtBoot, "a bad card at boot");
     InChild(FormatMakesFolders, "Format SD makes the folders");
     InChild(ListFolderReadsEntries, "a folder listed by FatFs");
+    InChild(ListFolderTimesWholeNames, "a folder's names timed only when whole");
+    InChild(FolderCallsInAHandler, "the folder calls a handler makes");
     std::printf("storage service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

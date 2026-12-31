@@ -110,6 +110,8 @@ esp_err_t ListFolder(const char *folder, FolderListing *listing)
     listing->sized = 412;
     listing->dated = 618;
     listing->elapsed_us = 168'470;
+    listing->first_stamp_us = 1'250;
+    listing->last_stamp_us = -1;  // not timed: the bench line says "-"
     listing->sample_size = 48044;
     listing->sample_date = static_cast<uint16_t>(46 << 9 | 12 << 5 | 30);
     listing->sample_time = static_cast<uint16_t>(14 << 11 | 7 << 5 | 11);
@@ -140,8 +142,9 @@ int main()
 
     const std::string scanned = Run("index scan");
     Check(scanned == "@index scan recordings 618 files in 168.4 ms, 412 sized, 618 dated, first rec_1_2.wav 48044 B "
-                     "2026-12-30 14:07:22\n@index scan todos error ESP_FAIL\n",
-          "index scan answers each folder's listing, its first file's date unpacked, and a folder that failed: " +
+                     "2026-12-30 14:07:22; found first in 1.2 ms, last in - ms\n@index scan todos error ESP_FAIL\n",
+          "index scan answers each folder's listing, its first file's date unpacked, the times to find the first and "
+          "the last file, and a folder that failed: " +
               scanned);
     Check(storage_service::s_listed == "recordings;todos;", "and lists the recordings folder, then todos");
     storage_service::s_todos_empty = true;

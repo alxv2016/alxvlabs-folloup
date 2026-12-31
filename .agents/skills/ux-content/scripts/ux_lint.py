@@ -43,7 +43,8 @@ capitals).
   U4  "oops", "uh-oh" or "whoops"   UX_CONTENT §5.7
   U5  "invalid" or "illegal"   UX_CONTENT §5.7
   U6  "Error" as a title or a prefix   UX_CONTENT §5.7
-  U7  title case — two words both capitalised, or three or more with two capitalised after the first   UX_CONTENT §3.1
+  U7  title case — in one sentence, two words both capitalised, or three or more with two capitalised after the first
+      UX_CONTENT §3.1
   U8  three full stops   UX_CONTENT §3.2
   U9  "e.g.", "i.e.", "etc.", "and/or" or "via"   UX_CONTENT §3.4
   U10 "successfully"   UX_CONTENT §5.9
@@ -618,13 +619,22 @@ def raised(word: str) -> bool:
             and word.lower() not in SMALL)
 
 
+# Where a sentence ends inside one string: a full stop, question or exclamation mark or an ellipsis (as itself or as
+# C's UTF-8 escape) before a space, or a line break (as itself or as an escape). Each sentence starts with a capital.
+SENTENCE_END = re.compile(r"(?:[.!?\u2026]|\\xE2\\x80\\xA6)\s+|\n|\\n")
+
+
 def title_case(text: str, names) -> bool:
-    """U7: two words both capitalised, or three or more with at least two capitalised after the first."""
-    words = WORD.findall(without_names(text, names))
-    if len(words) < 2 or not raised(words[0]):
-        return False
-    up = [w for w in words[1:] if raised(w)]
-    return len(up) >= 1 if len(words) == 2 else len(up) >= 2
+    """U7: in any one sentence, two words both capitalised, or three or more with at least two capitalised after
+    the first."""
+    for sentence in SENTENCE_END.split(without_names(text, names)):
+        words = WORD.findall(sentence)
+        if len(words) < 2 or not raised(words[0]):
+            continue
+        up = [w for w in words[1:] if raised(w)]
+        if (len(up) >= 1 if len(words) == 2 else len(up) >= 2):
+            return True
+    return False
 
 
 def all_caps(text: str, names) -> bool:
@@ -763,6 +773,9 @@ def self_test() -> int:
         ("u6b.java", 'builder.setTitle("Errors are listed below");', []),
         ("u7.swift", 'Button("Save Changes") { save() }', ["U7"]),
         ("u7b.swift", 'Button("Turn on Bluetooth") { on() }', []),
+        ("u7c.c", 'lv_label_set_text(l, "Mic is off. Turn it on in Settings.");', []),
+        ("u7d.c", 'lv_label_set_text(l, "Formatting SD card\\xE2\\x80\\xA6 About %u seconds. Nothing responds.");', []),
+        ("u7e.c", 'lv_label_set_text(l, "Saved. Open The Notes List");', ["U7"]),
         ("u8.c", 'lv_label_set_text(l, "Saving...");', ["U8"]),
         ("u8b.c", 'lv_label_set_text(l, "Saving\u2026");', []),
         ("u9.tsx", "<p>Choose a file, e.g. a photo</p>", ["U9"]),

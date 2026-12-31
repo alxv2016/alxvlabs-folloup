@@ -421,52 +421,87 @@ void Worker(void *)
     }
 }
 
+// True on the task running a RunWithMountedFilesystem handler, for as long as it runs: the bus and the card's mutex are
+// held for it, so the folder calls below may reach FatFS. One per task, so another task's call is refused.
+thread_local bool t_in_handler = false;
+
+struct InHandler {
+    InHandler() { t_in_handler = true; }
+    ~InHandler() { t_in_handler = false; }
+};
+
+// FatFS names the volume by its drive number, not the VFS mount point: "<drive>:/<below>".
+bool FatPath(const char *below, char *out, size_t size)
+{
+    const int n = std::snprintf(out, size, "%u:/%s", static_cast<unsigned>(ff_diskio_get_pdrv_card(s_card)), below);
+    return n > 0 && static_cast<size_t>(n) < size;
+}
+
+esp_err_t FromFat(FRESULT res)
+{
+    if (res == FR_NO_PATH || res == FR_NO_FILE) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return res == FR_OK ? ESP_OK : ESP_FAIL;
+}
+
 struct ListFolderContext {
     const char *folder = nullptr;
     FolderListing *listing = nullptr;
+    char last_name[48] = {};
+    bool first_cut = false;  // the first or last name was longer than the 47 characters kept of it
+    bool last_cut = false;
 };
 
-// Under RunWithMountedFilesystem's bus and card lock. FatFS names the volume by its drive number, not the VFS mount
-// point, so the path is "<drive>:/<folder>". The entries are on the heap: FILINFO holds a whole long name.
+bool CountEntry(const char *name, const FileStamp &stamp, void *context)
+{
+    auto *args = static_cast<ListFolderContext *>(context);
+    FolderListing &out = *args->listing;
+    args->last_cut = strnlen(name, sizeof args->last_name) == sizeof args->last_name;
+    if (!args->last_cut) {
+        std::memcpy(args->last_name, name, std::strlen(name) + 1);
+    }
+    if (out.files == 0) {
+        args->first_cut = args->last_cut;
+        out.sample_size = stamp.size;
+        out.sample_date = stamp.date;
+        out.sample_time = stamp.time;
+        // Cut to fit by length: snprintf's cut is a build error under -Werror=format-truncation.
+        const size_t length = strnlen(name, sizeof out.sample_name - 1);
+        std::memcpy(out.sample_name, name, length);
+        out.sample_name[length] = '\0';
+    }
+    ++out.files;
+    out.sized += stamp.size > 0 ? 1 : 0;
+    out.dated += stamp.date != 0 ? 1 : 0;
+    return true;
+}
+
+// How long one file's stamp takes to read: -1 when it does not.
+int64_t TimeStamp(const char *folder, const char *name)
+{
+    char path[112];
+    FileStamp stamp;
+    if (std::snprintf(path, sizeof path, "%s/%s", folder, name) >= static_cast<int>(sizeof path)) {
+        return -1;
+    }
+    const int64_t started_us = esp_timer_get_time();
+    return StampOnMounted(path, &stamp) == ESP_OK ? esp_timer_get_time() - started_us : -1;
+}
+
 esp_err_t ListFolderOnMountedFilesystem(const char *, void *context)
 {
     auto *args = static_cast<ListFolderContext *>(context);
     FolderListing &out = *args->listing;
     out = {};
-    char path[64];
-    std::snprintf(path, sizeof path, "%u:/%s", static_cast<unsigned>(ff_diskio_get_pdrv_card(s_card)), args->folder);
-    const std::unique_ptr<FF_DIR> dir(new (std::nothrow) FF_DIR());
-    const std::unique_ptr<FILINFO> info(new (std::nothrow) FILINFO());
-    if (dir == nullptr || info == nullptr) {
-        return ESP_ERR_NO_MEM;
-    }
     const int64_t started_us = esp_timer_get_time();
-    FRESULT res = f_opendir(dir.get(), path);
-    if (res == FR_OK) {
-        while ((res = f_readdir(dir.get(), info.get())) == FR_OK && info->fname[0] != '\0') {
-            if ((info->fattrib & AM_DIR) != 0) {
-                continue;
-            }
-            if (out.files == 0) {
-                out.sample_size = static_cast<uint32_t>(info->fsize);
-                out.sample_date = info->fdate;
-                out.sample_time = info->ftime;
-                // Cut to fit by length: snprintf's cut is a build error under -Werror=format-truncation.
-                const size_t length = strnlen(info->fname, sizeof out.sample_name - 1);
-                std::memcpy(out.sample_name, info->fname, length);
-                out.sample_name[length] = '\0';
-            }
-            ++out.files;
-            out.sized += info->fsize > 0 ? 1 : 0;
-            out.dated += info->fdate != 0 ? 1 : 0;
-        }
-        f_closedir(dir.get());
-    }
+    const esp_err_t err = VisitFolderOnMounted(args->folder, CountEntry, args);
     out.elapsed_us = esp_timer_get_time() - started_us;
-    if (res == FR_NO_PATH || res == FR_NO_FILE) {
-        return ESP_ERR_NOT_FOUND;
+    if (err == ESP_OK && out.files > 0) {
+        out.first_stamp_us = args->first_cut ? -1 : TimeStamp(args->folder, out.sample_name);
+        out.last_stamp_us = args->last_cut ? -1 : TimeStamp(args->folder, args->last_name);
     }
-    return res == FR_OK ? ESP_OK : ESP_FAIL;
+    return err;
 }
 
 }  // namespace
@@ -573,6 +608,7 @@ esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *conte
         std::lock_guard<std::mutex> card_lock(s_card_mutex);
         err = MountCardLocked();
         if (err == ESP_OK) {
+            const InHandler in_handler;
             err = handler(kMountPoint, context);
             if (ShouldRetry(err)) {
                 ESP_LOGW(kTag, "operation failed: %s; remounting and trying once more", esp_err_to_name(err));
@@ -686,6 +722,58 @@ const char *MountPoint()
 uint64_t CardIdentity()
 {
     return s_card_identity.load();
+}
+
+esp_err_t VisitFolderOnMounted(const char *folder, FolderVisitor visitor, void *context)
+{
+    char path[64];
+    if (!t_in_handler || s_card == nullptr) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (folder == nullptr || visitor == nullptr || !FatPath(folder, path, sizeof path)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    // On the heap: FILINFO holds a whole long name, too much for a caller's stack.
+    const std::unique_ptr<FF_DIR> dir(new (std::nothrow) FF_DIR());
+    const std::unique_ptr<FILINFO> info(new (std::nothrow) FILINFO());
+    if (dir == nullptr || info == nullptr) {
+        return ESP_ERR_NO_MEM;
+    }
+    FRESULT res = f_opendir(dir.get(), path);
+    if (res != FR_OK) {
+        return FromFat(res);
+    }
+    while ((res = f_readdir(dir.get(), info.get())) == FR_OK && info->fname[0] != '\0') {
+        if ((info->fattrib & AM_DIR) != 0) {
+            continue;
+        }
+        const FileStamp stamp = {.size = static_cast<uint32_t>(info->fsize), .date = info->fdate, .time = info->ftime};
+        if (!visitor(info->fname, stamp, context)) {
+            break;
+        }
+    }
+    f_closedir(dir.get());
+    return FromFat(res);
+}
+
+esp_err_t StampOnMounted(const char *path, FileStamp *stamp)
+{
+    char fat_path[96];
+    if (!t_in_handler || s_card == nullptr) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (path == nullptr || stamp == nullptr || !FatPath(path, fat_path, sizeof fat_path)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const std::unique_ptr<FILINFO> info(new (std::nothrow) FILINFO());
+    if (info == nullptr) {
+        return ESP_ERR_NO_MEM;
+    }
+    const FRESULT res = f_stat(fat_path, info.get());
+    if (res == FR_OK) {
+        *stamp = {.size = static_cast<uint32_t>(info->fsize), .date = info->fdate, .time = info->ftime};
+    }
+    return FromFat(res);
 }
 
 esp_err_t ListFolder(const char *folder, FolderListing *listing)

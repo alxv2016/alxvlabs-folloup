@@ -729,7 +729,7 @@ def word_in(word, args: list[str]) -> bool:
 # so the line says whether recordings were moved (`archive`, `restore`) or only counted.
 TRACE_NEXT = {"-p", "--port", "-B", "--build-dir", "--partition-name", "key"}
 KEY_NAMES = r"up|down|ok|hold|chord|double"  # bench_console's `key` words
-INDEX_WORDS = r"forget|count|archive|restore"  # folloup's bench word `index` (index_bench.cpp)
+INDEX_WORDS = r"forget|count|archive|restore|scan"  # folloup's bench word `index` (index_bench.cpp)
 CHOSEN_NEXT = {"key": KEY_NAMES, "index": INDEX_WORDS}  # a word whose next is kept only when it is one of these
 
 

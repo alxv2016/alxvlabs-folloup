@@ -95,18 +95,48 @@ uint32_t MountGeneration();
 // its cache in the flash by it (APP_ARCHITECTURE §12).
 uint64_t CardIdentity();
 
+// A file as its folder's entry gives it, with no file opened: its size, and FAT's packed modified date and time, set
+// on each write in 2 s steps of local time, so compared as they are, never turned into seconds. Two stamps that
+// differ say the file changed; equal stamps miss a write of the same size within one 2 s step, or one made while the
+// clock read the same. Kept so a check of the card can tell which files changed since they were last read.
+struct FileStamp {
+    uint32_t size = 0;
+    // Year since 1980 << 9 | month << 5 | day. FatFS dates a write from the system clock, which dates it in 1980
+    // before the clock is set; 0 means the entry holds no date at all, as another writer may leave.
+    uint16_t date = 0;
+    uint16_t time = 0;  // hour << 11 | minute << 5 | second / 2
+    bool operator==(const FileStamp &) const = default;
+};
+
+// Called for each file of a folder, its name without the folder; folders are skipped. False stops the listing.
+using FolderVisitor = bool (*)(const char *name, const FileStamp &stamp, void *context);
+
+// The next two run only inside a handler RunWithMountedFilesystem runs, on that handler's task, the bus and card
+// already held: anywhere else they answer ESP_ERR_INVALID_STATE and read nothing. `folder` and `path` are below the
+// mount point ("recordings", "recordings/rec_1_2.json"). ESP_ERR_NOT_FOUND when the folder or file is missing,
+// ESP_FAIL when FatFS fails, which the handler may return for RunWithMountedFilesystem's one retry; ESP_ERR_INVALID_ARG
+// for a null argument or a path too long, ESP_ERR_NO_MEM when FatFS's entry could not be allocated.
+esp_err_t VisitFolderOnMounted(const char *folder, FolderVisitor visitor, void *context);
+esp_err_t StampOnMounted(const char *path, FileStamp *stamp);
+
 // One FatFS pass over a folder below the mount point, reading each file's name, size and modified time from the
-// folder's own entries and opening no file. It times what a quick check of the archive's index against the card would
-// cost. Kept for the bench's `index scan` (APP_ARCHITECTURE §12); nothing on the card changes.
+// folder's own entries and opening no file, then the first and the last file found again by name. It times what a
+// quick check of the archive's index against the card would cost, and what finding one file costs at either end of
+// the folder. Kept for the bench's `index scan` (APP_ARCHITECTURE §12); nothing on the card changes.
 struct FolderListing {
     int files = 0;               // entries that are files; folders are skipped
     int sized = 0;               // files whose entry gives a size above 0
-    int dated = 0;               // files whose entry gives a modified date (FAT's packed date is not 0)
-    int64_t elapsed_us = 0;      // from f_opendir to f_closedir, with the bus already held
+    int dated = 0;               // files whose entry holds a date (FAT's packed date is not 0; 1980 counts)
+    int64_t elapsed_us = 0;      // the whole listing, with the bus already held
     uint32_t sample_size = 0;    // the first file's size, in bytes
     uint16_t sample_date = 0;    // the first file's FAT date: year since 1980 << 9 | month << 5 | day
     uint16_t sample_time = 0;    // and FAT time: hour << 11 | minute << 5 | second / 2
     char sample_name[48] = {};   // and name, cut to fit
+    // One file found by name, as opening it would: FatFS searches the folder from its start, so the first file is
+    // found at once and the last after the whole folder. -1 when the stamp did not read, or the name was longer than
+    // the 47 characters kept of it.
+    int64_t first_stamp_us = -1;
+    int64_t last_stamp_us = -1;
 };
 // ESP_ERR_NOT_FOUND when the folder is missing or no card is in, ESP_FAIL when FatFS fails mid-pass. It runs through
 // RunWithMountedFilesystem, so a failed pass is tried once more after a remount, which moves MountGeneration() and so

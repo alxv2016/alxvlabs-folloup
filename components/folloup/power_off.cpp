@@ -16,7 +16,7 @@ constexpr const char *kTag = "folloup_power";
 // The earlier firmware's words (`overlay_runtime.cpp`), the action "Ok" by the person's word (FOLLOUP_UI_PORT §19).
 constexpr const char *kTitle = "Shut down device?";
 constexpr const char *kMessage = "Your device will power off. Do you want to continue?";
-constexpr const char *kAction = "Ok";
+constexpr const char *kAction = "Ok";  // ux-exception: the person's word, FOLLOUP_UI_PORT §19
 
 const Leaving *s_leaving = nullptr;
 lv_obj_t *s_ok = nullptr;  // "Shut down device?"'s Ok while it stands: the open dialog is ours only while this is set

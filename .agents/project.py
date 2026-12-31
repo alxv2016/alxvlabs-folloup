@@ -80,6 +80,8 @@ UX_STRINGS = {"paths": (), "baseline": 0,
     r"\b(?:ui::|widgets::|detail::)?(?:Make|New)[A-Z]\w*",
     r"\b(?:Line|Words)(?=\s*\()",
     r"\bSet\w*(?:Enabled|Reason)(?=\s*\()",
+    # a screen's words kept as named constants (settings.cpp, words.h): the literal after the `=` is read
+    r"\bconstexpr const char \*k\w{1,40}\s*=",
 )}
 
 # Where the design tokens live in code — the values DESIGN.md decides, in the platform's format. A screen takes its

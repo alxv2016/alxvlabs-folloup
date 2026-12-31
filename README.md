@@ -160,8 +160,8 @@ The firmware keeps a small serial console for the bench. Type a word into a moni
 A bench build adds the hardware test, with its own screens and the words `bench`, `anim`, `pages`, `stop` and `speed`. It adds
 `gemini key <key>`, `gemini forget` and `wifi ap on|off` too, `page`, which makes the setup page's time writes with
 no phone, and `index`. Of its words, `index forget` sets the archive's index aside as a wake does, `index count` says
-what Archive would move, `index scan` times one listing of the card's folders, and `index archive` and `index restore`
-move your recordings to the card's archive folder and back.
+what Archive would move, `index scan` times one listing of the card's folders and finding the first and last file in each, and
+`index archive` and `index restore` move your recordings to the card's archive folder and back.
 The shipped firmware holds none of it. Build it with
 `idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build` and flash it with `python3 tests/bench/flash.py --build-dir build-bench`.
 

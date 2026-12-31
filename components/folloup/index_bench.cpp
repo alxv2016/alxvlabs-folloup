@@ -9,9 +9,11 @@
 //                    <total>` at the end
 //   index restore    moves every recording in the card's archive back to its list; answers `@index restored <n>`
 //   index scan       lists the card's recordings and todos folders with FatFS, one hold of the bus each, opening no
-//                    file; answers `@index scan <folder> <files> files in <ms> ms, <sized> sized, <dated> dated,
-//                    first <name> <bytes> B <yyyy-mm-dd hh:mm:ss>` for each, `@index scan <folder> 0 files in <ms>
-//                    ms` for an empty one, or `@index scan <folder> error <why>`
+//                    file, then finds its first and last file again by name, as opening one would; answers
+//                    `@index scan <folder> <files> files in <ms> ms, <sized> sized, <dated> dated, first <name>
+//                    <bytes> B <yyyy-mm-dd hh:mm:ss>; found first in <ms> ms, last in <ms> ms` for each, `-` for a
+//                    find not timed, `@index scan <folder> 0 files in <ms> ms` for an empty one, or
+//                    `@index scan <folder> error <why>`
 //
 // Any other line answers `@index error <why> (try: index forget|count|archive|restore|scan)` and changes nothing.
 // `forget` and `count` read no card: they take only the archive's own mutex. `restore` reads and moves the card's files
@@ -36,7 +38,20 @@ namespace archive = recording_archive_service;
 
 constexpr const char *kUsage = "(try: index forget|count|archive|restore|scan)";
 
-// One folder's line: what FatFS's entries gave, with the first file's FAT date and time unpacked.
+// Microseconds as milliseconds to a tenth, or "-" for a time not taken.
+const char *Ms(int64_t us, char *out, size_t size)
+{
+    if (us < 0) {
+        std::snprintf(out, size, "-");
+    } else {
+        std::snprintf(out, size, "%lld.%01lld", static_cast<long long>(us / 1000),
+                      static_cast<long long>(us % 1000 / 100));
+    }
+    return out;
+}
+
+// One folder's line: what FatFS's entries gave, with the first file's FAT date and time unpacked, and how long the
+// first and the last file took to find by name.
 void ScanFolder(const char *folder)
 {
     storage_service::FolderListing listing;
@@ -46,20 +61,20 @@ void ScanFolder(const char *folder)
         return;
     }
     if (listing.files == 0) {
-        std::printf("@index scan %s 0 files in %lld.%01lld ms\n", folder,
-                    static_cast<long long>(listing.elapsed_us / 1000),
-                    static_cast<long long>(listing.elapsed_us % 1000 / 100));
+        char whole[16];
+        std::printf("@index scan %s 0 files in %s ms\n", folder, Ms(listing.elapsed_us, whole, sizeof whole));
         return;
     }
     const unsigned date = listing.sample_date;
     const unsigned time = listing.sample_time;
-    std::printf("@index scan %s %d files in %lld.%01lld ms, %d sized, %d dated, first %s %lu B "
-                "%04u-%02u-%02u %02u:%02u:%02u\n",
-                folder, listing.files, static_cast<long long>(listing.elapsed_us / 1000),
-                static_cast<long long>(listing.elapsed_us % 1000 / 100), listing.sized, listing.dated,
+    char whole[16], first[16], last[16];
+    std::printf("@index scan %s %d files in %s ms, %d sized, %d dated, first %s %lu B "
+                "%04u-%02u-%02u %02u:%02u:%02u; found first in %s ms, last in %s ms\n",
+                folder, listing.files, Ms(listing.elapsed_us, whole, sizeof whole), listing.sized, listing.dated,
                 listing.sample_name, static_cast<unsigned long>(listing.sample_size),
                 1980 + (date >> 9), (date >> 5) & 0x0F, date & 0x1F, time >> 11, (time >> 5) & 0x3F,
-                (time & 0x1F) * 2);
+                (time & 0x1F) * 2, Ms(listing.first_stamp_us, first, sizeof first),
+                Ms(listing.last_stamp_us, last, sizeof last));
 }
 
 const char *OutcomeName(archive::ArchiveOutcome outcome)

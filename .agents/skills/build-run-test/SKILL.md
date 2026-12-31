@@ -242,8 +242,9 @@ then a line `@index archive <outcome> <moved> of <total>` before each hold after
 `index restore` moves every archived recording back, `@index restored <n>`. Archive and restore move a person's
 recordings on the card: run them only when the task asks. `index scan` changes nothing: it lists the recordings and
 todos folders with FatFS, one hold of the bus each, and answers `@index scan <folder> <files> files in <ms> ms,
-<sized> sized, <dated> dated, first <name> <bytes> B <date> <time>` for each, `@index scan <folder> 0 files in <ms>
-ms` for an empty one, or `@index scan <folder> error <why>`.
+<sized> sized, <dated> dated, first <name> <bytes> B <date> <time>; found first in <ms> ms, last in <ms> ms` for each
+(the first and the last file found by name, what opening one costs; `-` when not timed), `@index scan <folder> 0 files
+in <ms> ms` for an empty one, or `@index scan <folder> error <why>`.
 
 ```sh
 python tests/bench/console_word.py --listen 3 index forget   # then a write: a mark, a save

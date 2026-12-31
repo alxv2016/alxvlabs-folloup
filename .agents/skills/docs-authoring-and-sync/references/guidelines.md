@@ -344,6 +344,9 @@ section; a citation to another doc names it.
   shared across files** — `# the 300 ms ceiling: DESIGN §6`, `// GUIDELINES §4.5`. The reason lives in the doc once;
   every file that follows it points there. A comment may also carry the full argument at the declaration (§4.2), as
   long as it cites the doc that holds the decision.
+- **Say what a library does only as its source or its documentation says it** — rounding, a default, what an unset
+  clock gives. Read the call before describing it: FatFS's dates through ESP-IDF's `get_fattime` drop the odd second
+  and clamp a 1970 clock's year to 1980, so neither "to the nearest 2 s" nor "the clock reads 1980-01-01" is true.
 - **Never give a citation without its doc name, and never cite a line number** — a bare `§4` in code is ambiguous the
   moment a second doc exists, and a line number drifts with the next edit. Cite file and symbol for code, `DOC §n` for
   a doc.

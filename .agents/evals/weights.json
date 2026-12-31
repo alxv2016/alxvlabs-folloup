@@ -4,19 +4,19 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 22.8
+        "weight": 20.3
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 23.7
+        "weight": 21.1
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 31.8
+        "weight": 38.2
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 11.7
+        "weight": 10.4
       },
       "state": {
         "label": "Clarity of state and feedback",
@@ -1219,6 +1219,23 @@
         "short": 5,
         "human": 5,
         "next-step": 13.9
+      }
+    },
+    {
+      "at": "2026-12-30T22:45:08",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 31.8,
+      "to": 38.2,
+      "why": "taste miss",
+      "words": "Scan files should be full width like the other buttons",
+      "weights": {
+        "hierarchy": 20.3,
+        "spacing": 21.1,
+        "consistency": 38.2,
+        "balance": 10.4,
+        "state": 5,
+        "medium": 5
       }
     }
   ]
