@@ -1,6 +1,7 @@
 // The buttons' rules that need no hardware: when a held UP or DOWN steps again, when a held OK is a hold, which presses
 // nothing — it begins a recording and its release ends it (FOLLOUP_UI_PORT §14) — and when an OK is a second one, pressed before
-// the last OK's frame was drawn, and dropped; when two OKs are a double press, which locks and unlocks; and which presses a hold on input drops. Pure and constexpr, as glass_rules.h
+// the last OK's frame was drawn, and dropped; when two OKs are a double press, which locks and unlocks; and which
+// presses a hold on input drops, and which one control it lets through. Pure and constexpr, as glass_rules.h
 // is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
 // INPUT §11.1). input.cpp's keypad read is their one caller.
 
@@ -206,6 +207,8 @@ struct OkPairTick {
 struct OkDoublePress {
     int64_t first_up_us = -1;  // when the OK that waits for a second came up, or -1 when none waits
     int64_t second_since_us = -1;  // when a press began inside that window, still down, or -1
+    int64_t first_since_us = -1;   // when the waiting OK's press began
+    int64_t acts_since_us = -1;    // when the press of the OK that acts now began (DropStalePresses judges by it)
 
     constexpr bool Waiting() const { return first_up_us >= 0; }
 
@@ -232,6 +235,7 @@ struct OkDoublePress {
         second_since_us = -1;
         if (!live) {
             *this = {};
+            acts_since_us = since_us;
             return Take::kPress;
         }
         if (second && at_us - since_us < kOkDoublePressUs) {
@@ -239,8 +243,18 @@ struct OkDoublePress {
             return Take::kDouble;
         }
         const bool first_waits = Waiting();  // a second held as long as the window, or begun after it: not a second
+        acts_since_us = first_since_us;
         first_up_us = at_us;
+        first_since_us = since_us;
         return first_waits ? Take::kPressFirst : Take::kWait;
+    }
+
+    // The waiting OK presses now: another key came before its window ran out.
+    constexpr void Flush()
+    {
+        const int64_t since = first_since_us;
+        *this = {};
+        acts_since_us = since;
     }
 
     // An OK came up as the end of a hold or the chord's, or was dropped by the OK gate: no press waits on it as a second.
@@ -262,7 +276,7 @@ struct OkDoublePress {
         if (now_us - from < kOkDoublePressUs) {
             return false;
         }
-        *this = {};
+        Flush();
         return true;
     }
 };
@@ -286,6 +300,45 @@ struct PressDrop {
         const bool passes = !dropping;
         dropping = false;
         return passes;
+    }
+};
+
+// The one control input held still lets through (lvgl_display::HoldInput), as the screen holding it tells it: where a
+// finger finds it, and whether the focus ring shows on it. Settings' Stop, while Scan files runs, is the one such
+// control (DESIGN → Focus and input). One with no area lets nothing through.
+struct HeldControl {
+    int32_t x1 = 0, y1 = 0, x2 = -1, y2 = -1;  // screen px, inclusive: where a finger finds it
+    bool ringed = false;
+
+    constexpr bool Empty() const { return x2 < x1 || y2 < y1; }
+    constexpr bool TakesTouch(int32_t x, int32_t y) const { return x >= x1 && x <= x2 && y >= y1 && y <= y2; }
+    // With no ring UP, DOWN and OK pass, for the router's first press, which shows the ring and presses nothing. With
+    // it OK alone passes, and presses. OK with UP down is the power chord, which never passes.
+    constexpr bool TakesKey(Key key, bool up_down) const
+    {
+        return !Empty() && !(key == Key::kOk && up_down) && (!ringed || key == Key::kOk);
+    }
+};
+
+// Whether input is held, and the control it lets through: asked of each press as it begins.
+struct InputHold {
+    bool held = false;
+    HeldControl through = {};
+
+    constexpr bool DropsTouch(int32_t x, int32_t y) const { return held && !through.TakesTouch(x, y); }
+    // An UP or DOWN that passes is taken to ring the control, so a quick second one is dropped before LVGL has shown
+    // the ring. OK is not: held, it presses nothing and rings nothing, and UP and DOWN must still reach the router.
+    // The screen's next word on the ring stands over this.
+    constexpr bool DropsKey(Key key, bool up_down)
+    {
+        if (!held) {
+            return false;
+        }
+        if (!through.TakesKey(key, up_down)) {
+            return true;
+        }
+        through.ringed = through.ringed || key != Key::kOk;
+        return false;
     }
 };
 

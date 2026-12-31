@@ -1073,6 +1073,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   in both directions, and the first stop shows the page from its top. A swipe moves a screenful less one row. What has
   gone off the top is not drawn; what comes next shows cut at the foot (the person, 2026-12-27; Components → The kit →
   Section view). A list view still turns by whole pages.
+- **A wait with a Stop moves the page just far enough to clear Stop** — while Settings scans the card, "Stop" and its focus ring stand
+  above the wait toast as it is drawn. The page moves forward one item at a time, as far as that needs and no further, in
+  the same refresh as "Stop" and the toast. Where they are clear already it does not move (Focus and input).
 
 ## Elevation & Depth
 
@@ -1206,7 +1209,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Every press ticks, even during a refresh.** UP and DOWN move focus to the latest place; an OK pressed before the
   frame lands waits and acts where the presses before it left focus, and a second OK in that time ticks but is
   ignored. On touch, a double tap during a refresh is two taps. A press or touch made while a hands-free
-  recording's save sheet closes itself also ticks and is ignored (Exceptions → The hands-free save sheet saves as Note).
+  recording's save sheet closes itself also ticks and is ignored (Exceptions → The hands-free save sheet saves as Note). So does an OK or a
+  touch begun before the frame that ends a scan is whole, on any control: it is meant for "Stop", which is gone (Focus and input).
 - **A held UP or DOWN steps at the glass's pace** — after `motion.key-repeat-delay`, then every
   `motion.key-repeat-period`, each step drawn before the next, and each with its tick (Focus and input).
 
@@ -1280,6 +1284,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   named Network, Status, Signal, IP address and Subnet mask.
 - **Archive** — move older recordings out of the lists, still on the SD card, never "Delete", "Remove", "Clear",
   "Hide" or "Clean up" (the person, 2026-12-30, "Keep them as drawn").
+- **Scan files** — read the SD card again so the lists match it, never "Re-index", "Sync", "Refresh", "Import" or
+  "Restore"; while it runs the same button reads **Stop**.
 
 ### Labels and states
 
@@ -1411,8 +1417,8 @@ serves, reached and used by the keys and by touch.
 - **A screen holds two boxed buttons at most** (the person, 2026-11-27: "there should never be 3 buttons on screen"). A
   third option is the ghost button, a link with no box, or a chip in the content's body under the words it acts on. It
   is never a third boxed button beside the two or over them. A boxed button is the action, outline or tonal button with
-  words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not. Settings, with Archive
-  recordings, is the one screen with a third (Exceptions → Settings' third boxed button).
+  words; the keyboard's keys, chips, rows and the icon buttons inside a field or a row are not. Settings, with Scan files
+  and Archive recordings, is the one screen with a third and a fourth (Exceptions → Settings' third boxed button).
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
   tonal button (the light dither, black words, `button-tonal`), never a screen's second
   action, and the ghost button (words alone, `button-ghost`), which reads as a link. A compact button is any of them as
@@ -1812,7 +1818,7 @@ serves, reached and used by the keys and by touch.
     error, Mic off or a recorder that won't start, replaces the outcome with that error. Where the toast stands over the control that raised it, the control has no focus
     for a button to press: any button takes the toast away, rings the control and presses nothing. A finger on whatever part of it still shows leaves the toast up; a finger on the toast is
     the toast's (Exceptions → The toast covers what is under it). A press on it that now does a different job takes the toast down: Format SD's,
-    once a card is in, asks to format, and Archive recordings', once it can, asks to archive.
+    once a card is in, asks to format, Archive recordings', once it can, asks to archive, and Scan files', once it can, starts the scan.
   - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
     lasts (FOLLOUP_UI_PORT §9).
   - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
@@ -1941,7 +1947,8 @@ serves, reached and used by the keys and by touch.
   only when a request ends, and then only if the button is enabled again and the ring still rests, shown, on the half it moved to at the press. A button disabled for a cause, or by a request that ended into one (Wi-Fi lost), gets no ring back when the cause clears (Summary's Summarize;
   the person, 2026-12-06). Vibe check's Transcribe is the same: disabled while its own transcription runs, the toast showing its reason (the wait's, or an outcome that replaces it).
   When that outcome goes, after its 5 s or at the next press, and the transcription still runs, the wait shows again, so a Transcribe busy with its own request always has a toast on screen as its reason (the person, 2026-12-06).
-  Summarize's, Format SD's and Archive recordings' waits come back the same way, after a recording's outcome has replaced them.
+  Summarize's, Format SD's and Archive recordings' waits come back the same way, after a recording's outcome has replaced them; Scan files' comes back
+  the same way, and its button, reading "Stop", is never disabled.
   The focus waits on Follow up beside it and goes back when the request ends. With no Wi-Fi or Gemini it is disabled too, the cause under
   "No transcript", a half line below it, its linked reason. Another recording's transcription disables it in the same way, as a cause: no focus comes back when it ends, and its reason is the line
   there, or "Transcribing…" in the box when the idea on show is the one (Components → Vibe check).
@@ -1997,6 +2004,15 @@ serves, reached and used by the keys and by touch.
 - **While recordings archive, nothing responds**, the same way — from Archive in "Archive recordings?" to its outcome (the person, 2026-12-30:
   "Blocking, like Format SD"). Its wait counts, "Archiving… 40 of 105. Nothing responds.", a step no faster than `motion.self-update`. Only an
   Archive whose wait never shows whole on the glass gives up, after 2 minutes, as "Couldn’t archive. Try again."
+- **While the card is scanned, only Stop responds** — from Scan files to the scan's outcome (the person, 2026-12-30: "Yes, with Stop
+  (Recommended)"). For the first second nothing is drawn and every press is dropped, and a scan that ends inside it shows its outcome alone. Then, in one
+  refresh, the same button reads "Stop" and the wait counts "Scanning… 40 of 206", a step no faster than `motion.self-update`. Stop takes a press
+  once "Stop" is on the glass: a tap on it, or OK with the ring on it; with no ring, UP, DOWN or OK first rings it and presses nothing.
+  Every press away from Stop is dropped with no tick — a tap or a swipe elsewhere, UP and DOWN once it is ringed, the power chord — "Hey Sticky"
+  starts nothing, and the Sticky never sleeps. A press on Stop ticks at once. OK draws no frame of its own, so the outcome is the next; a tap draws
+  the pressed look first (Motion → Press). OK held on Stop ticks as it goes down, then stops nothing and records nothing. With the ring on Stop, the first OK
+  of a double stops the scan. As a scan that showed "Stop" ends, an OK or a touch begun before the outcome's frame is whole does nothing on any control, so a press
+  made at "Stop" never starts a new scan; UP and DOWN still move the ring.
 - **Asleep, the glass keeps what it showed** — the screen stays unchanged, with the sleep mark added to the status
   row; the lock screen's clock, when locked. The Sticky sleeps in two stages (the person's, 2026-12-23), and never while USB is plugged in:
   after 3 minutes still and untouched it sleeps, the panel off and the glass keeping its frame with the sleep mark, and a key, a touch or picking the Sticky up wakes it —
@@ -2664,13 +2680,13 @@ A setup page write sounds on the Sticky with its words on the page.
 
 ### Settings' third boxed button
 
-Settings holds three boxed buttons: Archive recordings, Format SD and Setup guide.
+Settings holds four boxed buttons: Scan files, Archive recordings, Format SD and Setup guide.
 
-- **What:** a third boxed button, against Components → Button's two at most. Archive recordings is an outline button the column wide, under the SD
-  card's status and `spacing.md` over Format SD. By touch, with the page at its end, all three show at once.
-- **Why:** the person's choice of 2026-12-30, "B: full-width button", over a chip under the status. It reads as the storage's first action, beside the
-  card's status, and its box is as large as its neighbours'.
-- **Where it stops:** Settings' Archive recordings alone (FOLLOUP_UI_PORT §15). The one black button stays Format SD.
+- **What:** a third and a fourth boxed button, against Components → Button's two at most. Scan files and Archive recordings are outline buttons the
+  column wide, under the SD card's status, Scan files first, `spacing.md` above and below it. By touch, with the page at its end, all four show at once.
+- **Why:** the person's choices of 2026-12-30: "B: full-width button" for Archive recordings, over a chip under the status, and "Scan files should be
+  full width like the other buttons". Each reads as one of the storage's actions, and its box is as large as its neighbours'.
+- **Where it stops:** Settings' Scan files and Archive recordings alone (FOLLOUP_UI_PORT §15). The one black button stays Format SD.
 
 ## Open items
 

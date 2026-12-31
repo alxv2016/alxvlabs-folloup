@@ -506,6 +506,20 @@ struct ArchiveRequest {
     uint32_t generation;   // bumps at the start, at each step of the count and at the outcome
 };
 
+// Scan files (APP_ARCHITECTURE §12): every recording on the card read again, and the lists made to match it. kStarting
+// from the press until the scan's task has started, kScanning from then to the outcome: kDone, the lists match the
+// card; kNone, it holds no recording; kStopped; kPulled, the card gone; kFailed. In every outcome but the first two
+// the lists are as they were.
+enum class FileScanPhase : uint8_t { kIdle, kStarting, kScanning, kDone, kNone, kStopped, kPulled, kFailed };
+
+struct FileScanRequest {
+    FileScanPhase phase;
+    bool told;                 // the outcome of this generation has been shown as a toast
+    uint16_t read, total;      // the recordings gone through, of how many; total 0 until that is known
+    uint16_t found, unread;    // at kDone: the lists' recordings, and those the card would not read
+    uint32_t generation;       // bumps at the press, as the wait shows, at each step of its count and at the outcome
+};
+
 struct SettingsData {
     bool wifi;                  // the Wi-Fi toggle (`s_wifi_enabled`)
     bool access_point;          // the Access point toggle (`s_access_point_mode`)
@@ -518,6 +532,7 @@ struct SettingsData {
     FormatRequest format;
     KeyNews key = {KeyNewsKind::kNone, 0, true};  // the Gemini key's latest news, from live_gemini
     ArchiveRequest archive = {ArchivePhase::kIdle, false, 0, 0, 0};
+    FileScanRequest scan = {FileScanPhase::kIdle, false, 0, 0, 0, 0, 0};
 };
 
 // Settings reads this, and Status(), and nothing else: the radio and the access point from LiveWifi, the card and the format's request from LiveSettings.
@@ -537,9 +552,27 @@ bool Formatting();
 // An Archive runs: from the yes in "Archive recordings?" until its outcome, every press is dropped as for a format.
 // Under the display's lock.
 bool Archiving();
-// Nothing responds: a format or an Archive runs. What no press starts — the wake word, a recording, the bench's
-// `route`, auto-sleep and the bench's `sleep now` — asks this, as the threshold toast does. Under the display's lock.
+// A Scan files runs, from the press to its outcome. Every press is dropped but Stop's, once "Stop" is on the glass
+// (DESIGN → Focus and input). Under the display's lock.
+bool FileScanning();
+// Nothing responds: a format, an Archive or a Scan files runs, the last but for its Stop. What no press starts — the
+// wake word, a recording, the bench's `route`, auto-sleep and the bench's `sleep now` — asks this, as the threshold
+// toast does. Under the display's lock.
 bool NothingResponds();
+// Why Scan files cannot start now, or kNone when it can: no card, or a recording transcribing. A card still being read
+// is no refusal: the scan waits for that read to end (APP_ARCHITECTURE §12). On LVGL's task.
+enum class FileScanRefusal : uint8_t { kNone, kNoCard, kTranscribing };
+FileScanRefusal CheckFileScan();
+// Scan files: started once the press's frame is on the glass, through LiveSettings' `start_scan`. False when it did
+// not.
+bool StartFileScan();
+// Stop: the scan ends once the recording it reads is read, and its outcome follows.
+void StopFileScan();
+// The wait's first second is over: the request takes the counts as they now are, for the wait to show. False when there
+// is no wait to show: the scan has ended, or has not started.
+bool ShowFileScan();
+// The screen has shown the outcome as a toast.
+void MarkFileScanTold();
 // Why Archive cannot run now, or kNone when it can, with `count` the recordings it would move: no card, the card not
 // yet read, a transcription running, or nothing past the newest 100 to move. Asks the card to be read when nothing
 // else will (APP_ARCHITECTURE §12). On LVGL's task.
@@ -572,6 +605,11 @@ struct LiveSettings {
     int (*archivable)() = nullptr;
     int (*told_mark)() = nullptr;
     void (*keep_mark)(int mark) = nullptr;
+    // Scan files: StartFileScan's, StopFileScan's, ShowFileScan's and MarkFileScanTold's.
+    bool (*start_scan)() = nullptr;
+    void (*stop_scan)() = nullptr;
+    bool (*show_scan)() = nullptr;
+    void (*scan_told)() = nullptr;
 };
 void SetLiveSettings(const LiveSettings *live);
 

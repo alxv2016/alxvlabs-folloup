@@ -453,11 +453,17 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Archive keeps the newest 100 recordings and every older open follow-up and open To-do; the Sticky never archives by itself; the control is in Settings, the button "Archive recordings" | `[P]` 2026-12-30 | The person's answers to the UX brief: "Newest 100 + open", "Archive older in Settings" (APP_ARCHITECTURE §12) |
 | "Archive older recordings in Settings." is told once 25 recordings can be archived, then once at each 25 more | `[P]` 2026-12-30 | The person: "25+ can move" |
 | While recordings archive, nothing responds, as during a format | `[P]` 2026-12-30 | The person: "Blocking, like Format SD" |
-| Archive recordings is an outline button the column wide between the SD card's status and Format SD, Settings' third boxed button (DESIGN → Exceptions) | `[P]` 2026-12-30 | The person, over a chip: "B: full-width button" |
+| Archive recordings is an outline button the column wide between the SD card's status and Format SD, a boxed button beyond Settings' two (DESIGN → Exceptions) | `[P]` 2026-12-30 | The person, over a chip: "B: full-width button" |
 | "Archive older recordings in Settings." also waits while the Sticky's card or the keyboard is open | `[P]` 2026-12-30 | The person: "Yes, wait for them too" |
 | Archive's words are the draft's 18 strings | `[P]` 2026-12-30 | The person, shown the dialog's five lines: "Keep them as drawn" |
 | "Archive older recordings in Settings."'s last mark comes down only after a full 25 drop: told at 50, it is told at 50 again only once the count has fallen to 25 or below | `[P]` 2026-12-30 | The person, over the mark falling to the next 25 below: "After a full 25 drop" |
 | A recording Archive refuses, a file of its name being in the archive, stays listed with no message, and the outcome counts what moved: "Archived 104 recordings", or "Nothing to archive. The newest 100 stay." when every pick was refused | `[P]` 2026-12-30 | The person: "Report what moved". "Try again for the rest." would send them to a retry with nothing to move (APP_ARCHITECTURE §12) |
+| Scan files is a button the column wide, first under the SD card status and above Archive recordings, so Settings has four boxed buttons (DESIGN → Exceptions) | `[P]` 2026-12-30 | The person, shown a link under the status beside it: "Scan files should be full width like the other buttons" |
+| Format SD's focus ring goes while its own two-line message stands at the page's end | `[P]` 2026-12-31 | The person, shown the built screen: "Leave it (Recommended)" |
+| A scan can be stopped part way: the button reads "Stop", and it alone responds | `[P]` 2026-12-30 | The person: "Yes, with Stop (Recommended)" |
+| A scan makes the lists match the card; a stopped or failed one leaves them as they were | `[P]` 2026-12-30 | The person: "Match the card (Recommended)", and "Yes to both" on the brief |
+| Scan files asks no confirmation, is never disabled, and nothing else responds while it runs | `[P]` 2026-12-30 | The person's "Yes to both" on the brief, which proposed all three |
+| Scan files' words are the string table's (§15, Scan files) | `[P]` 2026-12-30 | The person's "Yes, approve" on `scan_files_strings1`, kept outside the repo |
 
 ---
 
@@ -1047,8 +1053,9 @@ None in the glass.
 - **Network, Voice, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
   - **While the access point is on, its network, password and address stand as their own block under the row**: `caption` on three 32 px lines at the name's x, `pair-md` under the name's line box: "Join" and the name, "Password" and the password, "Then open" and the address. The words are option A of the access point's description strings, and the host frame `g3_ap_on` is 0 px against mock `ap_password_mock1`. The longest line is 21 characters of the 27 the column holds. The password shows in clear while the access point is on, and the lines go with it off. The logic's side is in The access point, below.
   - **Voice stands lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
-- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar. Under the status stand three buttons the column wide: Archive recordings, a secondary one, `md` under it; Format SD, a primary one, `md` under that; and Setup guide, a secondary one, `step-gap` under it (`archive_mock1`, kept outside the repo, form B; DESIGN → Exceptions → Settings' third boxed button).
-- **The walk** is Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+- **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar.
+- **Four buttons the column wide stand under the status**, in this order: Scan files, Archive recordings and Format SD, each `md` under what is above it, then Setup guide, `step-gap` under Format SD. Format SD is the primary one, the others secondary (`scan_files_mock1`, form A, and `archive_mock1`, form B, kept outside the repo; DESIGN → Exceptions → Settings' third boxed button).
+- **The walk** is Wi-Fi, Access point, Mic, Wake word, Scan files, Archive recordings, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
 
 ### Voice and the page's turn
 
@@ -1056,11 +1063,11 @@ None in the glass.
 
 - **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 348 and 412 with the access point off.
 - **While Mic is off**, Wake word is disabled and shows its remembered On or Off in the disabled face with "Mic is off" under its name.
-- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0, 56, 120 or 184 px with the access point off, and at 0, 56, 120 or 282 with it on. At the top, the Storage status and Archive recordings show under Voice, Format SD is cut at the foot, taking no tap, and Setup guide is past it. The last position leaves 60 px of white under Setup guide, with the access point on or off. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
+- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0, 56, 120, 184 or 240 px with the access point off, and at 0, 56, 120, 282 or 338 with it on. At the top with the access point off, the Storage status and Scan files show under Voice, Archive recordings is cut at the foot, taking no tap, and Format SD and Setup guide are past it. With it on, Scan files is too (`[D]`). The last position leaves 36 px of white under Setup guide, with the access point on or off. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
 - **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; [INPUT §11.2](../.agents/skills/input-and-feedback/references/input.md#112-pages)). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
 - **A toast stands over the page's lowest rows and buttons** (DESIGN → Exceptions → The toast covers what is under it), and the focused control it covers has no ring while it does (§9).
-  - **Archive recordings' refusals cover it** where it stands low: one place under the top, where the keys ring it. So there OK draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings Archive recordings again and does nothing else: no second try, no error sound, no step. A tap on the card only takes it away, so a tap on the card over the button presses nothing (`TestArchiveRefusals`, `TestTapOnToast` `[HOST]`).
-  - **Format SD stands clear above every toast with the page at its end**, where the keys stand it to ring Format SD and a swipe stands it. So there its "no card" toast leaves it ringed, a second OK says it again and DOWN steps on (`TestFormatNoCard` `[HOST]`). With the access point off and the keys having left the page one place under the top, Format SD is whole at y 632 to 695 and takes a tap, and a two-line toast, from y 600, covers it (`[D]`, from `settings.cpp`'s positions).
+  - **A refusal of Scan files or of Archive recordings covers the button** where the keys ring it with the access point off: Scan files at y 552 to 615 under a card of two or three lines, Archive recordings at 504 to 567 under one of three. With it on, Scan files is ringed at 424 to 487, clear of the card (`[D]`). Where covered, OK draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings the button again and does nothing else: no second try, no error sound, no step. A tap on the card only takes it away, so a tap on the card over a button presses nothing (`TestScanRefusals`, `TestArchiveRefusals`, `TestTapOnToast` `[HOST]`).
+  - **Format SD's two-line toasts reach its ring at the page's end.** There it stands at y 528 to 591 and a two-line card from y 600, inside the 10 px the toast keeps for a ring. So "No SD card. Insert one to format it." and "Couldn’t format the SD card. Try again." take the ring off until they go, and the next OK, UP or DOWN only takes the card down and rings it (`[P]` 2026-12-31, "Leave it (Recommended)"); "SD card formatted", one line, leaves it ringed (`TestFormatNoCard`, `TestFormatDone` `[HOST]`). With the page at 184, where the keys ring Archive recordings, Format SD is whole at y 584 to 647 and takes a tap, and a two-line toast covers its foot (`[D]`, from `settings.cpp`'s positions).
   - **A card put in leaves either "no card" toast standing** until a press or its 5 s. A press that then reaches its button asks, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard`, `TestArchiveRefusals` `[HOST]`).
 
 ### What each control does
@@ -1068,10 +1075,31 @@ None in the glass.
 - **The toggles** write the model, which keeps the earlier firmware's coupling (§5). The status bar follows the two: the Wi-Fi glyph says phone setup while the access point is on, and the Gemini star shows while Wi-Fi is on. The bar is the live one on every screen, so a toggle's result stays on Home. The Access point toggle on turns Wi-Fi on first, and Wi-Fi off turns the access point off, in the model (`SetAccessPoint`, `SetWifi`). **If the service refuses the radio, the access point stays off, with no description** (`set_access_point(on && Radio())`; the toggle is `live_wifi`'s, §19, The access point), pinned by `TestAccessPointNeedsRadio` in `settings_lvgl_test`.
 - **Archive recordings** is the next section's.
 - **Format SD** is the rows of §5: no card is an error toast raised by the button, and a card opens the kit's dialog "Format SD card?" ("Everything on the card goes for good.") on Cancel, with Cancel and the destructive Format. A second OK or tap on the button says it again and draws nothing, and the focus moving off takes it away; where the toast covers the button, a second OK only takes the toast down. Format starts the request: the button is disabled and reads "Formatting…", and the wait toast "Formatting SD card… About N seconds. Nothing responds." is its linked reason, three lines (§5, §19). A transcription's outcome or an access point failure can replace the wait, and when that toast goes, at the next press or after its 5 s, the wait comes back while the format still runs (`OnToastGone`, as Vibe check's, §10; "Leave as is", §5).
-- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). The outcome's card stands clear of Format SD and its ring, so it is ringed at once (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0.
+- **The ring waits on Setup guide** while Format SD is disabled, as Summarize's does (§9), and goes back to Format SD when the format ends. The wait's card stands over Setup guide, so it holds that ring while it stands; `SetButtonOff` counts a ring the toast holds as still there (`widgets::ToastHoldsRing`). A success's one-line card stands clear of Format SD and its ring, so it is ringed at once; a failure's two lines hold the ring until the card goes (`TestFormatDone` `[HOST]`). "Formatting…" in the kit's disabled face reads right on a V2.0.
 - **The outcome** is told once as a toast, with the sound a toast makes (§5): "SD card formatted", "Couldn’t format the SD card. Try again." or "Couldn’t format: no SD card. Insert one and try again." The card is empty again after a success, unchanged after a failure and gone after the second; the footer's mic follows the card.
 - **Telling is in `Enter` and `Exit`** (`router::MakeScreen`). A screen built again while the wait lasts tells the wait again, and one built after the outcome tells nothing (`MarkFormatTold`, as the transcription's news is, §11). An outcome that lands while another screen covers Settings stays untold and is told when Settings is on top again, with its sound once. A format's outcome never lands so: nothing covers Settings while a format runs, and once the card is asked a format ends only with its outcome (§19, A format waits for its card). `TestOutcomeUnderCover` pins the rule by pushing a screen as no press can.
 - **Setup guide** opens Welcome over Settings, on its first card (§18); Skip and Done return to Settings.
+
+### Scan files
+
+**Scan files reads every recording on the card again, and while it runs the same button reads "Stop", the one control that responds** (APP_ARCHITECTURE §12, Scan files; `scan_files.cpp`; `[P]` 2026-12-30, §5).
+
+- **It is never disabled.** With no card it answers "No SD card. Insert one to scan it.", and while a recording transcribes "A recording is transcribing. Try again when it’s done.", each an error toast the button raised, and starts nothing. With a recording waiting to be saved it answers "Couldn’t scan the SD card. Try again.", as Archive fails there. While a format or an Archive runs a press does nothing and says nothing.
+- **For the first second nothing is drawn** and every press is dropped. A scan that ends inside it shows only its outcome.
+- **Then, in one refresh**, the button reads "Stop", the wait toast reads "Scanning… 40 of 206" ("Scanning…" until the total is known), and the page moves only as far as Stop and its ring need to stand above the wait. The wait is one line, so a start by keys moves nothing, and a tap from the page's top moves it to 56. The count steps at most every 5 s. A wait another toast stood in for comes back as that toast goes.
+- **Stop takes a press once "Stop" is on the glass.** A tap on it, or OK with the ring on it, stops the scan; with no ring the first UP, DOWN or OK only rings it. A press anywhere else is dropped. OK ticks and draws no frame of its own; a tap ticks and draws the pressed look. OK held ticks, then does nothing. A press begun on "Stop" never starts a new scan, even when the scan ends under it.
+- **The outcome, the button's "Scan files" and the presses' return are one refresh**, the focus still on the button. A card of two or three lines covers the button's foot where the page did not move, and takes its ring off until it goes (`scan_files_strings1`, kept outside the repo).
+
+| Outcome | Toast | Kind, sound |
+| --- | --- | --- |
+| Done | "Found 206 recordings" or "Found 1 recording" | done, success |
+| Some unreadable | "Found 205 recordings.", then "1 couldn’t be read." | done, success |
+| The card holds none | "No recordings found" | info, success |
+| Stopped | "Scan stopped.", then "Nothing changed." | info, success |
+| The card gone | "Couldn’t scan: no SD card. Insert one and try again." | error |
+| Failed, or not one recording read | "Couldn’t scan the SD card. Try again." | error |
+
+`settings_lvgl_test`'s `TestScan…` functions pin these `[HOST]`. A V1.0 has shown Done and Stopped, by keys, on the bench and the shipping build, and OK held on "Stop" across a scan's end doing nothing (`[MEAS]` 2026-12-31). The other endings, a finger on "Stop" and a V2.0 are not yet seen on a board.
 
 ### Archive recordings
 
@@ -1089,10 +1117,11 @@ None in the glass.
 
 **Settings reads `Settings()`, `Status()` and `Voice()` and nothing else.** Its Voice toggles write `SetMic` and `SetWakeWord`, which keep at once (§20).
 
-- **The data is `SettingsData`:** the two toggles, the access point's name and address, the card, its free words and used share, the `FormatRequest` (phase, failure, generation and whether it is told) and the `ArchiveRequest` (phase, moved of total, generation and whether it is told). The functions are `Settings()`, `SetWifi`, `SetAccessPoint`, `StartFormat` and `MarkFormatTold`, and for Archive `CheckArchive`, `StartArchive` and `MarkArchiveTold`; a format lands as a success, a failure or no card. The news reads `ArchivableCount` and `ArchiveToldMark`.
+- **The data is `SettingsData`:** the two toggles, the access point's name and address, and the card with its free words and used share. It holds three requests, each with a phase, a generation and whether it is told. `FormatRequest` adds the failure, `ArchiveRequest` the count moved of total, and `FileScanRequest` the count read of total, found and unreadable.
+- **The functions** are `Settings()`, `SetWifi` and `SetAccessPoint`; `StartFormat` and `MarkFormatTold`; `CheckArchive`, `StartArchive` and `MarkArchiveTold`; and `CheckFileScan`, `StartFileScan`, `StopFileScan`, `ShowFileScan` and `MarkFileScanTold`. A format lands as a success, a failure or no card. The news reads `ArchivableCount` and `ArchiveToldMark`.
 - **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag are the model's own (§4), and the access point is live (§19, The access point).
 - **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`, with the password while the access point is on. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
-- **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, the format and its outcome, and Archive's count, move and told mark (APP_ARCHITECTURE §12).
+- **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, the format and its outcome, Archive's count, move and told mark, and Scan files' counts, Stop and outcome (APP_ARCHITECTURE §12).
 
 ### Differences from the approved draw
 
@@ -1111,7 +1140,8 @@ None in the glass.
 **These are built from the approved words and rules and judged on the built sheets, not counted against a frame.**
 
 - The wait, the three outcomes and the no-card press, over Setup guide and the footer's tiles; Format SD in its disabled face; and the card after a format (`settings_built_states`).
-- Archive recordings, its dialog, wait, outcomes, refusals and the news on Home are drawn (`archive_mock1`, form B): the host's frames of 24 states are 0 px against it.
+- Archive recordings, its dialog, wait, outcomes, refusals and the news on Home are drawn (`archive_mock1`, form B). Scan files now stands Settings' buttons lower than that draft has them, so Settings' frames are not counted against it.
+- Scan files' button, wait, endings and refusals are drawn (`scan_files_mock1`, form A) with placeholder words; the words built are `scan_files_strings1`'s.
 - **New to the kit:** the `glyph_sd_card` mark (`Glyph::kSdCard`, cut by `make_marks.py`). Registered in DESIGN (Components → Icons).
 
 ---
@@ -1947,6 +1977,24 @@ one look the same, and a failure told before a later success would be false.
   `TestFormatGivesUp` in `settings_lvgl_test` `[HOST]`).
 - **The give-up's lock** waits only behind a frame already waiting on the bus: no format worker holds it then.
 
+### Scan files' live side
+
+**The press holds input, the engine reads on its own task, and a timer on LVGL's task lands what it tells** (APP_ARCHITECTURE §12, Scan files; the screen is §15, Scan files).
+
+| What | How it is built |
+| --- | --- |
+| The start | `StartFileScan` holds input and calls `archive::StartScan` once the press's frame is whole (`AfterNextFrame`), so the scan's first hold of the shared bus does not delay that frame. |
+| The numbers | The scan's handler runs on `arc_scan` with no LVGL lock and only notes them. `PollFileScan`, an LVGL timer of 100 ms that lives from the press to the outcome, steps the count on the glass at most every 5 s and lands the outcome. The status task has no part in it: its poll is 2 s, and reading a card just put in keeps it busy about 20 to 30 s (APP_ARCHITECTURE §12's open items). |
+| The panel's turn | A V1.0 draws a small change in about 12 scans (STICKY_EPAPER_WAVEFORMS §4.2), each taking the shared bus. With the engine's 50 ms rests alone the panel gets about one scan a hold, so a frame takes 10 s or more to be whole (`[D]`). So before each hold the handler waits for them (`RefreshBusy`), 1.5 s at most, never after a Stop nor at the end. |
+| Stop opens | Once the frame that shows it is whole (`AfterNextFrame`), logged as "Scan files: Stop takes presses". |
+| A press begun on "Stop" as the scan ends | It reaches nothing (`DropStalePresses`): OK and a finger are judged by when they went down, until the frame that turns the button back is whole, or 100 ms with no frame. This holds on every control. UP and DOWN pass. |
+| The one control let through | `HoldInput` takes a `HeldControl`: Stop's place and whether it is ringed. The watcher passes a finger inside it, and a key only as the router would use it, one first press to ring it, then OK; OK with UP down is the power chord and never passes (`InputHold`, `key_rules.h`). The group's focus is frozen and the view held (`HoldSectionView`). |
+| What else is refused | `NothingResponds()` covers a scan as it does a format: Record, the wake word, `route` and sleep. The card reads as busy only inside a hold of the bus, so in the scan's rests this keeps a recording out, and the hold on input keeps the chord out. |
+| A scan that cannot start | A task that fails to start is told as failed. One never asked to start within 2 minutes, the press's frame never whole, is given up as failed. Either way input is let go. |
+| Not closed | The reset button and the power pulled, as for a format (above). |
+
+`TestScan…` in `settings_lvgl_test`, `TestInputHold` in `key_rules_test`, `TestRouteWhileScanning` in `folloup_lvgl_test`, `TestScanHoldsSleep` in `auto_sleep_lvgl_test` and `input_lvgl_test`, on the real `input.cpp`, pin it `[HOST]`. On a V1.0 "Stop" takes presses 2.0 to 2.9 s after the scan's press, and the outcome's toast comes 0.25 to 0.35 s after the scan ends, 0.8 s beside a clean-up refresh (`[MEAS]` 2026-12-31).
+
 ### The microphone
 
 **`microphone_service` and `pdm_mic` come over with the old's names, and `microphone_service` is the one owner of the
@@ -2335,8 +2383,8 @@ the first part of the setup page's slice; the page served on it is the next subs
   `ap_fail_mock2`). On LVGL's next pass `live_wifi` calls `settings::AccessPointFailed` in place of `StorageChanged`.
   With Settings on top and no overlay, that one call draws the toggle Off and tells the error Toast, `Access point
   didn’t start. Try again.`, with `sound.error`, in one partial. Any press takes it away, and it leaves by itself
-  after its 5 s. Under another screen or an
-  overlay it is not told, nor over a format's outcome, which is told only once.
+  after its 5 s. It is not told under another screen or an overlay, nor over the outcome of a format, an Archive or a
+  scan, nor over an Archive's or a scan's wait.
 - **The board stays awake while it is on**: auto-sleep's busy holds the chip out of light sleep (the old's
   `kWifiAccessPoint`), as a light sleep would take it off the air under a phone (`live_sleep.cpp`).
 - **A device on it is logged by its association id**, never its MAC (SECRETS §8). Four phones at once, channel 1
@@ -2847,8 +2895,8 @@ does.**
 
 - **Covered** means another screen or an overlay over Settings, or a recording open or being saved, so no toast
   sounds into the clip (The setup page's cue). A held refusal is dropped if it clears first.
-- **What holds it on top:** a format running, and any toast on Settings but the key's own news
-  (`OtherToastShowing`). That is a format's wait and outcome, and the error a press raised, such as Format SD's "No SD
+- **What holds it on top:** a format, an Archive or a scan running, a scan's silent first second included, and any
+  toast on Settings but the key's own news (`OtherToastShowing`). That is a format's wait and outcome, and the error a press raised, such as Format SD's "No SD
   card" or a refused Mic or Wake word flip. It is any news a recording or its transcription ends with too: "Recording
   saved" and every other, a recording too short or with no speech, and "Mic is off" from a hold refused. The rule is
   read from the toast standing, so a new outcome needs no list. The unlock sound and a press still at work hold it

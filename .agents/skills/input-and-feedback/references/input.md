@@ -55,13 +55,18 @@ each press, and queues each change for LVGL to replay (§11.1; `components/lvgl_
 
 - **The watcher runs above LVGL's task**, so a press made while a refresh holds LVGL's task is still read, ticked
   within 100 ms and kept; LVGL replays the queue when the refresh ends, and a short press inside a refresh is never
-  lost and moves focus once.
+  lost and moves focus once. An exception is a control that changes under the person, Scan files' Stop turning
+  back: an OK or a finger that went down before the changed frame is whole reaches nothing (`DropStalePresses`).
 - **A press is queued only with room left for its release**, so a release is never lost; a change that finds no room
   is read again at the next poll.
-- **A hold on input drops every press that begins under it** (`HoldInput`; `PressDrop` in `key_rules.h`): no tick,
-  nothing queued, up to its release, and a bench `key` word presses nothing; a press already down when the hold began
-  still ends, and a held UP or DOWN stops stepping. It is for a wait no press may cut through, Format SD's
-  (FOLLOUP_UI_PORT §19).
+- **A hold on input drops every press that begins under it, but those on the one control a screen names**
+  (`HoldInput`; `PressDrop` and `InputHold` in `key_rules.h`). A dropped press makes no tick and queues nothing, up to
+  its release, and a bench `key` word presses only what the hold lets through. A press already down when the hold began still ends, and a held
+  UP or DOWN stops stepping. The hold is for a wait. Format SD's and Archive's name no control, so nothing cuts through.
+  Scan files' names its Stop, once "Stop" is on the glass (FOLLOUP_UI_PORT §15 and §19).
+- **The control let through takes a finger inside it, and the keys the router would use** (`HeldControl`): with no ring,
+  one first UP, DOWN or OK, which rings it; with the ring, OK. The screen hands its place over again whenever the
+  layout or the ring changes. OK with UP down never passes, and no double press is read under a hold.
 - **The watcher is the only reader of the GT911 and the key pins** — no screen reads a pin or the touch bus itself.
 - **LVGL sees two input devices**: a keypad (`LV_INDEV_TYPE_KEYPAD`) that takes `LV_KEY_PREV` for UP, `LV_KEY_NEXT` for
   DOWN and `LV_KEY_ENTER` for OK, bound to the top screen's or overlay's focus group; and a pointer

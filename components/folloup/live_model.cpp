@@ -946,6 +946,8 @@ bool ReadStorage(StorageReading *out)
 
 // The Archive's request Settings tells, under the display's lock: started on LVGL's task, ended on the status task.
 ArchiveRequest s_archive = {ArchivePhase::kIdle, false, 0, 0, 0};
+// Scan files' request, likewise.
+FileScanRequest s_file_scan = {FileScanPhase::kIdle, false, 0, 0, 0, 0, 0};
 
 // Settings() reads the card through this, under the display's lock.
 void ReadSettingsStorage(SettingsData *data)
@@ -956,6 +958,7 @@ void ReadSettingsStorage(SettingsData *data)
     data->format = s_format;
     data->key = live_gemini::News();
     data->archive = s_archive;
+    data->scan = s_file_scan;
 }
 
 // The card is asked to format only once Settings' wait is whole on the glass (lvgl_display::AfterNextFrame): the
@@ -1379,9 +1382,204 @@ bool PollArchive()
     return drawn;
 }
 
+// --- Scan files (APP_ARCHITECTURE §12) ------------------------------------------------------------------------------
+// The scan reads on a task of its own, which tells its numbers with no LVGL lock: they are noted here and landed by a
+// timer of LVGL's own, made at the press, not by the status task, which a card just put in keeps busy for about 24 s.
+// From the press to the outcome every press is dropped (HoldInput); the screen lets its Stop through once "Stop" is
+// on the glass.
+
+constexpr int kNoScanOutcome = -1;
+constexpr uint32_t kFileScanPollMs = 100;                        // the outcome is on the glass this soon after the end
+constexpr int64_t kFileScanStartBoundUs = 120LL * 1000 * 1000;   // no task by then: given up as failed
+constexpr int64_t kFileScanStepUs = 5LL * 1000 * 1000;           // the count steps at most this often
+constexpr uint32_t kFileScanPanelStepMs = 20;                    // the scan's wait for the panel, in steps
+constexpr uint32_t kFileScanPanelWaitMs = 1500;                  // and at its longest
+std::atomic<bool> s_file_scanning = false;      // from the press to the outcome landed
+std::atomic<bool> s_file_scan_due = false;      // pressed, the scan's task not started yet
+std::atomic<bool> s_file_scan_stopped = false;  // Stop was asked: the scan's task waits for no panel
+std::atomic<int> s_file_scan_read = 0, s_file_scan_total = 0, s_file_scan_found = 0, s_file_scan_unread = 0;
+std::atomic<int> s_file_scan_outcome = kNoScanOutcome;
+int64_t s_file_scan_start_us = 0, s_file_scan_step_us = 0;  // under the display's lock
+lv_timer_t *s_file_scan_poll = nullptr;                     // under the display's lock
+
+void PollFileScan(lv_timer_t *timer);
+
+// A V1.0 draws a small change by about a dozen scans, each taking the bus the scan's holds take: with holds 50 ms apart
+// the panel got one or so a second, and a frame was 10 s or more from whole. So the scan's task waits here, between two
+// holds and under no lock, until the scans are done — kFileScanPanelWaitMs at most, then it reads on. Never busy on a
+// V2.0.
+void LetThePanelFinish()
+{
+    for (uint32_t waited = 0;
+         waited < kFileScanPanelWaitMs && !s_file_scan_stopped && lvgl_display::RefreshBusy();
+         waited += kFileScanPanelStepMs) {
+        vTaskDelay(pdMS_TO_TICKS(kFileScanPanelStepMs));
+    }
+}
+
+// On the scan's task, before each hold and at the end.
+void OnFileScanProgress(const archive::ScanProgress &progress, void *)
+{
+    s_file_scan_read = progress.read;
+    s_file_scan_total = progress.total;
+    s_file_scan_found = progress.found;
+    s_file_scan_unread = progress.unread;
+    if (progress.outcome != archive::ScanOutcome::kReading) {
+        s_file_scan_outcome = static_cast<int>(progress.outcome);  // last: the counts are read after it
+        return;                                                    // no hold follows: nothing to wait for
+    }
+    LetThePanelFinish();
+}
+
+// Once the press's frame is whole (lvgl_display::AfterNextFrame), so the scan's first hold of the bus the panel shares
+// holds that frame back no longer than the press's own drawing.
+void BeginFileScan()
+{
+    if (!s_file_scan_due.exchange(false)) {
+        return;
+    }
+    s_file_scan.phase = FileScanPhase::kScanning;
+    if (!archive::StartScan(OnFileScanProgress, nullptr)) {
+        ESP_LOGW(kTag, "Scan files: not started");
+        s_file_scan_outcome = static_cast<int>(archive::ScanOutcome::kFailed);
+    }
+}
+
+// Scan files, on LVGL's task with the lock held. A recording waiting to be saved holds the one AfterNextFrame slot,
+// so a scan then fails at once, as Archive does. False while a scan, an Archive or a format runs.
+bool StartFileScanLive()
+{
+    if (s_file_scanning || s_archiving || s_format.phase == FormatPhase::kStarted) {
+        return false;
+    }
+    const uint32_t generation = s_file_scan.generation + 1;
+    if (s_record_save_due) {
+        ESP_LOGW(kTag, "Scan files: refused: a recording is waiting to be saved");
+        s_file_scan = {FileScanPhase::kFailed, false, 0, 0, 0, 0, generation};
+        return true;
+    }
+    s_file_scan_poll = lv_timer_create(PollFileScan, kFileScanPollMs, nullptr);
+    if (s_file_scan_poll == nullptr) {
+        ESP_LOGE(kTag, "Scan files: no timer to land it");
+        s_file_scan = {FileScanPhase::kFailed, false, 0, 0, 0, 0, generation};
+        return true;
+    }
+    s_file_scan_outcome = kNoScanOutcome;
+    s_file_scan_stopped = false;
+    s_file_scan_read = s_file_scan_total = s_file_scan_found = s_file_scan_unread = 0;
+    s_file_scan_start_us = s_file_scan_step_us = esp_timer_get_time();
+    s_file_scan = {FileScanPhase::kStarting, false, 0, 0, 0, 0, generation};
+    s_file_scanning = true;
+    s_file_scan_due = true;
+    lvgl_display::HoldInput(true);
+    lvgl_display::AfterNextFrame(BeginFileScan);
+    ESP_LOGI(kTag, "Scan files: pressed");
+    return true;
+}
+
+void StopFileScanLive()
+{
+    if (!s_file_scanning) {
+        return;
+    }
+    ESP_LOGI(kTag, "Scan files: Stop");
+    if (s_file_scan_due.exchange(false)) {
+        s_file_scan_outcome = static_cast<int>(archive::ScanOutcome::kStopped);
+    } else {
+        (void)archive::StopScan();  // none running: its outcome is noted already
+    }
+    s_file_scan_stopped = true;  // after StopScan: a wait it ends is followed by the scan seeing the Stop
+}
+
+uint16_t ScanCount(const std::atomic<int> &count)
+{
+    return static_cast<uint16_t>(std::clamp(count.load(), 0, static_cast<int>(UINT16_MAX)));
+}
+
+bool ShowFileScanLive()
+{
+    if (s_file_scan.phase != FileScanPhase::kScanning || s_file_scan_outcome != kNoScanOutcome) {
+        return false;
+    }
+    s_file_scan.read = ScanCount(s_file_scan_read);
+    s_file_scan.total = ScanCount(s_file_scan_total);
+    ++s_file_scan.generation;
+    s_file_scan_step_us = esp_timer_get_time();
+    return true;
+}
+
+void FileScanTold()
+{
+    s_file_scan.told = true;
+}
+
+FileScanPhase PhaseOf(archive::ScanOutcome outcome)
+{
+    switch (outcome) {
+    case archive::ScanOutcome::kDone:
+        return FileScanPhase::kDone;
+    case archive::ScanOutcome::kNone:
+        return FileScanPhase::kNone;
+    case archive::ScanOutcome::kStopped:
+        return FileScanPhase::kStopped;
+    case archive::ScanOutcome::kNoCard:
+    case archive::ScanOutcome::kPulled:
+        return FileScanPhase::kPulled;
+    case archive::ScanOutcome::kReading:
+    case archive::ScanOutcome::kFailed:
+        break;
+    }
+    return FileScanPhase::kFailed;
+}
+
+// Under the display's lock: the outcome lands, presses act again with it, and Settings draws both.
+void LandFileScan(int outcome)
+{
+    lv_timer_delete(s_file_scan_poll);
+    s_file_scan_poll = nullptr;
+    s_file_scan = {PhaseOf(static_cast<archive::ScanOutcome>(outcome)),
+                   false,
+                   ScanCount(s_file_scan_read),
+                   ScanCount(s_file_scan_total),
+                   ScanCount(s_file_scan_found),
+                   ScanCount(s_file_scan_unread),
+                   s_file_scan.generation + 1};
+    s_file_scanning = false;
+    s_archivable_due = true;
+    lvgl_display::HoldInput(false);  // with the outcome: the next press acts on the frame that tells it
+    (void)settings::StorageChanged();
+}
+
+// LVGL's timer from the press to the outcome, on its task under its lock: the count stepped on the glass, or the
+// outcome landed, whether or not Settings is on the glass. A scan whose task was never started by
+// kFileScanStartBoundUs, the press's frame never whole, is given up as failed.
+void PollFileScan(lv_timer_t *)
+{
+    const int64_t now = esp_timer_get_time();
+    if (s_file_scan_due && now - s_file_scan_start_us >= kFileScanStartBoundUs && s_file_scan_due.exchange(false)) {
+        ESP_LOGE(kTag, "Scan files: never started; given up as failed");
+        s_file_scan_outcome = static_cast<int>(archive::ScanOutcome::kFailed);
+    }
+    const int outcome = s_file_scan_outcome;
+    const uint16_t read = ScanCount(s_file_scan_read);
+    const uint16_t total = ScanCount(s_file_scan_total);
+    const bool stepped = (read != s_file_scan.read || total != s_file_scan.total) &&
+                         now - s_file_scan_step_us >= kFileScanStepUs;
+    if (outcome != kNoScanOutcome) {
+        LandFileScan(outcome);
+    } else if (stepped) {
+        s_file_scan.read = read;
+        s_file_scan.total = total;
+        ++s_file_scan.generation;
+        s_file_scan_step_us = now;
+        (void)settings::StorageChanged();
+    }
+}
+
 constexpr LiveSettings kLiveSettings = {
     ReadSettingsStorage, StartFormatLive, FormatTold,        live_gemini::MarkNewsTold, ArchivableNow,
-    StartArchiveLive,    ArchiveTold,     ArchivableCounted, ReadArchiveMark,           KeepArchiveMark};
+    StartArchiveLive,    ArchiveTold,     ArchivableCounted, ReadArchiveMark,           KeepArchiveMark,
+    StartFileScanLive,   StopFileScanLive, ShowFileScanLive, FileScanTold};
 
 // Home filled from the model and shown. FillHome writes what Home() returns, so it takes the lock a screen reads
 // under — unless Home is not built yet, at boot.

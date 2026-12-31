@@ -12,7 +12,8 @@ components/folloup/home.cpp components/folloup/footer.cpp components/folloup/sti
 components/folloup/followups.cpp components/folloup/timeline_page.cpp components/folloup/news.cpp
 components/folloup/request_button.cpp components/folloup/notes.cpp components/folloup/todos.cpp
 components/folloup/details.cpp components/folloup/record.cpp components/folloup/summary.cpp components/folloup/vibe.cpp
-components/folloup/settings.cpp components/folloup/network_details.cpp components/folloup/wifi.cpp
+components/folloup/settings.cpp components/folloup/scan_files.cpp
+components/folloup/network_details.cpp components/folloup/wifi.cpp
 components/folloup/time_page.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp
 components/folloup/auto_sleep.cpp components/folloup/lock_screen.cpp components/folloup/hands_free.cpp
 components/folloup/archive_news.cpp

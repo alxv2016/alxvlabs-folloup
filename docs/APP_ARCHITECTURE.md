@@ -50,7 +50,7 @@ down at the board — never at a feature.**
 | `components/epaper` | The glass as both controllers present it: the `Panel` interface and the SPI bus they share | ESP-IDF's drivers |
 | `components/ssd1677`, `components/ssd2677` | Each display controller's driver, in Seeed's command sequences — the refreshes are [STICKY_EPAPER_WAVEFORMS](STICKY_EPAPER_WAVEFORMS.md) | `epaper` |
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's eight sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format; the microphone's listener (`StartListening`, `ReadLevel`, `StopListening`) reads levels through `microphone_service`, which owns the channel and `PDM_EN` (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `microphone_service`, `design_tokens` — the sounds' note type is the tokens' |
-| `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus; LVGL's allocator, PSRAM first (`lv_mem_psram.cpp`, §7) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
+| `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press but those on the one control a screen may name, Scan files' Stop (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus; LVGL's allocator, PSRAM first (`lv_mem_psram.cpp`, §7) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the title bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
 | `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as the agent deck's widgets are from its theme (`widgets/include/widgets/widgets.h` says what the deck is), with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
@@ -940,34 +940,40 @@ when the news is told: [FOLLOUP_UI_PORT §15](FOLLOUP_UI_PORT.md#15-how-settings
 - **The yes holds input** (`lvgl_display::HoldInput`) and calls `archive::StartArchive` once the wait's frame is
   whole. A recording waiting to be saved fails it at once.
 - **The status task lands each count and the outcome** under the display's lock.
-- **`folloup::NothingResponds()` covers a format and an archive** for Record, the wake word, `route` and sleep.
+- **`folloup::NothingResponds()` covers a format, an archive and a scan from Settings** for Record, the wake word, `route` and sleep.
 - **The news' last mark is NVS `app_state/arch_told`**, a u8 of the mark over 25, read at `kBoardUp`
   (`archive_rules.h`).
 
 ### Scan files
 
 **Scan files reads every recording on the card again and makes the lists match the card, all or nothing: they change
-only once the whole card is read** (`archive::StartScan`, `StopScan`). Only the bench build starts it, by `index scan
-files`; Settings has no button for it yet. The person's choices of 2026-12-30 (`[P]`): "Yes, with Stop" and "Match the
-card".
+only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings' Scan files starts and stops it
+(FOLLOUP_UI_PORT §15, §19), and on the bench build so does `index scan files`. The person's choices of 2026-12-30
+(`[P]`): "Yes, with Stop" and "Match the card".
 
 | What | The rule |
 | --- | --- |
-| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
+| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0's panel, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
 | What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next listing to finish. |
 | What becomes the index | What it read, built aside and swapped in at the end. A recording written meanwhile keeps what the write gave it (`s_touched`). The flash's copy is written only when something changed or no index stood. The archive's event handler, which redraws Home and the lists, is told when something changed, no index stood, or the index was still the flash's copy. |
 | What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: the index set aside, another read adopted, or a write with no index to follow it (`s_scan_stands`). A remount also sets the index aside, as any mount does. |
 | Stop | Read between two recordings, inside a hold too, so it waits for one recording at most. |
 | A file that does not read | A `.json` on the card that will not read, or holds no metadata, is counted and skipped. When not one recording reads, the scan failed, and is never told as an empty card. A transcript that will not read costs the recording its words alone: it takes the snippet the index held for it on this card, or none. |
-| With other work | It waits for any other read of the card to end first. A scan and an Archive each refuse to start beside the other, and `archive::Reading()` is true throughout. The card reads as busy in every hold and not in the 50 ms rests: a hold of OK to record or the power-off chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
+| With other work | It waits for any other read of the card to end first. A scan and an Archive each refuse to start beside the other, and `archive::Reading()` is true throughout. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_UI_PORT §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
 | A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
 
-**A scan of 209 recordings takes 17.0 s on a V1.0** (`[MEAS]` 2026-12-31, the bench build): 18 holds, the longest
-1.02 s. Eight scans took 16.7 to 17.3 s and five Stops 61 to 244 ms, the longest beside a clean-up refresh. A recording with words is two files to open, and
-finding them in a folder this full takes most of the time (`[D]`, from `index scan`'s times to find a file). So a scan
-grows with the square of the count: up to about 6.5 minutes at 1,000 recordings (`[D]`, the search taken as all of
-it). The panel's clean-up refresh comes late during a scan, about 11 to 13 s after a press, against 3.4 to 5.3 s with
-none running (`[MEAS]`, two presses each).
+**From Settings, a scan of 209 recordings takes 19.4 to 19.9 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and
+shipping builds): 17 or 18 holds, the longest 1.04 s, with the waits for the panel between them. Eight presses on Stop
+ended their scans in 10 to 135 ms.
+
+- **The bench's `index scan files` does not wait for the panel**: 17.0 s, eight scans at 16.7 to 17.3 s (`[MEAS]`
+  2026-12-31).
+- **Without that wait the panel falls behind.** Its clean-up refresh comes 11 to 13 s after a press, against 3.4 to
+  5.3 s with no scan running (`[MEAS]`, two presses each), and "Stop" never took a press while a scan ran (`[MEAS]`
+  2026-12-31, four presses in three scans).
+- **A scan grows with the square of the count**: up to about 6.5 minutes at 1,000 recordings, the waits not counted
+  (`[D]`, the search taken as all of it). A recording with words is two files to open, and finding them in a folder this
+  full takes most of the time (`[D]`, from `index scan`'s times to find a file).
 
 ### What the stress walk measured
 
@@ -1071,6 +1077,7 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 | The internal RAM a boot's first listing after a write takes, about 104 B a recording: read from the code, likely each list's second buffer (`s_lists[].buffers` in `live_model.cpp`), whose words are snippets under 512 B, which land in internal RAM. Measured with whole transcripts in the lists | Open | A heap trace across a boot's first and second listing after a write, on the bench build |
 | A write whose scan on the worker fails or cannot start: the lists hold the write, and Home's counts lack it until the next write or scan | Open, by choice: an event after a failed scan would mark the card read | A scan that tells the handler of its failure apart from its counts |
 | Two reads of the whole card at once after a wake: a write whose scan starts on the worker can leave the lists due, and the status task then lists the card itself while the scan runs, so the read took 31.9 s (`[MEAS]` 2026-12-31, the V1.0, one read) | Open | The planned check after a wake, not built: one listing of the card's folders held against the index, in place of the whole read. Then `index forget` and a follow-up mark, with one read of the card in the log |
+| Scan files pressed while the read after a boot, or of a card just put in, still runs: the scan waits for that read, which rests 50 ms between its holds and never waits for the panel, so "Stop" may open only as that read ends. Read from the code; two walks reached Settings only after the read | Open | The quick check at boot, not built, which takes that read away; or a walk that starts a scan within 15 s of a boot |
 | A press during the read after a wake: how long its frame and a second write wait for the bus. Read from the code, no longer than the hold under way, up to 2.27 s; a partial frame logs no time at the default level | Open | A walk that times a press's frame and a second write during that read, with the refresh's debug log on the bench build |
 | A transcript on the card that will not read, with no words to take for it (a card just put in, or a boot with no flash copy): the listing is not kept, and Archive answers "Still reading the SD card. Try again soon." for as long as the file stays unreadable. Read from the code | Open | A walk with a damaged transcript file, and the person's word if Archive should do otherwise |
 | Scan files with a card pulled part way or as its last hold ends, a file that will not read, and a hold of OK or the power-off chord during it: each seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card and the keys during `index scan files` |

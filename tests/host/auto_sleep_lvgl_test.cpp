@@ -472,6 +472,38 @@ void TestFormatHoldsSleep()
     Check(!Asleep(), "a press wakes it");
 }
 
+// A scan of the card holds sleep off from its press, before its task starts too, as a format does (APP_ARCHITECTURE
+// §12, Scan files).
+void TestScanHoldsSleep()
+{
+    world::usb = true;
+    Run(rules::kStillWindowUs + kPollUs);
+    Check(folloup::StartFileScan() && folloup::FileScanning() && world::FrameWaiting() && !world::ScanRunning(),
+          "Scan files pressed: the scan's task starts after the next frame");
+    Check(app_hooks::RunConsoleWord("sleep now"), "`sleep now` is a word");
+    Run(kPollUs);
+    Check(!Asleep() && world::FrameWaiting(),
+          "`sleep now` before the scan starts sleeps nothing, and leaves its frame waiting");
+    world::usb = false;
+    Run(rules::kPanelSleepUs + kPollUs);
+    Check(!Asleep(), "nor does the count, 3 min still and untouched");
+    FrameDrawn();
+    Check(world::ScanRunning(), "the frame starts the scan");
+    Run(rules::kPanelSleepUs + kPollUs);
+    Check(!Asleep(), "and while the card is scanned, nothing sleeps");
+    world::ScanEnds(recording_archive_service::ScanOutcome::kDone, 1);
+    s_ms += rules::kPollMs;
+    lv_timer_handler();  // the scan's own timer lands it, on LVGL's task
+    Check(!folloup::FileScanning(), "the outcome ends the scan");
+    folloup::MarkFileScanTold();
+    Run(rules::kPanelSleepUs + kPollUs);
+    FrameDrawn();
+    Check(Asleep(), "then the count sleeps it");
+    PressNow(Press::kOk);
+    Run(kPollUs);
+    Check(!Asleep(), "a press wakes it");
+}
+
 // A toast's outcome leaves by itself after `motion.toast-dwell` (DESIGN → Components → The kit → Toast): sleep waits
 // for it, so the glass is never held with it, and one that lands while the panel sleeps keeps its whole dwell for the
 // wake.
@@ -713,6 +745,7 @@ int main()
     TestNoAccelerometer();
     TestBench();
     TestFormatHoldsSleep();
+    TestScanHoldsSleep();
     TestToast();
     TestWakingPressKeepsToast();
     TestWakeFrameStartsDwell();

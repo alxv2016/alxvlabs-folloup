@@ -13,6 +13,7 @@
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
+#include "scan_files.h"
 #include "timeline_page.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -67,7 +68,6 @@ constexpr const char *kArchivedOne = "Archived 1 recording";
 constexpr const char *kArchiveNothing = "Nothing to archive. The newest 100 stay.";
 constexpr const char *kArchiveNoCard = "No SD card. Insert one to archive.";
 constexpr const char *kArchiveUnread = "Still reading the SD card. Try again soon.";
-constexpr const char *kArchiveTranscribing = "A recording is transcribing. Try again when it\xE2\x80\x99s done.";
 constexpr const char *kArchiveStopped = "Archived %d of %d. Try again for the rest.";
 constexpr const char *kArchiveFailed = "Couldn\xE2\x80\x99t archive. Try again.";
 constexpr const char *kArchiveGone = "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.";
@@ -98,13 +98,14 @@ constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
 constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
 constexpr int32_t kDescH = 3 * kCaptionLine;
 // Storage: the status, `step-gap` under its heading: the SD card in a `spacing.icon` box, `xs`, then the bar and under it its words as Home's tracker has them, so the status is as tall as the bar, `xs` and a
-// line. Archive recordings `md` under it, Format SD `md` under that and Setup guide `step-gap` under that, each the
-// column wide. Archive recordings is the screen's third boxed button (DESIGN → Exceptions, Settings' third boxed
-// button).
+// line. Scan files `md` under it, Archive recordings and Format SD each `md` under the one before, and Setup guide
+// `step-gap` under that, each the column wide. Scan files and Archive recordings are the screen's third and fourth
+// boxed buttons (DESIGN → Exceptions, Settings' third boxed button).
 constexpr int32_t kStatusH = dt::kSpacingProgress + dt::kSpacingXs + kCaptionLine;
 constexpr int32_t kBarX = dt::kSpacingIcon + dt::kSpacingXs;
 constexpr int32_t kStatusY = kHeadingBlock + dt::kSpacingStepGap;
-constexpr int32_t kArchiveY = kStatusY + kStatusH + dt::kSpacingMd;
+constexpr int32_t kScanY = kStatusY + kStatusH + dt::kSpacingMd;
+constexpr int32_t kArchiveY = kScanY + kRowH + dt::kSpacingMd;
 constexpr int32_t kFormatY = kArchiveY + kRowH + dt::kSpacingMd;
 constexpr int32_t kSetupY = kFormatY + kRowH + dt::kSpacingStepGap;
 constexpr int32_t kStorageH = kSetupY + kRowH;
@@ -151,8 +152,13 @@ bool Moving(const SettingsData &data)
     return data.archive.phase == ArchivePhase::kMoving;
 }
 
+// A Scan files runs: nothing responds but its Stop (scan_files.h).
+bool Scanning(const SettingsData &data)
+{
+    return data.scan.phase == FileScanPhase::kStarting || data.scan.phase == FileScanPhase::kScanning;
+}
+
 const char *ArchiveWaitWords(const ArchiveRequest &request);
-bool ToastSays(const char *words);
 
 void LinkReason(const SettingsData &data);
 
@@ -239,6 +245,8 @@ void OnToastGone()
     } else if (Moving(Settings())) {
         ShowNews(s.p.root, widgets::ToastKind::kWait, ArchiveWaitWords(Settings().archive), kFooterToastLowest);
         LinkReason(Settings());
+    } else if (Scanning(Settings())) {
+        scan_files::ShowWaitAgain();
     } else if (OnTop(s.p.root) && KeyNewsHeld() && s_key_after == nullptr) {
         StartKeyAfterPress();
     }
@@ -249,6 +257,7 @@ void OnRootDelete(lv_event_t *e)
     if (lv_event_get_target_obj(e) == s.p.root) {
         widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
         StopKeyAfterPress();
+        scan_files::Forget();
         s = State{};
     }
 }
@@ -289,13 +298,6 @@ void OnAccessPointToggled(lv_event_t *e)
 void TellNotKept(const widgets::ToggleRow &row, const char *words)
 {
     widgets::ShowToast(s.p.root, widgets::ToastKind::kError, words, kFooterToastLowest, row.toggle, row.root);
-}
-
-// Whether the toast standing says `words`.
-bool ToastSays(const char *words)
-{
-    const lv_obj_t *label = widgets::ToastShowing() ? widgets::ToastNow().words : nullptr;
-    return label != nullptr && std::strcmp(lv_label_get_text(label), words) == 0;
 }
 
 // The flip was kept, so a toast still saying this switch did not turn goes: its own press left it standing.
@@ -350,7 +352,7 @@ void OnFormatAnswered(bool accepted, void *)
 // Format SD with no card says so, as the earlier firmware's button stays enabled and answers it (`page_input_runtime.cpp`); with one, it asks first and opens on Cancel.
 void OnFormat(lv_event_t *)
 {
-    if (s.p.root == nullptr || Busy(Settings())) {
+    if (s.p.root == nullptr || Busy(Settings()) || Scanning(Settings())) {
         return;
     }
     if (!Settings().card) {
@@ -380,7 +382,7 @@ const char *ArchiveRefusalWords(ArchiveRefusal refusal)
     case ArchiveRefusal::kUnread:
         return kArchiveUnread;
     case ArchiveRefusal::kTranscribing:
-        return kArchiveTranscribing;
+        return words::kStillTranscribing;
     case ArchiveRefusal::kNothing:
     case ArchiveRefusal::kNone:
         break;
@@ -405,7 +407,7 @@ void OpenArchiveDialog(int count)
 // saying how many would move, and opens on Cancel (APP_ARCHITECTURE §12).
 void OnArchive(lv_event_t *)
 {
-    if (s.p.root == nullptr || Moving(Settings())) {
+    if (s.p.root == nullptr || Moving(Settings()) || Scanning(Settings())) {
         return;
     }
     int count = 0;
@@ -417,12 +419,17 @@ void OnArchive(lv_event_t *)
         widgets::ShowToast(s.p.root, kind, ArchiveRefusalWords(refusal), kFooterToastLowest, s.p.archive);
         return;
     }
-    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveUnread) || ToastSays(kArchiveTranscribing) ||
+    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveUnread) || ToastSays(words::kStillTranscribing) ||
         ToastSays(kArchiveNothing)) {
         widgets::ClearToast();  // what an earlier press was told is no longer true
     }
     s.archive_count = count;
     OpenArchiveDialog(count);
+}
+
+void OnScan(lv_event_t *)
+{
+    scan_files::Pressed();
 }
 
 // Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_UI_PORT §5, §18).
@@ -658,7 +665,7 @@ void BuildVoice()
     s.wake_host = lv_obj_get_parent(s.p.wake_word.root);
 }
 
-// Storage: the heading, the SD card's status, then Archive recordings, Format SD and Setup guide.
+// Storage: the heading, the SD card's status, then Scan files, Archive recordings, Format SD and Setup guide.
 void BuildStorage()
 {
     lv_obj_t *section = widgets::MakeSection(s.p.view);
@@ -673,6 +680,7 @@ void BuildStorage()
     s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, kSdCard);
     lv_obj_set_pos(s.p.sd_label, kBarX, dt::kSpacingProgress + dt::kSpacingXs);
     s.p.sd_free = ui::NewLine(s.status, ui::Type::kCaption, "");
+    s.p.scan = Button(section, scan_files::kScanFiles, widgets::ButtonVariant::kOutline, kScanY, OnScan);
     s.p.archive = Button(section, kArchive, widgets::ButtonVariant::kOutline, kArchiveY, OnArchive);
     s.p.format = Button(section, kFormatSd, widgets::ButtonVariant::kAction, kFormatY, OnFormat);
     s.p.setup_guide = Button(section, kSetupGuide, widgets::ButtonVariant::kOutline, kSetupY, OnSetupGuide);
@@ -704,6 +712,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     BuildStorage();
 
     s.p.footer = MakeFooterAtFoot(root, Here::kSettings);
+    scan_files::Begin(root, s.p.view, s.p.scan);
 
     const SettingsData &data = Settings();
     Apply(data, Status());
@@ -724,6 +733,7 @@ void Enter(void *)
     widgets::SetToastGone(OnToastGone);
     s.generation_seen = false;
     s.archive_seen = false;
+    scan_files::Enter();
     const SettingsData &data = Settings();
     Apply(data, Status());
 }
@@ -764,13 +774,14 @@ bool StorageChanged()
 
 namespace {
 
-// Whether the toast standing is a format's or an Archive's outcome, told once and never again.
+// Whether the toast standing is a format's, an Archive's or a scan's outcome, told once and never again.
 bool StorageOutcomeShowing()
 {
     const ArchivePhase archive = Settings().archive.phase;
     const bool archived =
         archive != ArchivePhase::kIdle && archive != ArchivePhase::kMoving && ToastSays(s.archive_words);
-    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone) || archived;
+    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone) || archived ||
+           scan_files::OutcomeShowing();
 }
 
 // Whether a toast stands on Settings that is not the key's own news: a format's wait or outcome, any news a recording or its transcription ends with,
@@ -812,8 +823,8 @@ bool Recording()
 void TellKey(const SettingsData &data)
 {
     const KeyNews &news = data.key;
-    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || Moving(data) || OtherToastShowing() ||
-        Recording() || s_key_after != nullptr) {
+    if (news.kind == KeyNewsKind::kNone || news.told || Busy(data) || Moving(data) || Scanning(data) ||
+        OtherToastShowing() || Recording() || s_key_after != nullptr) {
         return;
     }
     if (lock_screen::UnlockSounding()) {
@@ -866,10 +877,10 @@ bool AccessPointFailed()
     if (!s.active || !ShowIfStale()) {
         return false;
     }
-    // A format's or an Archive's outcome standing on the glass keeps it: it is told only once, and the toggle Off says
-    // the rest (FOLLOUP_UI_PORT §19, The access point). So does an Archive's wait, the one thing that says why nothing
-    // responds.
-    if (StorageOutcomeShowing() || Moving(Settings())) {
+    // A format's, an Archive's or a scan's outcome standing on the glass keeps it: it is told only once, and the toggle
+    // Off says the rest (FOLLOUP_UI_PORT §19, The access point). So does an Archive's or a scan's wait, the one thing
+    // that says why nothing responds.
+    if (StorageOutcomeShowing() || Moving(Settings()) || Scanning(Settings())) {
         return false;
     }
     // The toggle's revert and the toast are one pass on LVGL's task: the display takes its frame after both, so the
@@ -915,6 +926,7 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
         s.archive_generation = data.archive.generation;
         TellArchive(data.archive);
     }
+    scan_files::Show(data.scan, s.active);
     if (s.active) {
         TellKey(data);  // after the format's news, which it never takes the place of
         LinkReason(data);  // the wait toast's words exist only once it is told, on the screen on top

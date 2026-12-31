@@ -408,8 +408,8 @@ bool StartClip()
         return false;  // nothing starts while a dialog, a sheet, the keyboard or the Sticky is open
     }
     if (NothingResponds()) {
-        // Nothing responds while a format or an Archive runs, and nothing sounds: an OK down before its yes and held
-        // past it, or a phrase heard as it began, would cover Settings with the recording and its sheet
+        // Nothing responds while a format, an Archive or a Scan files runs, and nothing sounds: an OK down before its
+        // start and held past it, or a phrase heard as it began, would cover Settings with the recording and its sheet
         // (FOLLOUP_UI_PORT §19, Settings' storage and Format SD).
         return false;
     }

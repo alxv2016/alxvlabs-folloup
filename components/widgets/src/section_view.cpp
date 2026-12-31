@@ -23,6 +23,7 @@ struct State {
     int position = 0;                // the one it stands at, an index into `offsets`
     int32_t spare = 0;               // the room under the last section that lets the view stand at the last offset, px
     bool swiping = false;            // a swipe is handing the focus on: the view stays where the swipe put it
+    bool held = false;               // HoldSectionView
 };
 
 State *Of(lv_obj_t *band)
@@ -157,7 +158,7 @@ void OnStopFocused(lv_event_t *e)
         return;  // the view is being deleted: LVGL frees its state before its controls, whose removal can move the focus
     }
     lv_indev_t *acting = lv_indev_active();
-    if (s->swiping || (acting != nullptr && lv_indev_get_type(acting) == LV_INDEV_TYPE_POINTER)) {
+    if (s->held || s->swiping || (acting != nullptr && lv_indev_get_type(acting) == LV_INDEV_TYPE_POINTER)) {
         return;  // the view never moves under a finger: it moves for a key, and for a swipe by the swipe's own measure
     }
     lv_obj_t *target = lv_event_get_target_obj(e);
@@ -208,6 +209,9 @@ void OnStopFocused(lv_event_t *e)
 void Turn(lv_obj_t *band, int32_t dir)
 {
     State *s = Of(band);
+    if (s->held) {
+        return;
+    }
     const int32_t travel = s->view - kRow;
     const int want = std::clamp(dir > 0 ? std::max(AtMost(s, At(s) + travel), s->position + 1)
                                         : std::min(AtLeast(s, At(s) - travel), s->position - 1),
@@ -347,6 +351,32 @@ void UpdateSectionView(const SectionView &view)
         lv_obj_add_event_cb(stop, OnStopFocused, LV_EVENT_FOCUSED, band);
     }
     Show(band, AtMost(s, shown));
+}
+
+void HoldSectionView(const SectionView &view, bool held)
+{
+    Of(view.root)->held = held;
+}
+
+void StandSectionViewClear(const SectionView &view, lv_obj_t *control, int32_t y)
+{
+    lv_obj_t *band = view.root;
+    State *s = Of(band);
+    lv_obj_t *item = ItemOf(band, control);
+    if (item == nullptr) {
+        return;
+    }
+    lv_obj_update_layout(band);
+    lv_area_t at{};
+    lv_obj_get_coords(control, &at);
+    int position = s->position;
+    while (position + 1 < Positions(s) && at.y2 + kReach >= y + s->offsets[static_cast<size_t>(position)] - At(s) &&
+           s->offsets[static_cast<size_t>(position) + 1] <= TopOf(item)) {
+        ++position;
+    }
+    if (position != s->position) {
+        Show(band, position);
+    }
 }
 
 int SectionViewPosition(const SectionView &view)

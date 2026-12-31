@@ -10,7 +10,7 @@ void Install();
 
 // One look, what the timer runs and what a test calls: tells the news when it is due and nothing is in its way — a
 // recording, a transcription, a toast standing, a dialog, a sheet, the Sticky, the keyboard, the lock screen or its
-// unlock sound, Settings, Welcome, a format or an Archive, a key or a finger down. Under the LVGL lock.
+// unlock sound, Settings, Welcome, a format, an Archive or a Scan files, a key or a finger down. Under the LVGL lock.
 void Poll();
 
 }  // namespace folloup::archive_news

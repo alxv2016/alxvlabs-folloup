@@ -9,6 +9,8 @@ struct Display {};
 void LockSharedBus();
 void UnlockSharedBus();
 bool UsbPresent();
+esp_err_t PowerTouch(bool on);  // input_lvgl_test defines it and TouchBus
+void *TouchBus();
 esp_err_t PowerOff();
 esp_err_t EnterDeepSleep(bool keep_panel_powered = false);
 esp_err_t LightSleepUntilOk();

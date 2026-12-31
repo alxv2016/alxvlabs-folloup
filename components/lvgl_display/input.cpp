@@ -49,6 +49,9 @@ std::atomic<int64_t> s_ok_since{0};
 std::atomic<bool> s_step_held[2] = {};
 std::atomic<int64_t> s_step_since[2] = {};
 std::atomic<bool> s_input_held{false};  // HoldInput: presses that begin now are dropped by the watcher
+InputHold s_hold;        // HoldInput's word and the one control it lets through; under s_hold_lock
+std::mutex s_hold_lock;  // written on any task, read on the input task and a bench press's
+OkGate s_stale;          // DropStalePresses', on LVGL's task: OK and a finger pressed before the change was drawn
 // InputDown: each pin and the touch panel as the watcher last read them, whatever became of the press — queued, swallowed by the gate or
 // dropped by HoldInput — so a press LVGL never sees still counts as a key or a finger down.
 std::atomic<bool> s_pin_down[3] = {};
@@ -75,11 +78,13 @@ std::atomic<void (*)()> s_double_pressed{nullptr};  // OK pressed twice: runs on
 std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_UI_PORT §19)
 void (*s_ok_key)(bool down) = nullptr;  // SetOkKeyHook: OK's key down and up, on LVGL's task
 
-// Whether OK pressed twice means something now: the lock's answer, asked on the input task at a press and on LVGL's at a release.
+// Whether OK pressed twice means something now: the lock's answer, asked on the input task at a press and on LVGL's at
+// a release. Never while input is held: the one OK a hold lets through presses at its release, and no pair locks over
+// the wait.
 bool DoubleLive()
 {
     bool (*live)() = s_double_live;
-    return live != nullptr && live();
+    return !s_input_held && live != nullptr && live();
 }
 
 // Tells the gate of a press that begins, or of a touch's move; true when it swallows the press.
@@ -92,6 +97,20 @@ bool Gated(Press press)
 Press PressOfKey(uint32_t key)
 {
     return key == LV_KEY_PREV ? Press::kUp : key == LV_KEY_NEXT ? Press::kDown : Press::kOk;
+}
+
+// Whether a key press that begins now is dropped by a hold on input; UP's pin makes an OK the power chord's.
+bool KeyDropped(Key key)
+{
+    std::lock_guard<std::mutex> lock(s_hold_lock);
+    return s_hold.DropsKey(key, s_pin_down[0]);
+}
+
+// Likewise a touch, by where it lands.
+bool TouchDropped(int32_t x, int32_t y)
+{
+    std::lock_guard<std::mutex> lock(s_hold_lock);
+    return s_hold.DropsTouch(x, y);
 }
 
 // Every button's press, before LVGL turns UP and DOWN into focus moves that no object sees.
@@ -169,11 +188,14 @@ TouchPoint ReadPanelUnlessRestarting(const TouchPoint &last)
 // the change for LVGL, ticking on a press — or follows a press input held drops to its release (`drop`).
 void WatchTouch(TouchPoint &touch, PressDrop &drop)
 {
-    const TouchPoint next = ReadPanelUnlessRestarting(touch);
+    TouchPoint next = ReadPanelUnlessRestarting(touch);
     s_finger_down = next.pressed;
     const bool edge = next.pressed != touch.pressed;
+    if (edge && next.pressed) {
+        next.since_us = esp_timer_get_time();  // the contact's moves and lift carry it on
+    }
     const bool moved = next.pressed && (next.x != touch.x || next.y != touch.y);
-    const bool held = s_input_held;
+    const bool held = edge && next.pressed && TouchDropped(next.x, next.y);
     const bool swallowed = edge && next.pressed && !held && Gated(Press::kTouch);
     const bool passes = !edge ? drop.Continues() : next.pressed ? drop.Begins(held || swallowed) : drop.Ends();
     if (swallowed) {
@@ -230,7 +252,7 @@ void WatchTask(void *)
             if (down == was[i]) {
                 continue;
             }
-            const bool held = s_input_held;
+            const bool held = down && KeyDropped(KeyOf(keys[i]));
             const bool swallowed = down && !held && Gated(PressOfKey(keys[i]));
             if (!(down ? drop[i].Begins(held || swallowed) : drop[i].Ends())) {
                 if (swallowed) {
@@ -281,9 +303,25 @@ void ReadTouchNow(lv_indev_data_t *data)
     data->state = s_last.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+// The stale gate opens at the end of the first frame after DropStalePresses, never while a V1.0's scans still drive it.
+void UpdateStale()
+{
+    if (!RefreshBusy()) {
+        s_stale.Update(LastRefreshEndUs(), esp_timer_get_time());
+    }
+}
+
 void ReadTouch(lv_indev_t *indev, lv_indev_data_t *data)
 {
+    const bool was_down = s_last.pressed;
     ReadTouchNow(data);
+    UpdateStale();
+    // A stale finger is told as up, and LVGL waits for its lift: a press it already holds is lost, never clicked.
+    // Before the hook, so a stale press takes no ring either.
+    if ((was_down || s_last.pressed) && !s_stale.Admits(s_last.since_us)) {
+        lv_indev_wait_release(indev);
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
     if (ReadHook hook = s_touch_hook; hook != nullptr) {
         hook(indev, data);
     }
@@ -310,7 +348,8 @@ struct Keypad {
     bool enter_pending = false;  // an OK's release pressed: LVGL is given its press, then its release
     bool enter_sent = false;     // the pending OK's press has gone out
     OkHold ok_hold;              // the OK press a hold has already taken: it records and never presses
-    OkGate ok_gate;              // drops an OK pressed before the last OK's frame was drawn
+    int64_t stale_hold_us = -1;  // when the press of a hold taken and never told began (DropStalePresses)
+    OkGate ok_gate;             // drops an OK pressed before the last OK's frame was drawn
     UpOkChord chord;             // OK pressed while UP is held: its OK presses and holds nothing
     OkDoublePress double_press;  // the OK that waits for a second: it presses once the window has run out, or never, when a second comes
     KeyRepeat repeat;            // the held UP or DOWN
@@ -321,7 +360,8 @@ Keypad s_pad;
 
 // A hold still down: taken once it has lasted kOkHoldUs, whether or not LVGL saw it begin, so its release presses nothing. It
 // tells the app it has begun — a recording starts — and never goes back (DESIGN → Focus and input). Held is read first: the
-// watcher writes the press's start before it.
+// watcher writes the press's start before it. One begun at what has since changed (DropStalePresses) is taken and never
+// told, neither its beginning nor its end.
 void TakeOkHold(Keypad &pad)
 {
     const bool held = s_ok_held;
@@ -329,7 +369,12 @@ void TakeOkHold(Keypad &pad)
     if (pad.chord.Spent(since)) {
         return;  // the chord's OK records nothing
     }
-    if (pad.ok_hold.WhileDown(held, since, esp_timer_get_time()) && s_hold_began != nullptr) {
+    if (!pad.ok_hold.WhileDown(held, since, esp_timer_get_time())) {
+        return;
+    }
+    if (!s_stale.Admits(since)) {
+        pad.stale_hold_us = since;
+    } else if (s_hold_began != nullptr) {
         s_hold_began();
     }
 }
@@ -360,9 +405,11 @@ void SendStepPress(Keypad &pad, lv_indev_data_t *data)
 }
 
 // An OK that is no hold and that the gate lets through comes up: pressed at once where a double press means nothing, else it waits for a second
-// (OkDoublePress). The second of a pair tells the app, and neither OK presses.
+// (OkDoublePress). The second of a pair tells the app, and neither OK presses; a pair whose first began at what has
+// since changed (DropStalePresses) tells nothing.
 void TakeOkUp(Keypad &pad, const KeyEvent &e)
 {
+    const int64_t first_since_us = pad.double_press.first_since_us;  // read before Up forgets the pair
     switch (pad.double_press.Up(e.since_us, e.at_us, DoubleLive())) {
     case OkDoublePress::Take::kWait:
         break;
@@ -372,7 +419,7 @@ void TakeOkUp(Keypad &pad, const KeyEvent &e)
         pad.enter_sent = false;
         break;
     case OkDoublePress::Take::kDouble:
-        if (void (*pressed)() = s_double_pressed; pressed != nullptr) {
+        if (void (*pressed)() = s_double_pressed; pressed != nullptr && s_stale.Admits(first_since_us)) {
             pressed();
         }
         break;
@@ -386,7 +433,7 @@ bool FlushWaitingOk(Keypad &pad, const KeyEvent &e, lv_indev_data_t *data)
     if (!e.pressed || e.key == LV_KEY_ENTER || !pad.double_press.Waiting()) {
         return false;
     }
-    pad.double_press = {};
+    pad.double_press.Flush();
     if (xQueueSendToFront(s_key_events, &e, 0) != pdTRUE) {
         return false;
     }
@@ -402,6 +449,11 @@ void TakeOkRelease(Keypad &pad, const KeyEvent &e)
     const OkHold::Ending hold = pad.ok_hold.EndsAt(e.since_us, e.at_us);
     if (hold.ended) {
         pad.double_press.Dropped(e.since_us);
+        // One begun at what has since changed tells nothing: judged here when this release is the first to see it, and
+        // already by TakeOkHold when that took it.
+        if (hold.began_here ? !s_stale.Admits(e.since_us) : e.since_us == pad.stale_hold_us) {
+            return;
+        }
         // A hold ended before the read saw it begin tells both, in order; a hold the read did see begin tells only its end.
         if (hold.began_here && s_hold_began != nullptr) {
             s_hold_began();
@@ -492,7 +544,12 @@ void ReadKeysNow(lv_indev_data_t *data)
 {
     Keypad &pad = s_pad;
     pad.ok_gate.Update(LastRefreshEndUs(), esp_timer_get_time());
+    UpdateStale();
     TakeOkHold(pad);
+    // Here, so an OK that waited for a second is judged too.
+    if (pad.enter_pending && !pad.enter_sent && !s_stale.Admits(pad.double_press.acts_since_us)) {
+        pad.enter_pending = false;  // made at what has since changed: nothing is pressed (DropStalePresses)
+    }
     if (pad.enter_pending) {
         SendPendingEnter(pad, data);
         return;
@@ -650,8 +707,15 @@ void SetKeyObserver(void (*seen)(uint32_t key))
     s_key_seen = seen;
 }
 
-void HoldInput(bool held)
+void DropStalePresses()
 {
+    s_stale.Sent(esp_timer_get_time());
+}
+
+void HoldInput(bool held, const HeldControl *through)
+{
+    std::lock_guard<std::mutex> lock(s_hold_lock);
+    s_hold = {held, through != nullptr ? *through : HeldControl{}};
     s_input_held = held;
 }
 
@@ -757,10 +821,10 @@ void BenchUp(uint32_t key, int64_t began)
 void PressButton(Button button, bool hold, uint32_t hold_ms)
 {
     constexpr int64_t kPastHoldUs = 100 * 1000;  // a hold that clearly passes it
-    if (s_key_events == nullptr || s_input_held) {
+    const uint32_t key = KeyOfButton(button);
+    if (s_key_events == nullptr || KeyDropped(KeyOf(key))) {
         return;  // held: dropped as the watcher drops a press that begins now
     }
-    const uint32_t key = KeyOfButton(button);
     const bool ok = key == LV_KEY_ENTER;
     if (Gated(PressOfKey(key))) {
         Tick();  // swallowed, as the watcher swallows a pin's press: it ticks and presses nothing

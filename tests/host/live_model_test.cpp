@@ -309,10 +309,13 @@ bool FlushCache()
     return s_flush_ok;
 }
 void RefreshAsync() { ++s_async_refreshes; }
-// Archive is settings_lvgl_test's (TestArchiveWait and the rest): here nothing can be counted and none starts.
+// Archive and Scan files are settings_lvgl_test's (TestArchiveWait, TestScanStart and the rest): here nothing can be
+// counted and neither starts.
 int CountArchivable() { return -1; }
 bool Reading() { return false; }
 bool StartArchive(ArchiveHandler, void *) { return false; }
+bool StartScan(ScanHandler, void *) { return false; }
+bool StopScan() { return false; }
 // As the archive's own: a scan that reads the card tells the handler, one that fails does not.
 bool Refresh(bool in_holds)
 {
@@ -629,7 +632,8 @@ bool Lock(uint32_t)
 }
 void Unlock() { ++s_unlocks; }
 void AfterNextFrame(void (*run)()) { s_after_frame = run; }
-void HoldInput(bool held) { s_input_held = held; }
+void HoldInput(bool held, const HeldControl *) { s_input_held = held; }
+bool RefreshBusy() { return false; }  // the scan's wait for the panel is settings_lvgl_test's
 esp_err_t SleepPanel()
 {
     s_leave_steps += "panel ";

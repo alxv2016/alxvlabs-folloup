@@ -80,7 +80,7 @@ RouteAsk s_route_queue[kRouteQueue];
 size_t s_route_count = 0;
 
 // On LVGL's task, as a key's press would run it: a screen is built on LVGL's 8 KB stack, never the console's 4 KB.
-// While a format or an Archive runs it is dropped as a press is, `busy`: nothing leaves Settings until the outcome
+// While a format, an Archive or a Scan files runs it is dropped, `busy`: nothing leaves Settings until the outcome
 // (FOLLOUP_UI_PORT §19).
 void RunRoutes(void *)
 {

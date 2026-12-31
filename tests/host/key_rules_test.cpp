@@ -207,6 +207,42 @@ void TestPressDrop()
     Check(drop.Begins(false) && drop.Ends(), "and the press after it acts");
 }
 
+// A hold with one control let through (Settings' Stop): a finger inside it passes; a key only as the router would use
+// it, to ring an unringed control, or OK to press a ringed one. The power chord never passes.
+void TestInputHold()
+{
+    InputHold hold;
+    Check(!hold.DropsKey(Key::kOk, false) && !hold.DropsTouch(0, 0), "not held: every press passes");
+    hold.held = true;
+    Check(hold.DropsKey(Key::kOk, false) && hold.DropsKey(Key::kUp, false) && hold.DropsKey(Key::kDown, false) &&
+              hold.DropsTouch(24, 400),
+          "held with no control: every key and touch is dropped");
+
+    hold.through = {24, 400, 455, 463, false};
+    Check(!hold.DropsTouch(24, 400) && !hold.DropsTouch(455, 463),
+          "a finger inside the control, to its last pixel, passes");
+    Check(hold.DropsTouch(23, 400) && hold.DropsTouch(456, 400) && hold.DropsTouch(240, 399) &&
+              hold.DropsTouch(240, 464),
+          "a finger beside it is dropped");
+    Check(hold.DropsKey(Key::kOk, true), "OK with UP down, the power chord, never passes");
+    Check(!hold.DropsKey(Key::kDown, false) && hold.through.ringed, "with no ring DOWN passes, to ring the control");
+    Check(hold.DropsKey(Key::kDown, false) && hold.DropsKey(Key::kUp, false),
+          "a quick second DOWN or UP is dropped before the ring shows");
+    Check(!hold.DropsKey(Key::kOk, false), "with the ring, OK passes");
+
+    hold.through.ringed = false;
+    Check(!hold.DropsKey(Key::kUp, false) && hold.through.ringed, "with no ring UP passes too");
+    hold.through.ringed = false;
+    Check(!hold.DropsKey(Key::kOk, false) && !hold.through.ringed,
+          "and OK, which held rings nothing: it marks nothing");
+    Check(!hold.DropsKey(Key::kUp, false) && hold.through.ringed, "so UP still reaches the router after it, to ring");
+    hold.through.ringed = false;
+    Check(!hold.DropsKey(Key::kOk, false) && !hold.DropsKey(Key::kDown, false) && hold.through.ringed,
+          "and DOWN");
+    hold.held = false;
+    Check(!hold.DropsKey(Key::kUp, false) && !hold.DropsTouch(0, 0), "let go: every press passes again");
+}
+
 void TestUpOkChord()
 {
     UpOkChord chord;
@@ -323,6 +359,34 @@ void TestOkHeldAndDead()
     Check(next.Expired(250 * kMs + kOkDoublePressUs), "which acts alone");
 }
 
+// Whichever way an OK acts — at once, after the pair's window, or as another key flushes it — the press it is judged by
+// is its own (`acts_since_us`, DropStalePresses).
+void TestOkActsSince()
+{
+    using Take = OkDoublePress::Take;
+    constexpr int64_t kMs = 1000;
+    OkDoublePress alone;
+    Check(alone.Up(10 * kMs, 80 * kMs, false) == Take::kPress && alone.acts_since_us == 10 * kMs,
+          "an OK that acts at once is judged by its own press");
+    OkDoublePress waited;
+    waited.Down(20 * kMs);
+    (void)waited.Up(20 * kMs, 90 * kMs, true);
+    Check(waited.Expired(90 * kMs + kOkDoublePressUs) && waited.acts_since_us == 20 * kMs,
+          "one that waited out the window, by when it began, not when the window ran out");
+    OkDoublePress flushed;
+    flushed.Down(30 * kMs);
+    (void)flushed.Up(30 * kMs, 90 * kMs, true);
+    flushed.Flush();
+    Check(!flushed.Waiting() && flushed.acts_since_us == 30 * kMs, "one another key flushed, by when it began");
+    OkDoublePress late;
+    late.Down(40 * kMs);
+    (void)late.Up(40 * kMs, 90 * kMs, true);
+    late.Down(500 * kMs);
+    Check(late.Up(500 * kMs, 560 * kMs, true) == Take::kPressFirst && late.acts_since_us == 40 * kMs,
+          "the first of two too far apart acts by its own press, not the second's");
+    Check(late.Expired(560 * kMs + kOkDoublePressUs) && late.acts_since_us == 500 * kMs, "and the second by its own");
+}
+
 // The watcher's tick for an OK (`OkPairTick`, FOLLOUP_UI_PORT §19): the second of a pair gives its tick to the lock sound, unless it turns out no pair.
 void TestOkPairTick()
 {
@@ -410,10 +474,12 @@ int main()
     TestOkEnds();
     TestOkGate();
     TestPressDrop();
+    TestInputHold();
     TestUpOkChord();
     TestOkDoublePress();
     TestOkSingleAndDouble();
     TestOkHeldAndDead();
+    TestOkActsSince();
     TestOkPairTick();
     TestOkPairWindow();
     std::printf("key rules: %d checks, %d failed\n", s_checks, s_failures);

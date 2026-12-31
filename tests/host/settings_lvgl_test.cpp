@@ -26,6 +26,8 @@
 #include "app_hooks.h"
 #include "design_tokens.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "../../components/app_shell/screen_home.h"
 #include "../../components/folloup/archive_news.h"
 #include "../../components/folloup/footer.h"
@@ -307,6 +309,7 @@ constexpr uint64_t kGiB = 1ULL << 30;
 constexpr uint64_t kMiB = 1ULL << 20;
 
 void Click(lv_obj_t *obj);
+void PollAfter(int seconds);
 
 // Wi-Fi's service does what the toggles asked of it and tells it, as its handlers' task does: on, it joins the saved
 // network; off, it leaves it. Gemini's service then hears the network (SetNetworkState) and tells its change, so the
@@ -636,16 +639,22 @@ void TestLayout()
           "the rows read Mic On and Wake word On, a new Sticky's");
     Check(vrule.x1 == 28 && vrule.x2 == 451 && vrule.H() == 2 && vrule.y1 == wake.y1 - 1, "the same hairline stands between them (y " + N(vrule.y1) + ")");
     Check(Hidden(p.wake_word.reason), "no reason under Wake word while Mic is on");
-    // Storage follows at once: the page is one column, Format SD is cut by its foot and Setup guide is past it.
-    Check(Coords(p.h_storage).y1 == 476 && Coords(p.archive).y1 == 608 && Coords(p.format).y1 == 688 && Coords(p.format).y2 > band.y2 && Coords(p.setup_guide).y1 > band.y2,
-          "Storage stands under Voice, from y 476, Archive recordings at 608, Format SD from 688 and cut at the foot (" + N(Coords(p.h_storage).y1) + ", " + N(Coords(p.archive).y1) + ", " + N(Coords(p.format).y1) + ")");
+    // Storage follows at once: the page is one column, Archive recordings is cut by its foot and Format SD is past it.
+    Check(Coords(p.h_storage).y1 == 476 && Coords(p.scan).y1 == 608 && Coords(p.archive).y1 == 688 &&
+              Coords(p.archive).y2 > band.y2 && Coords(p.format).y1 > band.y2,
+          "Storage stands under Voice from y 476, Scan files at 608, Archive recordings from 688, cut at the foot (" +
+              N(Coords(p.h_storage).y1) + ", " + N(Coords(p.scan).y1) + ", " + N(Coords(p.archive).y1) + ")");
     Check(mic.y1 - ap.y2 - 1 == 56 && Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
           "the toggle is 72 by 32 at the column's right edge, 16 over and under it");
-    // The lane: four places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
+    // The lane: five places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
     const Box lane = Coords(p.view.indicator.lane);
-    Check(widgets::SectionViewPositions(p.view) == 4 && Position() == 0 && Offset() == 0 && !Hidden(p.view.indicator.lane), "four places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
-    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 && Thumb().y2 == 470,
-          "the lane at x 467, 248 long from y 282, the thumb at y 282-470 (" + N(lane.x1) + ", " + N(lane.y1) + ", " + N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
+    Check(widgets::SectionViewPositions(p.view) == 5 && Position() == 0 && Offset() == 0 &&
+              !Hidden(p.view.indicator.lane),
+          "five places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
+    Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 &&
+              Thumb().y2 == 457,
+          "the lane at x 467, 248 long from y 282, the thumb at y 282-457 (" + N(lane.x1) + ", " + N(lane.y1) + ", " +
+              N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
     SaveFrame("g1_rest");
 }
 
@@ -657,7 +666,8 @@ std::vector<uint8_t> OverPage()
     return std::vector<uint8_t>(s_l8 + 100 * kW, s_l8 + 108 * kW);
 }
 
-// The end of the page, three item steps down: Network has left, Voice's heading stands at the top and Storage whole under its rows: 12 to the status, 16 to Archive recordings, 16 to Format SD, 12 to Setup guide.
+// The end of the page, four item steps down: Network has left, Mic stands at the top and Storage whole under the Voice
+// rows: 12 to the status, 16 to Scan files, to Archive recordings and to Format SD, 12 to Setup guide.
 void TestLayoutStorage()
 {
     Ready();
@@ -666,24 +676,37 @@ void TestLayoutStorage()
     const Box band = Coords(p.view.frame), lane = Coords(p.view.indicator.lane);
     const std::vector<uint8_t> over = OverPage();
     Swipe(+1);
-    Check(Position() == 3 && Offset() == 184 && Thumb().y1 == 341 && Thumb().y2 == lane.y2, "a swipe up stands the page at its end, 184 down, the thumb from y 341 (" + N(Offset()) + ", " + N(Thumb().y1) + ")");
-    const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root), label = Coords(p.sd_label), fr = Coords(p.sd_free), arch = Coords(p.archive), fmt = Coords(p.format),
-              setup = Coords(p.setup_guide);
-    Check(hs.y1 == 292 && hs.y1 == Coords(p.wake_word.root).y2 + 1 && lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg,
-          "the Storage heading stands `lg` 24 under the Wake word row, from y 292 (" + N(hs.y1) + ")");
+    Check(Position() == 4 && Offset() == 240 && Thumb().y2 == lane.y2,
+          "a swipe up stands the page at its end, 240 down, the thumb at the lane's foot (" + N(Offset()) + ", " +
+              N(Thumb().y1) + ")");
+    const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root),
+              label = Coords(p.sd_label), fr = Coords(p.sd_free), scan = Coords(p.scan), arch = Coords(p.archive),
+              fmt = Coords(p.format), setup = Coords(p.setup_guide);
+    Check(hs.y1 == 236 && hs.y1 == Coords(p.wake_word.root).y2 + 1 &&
+              lv_obj_get_style_pad_top(Child(p.h_storage, 0), LV_PART_MAIN) == dt::kSpacingLg,
+          "the Storage heading stands `lg` 24 under the Wake word row, from y 236 (" + N(hs.y1) + ")");
     Check(lv_obj_get_style_opa(p.h_network, LV_PART_MAIN) == LV_OPA_TRANSP && OverPage() == over, "what has gone off the top is not drawn: the title's foot is as at the top");
-    Check(Coords(p.h_voice).y1 == 108 && lv_obj_get_style_opa(p.h_voice, LV_PART_MAIN) == LV_OPA_COVER, "the Voice heading stands at the page's top");
-    Check(arch.y1 == 424 && fmt.y1 == 504 && setup.y1 == 580 && setup.y2 == 643, "Archive recordings at y 424, Format SD at 504 and Setup guide at 580 to 643 (" + N(arch.y1) + ", " + N(fmt.y1) + ", " + N(setup.y1) + ")");
+    Check(Coords(p.mic.root).y1 == 108 && lv_obj_get_style_opa(p.mic.root, LV_PART_MAIN) == LV_OPA_COVER &&
+              lv_obj_get_style_opa(p.h_voice, LV_PART_MAIN) == LV_OPA_TRANSP,
+          "Mic stands at the page's top, the Voice heading gone off it");
+    Check(scan.y1 == 368 && arch.y1 == 448 && fmt.y1 == 528 && setup.y1 == 604 && setup.y2 == 667,
+          "Scan files at y 368, Archive recordings at 448, Format SD at 528 and Setup guide at 604 to 667 (" +
+              N(scan.y1) + ", " + N(arch.y1) + ", " + N(fmt.y1) + ", " + N(setup.y1) + ")");
     const int status_y = hs.y2 + 1 + dt::kSpacingStepGap;
     Check(bar.y1 == status_y && bar.x1 == 24 + 44 + 4 && bar.x2 == 455 && bar.H() == 12, "the bar stands `step-gap` 12 under the heading, `xs` after the glyph's 44 px box, to the column's right edge (" + N(bar.x1) + ".." + N(bar.x2) + ", y " + N(bar.y1) + ")");
     Check(icon.W() == 26 && icon.H() == 34 && icon.x1 == 24 + (44 - 26) / 2 && icon.y1 == status_y + (48 - 34) / 2, "the SD card glyph, 26 by 34, is centred in its 44 box and the status's 48 (" + N(icon.x1) + ", " + N(icon.y1) + ")");
     Check(TextOf(p.sd_label) == "SD card" && label.x1 == bar.x1 && label.y1 == bar.y2 + 1 + dt::kSpacingXs && label.H() == 32, "\"SD card\" stands under the bar's left, `xs` 4 down, on a 32 px line");
     Check(TextOf(p.sd_free) == "28.4 GB free" && fr.x2 == 455 && fr.y1 == label.y1, "\"28.4 GB free\" ends at the column's right edge on the same line (" + TextOf(p.sd_free) + ")");
-    Check(arch.x1 == 24 && arch.W() == 432 && arch.H() == 64 && arch.y1 == status_y + 48 + dt::kSpacingMd, "Archive recordings stands `md` 16 under the status, the column wide (y " + N(arch.y1) + ")");
+    Check(scan.x1 == 24 && scan.W() == 432 && scan.H() == 64 && scan.y1 == status_y + 48 + dt::kSpacingMd,
+          "Scan files stands `md` 16 under the status, the column wide (y " + N(scan.y1) + ")");
+    Check(arch.x1 == 24 && arch.W() == 432 && arch.H() == 64 && arch.y1 == scan.y2 + 1 + dt::kSpacingMd,
+          "Archive recordings stands `md` 16 under it (y " + N(arch.y1) + ")");
     Check(fmt.x1 == 24 && fmt.W() == 432 && fmt.H() == 64 && fmt.y1 == arch.y2 + 1 + dt::kSpacingMd, "Format SD stands `md` 16 under it (y " + N(fmt.y1) + ")");
     Check(setup.x1 == 24 && setup.W() == 432 && setup.H() == 64 && setup.y1 == fmt.y2 + 1 + dt::kSpacingStepGap, "Setup guide stands `step-gap` 12 under Format SD (y " + N(setup.y1) + ")");
-    Check(Label(p.archive) == "Archive recordings" && Label(p.format) == "Format SD" && Label(p.setup_guide) == "Setup guide" && !Disabled(p.archive) && !Disabled(p.format),
-          "the buttons read Archive recordings, Format SD and Setup guide, each enabled");
+    Check(Label(p.scan) == "Scan files" && Label(p.archive) == "Archive recordings" &&
+              Label(p.format) == "Format SD" && Label(p.setup_guide) == "Setup guide" && !Disabled(p.scan) &&
+              !Disabled(p.archive) && !Disabled(p.format),
+          "the buttons read Scan files, Archive recordings, Format SD and Setup guide, each enabled");
     Check(setup.y2 + dt::kFocusRingReach < band.y2, "Setup guide and its ring end inside the page");
     SaveFrame("g1_store");
     Swipe(-1);
@@ -696,21 +719,24 @@ void TestCutButton()
     Ready();
     Open();
     const fs::Parts p = P();
-    const Box cut = Coords(p.format);
+    const Box cut = Coords(p.archive);
     lv_obj_t *focused = lv_group_get_focused(G());
     ResetDirty();
     Finger(240, cut.y1 + 10, true);
     Settle();
     Finger(240, cut.y1 + 10, false);
     Settle();
-    Check(!widgets::DialogOpen() && lv_group_get_focused(G()) == focused && !lv_obj_has_state(p.format, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
-          "a tap on the cut Format SD does nothing: no dialog, no focus, no pressed look, no refresh (" + N(s_frames) + " frames)");
+    Check(!widgets::DialogOpen() && lv_group_get_focused(G()) == focused &&
+              !lv_obj_has_state(p.archive, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
+          "a tap on the cut Archive recordings does nothing: no dialog, no focus, no pressed look, no refresh (" +
+              N(s_frames) + " frames)");
     Swipe(+1, cut.y1 + 10);
-    Check(router::Depth() == 2 && !widgets::DialogOpen() && Offset() == 184, "a swipe starting on it moves the page and opens nothing");
+    Check(router::Depth() == 2 && !widgets::DialogOpen() && Offset() == 240,
+          "a swipe starting on it moves the page and opens nothing");
     Tap(Coords(p.setup_guide));
     Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root(), "whole, Setup guide takes the tap");
     Click(folloup::welcome::PartsNow().carousel.skip);
-    Check(router::Depth() == 2 && Offset() == 184, "and Settings keeps its place");
+    Check(router::Depth() == 2 && Offset() == 240, "and Settings keeps its place");
 }
 
 // The walk is the old Settings' controls with Voice's two between them, then the five tiles; it opens on the Wi-Fi toggle with no ring.
@@ -719,13 +745,16 @@ void TestStops()
     Ready();
     Open();
     const fs::Parts q = P();
-    Check(lv_group_get_obj_count(G()) == 12, "twelve stops: the seven controls and the five tiles (" + N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
-    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle, q.archive, q.format, q.setup_guide};
-    for (uint32_t i = 0; i < 7; ++i) {
+    Check(lv_group_get_obj_count(G()) == 13, "thirteen stops: the eight controls and the five tiles (" +
+                                                 N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
+    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle,
+                         q.scan,        q.archive,             q.format,     q.setup_guide};
+    for (uint32_t i = 0; i < 8; ++i) {
         Check(lv_group_get_obj_by_index(G(), i) == order[i], "stop " + N(static_cast<int>(i)) + " is the screen's own, in the walk's order");
     }
     for (uint32_t i = 0; i < 5; ++i) {
-        Check(lv_group_get_obj_by_index(G(), 7 + i) == Tile(i), "stop " + N(static_cast<int>(7 + i)) + " is footer tile " + N(static_cast<int>(i)));
+        Check(lv_group_get_obj_by_index(G(), 8 + i) == Tile(i),
+              "stop " + N(static_cast<int>(8 + i)) + " is footer tile " + N(static_cast<int>(i)));
     }
     Check(lv_group_get_focused(G()) == q.wifi.toggle && !Ringed(q.wifi.toggle) && Position() == 0, "Settings opens at the top, on the Wi-Fi toggle with no ring");
     Check(lv_obj_get_group(q.title) == nullptr && lv_obj_get_group(q.h_network) == nullptr && lv_obj_get_group(q.h_voice) == nullptr && lv_obj_get_group(q.sd_icon) == nullptr && lv_obj_get_group(q.description) == nullptr &&
@@ -739,6 +768,8 @@ void TestStops()
     SaveFrame("g1_ring_mic");
     Ring(q.wake_word.toggle);
     SaveFrame("g1_ring_wake");
+    Ring(q.scan);
+    SaveFrame("g1_ring_scan");
     Ring(q.archive);
     SaveFrame("g1_ring_archive");
     Ring(q.format);
@@ -758,6 +789,11 @@ void TestRings()
     const Box toggle = Coords(P().wifi.toggle);
     const Box ring = Ink(toggle.x2 + 1, toggle.y1 - 12, kBeforeLane, toggle.y2 + 12);
     Check(ring.x2 == toggle.x2 + dt::kFocusRingReach && ring.x2 == 463, "the Wi-Fi toggle's ring stands out its whole 8 px, ink to x " + N(ring.x2) + " from the toggle's " + N(toggle.x2));
+    Ring(P().scan);
+    const Box scan = Coords(P().scan);
+    const Box ring_c = Ink(scan.x2 + 1, scan.y1, kBeforeLane, scan.y2);
+    Check(ring_c.x2 == scan.x2 + dt::kFocusRingReach,
+          "Scan files' ring stands out its whole 8 px, ink to x " + N(ring_c.x2));
     Ring(P().archive);
     const Box arch = Coords(P().archive);
     const Box ring_a = Ink(arch.x2 + 1, arch.y1, kBeforeLane, arch.y2);
@@ -788,15 +824,17 @@ void TestAccessPoint()
           "the mock's places: the description y 294-389, the Voice heading from 390, Mic at 446, Wake word at 510 (" + N(desc.y1) + ", " + N(hv.y1) + ", " + N(mic.y1) + ", " + N(Coords(p.wake_word.root).y1) + ")");
     Check(desc.y1 == ap.y1 + (64 + 36) / 2 + dt::kSpacingPairMd && desc.y1 > ap.y2, "it stands `pair-md` 16 under the name's line box, below the row's own box (y " + N(desc.y1) + ", the row ends " + N(ap.y2) + ")");
     Check(hv.y1 == desc.y2 + 1, "the Voice heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hv.y1) + " against " + N(desc.y2 + 1) + ")");
-    Check(widgets::SectionViewPositions(p.view) == 4 && Position() == 0 && Thumb().y1 == 282 && Thumb().y2 == 449,
-          "with the access point on the page has four places to stand, the thumb at y 282-449 (" + N(widgets::SectionViewPositions(p.view)) + ", " + N(Thumb().y2) + ")");
+    Check(widgets::SectionViewPositions(p.view) == 5 && Position() == 0 && Thumb().y1 == 282 && Thumb().y2 == 439,
+          "with the access point on the page has five places to stand, the thumb at y 282-439 (" +
+              N(widgets::SectionViewPositions(p.view)) + ", " + N(Thumb().y2) + ")");
     Check(lv_obj_get_group(p.description) == nullptr, "the description is no stop");
     SaveFrame("g3_ap_on");
     Ring(p.access_point.toggle);
     SaveFrame("g3_ring_ap");
     Ring(p.format);
-    Check(Position() == 3 && Offset() == 282 && Coords(p.format).y1 == 504 && Coords(p.setup_guide).y2 == 643,
-          "Setup guide, the stop after Format SD, whole: the page stands 282 down, its end (" + N(Offset()) + ", Format SD at " + N(Coords(p.format).y1) + ")");
+    Check(Position() == 4 && Offset() == 338 && Coords(p.format).y1 == 528 && Coords(p.setup_guide).y2 == 667,
+          "Setup guide, the stop after Format SD, whole: the page stands 338 down, its end (" + N(Offset()) +
+              ", Format SD at " + N(Coords(p.format).y1) + ")");
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
     Check(folloup::Status().wifi == widgets::WifiState::kPhoneSetup && folloup::Status().gemini_ready, "the bar's Wi-Fi glyph says phone setup, and the star stays");
@@ -912,10 +950,11 @@ void TestStorage()
     Ring(q.format);
     const int storage_y = Coords(q.h_storage).y1;
     CardIn(false);
-    Check(Position() == 3 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format && Ringed(q.format),
+    Check(Position() == 4 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format &&
+              Ringed(q.format),
           "the card taken out with the page at its end leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
     CardIn(true);
-    Check(Position() == 3 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
+    Check(Position() == 4 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
     // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
     Ready();
     world::free_bytes = 512 * kMiB;
@@ -928,19 +967,25 @@ void TestStorage()
     SaveFrame("g7_extremes");
 }
 
-// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide, then the five tiles, and wraps; UP wraps the other way. The page moves by items, as far
-// as keeps the stop on each side of the ring whole: one place at Archive recordings, to its end at Format SD, where it stays while the tiles are walked, and to its top at Wi-Fi.
+// The walk: DOWN goes Wi-Fi, Access point, Mic, Wake word, Scan files, Archive recordings, Format SD, Setup guide, then
+// the five tiles, and wraps; UP wraps the other way. The page moves by items, as far as keeps the stop on each side of
+// the ring whole: one place at Scan files, to its end at Format SD, where it stays while the tiles are walked, and to
+// its top at Wi-Fi.
 void TestWalk()
 {
     Ready();
     Open();
     const fs::Parts p = P();
-    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.archive, p.format, p.setup_guide, Tile(0), Tile(1), Tile(2), Tile(3), Tile(4), p.wifi.toggle};
-    const int position[] = {0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 0};
+    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.scan,
+                         p.archive,     p.format,              p.setup_guide, Tile(0),            Tile(1),
+                         Tile(2),       Tile(3),               Tile(4),       p.wifi.toggle};
+    const int position[] = {0, 0, 0, 0, 1, 3, 4, 4, 4, 4, 4, 4, 4, 0};
     Check(lv_group_get_focused(G()) == order[0], "Settings opens on the Wi-Fi toggle");
     for (size_t i = 1; i < sizeof order / sizeof order[0]; ++i) {
         Down();
-        Check(lv_group_get_focused(G()) == order[i], "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Mic, Wake word, Archive recordings, Format SD, Setup guide and the five tiles, and wraps");
+        Check(lv_group_get_focused(G()) == order[i],
+              "DOWN step " + N(static_cast<int>(i)) + " reaches the next of Wi-Fi, Access point, Mic, Wake word, " +
+                  "Scan files, Archive recordings, Format SD, Setup guide and the five tiles, and wraps");
         Check(Position() == position[i], "DOWN step " + N(static_cast<int>(i)) + " leaves the page at position " + N(position[i]) + " (" + N(Position()) + ")");
     }
     Up();
@@ -950,45 +995,56 @@ void TestWalk()
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 3, "UP from the tiles reaches Setup guide at the page's end");
+    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 4,
+          "UP from the tiles reaches Setup guide at the page's end (" + N(Position()) + ")");
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 3, "UP to Wake word finds the stop on each side whole, and the page stays");
+    Up();
+    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 4,
+          "UP to Wake word finds the stop on each side whole, and the page stays (" + N(Position()) + ")");
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1, "UP to the Access point row moves the page as far as keeps Wi-Fi whole, one place under the top");
+    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1,
+          "UP to the Access point row moves the page as far as keeps Wi-Fi whole, one place under the top (" +
+              N(Position()) + ")");
     Up();
     Check(lv_group_get_focused(G()) == p.wifi.toggle && Position() == 0, "UP to Wi-Fi, the first stop, stands the page at its top, the Network heading shown");
 }
 
-// The walk with the access point on, the page's four places: one stop is kept whole ahead of the ring, down and up, and the page moves as far as that needs.
+// The walk with the access point on, the page's five places: one stop is kept whole ahead of the ring, down and up, and
+// the page moves as far as that needs.
 void TestWalkAccessPoint()
 {
     Ready();
     AccessPointByTap(true);
     const fs::Parts p = P();
-    lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.archive, p.format, p.setup_guide};
-    const int down_at[] = {0, 0, 0, 120, 282, 282, 282};
-    for (size_t i = 1; i < 7; ++i) {
+    lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle,
+                        p.scan,        p.archive,             p.format,     p.setup_guide};
+    const int down_at[] = {0, 0, 0, 120, 282, 282, 338, 338};
+    for (size_t i = 1; i < 8; ++i) {
         Down();
         Check(lv_group_get_focused(G()) == down[i] && Offset() == down_at[i], "access point on, DOWN step " + N(static_cast<int>(i)) + " stands the page " + N(down_at[i]) + " down (" + N(Offset()) + ")");
     }
-    const int up_at[] = {282, 282, 282, 120, 56, 0};
-    for (size_t i = 0; i < 6; ++i) {
+    const int up_at[] = {338, 338, 338, 338, 120, 56, 0};
+    for (size_t i = 0; i < 7; ++i) {
         Up();
-        Check(lv_group_get_focused(G()) == down[5 - i] && Offset() == up_at[i],"access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" + N(Offset()) + ")");
+        Check(lv_group_get_focused(G()) == down[6 - i] && Offset() == up_at[i],
+              "access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" +
+                  N(Offset()) + ")");
     }
     // A swipe is a screenful less one row, so from the top it reaches the end; the focus, gone off the top, goes to the first control whole in view with no ring.
     Swipe(+1);
-    Check(Offset() == 282 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle), "a swipe up reaches the end, the focus on Mic, the first control whole in view (" + N(Offset()) + ")");
+    Check(Offset() == 338 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle),
+          "a swipe up reaches the end, the focus on Mic, the first control whole in view (" + N(Offset()) + ")");
     Swipe(-1, 130);  // from the Voice heading: a finger that lands on a control moves the focus to it
     Check(Offset() == 0 && lv_group_get_focused(G()) == p.mic.toggle, "a swipe down reaches the top, the focus where it was, still whole");
-    // With Mic off the keys skip Wake word, so the stop kept ahead of Mic is Archive recordings.
+    // With Mic off the keys skip Wake word, so the stop kept ahead of Mic is Scan files.
     folloup::SetMic(false);
     Open();
     Ring(P().mic.toggle);
-    Check(Offset() == 120 && Coords(P().archive).y2 <= Coords(P().view.frame).y2, "with Mic off, Mic ringed keeps Archive recordings whole, the stop after it (" + N(Offset()) + ")");
+    Check(Offset() == 120 && Coords(P().scan).y2 <= Coords(P().view.frame).y2,
+          "with Mic off, Mic ringed keeps Scan files whole, the stop after it (" + N(Offset()) + ")");
     folloup::SetMic(true);
     Open();
 }
@@ -1004,8 +1060,8 @@ void TestTurn()
     Settle();
     ResetDirty();
     PressKey(LV_KEY_NEXT);
-    Check(Offset() == 56 && lv_group_get_focused(G()) == p.archive && Ringed(p.archive) && s_refreshes == 1,
-          "DOWN from Wake word rings Archive recordings and steps the page in ONE refresh (" + N(s_refreshes) + ")");
+    Check(Offset() == 56 && lv_group_get_focused(G()) == p.scan && Ringed(p.scan) && s_refreshes == 1,
+          "DOWN from Wake word rings Scan files and steps the page in ONE refresh (" + N(s_refreshes) + ")");
     Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 691, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("turn_key");
     ResetDirty();
@@ -1023,7 +1079,7 @@ void TestTurn()
           "a swipe drops the ring and moves the page, two frames, the focus where it was (" + N(s_frames) + " frames, " + N(Offset()) + ")");
     ResetDirty();
     Swipe(+1, 440);
-    Check(Offset() == 184 && s_frames == 1, "with no ring a swipe is the page's one frame (" + N(s_frames) + ")");
+    Check(Offset() == 240 && s_frames == 1, "a swipe, no ring: one frame (" + N(s_frames) + ", " + N(Offset()) + ")");
     KeyDown();
     Check(lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && !widgets::DialogOpen(), "the next key rings the focus where it is and presses nothing");
     // A focus the swipe leaves cut or gone goes to the first control whole in view.
@@ -1038,7 +1094,7 @@ void TestTurn()
     Check(Offset() == 0 && s_at_end == at_end + 1, "a swipe down at the top moves nothing and sounds at-end");
     Swipe(+1);
     Swipe(+1, 640);
-    Check(Offset() == 184 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
+    Check(Offset() == 240 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
 
     // A drag that starts on a control is the swipe's, not a press.
     const Box setup = Coords(p.setup_guide);
@@ -1047,13 +1103,13 @@ void TestTurn()
     const bool mic_was = folloup::Voice().mic;
     const Box mic = Coords(p.mic.toggle);
     Swipe(+1, (mic.y1 + mic.y2) / 2, (mic.x1 + mic.x2) / 2);
-    Check(Offset() == 184 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe starting on the Mic toggle moves the page and flips nothing");
+    Check(Offset() == 240 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe from Mic flips nothing");
     Swipe(-1, 250);
 
     // With focus on a tile the swipe leaves it there.
     Ring(Tile(2));
     Swipe(+1, 500);
-    Check(Position() == 3 && lv_group_get_focused(G()) == Tile(2), "a swipe leaves the focus on the footer where it was");
+    Check(Position() == 4 && lv_group_get_focused(G()) == Tile(2), "a tile keeps the focus (" + N(Position()) + ")");
 }
 
 // Mic and Wake word: each kept at once; Mic off disables Wake word, which keeps and shows its state with the reason under its name, is
@@ -1099,13 +1155,15 @@ void TestVoice()
     Open();
     const fs::Parts r = P();
     Check(!On(r.mic) && Disabled(r.wake_word.toggle) && std::string(widgets::NavFooterMicName(r.footer)) == "Can\xE2\x80\x99t record: mic is off", "built with Mic off, Settings shows it from the start");
-    // The keys skip it: DOWN from Mic reaches Archive recordings, and UP from there reaches Mic, ringed.
+    // The keys skip it: DOWN from Mic reaches Scan files, and UP from there reaches Mic, ringed.
     Ring(r.mic.toggle);
     PressKey(LV_KEY_NEXT);
-    Check(lv_group_get_focused(G()) == r.archive && Position() == 1, "DOWN from Mic skips Wake word to Archive recordings");
+    Check(lv_group_get_focused(G()) == r.scan && Position() == 1,
+          "DOWN from Mic skips Wake word to Scan files (" + N(Position()) + ")");
     PressKey(LV_KEY_PREV);
     Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 1,
-          "UP from Archive recordings skips Wake word back to Mic, the ring on it, the page as it stood");
+          "UP from Scan files skips Wake word back to Mic, the ring on it, the page as it stood (" +
+              N(Position()) + ")");
     SaveFrame("v_micoff_ring_mic");
     Flip(r.mic.toggle);
     Check(folloup::Voice().mic && !Disabled(r.wake_word.toggle) && Hidden(r.wake_word.reason) && Coords(r.wake_word.root).H() == 64, "Mic on again brings Wake word back as it was");
@@ -1145,7 +1203,7 @@ void TestRows()
     Check(folloup::Welcome().from_settings && folloup::Welcome().card == 0 && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opened from Setup guide stands on card 1");
     Click(folloup::welcome::PartsNow().carousel.skip);
     Check(router::Depth() == 2 && lv_screen_active() == P().root, "Skip on Welcome returns to Settings");
-    Check(Position() == 3, "on the Storage position it left");
+    Check(Position() == 4, "on the Storage position it left (" + N(Position()) + ")");
 }
 
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
@@ -1161,16 +1219,22 @@ void TestFormatNoCard()
     PressKey(LV_KEY_ENTER);
     Check(!widgets::DialogOpen() && widgets::ToastShowing() && ToastWords() == no_card && s_error == bad0 + 1, "Format SD with no card tells so, with the error sound and no dialog (" + ToastWords() + ")");
     Check(s_refreshes == 1, "the toast and the ring going are ONE refresh (" + N(s_refreshes) + ")");
-    // The keys stand the page at its end on Format SD, so the card stands clear under it: the ring stays, and OK on it says it again.
+    // The keys stand the page at its end on Format SD, 9 px above the card: inside the toast's 10 px reach for a ring,
+    // so the ring comes off until the card goes; the focus stays.
     const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
-    Check(format.y2 + 8 < card.y1 && Ringed(P().format) && lv_group_get_focused(G()) == P().format && !Disabled(P().format),
-          "the card stands clear under Format SD, so its ring stays; Format SD stays enabled (card y " + N(card.y1) + ", Format SD " + N(format.y1) + ".." + N(format.y2) + ")");
+    Check(format.y2 < card.y1 && !Ringed(P().format) && lv_group_get_focused(G()) == P().format &&
+              !Disabled(P().format),
+          "the card stands under Format SD within its ring's reach, so the ring is off; Format SD stays enabled "
+          "(card y " +
+              N(card.y1) + ", Format SD " + N(format.y1) + ".." + N(format.y2) + ")");
     SaveFrame("g4_nocard_press");
-    const int draws = widgets::ToastDraws(), bad2 = s_error;
+    const int bad2 = s_error;
     PressKey(LV_KEY_ENTER);
-    Check(widgets::ToastShowing() && widgets::ToastDraws() == draws && s_error == bad2 + 1 && Ringed(P().format), "a second OK there says it again and draws nothing");
+    Check(!widgets::ToastShowing() && !widgets::DialogOpen() && s_error == bad2 && Ringed(P().format),
+          "the next OK takes the card away and rings Format SD, pressing nothing");
     PressKey(LV_KEY_NEXT);
-    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide), "DOWN there moves to Setup guide and takes the card away at once");
+    Check(!widgets::ToastShowing() && lv_group_get_focused(G()) == P().setup_guide && Ringed(P().setup_guide),
+          "DOWN there moves to Setup guide");
     SaveFrame("g4_nocard_gone");
     // By touch: no ring at any point, a finger on Format SD leaves the card standing, a finger anywhere else takes it down.
     Open();
@@ -1209,7 +1273,11 @@ void TestFormatStaleNoCard()
         Ring(P().format);
         PressKey(LV_KEY_ENTER);
         CardIn(true);
-        Check(ToastWords() == no_card && Ringed(P().format), how + "the card goes in and the news stands until a press");
+        Check(ToastWords() == no_card && !Ringed(P().format),
+              how + "the card goes in and the news stands until a press");
+        PressKey(LV_KEY_ENTER);  // takes the card down and rings Format SD
+        Check(!widgets::ToastShowing() && !widgets::DialogOpen() && Ringed(P().format),
+              how + "the first OK only takes the stale card away and rings Format SD");
         PressKey(LV_KEY_ENTER);
         CancelWithNoCardNews(how);
         Check(Ringed(P().format), how + "and ringed again");
@@ -1227,7 +1295,8 @@ void TestFormatStaleNoCard()
     CancelWithNoCardNews("by touch: ");
 }
 
-// A tap on a card only takes it away. At the page's top a refused Mic flip's card stands over Archive recordings, which the tap must not press, and a swipe
+// A tap on a card only takes it away. At the page's top a refused Mic flip's card stands over Scan files,
+// which the tap must not press, and a swipe
 // that starts on the card moves nothing.
 void TestTapOnToast()
 {
@@ -1242,17 +1311,26 @@ void TestTapOnToast()
         } else {
             Tap(Coords(P().mic.root));
         }
-        const Box card = Coords(widgets::ToastNow().box), arch = Coords(P().archive);
-        Check(widgets::ToastShowing() && arch.y1 > card.y1 && arch.y2 < card.y2,
-              how + "the card stands over the whole of Archive recordings (card " + N(card.y1) + ".." + N(card.y2) + ", button " + N(arch.y1) + ".." + N(arch.y2) + ")");
-        const int stores = s_voice_stores, draws = widgets::ToastDraws(), bad = s_error;
+        const Box card = Coords(widgets::ToastNow().box), scan = Coords(P().scan);
+        Check(widgets::ToastShowing() && scan.y1 > card.y1 && scan.y2 < card.y2,
+              how + "the card stands over the whole of Scan files (card " + N(card.y1) + ".." + N(card.y2) +
+                  ", button " + N(scan.y1) + ".." + N(scan.y2) + ")");
+        const int stores = s_voice_stores, draws = widgets::ToastDraws(), bad = s_error, scans = world::scans_started;
         const lv_obj_t *focus = lv_group_get_focused(G());  // the Mic toggle after a key, Wi-Fi's after taps
-        Tap(arch);
-        Check(!widgets::ToastShowing() && !widgets::DialogOpen() && router::Depth() == 2 && s_voice_stores == stores && s_error == bad && widgets::ToastDraws() == draws,
-              how + "a tap on the card over Archive recordings takes it away and opens nothing");
-        Check(!Ringed(P().mic.toggle) && !Ringed(P().archive) && lv_group_get_focused(G()) == focus, how + "with no ring, the focus where it was");
-        Tap(arch);
-        Check(ToastWords() == "Nothing to archive. The newest 100 stay.", how + "the next tap presses Archive recordings (" + ToastWords() + ")");
+        Tap(scan);
+        Check(!widgets::ToastShowing() && !widgets::DialogOpen() && router::Depth() == 2 &&
+                  s_voice_stores == stores && s_error == bad && widgets::ToastDraws() == draws &&
+                  world::scans_started == scans,
+              how + "a tap on the card over Scan files takes it away and starts nothing");
+        Check(!Ringed(P().mic.toggle) && !Ringed(P().scan) && lv_group_get_focused(G()) == focus,
+              how + "with no ring, the focus where it was");
+        Tap(scan);
+        world::DrawFrame();  // the scan's task starts once a frame is out
+        Settle();
+        Check(world::scans_started == scans + 1,
+              how + "the next tap presses Scan files (" + N(world::scans_started - scans) + ")");
+        world::ScanEnds(recording_archive_service::ScanOutcome::kDone, 1);
+        PollAfter(0);
         widgets::ClearToast();
         Settle();
     }
@@ -1264,7 +1342,7 @@ void TestTapOnToast()
     Swipe(+1, (card.y1 + card.y2) / 2);
     Check(!widgets::ToastShowing() && Offset() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe that starts on the card takes it away and moves nothing");
     Swipe(+1, (card.y1 + card.y2) / 2);
-    Check(Offset() == 184, "the next swipe from there moves the page (" + N(Offset()) + ")");
+    Check(Offset() == 240, "the next swipe from there moves the page (" + N(Offset()) + ")");
     Ready();
 }
 
@@ -1345,7 +1423,18 @@ void FormatByKeysEnds(bool access_point, bool succeeds)
     const Box card = Coords(widgets::ToastNow().box), format = Coords(P().format);
     Check(lv_group_get_focused(G()) == P().format && !Ringed(P().setup_guide),
           how + "the focus is back on Format SD (Format SD " + N(format.y1) + ".." + N(format.y2) + ", card y " + N(card.y1) + ")");
-    Check(card.y1 > format.y2 + dt::kFocusRingReach && Ringed(P().format), how + "the outcome's card is clear of Format SD and its ring, so it is ringed at once");
+    if (succeeds) {
+        Check(card.y1 > format.y2 + dt::kFocusRingReach + 2 && Ringed(P().format),
+              how + "the one-line card is clear of Format SD and its ring, so it is ringed at once");
+        return;
+    }
+    // The two-line error stands 9 px under Format SD, inside the toast's 10 px reach for a ring: the ring is back when
+    // the card goes.
+    Check(card.y1 > format.y2 && !Ringed(P().format),
+          how + "the two-line card stands within Format SD's ring's reach, so the ring is off");
+    widgets::ClearToast();
+    Settle();
+    Check(Ringed(P().format), how + "and comes back as the card goes");
 }
 
 // The outcome lands: the card is empty again and the button enabled; the wait of TestFormatWait is still running. Then the focus and ring a format
@@ -3675,6 +3764,10 @@ void TestArchiveRefusalIndexSetAside()
 
     // Settings on top again with the index set aside reads nothing: only a press asks, after its toast is on the glass.
     ArchiveReady(105);
+    // Home's news may have been told as ArchiveReady passed it, and the cover is not Settings: both are on a timer's
+    // phase, so clear the one and keep the mark for the other.
+    folloup::KeepArchiveToldMark(100);
+    widgets::ClearToast();
     router::PushRoute("cover");
     Settle();
     world::index_stands = false;
@@ -3715,8 +3808,8 @@ void TestArchiveRefusals()
         Check(!widgets::DialogOpen() && ToastWords() == c.words && !world::input_held && !Disabled(P().archive), what + "it asks nothing and says why (" + ToastWords() + ")");
         Check(c.info ? ToastIsInfo() && marks.Bad() == 0 && marks.Ok() == 1 : ToastIsWarning() && marks.Bad() == 1 && marks.Ok() == 0, what + "with its mark and sound");
         const Box card = Coords(widgets::ToastNow().box), button = Coords(P().archive);
-        if (card.y1 <= button.y2) {
-            Check(!Ringed(P().archive), what + "the card stands over the button, so no ring shows");
+        if (card.y1 <= button.y2 + 10) {  // the toast's reach for a ring
+            Check(!Ringed(P().archive), what + "the card stands over the button or its ring, so no ring shows");
             PressKey(LV_KEY_ENTER);
             Check(!widgets::ToastShowing() && Ringed(P().archive) && !widgets::DialogOpen(), what + "the next press takes the card away and rings the button, pressing nothing");
         } else {
@@ -3912,6 +4005,804 @@ void TestArchiveNews()
 }
 
 // The page at boot, its layout and rings, the access point, and the keys' news and refusals.
+// --- Scan files (APP_ARCHITECTURE §12; FOLLOUP_UI_PORT §15) ----------------------------------------------------------
+
+namespace archive_ns = recording_archive_service;
+using ScanOutcome = archive_ns::ScanOutcome;
+
+const std::string kWait40 = "Scanning\xE2\x80\xA6 40 of 206";
+const std::string kScanFailed = "Couldn\xE2\x80\x99t scan the SD card. Try again.";
+const std::string kScanStopped = "Scan stopped.\nNothing changed.";
+
+// A press as lvgl_display's watcher takes it (input.cpp): nothing reaches LVGL while input is held, unless the hold
+// lets it through.
+bool WatchedKey(uint32_t key)
+{
+    const lvgl_display::Key named = key == LV_KEY_PREV   ? lvgl_display::Key::kUp
+                                    : key == LV_KEY_NEXT ? lvgl_display::Key::kDown
+                                                         : lvgl_display::Key::kOk;
+    if (world::hold.DropsKey(named, false)) {
+        return false;
+    }
+    PressKey(key);
+    return true;
+}
+
+bool WatchedTap(const Box &box)
+{
+    if (world::hold.DropsTouch((box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2)) {
+        return false;
+    }
+    Tap(box);
+    return true;
+}
+
+// Scan files pressed, by keys or by a tap, the press's frame drawn and the scan's task started.
+void PressScan(bool keys)
+{
+    if (keys) {
+        WalkTo(P().scan);
+        PressKey(LV_KEY_ENTER);
+    } else {
+        Tap(Coords(P().scan));
+    }
+    world::DrawFrame();
+    Settle();
+}
+
+void ScanFresh()
+{
+    widgets::ClearToast();
+    Ready();
+    Open();
+}
+
+// The first second runs out, and the frame with "Stop" is whole.
+void FirstSecondEnds()
+{
+    Wait(dt::kMotionWaitIndicatorDelayMs);
+    world::DrawFrame();
+    Settle();
+}
+
+// A scan from Settings afresh, past its first second, 40 of 206 read.
+void ScanRunningNow(bool keys)
+{
+    ScanFresh();
+    PressScan(keys);
+    world::ScanReads(40, 206);
+    FirstSecondEnds();
+}
+
+void ScanOver(ScanOutcome outcome, int found = 0, int unread = 0)
+{
+    world::ScanEnds(outcome, found, unread);
+    PollAfter(0);
+}
+
+// The first second: nothing drawn, the label as it was, every press dropped; the scan's task starts once the press's
+// frame is whole.
+void TestScanFirstSecond()
+{
+    ScanFresh();
+    WalkTo(P().scan);
+    const Marks marks;
+    PressKey(LV_KEY_ENTER);
+    Check(folloup::FileScanning() && folloup::NothingResponds() && world::input_held && world::hold.through.Empty(),
+          "OK on Scan files: a scan, every press dropped, nothing let through");
+    Check(!widgets::ToastShowing() && Label(P().scan) == "Scan files" && !Disabled(P().scan) &&
+              !widgets::DialogOpen() && world::scans_started == 0,
+          "no dialog, no toast, the label as it was, and the task not before a frame");
+    world::DrawFrame();
+    Settle();
+    Check(world::scans_started == 1 && world::ScanRunning(), "the frame starts the scan");
+    ResetDirty();
+    Wait(400);
+    const bool keys = WatchedKey(LV_KEY_NEXT) || WatchedKey(LV_KEY_PREV) || WatchedKey(LV_KEY_ENTER);
+    const bool taps = WatchedTap(Coords(P().scan)) || WatchedTap(Coords(P().wifi.root));
+    Check(!keys && !taps && world::hold.DropsKey(lvgl_display::Key::kOk, true),
+          "UP, DOWN, OK, the chord and a tap anywhere are dropped");
+    Check(lv_group_get_focused(G()) == P().scan && Ringed(P().scan) && world::scan_stops == 0 && s_frames == 0 &&
+              marks.Draws() == 0 && marks.Ok() == 0 && marks.Bad() == 0,
+          "nothing drawn, nothing sounds, the ring as it was (" + N(s_frames) + " frames)");
+}
+
+// A scan that ends within the first second shows its outcome alone: never "Stop" or the wait.
+void TestScanEndsWithinSecond()
+{
+    ScanFresh();
+    PressScan(true);
+    const Marks marks;
+    ScanOver(ScanOutcome::kDone, 3);
+    Check(ToastWords() == "Found 3 recordings" && ToastIsDone() && marks.Ok() == 1 && marks.Draws() == 1 &&
+              Label(P().scan) == "Scan files" && !world::input_held,
+          "ended inside the second: the outcome, the button as it was, presses act (" + ToastWords() + ")");
+    FirstSecondEnds();
+    Check(ToastWords() == "Found 3 recordings" && Label(P().scan) == "Scan files" && marks.Draws() == 1 &&
+              !world::input_held,
+          "and the second running out draws nothing more");
+}
+
+// The wait: "Scanning…" until a total is known, then the count, stepping at most every 5 s; "Stop" and the toast in
+// one refresh.
+void TestScanWait()
+{
+    ScanFresh();
+    PressScan(true);
+    const Marks marks;
+    ResetDirty();
+    FirstSecondEnds();
+    Check(Label(P().scan) == "Stop" && ToastWords() == "Scanning\xE2\x80\xA6" && s_frames == 1 && marks.Ok() == 0 &&
+              marks.Bad() == 0,
+          "at 1 s: \"Stop\" and \"Scanning\xE2\x80\xA6\" in one refresh, silent, with no total (" + ToastWords() +
+              ", " + N(s_frames) + ")");
+    Check(Ringed(P().scan) && lv_group_get_focused(G()) == P().scan && !Disabled(P().scan),
+          "the ring stays on the control, never disabled");
+    SaveFrame("scan_wait_unknown");
+    world::ScanReads(3, 206);
+    PollAfter(4);
+    Check(ToastWords() == "Scanning\xE2\x80\xA6", "4 s on, the count has not stepped");
+    ResetDirty();
+    PollAfter(1);
+    Check(ToastWords() == "Scanning\xE2\x80\xA6 3 of 206" && s_frames == 1,
+          "5 s on, one step, one refresh (" + ToastWords() + ")");
+    world::ScanReads(40, 206);
+    PollAfter(4);
+    Check(ToastWords() == "Scanning\xE2\x80\xA6 3 of 206", "4 s after a step, no other");
+    PollAfter(1);
+    Check(ToastWords() == kWait40, "5 s after it, the next (" + ToastWords() + ")");
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kInfo, "Other news", folloup::kFooterToastLowest);
+    Wait(dt::kMotionToastDwellDelayMs + 100);
+    Check(ToastWords() == kWait40 && world::input_held,
+          "a wait another card stood in for comes back as that card goes (" + ToastWords() + ")");
+    PollAfter(120);
+    Check(folloup::FileScanning() && ToastWords() == kWait40, "and it never times out");
+    ScanOver(ScanOutcome::kDone, 206);
+    Check(ToastWords() == "Found 206 recordings", "until the outcome");
+}
+
+// By keys with the ring: only OK passes, and stops; "Stop" takes a press only once its frame is whole.
+void TestScanStopByKeys()
+{
+    ScanFresh();
+    PressScan(true);
+    world::ScanReads(40, 206);
+    Wait(dt::kMotionWaitIndicatorDelayMs);
+    Check(Label(P().scan) == "Stop" && world::hold.through.Empty() && !WatchedKey(LV_KEY_ENTER) &&
+              world::scan_stops == 0,
+          "before \"Stop\" is on the glass OK is dropped");
+    world::DrawFrame();
+    Settle();
+    Check(!world::hold.through.Empty() && world::hold.through.ringed,
+          "its frame whole, the hold lets Stop through, ringed");
+    SaveFrame("scan_wait_keys");
+    Check(!WatchedKey(LV_KEY_NEXT) && !WatchedKey(LV_KEY_PREV) && !WatchedTap(Coords(P().wifi.root)) &&
+              world::hold.DropsKey(lvgl_display::Key::kOk, true),
+          "DOWN, UP, the chord and a tap elsewhere are dropped");
+    ResetDirty();
+    Check(WatchedKey(LV_KEY_ENTER) && world::scan_stops == 1, "OK on the ringed Stop stops the scan");
+    Check(s_frames == 0 && Label(P().scan) == "Stop" && world::hold.through.Empty() && !WatchedKey(LV_KEY_ENTER) &&
+              world::scan_stops == 1,
+          "no \"stopping\" frame, and a second OK is dropped");
+    const Marks marks;
+    ResetDirty();
+    ScanOver(ScanOutcome::kStopped);
+    Check(ToastWords() == kScanStopped && ToastIsInfo() && marks.Ok() == 1 && marks.Bad() == 0 && s_frames == 1,
+          "the outcome in one refresh, info with the success sound (" + ToastWords() + ", " + N(s_frames) + ")");
+    // The page did not move, so the two-line card stands over the button's foot and its ring is off until the card goes
+    // (scan_files_strings1).
+    Check(Label(P().scan) == "Scan files" && !world::input_held && !Ringed(P().scan) &&
+              lv_group_get_focused(G()) == P().scan,
+          "the button back, presses act, the focus kept");
+    SaveFrame("scan_stopped_keys");
+    KeyDown();
+    Check(!widgets::ToastShowing() && Ringed(P().scan) && !folloup::FileScanning(),
+          "the next press takes the card away and rings the button, pressing nothing");
+    PressKey(LV_KEY_NEXT);
+    Check(lv_group_get_focused(G()) == P().archive, "and the walk goes on");
+}
+
+// Started by a tap: no ring, the page moved clear of the wait; only Stop takes a tap.
+void TestScanStopByTouch()
+{
+    ScanFresh();
+    ResetDirty();
+    PressScan(false);
+    world::ScanReads(40, 206);
+    ResetDirty();
+    FirstSecondEnds();
+    const Box scan = Coords(P().scan), card = Coords(widgets::ToastNow().box);
+    Check(Offset() == 56 && scan.y2 + dt::kFocusRingReach < card.y1 && s_frames == 1 && !Ringed(P().scan),
+          "a tap from the top: the page stands one item down, Stop and its ring clear above the wait, in one refresh, "
+          "no ring (" +
+              N(Offset()) + ", " + N(s_frames) + ")");
+    SaveFrame("scan_wait_touch");
+    Check(!WatchedTap(Coords(P().wifi.root)) && world::hold.DropsTouch(240, 500) &&
+              world::hold.DropsTouch(scan.x1 - 1, scan.y1 + 8) && world::hold.DropsTouch(240, scan.y2 + 1),
+          "a tap elsewhere and a swipe's start are dropped");
+    Check(WatchedTap(scan) && world::scan_stops == 1 && !Ringed(P().scan), "a tap on Stop stops it, with no ring");
+    ScanOver(ScanOutcome::kStopped);
+    Check(ToastWords() == kScanStopped && Label(P().scan) == "Scan files" && !world::input_held && !Ringed(P().scan) &&
+              Offset() == 56,
+          "the outcome, no ring, the page where it stood");
+    SaveFrame("scan_stopped_touch");
+}
+
+// Started by a tap, then the keys: the first press only rings Stop.
+void TestScanStopNoRing()
+{
+    for (const uint32_t first : {static_cast<uint32_t>(LV_KEY_NEXT), static_cast<uint32_t>(LV_KEY_PREV),
+                                 static_cast<uint32_t>(LV_KEY_ENTER)}) {
+        ScanRunningNow(false);
+        const std::string how = "first key " + N(static_cast<int>(first)) + ": ";
+        Check(!world::hold.through.Empty() && !world::hold.through.ringed, how + "Stop is let through, unringed");
+        Check(WatchedKey(first) && world::scan_stops == 0 && Ringed(P().scan) && lv_group_get_focused(G()) == P().scan,
+              how + "it rings Stop and presses nothing");
+        Check(world::hold.through.ringed && !WatchedKey(LV_KEY_NEXT) && !WatchedKey(LV_KEY_PREV),
+              how + "then UP and DOWN are dropped");
+        Check(WatchedKey(LV_KEY_ENTER) && world::scan_stops == 1, how + "and OK stops");
+        ScanOver(ScanOutcome::kStopped);
+    }
+}
+
+// The page's move at each start: only as far as Stop and its ring need to stand clear above the wait.
+void TestScanPageMove()
+{
+    ScanFresh();
+    WalkTo(P().scan);
+    const int before = Offset();
+    PressKey(LV_KEY_ENTER);
+    world::DrawFrame();
+    FirstSecondEnds();
+    Check(before == 56 && Offset() == 56 &&
+              Coords(P().scan).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1,
+          "by keys the page is clear already and does not move (" + N(Offset()) + ")");
+    ScanOver(ScanOutcome::kStopped);
+
+    ScanFresh();
+    Swipe(+1);
+    const int end = Offset();
+    PressScan(false);
+    FirstSecondEnds();
+    Check(end == 240 && Offset() == 240 && Label(P().scan) == "Stop",
+          "a tap at the page's end moves nothing (" + N(Offset()) + ")");
+    ScanOver(ScanOutcome::kStopped);
+
+    AccessPointByTap(true);
+    widgets::ClearToast();
+    WalkTo(P().scan);
+    const int with_ap = Offset();
+    PressKey(LV_KEY_ENTER);
+    world::DrawFrame();
+    world::ScanReads(40, 206);
+    FirstSecondEnds();
+    Check(with_ap == 282 && Offset() == 282 &&
+              Coords(P().scan).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1 && Ringed(P().scan),
+          "access point on, by keys: the page does not move (" + N(with_ap) + ", " + N(Offset()) + ")");
+    SaveFrame("scan_ap_wait");
+    ScanOver(ScanOutcome::kStopped);
+    AccessPointByTap(false);
+}
+
+struct Ending {
+    const char *frame;
+    ScanOutcome outcome;
+    int found, unread;
+    std::string words;
+    int mark;  // 0 done, 1 info, 2 error
+};
+
+void CheckScanEnding(const Ending &e)
+{
+    const std::string what = std::string(e.frame) + ": ";
+    ScanRunningNow(true);
+    const Marks marks;
+    ResetDirty();
+    ScanOver(e.outcome, e.found, e.unread);
+    Check(ToastWords() == e.words && (e.mark == 0   ? ToastIsDone()
+                                      : e.mark == 1 ? ToastIsInfo()
+                                                    : ToastIsWarning()),
+          what + "its words and mark (" + ToastWords() + ")");
+    Check(marks.Bad() == (e.mark == 2 ? 1 : 0) && marks.Ok() == (e.mark == 2 ? 0 : 1) && s_frames == 1,
+          what + "its sound, in one refresh with the button (" + N(s_frames) + ")");
+    Check(Label(P().scan) == "Scan files" && !world::input_held && !folloup::FileScanning() &&
+              lv_group_get_focused(G()) == P().scan,
+          what + "the button back, input let go, the focus kept");
+    SaveFrame(e.frame);
+    const Box card = Coords(widgets::ToastNow().box), scan = Coords(P().scan);
+    Check(Ringed(P().scan) == (card.y1 > scan.y2 + 10),
+          what + "the ring shows unless the card reaches it (card " + N(card.y1) + ", button " + N(scan.y2) + ")");
+    widgets::ClearToast();
+    Settle();
+    Check(Ringed(P().scan), what + "and is there once the card goes");
+}
+
+void TestScanEndings()
+{
+    const std::string pulled = "Couldn\xE2\x80\x99t scan: no SD card. Insert one and try again.";
+    const Ending kEndings[] = {
+        {"scan_done", ScanOutcome::kDone, 206, 0, "Found 206 recordings", 0},
+        {"scan_done_one", ScanOutcome::kDone, 1, 0, "Found 1 recording", 0},
+        {"scan_done_unread", ScanOutcome::kDone, 205, 1, "Found 205 recordings.\n1 couldn\xE2\x80\x99t be read.", 0},
+        {"scan_done_one_unread", ScanOutcome::kDone, 1, 2, "Found 1 recording.\n2 couldn\xE2\x80\x99t be read.", 0},
+        {"scan_none", ScanOutcome::kNone, 0, 0, "No recordings found", 1},
+        {"scan_stopped", ScanOutcome::kStopped, 0, 0, kScanStopped, 1},
+        {"scan_pulled", ScanOutcome::kPulled, 0, 0, pulled, 2},
+        {"scan_gone", ScanOutcome::kNoCard, 0, 0, pulled, 2},
+        {"scan_failed", ScanOutcome::kFailed, 0, 0, kScanFailed, 2},
+    };
+    for (const Ending &e : kEndings) {
+        CheckScanEnding(e);
+    }
+    ScanRunningNow(true);
+    CardIn(false);
+    ScanOver(ScanOutcome::kPulled);
+    Check(ToastWords() == pulled && TextOf(P().sd_free) == "No card",
+          "a card pulled mid-scan: the status says so under the outcome (" + ToastWords() + ")");
+    SaveFrame("scan_pulled_card_out");
+    CardIn(true);
+
+    ScanFresh();
+    PressScan(false);
+    ScanOver(ScanOutcome::kDone, 1);
+    Check(ToastWords() == "Found 1 recording" && !Ringed(P().scan), "by touch, no ring at the end either");
+}
+
+// Never disabled: a press it cannot act on says why, and starts nothing.
+void CheckScanRefused(const std::string &words, const std::string &frame)
+{
+    WalkTo(P().scan);
+    const Marks marks;
+    PressKey(LV_KEY_ENTER);
+    Check(ToastWords() == words && ToastIsWarning() && marks.Bad() == 1,
+          frame + ": says why, with the error sound (" + ToastWords() + ")");
+    Check(!folloup::FileScanning() && !world::input_held && !Disabled(P().scan) && Label(P().scan) == "Scan files" &&
+              !world::FrameWaiting() && !widgets::DialogOpen(),
+          frame + ": starts nothing, holds nothing, never disabled");
+    SaveFrame(frame);
+}
+
+void TestScanRefusals()
+{
+    const std::string no_card = "No SD card. Insert one to scan it.";
+    widgets::ClearToast();
+    Ready();
+    CardIn(false);
+    Open();
+    CheckScanRefused(no_card, "scan_nocard");
+    CardIn(true);
+    widgets::ClearToast();
+    Settle();
+
+    ScanFresh();
+    world::transcription_in_flight = true;
+    CheckScanRefused("A recording is transcribing. Try again when it\xE2\x80\x99s done.", "scan_transcribing");
+    world::transcription_in_flight = false;
+
+    // By touch, with the page moved so the card stands clear: a refusal gone stale is taken down by the press that
+    // acts.
+    widgets::ClearToast();
+    Ready();
+    CardIn(false);
+    Open();
+    Swipe(+1);
+    Tap(Coords(P().scan));
+    CardIn(true);
+    Check(ToastWords() == no_card && Coords(widgets::ToastNow().box).y1 > Coords(P().scan).y2,
+          "the card goes in and the news stands, clear of Scan files, until a press");
+    Tap(Coords(P().scan));
+    Check(folloup::FileScanning() && !widgets::ToastShowing(), "a tap starts the scan and the stale card goes");
+    world::DrawFrame();
+    ScanOver(ScanOutcome::kDone, 1);
+}
+
+// A scan that cannot start is given up as failed, and never leaves input held.
+void TestScanNeverStarts()
+{
+    ScanFresh();
+    world::scan_starts = false;
+    const Marks marks;
+    PressScan(true);  // the frame asks the task, which refuses: the scan's timer lands it on LVGL's next pass
+    Check(ToastWords() == kScanFailed && marks.Bad() == 1 && !world::input_held && !folloup::FileScanning(),
+          "the task cannot start: failed, input let go (" + ToastWords() + ")");
+
+    ScanFresh();
+    WalkTo(P().scan);
+    PressKey(LV_KEY_ENTER);  // the press's frame never whole
+    Wait(dt::kMotionWaitIndicatorDelayMs);
+    Wait(dt::kMotionWaitIndicatorDelayMs);
+    Check(Label(P().scan) == "Scan files" && !widgets::ToastShowing() && world::input_held,
+          "not started yet: no \"Stop\" and no wait");
+    PollAfter(119);
+    Check(folloup::FileScanning() && world::input_held, "119 s: still waiting");
+    PollAfter(2);
+    Check(ToastWords() == kScanFailed && !world::input_held && !folloup::FileScanning() &&
+              Label(P().scan) == "Scan files",
+          "past 2 min: given up as failed, input let go (" + ToastWords() + ")");
+    world::DrawFrame();
+    Settle();
+    Check(world::scans_started == 0, "a frame after the give-up starts nothing");
+}
+
+// A recording waiting to be saved holds the frame's one slot: Scan files answers Failed, and the save still lands.
+void TestScanWhileSaving()
+{
+    ScanFresh();
+    KeyDown();
+    folloup::record::Begin();
+    Settle();
+    world::session.duration_ms = 3000;
+    world::session.last_error_code = "";
+    world::session.phase = recording_session_service::Phase::kAwaitingTagSelection;
+    folloup::record::End();
+    Settle();
+    Click(lv_group_get_obj_by_index(G(), 0));
+    Check(folloup::Record().phase == folloup::RecordPhase::kSaving, "a save waits for its frame");
+    const Marks marks;
+    Click(P().scan);
+    Check(ToastWords() == kScanFailed && marks.Bad() == 1 && !folloup::FileScanning() && !world::input_held &&
+              world::scans_started == 0,
+          "Scan files answers Failed (" + ToastWords() + ")");
+    world::DrawFrame();
+    Settle();
+    Check(folloup::Record().phase == folloup::RecordPhase::kIdle && world::scans_started == 0,
+          "and the save lands as it would have");
+}
+
+// While a format or an Archive runs a press on Scan files does nothing and says nothing.
+void TestScanDuringOtherWork()
+{
+    Ready();
+    Open();
+    ShowStorageBySwipe();
+    Click(P().format);
+    Click(DialogStop(1));
+    Click(P().scan);
+    Check(ToastWords() == kWait25 && !folloup::FileScanning(), "during a format: nothing, the format's wait stands");
+    world::DrawFrame();
+    FormatSucceeds();
+    KeyDown();
+
+    ArchiveReady(105);
+    ArchiveByKeys();
+    const Marks marks;
+    Click(P().scan);
+    Check(!folloup::FileScanning() && marks.Draws() == 0 && marks.Bad() == 0, "during an Archive: nothing");
+    world::DrawFrame();
+    ArchiveFinishes(archive_ns::ArchiveOutcome::kDone);
+    KeyDown();
+}
+
+// Nothing starts by itself while the card is scanned: the wake word waits, a hold records nothing, and the page's news
+// waits for the outcome.
+void TestScanHoldsTheRest()
+{
+    namespace hf = folloup::hands_free;
+    widgets::ClearToast();
+    Ready();
+    KeySaves();
+    Open();
+    hf::ReleaseMic();
+    hf::Poll();
+    Check(s_listening, "on Settings at rest, the wake word listens");
+    PressScan(true);
+    world::ScanReads(40, 206);
+    FirstSecondEnds();
+    const int error0 = s_error;
+    s_heard = true;
+    hf::Poll();
+    Settle();
+    Check(!s_listening, "the scan stops the wake word");
+    CheckNothingStarts("a phrase heard while scanning", error0, kWait40);
+    folloup::record::Begin();
+    Settle();
+    CheckNothingStarts("a hold told while scanning", error0, kWait40);
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(ToastWords() == kWait40 && s_error == error0,
+          "the key's refusal waits behind the scan (" + ToastWords() + ")");
+    ScanOver(ScanOutcome::kDone, 206);
+    hf::Poll();
+    Check(ToastWords() == "Found 206 recordings" && s_listening,
+          "the outcome shows first, and the wake word listens again");
+    KeyDown();
+    Settle();
+    Check(ToastWords() == kKeyRefused, "then the refusal is told (" + ToastWords() + ")");
+    KeyDown();
+    KeyForgotten();
+    hf::ReleaseMic();
+}
+
+// Settings gone from under a scan, as code may pop it: the hold stays with no control let through, and the outcome
+// still lets input go.
+void TestScanAcrossScreens()
+{
+    ScanRunningNow(true);
+    router::PopToRoot();
+    Settle();
+    Check(world::input_held && world::hold.through.Empty(), "Settings gone: every press dropped, Stop's place too");
+    ScanOver(ScanOutcome::kDone, 4);
+    Check(!world::input_held && !folloup::FileScanning(), "the outcome lands and input is let go");
+    widgets::ClearToast();
+    router::PushRoute("settings");
+    Settle();
+    Check(ToastWords() == "Found 4 recordings" && Label(P().scan) == "Scan files",
+          "Settings back tells it once (" + ToastWords() + ")");
+
+    ScanRunningNow(true);
+    router::PushRoute("cover");
+    Settle();
+    router::Pop();
+    Settle();
+    Check(Label(P().scan) == "Stop" && ToastWords() == kWait40 && world::input_held,
+          "covered and back: \"Stop\" and the wait as they were (" + ToastWords() + ")");
+    ScanOver(ScanOutcome::kStopped);
+    widgets::ClearToast();
+}
+
+// LVGL's clock and the board's by the same `ms`, the status task never polled.
+void RunLvgl(uint32_t ms)
+{
+    host_stub::g_now_us += static_cast<int64_t>(ms) * 1000;
+    Wait(ms);
+}
+
+// "Stop" turning back marks every press begun before it as stale (lvgl_display::DropStalePresses), once, however the
+// scan ends; a scan over within its first second never read "Stop", and marks nothing.
+void TestScanMarksStalePresses()
+{
+    ScanFresh();
+    PressScan(true);
+    int marks = world::stale_marks;
+    ScanOver(ScanOutcome::kDone, 3);
+    Check(world::stale_marks == marks, "over within the first second: no press is marked stale");
+
+    ScanRunningNow(true);
+    marks = world::stale_marks;
+    ScanOver(ScanOutcome::kDone, 3);
+    Check(world::stale_marks == marks + 1,
+          "the outcome turning \"Stop\" back marks the presses made at it (" + N(world::stale_marks - marks) + ")");
+
+    ScanRunningNow(false);
+    marks = world::stale_marks;
+    Check(WatchedTap(Coords(P().scan)) && world::stale_marks == marks, "a tap on Stop marks nothing itself");
+    ScanOver(ScanOutcome::kStopped);
+    Check(world::stale_marks == marks + 1, "and the stopped outcome does");
+}
+
+// The count and the outcome are landed by the scan's own timer on LVGL's task: the status task, busy reading a card
+// just put in, is never needed. The timer goes with the outcome.
+void TestScanNeedsNoStatusTask()
+{
+    ScanFresh();
+    const int timers = world::TimerCount();
+    PressScan(true);
+    world::ScanReads(40, 206);
+    RunLvgl(dt::kMotionWaitIndicatorDelayMs);
+    world::DrawFrame();
+    Settle();
+    world::ScanReads(90, 206);
+    RunLvgl(4000);
+    Check(ToastWords() == kWait40, "4 s after the wait was drawn, the count has not stepped (" + ToastWords() + ")");
+    ResetDirty();
+    RunLvgl(1200);
+    Check(ToastWords() == "Scanning\xE2\x80\xA6 90 of 206" && s_frames == 1,
+          "with no poll of the status task the count steps, in one refresh (" + ToastWords() + ")");
+    world::ScanEnds(ScanOutcome::kDone, 206);
+    RunLvgl(120);
+    Check(ToastWords() == "Found 206 recordings" && !world::input_held && !folloup::NothingResponds() &&
+              Label(P().scan) == "Scan files",
+          "and the outcome lands within 120 ms of the scan's end (" + ToastWords() + ")");
+    widgets::ClearToast();
+    Settle();
+    Check(world::TimerCount() == timers, "no timer is left (" + N(world::TimerCount() - timers) + ")");
+
+    ScanFresh();
+    WalkTo(P().scan);
+    PressKey(LV_KEY_ENTER);  // the press's frame never whole
+    RunLvgl(119000);
+    Check(folloup::FileScanning() && world::input_held, "119 s with no poll: still waiting");
+    RunLvgl(1200);
+    Check(ToastWords() == kScanFailed && !world::input_held && !folloup::FileScanning(),
+          "past 2 min: given up with no poll (" + ToastWords() + ")");
+    KeyDown();
+}
+
+// An access point that fails to start mid-scan takes its three lines away and moves Stop up: the hold is given its new
+// place, so the Stop that is drawn takes the tap; the wait stays on the glass.
+void TestScanStopMoves()
+{
+    ScanFresh();
+    AccessPointAsked(true);
+    PressScan(true);
+    world::ScanReads(40, 206);
+    FirstSecondEnds();
+    world::DrawFrame();
+    Settle();
+    const Box before = Coords(P().scan);
+    AccessPointFails();
+    const Box after = Coords(P().scan), card = Coords(widgets::ToastNow().box);
+    Check(before.y1 - after.y1 == 56 && ToastWords() == kWait40,
+          "the failed access point moves Stop up 56, and the scan's wait stays (" + N(before.y1 - after.y1) + ", " +
+              ToastWords() + ")");
+    Check(after.y2 + dt::kFocusRingReach < card.y1, "Stop and its ring stand clear of the wait there");
+    Check(!world::hold.DropsTouch((after.x1 + after.x2) / 2, after.y1 + 8) &&
+              world::hold.DropsTouch((after.x1 + after.x2) / 2, before.y2 - 4),
+          "the hold lets through where Stop is drawn, not where it was");
+    Check(WatchedTap(after) && world::scan_stops == 1, "a tap on the drawn Stop stops the scan");
+    ScanOver(ScanOutcome::kStopped);
+    widgets::ClearToast();
+    Settle();
+}
+
+// An access point that fails to start stays quiet behind a scan's first second and under its outcome, and the key's
+// news waits through the first second too, before any toast of the scan's stands.
+void TestScanKeepsItsGlass()
+{
+    ScanFresh();
+    AccessPointAsked(true);
+    PressScan(true);
+    AccessPointFails();
+    Check(!widgets::ToastShowing() && !On(P().access_point),
+          "in the first second: the toggle reads Off, and no toast (" + ToastWords() + ")");
+    ScanOver(ScanOutcome::kStopped);
+    widgets::ClearToast();
+
+    ScanFresh();
+    AccessPointAsked(true);
+    PressScan(true);
+    ScanOver(ScanOutcome::kDone, 1);
+    AccessPointFails();
+    Check(ToastWords() == "Found 1 recording",
+          "an access point failing after it leaves the outcome standing (" + ToastWords() + ")");
+    widgets::ClearToast();
+
+    widgets::ClearToast();
+    Ready();
+    KeyStoredQuietly(false);
+    Open();
+    PressScan(true);
+    const int error0 = s_error;
+    GoogleAnswers(world::GeminiAnswer::kRefused);
+    Check(!widgets::ToastShowing() && s_error == error0,
+          "a key refused in the first second: no toast, no sound (" + ToastWords() + ")");
+    ScanOver(ScanOutcome::kStopped);
+    KeyDown();
+    Settle();
+    Check(ToastWords() == kKeyRefused, "told once the scan's outcome is gone (" + ToastWords() + ")");
+    KeyDown();
+    KeyForgotten();
+}
+
+// The hold's ring follows the drawn one: a key brings it, a finger takes it away. And a finger that starts on Stop and
+// swipes turns no page: the view is held where Stop stands clear.
+void TestScanRingAndSwipe()
+{
+    ScanRunningNow(false);
+    Check(!Ringed(P().scan) && !world::hold.through.ringed, "started by a tap: no ring, and the hold knows");
+    KeyDown();
+    Check(Ringed(P().scan) && world::hold.through.ringed, "a key brings the ring, and the hold knows");
+    ScanOver(ScanOutcome::kStopped);
+
+    ScanRunningNow(true);
+    const int offset = Offset();
+    const Box stop = Coords(P().scan);
+    const int32_t x = (stop.x1 + stop.x2) / 2, y = (stop.y1 + stop.y2) / 2;
+    Check(world::hold.through.ringed && !world::hold.DropsTouch(x, y), "a swipe that starts on Stop reaches LVGL");
+    Swipe(+1, y, x);
+    Check(Offset() == offset && world::scan_stops == 0,
+          "swiped up from Stop: no page turns, and nothing stops (" + N(Offset() - offset) + ")");
+    Check(Ringed(P().scan) == world::hold.through.ringed && !world::hold.through.ringed,
+          "the finger took the ring, and the hold knows");
+    Swipe(-1, y, x);
+    Check(Offset() == offset && world::scan_stops == 0, "nor down (" + N(Offset() - offset) + ")");
+    ScanOver(ScanOutcome::kStopped);
+    widgets::ClearToast();
+}
+
+// The scan's task waits for the panel between two holds: the delays its handler takes. `busy_for` clears RefreshBusy
+// after that many; `stop_at` presses OK on the ringed Stop during that one.
+int s_delays = 0, s_busy_for = 0, s_stop_at = 0;
+void CountDelay(TickType_t)
+{
+    ++s_delays;
+    if (s_delays == s_stop_at) {
+        (void)WatchedKey(LV_KEY_ENTER);
+    }
+    if (s_delays == s_busy_for) {
+        world::refresh_busy = false;
+    }
+}
+int DelaysWhileBusy(int busy_for, int stop_at, bool ends = false)
+{
+    s_delays = 0;
+    s_busy_for = busy_for;
+    s_stop_at = stop_at;
+    world::refresh_busy = true;
+    host_stub::g_task_delay = CountDelay;
+    if (ends) {
+        world::ScanEnds(ScanOutcome::kStopped);
+    } else {
+        world::ScanReads(40, 206);
+    }
+    host_stub::g_task_delay = nullptr;
+    world::refresh_busy = false;
+    return s_delays;
+}
+
+// A V1.0's scans and the card share one bus, so the scan's task reads no further while they drive the glass, for
+// 1.5 s at most, and not at all after the scan's end or a Stop.
+void TestScanWaitsForThePanel()
+{
+    ScanRunningNow(true);
+    s_delays = 0;
+    host_stub::g_task_delay = CountDelay;
+    world::ScanReads(40, 206);
+    host_stub::g_task_delay = nullptr;
+    Check(s_delays == 0, "the panel idle: the scan reads on at once (" + N(s_delays) + ")");
+    int delays = DelaysWhileBusy(7, 0);
+    Check(delays == 7, "the panel busy for 7 steps of 20 ms: it waits them out (" + N(delays) + ")");
+    delays = DelaysWhileBusy(1000, 0);
+    Check(delays == 75, "a panel that stays busy holds it 1.5 s, no more (" + N(delays) + ")");
+    delays = DelaysWhileBusy(1000, 3);
+    Check(delays == 3 && world::scan_stops == 1,
+          "a Stop asked during the wait ends it at once (" + N(delays) + " steps)");
+    delays = DelaysWhileBusy(1000, 0);
+    Check(delays == 0, "after a Stop it waits for no panel (" + N(delays) + ")");
+    delays = DelaysWhileBusy(1000, 0, true);
+    Check(delays == 0, "and the last call, with the outcome, never waits (" + N(delays) + ")");
+    PollAfter(0);
+    Check(!folloup::FileScanning(), "the outcome lands");
+    widgets::ClearToast();
+
+    ScanRunningNow(true);
+    delays = DelaysWhileBusy(1000, 0);
+    Check(delays == 75, "the next scan waits again (" + N(delays) + ")");
+    ScanOver(ScanOutcome::kDone, 1);
+    widgets::ClearToast();
+    Settle();
+}
+
+// The states the gate-2 sheet shows at rest.
+void TestScanFrames()
+{
+    ScanFresh();
+    SaveFrame("scan_rest");
+    WalkTo(P().scan);
+    Check(Ringed(P().scan) && Offset() == 56, "the fifth DOWN rings Scan files, one item down");
+    SaveFrame("scan_ringed");
+    ScanFresh();
+    Swipe(+1);
+    SaveFrame("scan_end");
+}
+
+void RunScanChecks()
+{
+    TestScanFrames();
+    TestScanFirstSecond();
+    ScanOver(ScanOutcome::kStopped);
+    TestScanEndsWithinSecond();
+    TestScanWait();
+    TestScanStopByKeys();
+    TestScanStopByTouch();
+    TestScanStopNoRing();
+    TestScanPageMove();
+    TestScanEndings();
+    TestScanRefusals();
+    TestScanNeverStarts();
+    TestScanWhileSaving();
+    TestScanDuringOtherWork();
+    TestScanHoldsTheRest();
+    TestScanAcrossScreens();
+    TestScanMarksStalePresses();
+    TestScanNeedsNoStatusTask();
+    TestScanStopMoves();
+    TestScanKeepsItsGlass();
+    TestScanRingAndSwipe();
+    TestScanWaitsForThePanel();
+    widgets::ClearToast();
+    Ready();
+}
+
 void RunLayoutAndKeyChecks()
 {
     TestBootWindow();
@@ -3998,6 +4889,7 @@ void RunChecks()
     RunControlChecks();
     RunFormatChecks();
     RunCardAndArchiveChecks();
+    RunScanChecks();
 }
 
 // LVGL's memory, the host display and the two input devices bound to one group.

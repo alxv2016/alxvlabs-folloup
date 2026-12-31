@@ -43,6 +43,8 @@ uint8_t arch_mark_value;
 int voice_reads;
 bool card_read, index_stands, archive_starts;
 int archive_started, refresh_asyncs;
+bool scan_starts;
+int scans_started, scan_stops;
 recording_session_service::Snapshot session;
 bool press_down_ok, long_press_ok, tag_saves, transcription_in_flight, gemini_ready, gemini_network;
 bool gemini_configured, gemini_refused;
@@ -79,6 +81,8 @@ struct StopTask {};
 archive::ArchiveHandler s_move_handler = nullptr;  // the Archive under way: whom it tells, and its counts
 void *s_move_context = nullptr;
 int s_moved = 0, s_to_move = 0;
+archive::ScanHandler s_scan_handler = nullptr;  // the scan under way: whom it tells
+void *s_scan_context = nullptr;
 
 // The movable recordings' ids, oldest first: those past the newest kKeptRecordings that Archive lets go.
 std::vector<std::string> Movable()
@@ -206,6 +210,36 @@ void ArchiveEnds(archive::ArchiveOutcome outcome)
     handler(progress, s_move_context);
 }
 
+bool ScanRunning() { return s_scan_handler != nullptr; }
+
+void ScanReads(int read, int total)
+{
+    if (s_scan_handler == nullptr) {
+        return;
+    }
+    archive::ScanProgress progress;
+    progress.read = read;
+    progress.total = total;
+    s_scan_handler(progress, s_scan_context);
+}
+
+void ScanEnds(archive::ScanOutcome outcome, int found, int unread)
+{
+    if (s_scan_handler == nullptr) {
+        return;
+    }
+    const archive::ScanHandler handler = s_scan_handler;
+    s_scan_handler = nullptr;
+    if (outcome == archive::ScanOutcome::kDone || outcome == archive::ScanOutcome::kNone) {
+        Rescan();
+    }
+    archive::ScanProgress progress;
+    progress.outcome = outcome;
+    progress.found = found;
+    progress.unread = unread;
+    handler(progress, s_scan_context);
+}
+
 std::tm At(int year, int month, int day, int hour, int minute)
 {
     std::tm t = {};
@@ -249,6 +283,7 @@ void ResetGlass()
 {
     input_down = false;
     refresh_busy = false;
+    stale_marks = 0;
     panel_sleeps = 0;
     panel_sleep_answer = ESP_OK;
 }
@@ -303,6 +338,9 @@ void ResetMarksAndArchive()
     archive_started = 0;
     refresh_asyncs = 0;
     s_move_handler = nullptr;
+    scan_starts = true;
+    scans_started = scan_stops = 0;
+    s_scan_handler = nullptr;
 }
 
 // No recording session, presses and saves answering, and nothing transcribing.
@@ -566,6 +604,24 @@ bool StartArchive(ArchiveHandler handler, void *context)
     world::s_to_move = CountArchivable();
     world::s_move_handler = handler;
     world::s_move_context = context;
+    return true;
+}
+bool StartScan(ScanHandler handler, void *context)
+{
+    if (!scan_starts || world::s_scan_handler != nullptr) {
+        return false;
+    }
+    ++scans_started;
+    world::s_scan_handler = handler;
+    world::s_scan_context = context;
+    return true;
+}
+bool StopScan()
+{
+    if (world::s_scan_handler == nullptr) {
+        return false;
+    }
+    ++scan_stops;
     return true;
 }
 void SetEventHandler(EventHandler handler, void *context)
@@ -1058,8 +1114,10 @@ void (*ok_double)() = nullptr;
 bool (*press_gate)(lvgl_display::Press) = nullptr;
 bool glass_held = false;
 bool input_held = false;
+lvgl_display::InputHold hold;
 bool input_down = false;
 bool refresh_busy = false;
+int stale_marks = 0;
 int panel_sleeps = 0;
 esp_err_t panel_sleep_answer = ESP_OK;
 bool FrameWaiting() { return s_after_frame != nullptr; }
@@ -1093,7 +1151,12 @@ void Unlock()
 }
 void AfterNextFrame(void (*run)()) { world::s_after_frame = run; }
 bool RefreshBusy() { return world::refresh_busy; }
-void HoldInput(bool held) { world::input_held = held; }
+void HoldInput(bool held, const HeldControl *through)
+{
+    world::input_held = held;
+    world::hold = {held, through != nullptr ? *through : HeldControl{}};
+}
+void DropStalePresses() { ++world::stale_marks; }
 bool InputDown() { return world::input_down; }
 esp_err_t SleepPanel()
 {

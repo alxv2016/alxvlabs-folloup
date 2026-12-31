@@ -164,9 +164,22 @@ void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
 
 // While held, the buttons and the touch panel press nothing: a press that begins meanwhile is dropped, with its tick and
 // everything up to its release, and a press already down when the hold began still ends (key_rules.h `PressDrop`). For
-// a wait no press may cut through: Format SD's (FOLLOUP_UI_PORT §19). Safe from any task. One flag with one holder:
-// a second holder's release would release the first's too.
-void HoldInput(bool held);
+// a wait no press may cut through: Format SD's and Archive's (FOLLOUP_UI_PORT §19). Safe from any task. One flag with
+// one holder: a second holder's release would release the first's too.
+//
+// `through`, with `held`, names the one control the hold lets through (key_rules.h's HeldControl), as Scan files lets
+// its Stop: a finger that lands on it, OK while its ring shows, and UP, DOWN or OK while none does, which only show it.
+// Every other press is dropped as above; no key repeats, no OK is told as a pair, and no chord is made. The words are
+// copied: call again when the ring comes or goes. Every call without it closes the way.
+struct HeldControl;
+void HoldInput(bool held, const HeldControl *through = nullptr);
+
+// A control is changing under the person — Scan files' "Stop" turning back: OK, and a finger, whose press began before
+// the next frame is whole on the glass (a V1.0's scans done), or kOkNoFrameUs with no frame, reach nothing, however
+// long they waited to be read — no click, and no ring lost. Nor does such an OK's hold, neither its beginning nor its
+// end, or a double press it is the first of. UP and DOWN pass: they only move the ring. Call it under the lock, on
+// LVGL's task, as the change is drawn.
+void DropStalePresses();
 
 // Every press as it begins — a button's or a touch's — and every move of a touch, for auto-sleep's countdown and its wake
 // (FOLLOUP_UI_PORT §19). `seen` runs on the input task, or a bench press's, before the press's tick, so it must be safe
@@ -202,7 +215,8 @@ enum class Button : uint8_t { kUp, kDown, kOk };
 // Presses a button as a finger would, through the same queue, tick and OK gates as the pins: down, then up after a short
 // press, or, with `hold`, after OK's back hold — or after `hold_ms`, when it is given, so a bench walk holds OK as long
 // as a recording should run. For the bench console's key walks; blocks for the press's length, so call it from a task
-// that may wait, never under the lock. While input is held (HoldInput) it presses nothing.
+// that may wait, never under the lock. While input is held (HoldInput) it presses only what the hold lets through, as
+// a finger on the button would (HeldControl).
 void PressButton(Button button, bool hold, uint32_t hold_ms = 0);
 // The power chord as fingers make it: UP down, then OK pressed and let go while UP is held, then UP up, through the same queue
 // and ticks as the pins. For the bench console's `key chord`; blocks for the presses' length, as PressButton does.
@@ -215,6 +229,7 @@ struct TouchPoint {
     bool pressed = false;
     int16_t raw_x = 0, raw_y = 0;  // as the GT911 reports, native landscape
     int16_t x = 0, y = 0;          // on the portrait screen
+    int64_t since_us = 0;          // when this press began, from esp_timer
 };
 TouchPoint LastTouch();
 bool TouchReady();

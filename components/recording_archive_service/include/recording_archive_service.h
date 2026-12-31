@@ -325,7 +325,8 @@ struct ScanProgress {
 };
 
 // Runs on the scan's own task: with kReading before each hold of the recordings, then once with how it ended. The
-// archive takes no LVGL lock, as for EventHandler.
+// archive takes no LVGL lock, as for EventHandler. The bus is not held while it runs, so a handler may hold the next
+// read back, as Settings' does for the panel.
 using ScanHandler = void (*)(const ScanProgress &progress, void *context);
 
 // Scan files: reads every recording of `recordings/` and `todos/` again, on a task of its own, in holds of the bus of

@@ -1,9 +1,10 @@
 // Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15, §20). The title, then a
 // section view of three sections: Network (the Wi-Fi and Access point toggles, and under the access point's row the
 // network to join and the setup page's address while it is on), Voice (the Mic and Wake word toggles) and Storage (the
-// SD card's status, Archive recordings, Format SD and Setup guide); the page is taller than its view and moves by rows.
-// Under it the global footer, whose Settings tile is its own. Archive recordings (APP_ARCHITECTURE §12) and Format SD
-// ask first, and their outcomes come as the kit's Toast.
+// SD card's status, Scan files, Archive recordings, Format SD and Setup guide); the page is taller than its view and
+// moves by rows. Under it the global footer, whose Settings tile is its own. Archive recordings (APP_ARCHITECTURE §12)
+// and Format SD ask first; Scan files (scan_files.h) starts at once and its button stops it. Their outcomes come as the
+// kit's Toast.
 
 #pragma once
 
@@ -22,7 +23,7 @@ namespace folloup::settings {
 std::unique_ptr<router::Screen> Make();
 // Shows `data` and `status` in place — a toggle flipped, a format's start and its outcome. A format's news is told once for each change of `data.format.generation`, an outcome only
 // once in all (the model's `told`), and a wait whenever the screen is built while it lasts. Archive's news is told the
-// same way, from `data.archive`. Does nothing when the screen is not up.
+// same way, from `data.archive`, and Scan files', from `data.scan`. Does nothing when the screen is not up.
 void Apply(const SettingsData &data, const widgets::DeviceStatus &status);
 
 // The live card's reading or the format's request changed under the screen (FOLLOUP_UI_PORT §19, Settings' storage
@@ -60,7 +61,7 @@ struct Parts {
     lv_obj_t *sd_icon = nullptr;
     widgets::ProgressBar sd_bar{};
     lv_obj_t *sd_label = nullptr, *sd_free = nullptr;
-    lv_obj_t *archive = nullptr, *format = nullptr, *setup_guide = nullptr;
+    lv_obj_t *scan = nullptr, *archive = nullptr, *format = nullptr, *setup_guide = nullptr;
     lv_obj_t *footer = nullptr;
 };
 Parts PartsNow();

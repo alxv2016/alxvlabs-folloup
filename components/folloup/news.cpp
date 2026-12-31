@@ -1,5 +1,7 @@
 #include "news.h"
 
+#include <cstring>
+
 #include "lock_screen.h"
 #include "words.h"
 
@@ -12,6 +14,12 @@ void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int3
         return;
     }
     widgets::ShowToast(screen, kind, words, lowest_top, nullptr, nullptr, sound_delay_ms);
+}
+
+bool ToastSays(const char *words)
+{
+    const lv_obj_t *label = widgets::ToastShowing() ? widgets::ToastNow().words : nullptr;
+    return label != nullptr && std::strcmp(lv_label_get_text(label), words) == 0;
 }
 
 void TellTranscription(lv_obj_t *screen, int32_t lowest_top, const TranscribeRequest &request, void (*mark_told)())

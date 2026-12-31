@@ -32,6 +32,13 @@ lv_obj_t *MakeSection(const SectionView &view);
 // other, finds the positions, gives every control in them its turn (a key's focus on a control moves the view to it), and
 // shows the last position at or above where the view stood. Controls join the focus group before the first call.
 void UpdateSectionView(const SectionView &view);
+// While `held` the view stays where it is: a swipe turns nothing and sounds nothing, and a control's focus moves it
+// nowhere. For a wait that lets one control of the view be pressed, as Scan files' does its Stop.
+void HoldSectionView(const SectionView &view, bool held);
+// Moves the view on, never back, to the first place that stands `control` and its ring's reach clear above the glass's
+// row `y`, as the top of a card that covers the page's foot, with the control's item still whole; nothing when it
+// already does. Where no place does, the last that keeps the item whole.
+void StandSectionViewClear(const SectionView &view, lv_obj_t *control, int32_t y);
 int SectionViewPosition(const SectionView &view);  // 0-based: which of the places the view can stand at it stands at
 int SectionViewPositions(const SectionView &view);
 // The room UpdateSectionView adds under a band's last section so the view can stand at its last position, or 0 when

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "gemini_service.h"
+#include "key_rules.h"
 #include "lvgl_display.h"
 #include "recording_archive_service.h"
 #include "recording_session_service.h"
@@ -73,6 +74,17 @@ bool ArchiveRunning();                        // started and not yet ended
 void ArchiveMoves(int count);
 // The handler hears how it ended; with kDone the rest move first, and the archive tells the change.
 void ArchiveEnds(archive::ArchiveOutcome outcome = archive::ArchiveOutcome::kDone);
+
+// --- Scan files (APP_ARCHITECTURE §12) ------------------------------------------------------------------------------
+// StartScan keeps the handler: the test reports the scan's reading and ends it. StopScan only counts: the test ends a
+// stopped scan itself, as the archive's task does once the recording it reads is read.
+extern bool scan_starts;                      // what StartScan answers
+extern int scans_started, scan_stops;         // StartScan's calls that took, StopScan's that found one
+bool ScanRunning();                           // started and not yet ended
+// The handler hears kReading, `read` of `total`, as before a hold.
+void ScanReads(int read, int total);
+// The handler hears how it ended, with `found` and `unread` at kDone; kDone and kNone tell the archive changed first.
+void ScanEnds(archive::ScanOutcome outcome, int found = 0, int unread = 0);
 
 // --- The clock, the gauge, USB and NVS -------------------------------------------------------------------------------
 extern bool clock_valid;
@@ -190,7 +202,8 @@ void TranscriptionEnds(const char *transcript, const char *error_code = "");
 void DrawFrame();
 
 // --- The display's calls the screens' hooks and the live model make --------------------------------------------------
-// world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, RefreshBusy, HoldInput, InputDown, SleepPanel, SetOkHoldHandlers,
+// world.cpp defines lvgl_display's Lock, Unlock, AfterNextFrame, RefreshBusy, HoldInput, DropStalePresses, InputDown,
+// SleepPanel, SetOkHoldHandlers,
 // SetUpOkChordHandler, SetOkDoublePressHandlers, SetPressGate and HoldGlass, keeping what each was handed here; a screen test defines the rest
 // (Group, SetGroup, ClearGroup, the read hooks, PlayCue and the like) as before.
 extern void (*ok_hold_start)();  // OK held past the hold, as record.cpp's hook asked
@@ -201,8 +214,10 @@ extern void (*ok_double)();       // OK pressed twice, as lock_screen.cpp's hook
 extern bool (*press_gate)(lvgl_display::Press);  // auto_sleep.cpp's gate on every press
 extern bool glass_held;          // HoldGlass's last word
 extern bool input_held;          // HoldInput's last word
+extern lvgl_display::InputHold hold;  // the same word with the control it lets through: what input.cpp asks of a press
 extern bool input_down;          // what InputDown answers: a key or a finger down, as the watcher reads the pins and the panel
 extern bool refresh_busy;        // what RefreshBusy answers: a V1.0's scans still driving the glass after a frame's refresh-ready
+extern int stale_marks;          // DropStalePresses' calls since Reset()
 extern int panel_sleeps;               // SleepPanel's calls since Reset()
 extern esp_err_t panel_sleep_answer;   // what SleepPanel answers: ESP_OK, or ESP_ERR_TIMEOUT as a BUSY timeout would
 bool FrameWaiting();                   // something waits for the next frame's end (lvgl_display::AfterNextFrame)

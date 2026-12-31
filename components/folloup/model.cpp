@@ -1024,9 +1024,51 @@ bool Archiving()
     return data.archive.phase == ArchivePhase::kMoving;
 }
 
+bool FileScanning()
+{
+    if (s_live_settings == nullptr) {
+        return false;
+    }
+    SettingsData data = {};
+    s_live_settings->storage(&data);
+    return data.scan.phase == FileScanPhase::kStarting || data.scan.phase == FileScanPhase::kScanning;
+}
+
 bool NothingResponds()
 {
-    return Formatting() || Archiving();
+    return Formatting() || Archiving() || FileScanning();
+}
+
+FileScanRefusal CheckFileScan()
+{
+    if (s_live_settings == nullptr || !Settings().card) {
+        return FileScanRefusal::kNoCard;
+    }
+    return TranscriptionRunning() ? FileScanRefusal::kTranscribing : FileScanRefusal::kNone;
+}
+
+bool StartFileScan()
+{
+    return s_live_settings != nullptr && s_live_settings->start_scan != nullptr && s_live_settings->start_scan();
+}
+
+void StopFileScan()
+{
+    if (s_live_settings != nullptr && s_live_settings->stop_scan != nullptr) {
+        s_live_settings->stop_scan();
+    }
+}
+
+bool ShowFileScan()
+{
+    return s_live_settings != nullptr && s_live_settings->show_scan != nullptr && s_live_settings->show_scan();
+}
+
+void MarkFileScanTold()
+{
+    if (s_live_settings != nullptr && s_live_settings->scan_told != nullptr) {
+        s_live_settings->scan_told();
+    }
 }
 
 ArchiveRefusal CheckArchive(int *count)

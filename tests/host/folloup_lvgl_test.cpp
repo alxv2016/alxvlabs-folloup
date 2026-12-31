@@ -455,6 +455,34 @@ void TestRouteWhileFormatting()
     Check(router::Depth() == before, "then route home goes back to Home");
 }
 
+// While the card is scanned `route` is dropped as a press is, too (APP_ARCHITECTURE §12, Scan files). From Home.
+void TestRouteWhileScanning()
+{
+    std::printf("`route` leaves Settings on top while the card is scanned\n");
+    const size_t before = router::Depth();
+    app_hooks::RunConsoleWord("route settings");
+    Settle();
+    const size_t on_settings = router::Depth();
+    const lv_obj_t *settings_screen = lv_screen_active();
+    Check(on_settings == before + 1 && folloup::StartFileScan() && folloup::FileScanning(),
+          "on Settings, a scan starts as Scan files starts it");
+    world::DrawFrame();
+    Settle();
+    for (const char *word : {"route back", "route home", "route settings.time"}) {
+        app_hooks::RunConsoleWord(word);
+        Settle();
+        Check(router::Depth() == on_settings && lv_screen_active() == settings_screen && !router::OverlayOpen(),
+              std::string("while it scans, `") + word + "` leaves Settings on top, uncovered");
+    }
+    world::ScanEnds(recording_archive_service::ScanOutcome::kDone, 1);
+    world::Poll();
+    Settle();
+    Check(!folloup::FileScanning(), "the scan's outcome lands");
+    app_hooks::RunConsoleWord("route home");
+    Settle();
+    Check(router::Depth() == before, "then route home goes back to Home");
+}
+
 void TestToastGoneAcrossScreens()
 {
     std::printf("a retired screen's late delete keeps the next screen's toast callback\n");
@@ -589,6 +617,7 @@ int main()
     }
     TestInstall();
     TestRouteWhileFormatting();
+    TestRouteWhileScanning();
     JoinNetwork();  // Transcribe and the time's sync need Wi-Fi joined and Gemini's key accepted
     Check(folloup::Status().wifi == widgets::WifiState::kConnected && folloup::Status().gemini_ready,
           "Wi-Fi joined and Gemini ready, as the services told the live model");

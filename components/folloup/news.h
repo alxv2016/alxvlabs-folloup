@@ -48,6 +48,9 @@ constexpr uint32_t AfterSoundMs(const design_tokens::SoundNote (&notes)[N])
 void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top,
               uint32_t sound_delay_ms = 0);
 
+// Whether the toast standing says `words`, for a screen that keeps or clears the news it told. Under the LVGL lock.
+bool ToastSays(const char *words);
+
 // The transcription's news, once, as the Toast in the words the string table gives: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first
 // time any screen is built or open after it, and a screen built again after that shows nothing and sounds nothing (Vibe check's and Summary's rule, FOLLOUP_UI_PORT §9, §10).
 // `mark_told` is the model's MarkNotesTold or MarkTodosTold, called when an outcome was shown.

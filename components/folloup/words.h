@@ -14,6 +14,8 @@ inline constexpr const char *kDateNotSet = "Date not set";
 inline constexpr const char *kTimeNotSet = "--:--";
 inline constexpr const char *kTranscribing = "Transcribing\xE2\x80\xA6";  // Transcribing…
 inline constexpr const char *kNoTranscript = "No transcript";
+// What Archive recordings and Scan files answer while a recording transcribes (FOLLOUP_UI_PORT §15).
+inline constexpr const char *kStillTranscribing = "A recording is transcribing. Try again when it\xE2\x80\x99s done.";
 
 // The action Follow-ups', Notes' and To-dos' sheets share, the Delete dialog's action (the same word), and the word after a day's label when it runs onto the next page.
 inline constexpr const char *kOpen = "Open";
