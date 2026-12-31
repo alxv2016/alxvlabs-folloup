@@ -741,6 +741,7 @@ fonts, is an ordinary cache read and is safe.
 | `storage`, `arc_refresh` | 6,144 each | PSRAM | The SD card, never the flash; `arc_refresh` also fills Home under the LVGL lock after a scan, and logs the stack it left at each worker's end: at least 3,296 B never used after a write's scan on a V1.0 at 205 recordings, in three runs after `index forget` (`[MEAS]` 2026-12-29), and 2,232 B after the read behind the flash's copy at 208 (`[MEAS]` 2026-12-31). LVGL's task renders Home, so a hidden Home costs this stack the same, read from the code |
 | `arc_cache` | 4,096 | Internal | Writes the index's copy to the flash, and a flash write turns off the cache PSRAM sits behind; priority 1. It kept 2,064 B never used (`[MEAS]` 2026-12-31, a V1.0) |
 | `arc_move` | 6,144 (`kRefreshTaskStack`) | PSRAM | Archive's moves: the SD card only, never the flash; priority 2 |
+| `arc_scan` | 6,144 (`kRefreshTaskStack`) | PSRAM | Scan files' reads: the SD card only, never the flash; it also fills Home under the LVGL lock when the event handler is told (§12, Scan files); priority 2. It kept 2,628 B never used over a scan of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
 | `record_capture`, `mic_record` | 4,096 each | PSRAM | I2S into PSRAM |
 | `epaper_scan` | 4,096 | PSRAM | The panel bus, through its DMA chunks |
 | `eink_input` | 3,072 | PSRAM | GPIO and the GT911 over I2C |
@@ -753,9 +754,9 @@ fonts, is an ordinary cache read and is safe.
   `idf_additions.c`). The stress walk's low shows whether that moment ever comes near the floor.
 
 - **A driver's interrupt must not be IRAM-flagged while a PSRAM-stack task keeps that driver's transactions on its
-  stack.** The shared SPI bus is the case: `epaper_scan`, `storage`, `arc_refresh` and `arc_move` hold
-  `spi_transaction_t`s on PSRAM stacks, and the SPI master's interrupt reads them. With no `ESP_INTR_FLAG_IRAM` it is masked during a flash
-  write, so `InitSharedSpi` never sets the flag.
+  stack.** The shared SPI bus is the case: `epaper_scan`, `storage`, `arc_refresh`, `arc_move` and `arc_scan` hold
+  `spi_transaction_t`s on PSRAM stacks, and the SPI master's interrupt reads them. With no `ESP_INTR_FLAG_IRAM` it is
+  masked during a flash write, so `InitSharedSpi` never sets the flag.
 
 ESP-IDF's own tasks keep ESP-IDF's placement: `esp_timer`, the Wi-Fi driver, lwIP's `tcpip`, the IPC tasks and the
 default event loop.
@@ -859,8 +860,9 @@ read again, in holds.**
 
 ### Reads in holds
 
-**Every read of the recordings made while the glass draws takes the bus a few recordings a hold, so the glass and
-keys keep working and a screen waits at most for the hold under way.**
+**Every read of the recordings made while the glass draws takes the bus in short holds, a few recordings each or, for
+Scan files, about 0.9 s of them, so the glass and keys keep working and a screen waits at most for the hold under
+way.**
 
 - **The worker reads the card in holds** (`ListEntriesInHolds`, on `arc_refresh`): the names in one hold, then
   `kCheckPerHold` (8) recordings a hold, with a rest of `kCheckRestMs` (50 ms) before each. The glass and keys keep
@@ -941,6 +943,31 @@ when the news is told: [FOLLOUP_UI_PORT §15](FOLLOUP_UI_PORT.md#15-how-settings
 - **`folloup::NothingResponds()` covers a format and an archive** for Record, the wake word, `route` and sleep.
 - **The news' last mark is NVS `app_state/arch_told`**, a u8 of the mark over 25, read at `kBoardUp`
   (`archive_rules.h`).
+
+### Scan files
+
+**Scan files reads every recording on the card again and makes the lists match the card, all or nothing: they change
+only once the whole card is read** (`archive::StartScan`, `StopScan`). Only the bench build starts it, by `index scan
+files`; Settings has no button for it yet. The person's choices of 2026-12-30 (`[P]`): "Yes, with Stop" and "Match the
+card".
+
+| What | The rule |
+| --- | --- |
+| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
+| What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next listing to finish. |
+| What becomes the index | What it read, built aside and swapped in at the end. A recording written meanwhile keeps what the write gave it (`s_touched`). The flash's copy is written only when something changed or no index stood. The archive's event handler, which redraws Home and the lists, is told when something changed, no index stood, or the index was still the flash's copy. |
+| What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: the index set aside, another read adopted, or a write with no index to follow it (`s_scan_stands`). A remount also sets the index aside, as any mount does. |
+| Stop | Read between two recordings, inside a hold too, so it waits for one recording at most. |
+| A file that does not read | A `.json` on the card that will not read, or holds no metadata, is counted and skipped. When not one recording reads, the scan failed, and is never told as an empty card. A transcript that will not read costs the recording its words alone: it takes the snippet the index held for it on this card, or none. |
+| With other work | It waits for any other read of the card to end first. A scan and an Archive each refuse to start beside the other, and `archive::Reading()` is true throughout. The card reads as busy in every hold and not in the 50 ms rests: a hold of OK to record or the power-off chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
+| A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
+
+**A scan of 209 recordings takes 17.0 s on a V1.0** (`[MEAS]` 2026-12-31, the bench build): 18 holds, the longest
+1.02 s. Eight scans took 16.7 to 17.3 s and five Stops 61 to 244 ms, the longest beside a clean-up refresh. A recording with words is two files to open, and
+finding them in a folder this full takes most of the time (`[D]`, from `index scan`'s times to find a file). So a scan
+grows with the square of the count: up to about 6.5 minutes at 1,000 recordings (`[D]`, the search taken as all of
+it). The panel's clean-up refresh comes late during a scan, about 11 to 13 s after a press, against 3.4 to 5.3 s with
+none running (`[MEAS]`, two presses each).
 
 ### What the stress walk measured
 
@@ -1046,4 +1073,5 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 | Two reads of the whole card at once after a wake: a write whose scan starts on the worker can leave the lists due, and the status task then lists the card itself while the scan runs, so the read took 31.9 s (`[MEAS]` 2026-12-31, the V1.0, one read) | Open | The planned check after a wake, not built: one listing of the card's folders held against the index, in place of the whole read. Then `index forget` and a follow-up mark, with one read of the card in the log |
 | A press during the read after a wake: how long its frame and a second write wait for the bus. Read from the code, no longer than the hold under way, up to 2.27 s; a partial frame logs no time at the default level | Open | A walk that times a press's frame and a second write during that read, with the refresh's debug log on the bench build |
 | A transcript on the card that will not read, with no words to take for it (a card just put in, or a boot with no flash copy): the listing is not kept, and Archive answers "Still reading the SD card. Try again soon." for as long as the file stays unreadable. Read from the code | Open | A walk with a damaged transcript file, and the person's word if Archive should do otherwise |
+| Scan files with a card pulled part way or as its last hold ends, a file that will not read, and a hold of OK or the power-off chord during it: each seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card and the keys during `index scan files` |
 | What a refused hold says: the error sound alone, while the card is busy | Open | The `ux-designer`'s pass, if the person wants words for it |

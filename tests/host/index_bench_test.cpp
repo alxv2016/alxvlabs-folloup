@@ -2,8 +2,9 @@
 // `index` console word against a stand-in for the archive. It checks that `index forget` sets the archive's index aside
 // once and answers `@index forgotten`, that `index count`, `index archive` and `index restore` answer what the archive
 // returned in the bench's lines, that `index scan` answers each folder the storage service listed, with the first
-// file's FAT date and time unpacked, or the folder's error, and that `index` alone or with another subword answers its
-// error with the usage and changes nothing (APP_ARCHITECTURE §12).
+// file's FAT date and time unpacked, or the folder's error, that `index scan files` and `index scan stop` start and
+// stop Scan files and print its reports, and that `index` alone or with another subword answers its error with the
+// usage and changes nothing (APP_ARCHITECTURE §12).
 // host-sources: tests/host/stubs/bench/index_bench.cpp components/app_hooks/app_hooks.cpp
 // Build and run: bash tests/host/run.sh index_bench
 
@@ -86,6 +87,30 @@ bool StartArchive(ArchiveHandler handler, void *context)
     return true;
 }
 
+int s_scans = 0;          // StartScan calls
+bool s_scanning = false;  // StopScan finds a scan to stop
+
+// A scan as the stand-in runs it: inline, each outcome's line in turn.
+bool StartScan(ScanHandler handler, void *context)
+{
+    ++s_scans;
+    if (s_busy) {
+        return false;
+    }
+    handler({.outcome = ScanOutcome::kReading, .read = 0, .total = 12}, context);
+    handler({.outcome = ScanOutcome::kDone, .read = 12, .total = 12, .found = 11, .unread = 1}, context);
+    for (const ScanOutcome outcome : {ScanOutcome::kNone, ScanOutcome::kStopped, ScanOutcome::kNoCard,
+                                      ScanOutcome::kPulled, ScanOutcome::kFailed}) {
+        handler({.outcome = outcome}, context);
+    }
+    return true;
+}
+
+bool StopScan()
+{
+    return s_scanning;
+}
+
 int RestoreArchived()
 {
     ++s_restores;
@@ -120,6 +145,27 @@ esp_err_t ListFolder(const char *folder, FolderListing *listing)
 }
 }  // namespace storage_service
 
+// `index scan files` and `index scan stop`, begun with the archive busy.
+void TestScanFiles()
+{
+    namespace archive = recording_archive_service;
+    Check(Run("index scan files") == "@index error scan did not start\n", "a scan the archive refuses is refused");
+    archive::s_busy = false;
+    const std::string files = Run("index scan files");
+    const auto ended = [](const char *how) {
+        return "@index scan files " + std::string(how) + " 0 of 0, 0 found, 0 unread\n";
+    };
+    Check(files == "@index scan files reading 0 of 12, 0 found, 0 unread\n"
+                   "@index scan files done 12 of 12, 11 found, 1 unread\n" +
+                       ended("none") + ended("stopped") + ended("nocard") + ended("pulled") + ended("failed") +
+                       "@index scan files started\n",
+          "index scan files prints each hold and the end, by its outcome's name: " + files);
+    Check(archive::s_scans == 2, "and each line asked once");
+    Check(Run("index scan stop") == "@index error no scan to stop\n", "index scan stop with none running says so");
+    archive::s_scanning = true;
+    Check(Run("index scan stop") == "@index scan files stopping\n", "and with one, that it is stopping");
+}
+
 int main()
 {
     namespace archive = recording_archive_service;
@@ -152,7 +198,9 @@ int main()
     Check(empty.ends_with("\n@index scan todos 0 files in 2.3 ms\n"),
           "an empty folder answers its count and time, with no first file: " + empty);
 
-    const char *usage = "(try: index forget|count|archive|restore|scan)\n";
+    TestScanFiles();
+
+    const char *usage = "(try: index forget|count|archive|restore|scan [files|stop])\n";
     const std::string alone = Run("index");
     Check(alone == std::string("@index error no subword ") + usage, "index alone answers its usage: " + alone);
     const std::string other = Run("index drop");

@@ -108,9 +108,14 @@ dimension a Taste row names scores no higher than the person's example until the
 
 ## Boundaries
 
-- Read-only: never edit, never commit; Bash only to read, grep and run a check's own script. Of `verify.py`, only
-  `status` and `delta`: `run`, `review`, `finding` and the rest write the task's state — a run from your shell,
-  without the person's ESP-IDF activated, records a failed build against the task's retry limit.
+- Read-only: never edit, never commit; Bash only to read, grep, run a check's own script and build a probe of your own,
+  as the next rule says. Of `verify.py`, only `status` and `delta`: `run`, `review`, `finding` and the rest write the
+  task's state — a run from your shell, without the person's ESP-IDF activated, records a failed build against the
+  task's retry limit.
+- Compile a probe or a mutant only in the scratchpad, and write it so the guard need not ask the person: no `cd` (the
+  shell starts at the repo's root), and each file a command writes named by its full path, never through a shell
+  variable. The guard asks for a path held in a shell variable, and after a `cd` it cannot follow, for a path that is
+  not whole, such as a name joined to a folder inside a script.
 - Never read or print a secret — the guard denies them.
 - A finding without a quoted line and a rule is unsure, not a fail.
 - Report a disagreement between a doc and the code with both sides; never resolve it yourself.

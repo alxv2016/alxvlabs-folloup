@@ -14,11 +14,15 @@
 //                    <bytes> B <yyyy-mm-dd hh:mm:ss>; found first in <ms> ms, last in <ms> ms` for each, `-` for a
 //                    find not timed, `@index scan <folder> 0 files in <ms> ms` for an empty one, or
 //                    `@index scan <folder> error <why>`
+//   index scan files starts Scan files on its own task; answers `@index scan files started`, then `@index scan files
+//                    reading <read> of <total>, <found> found, <unread> unread` before each hold of the recordings and
+//                    the same line with how it ended, `done`, `none`, `stopped`, `nocard`, `pulled` or `failed`
+//   index scan stop  stops it; answers `@index scan files stopping`
 //
-// Any other line answers `@index error <why> (try: index forget|count|archive|restore|scan)` and changes nothing.
-// `forget` and `count` read no card: they take only the archive's own mutex. `restore` reads and moves the card's files
-// on the console's task, five a hold of the bus; `archive` moves them on Archive's. `scan` reads the card on the
-// console's task and changes nothing on it.
+// Any other line answers `@index error <why> (try: index forget|count|archive|restore|scan [files|stop])` and changes
+// nothing. `forget` and `count` read no card: they take only the archive's own mutex. `restore` reads and moves the
+// card's files on the console's task, five a hold of the bus; `archive` moves them on Archive's. `scan` reads the card
+// on the console's task, and `scan files` on the scan's; neither changes anything on it.
 #include "index_bench.h"
 
 #ifdef CONFIG_FOLLOUP_BENCH_INDEX_WORD
@@ -36,7 +40,7 @@ namespace {
 
 namespace archive = recording_archive_service;
 
-constexpr const char *kUsage = "(try: index forget|count|archive|restore|scan)";
+constexpr const char *kUsage = "(try: index forget|count|archive|restore|scan [files|stop])";
 
 // Microseconds as milliseconds to a tenth, or "-" for a time not taken.
 const char *Ms(int64_t us, char *out, size_t size)
@@ -105,6 +109,35 @@ void OnArchive(const archive::ArchiveProgress &progress, void *)
     std::fflush(stdout);
 }
 
+const char *OutcomeName(archive::ScanOutcome outcome)
+{
+    switch (outcome) {
+    case archive::ScanOutcome::kReading:
+        return "reading";
+    case archive::ScanOutcome::kDone:
+        return "done";
+    case archive::ScanOutcome::kNone:
+        return "none";
+    case archive::ScanOutcome::kStopped:
+        return "stopped";
+    case archive::ScanOutcome::kNoCard:
+        return "nocard";
+    case archive::ScanOutcome::kPulled:
+        return "pulled";
+    case archive::ScanOutcome::kFailed:
+        return "failed";
+    }
+    return "unknown";
+}
+
+// On the scan's task, as OnArchive on Archive's.
+void OnScan(const archive::ScanProgress &progress, void *)
+{
+    std::printf("@index scan files %s %d of %d, %d found, %d unread\n", OutcomeName(progress.outcome), progress.read,
+                progress.total, progress.found, progress.unread);
+    std::fflush(stdout);
+}
+
 void ConsoleIndex(const char *arg)
 {
     const char *sub = arg == nullptr ? "" : arg;
@@ -124,6 +157,12 @@ void ConsoleIndex(const char *arg)
     } else if (std::strcmp(sub, "scan") == 0) {
         ScanFolder("recordings");
         ScanFolder("todos");
+    } else if (std::strcmp(sub, "scan files") == 0) {
+        // One already running, an Archive running, or no task.
+        std::printf(archive::StartScan(OnScan, nullptr) ? "@index scan files started\n"
+                                                        : "@index error scan did not start\n");
+    } else if (std::strcmp(sub, "scan stop") == 0) {
+        std::printf(archive::StopScan() ? "@index scan files stopping\n" : "@index error no scan to stop\n");
     } else {
         std::printf("@index error %s %s\n", sub[0] == '\0' ? "no subword" : "unknown subword", kUsage);
     }

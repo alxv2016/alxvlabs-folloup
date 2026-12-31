@@ -15,6 +15,7 @@
 // its own, as the read behind a copy does. Archive (StartArchive) moves files on a task of its own, `arc_move`, and
 // follows the index there after each hold. Settings starts it only with input held, so no write from LVGL's task lands
 // meanwhile. The bench's `index archive` holds none: a walk that sends it presses and records nothing until it ends.
+// Scan files (StartScan) reads the card on a task of its own too, `arc_scan`; a write that lands meanwhile is kept.
 //
 // The index: the archive keeps, in PSRAM, the recordings as the last whole listing read them, each with its metadata,
 // its transcript's snippet (SnippetOf) and its two small files' sizes and dates, never the whole words; and every write
@@ -187,9 +188,9 @@ struct Event {
 };
 
 // Runs on the task whose write, scan or move changed the counts — the caller's (LoadCache's too), RefreshAsync's
-// worker, or Archive's `arc_move`. The archive takes
-// no LVGL lock: a handler that draws takes lvgl_display::Lock() itself, which is recursive, so a write from LVGL's task
-// with the lock held calls it with the lock held.
+// worker, Archive's `arc_move` or Scan files' `arc_scan`. The archive takes no LVGL lock: a handler that draws takes
+// lvgl_display::Lock() itself, which is recursive, so a write from LVGL's task with the lock held calls it with the
+// lock held.
 using EventHandler = void (*)(const Event &event, void *context);
 
 // Marks the archive initialized with no counts yet; touches no card. Call once at boot, then RefreshAsync for the
@@ -221,7 +222,7 @@ bool LoadCache();
 // The index stands and the card has been read since the boot: false while the index is the flash's copy alone.
 bool CardRead();
 // A read of the card is running on the refresh worker or asked of it, or a read in holds runs on another task (a
-// listing with the index set aside, Refresh(true)): RefreshAsync now would only read it again.
+// listing with the index set aside, Refresh(true), Scan files): RefreshAsync now would only read it again.
 bool Reading();
 // Writes the copy now if a change is due, waiting for no quiet time; true when nothing is due or it was written. The
 // power-off calls it, so a change made just before is not lost. On the board, call it only from a task whose stack is
@@ -297,11 +298,47 @@ using ArchiveHandler = void (*)(const ArchiveProgress &progress, void *context);
 // Moves the recordings CountArchivable counts to `archive/<YYYY-MM>/`, oldest first, five a hold of the bus so the
 // panel refreshes between holds, on a task of its own, then follows the index and tells the event handler once. Each
 // hold's moves are written first to `archive/moving`, so a power cut part way leaves no recording split: the next
-// listing of the card finishes them. False, and the handler never called, when an Archive is already running or its
-// task could not start.
+// listing of the card finishes them. False, and the handler never called, when an Archive or a scan is already running
+// or its task could not start.
 bool StartArchive(ArchiveHandler handler, void *context);
 // Archive's work on the caller's task, StartArchive's task body: the host tests call it.
 ArchiveProgress ArchiveOlder(ArchiveHandler handler, void *context);
+
+// How a Scan files ended, or that it is still reading.
+enum class ScanOutcome : uint8_t {
+    kReading,  // a progress report: `read` of `total` so far
+    kDone,     // the lists match the card: `found` recordings, and `unread` more it could not read
+    kNone,     // the card was read and holds no recording: the lists are empty
+    kStopped,  // StopScan
+    kNoCard,   // no card in as it began
+    kPulled,   // the card went away part way
+    kFailed,   // the card failed, was remounted, or read not one of its recordings; or another read or a write the
+               // index could not follow overtook the scan
+};
+
+struct ScanProgress {
+    ScanOutcome outcome = ScanOutcome::kReading;
+    int read = 0;    // the recordings gone through, of `total`, those it could not read among them
+    int total = 0;   // the recordings the folders name, known before the first report
+    int found = 0;   // the lists' recordings, once kDone
+    int unread = 0;  // skipped: a `.json` on the card that would not read, or holds no metadata
+};
+
+// Runs on the scan's own task: with kReading before each hold of the recordings, then once with how it ended. The
+// archive takes no LVGL lock, as for EventHandler.
+using ScanHandler = void (*)(const ScanProgress &progress, void *context);
+
+// Scan files: reads every recording of `recordings/` and `todos/` again, on a task of its own, in holds of the bus of
+// about 1 s so the panel refreshes between them, and makes what it read the index, with the event handler told once if
+// that changed it or the card had not been read (APP_ARCHITECTURE §12). It waits first for any other read of the card
+// to end. It leaves the index alone until the whole card is read, and at any end but kDone and kNone; a card that
+// failed may have been remounted, which sets the index aside. A recording written meanwhile is kept as it was written.
+// One whose transcript does not read is found, with the words the index held for it, or none. It never reads `archive/`
+// and never writes the card: a move a power cut left half done is finished by the next listing. False, and the handler
+// never called, when a scan or an Archive is running or its task could not start.
+bool StartScan(ScanHandler handler, void *context);
+// Asks the scan running to stop, which it does once the recording it reads is read; false with none running.
+bool StopScan();
 
 // The bench's way back, never the product's: moves every recording under `archive/*/` back to `recordings/` or
 // `todos/` by its tag, refusing one whose name is already there, then scans the card. Returns how many moved, or -1

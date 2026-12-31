@@ -246,7 +246,14 @@ todos folders with FatFS, one hold of the bus each, and answers `@index scan <fo
 (the first and the last file found by name, what opening one costs; `-` when not timed), `@index scan <folder> 0 files
 in <ms> ms` for an empty one, or `@index scan <folder> error <why>`.
 
+`index scan files` runs Scan files with no Settings button, reading every recording again and changing nothing on the
+card. It answers `@index scan files started`, then a line `@index scan files <outcome> <read> of <total>, <found>
+found, <unread> unread` before each hold and at its end; beside a scan or an Archive already running it answers
+`@index error scan did not start`. `index scan stop` stops it, answering `@index scan files stopping`; with none
+running it answers `@index error no scan to stop`.
+
 ```sh
+python tests/bench/console_word.py --listen 40 index scan files
 python tests/bench/console_word.py --listen 3 index forget   # then a write: a mark, a save
 python tests/bench/console_word.py --listen 120 index archive
 ```

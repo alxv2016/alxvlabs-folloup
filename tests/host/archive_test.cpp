@@ -12,6 +12,8 @@
 // a boot from the copy reads no card, the read against the card keeps what was written meanwhile, and a copy cut short,
 // corrupt, too big or of another card never loads; eight cards' copies stand apart, a ninth takes the slot of the one
 // used longest ago, and a format clears one card's.
+// TestScanFiles holds Scan files to its promise: the lists match the card only once the whole card is read, any other
+// end leaves them as they were, and nothing on the card is written.
 // host-sources: components/recording_archive_service/recording_archive_service.cpp
 // host-sources: components/recording_archive_service/index_cache.cpp
 // host-sources: components/recording_service/recording_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
@@ -58,6 +60,8 @@ void Check(bool ok, const std::string &what)
 std::string s_mount;
 bool s_card_fails = false;
 bool s_card_out = false;  // the card taken out: the storage service says it is not mounted
+bool s_card_pulled = false;  // taken out since the status task's last poll: card detect says so, and it stays mounted
+bool s_card_unmounted = false;  // a card in that did not mount
 bool s_formatting = false;  // Format SD running: the storage service's mode says so
 int s_card_runs = 0;      // each handler the archive ran on the card: a read or a write of it
 esp_err_t s_last_handler_err = ESP_OK;  // what the last handler returned, before any retry the service would make
@@ -162,12 +166,14 @@ esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *conte
     return err;
 }
 
+bool IsCardInserted() { return !s_card_out && !s_card_pulled; }
+
 Snapshot GetSnapshot()
 {
     Snapshot snapshot;
     snapshot.initialized = true;
-    snapshot.inserted = !s_card_out;
-    snapshot.mounted = !s_card_out;
+    snapshot.inserted = IsCardInserted();
+    snapshot.mounted = !s_card_out && !s_card_unmounted;
     snapshot.mode = s_formatting ? Mode::kFormatting : Mode::kAppMounted;
     return snapshot;
 }
@@ -274,8 +280,8 @@ bool FlashWrite(size_t offset, const void *data, size_t length)
 
 bool FlashErase(size_t offset, size_t length)
 {
-    if (offset % archive::index_cache::kSector != 0 || length % archive::index_cache::kSector != 0 ||
-        offset + length > s_flash.size()) {
+    if (s_flash_budget == 0 || offset % archive::index_cache::kSector != 0 ||
+        length % archive::index_cache::kSector != 0 || offset + length > s_flash.size()) {
         return false;
     }
     std::fill(s_flash.begin() + static_cast<std::ptrdiff_t>(offset),
@@ -1119,6 +1125,12 @@ void TestArchiveMoveFails()
     Check(s_card_runs == runs + 1 + WorkerScanRuns(JsonsOnCard()) && archive::IndexStands(),
           "and the card is read again on the worker, a few recordings a hold (" +
                                                                  std::to_string(s_card_runs - runs) + " runs)");
+    s_reports.clear();
+    s_mid_listing = [] { s_card_pulled = true; };
+    (void)archive::ArchiveOlder(OnArchive, &s_reports);
+    s_card_pulled = false;
+    Check(Reported({{.outcome = archive::ArchiveOutcome::kNoCard, .moved = 0, .total = 1}}),
+          "one that fails as the card is pulled, still mounted, says it is gone: " + Reports());
     fs::remove(fs::path(s_mount) / "archive", ec);
     fs::rename(saved_archive, fs::path(s_mount) / "archive", ec);
 }
@@ -1467,9 +1479,13 @@ void TestCacheTwoCards()
     s_card_identity = first + 100;
     s_mount_generation += 2;
     archive::ResetForFormat();
+    s_flash_budget = 0;
+    Check(!archive::FlushCache() && cache::Load(s_store, first, &read, &last_used),
+          "a clear the flash refuses is not done");
+    s_flash_budget = -1;
     Check(archive::FlushCache() && !cache::Load(s_store, first, &read, &last_used) &&
               cache::Load(s_store, second, &read, &last_used),
-          "a format clears the formatted card's copy, under the identity it had, and no other's");
+          "and stays due: the next write clears the formatted card's copy, under the identity it had, and no other's");
     std::fill(s_flash.begin(), s_flash.end(), 0xFF);
     swap_to(first);
     Check(archive::Refresh(), "the first card read once more");
@@ -1679,6 +1695,12 @@ void TestReadBehindCardPulled()
     Check(Reported({{.outcome = archive::ArchiveOutcome::kNoCard, .moved = 0, .total = 0}}),
           "a card pulled before Archive starts is told as gone: " + Reports());
     s_card_out = false;
+    s_card_pulled = true;  // and before the status task has seen it go
+    s_reports.clear();
+    (void)archive::ArchiveOlder(OnArchive, &s_reports);
+    s_card_pulled = false;
+    Check(Reported({{.outcome = archive::ArchiveOutcome::kNoCard, .moved = 0, .total = 0}}),
+          "so is one still mounted: " + Reports());
 }
 
 // The read behind the flash's copy meets the card as a person leaves it (APP_ARCHITECTURE §12): a recording deleted
@@ -1793,6 +1815,491 @@ void TestReadTranscript()
           "no id or nowhere to put the words is refused");
 }
 
+// Each report the scan's handler was given, and what a test does at each.
+std::vector<archive::ScanProgress> s_scans;
+std::function<void(const archive::ScanProgress &)> s_on_scan;
+
+void OnScan(const archive::ScanProgress &progress, void *context)
+{
+    Check(context == &s_scans, "the scan's handler gets its context");
+    s_scans.push_back(progress);
+    if (s_on_scan) {
+        s_on_scan(progress);
+    }
+}
+
+// Runs Scan files to its end, inline, and gives how it ended.
+archive::ScanProgress Scan()
+{
+    s_scans.clear();
+    if (!archive::StartScan(OnScan, &s_scans) || s_scans.empty()) {
+        Check(false, "a scan starts and reports its end");
+        return {};
+    }
+    return s_scans.back();
+}
+
+bool Ended(const archive::ScanProgress &end, archive::ScanOutcome outcome, int read, int total, int found, int unread)
+{
+    return end.outcome == outcome && end.read == read && end.total == total && end.found == found &&
+           end.unread == unread;
+}
+
+std::string Said(const archive::ScanProgress &end)
+{
+    return " (" + std::to_string(static_cast<int>(end.outcome)) + ": " + std::to_string(end.read) + " of " +
+           std::to_string(end.total) + ", " + std::to_string(end.found) + " found, " + std::to_string(end.unread) +
+           " unread)";
+}
+
+fs::path OnCard(const std::string &id, const char *suffix)
+{
+    return fs::path(s_mount) / "recordings" / (id + suffix);
+}
+
+// Every file on the card with its words and time, to show a scan wrote none.
+std::vector<std::string> CardFiles()
+{
+    std::vector<std::string> files;
+    std::error_code ec;
+    for (const auto &file : fs::recursive_directory_iterator(s_mount, ec)) {
+        if (file.is_regular_file(ec)) {
+            const auto time = static_cast<long long>(file.last_write_time(ec).time_since_epoch().count());
+            files.push_back(file.path().string() + "|" + std::to_string(time) + "|" + ReadAll(file.path()));
+        }
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+// A scan of an unchanged card finds every recording and changes nothing; of one changed on a computer, its lists match
+// the card. It reads neither the archive's folder nor finishes the move a journal there names, and writes nothing.
+void TestScanMatchesCard(const std::vector<std::string> &ids)
+{
+    std::error_code ec;
+    const int count = static_cast<int>(ids.size());
+    Check(archive::FlushCache(), "the copy in step before the scan");
+    std::vector<uint8_t> flash = s_flash;
+    size_t events = s_events.size();
+    archive::ScanProgress end = Scan();
+    Check(Ended(end, archive::ScanOutcome::kDone, count, count, count, 0), "every recording is found" + Said(end));
+    Check(s_events.size() == events && archive::FlushCache() && s_flash == flash,
+          "an unchanged card tells no one and writes no copy");
+
+    fs::create_directories(fs::path(s_mount) / "archive" / "2026-11", ec);
+    WriteAll(fs::path(s_mount) / "archive" / "2026-11" / "rec_9_9.json", ReadAll(OnCard(ids[0], ".json")));
+    WriteAll(fs::path(s_mount) / "archive" / "moving", "recordings/" + ids[0] + " 2026-11\n");
+    fs::remove(OnCard(ids[2], ".json"), ec);
+    std::string json = ReadAll(OnCard(ids[3], ".json"));
+    json.replace(json.find(ids[3]), ids[3].size(), "rec_7_7");
+    WriteAll(OnCard("rec_7_7", ".json"), json);
+    const std::vector<std::string> card = CardFiles();
+    events = s_events.size();
+    end = Scan();
+    Check(Ended(end, archive::ScanOutcome::kDone, count, count, count, 0) && Listed("rec_7_7") && !Listed(ids[2]) &&
+              !Listed("rec_9_9") && Listed(ids[0]),
+          "the lists match recordings/ and todos/: one added, one gone, none from archive/" + Said(end));
+    Check(s_events.size() == events + 1 && archive::GetSnapshot().recording_count == count && archive::FlushCache() &&
+              s_flash != flash,
+          "the handler hears it once, and the copy is written");
+    Check(CardFiles() == card, "and nothing on the card is written, moved or removed, the journal's move included");
+    fs::remove_all(fs::path(s_mount) / "archive", ec);
+}
+
+// The holds are timed: with each recording taking 200 ms, one hold takes the five that pass 900 ms, a report before it.
+void TestScanHolds(int count)
+{
+    host_stub::g_on_time = [] { host_stub::g_now_us += 200000; };
+    const int runs = s_card_runs;
+    static std::vector<int> rests;  // the card's holds so far, at each rest
+    rests.clear();
+    host_stub::g_task_delay = [](TickType_t ticks) {
+        if (ticks > 0) {
+            rests.push_back(s_card_runs);
+        }
+    };
+    const archive::ScanProgress end = Scan();
+    host_stub::g_task_delay = nullptr;
+    host_stub::g_on_time = nullptr;
+    bool rested = rests.size() == static_cast<size_t>((count + 4) / 5);
+    for (size_t i = 0; rested && i < rests.size(); ++i) {
+        rested = rests[i] == runs + 1 + static_cast<int>(i);
+    }
+    Check(rested, "the card is let go before each hold of recordings (" + std::to_string(rests.size()) + ")");
+    bool stepped = s_scans.size() == static_cast<size_t>((count + 4) / 5) + 1;
+    for (size_t i = 0; stepped && i + 1 < s_scans.size(); ++i) {
+        stepped = s_scans[i].outcome == archive::ScanOutcome::kReading && s_scans[i].total == count &&
+                  s_scans[i].read == static_cast<int>(i) * 5;
+    }
+    Check(end.outcome == archive::ScanOutcome::kDone && stepped,
+          "each hold reads for 900 ms, told before it with the total known (" + std::to_string(s_scans.size()) + ")");
+    Check(s_card_runs == runs + 1 + (count + 4) / 5, "after one hold for the names");
+}
+
+// Runs `what` as the scan's only hold of the recordings ends, the last moment before its read would be the index.
+archive::ScanProgress ScanWithLast(std::function<void()> what)
+{
+    s_on_scan = [&](const archive::ScanProgress &progress) {
+        if (progress.outcome == archive::ScanOutcome::kReading) {
+            s_mid_listing = what;
+        }
+    };
+    const archive::ScanProgress end = Scan();
+    s_on_scan = nullptr;
+    return end;
+}
+
+// Stop, part way and as the last hold ends. `as_before` says whether the lists are as they were.
+void TestScanStopped(const std::function<bool()> &as_before, int count)
+{
+    // Stop part way through the first hold: asked at the clock's fourth reading, two recordings in.
+    static int readings = 0;
+    readings = 0;
+    host_stub::g_on_time = [] {
+        if (++readings == 4) {
+            Check(archive::StopScan(), "Stop reaches the scan");
+        }
+    };
+    archive::ScanProgress end = Scan();
+    host_stub::g_on_time = nullptr;
+    Check(end.outcome == archive::ScanOutcome::kStopped && end.read == 2 && s_scans.size() == 2 && as_before(),
+          "Stop ends it once the recording it reads is read, the end told next, the lists as they were" + Said(end));
+    Check(!archive::StopScan(), "and with none running Stop says so");
+    s_on_scan = [&](const archive::ScanProgress &progress) {
+        if (progress.outcome == archive::ScanOutcome::kReading) {
+            s_mid_listing = [] { (void)archive::StopScan(); };  // as the last hold ends
+        }
+    };
+    end = Scan();
+    s_on_scan = nullptr;
+    Check(end.outcome == archive::ScanOutcome::kStopped && end.read == count - 1 && as_before(),
+          "Stop after the last recording still leaves the lists" + Said(end));
+}
+
+// A card that fails, and one that is out. A pulled card reads as mounted until the status task's next poll, so it is
+// told as gone by card detect alone.
+void TestScanNoCard(const std::function<bool()> &as_before)
+{
+    s_card_fails = true;
+    archive::ScanProgress end = Scan();
+    s_card_fails = false;
+    Check(Ended(end, archive::ScanOutcome::kFailed, 0, 0, 0, 0) && as_before(), "a card that fails" + Said(end));
+    s_mid_listing = [] { s_card_fails = s_card_pulled = true; };
+    end = Scan();
+    s_card_fails = s_card_pulled = false;
+    Check(end.outcome == archive::ScanOutcome::kPulled && as_before(),
+          "a card pulled part way, still mounted" + Said(end));
+    s_mid_listing = [] { s_card_fails = s_card_out = true; };
+    end = Scan();
+    s_card_fails = s_card_out = false;
+    Check(end.outcome == archive::ScanOutcome::kPulled && as_before(), "and one the poll has seen go" + Said(end));
+    end = ScanWithLast([] { s_card_pulled = true; });
+    s_card_pulled = false;
+    Check(end.outcome == archive::ScanOutcome::kPulled && as_before(),
+          "and one pulled as the last hold ends, every recording read" + Said(end));
+    for (bool *gone : {&s_card_out, &s_card_pulled, &s_card_unmounted}) {
+        *gone = true;
+        const int runs = s_card_runs;
+        end = Scan();
+        *gone = false;
+        Check(end.outcome == archive::ScanOutcome::kNoCard && s_card_runs == runs && as_before(),
+              "no card, the bus not taken" + Said(end));
+    }
+}
+
+// Stop, a failure, a card pulled and a read overtaken each leave the lists as they were, whatever the card holds.
+void TestScanLeavesLists(const std::vector<std::string> &ids, int count)
+{
+    const std::string json = ReadAll(OnCard(ids[4], ".json"));
+    fs::remove(OnCard(ids[4], ".json"));
+    const std::vector<std::string> rows = Rows();
+    const size_t events = s_events.size();
+    const auto as_before = [&] { return archive::IndexStands() && Rows() == rows && s_events.size() == events; };
+    TestScanStopped(as_before, count);
+    TestScanNoCard(as_before);
+
+    archive::ScanProgress end;
+    s_mid_listing = [] { ++s_mount_generation; };
+    end = Scan();
+    --s_mount_generation;
+    Check(end.outcome == archive::ScanOutcome::kFailed && end.read == 0 && as_before(),
+          "a remount after the names ends it before the next hold" + Said(end));
+    // The folder answers no longer once its names are read: the card's failure, never files that are gone.
+    const fs::path recordings = fs::path(s_mount) / "recordings";
+    s_mid_listing = [&] { fs::permissions(recordings, fs::perms::none); };
+    end = Scan();
+    fs::permissions(recordings, fs::perms::owner_all);
+    Check(end.outcome == archive::ScanOutcome::kFailed && as_before(), "a card that stops answering" + Said(end));
+    s_mid_listing = [] { archive::InvalidateIndex(); };
+    end = Scan();
+    Check(end.outcome == archive::ScanOutcome::kFailed && end.read == 0 && s_events.size() == events &&
+              !archive::IndexStands(),
+          "an index set aside after the names ends it too, and it does not stand in its place" + Said(end));
+    WriteAll(OnCard(ids[4], ".json"), json);
+    Check(Scan().outcome == archive::ScanOutcome::kDone && archive::IndexStands() && Listed(ids[4]),
+          "and with no index standing the next scan makes one");
+}
+
+// A scan overtaken never becomes the index, even as its last hold ends, and a write it may lack is never lost.
+void TestScanOvertaken(const std::vector<std::string> &ids)
+{
+    archive::ScanProgress end = ScanWithLast([] { archive::InvalidateIndex(); });
+    Check(end.outcome == archive::ScanOutcome::kFailed && !archive::IndexStands(),
+          "an index set aside in the last hold fails the scan" + Said(end));
+    Check(Scan().outcome == archive::ScanOutcome::kDone, "the next makes the index");
+    end = ScanWithLast([] { ++s_mount_generation; });
+    Check(end.outcome == archive::ScanOutcome::kFailed && !archive::IndexStands(),
+          "so does a remount in it" + Said(end));
+
+    // No index standing and the refresh worker refused: the save is in no index, so the scan must not stand without it.
+    std::string saved;
+    end = ScanWithLast([&] {
+        s_worker_fails = true;
+        saved = Save(archive::RecordingTag::kNote).recording_id;
+    });
+    s_worker_fails = false;
+    Check(end.outcome == archive::ScanOutcome::kFailed && Listed(saved), "a save no index holds" + Said(end));
+    Check(archive::FlushCache(), "the copy is written");
+
+    // The read behind the copy ends beside the scan, a save before it: the scan's read lacks the save.
+    archive::InvalidateIndex();
+    Check(archive::LoadCache(), "the copy loads");
+    std::string beside;
+    end = ScanWithLast([&] {
+        beside = Save(archive::RecordingTag::kNote).recording_id;
+        archive::RefreshAsync();
+    });
+    Check(end.outcome == archive::ScanOutcome::kFailed && Listed(beside), "another read adopted meanwhile" + Said(end));
+    Check(archive::FlushCache(), "the copy is written again");
+
+    // A write on the copy, then a remount: that write's entry is not this mount's, so the card's own stands.
+    archive::InvalidateIndex();
+    const std::string unmarked = ReadAll(OnCard(ids[8], ".json"));
+    Check(archive::LoadCache() && archive::MarkRecordingCompleted(ids[8], true), "a mark on the copy's index");
+    ++s_mount_generation;
+    WriteAll(OnCard(ids[8], ".json"), unmarked);
+    end = Scan();
+    Check(end.outcome == archive::ScanOutcome::kDone, "after a remount the scan makes the index" + Said(end));
+    CheckIndexMatchesCard("after a remount and a scan");
+
+    // A mark during a scan that stops is that scan's alone: the next takes the file as the card then has it.
+    end = ScanWithLast([&] {
+        (void)archive::MarkRecordingFollowUp(ids[8], true, false);
+        (void)archive::StopScan();
+    });
+    std::string json = ReadAll(OnCard(ids[8], ".json"));
+    const std::string yes = "\"follow_up\":true", spaced = "\"follow_up\":\ttrue";
+    const std::string &found = json.find(yes) != std::string::npos ? yes : spaced;
+    Check(end.outcome == archive::ScanOutcome::kStopped && json.find(found) != std::string::npos,
+          "stopped" + Said(end));
+    json.replace(json.find(found), found.size(), "\"follow_up\":false");
+    WriteAll(OnCard(ids[8], ".json"), json);
+    (void)Scan();
+    CheckIndexMatchesCard("after a computer unmarks what was marked during a stopped scan");
+    for (const std::string &id : {saved, beside}) {
+        (void)archive::DeleteRecording(id);
+    }
+}
+
+// Files that do not read: a `.json` is counted and skipped, a transcript costs the recording its words alone, and a
+// card with not one recording that reads is a failure.
+void TestScanUnread(const std::vector<std::string> &ids, int count)
+{
+    const std::string json = ReadAll(OnCard(ids[5], ".json"));
+    WriteAll(OnCard(ids[5], ".json"), "{ not metadata");
+    fs::permissions(OnCard(ids[6], ".json"), fs::perms::none);
+    fs::permissions(OnCard(ids[1], ".txt"), fs::perms::none);
+    archive::ScanProgress end = Scan();
+    const auto words = [&ids] {
+        for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
+            if (entry.recording_id == ids[1]) {
+                return entry.snippet;
+            }
+        }
+        return std::string("not listed");
+    };
+    Check(Ended(end, archive::ScanOutcome::kDone, count, count, count - 2, 2) && !Listed(ids[5]) && !Listed(ids[6]),
+          "two that would not read are counted and skipped" + Said(end));
+    Check(words() == "tap the M3 holes", "a transcript that would not read keeps the index's words: " + words());
+    s_card_identity += 1;  // another card, holding the same names: the index's words are not its own
+    end = Scan();
+    Check(end.outcome == archive::ScanOutcome::kDone && words().empty(), "or, on another card, has none: " + words());
+    s_card_identity -= 1;
+    fs::permissions(OnCard(ids[1], ".txt"), fs::perms::owner_read | fs::perms::owner_write);
+    fs::permissions(OnCard(ids[6], ".json"), fs::perms::owner_read | fs::perms::owner_write);
+    WriteAll(OnCard(ids[5], ".json"), json);
+    Check(Ended(Scan(), archive::ScanOutcome::kDone, count, count, count, 0) && words() == "tap the M3 holes",
+          "once they read, the next scan finds them all");
+
+    std::error_code ec;
+    const std::vector<std::string> rows = Rows();
+    const std::string card = s_mount;
+    s_mount += "_bad";
+    fs::create_directories(fs::path(s_mount) / "recordings", ec);
+    WriteAll(OnCard("rec_1_1", ".json"), "{ not metadata");
+    end = Scan();
+    Check(Ended(end, archive::ScanOutcome::kFailed, 1, 1, 0, 1), "none that reads is a failure" + Said(end));
+    fs::remove(OnCard("rec_1_1", ".json"), ec);
+    Check(archive::GetSnapshot().recording_count == count, "with the counts as they were");
+    end = Scan();
+    Check(Ended(end, archive::ScanOutcome::kNone, 0, 0, 0, 0) && archive::ListRecordings().empty() &&
+              archive::GetSnapshot().recording_count == 0,
+          "a card with no recording empties the lists" + Said(end));
+    fs::remove_all(s_mount, ec);
+    s_mount = card;
+    Check(Scan().found == count && Rows() == rows, "the first card scanned again");
+}
+
+// With no index standing: a scan tells the handler even when the card is as the index set aside had it, and a listing
+// does not adopt what it read once another read of the card became the index meanwhile.
+void TestScanNoIndex(const std::vector<std::string> &ids)
+{
+    archive::InvalidateIndex();
+    const size_t events = s_events.size();
+    Check(Scan().outcome == archive::ScanOutcome::kDone && archive::IndexStands() && s_events.size() == events + 1,
+          "a scan with no index standing tells the handler");
+
+    const std::string words = ReadAll(OnCard(ids[1], ".txt"));
+    archive::InvalidateIndex();
+    s_mid_listing = [&] {  // the names read; then the first recordings, ids[1] among them, before its words change
+        s_mid_listing = [&] {
+            WriteAll(OnCard(ids[1], ".txt"), "turn the M3 nuts");
+            (void)archive::ListRecordings();
+        };
+    };
+    (void)archive::ListRecordings();
+    std::string snippet;
+    for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
+        snippet = entry.recording_id == ids[1] ? entry.snippet : snippet;
+    }
+    Check(archive::IndexStands() && snippet == "turn the M3 nuts", "the later read stands: " + snippet);
+    WriteAll(OnCard(ids[1], ".txt"), words);
+    Check(Scan().outcome == archive::ScanOutcome::kDone, "and the words are put back");
+}
+
+// A save, a mark and a delete made while it reads are kept as they were written.
+void TestScanKeepsWrites(const std::vector<std::string> &ids, int count)
+{
+    std::string saved;
+    s_mid_listing = [&] {
+        saved = Save(archive::RecordingTag::kIdea).recording_id;
+        (void)archive::DeleteRecording(ids[7]);
+    };
+    // The mark lands after its recording was read, so the read has the metadata of before it.
+    host_stub::g_on_time = [] { host_stub::g_now_us += 200000; };
+    bool marked = false;
+    s_on_scan = [&](const archive::ScanProgress &progress) {
+        if (!marked && progress.outcome == archive::ScanOutcome::kReading && progress.read > 0) {
+            marked = true;
+            for (const std::string &id : ids) {
+                if (id != ids[2]) {  // its `.json` is gone: a mark that fails sets the index aside
+                    (void)archive::MarkRecordingFollowUp(id, true, false);
+                }
+            }
+        }
+    };
+    const archive::ScanProgress end = Scan();
+    s_on_scan = nullptr;
+    host_stub::g_on_time = nullptr;
+    int followed = 0;
+    for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
+        followed += entry.metadata.follow_up ? 1 : 0;
+    }
+    Check(marked && end.outcome == archive::ScanOutcome::kDone && end.found == count && Listed(saved) &&
+              !Listed(ids[7]),
+          "a save during the scan is listed, and a delete is not" + Said(end));
+    Check(followed == static_cast<int>(ids.size()) - 2, "each mark stands: " + std::to_string(followed));
+    CheckIndexMatchesCard("after a scan with writes during it");
+}
+
+// One at a time, and never beside an Archive; Reading() while it runs; and it waits for another read to end.
+void TestScanAlone()
+{
+    s_worker_fails = true;
+    s_scans.clear();
+    Check(!archive::StartScan(OnScan, &s_scans) && s_scans.empty(), "a task refused starts no scan");
+    bool second = true, archived = true, reading = false;
+    s_on_scan = [&](const archive::ScanProgress &progress) {
+        if (progress.outcome == archive::ScanOutcome::kReading) {
+            second = archive::StartScan(OnScan, &s_scans);
+            archived = archive::StartArchive(OnArchive, &s_reports);
+            reading = archive::Reading();
+        }
+    };
+    Check(Scan().outcome == archive::ScanOutcome::kDone && !second && !archived && reading && !archive::Reading(),
+          "a scan refuses a second and an Archive, and is Reading() until it ends");
+    s_on_scan = nullptr;
+    bool beside = true;
+    s_reports.clear();
+    Check(archive::StartArchive(
+              [](const archive::ArchiveProgress &, void *started) {
+                  *static_cast<bool *>(started) = archive::StartScan(OnScan, &s_scans);
+              },
+              &beside) &&
+              !beside,
+          "and an Archive refuses a scan");
+
+    archive::InvalidateIndex();
+    static int waits = 0;
+    waits = 0;
+    int runs = 0;
+    s_mid_listing = [&runs] {
+        const int before = s_card_runs;
+        host_stub::g_task_delay = [](TickType_t) {
+            if (++waits == 3) {
+                (void)archive::StopScan();
+            }
+        };
+        Check(Scan().outcome == archive::ScanOutcome::kStopped, "Stop ends a scan that waits for another read");
+        host_stub::g_task_delay = nullptr;
+        runs = s_card_runs - before;
+    };
+    (void)archive::ListRecordings();
+    Check(waits == 3 && runs == 0, "while a listing reads, the scan waits and takes no hold of its own");
+}
+
+// Scan files (APP_ARCHITECTURE §12), on a card of its own.
+void TestScanFiles()
+{
+    std::error_code ec;
+    std::string folder = (fs::temp_directory_path(ec) / "folloup_scan_XXXXXX").string();
+    if (ec || mkdtemp(folder.data()) == nullptr) {
+        Check(false, "the scan's card: a temporary folder");
+        return;
+    }
+    const std::string old_mount = s_mount;
+    s_mount = folder;
+    ++s_mount_generation;
+    std::fill(s_flash.begin(), s_flash.end(), 0xFF);
+    Check(archive::Refresh(), "the scan's card is read");
+    std::vector<std::string> ids;
+    for (int i = 0; i < 12; ++i) {
+        ids.push_back(Save(archive::RecordingTag::kNote).recording_id);
+    }
+    Check(archive::SaveTranscript(ids[1], "tap the M3 holes").transcript_saved, "words to keep");
+    TestScanMatchesCard(ids);  // leaves the card one of ids less and one more
+    TestScanHolds(12);
+    TestScanLeavesLists(ids, 12);
+    TestScanOvertaken(ids);
+    TestScanUnread(ids, 12);
+    TestScanNoIndex(ids);
+
+    // From the flash's copy alone, a scan is the card's read too: the handler hears it, with nothing changed.
+    Check(archive::FlushCache(), "the copy is written");
+    archive::InvalidateIndex();
+    Check(archive::LoadCache() && !archive::CardRead(), "the copy loads, the card not read");
+    const size_t events = s_events.size();
+    Check(Scan().outcome == archive::ScanOutcome::kDone && archive::CardRead() && s_events.size() == events + 1,
+          "a scan reads the card against it, and tells the handler");
+    TestScanKeepsWrites(ids, 12);
+    TestScanAlone();
+
+    fs::remove_all(folder, ec);
+    s_mount = old_mount;
+    ++s_mount_generation;
+    (void)archive::Refresh();
+}
+
 void TestResetForFormat()
 {
     s_events.clear();
@@ -1834,6 +2341,7 @@ int main()
     TestReadBehindMeetsCard();
     TestJournalMoveFails();
     TestReadTranscript();
+    TestScanFiles();
     TestResetForFormat();
 
     fs::remove_all(folder, ec);
