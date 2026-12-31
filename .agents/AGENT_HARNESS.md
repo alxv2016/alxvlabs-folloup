@@ -1810,6 +1810,7 @@ when it is checked against that documentation, or seen in a session with that to
 | A Claude Code `Read(…)` deny binds the Read tool even when the PreToolUse hook fails — open | §14.1 | Claude Code's permissions docs, or a Read of a denied path with the guard broken |
 | Claude Code applies an edited hook only after the person reviews it in `/hooks` or restarts — open | §14.1 | Claude Code's hooks docs, or editing `.claude/settings.json` mid-session |
 | The ux check's timing self-tests (`ux_lint.py`, "40,000 literals on a line") hold while a firmware build runs beside them — open; one failed once and passed unchanged on the next three runs | §7.2 | Ten runs of the self-test during a firmware build; a failure under load widens the test's margin |
+| The loop's self-test (`verify.py`, "scores under the floor are kept as a thin pass, which finish holds") passes on every run — open; it failed once inside `verify.py run`, then passed six runs in a row, four of them at once | §7.3 | Ten runs inside `verify.py run`, the case printing what `review` and `finish` said when it fails |
 
 ---
 

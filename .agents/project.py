@@ -294,11 +294,8 @@ CHECKS = {
     # The host tests: the firmware's pure logic (glass_rules.h, swipe_rules.h) and the swipe against LVGL's own sources,
     # built and run with the computer's own compiler, no board and no ESP-IDF — the build-run-test skill.
     "host": {"run": ["bash", "tests/host/run.sh"],
-             "when": ("components/lvgl_display/", "components/ui/", "components/widgets/", "components/design_tokens/",
-                      "components/folloup/", "components/router/", "DESIGN.md", "tests/host/",
-                      # the setup page's server and the services its state reads (the person, 2026-12-25)
-                      "components/web_portal/", "components/wifi_service/", "components/gemini_service/",
-                      "components/timezone_service/", "web/portal/contract.json"), "counts": True},
+             # every component, as the tests compile sources from most of them (the person, 2026-12-31)
+             "when": ("components/", "DESIGN.md", "tests/host/", "web/portal/contract.json"), "counts": True},
     # The browser release: dist/ against its manifest — each part's size and hash, the Launchpad TOML, both READMEs, no
     # firmware change since its commit; passes while no dist/ exists (APP_ARCHITECTURE §8, the launchpad-dist skill).
     "dist": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--check"],

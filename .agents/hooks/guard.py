@@ -1981,13 +1981,17 @@ def crash_cases(count: int = 1500) -> list[tuple[str, bool]]:
 def self_test() -> int:
     global ROOT  # the NEEDS_DOC cases point it at a repo of their own, and put it back
     bad = 0
+    # CASES' `/private/tmp/x` stands for a path not on this computer: where a copy lands turns on whether its source is a
+    # folder, so an empty folder left at that path failed the `ditto` case, 2026-12-31. A name of this run's own takes
+    # its place, at the same depth.
+    absent = f"/private/tmp/guard-self-test-{time.time_ns()}"
     for command, want in CASES:
+        command = command.replace("/private/tmp/x", absent)
         got = check_command(command, str(ROOT))
         if (got and got[0]) != want:
             bad += 1
             print(f"FAIL  {command!r}: want {want}, got {got and got[0]}")
     import tempfile
-    import time
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
         os.makedirs(os.path.join(tmp, "real", "sub"))
@@ -2169,6 +2173,11 @@ def self_test() -> int:
         file_cases += [(f"cd {shlex.quote(tmp)} && python3 edit.py", "deny"), (f"python3 -I {tmp}/edit.py", "deny"),
                        (f"python3 -W error {tmp}/edit.py", "deny"), (f"python3 -c 'print(1)' {tmp}/edit.py", None),
                        (f"python3 {tmp}", None)]  # a folder, not a script
+        # a folder copied lands its files, so an empty one writes over nothing
+        os.makedirs(Path(tmp, "empty"))
+        os.makedirs(Path(tmp, "held"))
+        Path(tmp, "held", "README.md").write_text("x")
+        file_cases += [(f"ditto {tmp}/empty README.md", None), (f"ditto {tmp}/held .", "deny")]
         for command, want in file_cases:
             began = time.monotonic()
             got = check_command(command, str(ROOT))
