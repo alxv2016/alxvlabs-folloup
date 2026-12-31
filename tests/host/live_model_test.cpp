@@ -302,6 +302,12 @@ bool LoadCache()
     }
     return s_copy;
 }
+bool s_flush_ok = true;
+bool FlushCache()
+{
+    s_leave_steps += "copy ";
+    return s_flush_ok;
+}
 void RefreshAsync() { ++s_async_refreshes; }
 // Archive is settings_lvgl_test's (TestArchiveWait and the rest): here nothing can be counted and none starts.
 int CountArchivable() { return -1; }
@@ -359,7 +365,14 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
         s_while_listing();
     }
     *status = s_list_status;
-    return s_list_status == ESP_OK ? s_listing : std::vector<RecordingEntry>();
+    std::vector<RecordingEntry> listed;
+    if (s_list_status == ESP_OK) {
+        listed = s_listing;
+    }
+    for (RecordingEntry &entry : listed) {
+        entry.snippet = SnippetOf(entry.snippet);  // s_listing's holds the whole words, as the card has them
+    }
+    return listed;
 }
 bool ReadTranscript(const std::string &recording_id, std::string *words)
 {
@@ -372,8 +385,8 @@ bool ReadTranscript(const std::string &recording_id, std::string *words)
         return !found->second.empty();
     }
     for (const RecordingEntry &entry : s_listing) {
-        if (entry.recording_id == recording_id && !entry.transcript_text.empty()) {
-            *words = entry.transcript_text;
+        if (entry.recording_id == recording_id && !entry.snippet.empty()) {
+            *words = entry.snippet;
             return true;
         }
     }
@@ -1007,7 +1020,7 @@ int CountSources(const std::vector<recording_archive_service::RecordingEntry> &e
     int count = 0;
     for (const auto &entry : entries) {
         const bool todo = entry.metadata.tag == recording_archive_service::RecordingTag::kTask;
-        count += todo == (kind == SummaryKind::kTodos) && !entry.transcript_text.empty() ? 1 : 0;
+        count += todo == (kind == SummaryKind::kTodos) && !entry.snippet.empty() ? 1 : 0;
     }
     return count;
 }
@@ -3272,7 +3285,7 @@ void TestTranscribeDetails()
 void CardWithWholeWords()
 {
     CardWithFollowups();
-    s_listing[2].transcript_text = "Call the vet";
+    s_listing[2].snippet = "Call the vet";
     s_listing[2].metadata.has_transcript = true;
     s_card_words = {{"rec_c", "Call the vet about the dog's shots on Friday"}};
     s_words_fail = false;
@@ -3326,14 +3339,15 @@ void TestWholeWordsLanding()
     s_active_screen = s_details_root;
     s_gemini_ready = s_gemini_network = true;
     Check(folloup::OpenDetails("rec_a") && folloup::StartDetailsTranscription(), "Transcribe on the audio-only to-do");
-    s_card_words["rec_a"] = "Buy milk, eggs and bread.";
+    const std::string whole = "Buy milk, eggs and bread, and ask at the counter whether the rye loaf can be kept for Friday.";
+    s_card_words["rec_a"] = whole;
     s_words_reads.clear();
-    TranscriptionEnds("Buy milk");
-    Check(folloup::Details().item.has_transcript &&
-              std::string(folloup::Details().item.words) == "Buy milk, eggs and bread." &&
-              s_details_drawn_words == "Buy milk, eggs and bread." && !s_words_reads.empty() &&
-              s_words_reads.back() == "rec_a",
+    TranscriptionEnds(whole.c_str());
+    Check(folloup::Details().item.has_transcript && std::string(folloup::Details().item.words) == whole &&
+              s_details_drawn_words == whole && !s_words_reads.empty() && s_words_reads.back() == "rec_a",
           "the words land in Details from the card, and it is drawn with them");
+    Check(std::string(Row(folloup::Followups(), "rec_a")->words) == archive::SnippetOf(whole),
+          "and its row takes the snippet the next listing gives, so that listing changes nothing");
     folloup::MarkDetailsTold();
     s_details_root = nullptr;
     s_active_screen = nullptr;
@@ -3347,7 +3361,7 @@ void TestWholeWordsVibe()
     CardWithIdeas();
     for (archive::RecordingEntry &entry : s_listing) {
         if (entry.recording_id.rfind("rec_i", 0) == 0) {
-            entry.transcript_text = "An idea";
+            entry.snippet = "An idea";
             entry.metadata.has_transcript = true;
             s_card_words[entry.recording_id] = "The whole of " + entry.recording_id;
         }
@@ -3534,8 +3548,8 @@ void TestSummaryRead()
     SummaryNews(0, ServicePhase::kIdle, "An older summary.", nullptr, "", false, 1);
     Check(NotesSay("The card's summary."), "an event older than one landed is dropped, its words with it");
     CardWithNotes();
-    s_listing[0].transcript_text = "A to-do's words.";
-    s_listing.back().transcript_text = "An idea's words.";
+    s_listing[0].snippet = "A to-do's words.";
+    s_listing.back().snippet = "An idea's words.";
     Boot();
     Check(folloup::Summary().notes.sources == 1 && folloup::Summary().todos.sources == 1,
           "the boot listing counts the transcribed notes and to-dos that would feed each summary");
@@ -3626,14 +3640,17 @@ void TestPowerOff()
           "the leaving waits for LVGL's poll, and holds no input itself: power_off did at Ok");
     s_timer_cb(nullptr);
     Check(s_timer_cb == nullptr, "the poll runs once with no write");
-    Check(s_leave_steps == "silence rtc panel silence power-off rtc sleep failed ",
-          "on battery: the RTC cleared, the panel asleep, the latch released; the rail stays, so the RTC cleared again, soft-off, "
+    Check(s_leave_steps == "silence copy rtc panel silence power-off rtc sleep failed ",
+          "on battery: the index's copy written while the rail is up, the RTC cleared, the panel asleep, the latch released; the rail stays, so the RTC cleared again, soft-off, "
           "and a board still running gets its keys back (" + s_leave_steps + ")");
 
     s_usb = true;
+    recording_archive_service::s_flush_ok = false;
     Leave();
     s_timer_cb(nullptr);
-    Check(s_leave_steps == "silence rtc panel silence sleep failed ", "on USB: soft-off, no latch released (" + s_leave_steps + ")");
+    recording_archive_service::s_flush_ok = true;
+    Check(s_leave_steps == "silence copy rtc panel silence sleep failed ",
+          "on USB: soft-off, no latch released, and a copy that does not write holds nothing up (" + s_leave_steps + ")");
 
     s_write_busy = true;
     Leave();

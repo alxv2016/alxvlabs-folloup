@@ -65,7 +65,7 @@ archive::RecordingEntry Entry(const Spec &spec)
 {
     archive::RecordingEntry entry;
     entry.recording_id = spec.id;
-    entry.transcript_text = spec.transcript;
+    entry.snippet = archive::SnippetOf(spec.transcript);
     entry.modified_unix_seconds = spec.modified;
     entry.metadata.recording_id = spec.id;
     entry.metadata.created_unix_seconds = spec.at;

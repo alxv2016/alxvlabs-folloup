@@ -660,7 +660,7 @@ void TestTranscribe()
     TranscriptionEnds(kShort);
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(!Hidden(P().words.frame) && Hidden(P().empty) && TextOf(P().words.label) == kShort, "the transcript is in the words' place");
-    Check(world::listing[2].transcript_text == kShort, "and beside the recording on the card");
+    Check(world::listing[2].snippet == kShort, "and beside the recording on the card");
     Check(!Hidden(P().back) && Hidden(P().back_half) && Hidden(P().transcribe) && Coords(P().back).W() == 448, "Back stands alone, full width");
     Check(lv_group_get_focused(G()) == P().words.root && Ringed(P().words.root), "the focus moves to the words, with the ring on them, as the approved draw has it");
     Check(!Ringed(P().back), "and not on Back");
@@ -770,7 +770,7 @@ void TestTranscribeLimit()
     Check(!widgets::ToastShowing() && s_error == bad0 + 1, "a screen built again after the outcome shows no toast and sounds nothing");
     // An end the session is not waiting on lands nothing: no request is in flight once it ended.
     TranscriptionEnds(kShort);
-    Check(!widgets::ToastShowing() && Hidden(P().words.frame) && world::listing[2].transcript_text.empty(), "no transcription is in flight once it ended: a stray end lands nothing");
+    Check(!widgets::ToastShowing() && Hidden(P().words.frame) && world::listing[2].snippet.empty(), "no transcription is in flight once it ended: a stray end lands nothing");
 }
 
 // The request is the list's, not the Open's (FOLLOUP_UI_PORT §13): Transcribe on a recording opened from Notes starts Notes' request, so Back shows its wait on the list; Open again

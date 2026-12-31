@@ -1,7 +1,8 @@
 // The index's copy on the board: the `idxcache` data partition of partitions.csv, above the flash's first 16 MB, so
 // read, written and erased through esp_partition and never mapped (STICKY_HARDWARE_SPECS §2). A write or an erase turns
-// the flash's cache off while it runs: the caller is the archive's cache task, its stack in internal RAM, and a payload
-// in PSRAM is copied through an internal buffer a sector at a time, since PSRAM is behind that cache too.
+// the flash's cache off while it runs: the callers are the archive's cache task and, at power-off, LVGL's, both with
+// their stacks in internal RAM, and a payload in PSRAM is copied through an internal buffer a sector at a time, since
+// PSRAM is behind that cache too.
 #include "index_cache.h"
 
 #include <algorithm>

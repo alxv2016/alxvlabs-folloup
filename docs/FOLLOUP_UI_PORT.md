@@ -1804,33 +1804,33 @@ writes go to the card as the other lists' do.**
 ### Whole words
 
 **A recording shown whole — Details, the Sticky's follow-up, Vibe check's idea on show, and Summarize's sources —
-takes its words from its `.txt` on the card as it is shown, one file in one hold of the bus; the index's words stand
-when the card cannot give them.** The index then needs to hold only what a row shows. For now it still holds every
-transcript whole, so the words read the same.
+takes its words from its `.txt` on the card as it is shown, one file in one hold of the bus.** The index holds only a
+snippet: the transcript's first 64 characters, and "…" when that cut it (`archive::SnippetOf`). A list's row shows at
+most 27, so a row reads as it would from the whole words. A screen whose read fails shows the snippet, whose "…" says
+there is more (`[P]` 2026-12-31, "Snippet with … (Recommended)").
 
 - **The read** is `recording_archive_service::ReadTranscript`: the index's folder for the recording first, then the
   other, up to `kMaxTranscriptBytes`, 64 KB, twice the 32 KB Gemini may answer with (Transcribe). It refuses at once
   with no card or while Format SD runs. A file missing, empty, over the cap or unreadable is a failure, never retried
   after a remount, so a bad file cannot set the index aside (APP_ARCHITECTURE §12). Its log names no words.
 - **Details** reads at each Open of a recording with a transcript, and again when a transcript lands in it, the words
-  just written (`model.cpp`'s `ReadWhole`). The list's row keeps the index's words.
+  just written (`model.cpp`'s `ReadWhole`). The list's row takes their snippet, as the next listing gives it, so that
+  listing draws nothing again.
 - **The Sticky** reads a follow-up the first time it is shown after the Sticky is built (`StickyTranscript`,
   `live_lists::StickyList::Whole`), and keeps the answer, a failure too, until the next opening.
 - **Vibe check** reads the idea on show once while it stays on show in a session (`live_lists::IdeaDeck::SetReader`).
   Refresh to another idea reads that one; coming back to it, a new session, or the card out and in reads it again. A listing that takes
   the idea on show away has the next one read on the status task, under the display's lock, as it redraws the deck.
-- **Summarize** reads each transcribed recording in its window on the `summary` task (`CollectSourceEntries`). The
-  counts, `CountSources` and the metadata's, stay the index's, so a file that cannot be read still counts as
-  transcribed and sends the index's words.
+- **Summarize** reads each transcribed recording in its window on the `summary` task (`CollectSourceEntries`). One
+  whose file does not read is left out and counted as missing in the summary's metadata, beside the audio-only ones:
+  a snippet is never sent. With none read, the summary fails as `storage_read_failed`, which the screen tells in its
+  generic sentence. `CountSources` reads no card and counts by the index, so it still counts such a recording.
 - **An audio-only recording reads nothing**, and no read under the display's lock takes more than one file (rule 3).
 - **A read is a card operation** (`RunWithMountedFilesystem`), so for its one hold the card reads busy, as during
   any write or listing: a hold of OK landing in it is refused (`kStorageBusy`). Summarize's reads take one hold a
   source, with the card free between them. Summarize keeps reading the card, though it costs a busy card's refusals
-  for as long as the reads run (`[P]` 2026-12-31, "Keep the reads (Recommended)"): with the index cut to a row's
-  start, a summary of the index's words would summarize snippets.
-- **Decided and not built: what a failed read shows once the index holds only a row's start.** The start will end in
-  "…", so it reads as cut, and Summarize will count that recording as missing, with no new words or states (`[P]`
-  2026-12-31, "Snippet with … (Recommended)").
+  for as long as the reads run (`[P]` 2026-12-31, "Keep the reads (Recommended)"): a summary of the index's words
+  would summarize snippets.
 
 #### Whole words: walk and host tests
 
@@ -1851,14 +1851,14 @@ After the walk LVGL's task had 860 B of its 8,192 never used, against 776 to 840
 
 | Host test | Checks | What it holds of the reads |
 | --- | --- | --- |
-| `archive_test` | 580 | Both folders, the cap and its edge, an unreadable file, no card, a format running |
+| `archive_test` | 672 | Both folders, the cap and its edge, an unreadable file, no card, a format running; the snippet's cut |
 | `live_lists_test` | 97 | The Sticky's and the deck's reads, each kept; the deck's read again after an audio-only idea or the card out |
-| `live_model_test` | 774 | Details, a transcript landing in it, the Sticky and Vibe check through the live model |
-| `summary_service_test` | 77 | The prompt's words from the card, and the index's when a read fails |
-| `sticky_lvgl_test` | 89 | The card's words on the glass, on three pages, and the index's when a read fails |
+| `live_model_test` | 775 | Details, a transcript landing in it and its snippet in the row, the Sticky and Vibe check through the live model |
+| `summary_service_test` | 77 | The prompt's words from the card; one that does not read left out and counted as missing, and the failure with none read |
+| `sticky_lvgl_test` | 89 | The card's words on the glass, on three pages, and the snippet with its "…" when a read fails |
 
-The world stand-ins answer from `world::card_words`, else the listing's transcript, so every approved frame is
-unchanged.
+The world stand-ins answer from `world::card_words`, else the listing's transcript, and list each recording by its
+snippet, so every approved frame is unchanged.
 
 ### Settings' storage and Format SD
 
@@ -1885,7 +1885,7 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome,
   however long the card takes; only a format that never asked the card is given up at the bound (below). Nothing
   leaves Settings meanwhile (below).
-- **After a format** the archive is empty, counted with no scan (`ResetForFormat`). Its event lists the card again
+- **After a format** the archive is empty, counted with no scan (`ResetForFormat`; APP_ARCHITECTURE §12). Its event lists the card again
   and redraws Home, which invites the first capture. The summaries go with it, as the old's reset of
   `summary_service` did (Summarize, below).
 - **After a failed format** the archive is scanned again, as the failure may have wiped the card all the same; the
@@ -3097,8 +3097,8 @@ sentences.**
   new words or an outcome, so a reader keeps their page, and when Wi-Fi or Gemini changes or the sources do.
 - **The failures are the screens' approved sentences.** Google's limit (`RESOURCE_EXHAUSTED`) is the Gemini-limit
   sentence, and a task that cannot start is "Couldn’t start the summary". Every other code is the generic one:
-  `gemini_not_ready`, `storage_read_failed` with no card or a card that does not list, `no_summary_source`, a blank or
-  failed answer, a chunk that cannot be cut, a rollup still too large, and a save the card refused.
+  `gemini_not_ready`, `storage_read_failed` with no card, a card that does not list or no source's transcript reading,
+  `no_summary_source`, a blank or failed answer, a chunk that cannot be cut, a rollup still too large, and a save the card refused.
 - **The sources are counted at each listing of the card** (`summary_service::CountSources`, the worker's own window).
   Summary's "nothing to summarize" cause shows at a count of 0, and with no card the count is unknown. A transcript
   saved, a card change and a `no_summary_source` failure each list the card again.
@@ -3116,7 +3116,7 @@ sentences.**
   reach, with the summary before it kept. The chunk and rollup splits that fail and `summary_empty` are guards kept
   from the earlier firmware, which no input reaches. It checks the oldest dropped first, and the chunked path's four
   parts, chunks and rollup. It checks a rollup that never fits, a refused count, a refresh and a format,
-  `CountSources`, each source's words from the card or the index's, and no words in the log.
+  `CountSources`, each source's words from the card, one that does not read left out, and no words in the log.
 - **`gemini_transcribe_test`** adds `GenerateText` and `CountTokens`: one request each of the earlier firmware's
   model, the prompt as its one part, temperature 0 for the generation alone, and Google's errors kept. An empty prompt and no key ask
   nothing, and no line logged holds a prompt's or an answer's words.
@@ -3124,7 +3124,7 @@ sentences.**
   sources at a listing, and Summarize refused with no Wi-Fi or Gemini. It checks an outcome landed once and drawn, an
   outcome told again that does not end the next request, and an older event dropped. It checks that the same words
   draw nothing, Google's limit, a recount after none to summarize, and a request never started, either way. It checks
-  a link change, a card change and a format, in 774 checks in all.
+  a link change, a card change and a format, in 775 checks in all.
 - **The walk on a V1.0 passed** (`[MEAS]`, 2026-12-23). Gemini read ready 25 s after boot. Summarize on Notes counted 9
   recordings in the window, 2 transcribed and 7 audio only, and sent one request of 172 tokens. The summary of 397
   characters landed 2.4 s after the press, and the `summary` task kept 3556 of its 8192 bytes unused. It ran to two
@@ -3204,8 +3204,9 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
   power glyph"). `MarkPoweringOff` keeps it in `Status()` whatever the bar is drawn from next. Every press is
   dropped from Ok on (`HoldInput`), and the chord opens nothing again.
 - **The board leaves once that frame is on the glass** (`AfterNextFrame`). A card write still running is waited
-  for, at most 10 s, polled every 50 ms. The RTC's interrupts are then cleared, the panel sleeps, and on battery the
-  latch is released (STICKY_HARDWARE_SPECS §5.3). A rail that does not fall, and USB, which feeds the rail whatever
+  for, at most 10 s, polled every 50 ms. A change to the archive's index not yet in the flash is then written there
+  (`archive::FlushCache`; APP_ARCHITECTURE §12), so the next boot has it; one that does not write is logged and holds
+  nothing up. The RTC's interrupts are then cleared, the panel sleeps, and on battery the latch is released (STICKY_HARDWARE_SPECS §5.3). A rail that does not fall, and USB, which feeds the rail whatever
   the latch says, end in soft-off: deep sleep until a key. A rail that did not fall has the RTC cleared again first.
 - **A leaving that falls through gives the keys back** (`power_off::Failed`): a board still running after deep sleep
   clears the power mark and drops presses no more, as the earlier firmware's `ShutdownTask` did on a failed
@@ -3230,8 +3231,9 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
   - Ok's held presses and power mark, kept in `Status()`, the chord refused after Ok, and one leaving after the
     frame;
   - a leaving that fell through, which gives the keys back and clears the mark. It has 28 checks.
-- **`live_model_test`** checks the leaving's steps in order, on battery and on USB, the RTC cleared again when the
-  rail stays, `Failed` when the board still runs, a write waited for and the 10 s bound, in 774 checks.
+- **`live_model_test`** checks the leaving's steps in order, on battery and on USB, in 775 checks. The index's copy is
+  written before the RTC is cleared, and one that fails holds nothing up. The RTC is cleared again when the rail
+  stays, and `Failed` follows when the board still runs. A write is waited for, up to the 10 s bound.
 - **The walks on a V1.0 passed** (`[FW]`, 2026-12-23):
   - the chord opened the dialog over Home, over Notes and over the Sticky, the ring on Cancel, and Cancel left the
     screen as it was;
@@ -3240,8 +3242,9 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
 - **The chord's UP press reaches the screen first:** with no ring showing, it shows one, which stays on the screen
   under the dialog after Cancel (`[FW]`).
 - **Not seen on the board:** the power mark on the sleeping glass (no frame can be read from a sleeping board), the
-  chord over the keyboard (`[HOST]` only; no bench word holds a keyboard open), a leaving that falls through, the
-  latch released on battery, a key waking the board from soft-off, and a V2.0.
+  chord over the keyboard (`[HOST]` only; no bench word holds a keyboard open), and a leaving that falls through. Nor
+  are the index's copy written as the board leaves, the latch released on battery, a key waking the board from
+  soft-off, and a V2.0.
 
 ### Auto-sleep
 

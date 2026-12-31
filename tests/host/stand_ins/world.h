@@ -30,7 +30,8 @@ namespace archive = recording_archive_service;
 extern bool mounted;                          // a card in and mounted
 extern bool card_changed;                     // what the next ReconcileCard answers
 extern bool refresh_ok;                       // the archive's scan reads the card
-extern std::vector<archive::RecordingEntry> listing;  // the card's recordings, as ListRecordings gives them
+extern std::vector<archive::RecordingEntry> listing;  // the card's recordings, `snippet` holding the
+                                              // whole words, which ListRecordings gives as the index's snippets
 extern esp_err_t list_status;                 // what ListRecordings answers
 extern bool write_ok;                         // a write to a recording (delete, mark, retag) lands
 extern int save_fails_at;                     // the save (1 on) that fails; 0 never

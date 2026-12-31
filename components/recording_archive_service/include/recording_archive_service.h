@@ -16,7 +16,8 @@
 // follows the index there after each hold. Settings starts it only with input held, so no write from LVGL's task lands
 // meanwhile. The bench's `index archive` holds none: a walk that sends it presses and records nothing until it ends.
 //
-// The index: the archive keeps, in PSRAM, the recordings as the last whole listing read them, and every write
+// The index: the archive keeps, in PSRAM, the recordings as the last whole listing read them, each with its metadata,
+// its transcript's snippet (SnippetOf) and its two small files' sizes and dates, never the whole words; and every write
 // (SaveClip, SaveTranscript, DeleteRecording, the Mark* calls, UpdateRecordingTag) brings it in step with what it wrote
 // and takes the counts from it, with no rescan; the old rescanned the card after each write (APP_ARCHITECTURE §12,
 // FOLLOUP_UI_PORT §19 rule 3). ListRecordings gives the index while it stands and the card is mounted, reading no card;
@@ -106,13 +107,44 @@ inline bool Archivable(const RecordingMetadata &metadata)
            !(metadata.tag == RecordingTag::kTask && !metadata.completed);
 }
 
-// A recording found on the card. `transcript_text` is read with it, and is empty when there is no transcript.
+// The characters of a transcript the index keeps. A list's row shows at most 27 (a 432 px row at 15.6 px a character),
+// so a row drawn from a snippet is the row the whole words would draw (APP_ARCHITECTURE §12).
+constexpr size_t kSnippetCharacters = 64;
+
+// The transcript's start as the index keeps it: trimmed, its first kSnippetCharacters, and "…" when that cut it. Never
+// cut inside a UTF-8 character. A snippet's snippet is itself.
+inline std::string SnippetOf(const std::string &transcript)
+{
+    constexpr const char *kBlank = " \t\r\n";
+    constexpr size_t kMostBytes = kSnippetCharacters * 4;  // four bytes the longest character: a bound on bad UTF-8
+    const size_t begin = transcript.find_first_not_of(kBlank);
+    if (begin == std::string::npos) {
+        return {};
+    }
+    const size_t end = transcript.find_last_not_of(kBlank) + 1;
+    size_t cut = begin;
+    for (size_t characters = 0; cut < end && cut - begin < kMostBytes; ++cut) {
+        const bool starts = (static_cast<unsigned char>(transcript[cut]) & 0xC0) != 0x80;
+        if (starts && characters++ == kSnippetCharacters) {
+            break;
+        }
+    }
+    if (cut >= end) {
+        return transcript.substr(begin, end - begin);
+    }
+    std::string snippet = transcript.substr(begin, cut - begin);
+    snippet.erase(snippet.find_last_not_of(kBlank) + 1);
+    return snippet + "…";
+}
+
+// A recording found on the card. `snippet` is SnippetOf its transcript, empty when there is none: enough for a row. The
+// whole words are ReadTranscript's.
 struct RecordingEntry {
     std::string recording_id = {};
     std::string recording_path = {};
     std::string transcript_path = {};
     std::string metadata_path = {};
-    std::string transcript_text = {};
+    std::string snippet = {};
     int64_t modified_unix_seconds = 0;  // the metadata file's modification time
     RecordingMetadata metadata = {};
 };
@@ -174,26 +206,29 @@ bool Refresh(bool in_holds = false);
 // Scans, as Refresh does, on a worker task and returns at once; the handler fires only when the counts or their
 // availability changed. A call while a scan is running has the worker scan once more after it.
 void RefreshAsync();
-// After Format SD: the archive is empty, counted without a scan, its copy in the flash cleared, and the handler fires.
+// After Format SD: the archive is empty, counted without a scan, that card's copy in the flash cleared and the other
+// cards' kept, and the handler fires.
 void ResetForFormat();
 
-// The index's copy in the flash (APP_ARCHITECTURE §12): every change to the index writes it, on a task of its own once
-// no change has come for 3 s. At boot, LoadCache makes the copy kept for the card now mounted the index, with its
-// counts, and tells the handler, reading no card: the lists and Home stand from it. Then RefreshAsync reads the card
-// against it, a few recordings a hold of the bus, and makes what it read the index, keeping the recordings written
-// meanwhile as they were written; the handler hears it once that read ends. False, and nothing changed, with no copy
-// for this card, no card, or a copy that does not check: the caller then reads the card (Refresh).
+// The index's copies in the flash, one for each of the eight cards used last (APP_ARCHITECTURE §12): every change to
+// the index writes its card's, on a task of its own once no change has come for 3 s; a write the flash refused stays
+// due for the next change or FlushCache. At boot, LoadCache makes the copy kept for the card now mounted the index,
+// with its counts, and tells the handler, reading no card: the lists and Home stand from it. Then RefreshAsync reads
+// the card against it, a few recordings a hold of the bus, and makes what it read the index, keeping the recordings
+// written meanwhile as they were written; the handler hears it once that read ends. False, and nothing changed, with
+// no copy for this card, no card, or a copy that does not check: the caller then reads the card (Refresh).
 bool LoadCache();
 // The index stands and the card has been read since the boot: false while the index is the flash's copy alone.
 bool CardRead();
 // A read of the card is running on the refresh worker or asked of it, or a read in holds runs on another task (a
 // listing with the index set aside, Refresh(true)): RefreshAsync now would only read it again.
 bool Reading();
-// Writes the copy now if a change is due, waiting for no quiet time; true when nothing is due or it was written. On the
-// board, call it only from a task whose stack is in internal RAM: a flash write turns off the cache PSRAM sits behind.
+// Writes the copy now if a change is due, waiting for no quiet time; true when nothing is due or it was written. The
+// power-off calls it, so a change made just before is not lost. On the board, call it only from a task whose stack is
+// in internal RAM: a flash write turns off the cache PSRAM sits behind.
 bool FlushCache();
 
-// Every recording on the card, Notes, Ideas and To-dos, unsorted, each with its metadata and transcript: the index
+// Every recording on the card, Notes, Ideas and To-dos, unsorted, each with its metadata and its snippet: the index
 // while it stands, else a read of the card, which becomes the index unless a write landed while it read or a
 // transcript on the card could not be read with no words in the index set aside to stand for it. A failed read
 // returns an empty list and sets *status, so an empty archive and a failed read can be told apart.

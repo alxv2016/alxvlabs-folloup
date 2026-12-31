@@ -1002,7 +1002,7 @@ void TestTranscribeReturn()
     Settle();
     Check(folloup::Ideas().transcribe.phase == folloup::TranscribePhase::kSucceeded, "the transcription finishes");
     Check(Words().rfind("Pick up the print", 0) == 0, "the transcript is in the box (" + Words() + ")");
-    Check(world::listing[2].transcript_text == kIdeaTranscribed && world::listing[2].metadata.has_transcript, "the session wrote the transcript beside the recording");
+    Check(world::listing[2].snippet == kIdeaTranscribed && world::listing[2].metadata.has_transcript, "the session wrote the transcript beside the recording");
     Check(lv_obj_get_style_text_font(P().words.label, LV_PART_MAIN) == ui::Font(ui::Type::kTitle), "a transcript is `title` again");
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound");
     Check(Hidden(P().transcribe) && Hidden(P().follow_up_tonal) && !Hidden(P().follow_up), "the foot turns back to a transcript idea's: the black Follow up, no Transcribe");

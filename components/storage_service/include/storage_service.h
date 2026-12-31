@@ -89,14 +89,15 @@ const char *MountPoint();
 // card mounted then. The archive's index is served only under the count it was read under (APP_ARCHITECTURE §12). A
 // card swapped within one ReconcileCard poll keeps its mount, and so its count, until a read fails and remounts.
 uint32_t MountGeneration();
-// The mounted card's identity, from its CID register (maker, product name, revision, serial number and date) and its
-// size: 0 with no card mounted. The same card reads the same after any mount, a format included; another card reads
-// differently. Read under no lock, so it may be called from a handler RunWithMountedFilesystem runs. The archive keys
-// its cache in the flash by it (APP_ARCHITECTURE §12).
+// The mounted card's identity, from its CID register (maker, product name, revision, serial number and date), its size
+// and its FAT volume's serial number: 0 with no card mounted, or when the serial did not read. The same card reads the
+// same after any mount; another card reads differently, and so does a card formatted since, here or on a computer: a
+// format makes the serial from its date and time. Read under no lock, so it may be called from a handler
+// RunWithMountedFilesystem runs. The archive keys its cache in the flash by it (APP_ARCHITECTURE §12).
 uint64_t CardIdentity();
 
 // A file as its folder's entry gives it, with no file opened: its size, and FAT's packed modified date and time, set
-// on each write in 2 s steps of local time, so compared as they are, never turned into seconds. Two stamps that
+// on each write in 2 s steps of local time, so two stamps are compared as they are. Two stamps that
 // differ say the file changed; equal stamps miss a write of the same size within one 2 s step, or one made while the
 // clock read the same. Kept so a check of the card can tell which files changed since they were last read.
 struct FileStamp {
@@ -107,6 +108,10 @@ struct FileStamp {
     uint16_t time = 0;  // hour << 11 | minute << 5 | second / 2
     bool operator==(const FileStamp &) const = default;
 };
+
+// The stamp's date and time as Unix seconds, in the zone set now: what stat gives as the file's st_mtime, with no read
+// of the card. 0 for a stamp with no date.
+int64_t StampSeconds(const FileStamp &stamp);
 
 // Called for each file of a folder, its name without the folder; folders are skipped. False stops the listing.
 using FolderVisitor = bool (*)(const char *name, const FileStamp &stamp, void *context);

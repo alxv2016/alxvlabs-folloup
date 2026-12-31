@@ -10,7 +10,8 @@
 // the next listing to the card.
 // TestCache holds the index's copy in the flash to its promise, on a stand-in for the flash that keeps NOR's rules:
 // a boot from the copy reads no card, the read against the card keeps what was written meanwhile, and a copy cut short,
-// corrupt, too big or of another card never loads.
+// corrupt, too big or of another card never loads; eight cards' copies stand apart, a ninth takes the slot of the one
+// used longest ago, and a format clears one card's.
 // host-sources: components/recording_archive_service/recording_archive_service.cpp
 // host-sources: components/recording_archive_service/index_cache.cpp
 // host-sources: components/recording_service/recording_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
@@ -24,6 +25,7 @@
 #include <functional>
 #include <iterator>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -76,13 +78,15 @@ void OnEvent(const archive::Event &event, void *context)
 int s_worker_runs = 0;
 bool s_worker_fails = false;  // the next task the archive starts is refused, as xTaskCreateWithCaps refuses one
 
-int s_cache_kicks = 0;  // the cache task asked for: never run here, as it waits for quiet; FlushCache writes instead
+int s_cache_kicks = 0;  // the cache task asked for: not run when asked, as it waits for quiet; FlushCache writes instead
+void (*s_cache_task)(void *) = nullptr;  // that task, for a test to run
 
 // RefreshAsync's worker, run inline on the test's thread, so its scan has ended when RefreshAsync returns.
 BaseType_t RunInline(void (*task)(void *), const char *name, void *arg)
 {
     if (std::string(name) == "arc_cache") {
         ++s_cache_kicks;
+        s_cache_task = task;
         return pdPASS;
     }
     if (s_worker_fails) {
@@ -171,12 +175,73 @@ Snapshot GetSnapshot()
 uint32_t MountGeneration() { return s_mount_generation; }
 const char *MountPoint() { return s_mount.c_str(); }
 uint64_t CardIdentity() { return s_card_out ? 0 : s_card_identity; }
+
+// A file's size and time as FatFS's entry holds them, from the computer's folder.
+static FileStamp StampOfFile(const fs::path &path)
+{
+    struct stat st = {};
+    if (stat(path.c_str(), &st) != 0) {
+        return {};
+    }
+    struct tm at = {};
+    localtime_r(&st.st_mtime, &at);
+    return {.size = static_cast<uint32_t>(st.st_size),
+            .date = static_cast<uint16_t>((at.tm_year - 80) << 9 | (at.tm_mon + 1) << 5 | at.tm_mday),
+            .time = static_cast<uint16_t>(at.tm_hour << 11 | at.tm_min << 5 | at.tm_sec / 2)};
+}
+
+int64_t StampSeconds(const FileStamp &stamp)
+{
+    if (stamp.date == 0) {
+        return 0;
+    }
+    struct tm at = {};
+    at.tm_year = (stamp.date >> 9) + 80;
+    at.tm_mon = ((stamp.date >> 5) & 15) - 1;
+    at.tm_mday = stamp.date & 31;
+    at.tm_hour = stamp.time >> 11;
+    at.tm_min = (stamp.time >> 5) & 63;
+    at.tm_sec = (stamp.time & 31) * 2;
+    at.tm_isdst = -1;
+    return mktime(&at);
+}
+
+esp_err_t VisitFolderOnMounted(const char *folder, FolderVisitor visitor, void *context)
+{
+    std::error_code ec;
+    const fs::path path = fs::path(s_mount) / folder;
+    if (!fs::exists(path, ec)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    fs::directory_iterator files(path, ec);
+    if (ec) {
+        return ESP_FAIL;
+    }
+    for (const auto &file : files) {
+        if (!file.is_directory(ec) &&
+            !visitor(file.path().filename().c_str(), StampOfFile(file.path()), context)) {
+            break;
+        }
+    }
+    return ESP_OK;
+}
+
+esp_err_t StampOnMounted(const char *path, FileStamp *stamp)
+{
+    std::error_code ec;
+    if (!fs::exists(fs::path(s_mount) / path, ec)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    *stamp = StampOfFile(fs::path(s_mount) / path);
+    return ESP_OK;
+}
 }  // namespace storage_service
 
 // --- The stand-in flash: the idxcache partition, with NOR's rules ----------------------------------------------------
 
 namespace {
-std::vector<uint8_t> s_flash(64 * 1024, 0xFF);  // two slots of 32 KB
+constexpr size_t kHalf = 3 * archive::index_cache::kSector;  // a header's sector and 8 KB of payload
+std::vector<uint8_t> s_flash(2 * archive::index_cache::kCards * kHalf, 0xFF);  // eight cards' slots of two halves
 long s_flash_budget = -1;  // bytes a write may still program before the power is cut; -1 for no cut
 
 bool FlashRead(size_t offset, void *out, size_t length)
@@ -218,7 +283,8 @@ bool FlashErase(size_t offset, size_t length)
     return true;
 }
 
-archive::index_cache::Store s_store = {.size = 64 * 1024, .read = FlashRead, .write = FlashWrite, .erase = FlashErase};
+archive::index_cache::Store s_store = {
+    .size = 2 * archive::index_cache::kCards * kHalf, .read = FlashRead, .write = FlashWrite, .erase = FlashErase};
 }  // namespace
 
 namespace recording_archive_service::index_cache {
@@ -332,7 +398,7 @@ void TestTranscriptAndLoad(const std::string &note_id)
     for (const archive::RecordingEntry &entry : entries) {
         if (entry.recording_id == note_id) {
             found = true;
-            Check(entry.metadata.has_transcript && entry.transcript_text == "Buy milk",
+            Check(entry.metadata.has_transcript && entry.snippet == "Buy milk",
                   "the listing reads the transcript with its metadata");
             Check(entry.metadata.follow_up && entry.metadata.tag == archive::RecordingTag::kNote,
                   "the listing reads the marks back");
@@ -429,7 +495,7 @@ bool SameEntry(const archive::RecordingEntry &a, const archive::RecordingEntry &
     const archive::RecordingMetadata &m = a.metadata, &n = b.metadata;
     return a.recording_id == b.recording_id && a.recording_path == b.recording_path &&
            a.transcript_path == b.transcript_path && a.metadata_path == b.metadata_path &&
-           a.transcript_text == b.transcript_text && a.modified_unix_seconds == b.modified_unix_seconds &&
+           a.snippet == b.snippet && a.modified_unix_seconds == b.modified_unix_seconds &&
            m.version == n.version && m.recording_id == n.recording_id &&
            m.created_unix_seconds == n.created_unix_seconds && m.created_local_date == n.created_local_date &&
            m.time_valid == n.time_valid && m.duration_ms == n.duration_ms && m.has_transcript == n.has_transcript &&
@@ -525,7 +591,7 @@ void TestIndex()
     bool found = false;
     for (const archive::RecordingEntry &entry : archive::ListRecordings(&status)) {
         if (entry.recording_id == note.recording_id) {
-            found = entry.metadata.has_transcript && entry.transcript_text == "Sketch the case in Fusion" &&
+            found = entry.metadata.has_transcript && entry.snippet == "Sketch the case in Fusion" &&
                     entry.metadata.follow_up && entry.metadata.tag == archive::RecordingTag::kIdea;
         }
         Check(entry.recording_id != gone.recording_id, "the deleted Note is not listed");
@@ -711,7 +777,7 @@ void TestIndexKept(const std::string &note_id)
     bool kept_words = false;
     for (const archive::RecordingEntry &entry : archive::ListRecordings(&status)) {
         kept_words = kept_words || (entry.recording_id == note_id &&
-                                    entry.transcript_text == "Print the bracket in PETG");
+                                    entry.snippet == "Print the bracket in PETG");
     }
     Check(kept_words, "the unreadable transcript's words are the index's");
     s_card_identity += 1;  // the index set aside is another card's: no words to take
@@ -724,9 +790,21 @@ void TestIndexKept(const std::string &note_id)
     bool words_back = false;
     for (const archive::RecordingEntry &entry : archive::ListRecordings(&status)) {
         words_back = words_back || (entry.recording_id == note_id &&
-                                    entry.transcript_text == "Print the bracket in PETG");
+                                    entry.snippet == "Print the bracket in PETG");
     }
     Check(words_back, "and that listing is the index, with the words");
+    // Identity 0 is a serial that did not read: two of them need not be one card, so no words are taken.
+    const uint64_t identity = s_card_identity;
+    s_card_identity = 0;
+    ++s_mount_generation;
+    Check(archive::Refresh(), "a card with no identity is read");
+    fs::permissions(words, fs::perms::none, ec);
+    archive::InvalidateIndex();
+    Check(archive::Refresh() && ListsFromCard("unreadable, on a card with no identity"),
+          "with no identity an unreadable transcript takes no words, and the listing is not kept");
+    fs::permissions(words, fs::perms::owner_read | fs::perms::owner_write, ec);
+    s_card_identity = identity;
+    ++s_mount_generation;
 
     // A listing on another task that reads the card between a save's write and its step into the index, with the index
     // set aside, keeps the new clip itself: the save then replaces it, and it is listed once.
@@ -1139,13 +1217,14 @@ void TestArchive()
     (void)archive::Refresh();
 }
 
-// The ids and words a listing gives, sorted, to hold two listings to each other.
+// The ids, words, file dates and marks a listing gives, sorted, to hold two listings to each other.
 std::vector<std::string> Rows()
 {
     std::vector<std::string> rows;
     for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
-        rows.push_back(entry.recording_id + "|" + entry.transcript_text + "|" + archive::TagName(entry.metadata.tag) +
-                       (entry.metadata.follow_up ? "|follow" : "") + (entry.metadata.completed ? "|done" : ""));
+        rows.push_back(entry.recording_id + "|" + entry.snippet + "|" + archive::TagName(entry.metadata.tag) + "|" +
+                       std::to_string(entry.modified_unix_seconds) + (entry.metadata.follow_up ? "|follow" : "") +
+                       (entry.metadata.completed ? "|done" : ""));
     }
     std::sort(rows.begin(), rows.end());
     return rows;
@@ -1204,14 +1283,14 @@ void TestCacheReadBehind(const std::vector<std::string> &ids, const archive::Sna
         marked = marked || (entry.recording_id == ids[4] && entry.metadata.follow_up);
     }
     Check(marked, "the mark written meanwhile stands");
-    Check(archive::FlushCache(), "the changed index is written to the other slot");
+    Check(archive::FlushCache(), "the changed index is written to the slot's other half");
 }
 
-// A corrupt newest copy, or one the power cut mid-write, falls back to the slot before it.
+// A corrupt newest copy, or one the power cut mid-write, falls back to the one in the slot's other half.
 void TestCacheFallsBack(const std::vector<std::string> &ids)
 {
-    // A copy whose payload does not check falls back to the slot before it, which still lists the one taken.
-    const size_t half = s_flash.size() / 2;
+    // A copy whose payload does not check falls back to the one before it, which still lists the one taken.
+    const size_t half = kHalf;  // the newest is in the second half of the first slot
     s_flash[half + archive::index_cache::kSector + 9] ^= 0x01;
     archive::InvalidateIndex();
     Check(archive::LoadCache() && Listed(ids[2]), "a corrupt newest copy falls back to the one before it");
@@ -1220,7 +1299,7 @@ void TestCacheFallsBack(const std::vector<std::string> &ids)
     Check(archive::LoadCache() && !Listed(ids[2]), "and whole again, the newest loads");
     archive::RefreshAsync();
 
-    // The power cut part way through a write: that slot never loads, and the other stands.
+    // The power cut part way through a write: that half never loads, and the other stands.
     Check(archive::MarkRecordingCompleted(ids[0], true), "another change");
     s_flash_budget = 100;
     Check(!archive::FlushCache(), "a write the power cuts fails");
@@ -1228,9 +1307,50 @@ void TestCacheFallsBack(const std::vector<std::string> &ids)
     archive::InvalidateIndex();
     Check(archive::LoadCache() && !Listed(ids[2]), "the copy before it loads, whole");
     archive::RefreshAsync();
+
+    // The cache task meets a flash that refuses: it ends, and the change stays due for the power-off's flush.
+    const auto followed = [&ids] {
+        const std::vector<archive::RecordingEntry> listed = archive::ListRecordings();
+        return std::any_of(listed.begin(), listed.end(), [&ids](const archive::RecordingEntry &entry) {
+            return entry.recording_id == ids[0] && entry.metadata.follow_up;
+        });
+    };
+    Check(archive::FlushCache() && !followed(), "the copy in step, the recording no follow-up yet");
+    Check(archive::MarkRecordingFollowUp(ids[0], true, false), "a change the flash will refuse");
+    host_stub::g_now_us += 4000000;  // past the quiet time
+    s_flash_budget = 100;
+    s_cache_task(nullptr);
+    s_flash_budget = -1;
+    Check(archive::FlushCache(), "the flush after a refused write");
+    archive::InvalidateIndex();
+    Check(archive::LoadCache() && followed(), "writes the change the task could not");
+    archive::RefreshAsync();
 }
 
-// No copy loads for another card or after a format, and a copy too big for its slot is not written.
+// The read behind a copy of a card that has not changed finds each file's size and date the same, the transcript's too,
+// and leaves the flash alone. A transcript changed past its snippet differs by its size and date alone, and is written.
+void TestCacheUnchangedCard()
+{
+    const std::string id = Save(archive::RecordingTag::kNote).recording_id;
+    const std::string text(archive::kSnippetCharacters + 10, 'm');
+    Check(archive::SaveTranscript(id, text).transcript_saved && archive::FlushCache(),
+          "a recording and its words, saved by the archive into the copy");
+    archive::InvalidateIndex();
+    Check(archive::LoadCache(), "the copy loads");
+    const std::vector<uint8_t> flash = s_flash;
+    archive::RefreshAsync();
+    Check(archive::CardRead() && archive::FlushCache() && s_flash == flash,
+          "the read of the unchanged card finds it the same: nothing is written");
+    const fs::path words = fs::path(s_mount) / "recordings" / (id + ".txt");
+    WriteAll(words, text + ", then deburr them");
+    archive::InvalidateIndex();
+    Check(archive::LoadCache(), "the copy loads again");
+    archive::RefreshAsync();
+    Check(archive::CardRead() && archive::FlushCache() && s_flash != flash,
+          "and once the transcript changed past its snippet, the copy is written again");
+}
+
+// No copy loads for another card or after a format, and a copy too big for its half is not written.
 void TestCacheRefused(const std::vector<std::string> &ids)
 {
     // Another card reads no copy; nor does this one after a format.
@@ -1243,14 +1363,140 @@ void TestCacheRefused(const std::vector<std::string> &ids)
     Check(archive::FlushCache(), "a format clears the copy");
     Check(!archive::LoadCache(), "and after it no copy loads");
 
-    // A copy too big for its slot is not written, and the slot before it is kept.
+    // A long transcript costs the copy its snippet alone.
     Check(archive::Refresh(), "read again");
-    Check(archive::FlushCache(), "written");
     const std::string words(40 * 1024, 'w');
-    Check(archive::SaveTranscript(ids[3], words).transcript_saved, "words larger than a slot");
-    Check(!archive::FlushCache(), "a copy that does not fit is not written");
+    Check(archive::SaveTranscript(ids[3], words).transcript_saved && archive::FlushCache(),
+          "a transcript larger than the whole slot: its copy is written, as only the snippet is in it");
+
+    // A copy too big for its half is not written, and the one before it is kept.
+    std::string wide;
+    for (size_t i = 0; i < archive::kSnippetCharacters; ++i) {
+        wide += "\U0001F527";
+    }
+    std::string last_kept, last;
+    bool fits = true;
+    for (int i = 0; fits && i < 60; ++i) {
+        last_kept = last;
+        last = Save(archive::RecordingTag::kNote).recording_id;
+        (void)archive::SaveTranscript(last, wide);
+        fits = archive::FlushCache();
+    }
+    Check(!fits && !last_kept.empty(), "a copy that does not fit is not written");
     archive::InvalidateIndex();
-    Check(archive::LoadCache(), "the copy before it still loads");
+    Check(archive::LoadCache() && Listed(last_kept) && !Listed(last), "the copy before it still loads");
+}
+
+// The store keeps eight cards' copies: a ninth takes the slot of the card used longest ago, and a clear is one card's.
+void TestCacheEightCards()
+{
+    namespace cache = archive::index_cache;
+    std::fill(s_flash.begin(), s_flash.end(), 0xFF);
+    const auto payload = [](uint64_t card, uint8_t version) {
+        return cache::Bytes(5000, static_cast<uint8_t>(card * 16 + version));
+    };
+    cache::Bytes read;
+    bool last_used = false;
+    const auto loads = [&](uint64_t card, uint8_t version) {
+        return cache::Load(s_store, card, &read, &last_used) && read == payload(card, version);
+    };
+    Check(!cache::Load(s_store, 1, &read, &last_used), "an empty store loads nothing");
+    bool saved = true, loaded = true;
+    for (uint64_t card = 1; card <= 8; ++card) {
+        saved = cache::Save(s_store, card, payload(card, 1)) && saved;
+    }
+    for (uint64_t card = 1; card <= 8; ++card) {
+        loaded = loads(card, 1) && last_used == (card == 8) && loaded;
+    }
+    Check(saved && loaded, "eight cards' copies are kept apart, and only the last saved is the last used");
+    Check(cache::Save(s_store, 1, payload(1, 2)) && loads(1, 2) && last_used && loads(2, 1) && !last_used,
+          "the first card saved again is the last used, in its own slot");
+    // The second card was used longest ago: the ninth takes its slot, and has it whole at its next save.
+    Check(cache::Save(s_store, 9, payload(9, 1)) && cache::Save(s_store, 9, payload(9, 2)), "a ninth card's saves");
+    Check(loads(9, 2) && !cache::Load(s_store, 2, &read, &last_used), "the card used longest ago gave its slot");
+    loaded = loads(1, 2);
+    for (uint64_t card = 3; card <= 8; ++card) {
+        loaded = loads(card, 1) && loaded;
+    }
+    Check(loaded, "and the other seven keep theirs");
+    Check(cache::Clear(s_store, 1) && !cache::Load(s_store, 1, &read, &last_used) && loads(3, 1) && loads(9, 2),
+          "a clear takes both copies of one card and no other's");
+    Check(cache::Save(s_store, 2, payload(2, 3)) && loads(2, 3) && loads(3, 1),
+          "the slot it left is the next new card's, with no other put out");
+    Check(!cache::Save(s_store, 0, payload(1, 1)) && !cache::Load(s_store, 0, &read, &last_used),
+          "no card has no copy");
+    std::fill(s_flash.begin(), s_flash.end(), 0xFF);
+}
+
+// Two cards in turn: each boots from its own copy, the one put in is saved again as the last used, and Format SD clears
+// the formatted card's copy alone, under the identity it had before the format.
+void TestCacheTwoCards()
+{
+    namespace cache = archive::index_cache;
+    cache::Bytes read;
+    bool last_used = false;
+    std::fill(s_flash.begin(), s_flash.end(), 0xFF);
+    const uint64_t first = s_card_identity, second = first + 1;
+    archive::InvalidateIndex();
+    Check(archive::Refresh() && archive::FlushCache(), "the first card's copy");
+    const auto swap_to = [](uint64_t card) {
+        s_card_identity = card;
+        ++s_mount_generation;
+        archive::InvalidateIndex();
+    };
+    swap_to(second);
+    Check(archive::Refresh() && archive::FlushCache(), "the second card's copy");
+    swap_to(first);
+    Check(archive::LoadCache() && archive::FlushCache() && cache::Load(s_store, first, &read, &last_used) && last_used,
+          "the first card back loads its copy, saved again as the last used");
+    swap_to(first);
+    std::vector<uint8_t> flash = s_flash;
+    Check(archive::LoadCache() && archive::FlushCache() && s_flash == flash,
+          "the last card used loads with no write of the flash");
+
+    // The second card in with nothing read of it, then formatted: the first card's index, set aside, is not cleared.
+    swap_to(second);
+    s_card_identity = second + 100;
+    s_mount_generation += 2;
+    archive::ResetForFormat();
+    Check(archive::FlushCache() && cache::Load(s_store, first, &read, &last_used),
+          "a format of a card not read leaves the other card's copy");
+    // The first card read, then formatted: its copy goes, and the second's stays.
+    swap_to(first);
+    Check(archive::Refresh() && archive::FlushCache(), "the first card read again");
+    s_card_identity = first + 100;
+    s_mount_generation += 2;
+    archive::ResetForFormat();
+    Check(archive::FlushCache() && !cache::Load(s_store, first, &read, &last_used) &&
+              cache::Load(s_store, second, &read, &last_used),
+          "a format clears the formatted card's copy, under the identity it had, and no other's");
+    std::fill(s_flash.begin(), s_flash.end(), 0xFF);
+    swap_to(first);
+    Check(archive::Refresh(), "the first card read once more");
+}
+
+// The words the index keeps of a transcript.
+void TestSnippetOf()
+{
+    const std::string sixty_four(archive::kSnippetCharacters, 'a');
+    Check(archive::SnippetOf(" \n Buy milk\t\n") == "Buy milk" && archive::SnippetOf(" \n\t").empty() &&
+              archive::SnippetOf("").empty(),
+          "a short transcript is its own snippet, trimmed; blanks have none");
+    Check(archive::SnippetOf(sixty_four) == sixty_four && archive::SnippetOf(sixty_four + " \n") == sixty_four,
+          "64 characters are kept whole");
+    Check(archive::SnippetOf(sixty_four + "b") == sixty_four + "…", "the 65th is cut, and … says so");
+    std::string accented, spaced = std::string(63, 'a') + " then more";
+    for (int i = 0; i < 70; ++i) {
+        accented += "é";
+    }
+    Check(archive::SnippetOf(accented) == accented.substr(0, 128) + "…", "the cut falls between characters");
+    Check(archive::SnippetOf(spaced) == std::string(63, 'a') + "…", "with no blank before the …");
+    bool same = true;
+    for (const std::string &words : {sixty_four + "b", accented, spaced, std::string("Buy milk")}) {
+        same = same && archive::SnippetOf(archive::SnippetOf(words)) == archive::SnippetOf(words);
+    }
+    Check(same, "a snippet's snippet is itself");
+    Check(archive::SnippetOf(std::string(5000, '\x80')).size() < 300, "bytes that are no characters are bounded");
 }
 
 // The index's copy in the flash (APP_ARCHITECTURE §12), on a card of its own.
@@ -1281,7 +1527,10 @@ void TestCache()
     TestCacheBoot(rows, counts);
     TestCacheReadBehind(ids, counts);
     TestCacheFallsBack(ids);
+    TestCacheUnchangedCard();
+    TestCacheTwoCards();
     TestCacheRefused(ids);
+    TestCacheEightCards();
 
     fs::remove_all(folder, ec);
     s_mount = old_mount;
@@ -1339,7 +1588,7 @@ void TestReadBehindDeleteAndUnread(const std::vector<std::string> &ids)
           "a delete during the read and a transcript that will not read still end in the card read");
     std::string kept_words;
     for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
-        kept_words = entry.recording_id == ids[1] ? entry.transcript_text : kept_words;
+        kept_words = entry.recording_id == ids[1] ? entry.snippet : kept_words;
     }
     Check(!Listed(ids[5]) && kept_words == "print the bracket at 0.2 mm",
           "the deleted one is gone, and the unread transcript keeps the copy's words (" + kept_words + ")");
@@ -1495,9 +1744,9 @@ void TestReadTranscript()
           "the card's words, untrimmed, whatever the index holds");
     bool indexed = false;
     for (const archive::RecordingEntry &entry : archive::ListRecordings()) {
-        indexed = indexed || (entry.recording_id == note.recording_id && entry.transcript_text == "Order the M3 inserts");
+        indexed = indexed || (entry.recording_id == note.recording_id && entry.snippet == "Order the M3 inserts");
     }
-    Check(indexed, "while the listing still gives the index's words");
+    Check(indexed, "while the listing still gives the index's snippet");
 
     words = "kept";
     runs = s_card_runs;
@@ -1566,6 +1815,7 @@ int main()
     host_stub::g_task_create = RunInline;
 
     std::string note_id, task_id, idea_id;
+    TestSnippetOf();
     TestEmptyCard();
     TestSaves(&note_id, &task_id, &idea_id);
     TestMarks(note_id, task_id, idea_id);

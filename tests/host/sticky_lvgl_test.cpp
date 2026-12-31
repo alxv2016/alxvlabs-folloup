@@ -463,7 +463,7 @@ void TestLiveReadOnce()
 {
     Open(FiveFollowups);
     Check(TextOf(P().words.label) == kMaya, "the card opens on the live list's newest follow-up");
-    world::listing[0].transcript_text = "Send Maya the final budget today";
+    world::listing[0].snippet = "Send Maya the final budget today";
     world::ArchiveChanged();
     world::Poll();
     Settle();
@@ -485,7 +485,7 @@ void TestLiveReadOnce()
 }
 
 // The card's whole words for the follow-up shown (FOLLOUP_UI_PORT §19, Whole words): the card's file, which the index
-// holds only the start of, and the index's words when the file cannot be read; an audio-only one reads nothing.
+// holds only the start of, and the index's snippet when the file cannot be read; an audio-only one reads nothing.
 void FiveWithWholeWords()
 {
     Five(kOffsite);
@@ -518,7 +518,8 @@ void TestWholeWords()
     Settle();
 
     Open(FiveUnreadable, 1);
-    Check(TextOf(P().words.label) == kOffsite, "the card's file unreadable: the index's words (" + TextOf(P().words.label) + ")");
+    Check(TextOf(P().words.label) == "A shared list for the team offsite, so everyone can add what the\xE2\x80\xA6",
+          "the card's file unreadable: the index's snippet, its \xE2\x80\xA6 saying there is more (" + TextOf(P().words.label) + ")");
     folloup::sticky::Close();
     Settle();
 }

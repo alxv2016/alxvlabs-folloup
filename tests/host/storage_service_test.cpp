@@ -137,9 +137,33 @@ esp_err_t esp_vfs_fat_sdcard_unmount(const char *, sdmmc_card_t *)
     return ESP_OK;
 }
 
+namespace {
+DWORD s_volume_serial = 0x1A2B3C4D;  // the volume's serial number, which each format makes anew
+bool s_serial_reads = true;
+std::string s_label;                 // the label the last f_setlabel gave
+}  // namespace
+
 esp_err_t esp_vfs_fat_sdcard_format(const char *, sdmmc_card_t *)
 {
+    ++s_volume_serial;
     return ESP_OK;
+}
+
+FRESULT f_getlabel(const TCHAR *path, TCHAR *label, DWORD *vsn)
+{
+    Check(std::strcmp(path, "1:") == 0 && label == nullptr, "the serial is read from the card's own drive");
+    Check(s_bus_depth > 0, "the serial is read with the bus held");
+    if (!s_serial_reads) {
+        return FR_DISK_ERR;
+    }
+    *vsn = s_volume_serial;
+    return FR_OK;
+}
+
+FRESULT f_setlabel(const TCHAR *label)
+{
+    s_label = label;
+    return FR_OK;
 }
 
 esp_err_t esp_vfs_fat_info(const char *, uint64_t *out_total_bytes, uint64_t *out_free_bytes)
@@ -348,6 +372,30 @@ void CardAtBoot()
     MountedCardOutAndBackIn();
 }
 
+void OutAndBackIn()
+{
+    s_card_in = false;
+    (void)ss::ReconcileCard();
+    s_card_in = true;
+    (void)ss::ReconcileCard();
+}
+
+// The same card with another volume serial, as a computer's format leaves it, is another card to the archive; one whose
+// serial does not read has no identity, so no copy of an index is taken for its.
+void CardFormattedElsewhere(uint64_t identity)
+{
+    ++s_volume_serial;
+    OutAndBackIn();
+    Check(ss::CardIdentity() != identity && ss::CardIdentity() != 0, "formatted on a computer: another identity");
+    s_serial_reads = false;
+    OutAndBackIn();
+    Check(ss::GetSnapshot().mounted && ss::CardIdentity() == 0, "a serial that does not read: mounted, no identity");
+    s_serial_reads = true;
+    --s_volume_serial;
+    OutAndBackIn();
+    Check(ss::CardIdentity() == identity, "its own serial again: its own identity");
+}
+
 // The rest of CardAtBoot's boot, its card mounted: taken out, put back, light sleep, Format SD refused.
 void MountedCardOutAndBackIn()
 {
@@ -391,6 +439,7 @@ void MountedCardOutAndBackIn()
     Check(ss::CardIdentity() == identity && ss::MountGeneration() == generation + 6, "and the first again its own");
     Check(!ss::ReconcileCard() && ss::MountGeneration() == generation + 6,
           "a mounted card stays: nothing, and the count stays");
+    CardFormattedElsewhere(identity);
 
     Check(ss::RecoverAfterLightSleep() == ESP_OK && ss::GetSnapshot().mounted, "after light sleep: mounted again");
     Check(ss::RequestFormatSdCard() == ESP_ERR_NO_MEM, "no worker on the host: Format SD is refused");
@@ -474,12 +523,15 @@ void FormatMakesFolders()
     s_card_in = true;
     Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
     const uint32_t generation = ss::MountGeneration();
+    const uint64_t identity = ss::CardIdentity();
     Check(ss::RequestFormatSdCard() == ESP_OK && s_worker != nullptr, "Format SD queued on the worker");
     Check(s_last_event.phase == ss::OperationPhase::kStarted && ss::GetSnapshot().mode == ss::Mode::kFormatting,
           "its start told, the card formatting");
     RunWorker();
     Check(ss::MountGeneration() == generation + 2,
           "formatted: unmounted and mounted again, the mount count moved twice");
+    Check(ss::CardIdentity() != identity && ss::CardIdentity() != 0 && s_label == "FOLLOUP",
+          "a format gives the card another identity, and its label");
     const std::vector<std::string> folders = {"/sdcard/recordings", "/sdcard/todos",          "/sdcard/summaries",
                                               "/sdcard/files",      "/sdcard/trash",          "/sdcard/trash/recordings",
                                               "/sdcard/trash/todos"};
@@ -657,6 +709,21 @@ void FolderCallsInAHandler()
     s_entries.clear();
 }
 
+// A stamp's time in seconds is stat's: FAT's local time, in winter and in summer; no date is 0.
+void StampsAsSeconds()
+{
+    setenv("TZ", "EST5EDT,M3.2.0,M11.1.0", 1);
+    tzset();
+    const auto stamp = [](int year, int month, int day, int hour, int minute, int second) {
+        return ss::FileStamp{.size = 1,
+                             .date = static_cast<uint16_t>((year - 1980) << 9 | month << 5 | day),
+                             .time = static_cast<uint16_t>(hour << 11 | minute << 5 | second / 2)};
+    };
+    Check(ss::StampSeconds(stamp(2026, 12, 30, 14, 7, 22)) == 1798657642, "a winter's time, 5 h behind UTC");
+    Check(ss::StampSeconds(stamp(2026, 7, 4, 9, 30, 0)) == 1783171800, "a summer's, 4 h behind");
+    Check(ss::StampSeconds({.size = 9, .date = 0, .time = 100}) == 0, "no date is no time");
+}
+
 // Runs one boot in a child process and adds its checks to the parent's; a child that crashes fails.
 void InChild(void (*scenario)(), const char *name)
 {
@@ -695,6 +762,7 @@ void InChild(void (*scenario)(), const char *name)
 
 int main()
 {
+    StampsAsSeconds();
     InChild(NoCardAtBoot, "no card at boot");
     InChild(CardAtBoot, "a card at boot");
     InChild(BadCardAtBoot, "a bad card at boot");

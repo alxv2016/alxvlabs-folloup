@@ -227,13 +227,13 @@ archive::RecordingEntry Recording(const char *id, archive::RecordingTag tag, con
     std::snprintf(date, sizeof(date), "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
     archive::RecordingEntry entry;
     entry.recording_id = id;
-    entry.transcript_text = transcript != nullptr ? transcript : "";
+    entry.snippet = transcript != nullptr ? transcript : "";
     entry.metadata.recording_id = id;
     entry.metadata.created_unix_seconds = static_cast<int64_t>(timegm(&local));
     entry.metadata.created_local_date = date;
     entry.metadata.time_valid = local.tm_year + 1900 >= 2024;
     entry.metadata.duration_ms = ms;
-    entry.metadata.has_transcript = !entry.transcript_text.empty();
+    entry.metadata.has_transcript = !entry.snippet.empty();
     entry.metadata.tag = tag;
     entry.metadata.completed = completed;
     entry.metadata.follow_up = follow_up;
@@ -546,6 +546,7 @@ bool IndexStands() { return index_stands; }  // true unless set aside: its write
 bool CardRead() { return card_read; }
 bool Reading() { return false; }     // RefreshAsync reads the world's card before it returns
 bool LoadCache() { return false; }   // no flash here: every boot reads the world's card, as one with no copy does
+bool FlushCache() { return true; }   // nor a copy due
 void RefreshAsync()
 {
     ++refresh_asyncs;
@@ -597,7 +598,7 @@ SaveResult SaveTranscript(const std::string &recording_id, const std::string &tr
 {
     for (RecordingEntry &entry : listing) {
         if (entry.recording_id == recording_id) {
-            entry.transcript_text = transcript;
+            entry.snippet = transcript;
             entry.metadata.has_transcript = !transcript.empty();
         }
     }
@@ -611,7 +612,14 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
     if (status != nullptr) {
         *status = list_status;
     }
-    return list_status == ESP_OK && mounted ? listing : std::vector<RecordingEntry>();
+    std::vector<RecordingEntry> listed;
+    if (list_status == ESP_OK && mounted) {
+        listed = listing;
+    }
+    for (RecordingEntry &entry : listed) {
+        entry.snippet = SnippetOf(entry.snippet);  // as the archive's index gives it; `listing` holds the card's words
+    }
+    return listed;
 }
 // As the archive's own: refused with no card or during a format, before any read; otherwise one read, logged in
 // words_reads, of card_words' entry for the id, else the listed recording's transcript; nothing there fails.
@@ -632,8 +640,8 @@ bool ReadTranscript(const std::string &recording_id, std::string *words)
         return true;
     }
     for (const RecordingEntry &entry : listing) {
-        if (entry.recording_id == recording_id && entry.metadata.has_transcript && !entry.transcript_text.empty()) {
-            *words = entry.transcript_text;
+        if (entry.recording_id == recording_id && entry.metadata.has_transcript && !entry.snippet.empty()) {
+            *words = entry.snippet;
             return true;
         }
     }
@@ -908,7 +916,7 @@ int CountSources(const std::vector<recording_archive_service::RecordingEntry> &e
     int count = 0;
     for (const auto &entry : entries) {
         const bool todo = entry.metadata.tag == recording_archive_service::RecordingTag::kTask;
-        count += todo == (kind == SummaryKind::kTodos) && !entry.transcript_text.empty() ? 1 : 0;
+        count += todo == (kind == SummaryKind::kTodos) && !entry.snippet.empty() ? 1 : 0;
     }
     return count;
 }

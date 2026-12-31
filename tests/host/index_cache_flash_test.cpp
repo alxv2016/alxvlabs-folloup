@@ -46,7 +46,7 @@ void Check(bool ok, const std::string &what)
     }
 }
 
-constexpr uint32_t kSize = 16 * cache::kSector;  // two slots of eight sectors
+constexpr uint32_t kSize = 2 * cache::kCards * 4 * cache::kSector;  // each card's two halves of four sectors
 esp_partition_t s_partition = {ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, 0x1800000, kSize, "idxcache"};
 std::vector<uint8_t> s_flash(kSize, 0xff);
 std::string s_label_asked;
@@ -170,11 +170,13 @@ void TestCopy()
     Check(cache::Save(*store, 0x5ec0de, payload), "a copy saved through the partition");
     Check(!s_from_payload, "its payload copied through the buffer");
     cache::Bytes loaded;
-    Check(cache::Load(*store, 0x5ec0de, &loaded) && loaded.size() == payload.size() &&
+    bool last_used = false;
+    Check(cache::Load(*store, 0x5ec0de, &loaded, &last_used) && last_used && loaded.size() == payload.size() &&
               std::memcmp(loaded.data(), payload.data(), payload.size()) == 0,
           "and loads back whole for its card");
-    Check(!cache::Load(*store, 0x0dd, &loaded), "but not for another card");
-    Check(cache::Clear(*store) && !cache::Load(*store, 0x5ec0de, &loaded), "cleared, as after a format, nothing loads");
+    Check(!cache::Load(*store, 0x0dd, &loaded, &last_used), "but not for another card");
+    Check(cache::Clear(*store, 0x5ec0de) && !cache::Load(*store, 0x5ec0de, &loaded, &last_used),
+          "cleared, as after a format, nothing loads");
 }
 
 }  // namespace

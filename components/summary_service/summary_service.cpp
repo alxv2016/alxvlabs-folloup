@@ -555,24 +555,27 @@ std::vector<archive::RecordingEntry> FilterWindowedEntries(const std::vector<arc
     return filtered;
 }
 
-// The transcribed recordings as sources, each one's words whole from the card, one file a hold of the bus, or the
-// index's when the card cannot give them (FOLLOUP_UI_PORT §19, Whole words). An audio-only one is counted as missing
-// and skipped, read nowhere: summarizing never transcribes, as the old's did not — one Gemini request a recording is
-// slow, and one failure would sink the run.
+// The transcribed recordings as sources, each one's words whole from the card, one file a hold of the bus. One whose
+// file does not read is counted as missing, and in `unread`: the index's snippet is a start of its words, never a
+// source (FOLLOUP_UI_PORT §19, Whole words). An audio-only one is counted as missing and skipped, read nowhere:
+// summarizing never transcribes, as the old's did not — one Gemini request a recording is slow, and one failure would
+// sink the run.
 std::vector<SourceEntry> CollectSourceEntries(const std::vector<archive::RecordingEntry> &entries,
-                                              CacheMetadata *metadata)
+                                              CacheMetadata *metadata, int *unread)
 {
     std::vector<SourceEntry> sources;
     for (const archive::RecordingEntry &entry : entries) {
-        std::string transcript = TrimCopy(entry.transcript_text);
-        if (transcript.empty()) {
+        if (TrimCopy(entry.snippet).empty()) {
             ++metadata->missing_transcript_item_count;
             continue;
         }
-        if (std::string whole; archive::ReadTranscript(entry.recording_id, &whole)) {
-            if (std::string trimmed = TrimCopy(whole); !trimmed.empty()) {
-                transcript = std::move(trimmed);
-            }
+        std::string whole;
+        const bool read = archive::ReadTranscript(entry.recording_id, &whole);
+        std::string transcript = read ? TrimCopy(whole) : std::string();
+        if (transcript.empty()) {
+            ++metadata->missing_transcript_item_count;
+            ++*unread;
+            continue;
         }
         ++metadata->transcript_item_count;
         sources.push_back({ResolveEntryUnixSeconds(entry), std::move(transcript), entry.metadata, 0, 0});
@@ -645,7 +648,15 @@ bool GatherSources(SummaryKind kind, std::vector<SourceEntry> *sources, Generati
         FilterWindowedEntries(recordings, kind, static_cast<int64_t>(std::time(nullptr)));
     result->metadata.window_days = kSummaryWindowDays;
     result->metadata.source_item_count = static_cast<int>(windowed.size());
-    *sources = CollectSourceEntries(windowed, &result->metadata);
+    int unread = 0;
+    *sources = CollectSourceEntries(windowed, &result->metadata, &unread);
+    if (unread > 0) {
+        ESP_LOGW(kTag, "%s: %d transcripts did not read and are left out", SummaryKindName(kind), unread);
+    }
+    if (sources->empty() && unread > 0) {
+        result->failure = {"storage_read_failed", "Couldn't read recordings from SD"};  // there are words, unread
+        return false;
+    }
     if (sources->empty()) {
         result->failure = {"no_summary_source", "No transcribed recordings are available for this summary yet"};
         return false;
@@ -660,12 +671,12 @@ GenerationResult GenerateSummary(SummaryKind kind)
     GenerationResult result;
     std::vector<SourceEntry> entries;
     if (!GatherSources(kind, &entries, &result)) {
-        ESP_LOGW(kTag, "%s: not asked: %s (in the window %d, transcribed %d, audio only %d)", SummaryKindName(kind),
+        ESP_LOGW(kTag, "%s: not asked: %s (in the window %d, with words %d, without %d)", SummaryKindName(kind),
                  result.failure.code.c_str(), result.metadata.source_item_count, result.metadata.transcript_item_count,
                  result.metadata.missing_transcript_item_count);
         return result;
     }
-    ESP_LOGI(kTag, "%s: in the window %d, transcribed %d, audio only %d", SummaryKindName(kind),
+    ESP_LOGI(kTag, "%s: in the window %d, with words %d, without %d", SummaryKindName(kind),
              result.metadata.source_item_count, result.metadata.transcript_item_count,
              result.metadata.missing_transcript_item_count);
     std::string prompt = BuildPromptText(kind, entries);
@@ -857,12 +868,12 @@ bool RequestSummary(SummaryKind kind)
     return false;
 }
 
-// Counted from the index's words, reading no card: a recording has words there exactly when it has a transcript.
+// Counted from the index's snippets, reading no card: a recording has one exactly when it has a transcript.
 int CountSources(const std::vector<archive::RecordingEntry> &entries, SummaryKind kind, int64_t now)
 {
     const int64_t cutoff = WindowCutoff(now);
     return static_cast<int>(std::count_if(entries.begin(), entries.end(), [&](const archive::RecordingEntry &entry) {
-        return MatchesKind(entry, kind) && InWindow(entry, cutoff) && !TrimCopy(entry.transcript_text).empty();
+        return MatchesKind(entry, kind) && InWindow(entry, cutoff) && !TrimCopy(entry.snippet).empty();
     }));
 }
 

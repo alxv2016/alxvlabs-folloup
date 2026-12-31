@@ -309,6 +309,9 @@ the chat for where the task stands.
   step, and grep that it landed before saying it is fixed.
 - **The guard blocks a command the task needs** → it is a rule from AGENTS.md → ask the person to run or approve it;
   never rephrase the command to get past it.
+- **The action log holds a board action that never ran** → a sample command was piped through `guard.py` to learn its
+  reason, and the hook logs what it passes → import the module and call `guard.decide(…)`, which writes no row; name
+  the stray rows in a `V finding`, and leave them in the log.
 - **A harness file was edited and the guard never asked** → a script built the path from parts, or a script kept in the repo
   wrote it — the guard follows `sed`/`perl` in place, a leading `cd`, and
   scripts, inline or a file kept outside the repo, that name the file in quotes and make a known write call, nothing

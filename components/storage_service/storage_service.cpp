@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -73,8 +74,27 @@ sdmmc_card_t *s_card = nullptr;
 std::atomic<uint32_t> s_mount_generation = 0;  // each mount and unmount: MountGeneration()
 std::atomic<uint64_t> s_card_identity = 0;     // CardIdentity(): set at a mount, 0 at an unmount
 
-// FNV-1a over the CID's fields and the card's size, never 0, so 0 can mean no card.
-uint64_t IdentityOf(const sdmmc_card_t &card)
+// The serial number a format gives the card's volume, read from its boot sector. False when it did not read.
+bool VolumeSerial(sdmmc_card_t *card, uint32_t *serial)
+{
+#if CONFIG_FATFS_USE_LABEL
+    char drive[8];
+    std::snprintf(drive, sizeof drive, "%u:", static_cast<unsigned>(ff_diskio_get_pdrv_card(card)));
+    DWORD read = 0;
+    const FRESULT result = f_getlabel(drive, nullptr, &read);
+    if (result != FR_OK) {
+        ESP_LOGW(kTag, "volume serial: FatFs error %d", static_cast<int>(result));
+        return false;
+    }
+    *serial = static_cast<uint32_t>(read);
+    return true;
+#else
+#error "the card's identity needs the volume's serial number: CONFIG_FATFS_USE_LABEL"
+#endif
+}
+
+// FNV-1a over the CID's fields, the card's size and its volume's serial, never 0, so 0 can mean no card known.
+uint64_t IdentityOf(const sdmmc_card_t &card, uint32_t volume_serial)
 {
     uint64_t hash = 14695981039346656037ULL;
     const auto mix = [&](uint64_t value, int bytes) {
@@ -93,6 +113,7 @@ uint64_t IdentityOf(const sdmmc_card_t &card)
     mix(static_cast<uint64_t>(card.cid.date), 4);
     mix(static_cast<uint64_t>(card.csd.capacity), 4);
     mix(static_cast<uint64_t>(card.csd.sector_size), 4);
+    mix(volume_serial, 4);
     return hash == 0 ? 1 : hash;
 }
 
@@ -162,7 +183,8 @@ esp_err_t CardMount()
         return err;
     }
     s_mount_generation.fetch_add(1);
-    s_card_identity.store(IdentityOf(*s_card));
+    uint32_t volume_serial = 0;
+    s_card_identity.store(VolumeSerial(s_card, &volume_serial) ? IdentityOf(*s_card, volume_serial) : 0);
     sdmmc_card_print_info(stdout, s_card);
     return ESP_OK;
 }
@@ -774,6 +796,24 @@ esp_err_t StampOnMounted(const char *path, FileStamp *stamp)
         *stamp = {.size = static_cast<uint32_t>(info->fsize), .date = info->fdate, .time = info->ftime};
     }
     return FromFat(res);
+}
+
+int64_t StampSeconds(const FileStamp &stamp)
+{
+    if (stamp.date == 0) {
+        return 0;
+    }
+    // As ESP-IDF's FAT driver fills st_mtime: FAT keeps local time and not whether it was summer time, so mktime
+    // works that out.
+    std::tm local = {};
+    local.tm_year = (stamp.date >> 9) + 80;
+    local.tm_mon = ((stamp.date >> 5) & 0x0F) - 1;
+    local.tm_mday = stamp.date & 0x1F;
+    local.tm_hour = stamp.time >> 11;
+    local.tm_min = (stamp.time >> 5) & 0x3F;
+    local.tm_sec = (stamp.time & 0x1F) * 2;
+    local.tm_isdst = -1;
+    return static_cast<int64_t>(std::mktime(&local));
 }
 
 esp_err_t ListFolder(const char *folder, FolderListing *listing)

@@ -698,7 +698,7 @@ void TestTranscribing()
     Settle();
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(2))) == "Order the compost and..." && lv_group_get_focused(G()) == RowOf(2), "the note shows its words and the focus stays on it (" + TextOf(BodyOf(RowOf(2))) + ")");
-    Check(world::listing[2].transcript_text == kTranscribed, "the transcript is on the card beside the recording");
+    Check(world::listing[2].snippet == kTranscribed, "the transcript is on the card beside the recording");
     Check(Rows() == 11 && Coords(RowOf(2)).y1 == 368, "nothing moved");
     SaveFrame("n5_saved");
     // A failure, told by Notes built again while the request runs (Home, then Notes): Notes' own words, never a save's.
@@ -750,7 +750,7 @@ void TestSaveTranscribing()
     world::TranscriptionEnds(kTranscribed);
     Settle();
     Check(ToastWords() == "Transcript saved" && s_success == ok0 + 1, "the toast says Transcript saved, with the success sound (" + ToastWords() + ")");
-    Check(TextOf(BodyOf(RowOf(0))) == "Order the compost and..." && world::listing.back().transcript_text == kTranscribed, "the note and the card have its words");
+    Check(TextOf(BodyOf(RowOf(0))) == "Order the compost and..." && world::listing.back().snippet == kTranscribed, "the note and the card have its words");
     World(TenAndASave());
     Open();
     RecordANote();
@@ -808,7 +808,7 @@ void TestOneLongAndAudio()
     Check(Rows() == 1 && CounterWords() == "1 of 1", "one note on the card: 1 of 1");
     SaveFrame("n2_one");
     Card long_first = Eleven();
-    long_first[0].transcript_text = kLongWords;
+    long_first[0].snippet = kLongWords;
     World(long_first);
     Open();
     Check(TextOf(BodyOf(RowOf(0))) == "Ideas for the garden:..." && Coords(BodyOf(RowOf(0))).W() == 414 - 16, "long words are cut to one line with the dots (" + TextOf(BodyOf(RowOf(0))) + ")");

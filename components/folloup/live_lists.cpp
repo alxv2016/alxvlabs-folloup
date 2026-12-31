@@ -115,7 +115,7 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
         live_rules::DurationWords(metadata.duration_ms, length, sizeof length);
         item.duration = length;
         item.tag = TagWords(metadata.tag);
-        const std::string words = Trim(entry->transcript_text);
+        const std::string words = Trim(entry->snippet);
         const bool transcript = metadata.has_transcript && !words.empty();
         item.words = transcript ? words : std::string();
         item.audio_only = !transcript;

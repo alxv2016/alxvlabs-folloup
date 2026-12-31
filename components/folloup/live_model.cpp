@@ -1848,8 +1848,10 @@ void LandTranscription(void *raw)
     s_transcribing_id.clear();
     unsigned changed = 0;
     if (snap.transcript_saved) {
+        // As the index gives them, so the listing after finds the row the same and draws nothing.
+        const std::string snippet = archive::SnippetOf(snap.last_transcript);
         for (int list = 0; list < kLists; ++list) {
-            if (Front(list).SetWords(id.c_str(), snap.last_transcript)) {
+            if (Front(list).SetWords(id.c_str(), snippet)) {
                 changed |= 1u << list;
             }
         }
@@ -2000,6 +2002,11 @@ void LeaveNow()
                  static_cast<unsigned>(kLeaveWriteWaitMs));
     }
     devices::Silence();
+    // A change made in the last seconds is in the index alone, which the power takes: its copy is written now, before
+    // the chip can lose its rail mid-write. This task's stack is in internal RAM, as a flash write needs.
+    if (!archive::FlushCache()) {
+        ESP_LOGE(kTag, "power-off: the index's copy was not written; the next boot starts from the one before it");
+    }
     if (devices::ClearRtcWake() != ESP_OK) {
         ESP_LOGE(kTag, "power-off: RTC interrupts not cleared; the board may turn on again");
     }

@@ -139,7 +139,14 @@ std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
 {
     ++s_list_calls;
     *status = s_list_status;
-    return s_list_status == ESP_OK ? s_listing : std::vector<RecordingEntry>();
+    std::vector<RecordingEntry> listed;
+    if (s_list_status == ESP_OK) {
+        listed = s_listing;
+    }
+    for (RecordingEntry &entry : listed) {
+        entry.snippet = SnippetOf(entry.snippet);  // s_listing's holds the whole words, as the card has them
+    }
+    return listed;
 }
 bool ReadTranscript(const std::string &recording_id, std::string *words)
 {
@@ -152,8 +159,8 @@ bool ReadTranscript(const std::string &recording_id, std::string *words)
         return !found->second.empty();
     }
     for (const RecordingEntry &entry : s_listing) {
-        if (entry.recording_id == recording_id && !entry.transcript_text.empty()) {
-            *words = entry.transcript_text;
+        if (entry.recording_id == recording_id && !entry.snippet.empty()) {
+            *words = entry.snippet;
             return true;
         }
     }
@@ -227,7 +234,7 @@ archive::RecordingEntry Entry(const char *id, archive::RecordingTag tag, int64_t
     entry.metadata.tag = tag;
     entry.metadata.created_unix_seconds = at;
     entry.metadata.created_local_date = date;
-    entry.transcript_text = words;
+    entry.snippet = words;
     return entry;
 }
 
@@ -530,40 +537,43 @@ void TestCountSources()
 }
 
 // The sources' words are the card's, read whole for each transcribed recording in the window (FOLLOUP_UI_PORT §19,
-// Whole words); the index's stand when the card cannot give them, and an audio-only recording is read nowhere.
+// Whole words); one whose file does not read is left out and counted as missing, its snippet never sent, and an
+// audio-only recording is read nowhere.
 void TestWholeWords()
 {
     Reset();
-    s_card_words = {{"rec_note", "  Call the bank about the card limit before Friday.\n"}, {"rec_idea", ""}};
+    const std::string whole =
+        "Call the bank about the card limit before Friday, then ask for the new terms in writing by the end of March.";
+    s_card_words = {{"rec_note", "  " + whole + "\n"}, {"rec_idea", ""}};
     s_words_reads.clear();
     Summarize(ss::SummaryKind::kNotes);
     const std::string prompt = s_generated.empty() ? "" : s_generated[0];
-    Check(prompt.find("Transcript:\nCall the bank about the card limit before Friday.\n\nEntry 2:\nDate: 2026-12-22\n"
-                      "Transcript:\nPaint the fence.\n\n") != std::string::npos,
-          "the note's whole words from the card, trimmed; the idea's from the index, its file unreadable");
-    Check(prompt.find("Call the bank.\n") == std::string::npos, "the index's cut words are not sent beside them");
+    Check(prompt.find("Transcript:\n" + whole + "\n\n") != std::string::npos,
+          "the note's whole words from the card, trimmed");
+    Check(!prompt.empty() && prompt.find("Paint the fence.") == std::string::npos &&
+              prompt.find("Entry 2:") == std::string::npos,
+          "the idea, its file unreadable, is left out: its snippet is not sent");
     std::vector<std::string> read = s_words_reads;
     std::sort(read.begin(), read.end());
     Check(read == std::vector<std::string>{"rec_idea", "rec_note"},
           "each transcribed recording in the window read once: the audio-only, the old and the to-do not");
     const ss::CacheMetadata &m = ss::GetSnapshot().notes.metadata;
-    Check(m.transcript_item_count == 2 && m.missing_transcript_item_count == 1,
-          "the counts are the index's: a file that fails to read still has its words");
+    Check(m.transcript_item_count == 1 && m.missing_transcript_item_count == 2,
+          "the one that did not read is counted as missing, beside the audio-only one");
 
+    // Not "no transcribed recordings": there are, and none read.
     Reset();
-    s_card_words = {{"rec_note", " \n "}};
     s_words_fail = true;
-    Summarize(ss::SummaryKind::kNotes);
-    const std::string fallback = s_generated.empty() ? "" : s_generated[0];
-    Check(fallback.find("Transcript:\nCall the bank.\n\nEntry 2:\nDate: 2026-12-22\nTranscript:\nPaint the fence.\n\n") !=
-              std::string::npos,
-          "no card words at all: the index's words, as before");
+    const ss::Snapshot failed = Summarize(ss::SummaryKind::kNotes);
+    Check(failed.request.error_code == "storage_read_failed" && s_generated.empty(),
+          "no file read at all: the summary fails as a card that does not read, and Gemini is not asked");
     s_words_fail = false;
     Reset();
     s_card_words = {{"rec_note", " \n "}};
     Summarize(ss::SummaryKind::kNotes);
-    Check(!s_generated.empty() && s_generated[0].find("Transcript:\nCall the bank.\n") != std::string::npos,
-          "the card's words only blanks: the index's stand");
+    Check(!s_generated.empty() && s_generated[0].find("Call the bank.") == std::string::npos &&
+              s_generated[0].find("Transcript:\nPaint the fence.\n") != std::string::npos,
+          "a file now only blanks is left out, and the other is summarized");
     s_card_words.clear();
     s_words_reads.clear();
 }
