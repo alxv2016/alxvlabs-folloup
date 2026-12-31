@@ -69,6 +69,7 @@ bool s_card_pulled = false;  // taken out since the status task's last poll: car
 bool s_card_unmounted = false;  // a card in that did not mount
 bool s_formatting = false;  // Format SD running: the storage service's mode says so
 int s_card_runs = 0;      // each handler the archive ran on the card: a read or a write of it
+int s_cached_runs = 0;    // those of them that kept the card's sectors for the next
 esp_err_t s_last_handler_err = ESP_OK;  // what the last handler returned, before any retry the service would make
 std::function<void()> s_mid_listing;  // run once, after the next run on the card
 uint32_t s_mount_generation = 1;      // storage_service::MountGeneration(): a remount adds one
@@ -190,6 +191,16 @@ esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *conte
         write();
     }
     return err;
+}
+
+// The computer's folder needs no cache: the stand-in counts what goes through one.
+class SectorCache {};
+CachedReads::CachedReads() = default;
+CachedReads::~CachedReads() = default;
+esp_err_t CachedReads::Run(MountedFilesystemHandler handler, void *context)
+{
+    ++s_cached_runs;
+    return RunWithMountedFilesystem(handler, context);
 }
 
 bool IsCardInserted() { return !s_card_out && !s_card_pulled; }
@@ -2002,6 +2013,7 @@ void TestScanHolds(int count)
 {
     host_stub::g_on_time = [] { host_stub::g_now_us += 200000; };
     const int runs = s_card_runs;
+    const int cached = s_cached_runs;
     static std::vector<int> rests;  // the card's holds so far, at each rest
     rests.clear();
     host_stub::g_task_delay = [](TickType_t ticks) {
@@ -2025,6 +2037,7 @@ void TestScanHolds(int count)
     Check(end.outcome == archive::ScanOutcome::kDone && stepped,
           "each hold reads for 900 ms, told before it with the total known (" + std::to_string(s_scans.size()) + ")");
     Check(s_card_runs == runs + 1 + (count + 4) / 5, "after one hold for the names");
+    Check(s_cached_runs - cached == s_card_runs - runs, "and every hold keeps the card's sectors for the next");
 }
 
 // Runs `what` as the scan's only hold of the recordings ends, the last moment before its read would be the index.

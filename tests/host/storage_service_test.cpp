@@ -9,8 +9,10 @@
 // a format read as running, and the card as busy, until its own outcome, whatever operation ends beside it.
 // ListFolder's one pass over a folder's entries on FatFS's fake, with the first and last file found again by name, and
 // the folder calls a handler makes — each file's entry visited, one file's stamp — refused outside the handler and from
-// any task but its own. Init runs once a process, so each boot is a scenario in a child process of its own.
-// host-sources: components/storage_service/storage_service.cpp
+// any task but its own. CachedReads: a row of handlers reading a folder's sectors once, ESP-IDF's own disk back under
+// FatFs after each, and nothing kept answering for a card another operation had, a remount or a write. Init runs once a
+// process, so each boot is a scenario in a child process of its own.
+// host-sources: components/storage_service/storage_service.cpp components/storage_service/sector_cache.cpp
 // Build and run: bash tests/host/run.sh storage_service
 
 #include <cerrno>
@@ -26,8 +28,10 @@
 
 #include "board.h"
 #include "board_config.h"
+#include "diskio_impl.h"
 #include "diskio_sdmmc.h"
 #include "driver/gpio.h"
+#include "esp_heap_caps.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
 #include "freertos/queue.h"
@@ -202,6 +206,49 @@ int s_open_dirs = 0;                      // opened and not yet closed
 BYTE ff_diskio_get_pdrv_card(const sdmmc_card_t *card)
 {
     return card == &s_card ? 1 : 0xFF;  // the card on drive 1, so a path that assumed drive 0 shows
+}
+
+namespace {
+// The disk under FatFs' drive 1: ESP-IDF's own until another is registered, and the card's sectors below both.
+ff_diskio_impl_t s_disk = {};
+bool s_own_disk = true;
+int s_card_reads = 0;            // each read of the card, of any number of sectors
+bool s_card_dead = false;        // the card is in and answers no read
+uint8_t s_card_version = 0;      // written into every sector read, so what was kept of an older card shows
+constexpr uint32_t kSector = 512;
+}  // namespace
+
+void ff_diskio_register(BYTE pdrv, const ff_diskio_impl_t *impl)
+{
+    Check(pdrv == 1 && s_bus_depth > 0, "the disk is changed on the card's own drive, with the bus held");
+    s_disk = *impl;
+    s_own_disk = false;
+}
+
+void ff_diskio_register_sdmmc(unsigned char pdrv, sdmmc_card_t *card)
+{
+    Check(pdrv == 1 && card == &s_card && s_bus_depth > 0, "ESP-IDF's disk goes back on the card's own drive");
+    s_own_disk = true;
+}
+
+esp_err_t sdmmc_read_sectors(sdmmc_card_t *, void *dst, size_t start_sector, size_t sector_count)
+{
+    ++s_card_reads;
+    if (s_card_dead) {
+        return ESP_FAIL;
+    }
+    auto *out = static_cast<uint8_t *>(dst);
+    for (size_t i = 0; i < sector_count; ++i) {
+        std::memset(out + i * kSector, static_cast<int>((start_sector + i) & 0xFF), kSector);
+        out[i * kSector] = s_card_version;
+    }
+    return ESP_OK;
+}
+
+esp_err_t sdmmc_write_sectors(sdmmc_card_t *, const void *, size_t, size_t)
+{
+    ++s_card_version;
+    return ESP_OK;
 }
 
 FRESULT f_opendir(FF_DIR *dp, const TCHAR *path)
@@ -779,6 +826,113 @@ void FolderCallsInAHandler()
     s_entries.clear();
 }
 
+// A handler that reads a folder's 16 sectors one at a time, as FatFs does, through the disk registered for it.
+struct FolderRead {
+    int calls = 0;
+    int fail_times = 0;
+    bool own_disk = false;  // ESP-IDF's disk was under FatFs
+    bool right = true;      // every sector read back as the card holds it now
+    bool writes = false;    // the handler writes one of them first
+};
+
+bool ReadsAsOnCard(uint32_t sector)
+{
+    uint8_t out[kSector] = {};
+    return s_disk.read(1, out, sector, 1) == RES_OK && out[0] == s_card_version && out[1] == (sector & 0xFF);
+}
+
+esp_err_t ReadFolder(const char *, void *context)
+{
+    auto *folder = static_cast<FolderRead *>(context);
+    ++folder->calls;
+    folder->own_disk = s_own_disk;
+    if (!s_own_disk) {
+        Check(s_disk.init(1) == 0 && s_disk.status(1) == 0 && s_disk.ioctl(1, CTRL_SYNC, nullptr) == RES_OK,
+              "the disk answers FatFs as ready");
+        if (folder->writes) {
+            const uint8_t data[kSector] = {};
+            folder->right = ReadsAsOnCard(803) && s_disk.write(1, data, 803, 1) == RES_OK && ReadsAsOnCard(803);
+            return ESP_OK;
+        }
+        for (uint32_t sector = 800; sector < 816; ++sector) {
+            folder->right = ReadsAsOnCard(sector) && folder->right;
+        }
+    }
+    return folder->calls <= folder->fail_times ? ESP_FAIL : ESP_OK;
+}
+
+// One Run of the folder's handler: its reads of the card, or -1 when it did not read through the cache, a sector was
+// not the card's, or ESP-IDF's disk was not put back.
+int CardReadsOf(ss::CachedReads &reads, FolderRead folder = {})
+{
+    const int before = s_card_reads;
+    const bool ran = reads.Run(ReadFolder, &folder) == ESP_OK;
+    return ran && !folder.own_disk && folder.right && s_own_disk ? s_card_reads - before : -1;
+}
+
+// The card stops answering while its folder is kept: a file's read fails, of one sector or of many, and the folder's
+// own sectors then fail too, so the archive tells a dead card from a file that will not read.
+esp_err_t ReadDeadCard(const char *, void *context)
+{
+    const UINT count = *static_cast<UINT *>(context);
+    uint8_t out[4 * kSector] = {};
+    const bool kept = ReadsAsOnCard(800);
+    s_card_dead = true;
+    const bool file_fails = s_disk.read(1, out, 9000, count) == RES_ERROR;
+    const bool folder_fails = s_disk.read(1, out, 800, 1) == RES_ERROR;
+    s_card_dead = false;
+    Check(kept && file_fails && folder_fails,
+          "a dead card: nothing kept answers for it, after a read of " + std::to_string(count));
+    return ESP_OK;
+}
+
+void CachedReadsKeepSectors()
+{
+    s_card_in = true;
+    ss::CachedReads reads;
+    FolderRead early;
+    Check(reads.Run(ReadFolder, &early) == ESP_ERR_INVALID_STATE && early.calls == 0, "before Init nothing runs");
+    Check(ss::Init() == ESP_OK && ss::GetSnapshot().mounted, "a card at boot");
+    Check(reads.Run(nullptr, nullptr) == ESP_ERR_INVALID_ARG, "no handler is refused");
+
+    Check(CardReadsOf(reads) == 3, "a folder's 16 sectors in three reads of the card");
+    Check(CardReadsOf(reads) == 0, "and none in the next hold");
+
+    // Another operation between two holds may have written the card: what was kept is not used again.
+    FolderRead plain;
+    Check(ss::RunWithMountedFilesystem(ReadFolder, &plain) == ESP_OK && plain.own_disk,
+          "any other operation reads by ESP-IDF's disk");
+    ++s_card_version;
+    Check(CardReadsOf(reads) == 3, "after it, the folder is read again, as the card holds it");
+
+    FolderRead once;
+    once.fail_times = 1;
+    const int mounts = s_mounts;
+    Check(CardReadsOf(reads, once) == 3 && s_mounts == mounts + 1, "a handler that fails: a remount, and read again");
+    FolderRead writes;
+    writes.writes = true;
+    Check(CardReadsOf(reads, writes) >= 0, "a sector written reads back as written");
+    for (UINT count : {1U, 4U}) {
+        Check(reads.Run(ReadDeadCard, &count) == ESP_OK && s_own_disk, "a handler on a card that stops answering");
+    }
+}
+
+// With no memory for the cache, or a card of other sectors, the handler runs all the same, on ESP-IDF's disk.
+void CachedReadsWithNoCache()
+{
+    s_card_in = true;
+    Check(ss::Init() == ESP_OK, "a card at boot");
+    host_stub::g_malloc = [](size_t, uint32_t) { return false; };
+    ss::CachedReads no_memory;
+    host_stub::g_malloc = nullptr;
+    FolderRead folder;
+    Check(no_memory.Run(ReadFolder, &folder) == ESP_OK && folder.own_disk && folder.calls == 1, "no memory: run uncached");
+    s_card.csd.sector_size = 4096;
+    ss::CachedReads reads;
+    folder = {};
+    Check(reads.Run(ReadFolder, &folder) == ESP_OK && folder.own_disk && s_own_disk, "other sectors: run uncached");
+}
+
 // A stamp's time in seconds is stat's: FAT's local time, in winter and in summer; no date is 0.
 void StampsAsSeconds()
 {
@@ -841,6 +995,8 @@ int main()
     InChild(ListFolderReadsEntries, "a folder listed by FatFs");
     InChild(ListFolderTimesWholeNames, "a folder's names timed only when whole");
     InChild(FolderCallsInAHandler, "the folder calls a handler makes");
+    InChild(CachedReadsKeepSectors, "a folder's sectors kept through a row of handlers");
+    InChild(CachedReadsWithNoCache, "a row of handlers with no cache");
     std::printf("storage service test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

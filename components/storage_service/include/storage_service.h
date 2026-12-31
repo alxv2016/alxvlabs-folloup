@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 #include "esp_err.h"
 
@@ -77,6 +78,24 @@ bool GetStorageStats(StorageStats *stats);
 // Mounts the card if it is not, then runs `handler` with the shared bus held; a failure with the card still in is
 // retried once after a remount, as the old did.
 esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *context);
+
+class SectorCache;
+// Runs handlers that between them read every file of a folder, for Scan files (APP_ARCHITECTURE §12). The card's sectors
+// they read stay in PSRAM from one Run to the next, so a file found by name does not read its folder again. Run is
+// RunWithMountedFilesystem in all else, and other operations may run between two of its calls: what is kept is then
+// dropped, as the card may have changed. It holds 512 KB of PSRAM and 4 KB of internal RAM until destroyed; with no
+// memory for them, Run reads the card each time. One task at a time.
+class CachedReads {
+public:
+    CachedReads();
+    ~CachedReads();
+    CachedReads(const CachedReads &) = delete;
+    CachedReads &operator=(const CachedReads &) = delete;
+    esp_err_t Run(MountedFilesystemHandler handler, void *context);
+
+private:
+    std::unique_ptr<SectorCache> cache_;
+};
 // The SDSPI card and the shared bus lose their state across light sleep: unmounts and mounts again (slice 6 calls it).
 esp_err_t RecoverAfterLightSleep();
 // Matches the mount to card detect: tries once to mount a card put in after boot, unmounts one taken out. True when

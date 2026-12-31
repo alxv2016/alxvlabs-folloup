@@ -1,5 +1,6 @@
 #include "storage_service.h"
 #include "card_detect.h"
+#include "sector_cache.h"
 
 #include <algorithm>
 #include <atomic>
@@ -23,7 +24,8 @@
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
-#include "diskio_sdmmc.h"  // after ff.h, whose types it uses
+#include "diskio_impl.h"   // both after ff.h, whose types they use
+#include "diskio_sdmmc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -74,6 +76,7 @@ void *s_event_context = nullptr;
 sdmmc_card_t *s_card = nullptr;
 std::atomic<uint32_t> s_mount_generation = 0;  // each mount and unmount: MountGeneration()
 std::atomic<uint64_t> s_card_identity = 0;     // CardIdentity(): set at a mount, 0 at an unmount
+uint32_t s_card_holds = 0;  // each time the bus was taken for the card, under the bus: tells CachedReads of another's hold
 
 // The serial number a format gives the card's volume, read from its boot sector. False when it did not read.
 bool VolumeSerial(sdmmc_card_t *card, uint32_t *serial)
@@ -130,7 +133,11 @@ public:
 // lock is recursive, so a handler run from LVGL's task, which also sends the frames, never deadlocks on itself.
 class BusGuard {
 public:
-    BusGuard() { board::LockSharedBus(); }
+    BusGuard()
+    {
+        board::LockSharedBus();
+        ++s_card_holds;
+    }
     ~BusGuard()
     {
         // Deselect, as Seeed's demo leaves it. The write takes effect only while the card's device is mounted: after an
@@ -458,6 +465,80 @@ struct InHandler {
     ~InHandler() { t_in_handler = false; }
 };
 
+// --- The disk under FatFs while CachedReads runs a handler ------------------------------------------------------------
+// ESP-IDF's own (diskio_sdmmc.c) with a single sector's read taken from the cache first; ESP-IDF's is put back after
+// each handler, so every other operation reaches the card as it always has. All of it runs with the card held.
+SectorCache *s_cache = nullptr;
+
+bool ReadSectors(uint8_t *out, uint32_t sector, uint32_t count)
+{
+    return sdmmc_read_sectors(s_card, out, sector, count) == ESP_OK;
+}
+
+DSTATUS CachedDiskStatus(BYTE)
+{
+    return 0;
+}
+
+DRESULT CachedDiskRead(BYTE, BYTE *out, uint32_t sector, UINT count)
+{
+    const bool read = count == 1 ? s_cache->Read({ReadSectors, static_cast<uint32_t>(s_card->csd.capacity)}, sector, out)
+                                 : ReadSectors(out, sector, count);
+    if (!read) {
+        // Nothing kept answers for a card that failed: a file looked for next must reach the card, or one that stopped
+        // answering would pass for a card whose files are there and will not read.
+        s_cache->Clear();
+        return RES_ERROR;
+    }
+    return RES_OK;
+}
+
+// A handler here only reads, but FatFs may still hold a sector to write from an operation before it.
+DRESULT CachedDiskWrite(BYTE, const BYTE *data, uint32_t sector, UINT count)
+{
+    s_cache->Forget(sector, count);
+    return sdmmc_write_sectors(s_card, data, sector, count) == ESP_OK ? RES_OK : RES_ERROR;
+}
+
+DRESULT CachedDiskControl(BYTE, BYTE command, void *)
+{
+    return command == CTRL_SYNC ? RES_OK : RES_ERROR;  // each write above has reached the card as it returns
+}
+
+class CachedDisk {
+public:
+    explicit CachedDisk(SectorCache *cache)
+    {
+        if (cache == nullptr || static_cast<uint32_t>(s_card->csd.sector_size) != SectorCache::kSectorBytes) {
+            return;
+        }
+        static const ff_diskio_impl_t kDisk = {.init = CachedDiskStatus,
+                                               .status = CachedDiskStatus,
+                                               .read = CachedDiskRead,
+                                               .write = CachedDiskWrite,
+                                               .ioctl = CachedDiskControl};
+        s_cache = cache;
+        ff_diskio_register(ff_diskio_get_pdrv_card(s_card), &kDisk);
+    }
+    ~CachedDisk()
+    {
+        if (s_cache != nullptr) {
+            // Its disk-status check goes back off, as CardMount leaves it.
+            ff_diskio_register_sdmmc(ff_diskio_get_pdrv_card(s_card), s_card);
+            s_cache = nullptr;
+        }
+    }
+    CachedDisk(const CachedDisk &) = delete;
+    CachedDisk &operator=(const CachedDisk &) = delete;
+};
+
+esp_err_t RunHandler(MountedFilesystemHandler handler, void *context, SectorCache *cache)
+{
+    const InHandler in_handler;
+    const CachedDisk disk(cache);
+    return handler(kMountPoint, context);
+}
+
 // FatFS names the volume by its drive number, not the VFS mount point: "<drive>:/<below>".
 bool FatPath(const char *below, char *out, size_t size)
 {
@@ -529,6 +610,51 @@ esp_err_t ListFolderOnMountedFilesystem(const char *, void *context)
         out.first_stamp_us = args->first_cut ? -1 : TimeStamp(args->folder, out.sample_name);
         out.last_stamp_us = args->last_cut ? -1 : TimeStamp(args->folder, args->last_name);
     }
+    return err;
+}
+
+// RunWithMountedFilesystem, the handler's reads through `cache` when one is given.
+esp_err_t RunOnCard(MountedFilesystemHandler handler, void *context, SectorCache *cache)
+{
+    if (handler == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    WriteBusyGuard write_busy;
+    esp_err_t err = ESP_OK;
+    const int64_t started_us = esp_timer_get_time();
+    {
+        // The bus is held for the whole operation, so no refresh runs inside it (STICKY_HARDWARE_SPECS §1); taken
+        // before s_card_mutex, the order every path here keeps.
+        BusGuard bus;
+        std::lock_guard<std::mutex> card_lock(s_card_mutex);
+        if (cache != nullptr) {
+            cache->BeginHold(s_card_holds);
+        }
+        err = MountCardLocked();
+        if (err == ESP_OK) {
+            err = RunHandler(handler, context, cache);
+            if (ShouldRetry(err)) {
+                ESP_LOGW(kTag, "operation failed: %s; remounting and trying once more", esp_err_to_name(err));
+                CardUnmount();
+                if (cache != nullptr) {
+                    cache->Clear();
+                }
+                err = MountCardLocked();
+                if (err == ESP_OK) {
+                    err = RunHandler(handler, context, cache);
+                }
+            }
+        }
+    }
+    // How long the card held the bus: a refresh waits this long (FOLLOUP_UI_PORT §19, the walk).
+    const int64_t held_ms = (esp_timer_get_time() - started_us) / 1000;
+    if (held_ms >= 100) {
+        ESP_LOGI(kTag, "the card held the bus %lld ms", static_cast<long long>(held_ms));
+    }
+    RefreshMountedSnapshotAndNotify(err);
     return err;
 }
 
@@ -620,41 +746,21 @@ bool GetStorageStats(StorageStats *stats)
 
 esp_err_t RunWithMountedFilesystem(MountedFilesystemHandler handler, void *context)
 {
-    if (handler == nullptr) {
-        return ESP_ERR_INVALID_ARG;
+    return RunOnCard(handler, context, nullptr);
+}
+
+CachedReads::CachedReads() : cache_(SectorCache::Make())
+{
+    if (cache_ == nullptr) {
+        ESP_LOGW(kTag, "no memory to keep the card's sectors: each file is found on the card");
     }
-    if (!s_initialized) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    WriteBusyGuard write_busy;
-    esp_err_t err = ESP_OK;
-    const int64_t started_us = esp_timer_get_time();
-    {
-        // The bus is held for the whole operation, so no refresh runs inside it (STICKY_HARDWARE_SPECS §1); taken
-        // before s_card_mutex, the order every path here keeps.
-        BusGuard bus;
-        std::lock_guard<std::mutex> card_lock(s_card_mutex);
-        err = MountCardLocked();
-        if (err == ESP_OK) {
-            const InHandler in_handler;
-            err = handler(kMountPoint, context);
-            if (ShouldRetry(err)) {
-                ESP_LOGW(kTag, "operation failed: %s; remounting and trying once more", esp_err_to_name(err));
-                CardUnmount();
-                err = MountCardLocked();
-                if (err == ESP_OK) {
-                    err = handler(kMountPoint, context);
-                }
-            }
-        }
-    }
-    // How long the card held the bus: a refresh waits this long (FOLLOUP_UI_PORT §19, the walk).
-    const int64_t held_ms = (esp_timer_get_time() - started_us) / 1000;
-    if (held_ms >= 100) {
-        ESP_LOGI(kTag, "the card held the bus %lld ms", static_cast<long long>(held_ms));
-    }
-    RefreshMountedSnapshotAndNotify(err);
-    return err;
+}
+
+CachedReads::~CachedReads() = default;
+
+esp_err_t CachedReads::Run(MountedFilesystemHandler handler, void *context)
+{
+    return RunOnCard(handler, context, cache_.get());
 }
 
 esp_err_t RecoverAfterLightSleep()

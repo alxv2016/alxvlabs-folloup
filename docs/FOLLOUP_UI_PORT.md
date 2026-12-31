@@ -501,6 +501,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Whether a five-person walk finds the Sticky and Home in the footer, and the hold rather than a Record button | Open | Research on the built Home (UX_METHODS §7) |
 | The clock's tick on a V1.0: each minute's partial scans with a clean-up settle; its cost over an hour on a still screen | Open | An hour of ticks on a V1.0 (the tick is live, §19) |
 | The clock's tick on a V2.0: a full refresh every twenty partials, about every twenty minutes on a still screen | Open | An hour of ticks on a V2.0 (the tick is live, §19) |
+| Whether "Stop" and the wait show for a moment on a V1.0 before the outcome, when a scan ends 1 to 2 s after its press, as one of 214 recordings does. Read from the code: their frame is asked for at 1 s, and the outcome's replaces it (§15, Scan files) | Open | A look at the glass during Scan files |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
 | Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot ran on a V1.0 (§19, Welcome's first-run flag and the charger), and not yet on a V2.0 | Open | The first-run boot on a V2.0, with the stored flag unset |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
@@ -1489,7 +1490,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    decision (APP_ARCHITECTURE §8). It also holds the Archive news's last mark, `app_state/arch_told` (§15): the approved brief archive_ux1.md (kept outside the repo) says "The last mark told is kept through restarts" (`[P]` 2026-12-30, "25+ can move"). And it holds the cards told of as not seen before, `app_state/scan_told` (§15): "One toast per card" (`[P]` 2026-12-30). The old archive cached its counts there; the index's copy in the flash (APP_ARCHITECTURE §12) replaces the cache. The secrets also follow the
    `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
-   through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, has
+   through it (`RunWithMountedFilesystem`, or `CachedReads` for Scan files). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, has
    no caller in the firmware.
 
 ### The walk
@@ -1998,7 +1999,7 @@ one look the same, and a failure told before a later success would be false.
 | A scan that cannot start | A task that fails to start is told as failed. One never asked to start within 2 minutes, the press's frame never whole, is given up as failed. Either way input is let go. |
 | Not closed | The reset button and the power pulled, as for a format (above). |
 
-`TestScan…` in `settings_lvgl_test`, `TestInputHold` in `key_rules_test`, `TestRouteWhileScanning` in `folloup_lvgl_test`, `TestScanHoldsSleep` in `auto_sleep_lvgl_test` and `input_lvgl_test`, on the real `input.cpp`, pin it `[HOST]`. On a V1.0 "Stop" takes presses 2.0 to 2.9 s after the scan's press, and the outcome's toast comes 0.25 to 0.35 s after the scan ends, 0.8 s beside a clean-up refresh (`[MEAS]` 2026-12-31).
+`TestScan…` in `settings_lvgl_test`, `TestInputHold` in `key_rules_test`, `TestRouteWhileScanning` in `folloup_lvgl_test`, `TestScanHoldsSleep` in `auto_sleep_lvgl_test` and `input_lvgl_test`, on the real `input.cpp`, pin it `[HOST]`. These times are a V1.0's (`[MEAS]` 2026-12-31). With no sectors kept, "Stop" took presses 2.0 to 2.9 s after the scan's press. The outcome's toast came 0.25 to 0.35 s after the scan ended, or 0.8 s beside a clean-up refresh. With the sectors kept, a scan of 214 recordings ends 1.9 s after its press, so "Stop" is for a fuller card.
 
 ### The microphone
 

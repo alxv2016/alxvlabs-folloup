@@ -2330,7 +2330,8 @@ ScanOutcome ReadForScan(ListEntriesContext *list, ScanProgress *progress, ScanHa
 {
     NamesContext names;
     names.writes = false;
-    if (storage_service::RunWithMountedFilesystem(ListNamesOnMountedFilesystem, &names) != ESP_OK) {
+    storage_service::CachedReads reads;  // each file is found by name, which reads its folder from the start
+    if (reads.Run(ListNamesOnMountedFilesystem, &names) != ESP_OK) {
         return ScanOutcome::kFailed;
     }
     list->mount = names.mount;
@@ -2350,7 +2351,7 @@ ScanOutcome ReadForScan(ListEntriesContext *list, ScanProgress *progress, ScanHa
             return ScanOutcome::kFailed;
         }
         ScanHoldContext hold = {.files = &names.files, .from = at, .list = list, .kept = list->entries->size()};
-        if (storage_service::RunWithMountedFilesystem(ReadScanHoldOnMountedFilesystem, &hold) != ESP_OK) {
+        if (reads.Run(ReadScanHoldOnMountedFilesystem, &hold) != ESP_OK) {
             return ScanOutcome::kFailed;
         }
         ++list->holds;

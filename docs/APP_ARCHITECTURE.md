@@ -703,6 +703,7 @@ decision for this repo (`[P]` 2026-12-25,
 | What | Where | How |
 | --- | --- | --- |
 | A buffer DMA reads — the panel bus's two 4,096-byte chunks | Internal | `MALLOC_CAP_DMA \| MALLOC_CAP_INTERNAL`, with a comment saying why |
+| The card's sectors a Scan files keeps, 524,288 bytes, and the 4,096-byte bounce the card's DMA writes | PSRAM; the bounce internal | `sector_cache.cpp` asks for both as a scan starts and frees them as it ends; with either refused the scan reads the card each time (§12, Scan files) |
 | Data an interrupt handler reads, and code in IRAM | Internal | `IRAM_ATTR`, `DRAM_ATTR` |
 | A buffer a flash write reads — the index copy's 4,096-byte bounce, since the write turns off the cache PSRAM sits behind | Internal | `MALLOC_CAP_INTERNAL \| MALLOC_CAP_8BIT` in `index_cache_flash.cpp`, freed after the write |
 | A stack that must be internal (next table) | Internal | `xTaskCreate`, with a comment saying why |
@@ -745,7 +746,7 @@ fonts, is an ordinary cache read and is safe.
 | `arc_load` | 4,096 | Internal | Reads a card's index from the flash for a check, which waits for it (§12, The index in the flash); a flash read turns off the cache PSRAM sits behind; priority 2. It kept 2,344 B never used at the least, reading an index of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
 | `arc_cache` | 4,096 | Internal | Writes the index's copy to the flash, and a flash write turns off the cache PSRAM sits behind; priority 1. It kept 2,064 B never used (`[MEAS]` 2026-12-31, a V1.0) |
 | `arc_move` | 6,144 (`kCardTaskStack`) | PSRAM | Archive's moves: the SD card only, never the flash; priority 2 |
-| `arc_scan` | 6,144 (`kCardTaskStack`) | PSRAM | Scan files' reads: the SD card only, never the flash; it also fills Home under the LVGL lock when the event handler is told (§12, Scan files); priority 2. It kept 2,628 B never used over a scan of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
+| `arc_scan` | 6,144 (`kCardTaskStack`) | PSRAM | Scan files' reads: the SD card only, never the flash; it also fills Home under the LVGL lock when the event handler is told (§12, Scan files); priority 2. It kept 2,436 B never used at the least, over scans of 214 recordings (`[MEAS]` 2026-12-31, a V1.0) |
 | `record_capture`, `mic_record` | 4,096 each | PSRAM | I2S into PSRAM |
 | `epaper_scan` | 4,096 | PSRAM | The panel bus, through its DMA chunks |
 | `eink_input` | 3,072 | PSRAM | GPIO and the GT911 over I2C |
@@ -936,7 +937,7 @@ person reads it on a computer.
 
 | What | The rule |
 | --- | --- |
-| Why it helps | Each file is opened by name, and FAT searches a folder from its start. One folder holds every recording's three files, so reading n recordings costs about n². A count that opened every `.json` took 66 ms at 10 recordings, 1.7 s at 106 and 5.5 s at 203 (`[MEAS]` 2026-12-29, the walks' `card_after`). Archive bounds n for Scan files and for each write, which finds its files by name. |
+| Why it helps | Each file is opened by name, and FAT searches a folder from its start. One folder holds every recording's three files, so reading n recordings costs about n². A count that opened every `.json` took 66 ms at 10 recordings, 1.7 s at 106 and 5.5 s at 203 (`[MEAS]` 2026-12-29, the walks' `card_after`). Archive bounds n for each write, which finds its files by name, and for Scan files, which finds them in the sectors it keeps (Scan files). |
 | What stays | The newest 100 in the lists' own order (`recording_archive_service::Newer`), and every older open to-do and open follow-up (`Archivable`). A follow-up marked done may go, as a done to-do may: Mark complete keeps `follow_up` set and sets `follow_up_completed`, and `Archivable` keeps only an open one. So what goes is what the lists show last: recordings saved with no clock, then the oldest with one. |
 | How | On its own task, `arc_move`, five recordings a hold of the bus (`kArchivePerHold`), oldest first, telling its handler before each hold after the first, then how it ended. 55 recordings moved in 42.1 s, in 11 holds that grew from 3.0 to 4.6 s as the target folder filled; holds of ten had grown from 3.3 s to 12.2 s (`[MEAS]` 2026-12-30, the V1.0's bench words, at 206 recordings and in the restore of 106). |
 | Where | `archive/<YYYY-MM>/` from the recording's local date, or `archive/undated/`, so no folder holds more than a month. |
@@ -972,8 +973,10 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 | What | The rule |
 | --- | --- |
 | How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0's panel, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
+| How a file is found | FatFs reads a folder from its start for each name, one 512-byte sector at a time. So the scan keeps the sectors it reads in PSRAM (`storage_service::CachedReads`), and a folder is read once. It holds 512 KB, the entries of more than 1,000 recordings, and reads up to eight sectors at once while a folder is read in a row. |
+| When what it keeps is dropped | When any other operation took the card between two of its holds, at a remount, and at any read that fails, so a card that stopped answering is never taken for one whose files are there. A write drops only the 4 KB it lands in. Outside the scan's holds ESP-IDF's own disk is under FatFs, so every other operation reads the card as ever. |
 | What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next check to finish. |
-| Why in holds | One hold for a whole read kept the glass still 15.2 to 15.7 s at 206 recordings (`[MEAS]` 2026-12-30, the V1.0). In holds the glass and keys work between them (`[P]` 2026-12-30, "Read in holds (Recommended)"). |
+| Why in holds | One hold for a whole read keeps the glass still until it ends: 15.2 to 15.7 s at 206 recordings with no sectors kept (`[MEAS]` 2026-12-30, the V1.0). With them a fuller card would still hold the glass for many seconds (below). In holds the glass and keys work between them (`[P]` 2026-12-30, "Read in holds (Recommended)"). |
 | What becomes the index | What it read, built aside and swapped in at the end. A recording written meanwhile keeps what the write gave it (`s_touched`). The flash's copy is written, and the archive's event handler, which redraws Home and the lists, is told, only when something changed, no index stood or the card was one not seen before. |
 | What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: a check asked for while it read, as by a write the index could not follow (`s_scan_stands`). |
 | Stop | Read between two recordings, inside a hold too, so it waits for one recording at most. |
@@ -981,18 +984,18 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 | With other work | It waits for a check that is running to end first. A scan and an Archive each refuse to start beside the other. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_UI_PORT §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
 | A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
 
-**From Settings, a scan of 209 recordings takes 19.4 to 19.9 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and
-shipping builds): 17 or 18 holds, the longest 1.04 s, with the waits for the panel between them. Eight presses on Stop
-ended their scans in 10 to 135 ms.
+**From Settings, a scan of 214 recordings takes 1.7 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and shipping
+builds): three holds, the longest 0.91 s.
 
-- **The bench's `index scan files` does not wait for the panel**: 17.0 s, eight scans at 16.7 to 17.3 s (`[MEAS]`
-  2026-12-31).
-- **Without that wait the panel falls behind.** Its clean-up refresh comes 11 to 13 s after a press, against 3.4 to
-  5.3 s with no scan running (`[MEAS]`, two presses each), and "Stop" never took a press while a scan ran (`[MEAS]`
-  2026-12-31, four presses in three scans).
-- **A scan grows with the square of the count**: up to about 6.5 minutes at 1,000 recordings, the waits not counted
-  (`[D]`, the search taken as all of it). A recording with words is two files to open, and finding them in a folder this
-  full takes most of the time (`[D]`, from `index scan`'s times to find a file).
+- **The sectors it keeps are what make it short.** By the bench's `index scan files`, the same V1.0 and card took
+  17.5 and 17.7 s with none kept, and 1.87 to 1.89 s over six scans with them (`[MEAS]` 2026-12-31).
+- **At 1,000 recordings it takes about 25 s** (`[D]`). Each name is still looked for from its folder's start, in
+  the sectors kept, so that part grows with the square of the count. It is taken as 0.95 s of the scan of 214, half of
+  the bench's 1.9 s, so 22 times that at 1,000: 21 s. The rest grows with the count, to about 4 s.
+- **The wait for the panel matters on a long scan.** The bench's word does not wait. On a scan of 17 s, with no
+  sectors kept, its clean-up refresh came 11 to 13 s after a press, against 3.4 to 5.3 s with no scan running (two presses each). "Stop" never
+  took a press there (`[MEAS]` 2026-12-31, four presses in three scans).
+- **Stop ended a scan 10 to 135 ms after its press** (`[MEAS]` 2026-12-31, eight presses, with no sectors kept).
 
 ### What the stress walk measured
 
@@ -1089,7 +1092,7 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 
 | Item | Status | Unblocked by |
 | --- | --- | --- |
-| How long a whole Scan files must take: finding each file by name in a full folder is likely most of it (Scan files) | Open | A trace of one hold's opens, by name and by position in the folder |
+| Scan files at 1,000 recordings, timed: only 214 have been scanned with the folder's sectors kept (Scan files) | Open | A scan of a card that holds 1,000 |
 | Recordings on a known card that the index lacks, with no toast to say so: copied there on a computer, or saved as the power was cut, before the flash's copy with them was whole (The index in the flash). The log alone counts them (The check of the card). A card not seen before counts as known after a restart once anything is saved on it, so one restarted before its toast showed is never told of, and its old summaries show again | Open | The person's word on telling of them |
 | How much of a save's time is the flash's write that runs beside its end (The index in the flash) | Open | Saves timed on one build with the write at once and after its quiet |
 | A recording Archive moves while a list built before it is still on the stack: that list's next write to it fails, as for a recording gone, until the lists rebuild from the index Archive leaves. Read from the code | Open | A walk that archives with a list open beneath Settings |
