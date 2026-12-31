@@ -61,7 +61,7 @@ const Store *DefaultStore()
     // A function-local static is made once, whole, before any task sees it, whichever task asks first.
     static const Store store = [] {
         if (Partition() == nullptr) {
-            ESP_LOGW(kTag, "no %s partition: the boot reads the card", kPartitionLabel);
+            ESP_LOGW(kTag, "no %s partition: every card is one not seen before", kPartitionLabel);
             return Store{};
         }
         return Store{.size = Partition()->size, .read = Read, .write = Write, .erase = Erase};

@@ -79,7 +79,8 @@ esp_err_t Init();
 void SetEventHandler(EventHandler handler, void *context);
 Snapshot GetSnapshot();
 
-// Reads the summaries kept on the card again, on the caller's task: after a card is put in or taken out.
+// Reads the summaries kept on the card again, on the caller's task: after a card put in was checked, one was taken out,
+// or Scan files listed one not seen before. None are taken from a card the archive has not seen (UnseenCard).
 bool RefreshCachedSummaries();
 // Drops the summaries after a format wiped the card, so Summary shows none.
 void ResetForFormat();

@@ -16,7 +16,7 @@ components/folloup/settings.cpp components/folloup/scan_files.cpp
 components/folloup/network_details.cpp components/folloup/wifi.cpp
 components/folloup/time_page.cpp components/folloup/welcome.cpp components/folloup/power_off.cpp
 components/folloup/auto_sleep.cpp components/folloup/lock_screen.cpp components/folloup/hands_free.cpp
-components/folloup/archive_news.cpp
+components/folloup/archive_news.cpp components/folloup/unseen_card.cpp
 components/folloup/model.cpp components/folloup/live_model.cpp components/folloup/live_lists.cpp
 components/folloup/live_summary.cpp components/folloup/live_wifi.cpp components/folloup/live_gemini.cpp
 tests/host/stand_ins/world.cpp

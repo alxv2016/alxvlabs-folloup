@@ -175,7 +175,7 @@ void Install()
     page_bench::Install();  // the bench build's word `page`, the setup page's time writes (FOLLOUP_UI_PORT §19)
 #endif
 #ifdef CONFIG_FOLLOUP_BENCH_INDEX_WORD
-    index_bench::Install();  // the bench build's word `index`, the archive's index set aside (APP_ARCHITECTURE §12)
+    index_bench::Install();  // the bench build's word `index`, the archive's checks and moves (APP_ARCHITECTURE §12)
 #endif
 #endif
 }

@@ -186,7 +186,8 @@ flowchart TD
 | `notes.cpp`, `notes.h` | The Notes screen and its actions (§11) |
 | `todos.cpp`, `todos.h` | The To-dos screen and its actions (§12) |
 | `settings.cpp`, `settings.h` | The Settings screen: the page that moves by rows, the toggles, Voice, the storage status, Archive recordings and Format SD with their dialogs and news (§15), and the live card drawn when it changes (§19) |
-| `archive_news.cpp`, `archive_news.h`, `archive_rules.h` | "Archive older recordings in Settings.": when it is told, and the mark each telling raises (§15) |
+| `archive_news.cpp`, `archive_news.h`, `archive_rules.h` | The card's two pieces of news, "Archive older recordings in Settings." and "Recordings on the card.": when each is told, and the mark each telling raises (§15) |
+| `unseen_card.cpp`, `unseen_card.h` | Which cards the person has been told of as not seen before, kept in NVS (APP_ARCHITECTURE §12) |
 | `wifi.cpp`, `wifi.h` | The Wi-Fi screen: the list of five and its rows, Scan and Connect or Disconnect, the keyboard step, the empty states and the news (§16) |
 | `network_details.cpp`, `network_details.h` | The network details page over Wi-Fi: the network in use's five facts, Back, and Forget with its dialog and error news (§16) |
 | `time_page.cpp`, `time_page.h`, `time_rules.h` | The Time screen: the zone field, the six rollers, Save, the news, and the rules for days in a month, leap years and the 12-hour clock (§17) |
@@ -464,6 +465,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | A scan makes the lists match the card; a stopped or failed one leaves them as they were | `[P]` 2026-12-30 | The person: "Match the card (Recommended)", and "Yes to both" on the brief |
 | Scan files asks no confirmation, is never disabled, and nothing else responds while it runs | `[P]` 2026-12-30 | The person's "Yes to both" on the brief, which proposed all three |
 | Scan files' words are the string table's (§15, Scan files) | `[P]` 2026-12-30 | The person's "Yes, approve" on `scan_files_strings1`, kept outside the repo |
+| A card the Sticky has never seen is treated as an empty card, with one toast a card that says to scan it | `[P]` 2026-12-30 | The person: "A card the sticky has never seen should be treated like an empty card", then "One toast per card (Recommended)" |
 
 ---
 
@@ -1103,7 +1105,7 @@ None in the glass.
 
 ### Archive recordings
 
-- **Archive recordings** moves the older recordings off the lists, still on the card (APP_ARCHITECTURE §12). The button stays enabled and answers a press that can do nothing, with a toast it raised: "No SD card. Insert one to archive.", "Still reading the SD card. Try again soon.", "A recording is transcribing. Try again when it’s done.", looked at in that order, or, as an info, "Nothing to archive. The newest 100 stay." With something to move it opens the kit's dialog "Archive recordings?" ("105 older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.", or "1 older recording leaves…") on Cancel, with Cancel and the destructive Archive.
+- **Archive recordings** moves the older recordings off the lists, still on the card (APP_ARCHITECTURE §12). The button stays enabled and answers a press that can do nothing, with a toast it raised: "No SD card. Insert one to archive.", "Couldn’t archive. Try again." for a card whose recordings are not known, which the press has checked again, "A recording is transcribing. Try again when it’s done.", looked at in that order, or, as an info, "Nothing to archive. The newest 100 stay." With something to move it opens the kit's dialog "Archive recordings?" ("105 older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.", or "1 older recording leaves…") on Cancel, with Cancel and the destructive Archive.
 - **The wait is a format's** (§19, Nothing leaves Settings while a format runs): the yes drops every press, the move starts once the wait's frame is whole, and the button is disabled and reads "Archiving…" with the wait, "Archiving… 40 of 105. Nothing responds.", as its linked reason. The count steps on the glass at most every 5 s (`motion.self-update`), one partial a step. The ring waits on Setup guide and goes back. A move not started 2 minutes after the yes, its wait's frame never whole, is given up as failed, so presses act again.
 - **The outcome** is told once, with the sound a toast makes, as the format's is (`TestArchiveWait`, `TestArchiveOutcomes` `[HOST]`). An access point's failed start never replaces the wait or the outcome.
   - Done: "Archived 105 recordings" or "Archived 1 recording", counting what moved.
@@ -1112,13 +1114,14 @@ None in the glass.
   - None moved, the first failing: "Couldn’t archive. Try again."
   - The card gone: "Couldn’t archive: no SD card. Insert one and try again."
 - **"Archive older recordings in Settings."** is an info toast on any screen but Settings and Welcome, told once 25 recordings can be archived and then once at each 25 more (`archive_rules.h`). The last mark told is kept through restarts, in NVS (`app_state/arch_told`), and comes down only when an archive or a delete brings the count a full 25 under it, so one recording deleted and one saved never tells it again. It waits while a recording or a transcription runs, another toast stands, a dialog, a sheet, the keyboard, the Sticky's card or the lock screen is up, the unlock sound plays, nothing responds, or a finger or a key is down (`archive_news.cpp`; `TestArchiveNews` and `archive_rules_test` `[HOST]`).
+- **"Recordings on the card.", then "Scan files in Settings."**, is an info toast told once for a card that holds recordings the Sticky has no index of (APP_ARCHITECTURE §12, A card not seen before; string 13 of `scan_files_strings1`). It waits for the same things, on the same screens, and comes before the news above when both are due. A scan stopped or failed does not tell it again. The empty states stay as they are (`TestUnseenCardNews` and `unseen_card_test` `[HOST]`). A V1.0 showed it 0.8 s after Home's first frame, and not again at the next boot (`[MEAS]` 2026-12-31).
 
 ### The data the model holds
 
 **Settings reads `Settings()`, `Status()` and `Voice()` and nothing else.** Its Voice toggles write `SetMic` and `SetWakeWord`, which keep at once (§20).
 
 - **The data is `SettingsData`:** the two toggles, the access point's name and address, and the card with its free words and used share. It holds three requests, each with a phase, a generation and whether it is told. `FormatRequest` adds the failure, `ArchiveRequest` the count moved of total, and `FileScanRequest` the count read of total, found and unreadable.
-- **The functions** are `Settings()`, `SetWifi` and `SetAccessPoint`; `StartFormat` and `MarkFormatTold`; `CheckArchive`, `StartArchive` and `MarkArchiveTold`; and `CheckFileScan`, `StartFileScan`, `StopFileScan`, `ShowFileScan` and `MarkFileScanTold`. A format lands as a success, a failure or no card. The news reads `ArchivableCount` and `ArchiveToldMark`.
+- **The functions** are `Settings()`, `SetWifi` and `SetAccessPoint`; `StartFormat` and `MarkFormatTold`; `CheckArchive`, `StartArchive` and `MarkArchiveTold`; and `CheckFileScan`, `StartFileScan`, `StopFileScan`, `ShowFileScan` and `MarkFileScanTold`. A format lands as a success, a failure or no card. The news reads `ArchivableCount`, `ArchiveToldMark` and `UnseenCard`.
 - **The card and the format are live** (`LiveSettings`, §19, Settings' storage); the request's phase, generation and told flag are the model's own (§4), and the access point is live (§19, The access point).
 - **The access point row's name and address are fed by logic:** the name is "Followup-" and the last three bytes of the station MAC in upper-case hex (`live_rules::AccessPointName`, from `wifi_service::ReadStationMac`; "Followup" if the read fails), the address `live_rules::kAccessPointAddress`, "192.168.4.1", the earlier firmware's `kApUrl`. They reach the model through `LiveWifi::access_point`, with the password while the access point is on. On the host the world stand-in's MAC 24:0A:C4:A1:B2:C3 gives "Followup-A1B2C3", byte for byte the approved frames. On a V1.0 the row showed "Followup-" and six upper-case hex digits and "192.168.4.1" with the access point on, and went with it off `[FW 2026-12-24, V1.0, the shipping build]` (§6); a V2.0 is not walked.
 - **The live model gives** Wi-Fi and the access point's start and stop with the network's name and the address, the card's presence and free space, the format and its outcome, Archive's count, move and told mark, and Scan files' counts, Stop and outcome (APP_ARCHITECTURE §12).
@@ -1468,11 +1471,11 @@ so every list would put it under "Date not set", its time "--:--", until the clo
    `board::LockSharedBus()`, never the old's own.
 2. **Draw every screen from the live data, on the device and on the host.** Each accessor (`Home()`, `Followups()` and the rest) returns the live data once its
    slice lands; the host tests boot the live model over stand-ins of the services (§4, §6).
-3. **Never scan the card on LVGL's task.** The archive's worker lists and counts, and the result reaches a screen under `lvgl_display::Lock()`.
+3. **Never check or scan the card on LVGL's task.** Another task does, and the result reaches a screen under `lvgl_display::Lock()`.
    A write a screen asks for (Delete, Mark complete) runs on LVGL's task and answers at once, as the screens expect. The refresh runs on
-   that same task and the bus lock is recursive, so a write waits only for another task's hold. A rescan after a write holds LVGL's task
-   101 to 186 ms on a V1.0 with Follow-ups' writes at 25 recordings (`[MEAS]` 2026-12-21), and grows with the card. So a
-   write brings the archive's index in step instead, and a scan a write still needs runs on the archive's worker, in holds (APP_ARCHITECTURE §12;
+   that same task and the bus lock is recursive, so a write waits only for another task's hold. A rescan after a write would hold LVGL's task:
+   101 to 186 ms on a V1.0 with Follow-ups' writes at 25 recordings (`[MEAS]` 2026-12-21), growing with the card. So a
+   write brings the archive's index in step instead, and a check of the card a write still needs runs on the status task, or on the summary's or Archive's (APP_ARCHITECTURE §12;
    `recording_archive_service.h`). The lists are changed in place, and listed again only as The lists' writes, below, says.
    A recording shown whole reads its one `.txt` there, in one hold, as a write does (Whole words, below).
 4. **Keep the earlier firmware's card layout** — `recordings/`, `todos/`, `summaries/`, `files/`, `trash/`, and each recording's `<id>.wav`,
@@ -1483,7 +1486,7 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 5. **Store nothing in NVS until the person decides it** (`[R]`): NVS holds the zone (`[P]` 2026-12-21, "NVS, apply it") and the time override beside it (`[P]` 2026-12-25, "Until a re-sync"). It holds the Wi-Fi
    network joined, its password in plain NVS (`[P]` 2026-12-22, "Plain NVS"), and the Gemini key in plain NVS (`[P]` 2026-12-22,
    "Plain NVS, old's names"), and Welcome's first-run flag (`[P]` 2026-12-23, "Plain NVS, old's names"), each by the person's
-   decision (APP_ARCHITECTURE §8). It also holds the Archive news's last mark, `app_state/arch_told` (§15): the approved brief archive_ux1.md (kept outside the repo) says "The last mark told is kept through restarts" (`[P]` 2026-12-30, "25+ can move"). The old archive cached its counts there; the boot's scan, or the index's copy in the flash (APP_ARCHITECTURE §12), replaces the cache. The secrets also follow the
+   decision (APP_ARCHITECTURE §8). It also holds the Archive news's last mark, `app_state/arch_told` (§15): the approved brief archive_ux1.md (kept outside the repo) says "The last mark told is kept through restarts" (`[P]` 2026-12-30, "25+ can move"). And it holds the cards told of as not seen before, `app_state/scan_told` (§15): "One toast per card" (`[P]` 2026-12-30). The old archive cached its counts there; the index's copy in the flash (APP_ARCHITECTURE §12) replaces the cache. The secrets also follow the
    `secrets-handling` skill.
 6. **Give `/sdcard` one owner.** `storage_service` mounts the card at boot and keeps it; every other reader goes
    through it (`RunWithMountedFilesystem`). `devices::ProbeCard`, which mounts and unmounts `/sdcard` itself, has
@@ -1494,11 +1497,10 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 **A slice is done when a bench walk on real data passes**: the walk writes and reads the card through the ported code, and
 reaches each screen the slice turned real by `key` words.
 
-- **The bench has no `archive` (with `scan`, `seed` and `list`) or `card` word** (§6). A walk fills the card by recording through Record, and reads the lists on the glass; the boot log prints the card's mount and the scan's time.
+- **The bench has no `archive` (with `scan`, `seed` and `list`) or `card` word** (§6). A walk fills the card by recording through Record, and reads the lists on the glass; the boot log prints the card's mount and its check's time.
 - **The walk checks** the counts on Home against the lists, and the banner with no card and with an empty one. It also reads how long a
-  scan holds the bus: the log prints it, and it must not stall a refresh.
-- **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms; the
-  boot scan takes 108 ms for 16 recordings and 181 ms for 25.
+  read of the card holds the bus: the log prints it, and it must not stall a refresh.
+- **Measured on a V1.0 with a 32 GB card** `[MEAS]`: the card mounts at 1342 ms, before the panel at 1594 ms.
 
 ### Known gaps of slice 1
 
@@ -1512,8 +1514,8 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
   kind, words and pin are the same in each. Its pin is the card's `follow_up`, as the old's Details drew it
   (`details_page_coordinator.cpp`), so a follow-up the old completed, `follow_up` cleared, opens with no pin. Vibe
   check's and Details' Transcribe are live (Transcribe).
-- **A card the glass cannot use reads wrong.** A mounted card whose scan failed shows no counts and no banner, even
-  in place of a card whose counts Home showed, and the glass cannot tell that from an empty archive; a card that is
+- **A card the glass cannot use reads wrong.** A mounted card whose check failed, with no index of it in the flash, shows no counts and no banner, even
+  in place of a card whose counts Home showed. The glass cannot tell that from an empty archive. A card that is
   in but will not mount reads "No SD card". The log says so. A state for each waits on a draft and the person's yes.
 - **Format SD holds the glass on its wait for the whole format**: the FAT format took 19622 to 19845 ms of a
   21889 to 22558 ms request on a V1.0 with a 32 GB card (`[MEAS]`, 2026-12-22). The glass cannot refresh while the
@@ -1540,11 +1542,9 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
 
 **Two behaviours the earlier firmware did not have, each by the person's yes (`[P]`).**
 
-- **A card put in or taken out after boot is noticed**: the live model reads card detect every 2 s, and
-  `storage_service::ReconcileCard` tries once to mount a card that came, and scans it, or unmounts one that went;
-  Home is redrawn either way. A card that came is drawn first — Home with no counts and no "No SD card", Settings
-  with its space — and Home again with its counts when the scan, a few recordings a hold, ends
-  (APP_ARCHITECTURE §12, Reads in holds). A card whose mount failed is tried again only once it is taken out and put back
+- **A card put in or taken out after boot is noticed**: the live model reads card detect every 2 s.
+  `storage_service::ReconcileCard` tries once to mount a card that came, which is then checked, or unmounts one that
+  went. Home is redrawn either way, once, with the card's counts (APP_ARCHITECTURE §12, The check of the card). A card whose mount failed is tried again only once it is taken out and put back
   (`card_detect.h`, which `tests/host/card_detect_test.cpp` checks). A card swapped within one poll keeps its mount
   until the next read fails and remounts. It plays no sound: Home's redraw is the whole answer. The old noticed a
   card only at boot (2026-12-21).
@@ -1720,11 +1720,9 @@ their writes go to the card and show at once.**
 ### The lists' writes
 
 **A write changes the lists in place and answers at once. While the archive's index stands, the lists are listed again
-only for a row a write adds to a list, from the index with no read of the card**. With the index set aside, after a
-wake or a remount, a write has the card read on the archive's worker, in holds. That read becomes the index and makes
-the lists due, so their listing reads the card no second time; a scan that fails leaves them as the write changed
-them. A listing that runs before the read ends reads the card itself, in holds too (APP_ARCHITECTURE §12, Reads in
-holds).
+only for a row a write adds to a list, from the index with no read of the card**. A write the index cannot follow
+makes a check of the card due. The status task lists the card for it at its next poll, and a check that fails leaves
+the lists as the write changed them (APP_ARCHITECTURE §12, The check of the card).
 
 - **Follow-ups' Mark complete and Mark incomplete** write `follow_up_completed` and keep `follow_up` set
   (`MarkRecordingFollowUp(id, true, completed)`), so the row keeps its place and Home's badge still counts it (§5).
@@ -1750,11 +1748,10 @@ holds).
 it is on top.**
 
 - **Listing the card** happens off LVGL's task, once for all three lists. At boot it runs on the main task from the
-  index, so the lists open on the card's rows: the index the boot's scan made, or the flash's copy loaded with no
-  scan, the card then read behind it from a `kReady` step (APP_ARCHITECTURE §12). After that, the status task lists the card
-  at its next 2 s poll once the lists are due: an archive event the screens did not cause, a card coming or going, the
-  day turning, the zone saved, or a write that adds a row. Any other write's own event leaves them not due while the
-  index stands (The lists' writes). A listing reads the archive's index, and the card only once the index is set aside
+  index the boot's check brought in step, so the lists open on the card's rows. After that, the status task lists the card
+  at its next 2 s poll once the lists are due. What makes them due is an archive event the screens did not cause, a
+  check of the card asked for, a card coming or going, the day turning, the zone saved, or a write that adds a row. Any other write's own event leaves them not due while the
+  index stands (The lists' writes). A listing reads the archive's index, after a check of the card when one is due
   (APP_ARCHITECTURE §12). The task builds the new lists aside, with no lock held, then swaps in each that differs under
   the display's lock. A listing begun before a write
   landed is dropped and listed again at the next poll. A listing that fails keeps the last good lists and is tried at
@@ -1842,7 +1839,7 @@ there is more (`[P]` 2026-12-31, "Snippet with … (Recommended)").
 - **The read** is `recording_archive_service::ReadTranscript`: the index's folder for the recording first, then the
   other, up to `kMaxTranscriptBytes`, 64 KB, twice the 32 KB Gemini may answer with (Transcribe). It refuses at once
   with no card or while Format SD runs. A file missing, empty, over the cap or unreadable is a failure, never retried
-  after a remount, so a bad file cannot set the index aside (APP_ARCHITECTURE §12). Its log names no words.
+  after a remount, so a bad file never costs a check of the card (APP_ARCHITECTURE §12). Its log names no words.
 - **Details** reads at each Open of a recording with a transcript, and again when a transcript lands in it, the words
   just written (`model.cpp`'s `ReadWhole`). The list's row takes their snippet, as the next listing gives it, so that
   listing draws nothing again.
@@ -1879,13 +1876,13 @@ the bench build). It is not walked on a V2.0.
 After the walk LVGL's task had 860 B of its 8,192 never used, against 776 to 840 B before the reads; `live_status` had
 6,256 B, and `summary` 3,636 B.
 
-| Host test | Checks | What it holds of the reads |
-| --- | --- | --- |
-| `archive_test` | 672 | Both folders, the cap and its edge, an unreadable file, no card, a format running; the snippet's cut |
-| `live_lists_test` | 97 | The Sticky's and the deck's reads, each kept; the deck's read again after an audio-only idea or the card out |
-| `live_model_test` | 775 | Details, a transcript landing in it and its snippet in the row, the Sticky and Vibe check through the live model |
-| `summary_service_test` | 77 | The prompt's words from the card; one that does not read left out and counted as missing, and the failure with none read |
-| `sticky_lvgl_test` | 89 | The card's words on the glass, on three pages, and the snippet with its "…" when a read fails |
+| Host test | What it holds of the reads |
+| --- | --- |
+| `archive_test` | Both folders, the cap and its edge, an unreadable file, no card, a format running; the snippet's cut |
+| `live_lists_test` | The Sticky's and the deck's reads, each kept; the deck's read again after an audio-only idea or the card out |
+| `live_model_test` | Details, a transcript landing in it and its snippet in the row, the Sticky and Vibe check through the live model |
+| `summary_service_test` | The prompt's words from the card; one that does not read left out and counted as missing, and the failure with none read |
+| `sticky_lvgl_test` | The card's words on the glass, on three pages, and the snippet with its "…" when a read fails |
 
 The world stand-ins answer from `world::card_words`, else the listing's transcript, and list each recording by its
 snippet, so every approved frame is unchanged.
@@ -1915,10 +1912,10 @@ service's worker; its outcome empties the archive, as the old's app_shell did.**
   the space again, so Settings draws both in one refresh, in §15's toasts. Presses act again with the outcome,
   however long the card takes; only a format that never asked the card is given up at the bound (below). Nothing
   leaves Settings meanwhile (below).
-- **After a format** the archive is empty, counted with no scan (`ResetForFormat`; APP_ARCHITECTURE §12). Its event lists the card again
+- **After a format** the archive is empty, counted with no read (`ResetForFormat`; APP_ARCHITECTURE §12). Its event lists the card again
   and redraws Home, which invites the first capture. The summaries go with it, as the old's reset of
   `summary_service` did (Summarize, below).
-- **After a failed format** the archive is scanned again, as the failure may have wiped the card all the same; the
+- **After a failed format** the card is checked, as the failure may have wiped the card all the same; the
   old kept its counts.
 - **An outcome ends only a format the live model started**, once; an outcome with no format running is dropped.
 - **The default folders are made below the mount point**, each after its parent. The old made each path from "/",
@@ -1984,7 +1981,7 @@ one look the same, and a failure told before a later success would be false.
 | What | How it is built |
 | --- | --- |
 | The start | `StartFileScan` holds input and calls `archive::StartScan` once the press's frame is whole (`AfterNextFrame`), so the scan's first hold of the shared bus does not delay that frame. |
-| The numbers | The scan's handler runs on `arc_scan` with no LVGL lock and only notes them. `PollFileScan`, an LVGL timer of 100 ms that lives from the press to the outcome, steps the count on the glass at most every 5 s and lands the outcome. The status task has no part in it: its poll is 2 s, and reading a card just put in keeps it busy about 20 to 30 s (APP_ARCHITECTURE §12's open items). |
+| The numbers | The scan's handler runs on `arc_scan` with no LVGL lock and only notes them. `PollFileScan`, an LVGL timer of 100 ms that lives from the press to the outcome, steps the count on the glass at most every 5 s and lands the outcome. The status task has no part in it: its poll is 2 s, and it waits on the card. |
 | The panel's turn | A V1.0 draws a small change in about 12 scans (STICKY_EPAPER_WAVEFORMS §4.2), each taking the shared bus. With the engine's 50 ms rests alone the panel gets about one scan a hold, so a frame takes 10 s or more to be whole (`[D]`). So before each hold the handler waits for them (`RefreshBusy`), 1.5 s at most, never after a Stop nor at the end. |
 | Stop opens | Once the frame that shows it is whole (`AfterNextFrame`), logged as "Scan files: Stop takes presses". |
 | A press begun on "Stop" as the scan ends | It reaches nothing (`DropStalePresses`): OK and a finger are judged by when they went down, until the frame that turns the button back is whole, or 100 ms with no frame. This holds on every control. UP and DOWN pass. |
@@ -3128,7 +3125,8 @@ approved Summary, unchanged** (`[P]` 2026-12-21, "focus on the logic port").
   most.
 - **The summary and its metadata are saved as the earlier firmware's files**, `summaries/notes_latest.txt` and
   `.json` and the to-dos' `todos_latest`, so a card it wrote reads as it is. They are read at kReady and again when a
-  card is put in or taken out. A format drops them, as its `app_shell` did. A summary the card will not take is
+  card is put in or taken out. From a card not seen before none are shown until Scan files lists it, as its lists are
+  empty (APP_ARCHITECTURE §12, A card not seen before). A format drops them, as its `app_shell` did. A summary the card will not take is
   a failure, and the one before it stays.
 
 ### Summarize's request and outcome
@@ -3158,7 +3156,7 @@ sentences.**
 ### Summarize's host tests and walk
 
 - **`summary_service_test`** runs the service on a temporary card folder with stand-ins for the archive and Gemini,
-  in 77 checks. Gemini counts 50 tokens for each `j`, which the earlier firmware's words never hold, so a case reaches
+  in 79 checks. Gemini counts 50 tokens for each `j`, which the earlier firmware's words never hold, so a case reaches
   each budget on purpose. It checks the refusals, the card's summaries at Init, and the window, kinds and order. It
   checks the prompts word for word, the metadata, and the files on the card. It checks every failure a request can
   reach, with the summary before it kept. The chunk and rollup splits that fail and `summary_empty` are guards kept
@@ -3172,7 +3170,7 @@ sentences.**
   sources at a listing, and Summarize refused with no Wi-Fi or Gemini. It checks an outcome landed once and drawn, an
   outcome told again that does not end the next request, and an older event dropped. It checks that the same words
   draw nothing, Google's limit, a recount after none to summarize, and a request never started, either way. It checks
-  a link change, a card change and a format, in 775 checks in all.
+  a link change, a card change, a card not seen before and a format.
 - **The walk on a V1.0 passed** (`[MEAS]`, 2026-12-23). Gemini read ready 25 s after boot. Summarize on Notes counted 9
   recordings in the window, 2 transcribed and 7 audio only, and sent one request of 172 tokens. The summary of 397
   characters landed 2.4 s after the press, and the `summary` task kept 3556 of its 8192 bytes unused. It ran to two
@@ -3279,7 +3277,7 @@ bar's power mark left on the glass.** It ports the earlier firmware's chord (`ap
   - Ok's held presses and power mark, kept in `Status()`, the chord refused after Ok, and one leaving after the
     frame;
   - a leaving that fell through, which gives the keys back and clears the mark. It has 28 checks.
-- **`live_model_test`** checks the leaving's steps in order, on battery and on USB, in 775 checks. The index's copy is
+- **`live_model_test`** checks the leaving's steps in order, on battery and on USB. The index's copy is
   written before the RTC is cleared, and one that fails holds nothing up. The RTC is cleared again when the rail
   stays, and `Failed` follows when the board still runs. A write is waited for, up to the 10 s bound.
 - **The walks on a V1.0 passed** (`[FW]`, 2026-12-23):

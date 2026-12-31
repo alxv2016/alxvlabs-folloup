@@ -67,7 +67,6 @@ constexpr const char *kArchivedMany = "Archived %d recordings";
 constexpr const char *kArchivedOne = "Archived 1 recording";
 constexpr const char *kArchiveNothing = "Nothing to archive. The newest 100 stay.";
 constexpr const char *kArchiveNoCard = "No SD card. Insert one to archive.";
-constexpr const char *kArchiveUnread = "Still reading the SD card. Try again soon.";
 constexpr const char *kArchiveStopped = "Archived %d of %d. Try again for the rest.";
 constexpr const char *kArchiveFailed = "Couldn\xE2\x80\x99t archive. Try again.";
 constexpr const char *kArchiveGone = "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.";
@@ -379,8 +378,8 @@ const char *ArchiveRefusalWords(ArchiveRefusal refusal)
     switch (refusal) {
     case ArchiveRefusal::kNoCard:
         return kArchiveNoCard;
-    case ArchiveRefusal::kUnread:
-        return kArchiveUnread;
+    case ArchiveRefusal::kUnchecked:
+        return kArchiveFailed;
     case ArchiveRefusal::kTranscribing:
         return words::kStillTranscribing;
     case ArchiveRefusal::kNothing:
@@ -419,7 +418,7 @@ void OnArchive(lv_event_t *)
         widgets::ShowToast(s.p.root, kind, ArchiveRefusalWords(refusal), kFooterToastLowest, s.p.archive);
         return;
     }
-    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveUnread) || ToastSays(words::kStillTranscribing) ||
+    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveFailed) || ToastSays(words::kStillTranscribing) ||
         ToastSays(kArchiveNothing)) {
         widgets::ClearToast();  // what an earlier press was told is no longer true
     }
@@ -556,9 +555,6 @@ void TellArchive(const ArchiveRequest &request)
     case ArchivePhase::kNothing:
         kind = widgets::ToastKind::kInfo;
         say(kArchiveNothing);
-        break;
-    case ArchivePhase::kUnread:
-        say(kArchiveUnread);
         break;
     case ArchivePhase::kNoCard:
         say(kArchiveGone);

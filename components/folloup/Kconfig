@@ -30,14 +30,14 @@ menu "FolloUp bench"
             bench-only word (2026-12-27). The bench turns it on in sdkconfig.bench.
 
     config FOLLOUP_BENCH_INDEX_WORD
-        bool "Bench: the console's index word, the archive's index set aside, Archive run and undone, the card listed"
+        bool "Bench: the console's index word, a check of the card asked for, Archive run and undone, the card listed"
         default n
         help
-            Lets the bench console set the archive's index aside (index forget), as a wake from the chip's light
-            sleep does, so the next write scans the card on the refresh worker and its stack is read with USB
-            attached: auto-sleep never sleeps the chip on USB, and a forced sleep needs a hand on OK to wake it
-            (FOLLOUP_UI_PORT §19, Auto-sleep). It also counts what Archive would move (index count), runs Archive
-            (index archive) and moves the card's archive back to the lists (index restore), the bench's way back.
+            Lets the bench console ask for a check of the card (index forget), as a wake from the chip's light sleep
+            does, with USB attached: auto-sleep never sleeps the chip on USB, and a forced sleep needs a hand on OK
+            to wake it (FOLLOUP_UI_PORT §19, Auto-sleep). It erases which cards were told of as not seen before (index
+            forget told), so the next boot tells one again. It also counts what Archive would move (index count), runs
+            Archive (index archive) and moves the card's archive back to the lists (index restore), the bench's way back.
             And it times one FatFS listing of the card's folders and finding a file in each by name (index scan), and
             runs and stops Scan files (index scan files, index scan stop), none of which changes the card. Off in
             every shipped build: the person chose a bench-only word (2026-12-29). The bench turns it on in

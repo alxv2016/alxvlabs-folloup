@@ -1,6 +1,6 @@
 // Host test of the archive's bench word (components/folloup/index_bench.cpp), on the computer with no board: the
-// `index` console word against a stand-in for the archive. It checks that `index forget` sets the archive's index aside
-// once and answers `@index forgotten`, that `index count`, `index archive` and `index restore` answer what the archive
+// `index` console word against a stand-in for the archive. It checks that `index forget` asks the archive for a check
+// of the card once and answers `@index forgotten`, that `index forget told` erases the cards told, that `index count`, `index archive` and `index restore` answer what the archive
 // returned in the bench's lines, that `index scan` answers each folder the storage service listed, with the first
 // file's FAT date and time unpacked, or the folder's error, that `index scan files` and `index scan stop` start and
 // stop Scan files and print its reports, and that `index` alone or with another subword answers its error with the
@@ -58,10 +58,21 @@ std::string Run(const char *line)
     return text;
 }
 
+int s_told_erased = 0;  // EraseTold calls
+bool s_erase_ok = true;
+
 }  // namespace
 
+namespace folloup::unseen_card {
+bool EraseTold()
+{
+    ++s_told_erased;
+    return s_erase_ok;
+}
+}  // namespace folloup::unseen_card
+
 namespace recording_archive_service {
-int s_starts = 0;      // StartArchive calls
+int s_starts = 0;     // StartArchive calls
 int s_restores = 0;    // RestoreArchived calls
 bool s_busy = false;   // StartArchive refuses, one already running
 
@@ -171,8 +182,12 @@ int main()
     namespace archive = recording_archive_service;
     folloup::index_bench::Install();
 
-    Check(Run("index forget") == "@index forgotten\n", "index forget answers that the index is set aside");
-    Check(s_forgotten == 1, "and sets it aside once");
+    Check(Run("index forget") == "@index forgotten\n", "index forget answers that a check is asked for");
+    Check(s_forgotten == 1 && s_told_erased == 0, "and asks for it once");
+    Check(Run("index forget told") == "@index told forgotten\n" && s_told_erased == 1 && s_forgotten == 1,
+          "index forget told erases the cards told, and asks for no check");
+    s_erase_ok = false;
+    Check(Run("index forget told") == "@index error the cards told not erased\n", "and says when it could not");
 
     Check(Run("index count") == "@index archivable 7\n", "index count answers what Archive would move");
 
@@ -200,7 +215,7 @@ int main()
 
     TestScanFiles();
 
-    const char *usage = "(try: index forget|count|archive|restore|scan [files|stop])\n";
+    const char *usage = "(try: index forget [told]|count|archive|restore|scan [files|stop])\n";
     const std::string alone = Run("index");
     Check(alone == std::string("@index error no subword ") + usage, "index alone answers its usage: " + alone);
     const std::string other = Run("index drop");

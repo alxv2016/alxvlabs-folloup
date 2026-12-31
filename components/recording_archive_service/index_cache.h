@@ -1,4 +1,4 @@
-// The archive's index kept in the flash, so the boot shows Home and the lists from it before the SD card is read
+// The archive's index kept in the flash, so a boot shows Home and the lists without reading the card's recordings
 // (APP_ARCHITECTURE §12, The index in the flash). Private to recording_archive_service, which encodes its index into
 // the payload and decodes it back; this file keeps the bytes whole across a power cut, and each card's apart.
 //
@@ -38,7 +38,7 @@ struct Store {
 using Bytes = std::vector<uint8_t, recording_service::PsramAllocator<uint8_t>>;
 
 // The payload's and the store's layout: a change to either, or to the metadata the payload holds, takes a new number,
-// and a copy of another number is never loaded, so the next boot reads the card.
+// and a copy of another number is never loaded: its card is then one not seen before, until Scan files.
 constexpr uint16_t kFormat = 2;
 
 // The store the archive uses: the `idxcache` partition on the board (index_cache_flash.cpp), null when the partition

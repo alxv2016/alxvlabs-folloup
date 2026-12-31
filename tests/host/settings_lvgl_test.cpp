@@ -3426,6 +3426,8 @@ void TestVoiceRefused()
 // --- Archive recordings (APP_ARCHITECTURE §12; the draft archive_mock1) -------------------------------------------------------------------
 
 const std::string kArchiveOlderNews = "Archive older recordings in Settings.";
+const std::string kArchiveFailedWords = "Couldn\xE2\x80\x99t archive. Try again.";
+const std::string kUnseenCardNews = "Recordings on the card.\nScan files in Settings.";
 
 // `older` recordings past the newest 100 the card keeps, each one Archive may move, and the card read again.
 void Recordings(int older)
@@ -3701,7 +3703,6 @@ void TestArchiveOutcomes()
         {"button_stopped", 105, 40, Outcome::kStopped, "Archived 40 of 105. Try again for the rest.", false, false},
         {"button_failed", 105, 0, Outcome::kFailed, "Couldn\xE2\x80\x99t archive. Try again.", false, false},
         {"button_gone", 105, 0, Outcome::kNoCard, "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.", false, false},
-        {nullptr, 105, 0, Outcome::kUnread, "Still reading the SD card. Try again soon.", false, false},
         {nullptr, 105, 0, Outcome::kNothing, "Nothing to archive. The newest 100 stay.", false, true},
     };
     for (const Case &c : cases) {
@@ -3746,23 +3747,24 @@ void TestArchiveRefusalCardBack()
     Click(DialogStop(0));
 }
 
-// With the index set aside, a press tells "Try again soon" and asks a read after its frame; Settings shown asks none.
-void TestArchiveRefusalIndexSetAside()
+// With no index of the card in, its first check running or failed, what Archive could move is not known: a press says
+// it could not archive and asks nothing, and Settings shown again draws nothing.
+void TestArchiveRefusalUnchecked()
 {
-    // The index set aside, as after a wake from light sleep: the press asks the archive to read the card, so "Try again soon" is true. The
-    // read is asked once the toast's frame has ended: its first hold of the bus the panel shares would hold that frame back.
     ArchiveReady(105);
     world::index_stands = false;
-    const int asked = world::refresh_asyncs;
     ShowStorageBySwipe();
+    const Marks marks;
+    const int asked = world::checks_asked;
     Click(P().archive);
-    Check(ToastWords() == "Still reading the SD card. Try again soon." && world::refresh_asyncs == asked && world::FrameWaiting(), "with the index set aside the press tells \"Try again soon\" and waits for its frame (" + ToastWords() + ")");
-    world::DrawFrame();
-    Check(world::refresh_asyncs == asked + 1, "and asks for a read of the card once the toast's frame has ended");
+    Check(ToastWords() == kArchiveFailedWords && ToastIsWarning() && marks.Bad() == 1 && !widgets::DialogOpen(),
+          "with the card not checked the press says it could not archive (" + ToastWords() + ")");
+    Check(world::checks_asked == asked + 1, "and asks for a check, so the next press can (" + N(world::checks_asked - asked) + ")");
     world::index_stands = true;
-    widgets::ClearToast();
+    Click(P().archive);
+    Check(widgets::DialogOpen() && !widgets::ToastShowing(), "checked since: the press asks, and that card is gone");
+    Click(DialogStop(0));
 
-    // Settings on top again with the index set aside reads nothing: only a press asks, after its toast is on the glass.
     ArchiveReady(105);
     // Home's news may have been told as ArchiveReady passed it, and the cover is not Settings: both are on a timer's
     // phase, so clear the one and keep the mark for the other.
@@ -3771,10 +3773,9 @@ void TestArchiveRefusalIndexSetAside()
     router::PushRoute("cover");
     Settle();
     world::index_stands = false;
-    const int shown = world::refresh_asyncs;
     router::Pop();
     Settle();
-    Check(world::refresh_asyncs == shown && !world::FrameWaiting() && !widgets::ToastShowing(), "Settings back on top asks for no read of the card, drawing nothing");
+    Check(!widgets::ToastShowing(), "Settings back on top with the card not checked draws nothing");
     world::index_stands = true;
 }
 
@@ -3788,7 +3789,7 @@ void TestArchiveRefusals()
     const Case cases[] = {
         {"button_nothing", "Nothing to archive. The newest 100 stay.", true},
         {"button_nocard", "No SD card. Insert one to archive.", false},
-        {"button_reading", "Still reading the SD card. Try again soon.", false},
+        {"button_unchecked", "Couldn\xE2\x80\x99t archive. Try again.", false},
         {"button_transcribing", "A recording is transcribing. Try again when it\xE2\x80\x99s done.", false},
     };
     for (const Case &c : cases) {
@@ -3798,7 +3799,7 @@ void TestArchiveRefusals()
         if (kind == "button_nocard") {
             CardIn(false);
         }
-        world::card_read = kind != "button_reading";
+        world::index_stands = kind != "button_unchecked";
         world::transcription_in_flight = kind == "button_transcribing";
         WalkTo(P().archive);
         const Marks marks;
@@ -3820,11 +3821,11 @@ void TestArchiveRefusals()
         Check(world::archive_started == started, what + "nothing moves");
         widgets::ClearToast();
     }
-    world::card_read = true;
+    world::index_stands = true;
     world::transcription_in_flight = false;
 
     TestArchiveRefusalCardBack();
-    TestArchiveRefusalIndexSetAside();
+    TestArchiveRefusalUnchecked();
 }
 
 // Home at rest with `older` recordings that can move, the news looked for once.
@@ -3950,10 +3951,10 @@ void CheckNewsHeldBy(const Held &held)
     Settle();
 }
 
-// It waits for what the glass holds, and is told once that has gone.
-void TestArchiveNewsWaits()
+// What may stand on the glass when the card's news is due.
+const std::vector<Held> &GlassHolds()
 {
-    static const Held kHeld[] = {
+    static const std::vector<Held> kHeld = {
         {"a transcription", [] { world::transcription_in_flight = true; }, [] { world::transcription_in_flight = false; }},
         {"another toast", [] { folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kDone, "Saved as note", folloup::kFooterToastLowest); }, [] { widgets::ClearToast(); }},
         {"the Sticky card", [] { folloup::sticky::Open(); }, [] { folloup::sticky::Close(); }},
@@ -3987,12 +3988,129 @@ void TestArchiveNewsWaits()
              widgets::ClearToast();
          }},
         {"a finger on the glass", [] { world::input_down = true; }, [] { world::input_down = false; }},
+        {"Welcome",
+         [] {
+             folloup::OpenWelcome(true);
+             router::PushRoute("welcome");
+         },
+         [] { router::PopToRoot(); }},
     };
-    for (const Held &held : kHeld) {
+    return kHeld;
+}
+
+// It waits for what the glass holds, and is told once that has gone.
+void TestArchiveNewsWaits()
+{
+    for (const Held &held : GlassHolds()) {
         CheckNewsHeldBy(held);
     }
     Recordings(0);
     Look();
+}
+
+// --- The unseen card's news (APP_ARCHITECTURE §12; string 13 of the scan's table) ------------------------------------
+
+// The card in holds recordings the Sticky never listed, by its identity; 0: every card is known.
+void PutUnseenCard(uint64_t card)
+{
+    world::unseen_card = card;
+}
+
+bool ToldUnseen()
+{
+    return widgets::ToastShowing() && ToastWords() == kUnseenCardNews;
+}
+
+// Told once on Home, on two lines, with the info toast's success sound, and not again, after a restart too.
+void TestUnseenCardTold()
+{
+    widgets::ClearToast();
+    Ready();
+    folloup::home::SetGreeting(0);  // the approved frame's (words_frames/unseen_rec.png)
+    Settle();
+    const Marks marks;
+    PutUnseenCard(11);
+    Look();
+    Check(ToldUnseen() && ToastIsInfo() && marks.Ok() == 1 && marks.Bad() == 0,
+          "an unseen card is told on Home, an info with its success sound (" + ToastWords() + ")");
+    SaveFrame("home_unseen");
+    const int height = Coords(widgets::ToastNow().box).H();
+    widgets::ClearToast();
+    folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kInfo, "One.\nTwo.", folloup::kFooterToastLowest);
+    Settle();
+    Check(Coords(widgets::ToastNow().box).H() == height, "its words stand on their two lines (" + N(height) + " px)");
+    widgets::ClearToast();
+    Look();
+    Check(!widgets::ToastShowing(), "told once: a later look says nothing");
+    world::Boot();
+    Settle();
+    Look();
+    Check(!ToldUnseen(), "nor after a restart");
+}
+
+// The unseen card's news waits as the archive's does, and is told once the glass is free.
+void TestUnseenCardWaits()
+{
+    uint64_t card = 100;
+    for (const Held &held : GlassHolds()) {
+        const std::string what = held.what;
+        Home(0);
+        widgets::ClearToast();
+        held.hold();
+        Settle();
+        PutUnseenCard(++card);
+        Look();
+        Check(!ToldUnseen(), what + " holds the unseen card's news (" + ToastWords() + ")");
+        held.release();
+        Settle();
+        Look();
+        Check(ToldUnseen(), what + " gone, it is told (" + ToastWords() + ")");
+        widgets::ClearToast();
+        Settle();
+    }
+}
+
+// With both due the unseen card's comes first and the archive's follows; the archive's mark still comes down while the
+// card's news waits; and a count not known stops nothing.
+void TestUnseenCardBeforeArchive()
+{
+    Home(10);
+    widgets::ClearToast();
+    PutUnseenCard(21);
+    Recordings(30);
+    Look();
+    Check(ToldUnseen() && world::arch_mark_value == 0, "both due: the unseen card's first (" + ToastWords() + ")");
+    widgets::ClearToast();
+    Look();
+    Check(Told() && world::arch_mark_value == 1, "and the archive's after it (" + ToastWords() + ")");
+
+    widgets::ClearToast();
+    world::input_down = true;
+    PutUnseenCard(31);
+    Recordings(0);  // a full 25 under the mark
+    Look();
+    Check(!widgets::ToastShowing() && world::arch_mark_value == 0,
+          "with the card's news waiting the mark still comes down (" + N(world::arch_mark_value) + ")");
+    world::input_down = false;
+    Look();
+    Check(ToldUnseen(), "then it is told");
+
+    widgets::ClearToast();
+    Ready();
+    world::index_stands = false;
+    PutUnseenCard(41);
+    Look();
+    Check(ToldUnseen(), "with what Archive could move not known it is told all the same (" + ToastWords() + ")");
+    world::index_stands = true;
+    PutUnseenCard(0);
+    widgets::ClearToast();
+}
+
+void TestUnseenCardNews()
+{
+    TestUnseenCardTold();
+    TestUnseenCardWaits();
+    TestUnseenCardBeforeArchive();
 }
 
 // The news on Home: once 25 recordings can move, then once at each 25 more, the mark kept through restarts; it waits for whatever the glass holds.
@@ -4890,6 +5008,7 @@ void RunChecks()
     RunFormatChecks();
     RunCardAndArchiveChecks();
     RunScanChecks();
+    TestUnseenCardNews();  // last, so no earlier scene's frame moves
 }
 
 // LVGL's memory, the host display and the two input devices bound to one group.

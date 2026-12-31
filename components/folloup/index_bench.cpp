@@ -1,13 +1,17 @@
-// The archive's bench word (APP_ARCHITECTURE §4): the index set aside as a wake from the chip's light sleep sets it
-// aside, with no sleep, so the next write scans the card on the refresh worker and logs the stack it left; Archive
-// driven, counted and undone with no Settings button; and the card's folders listed and timed, changing nothing.
+// The archive's bench word (APP_ARCHITECTURE §4): a check of the card asked for as a wake from the chip's light sleep
+// asks for one, with no sleep; Archive driven, counted and undone with no Settings button; and the card's folders
+// listed and timed, changing nothing.
 //
-//   index forget     sets the index aside; answers `@index forgotten`
-//   index count      answers `@index archivable <n>`, what Archive would move now, -1 when the card is not read
+//   index forget     asks for a check, which the live model's status task runs within its 2 s poll and the archive
+//                    logs; answers `@index forgotten`
+//   index forget told erases which cards were told of as not seen before (unseen_card.h), so the next boot with one in
+//                    tells it again; answers `@index told forgotten`
+//   index count     answers `@index archivable <n>`, what Archive would move now, -1 with no index of the card
 //   index archive    starts Archive on its own task; answers `@index archive started`, then `@index archive moving
 //                    <moved> of <total>` before each hold after the first and `@index archive <outcome> <moved> of
 //                    <total>` at the end
-//   index restore    moves every recording in the card's archive back to its list; answers `@index restored <n>`
+//   index restore    moves every recording in the card's archive back to its folder, then starts a Scan files, which
+//                    lists them; answers `@index restored <n>`, before that scan ends
 //   index scan       lists the card's recordings and todos folders with FatFS, one hold of the bus each, opening no
 //                    file, then finds its first and last file again by name, as opening one would; answers
 //                    `@index scan <folder> <files> files in <ms> ms, <sized> sized, <dated> dated, first <name>
@@ -19,8 +23,8 @@
 //                    the same line with how it ended, `done`, `none`, `stopped`, `nocard`, `pulled` or `failed`
 //   index scan stop  stops it; answers `@index scan files stopping`
 //
-// Any other line answers `@index error <why> (try: index forget|count|archive|restore|scan [files|stop])` and changes
-// nothing. `forget` and `count` read no card: they take only the archive's own mutex. `restore` reads and moves the
+// Any other line answers `@index error <why> (try: index forget [told]|count|archive|restore|scan [files|stop])` and
+// changes nothing. `forget` and `count` read no card: they take only the archive's own mutex. `restore` reads and moves the
 // card's files on the console's task, five a hold of the bus; `archive` moves them on Archive's. `scan` reads the card
 // on the console's task, and `scan files` on the scan's; neither changes anything on it.
 #include "index_bench.h"
@@ -34,13 +38,14 @@
 #include "esp_err.h"
 #include "recording_archive_service.h"
 #include "storage_service.h"
+#include "unseen_card.h"
 
 namespace folloup::index_bench {
 namespace {
 
 namespace archive = recording_archive_service;
 
-constexpr const char *kUsage = "(try: index forget|count|archive|restore|scan [files|stop])";
+constexpr const char *kUsage = "(try: index forget [told]|count|archive|restore|scan [files|stop])";
 
 // Microseconds as milliseconds to a tenth, or "-" for a time not taken.
 const char *Ms(int64_t us, char *out, size_t size)
@@ -90,8 +95,6 @@ const char *OutcomeName(archive::ArchiveOutcome outcome)
         return "done";
     case archive::ArchiveOutcome::kNothing:
         return "nothing";
-    case archive::ArchiveOutcome::kUnread:
-        return "unread";
     case archive::ArchiveOutcome::kNoCard:
         return "nocard";
     case archive::ArchiveOutcome::kStopped:
@@ -144,6 +147,8 @@ void ConsoleIndex(const char *arg)
     if (std::strcmp(sub, "forget") == 0) {
         archive::InvalidateIndex();
         std::printf("@index forgotten\n");
+    } else if (std::strcmp(sub, "forget told") == 0) {
+        std::printf(unseen_card::EraseTold() ? "@index told forgotten\n" : "@index error the cards told not erased\n");
     } else if (std::strcmp(sub, "count") == 0) {
         std::printf("@index archivable %d\n", archive::CountArchivable());
     } else if (std::strcmp(sub, "archive") == 0) {

@@ -778,19 +778,20 @@ void TestSavedIds()
     world::save_fails_at = 0;
 }
 
-// Archive pressed while a recording waits for its frame to be saved, the index set aside as after a wake: the press
-// asks no read of the card, which would take the one slot the save waits in (lvgl_display::AfterNextFrame), and the
-// save still lands.
+// Archive pressed while a recording waits for its frame to be saved, the card's recordings not known: the press asks
+// for a check of the card and leaves the one slot the save waits in alone (lvgl_display::AfterNextFrame), so the save
+// still lands.
 void TestArchiveWhileSaving()
 {
     Fresh(Card::kHome, false);
     SaveAs(0);
     Check(Phase() == RecordPhase::kSaving && world::FrameWaiting(), "a clip waits for its frame to be saved");
     world::index_stands = false;
-    const int asked = world::refresh_asyncs;
+    const int asked = world::checks_asked;
     int count = 0;
-    Check(folloup::CheckArchive(&count) == folloup::ArchiveRefusal::kUnread && world::refresh_asyncs == asked,
-          "Archive pressed meanwhile is told the card is unread and asks nothing yet");
+    Check(folloup::CheckArchive(&count) == folloup::ArchiveRefusal::kUnchecked && world::checks_asked == asked + 1 &&
+              world::FrameWaiting(),
+          "Archive pressed meanwhile is told the card is not checked, and asks for the check");
     const size_t on_card = world::listing.size();
     Land();
     Check(Phase() == RecordPhase::kIdle && world::listing.size() == on_card + 1,

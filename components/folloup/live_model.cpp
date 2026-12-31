@@ -54,6 +54,7 @@
 #include "timezone_service.h"
 #include "todos.h"
 #include "transcription_service.h"
+#include "unseen_card.h"
 #include "vibe.h"
 #include "web_portal.h"
 #include "widgets/status_bar.h"
@@ -71,8 +72,8 @@ constexpr uint32_t kStatusPeriodMs = 60 * 1000;
 // Card detect is read this often: one GPIO read, and the bus only when the card came or went — a card that will not
 // mount is tried once, not on every read.
 constexpr uint32_t kCardPollMs = 2000;
-// It mounts a card, scans the archive and runs home::Apply, and lists the card and runs a list screen's Apply, which
-// lay out and draw Home and the timeline: 8192 bytes, 5064 of them never used after a listing it drew Follow-ups for
+// It mounts a card, checks it and runs home::Apply, and lists the recordings and runs a list screen's Apply, which lay
+// out and draw Home and the timeline: 8192 bytes, 5064 of them never used after a listing it drew Follow-ups for
 // and after one it drew Notes for, on a V1.0; the mark after a card comes or goes is still to read on the board
 // (FOLLOUP_UI_PORT §19).
 constexpr uint32_t kStatusStackBytes = 8192;
@@ -91,16 +92,15 @@ char s_weekday[12] = "";
 char s_date[20] = "";
 // Whether the warning that a mounted card's archive was not read has been logged since it last was.
 std::atomic<bool> s_unread_logged = false;
-// Whether the archive's counts are the mounted card's: false from a boot or a card coming or going until a scan of it
-// reads, which tells OnArchiveChanged. The archive keeps its last good counts through a failed scan, so a card swapped
-// for one whose scan fails would otherwise show the old card's counts (FOLLOUP_UI_PORT §19). Last writer wins across
-// the tasks that scan or save; it marks the counts, and guards nothing.
+// Whether the archive's counts are the mounted card's: false from a boot or a card coming or going until its index is
+// taken up, which tells OnArchiveChanged. The archive keeps its last good counts through a failed check, so a card
+// swapped for one that fails would otherwise show the old card's counts (FOLLOUP_UI_PORT §19). Last writer wins across
+// the tasks that check or save; it marks the counts, and guards nothing.
 std::atomic<bool> s_archive_read = false;
-// The boot made the index from the flash's copy, so StartStatus starts the card's read behind it. Main task only.
-bool s_read_behind_copy = false;
 
-// A failed scan on a mounted card leaves Home with no counts and no banner, which the glass cannot tell from an empty
-// archive: the log says so, once until a scan reads it (FOLLOUP_UI_PORT §19, the known gaps).
+// A mounted card that failed its check, with no index of it known, leaves Home with no counts and no banner, which the
+// glass cannot tell from an empty archive: the log says so, once until it is read (FOLLOUP_UI_PORT §19, the known
+// gaps).
 void WarnIfUnread(bool mounted, bool available)
 {
     if (!mounted || available) {
@@ -398,13 +398,10 @@ unsigned SwapLists(const Listing &listing)
 // A write the card took, on LVGL's task with the lock held: the lists were changed in place. Its own event, when no
 // other came with it, leaves the lists not due, so a write costs no listing. It takes the one event after the write as
 // the write's own only while the archive's index stands: the archive then told its handler before the write returned,
-// from its index. When the index could not follow, the archive scans on its worker, one it starts or the one already
-// running, which scans again; its later event leaves the lists due. A worker that could not start tells the handler
-// before the return with the index set aside, which leaves them due too: one listing on the status task, which reads
-// the card and makes the index again. A worker whose scan fails tells nothing: the lists keep the write in place.
-// `relist`: a write that adds a row to a list, which only a listing can build, leaves the lists due; the archive's
-// index serves that listing with no read of the card (APP_ARCHITECTURE §12), and the lists it changed in place draw
-// the same then, so cost no refresh.
+// from its index. When the index could not follow, a check of the card is due, and the status task makes the lists due
+// for it (TakeCheckAsked). `relist`: a write that adds a row to a list, which only a listing can build, leaves the
+// lists due; the archive's index serves that listing with no read of the card (APP_ARCHITECTURE §12), and the lists it
+// changed in place draw the same then, so cost no refresh.
 void Wrote(uint32_t events_before, bool relist = false)
 {
     ++s_list_writes;
@@ -1102,9 +1099,9 @@ bool FormatRunning()
 }
 
 // On the status task: a format's outcome ends the request, once the worker has let the card go, so the card's space
-// is read with it and Settings draws both in one refresh. After a format the archive is empty, counted with no scan,
+// is read with it and Settings draws both in one refresh. After a format the archive is empty, counted with no read,
 // and its event relists the card and redraws Home, and the summaries go, as the old's app_shell reset both. A failed
-// format may have wiped the card all the same, so the archive is scanned again: the old kept its counts. A failure
+// format may have wiped the card all the same, so the card is checked: the old kept its counts. A failure
 // with the card not found is no card, the old's mapping. No other format can start meanwhile: the request stays
 // started until this ends it, however long the card takes. True when Settings was drawn.
 bool FinishFormatLive()
@@ -1125,7 +1122,7 @@ bool FinishFormatLive()
         archive::ResetForFormat();
         summary_service::ResetForFormat();
     } else if (storage_service::GetSnapshot().mounted) {
-        archive::Refresh(true);  // the glass draws meanwhile: a few recordings a hold (APP_ARCHITECTURE §12)
+        (void)archive::CheckCard();
     }
     MarkListsDue();
     StorageReading reading;
@@ -1226,28 +1223,13 @@ void KeepArchiveMark(int mark)
     }
 }
 
-// The press's read of the card, once the frame that says "Still reading" is whole on the glass: the read takes the bus
-// the panel shares, a few recordings a hold, and its first hold would hold the toast's frame back.
-void ReadCardForArchive()
-{
-    if (!archive::Reading()) {
-        archive::RefreshAsync();
-    }
-}
-
-// What a press of "Archive recordings" counts. Not known with no read running — the index set aside, as after a wake
-// from light sleep, or a read behind the flash's copy that failed — nothing else would read the card until the next
-// write, so the read is asked for and "Try again soon" is true. One running already, on any task, is left to end
-// (archive::Reading). Asked after the press's frame: the toast is raised after this returns, in the same press,
-// before LVGL draws again. AfterNextFrame has one slot, and the last call wins: with a recording waiting there to be
-// saved the read is left unasked, as Format SD and Archive refuse then (s_record_save_due); a save that lands finds no
-// index standing and has the card scanned on the worker anyway, and one that fails leaves the read to the next press.
-// A later caller that replaces the read leaves it unasked, and the next press asks.
+// What a press of "Archive recordings" counts. Not known on a card in only while its first check runs, or when it
+// failed: the check is asked for again, for the status task's next poll, so the "Try again." the press is told is true.
 int ArchivableNow()
 {
     const int count = archive::CountArchivable();
-    if (count < 0 && !s_record_save_due && storage_service::GetSnapshot().mounted && !archive::Reading()) {
-        lvgl_display::AfterNextFrame(ReadCardForArchive);
+    if (count < 0 && storage_service::GetSnapshot().mounted) {
+        archive::InvalidateIndex();
     }
     return count;
 }
@@ -1327,8 +1309,6 @@ ArchivePhase PhaseOf(archive::ArchiveOutcome outcome, int moved)
         return moved > 0 ? ArchivePhase::kDone : ArchivePhase::kNothing;
     case archive::ArchiveOutcome::kNothing:
         return ArchivePhase::kNothing;
-    case archive::ArchiveOutcome::kUnread:
-        return ArchivePhase::kUnread;
     case archive::ArchiveOutcome::kNoCard:
         return ArchivePhase::kNoCard;
     case archive::ArchiveOutcome::kStopped:
@@ -1384,7 +1364,7 @@ bool PollArchive()
 
 // --- Scan files (APP_ARCHITECTURE §12) ------------------------------------------------------------------------------
 // The scan reads on a task of its own, which tells its numbers with no LVGL lock: they are noted here and landed by a
-// timer of LVGL's own, made at the press, not by the status task, which a card just put in keeps busy for about 24 s.
+// timer of LVGL's own, made at the press, not by the status task, which polls every 2 s and waits on the card.
 // From the press to the outcome every press is dropped (HoldInput); the screen lets its Stop through once "Stop" is
 // on the glass.
 
@@ -1579,7 +1559,8 @@ void PollFileScan(lv_timer_t *)
 constexpr LiveSettings kLiveSettings = {
     ReadSettingsStorage, StartFormatLive, FormatTold,        live_gemini::MarkNewsTold, ArchivableNow,
     StartArchiveLive,    ArchiveTold,     ArchivableCounted, ReadArchiveMark,           KeepArchiveMark,
-    StartFileScanLive,   StopFileScanLive, ShowFileScanLive, FileScanTold};
+    StartFileScanLive,   StopFileScanLive, ShowFileScanLive, FileScanTold,              unseen_card::Untold,
+    unseen_card::MarkTold};
 
 // Home filled from the model and shown. FillHome writes what Home() returns, so it takes the lock a screen reads
 // under — unless Home is not built yet, at boot.
@@ -1604,9 +1585,27 @@ void OnArchiveChanged(const archive::Event &event, void *)
     RedrawHome();
 }
 
-// A card put in or taken out after boot: mounted and scanned, or dropped, and Home redrawn (FOLLOUP_UI_PORT §19, the
-// person's yes of 2026-12-21). A scan's event redraws Home itself; a removal changes no count, so it is drawn here.
-// A scan that fails sends no event, so Home is drawn here too: no banner and no counts, as live_rules has it.
+// Whether the card was one not seen before when its summaries were last read. The main task before kReady, then the
+// status task's.
+bool s_summaries_unseen = false;
+
+bool CardUnseen()
+{
+    uint64_t card = 0;
+    return archive::UnseenCard(&card);
+}
+
+// The card's summaries, or none with the card out or not seen before: after its check, which says which it is.
+void ReadSummaries()
+{
+    s_summaries_unseen = CardUnseen();
+    (void)summary_service::RefreshCachedSummaries();
+}
+
+// A card put in or taken out after boot: mounted and checked, or dropped, and Home redrawn (FOLLOUP_UI_PORT §19, the
+// person's yes of 2026-12-21). A check's event redraws Home itself; a removal changes no count, so it is drawn here.
+// A check that fails draws it here too: the counts of the card's copy in the flash, or no banner and no counts, as
+// live_rules has it.
 bool ReconcileCard()
 {
     if (!storage_service::ReconcileCard()) {
@@ -1614,21 +1613,15 @@ bool ReconcileCard()
     }
     s_archive_read = false;
     MarkListsDue();  // a card taken out sends no event
-    (void)summary_service::RefreshCachedSummaries();  // the new card's summaries, or none with the card out
     const bool mounted = storage_service::GetSnapshot().mounted;
-    if (mounted) {
-        // The glass and keys work through the scan's holds, about 24 s at 206 recordings: the card in is drawn first —
-        // Home's footer and banner with no counts yet, and Settings' space — so Home and Settings never say
-        // "No SD card" meanwhile. The lists are built again only after the scan, by this task: one opened during it
-        // still says so (APP_ARCHITECTURE §12, What is open).
-        RedrawHome();
-        (void)RefreshStorage();
-    }
-    if (mounted && archive::Refresh(true)) {  // a card put in while the glass draws: a few recordings a hold
+    const bool checked = mounted && archive::CheckCard();
+    ReadSummaries();
+    if (checked) {
         return true;
     }
-    s_archive_read = false;  // again: an event of the old card's, late on another task, may have set it meanwhile
-    WarnIfUnread(mounted, false);
+    // Set again: an event of the old card's, late on another task, may have set it meanwhile.
+    s_archive_read = mounted && archive::CountArchivable() >= 0;
+    WarnIfUnread(mounted, s_archive_read);
     RedrawHome();
     return true;
 }
@@ -1688,7 +1681,7 @@ void StatusTask(void *)
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(kCardPollMs));
         if (ReconcileCard()) {
-            // Bytes of this task's stack never used, after its deepest work: a mount, a scan and Home's redraw. A card
+            // Bytes of this task's stack never used, after its deepest work: a mount, a check and Home's redraw. A card
             // comes or goes rarely, so this is logged at info each time, to size the stack from (FOLLOUP_UI_PORT §19).
             ESP_LOGI(kTag, "live_status: %u bytes of stack never used",
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
@@ -1712,21 +1705,31 @@ void StatusTask(void *)
             ESP_LOGI(kTag, "live_status: %u bytes of stack never used, after Settings",
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         }
+        // A check of the card asked for — a wake, a write the index could not follow — is run by the listing it makes
+        // due, on this task: never on the asker's, which is LVGL's.
+        if (archive::TakeCheckAsked()) {
+            MarkListsDue();
+        }
         // The lists are read first, with no lock, so a new day's headers are ready for the tick's refresh.
         if (Draw(BuildLists(), tick || battery_due, battery_due)) {
             // Follow-ups laid out again on this task: its timeline is the deepest drawing this task does.
             ESP_LOGI(kTag, "live_status: %u bytes of stack never used, after the lists",
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         }
-        CountArchive();  // after the lists, whose read of the card makes the archive's index stand
+        CountArchive();  // after the lists, whose check of the card, when one was due, brought the index in step
+        // Scan files listed the card, or a check found it is another one. With a check due, or a format under way, the
+        // archive cannot say yet.
+        if (archive::IndexStands() && CardUnseen() != s_summaries_unseen) {
+            ReadSummaries();
+        }
     }
 }
 
 void ListAtBoot();
 
 // kBoardUp, after the core's devices::Init and before the panel: the card is mounted first and stays mounted
-// (STICKY_HARDWARE_SPECS §7); the archive is scanned here, on the main task, so Home's first frame has its counts with
-// no second refresh (no NVS cache, FOLLOUP_UI_PORT §19).
+// (STICKY_HARDWARE_SPECS §7); the card is checked here, on the main task, so Home's first frame has its counts with no
+// second refresh (no NVS cache, FOLLOUP_UI_PORT §19).
 void StartCard()
 {
     if (const esp_err_t err = storage_service::Init(); err != ESP_OK) {
@@ -1737,25 +1740,19 @@ void StartCard()
     archive::SetEventHandler(OnArchiveChanged, nullptr);
     const int64_t start = esp_timer_get_time();
     s_archive_read = false;
-    // The index's copy in the flash makes Home and the lists at once, and the card is read against it on the archive's
-    // worker, a few recordings a hold of the bus, from StartStatus, once Home's first frame is under way: started here,
-    // the read held the card's lock under this task until it ended. With no copy for this card, the card is read here,
-    // whole (APP_ARCHITECTURE §12).
+    // The card's index in the flash makes Home and the lists, held against one listing of the card's folders. Nothing
+    // reads the rest of the card behind it (APP_ARCHITECTURE §12, The check of the card).
     const bool mounted = storage_service::IsMounted();
-    const bool from_copy = mounted && archive::LoadCache();
-    s_read_behind_copy = from_copy;
-    if (!from_copy && mounted) {
-        archive::Refresh();
-    }
+    const bool checked = mounted && archive::CheckCard();
+    s_summaries_unseen = CardUnseen();  // live_summary::Start reads them at kReady
     FillHome();
     ReadBattery(&s_status.battery_percent, &s_status.charging);
     const archive::Snapshot counts = archive::GetSnapshot();
     WarnIfUnread(storage_service::GetSnapshot().mounted, counts.available);
-    ESP_LOGI(kTag, "card %s; %d recordings (%d notes, %d to-dos, %d done, %d follow-ups), scanned in %lld ms%s",
+    ESP_LOGI(kTag, "card %s; %d recordings (%d notes, %d to-dos, %d done, %d follow-ups), %s in %lld ms",
              mounted ? "mounted" : "absent", counts.recording_count, counts.notes_recording_count,
              counts.todo_recording_count, counts.completed_todo_count, counts.follow_up_recording_count,
-             static_cast<long long>((esp_timer_get_time() - start) / 1000),
-             from_copy ? ", from the flash's copy; the card is read behind it" : "");
+             checked ? "checked" : "not checked", static_cast<long long>((esp_timer_get_time() - start) / 1000));
     SetLive(&s_home, &s_status);
     ListAtBoot();
     // Settings' card, read here too so its first build has the card's space; a card busy now is read at a poll.
@@ -1773,10 +1770,9 @@ void StartCard()
 }
 
 // The lists built at the boot, on the main task before any screen, so Follow-ups, Notes and To-dos open on the card's
-// rows. The scan kept its listing as the archive's index, or the flash's copy is it, so this reads no card — but for a
-// scan's listing not kept (a transcript that will not read, with no words to take for it), read in holds. It reads
-// the boot scan's event and the clock's; a later change, the card's read behind the copy included, or this listing
-// failing, is the status task's.
+// rows. The boot's check brought the archive's index in step, so this reads no card, unless that check failed: then it
+// is tried once more here. It reads the boot check's event and the clock's; a later change, or this listing failing, is
+// the status task's.
 void ListAtBoot()
 {
     const int64_t listed = esp_timer_get_time();
@@ -2342,9 +2338,6 @@ void StartGemini()
 
 void StartStatus()
 {
-    if (s_read_behind_copy) {
-        archive::RefreshAsync();  // the card read against the flash's copy StartCard loaded (APP_ARCHITECTURE §12)
-    }
     // Its stack in PSRAM: the card, the battery over I2C and the screens under LVGL's lock; the live model's NVS writes
     // run on the main task, LVGL's and the console's, never here (APP_ARCHITECTURE §11).
     if (xTaskCreateWithCaps(StatusTask, "live_status", kStatusStackBytes, nullptr, kStatusPriority, nullptr,
@@ -2408,6 +2401,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartCard);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, StartWelcome);
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, LoadArchiveMark);
+    app_hooks::OnBoot(app_hooks::Phase::kBoardUp, unseen_card::Load);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartStatus);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartRecorder);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartSummary);

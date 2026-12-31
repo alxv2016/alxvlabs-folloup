@@ -1,35 +1,35 @@
 // The archive of recordings on the MicroSD card: each recording a `<id>.wav`, its metadata `<id>.json` and, once
 // transcribed, its `<id>.txt`, under `recordings/` (Notes and Ideas) or `todos/` (To-dos), a deleted one moved to
-// `trash/<folder>/`; and the counts Home shows, from a scan of the card. Ported from the earlier firmware's
+// `trash/<folder>/`; and the counts Home shows, from the index of them. Ported from the earlier firmware's
 // recording_archive_service with its logic kept, so a card it wrote reads as it is (FOLLOUP_UI_PORT §19); its counts
-// are no longer cached in NVS, and arrive with the index's copy in the flash (LoadCache) or the first scan.
+// are no longer cached in NVS, and arrive with the boot's check of the card (CheckCard).
 //
 // Archive: the person moves the older recordings to `archive/<YYYY-MM>/`, or `archive/undated/`, which nothing on the
 // Sticky reads, from Settings (StartArchive); the Sticky never archives by itself (APP_ARCHITECTURE §12). It keeps the
-// newest kKeptRecordings in the lists' order (Newer), and every older open follow-up and open To-do, so the boot's read
-// of the card, which grows with every recording kept, shrinks again.
+// newest kKeptRecordings in the lists' order (Newer), and every older open follow-up and open To-do, so a scan of the
+// card's files, which grows with every recording kept, shrinks again.
 //
-// Threads: every call but GetSnapshot, SetEventHandler and TagName runs its SD I/O on the caller's task, through
-// storage_service::RunWithMountedFilesystem, with the shared bus held. Refresh scans synchronously on the caller's task
-// — the boot scan runs at kBoardUp on the main task when the flash holds no copy; RefreshAsync runs one on a worker of
-// its own, as the read behind a copy does. Archive (StartArchive) moves files on a task of its own, `arc_move`, and
-// follows the index there after each hold. Settings starts it only with input held, so no write from LVGL's task lands
-// meanwhile. The bench's `index archive` holds none: a walk that sends it presses and records nothing until it ends.
-// Scan files (StartScan) reads the card on a task of its own too, `arc_scan`; a write that lands meanwhile is kept.
+// The index: the archive keeps, in PSRAM, the recordings the Sticky lists, each with its metadata, its transcript's
+// snippet (SnippetOf) and its two small files' sizes and dates, never the whole words; and every write (SaveClip,
+// SaveTranscript, DeleteRecording, the Mark* calls, UpdateRecordingTag) brings it in step with what it wrote and takes
+// the counts from it; the old rescanned the card after each write (APP_ARCHITECTURE §12, FOLLOUP_UI_PORT §19 rule 3).
+// Its copy in the flash, one for each of the eight cards used last, outlives a power-off.
 //
-// The index: the archive keeps, in PSRAM, the recordings as the last whole listing read them, each with its metadata,
-// its transcript's snippet (SnippetOf) and its two small files' sizes and dates, never the whole words; and every write
-// (SaveClip, SaveTranscript, DeleteRecording, the Mark* calls, UpdateRecordingTag) brings it in step with what it wrote
-// and takes the counts from it, with no rescan; the old rescanned the card after each write (APP_ARCHITECTURE §12,
-// FOLLOUP_UI_PORT §19 rule 3). ListRecordings gives the index while it stands and the card is mounted, reading no card;
-// it reads the card when there is none — before the first listing or scan, after a format, a remount of the card
-// (storage_service::MountGeneration), InvalidateIndex, or a write that failed or that the index could not follow.
-// Such a write's scan runs on RefreshAsync's worker, never on the writer's task: the one exception to the caller's-task
-// rule above. The worker tells the handler of the write, unless its scan fails; a scan already running scans once more
-// after it, so the counts hold a write that landed after its read of the card. A scan (Refresh, RefreshAsync) is a
-// whole listing, which becomes the index, so the boot reads each recording once. Writes come from one task at a time
-// (LVGL's, in FolloUp): a write follows the index after it lets the card go, so writes from two tasks could land in
-// the index out of order. The event handler runs on the task that changed the archive, and may be called with the
+// The check (CheckCard): one listing of the card's folders, no file opened, held against the index. A recording gone
+// from the card leaves it, one whose files changed is read again, and one the index never had is left out: only Scan
+// files (StartScan) reads a whole card. It runs at the boot and as a card is put in, and it is due after a wake
+// (InvalidateIndex), after a write that failed, and after one that no standing index could follow: then the next
+// ListRecordings runs it, never the writer's task. One check runs at a time.
+//
+// Threads: every call but GetSnapshot, SetEventHandler and TagName that reads or writes the card does so on the
+// caller's task, through storage_service::RunWithMountedFilesystem, with the shared bus held. A check runs on the task
+// that asks for it — the main task at kBoardUp, then the status task, the summary's or Archive's — and never on LVGL's:
+// it can wait for another. Archive (StartArchive) moves files on a task of its own, `arc_move`, and follows the index
+// there after each hold. Settings starts it only with input held, so no write from LVGL's task lands meanwhile. The
+// bench's `index archive` holds none: a walk that sends it presses and records nothing until it ends. Scan files reads
+// the card on a task of its own too, `arc_scan`; a write that lands meanwhile is kept. Writes come from one task at a
+// time (LVGL's, in FolloUp): a write follows the index after it lets the card go, so writes from two tasks could land
+// in the index out of order. The event handler runs on the task that changed the archive, and may be called with the
 // LVGL lock held when that task is LVGL's.
 
 #pragma once
@@ -170,8 +170,8 @@ struct SaveResult {
     std::string error_message = {};
 };
 
-// The counts over the archive, from the index: the flash's copy or the last scan that read the whole card, kept in step
-// by every write. `available` is false until one has; a scan that fails keeps the counts it had.
+// The counts over the index, kept in step by every write. `available` is false until the first card's index is taken up;
+// a check that fails keeps the counts it had.
 struct Snapshot {
     bool initialized = false;
     bool available = false;
@@ -187,59 +187,47 @@ struct Event {
     Snapshot snapshot = {};
 };
 
-// Runs on the task whose write, scan or move changed the counts — the caller's (LoadCache's too), RefreshAsync's
-// worker, Archive's `arc_move` or Scan files' `arc_scan`. The archive takes no LVGL lock: a handler that draws takes
-// lvgl_display::Lock() itself, which is recursive, so a write from LVGL's task with the lock held calls it with the
-// lock held.
+// Runs on the task whose write, check, scan or move changed the counts — the caller's, Archive's `arc_move` or Scan
+// files' `arc_scan`. The archive takes no LVGL lock: a handler that draws takes lvgl_display::Lock() itself, which is
+// recursive, so a write from LVGL's task with the lock held calls it with the lock held.
 using EventHandler = void (*)(const Event &event, void *context);
 
-// Marks the archive initialized with no counts yet; touches no card. Call once at boot, then RefreshAsync for the
-// counts.
+// Marks the archive initialized with no counts yet; touches no card. Call once at boot, then CheckCard for the counts.
 void Init();
 void SetEventHandler(EventHandler handler, void *context);
 Snapshot GetSnapshot();
-// Scans the card on the caller's task: lists it whole, keeps the listing as the index, and adopts the counts; the
-// handler fires once, whether or not they changed. False when the listing failed, and the counts are kept. `in_holds`
-// lists it a few recordings a hold of the bus, so the panel refreshes between holds: for a caller while the glass
-// draws, as the status task after a card put in or a failed format. Without, one hold: the boot's scan with no flash
-// copy, before the panel draws, where it is quicker (APP_ARCHITECTURE §12).
-bool Refresh(bool in_holds = false);
-// Scans, as Refresh does, on a worker task and returns at once; the handler fires only when the counts or their
-// availability changed. A call while a scan is running has the worker scan once more after it.
-void RefreshAsync();
-// After Format SD: the archive is empty, counted without a scan, that card's copy in the flash cleared and the other
+// Checks the card mounted, on the caller's task (APP_ARCHITECTURE §12, The check of the card). For a card not checked
+// under this mount it takes up the index in RAM when that is this card's, else the card's copy in the flash, else an
+// empty index: the card is unseen, and its recordings are not listed until Scan files reads them. Then one listing of
+// the folders, a hold of the bus of about 0.1 s at 208 recordings, and a second hold for what changed, eight
+// recordings at most beside those a write left to it. The handler is told when the index was taken up or changed.
+// False with no card mounted, or when the card failed: the check stays due, and the index taken up stands unchecked.
+bool CheckCard();
+// The mounted card held recordings and no index of it was known when it was checked, so the lists hold only what was
+// saved since: `*card` is storage_service::CardIdentity(), 0 when the card's serial did not read. False once Scan files
+// has read it, and for every other card. Touches no card.
+bool UnseenCard(uint64_t *card);
+// After Format SD: the archive is empty, counted without a read, that card's copy in the flash cleared and the other
 // cards' kept, and the handler fires.
 void ResetForFormat();
 
-// The index's copies in the flash, one for each of the eight cards used last (APP_ARCHITECTURE §12): every change to
-// the index writes its card's, on a task of its own once no change has come for 3 s; a write the flash refused stays
-// due for the next change or FlushCache. At boot, LoadCache makes the copy kept for the card now mounted the index,
-// with its counts, and tells the handler, reading no card: the lists and Home stand from it. Then RefreshAsync reads
-// the card against it, a few recordings a hold of the bus, and makes what it read the index, keeping the recordings
-// written meanwhile as they were written; the handler hears it once that read ends. False, and nothing changed, with
-// no copy for this card, no card, or a copy that does not check: the caller then reads the card (Refresh).
-bool LoadCache();
-// The index stands and the card has been read since the boot: false while the index is the flash's copy alone.
-bool CardRead();
-// A read of the card is running on the refresh worker or asked of it, or a read in holds runs on another task (a
-// listing with the index set aside, Refresh(true), Scan files): RefreshAsync now would only read it again.
-bool Reading();
-// Writes the copy now if a change is due, waiting for no quiet time; true when nothing is due or it was written. The
-// power-off calls it, so a change made just before is not lost. On the board, call it only from a task whose stack is
-// in internal RAM: a flash write turns off the cache PSRAM sits behind.
+// The index's copy in the flash is written on a task of its own once no change to the index has come for 3 s; a write
+// the flash refused stays due for the next change or FlushCache, which writes it now if one is due: true when nothing
+// is due or it was written. The power-off calls it, so a change made just before is not lost. On the board, call it
+// only from a task whose stack is in internal RAM: a flash write turns off the cache PSRAM sits behind.
 bool FlushCache();
 
-// Every recording on the card, Notes, Ideas and To-dos, unsorted, each with its metadata and its snippet: the index
-// while it stands, else a read of the card, which becomes the index unless a write landed while it read or a
-// transcript on the card could not be read with no words in the index set aside to stand for it. A failed read
-// returns an empty list and sets *status, so an empty archive and a failed read can be told apart.
+// Every recording the Sticky lists, Notes, Ideas and To-dos, unsorted, each with its metadata and its snippet: the
+// index, after the check when one is due. *status is an error, and the list empty, with no card mounted or when the
+// card did not check and no index of it is known, so an empty archive and a failed read can be told apart.
 std::vector<RecordingEntry> ListRecordings(esp_err_t *status = nullptr);
-// The card may not be the one the index was read from, with no mount to say so — the chip woke from light sleep, when
-// a card can be swapped with card detect reading in before and after: the next listing reads the card, and the next
-// write scans it. Touches no card.
+// The card may not be the one the index lists, with no mount to say so — the chip woke from light sleep, when a card
+// can be swapped with card detect reading in before and after: a check is due. Touches no card.
 void InvalidateIndex();
-// The index stands for the card now mounted, so a write the card takes follows it and tells the handler before the
-// write returns. False whenever the next listing would read the card (the cases above). Touches no card.
+// Whether a check became due since the last call: a caller that lists the card then lists it again, which runs it.
+bool TakeCheckAsked();
+// The index stands for the card now mounted and no check is due, so a write the card takes follows it and tells the
+// handler before the write returns, and the next listing touches no card. Touches no card.
 bool IndexStands();
 // Moves the recording's files to `trash/<folder>/`, then follows the index (above). True when it is gone from the
 // archive, or already was.
@@ -253,7 +241,7 @@ constexpr size_t kMaxTranscriptBytes = 64 * 1024;
 // read from the card on the caller's task in one hold of the bus, never from the index. The folder the index has it in
 // is tried first, then the other. False, *words untouched: at once, touching no bus, with no card mounted or Format SD
 // running; when neither folder holds the file; when it is empty or over kMaxTranscriptBytes; or when the card fails
-// reading it, never retried after a remount, which would set the index aside (APP_ARCHITECTURE §12).
+// reading it, never retried after a remount, which would need a check of the card (APP_ARCHITECTURE §12).
 bool ReadTranscript(const std::string &recording_id, std::string *words);
 
 // Each rewrites one recording's metadata, then follows the index. False when the recording's `.wav` is not found or the
@@ -265,13 +253,12 @@ bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag);
 // Writes the clip as a new recording, its folder made if the card has none, then follows the index.
 SaveResult SaveClip(const recording_service::RecordedClip &clip, const SaveOptions &options = {});
 // Writes a recording's transcript and sets `has_transcript` in its metadata, then follows the index; with the words
-// saved and the metadata not, it scans the card.
+// saved and the metadata not, a check that reads the recording again is due.
 SaveResult SaveTranscript(const std::string &recording_id, const std::string &transcript);
 
 // How many recordings Archive would move now: those past the newest kKeptRecordings that Archivable lets go, less any
-// the archive refused this boot. -1 when the index does not stand — no card, or the card not yet read — or is the
-// flash's copy not yet read against the card (CardRead), so the caller can tell "nothing to move" from "not known".
-// Touches no card.
+// the archive refused this boot. -1 with no index of the card mounted — no card, or one put in and not yet checked — so
+// the caller can tell "nothing to move" from "not known". Touches no card.
 int CountArchivable();
 
 // How an Archive ended, or that it is still moving.
@@ -279,10 +266,9 @@ enum class ArchiveOutcome : uint8_t {
     kMoving,   // a progress report: `moved` of `total` so far
     kDone,     // every recording picked moved, but any the archive refused (a file of its name there), which stay
     kNothing,  // none to move, or every one picked refused
-    kUnread,   // the index does not stand, or is the flash's copy: the card not yet read
     kNoCard,   // the card went away, before the first move or part way
     kStopped,  // some moved, then one failed
-    kFailed,   // none moved: the first failed
+    kFailed,   // none moved: the first failed, or the card did not check
 };
 
 struct ArchiveProgress {
@@ -296,9 +282,9 @@ struct ArchiveProgress {
 using ArchiveHandler = void (*)(const ArchiveProgress &progress, void *context);
 
 // Moves the recordings CountArchivable counts to `archive/<YYYY-MM>/`, oldest first, five a hold of the bus so the
-// panel refreshes between holds, on a task of its own, then follows the index and tells the event handler once. Each
-// hold's moves are written first to `archive/moving`, so a power cut part way leaves no recording split: the next
-// listing of the card finishes them. False, and the handler never called, when an Archive or a scan is already running
+// panel refreshes between holds, on a task of its own, after a check of the card when one is due, then follows the
+// index and tells the event handler once. Each hold's moves are written first to `archive/moving`, so a power cut part
+// way leaves no recording split: the next check of the card finishes them. False, and the handler never called, when an Archive or a scan is already running
 // or its task could not start.
 bool StartArchive(ArchiveHandler handler, void *context);
 // Archive's work on the caller's task, StartArchive's task body: the host tests call it.
@@ -312,8 +298,8 @@ enum class ScanOutcome : uint8_t {
     kStopped,  // StopScan
     kNoCard,   // no card in as it began
     kPulled,   // the card went away part way
-    kFailed,   // the card failed, was remounted, or read not one of its recordings; or another read or a write the
-               // index could not follow overtook the scan
+    kFailed,   // the card failed, was remounted, or read not one of its recordings; or a check was asked for meanwhile,
+               // as by a write the index could not follow
 };
 
 struct ScanProgress {
@@ -331,19 +317,19 @@ using ScanHandler = void (*)(const ScanProgress &progress, void *context);
 
 // Scan files: reads every recording of `recordings/` and `todos/` again, on a task of its own, in holds of the bus of
 // about 1 s so the panel refreshes between them, and makes what it read the index, with the event handler told once if
-// that changed it or the card had not been read (APP_ARCHITECTURE §12). It waits first for any other read of the card
-// to end. It leaves the index alone until the whole card is read, and at any end but kDone and kNone; a card that
-// failed may have been remounted, which sets the index aside. A recording written meanwhile is kept as it was written.
-// One whose transcript does not read is found, with the words the index held for it, or none. It never reads `archive/`
-// and never writes the card: a move a power cut left half done is finished by the next listing. False, and the handler
+// that changed it (APP_ARCHITECTURE §12). It waits first for a check of the card that is running to end. It leaves the
+// index alone until the whole card is read, and at any end but kDone and kNone; a card that failed may have been
+// remounted, and is then checked. A recording written meanwhile is kept as it was written. One whose transcript does
+// not read is found, with the words the index held for it, or none. It never reads `archive/` and never writes the
+// card: a move a power cut left half done is finished by the next check. False, and the handler
 // never called, when a scan or an Archive is running or its task could not start.
 bool StartScan(ScanHandler handler, void *context);
 // Asks the scan running to stop, which it does once the recording it reads is read; false with none running.
 bool StopScan();
 
 // The bench's way back, never the product's: moves every recording under `archive/*/` back to `recordings/` or
-// `todos/` by its tag, refusing one whose name is already there, then scans the card. Returns how many moved, or -1
-// when the card could not be read.
+// `todos/` by its tag, refusing one whose name is already there, then starts a scan (StartScan), which lists them.
+// Returns how many moved, or -1 when the card could not be read.
 int RestoreArchived();
 
 const char *TagName(RecordingTag tag);

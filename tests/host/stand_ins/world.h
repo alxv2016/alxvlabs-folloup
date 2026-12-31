@@ -30,7 +30,6 @@ namespace archive = recording_archive_service;
 // --- The card and the archive ----------------------------------------------------------------------------------------
 extern bool mounted;                          // a card in and mounted
 extern bool card_changed;                     // what the next ReconcileCard answers
-extern bool refresh_ok;                       // the archive's scan reads the card
 extern std::vector<archive::RecordingEntry> listing;  // the card's recordings, `snippet` holding the
                                               // whole words, which ListRecordings gives as the index's snippets
 extern esp_err_t list_status;                 // what ListRecordings answers
@@ -63,12 +62,12 @@ extern std::vector<std::string> words_reads;
 
 // --- Archive (APP_ARCHITECTURE §12) ----------------------------------------------------------------------------------
 // The stand-in's CountArchivable counts `listing` by the archive's own rule (Newer past kKeptRecordings, Archivable);
-// -1 with no card, or with either of these false. StartArchive keeps the handler: the test moves and ends the Archive.
-extern bool card_read;                        // the card read against the flash's copy (CardRead)
-extern bool index_stands;                     // IndexStands
+// -1 with no card, or with no index of it. StartArchive keeps the handler: the test moves and ends the Archive.
+extern bool index_stands;                     // IndexStands: false, no index of the card and a check of it due
+extern int checks_asked;                      // InvalidateIndex's calls
+extern uint64_t unseen_card;                  // UnseenCard: the card's identity, never listed; 0, one the archive knows
 extern bool archive_starts;                   // what StartArchive answers
 extern int archive_started;                   // StartArchive's calls that took
-extern int refresh_asyncs;                    // RefreshAsync's calls
 bool ArchiveRunning();                        // started and not yet ended
 // The oldest `count` movable recordings leave `listing`, and the handler hears kMoving, as before a hold.
 void ArchiveMoves(int count);

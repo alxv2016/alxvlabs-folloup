@@ -495,9 +495,9 @@ struct KeyNews {
 };
 
 // Archive (APP_ARCHITECTURE §12): where one stands, and how the last ended. kMoving from the yes in "Archive
-// recordings?" to the outcome; kNothing none was left to move, kUnread the card not yet read, kNoCard the card taken
-// out part way, kStopped some moved and not the rest, kFailed none moved.
-enum class ArchivePhase : uint8_t { kIdle, kMoving, kDone, kNothing, kUnread, kNoCard, kStopped, kFailed };
+// recordings?" to the outcome; kNothing none was left to move, kNoCard the card taken out part way, kStopped some moved
+// and not the rest, kFailed none moved.
+enum class ArchivePhase : uint8_t { kIdle, kMoving, kDone, kNothing, kNoCard, kStopped, kFailed };
 
 struct ArchiveRequest {
     ArchivePhase phase;
@@ -559,8 +559,8 @@ bool FileScanning();
 // wake word, a recording, the bench's `route`, auto-sleep and the bench's `sleep now` — asks this, as the threshold
 // toast does. Under the display's lock.
 bool NothingResponds();
-// Why Scan files cannot start now, or kNone when it can: no card, or a recording transcribing. A card still being read
-// is no refusal: the scan waits for that read to end (APP_ARCHITECTURE §12). On LVGL's task.
+// Why Scan files cannot start now, or kNone when it can: no card, or a recording transcribing. A card being checked is
+// no refusal: the scan waits for the check to end (APP_ARCHITECTURE §12). On LVGL's task.
 enum class FileScanRefusal : uint8_t { kNone, kNoCard, kTranscribing };
 FileScanRefusal CheckFileScan();
 // Scan files: started once the press's frame is on the glass, through LiveSettings' `start_scan`. False when it did
@@ -573,10 +573,10 @@ void StopFileScan();
 bool ShowFileScan();
 // The screen has shown the outcome as a toast.
 void MarkFileScanTold();
-// Why Archive cannot run now, or kNone when it can, with `count` the recordings it would move: no card, the card not
-// yet read, a transcription running, or nothing past the newest 100 to move. Asks the card to be read when nothing
-// else will (APP_ARCHITECTURE §12). On LVGL's task.
-enum class ArchiveRefusal : uint8_t { kNone, kNoCard, kUnread, kTranscribing, kNothing };
+// Why Archive cannot run now, or kNone when it can, with `count` the recordings it would move: no card, a card whose
+// recordings are not known, which is then asked to be checked, a transcription running, or nothing past the newest 100
+// to move (APP_ARCHITECTURE §12). On LVGL's task.
+enum class ArchiveRefusal : uint8_t { kNone, kNoCard, kUnchecked, kTranscribing, kNothing };
 ArchiveRefusal CheckArchive(int *count);
 // Archive, once the person confirmed `count`: the moves begin once the wait is on the glass, through LiveSettings'
 // `start_archive`. False when it did not start. MarkArchiveTold: the screen has shown the outcome as a toast.
@@ -587,6 +587,11 @@ void MarkArchiveTold();
 int ArchivableCount();
 int ArchiveToldMark();
 void KeepArchiveToldMark(int mark);
+// The card in holds recordings the lists lack, since the Sticky has never listed it, and the person has not been told:
+// only Scan files brings them in. MarkUnseenCardTold: the card has been told of, once a card, kept through restarts
+// (unseen_card.h). On LVGL's task.
+bool UnseenCard();
+void MarkUnseenCardTold();
 // The screen has shown the key's current news as a toast, or it was dropped: `told`, once for each news, whatever the screen's rebuilds.
 void MarkKeyTold();
 // The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
@@ -610,6 +615,9 @@ struct LiveSettings {
     void (*stop_scan)() = nullptr;
     bool (*show_scan)() = nullptr;
     void (*scan_told)() = nullptr;
+    // UnseenCard's and MarkUnseenCardTold's.
+    bool (*unseen_card)() = nullptr;
+    void (*unseen_told)() = nullptr;
 };
 void SetLiveSettings(const LiveSettings *live);
 

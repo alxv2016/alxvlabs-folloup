@@ -1079,7 +1079,7 @@ ArchiveRefusal CheckArchive(int *count)
     }
     *count = s_live_settings->archivable_now();
     if (*count < 0) {
-        return ArchiveRefusal::kUnread;
+        return ArchiveRefusal::kUnchecked;
     }
     if (TranscriptionRunning()) {
         return ArchiveRefusal::kTranscribing;
@@ -1114,6 +1114,18 @@ void KeepArchiveToldMark(int mark)
 {
     if (s_live_settings != nullptr && s_live_settings->keep_mark != nullptr) {
         s_live_settings->keep_mark(mark);
+    }
+}
+
+bool UnseenCard()
+{
+    return s_live_settings != nullptr && s_live_settings->unseen_card != nullptr && s_live_settings->unseen_card();
+}
+
+void MarkUnseenCardTold()
+{
+    if (s_live_settings != nullptr && s_live_settings->unseen_told != nullptr) {
+        s_live_settings->unseen_told();
     }
 }
 

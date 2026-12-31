@@ -177,7 +177,7 @@ void TestChipSleeps()
     Check(s_device->sleep_chip(), "a light sleep entered and woken returns true");
     Check(s_steps == "silence tick-off hold-touch sleep(touch held) free-touch tick-on forget-index restart-touch ",
           "in order: silence, the tick off, the touch bus held across the sleep, then let go, the tick on, the "
-          "archive's index set aside for a card swapped in the sleep, touch restarted — got: " + s_steps);
+          "archive asked to check the card, which may be another since the sleep, touch restarted — got: " + s_steps);
     Check(!s_touch_held, "the touch bus is let go after the wake");
 }
 
@@ -187,8 +187,8 @@ void TestChipRefused()
     s_sleep_err = ESP_ERR_TIMEOUT;
     Check(!s_device->sleep_chip(), "a light sleep the board refuses returns false");
     Check(s_steps == "silence tick-off hold-touch sleep(touch held) free-touch tick-on forget-index ",
-          "the touch bus let go, the tick on again and the index set aside, since a sleep given up may have slept, "
-          "and touch not restarted — got: " + s_steps);
+          "the touch bus let go, the tick on again and a check of the card asked for, since a sleep given up may have "
+          "slept, and touch not restarted — got: " + s_steps);
     Check(!s_touch_held, "the touch bus is never left held");
     s_sleep_err = ESP_OK;
 

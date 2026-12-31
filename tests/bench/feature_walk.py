@@ -47,7 +47,7 @@ named, since it deletes every recording on the card):
   never lists the clip just saved (a follow-up first waits for the listing that holds it), the task watchdog's report
   (a task held a CPU past 5 s, the glass frozen meanwhile; with no route answer after it, the watchdog is still the
   stop), internal RAM's low under --min-internal or taskLVGL's stack under --min-lvgl-stack. A stop at a limit is the finding, not a failure. The recordings stay on the
-  card, and a last reset (unless --no-reset) reads how many the card holds and how long its boot scan took. Each
+  card, and a last reset (unless --no-reset) reads how many the card holds and how long its boot check took. Each
   reading goes to --csv (in the work folder), the summary to walk.json's `stress`. --resume continues a stopped run
   from walk.json's clip count, the stress phase alone.
 
@@ -142,7 +142,7 @@ LIST_BITS = {"followups": 0x1, "notes": 0x2, "todos": 0x4}
 RUN_WINDOW = ("stopped", "stop_kind", "minutes", "refresh_ms", "listing_ms", "panics", "watchdogs", "card_after",
               "final_checkpoint")
 CARD = re.compile(r"card (mounted|absent); (\d+) recordings \((\d+) notes, (\d+) to-dos, (\d+) done, "
-                  r"(\d+) follow-ups\), scanned in (\d+) ms")
+                  r"(\d+) follow-ups\), (?:not )?checked in (\d+) ms")
 SUMMARY = re.compile(r"live: summary: (\S+) (summarized|failed)(?:: (\S*))?")
 GEMINI = re.compile(r"gemini: key=(\S+) network=(\d) check=(\S+) http=(-?\d+) ready=(\d)")
 LOCKED = re.compile(r"folloup_lock: locked\b")
@@ -719,10 +719,10 @@ class Walk:
             return {"why": why, "card": "not read"}
         g = [int(x) if x.isdigit() else x for x in card.m.groups()]
         out = {"why": why, "card": g[0], "recordings": g[1], "notes_and_ideas": g[2], "todos": g[3], "done": g[4],
-               "followups": g[5], "scan_ms": g[6]}
+               "followups": g[5], "check_ms": g[6]}
         if lists:
             out["listed_ms"] = int(lists.m.group(5))
-        self.say("  card: %d recordings (%d notes and ideas, %d to-dos, %d done, %d follow-ups), scanned in %d ms"
+        self.say("  card: %d recordings (%d notes and ideas, %d to-dos, %d done, %d follow-ups), checked in %d ms"
                  % (g[1], g[2], g[3], g[4], g[5], g[6]))
         return out
 
@@ -2001,7 +2001,7 @@ class FakeSticky:
         self.count("boot")
         notes = len(self.rows("notes"))
         self.emit("ESP-ROM:esp32s3-20210327", "rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)",
-                  "I (300) live: card mounted; %d recordings (%d notes, %d to-dos, %d done, %d follow-ups), scanned in "
+                  "I (300) live: card mounted; %d recordings (%d notes, %d to-dos, %d done, %d follow-ups), checked in "
                   "%d ms" % (len(self.recs), notes, len(self.rows("todos")), sum(r["checked"] for r in self.recs),
                              len(self.rows("followups")), 40 + len(self.recs)),
                   "I (310) live: lists: Follow-ups 0 days, Notes 1 days, To-dos 1 days, Vibe check's ideas 0, "
@@ -2138,8 +2138,11 @@ def selftest():
     m = TRANSCRIBED.search("I (9) live: transcribe: saved, 58 characters, http 200")
     check("a transcription's save parses", m and m.groups() == ("saved", "58", "200", None))
     m = CARD.search("I (3) live: card mounted; 12 recordings (10 notes, 2 to-dos, 0 done, 1 follow-ups), "
-                    "scanned in 4 ms")
+                    "checked in 4 ms")
     check("the boot's card line parses", m and m.group(2) == "12" and m.group(3) == "10" and m.group(7) == "4")
+    m = CARD.search("I (3) live: card mounted; 0 recordings (0 notes, 0 to-dos, 0 done, 0 follow-ups), "
+                    "not checked in 9 ms")
+    check("and so does that of a card not checked", m and m.group(7) == "9")
     m = LISTS.search("I (3) live: lists: Follow-ups 2 days, Notes 3 days, To-dos 1 days, Vibe check's ideas 4, "
                      "listed in 87 ms, changed 0x3, drawn")
     check("a listing's line parses", m and m.group(4) == "4" and m.group(5) == "87")

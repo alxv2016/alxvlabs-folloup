@@ -56,6 +56,7 @@ constexpr int64_t kDay = 24 * 60 * 60;
 // The card, the listing and Gemini, as a case sets them.
 std::string s_mount;
 bool s_card_fails = false;
+bool s_card_unseen = false;  // UnseenCard's: the card was never listed
 std::vector<archive::RecordingEntry> s_listing;
 esp_err_t s_list_status = ESP_OK;
 int s_list_calls = 0;
@@ -135,6 +136,7 @@ TokenCountResult CountTokens(const std::string &prompt)
 }  // namespace gemini_service
 
 namespace recording_archive_service {
+bool UnseenCard(uint64_t *) { return s_card_unseen; }
 std::vector<RecordingEntry> ListRecordings(esp_err_t *status)
 {
     ++s_list_calls;
@@ -519,9 +521,17 @@ void TestRefreshAndReset()
     Check(ss::RefreshCachedSummaries() && ss::GetSnapshot().notes.text == "Your week, in short." &&
               ss::GetSnapshot().todos.available,
           "with the card back its summaries are read again");
+    s_card_unseen = true;
+    (void)ss::RefreshCachedSummaries();
+    snap = ss::GetSnapshot();
+    Check(!snap.notes.available && !snap.todos.available && snap.storage_available,
+          "a card the archive has not seen: its old summaries are not shown over its empty lists");
+    s_card_unseen = false;
+    (void)ss::RefreshCachedSummaries();
+    Check(ss::GetSnapshot().notes.available && ss::GetSnapshot().todos.available, "once it is scanned they are");
     ss::ResetForFormat();
     snap = ss::GetSnapshot();
-    Check(!snap.notes.available && !snap.todos.available && !snap.storage_available && s_events.size() == 3,
+    Check(!snap.notes.available && !snap.todos.available && !snap.storage_available && s_events.size() == 5,
           "a format drops both, and it is told");
 }
 

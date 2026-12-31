@@ -1,8 +1,8 @@
-// The archive's bench word, `index`: `index forget` sets the archive's index aside as a wake from light sleep does, so
-// the bench walks the refresh worker's scan after a write with USB attached, and `index count`, `index archive` and
-// `index restore` count, run and undo Archive with no Settings button. `index scan` times one FatFS listing of the
-// card's folders and finding a file in each by name, and `index scan files` and `index scan stop` run and stop Scan
-// files; none of the three changes the card (APP_ARCHITECTURE §12). The bench build's alone
+// The archive's bench word, `index`: `index forget` asks for a check of the card as a wake from light sleep does, so the
+// bench walks it with USB attached, `index forget told` has the next boot tell again of a card not seen before, and
+// `index count`, `index archive` and `index restore` count, run and undo Archive with no Settings button. `index scan`
+// times one FatFS listing of the card's folders and finding a file in each by name, and `index scan files` and `index
+// scan stop` run and stop Scan files; none of the three changes the card (APP_ARCHITECTURE §12). The bench build's alone
 // (CONFIG_FOLLOUP_BENCH_INDEX_WORD, sdkconfig.bench): a shipped image compiles none of it. Its lines and refusal are
 // tested on the host (tests/host/index_bench_test.cpp).
 

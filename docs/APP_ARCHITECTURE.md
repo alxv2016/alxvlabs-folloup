@@ -28,7 +28,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 | 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
 | 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
-| 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the boot from the index's copy in the flash with the card read behind it, a list's rows built near the page shown, the index a write updates, Archive by hand — and both stress walks' measurements |
+| 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the index kept in the flash, one quick check of the card, a card not seen before, a list's rows built near the page shown, Archive and Scan files by hand — and both stress walks' measurements |
 
 ---
 
@@ -106,9 +106,9 @@ E1–E5.**
 1. `app_hooks::Seal()` — a registration after this is logged and ignored.
 2. `board::Init()` — the power latch first, then the shared SPI bus, both I2C buses, the charger and the buttons —
    then the `kBoardUp` steps, the core's `devices::Init()` first. FolloUp's step mounts the card
-   here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19). It then loads the archive's index
-   from the flash's copy, or scans the card when there is no copy for it. With a copy, the card is read behind it from
-   a `kReady` step, once Home's first frame is under way (§12, The index in the flash).
+   here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19). It then takes the
+   archive's index from the flash and checks the card against it, one listing of its folders (§12, The check of the
+   card).
 3. `board::InitDisplay()` with the SHT40's temperature for the SSD2677's waveform — `lvgl_display` reads it again
    about once a minute while the glass is idle, through the source the shell gives it; the board reads the controller's
    ID and creates the `ssd1677` or `ssd2677` driver. Then `lvgl_display::Start()` — LVGL's task, the display, touch
@@ -163,7 +163,7 @@ main task's stack never used (§11, Measuring).
 **A bench word a shipped image must not hold sits behind a switch of its own in `components/folloup/Kconfig`, which
 defaults to n and is on in `sdkconfig.bench`; its code is compiled only under it.** Such a word takes a secret, drives
 the access point past the person's switch, makes the setup page's time writes, through its route's own work, with
-no phone, or sets the archive's index aside with no sleep. The `folloup` feature's other console words (`route`, `wake`, `mic`, `clock`, `welcome`, `gemini`, `wifi`, `sleep`)
+no phone, or asks for a check of the card with no sleep. The `folloup` feature's other console words (`route`, `wake`, `mic`, `clock`, `welcome`, `gemini`, `wifi`, `sleep`)
 are in every image with no switch: `clock set` among them, which sets the clock through Time's own write, as the person's
 Save does. Under the four switches below, `gemini key` and `gemini forget` are subwords of
 `gemini`, `wifi ap` a subword of `wifi`, and `page` and `index` words of their own.
@@ -173,7 +173,7 @@ Save does. Under the four switches below, `gemini key` and `gemini forget` are s
 | `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` | `gemini key <key>`, `gemini forget` | The Gemini key at the bench (SECRETS §7) |
 | `CONFIG_FOLLOUP_BENCH_AP_WORD` | `wifi ap on\|off` | The stress walk's access point cycles |
 | `CONFIG_FOLLOUP_BENCH_PAGE_WORD` | `page …` | The setup page's time writes, run on the Sticky with no phone (FOLLOUP_UI_PORT §19, The setup page's writes on the bench) |
-| `CONFIG_FOLLOUP_BENCH_INDEX_WORD` | `index count\|archive\|restore\|forget\|scan` | `forget` sets the archive's index aside as a wake does, so the next write's scan runs on the refresh worker with USB attached, where auto-sleep never sleeps the chip and a forced sleep needs a hand on OK. `count`, `archive` and `restore` count, run and undo Archive with no Settings button; `archive` and `restore` move the person's files on the card. `scan` times one FatFS listing of the card's folders and finding each folder's first and last file by name, and changes nothing (§12) |
+| `CONFIG_FOLLOUP_BENCH_INDEX_WORD` | `index count\|archive\|restore\|forget\|scan` | `forget` asks for a check of the card as a wake does, with USB attached, where auto-sleep never sleeps the chip and a forced sleep needs a hand on OK; `forget told` erases from NVS which cards were told of as not seen before. `count`, `archive` and `restore` count, run and undo Archive with no Settings button; `archive` and `restore` move the person's files on the card. `scan` times one FatFS listing of the card's folders and finding each folder's first and last file by name, and changes nothing (§12) |
 
 - **`page` reaches past `web_portal`'s HTTP hop without `web_portal` naming a feature:** its switch selects
   `CONFIG_WEB_PORTAL_BENCH_WRITE`, which has no prompt and compiles `web_portal::BenchTimeWrite` (§10).
@@ -509,6 +509,9 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **The Archive news's last mark is in plain NVS** — the `folloup` feature's live model keeps it under namespace
   `app_state`, key `arch_told`, a `u8` of the last mark told over 25 (`KeepArchiveMark` in `live_model.cpp`; §12). It
   is no secret. An erase forgets it, so "Archive older recordings in Settings." is told again once 25 can move.
+- **The cards told of as not seen before are in plain NVS** — the `folloup` feature's `unseen_card` keeps them under
+  namespace `app_state`, key `scan_told`: a blob of eight 64-bit card identities, the newest first (§12, A card not
+  seen before). They are hashes, and no secret. An erase forgets them, so such a card is told of once more.
 - **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
   (`src/lib/serial.ts` in espressif/esp-launchpad). The device's CH343P, `1a86:55d3`, is not one of them. Launchpad
   shows "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial
@@ -728,20 +731,21 @@ fonts, is an ordinary cache read and is safe.
 | Task | Stack | Where | Why |
 | --- | --- | --- | --- |
 | LVGL's (`esp_lvgl_port`) | 8,192 | Internal | The screens' actions save to NVS on it; power-off writes the index's copy to the flash on it (§12), and its deep sleep starts there |
-| `bench_console` | 4,096 | Internal | `clock set`, `welcome unset` and `gemini key` write NVS |
+| `bench_console` | 4,096 | Internal | `clock set`, `welcome unset`, `index forget told` and `gemini key` write NVS |
 | `wifi_transition` | 8,192 | Internal | Saves and forgets networks in NVS |
 | `portal_save` | 4,096 | Internal | The setup page's key save and delete, and its time's zone and clock, write NVS; made for one save and gone after it |
 | `wifi_callbacks` | 6,144 | Internal | Runs the listeners' code; none writes NVS today, and internal keeps a listener free to save |
 | `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
 | `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |
 | `main` | 8,192 | Internal | ESP-IDF's; the boot reads NVS on it |
-| `live_status` | 8,192 | PSRAM | The card, the battery and the screens under LVGL's lock; Vibe check redrawn after a listing reads a new idea on show's words from the card (§12) |
+| `live_status` | 8,192 | PSRAM | The card and its check, the battery and the screens under LVGL's lock; Vibe check redrawn after a listing reads a new idea on show's words from the card (§12) |
 | `gemini_auth` | 8,192 | PSRAM | The key is a RAM copy |
-| `transcription`, `summary` | 8,192 each | PSRAM | The key is a RAM copy; the clip is in PSRAM, the summaries and each source's words on the card |
-| `storage`, `arc_refresh` | 6,144 each | PSRAM | The SD card, never the flash; `arc_refresh` also fills Home under the LVGL lock after a scan, and logs the stack it left at each worker's end: at least 3,296 B never used after a write's scan on a V1.0 at 205 recordings, in three runs after `index forget` (`[MEAS]` 2026-12-29), and 2,232 B after the read behind the flash's copy at 208 (`[MEAS]` 2026-12-31). LVGL's task renders Home, so a hidden Home costs this stack the same, read from the code |
+| `transcription`, `summary` | 8,192 each | PSRAM | The key is a RAM copy; the clip is in PSRAM, the summaries and each source's words on the card. `summary` runs the check of the card when one is due as it lists its sources, and Home is then filled on it (§12) |
+| `storage` | 6,144 | PSRAM | The SD card, never the flash |
+| `arc_load` | 4,096 | Internal | Reads a card's index from the flash for a check, which waits for it (§12, The index in the flash); a flash read turns off the cache PSRAM sits behind; priority 2. It kept 2,344 B never used at the least, reading an index of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
 | `arc_cache` | 4,096 | Internal | Writes the index's copy to the flash, and a flash write turns off the cache PSRAM sits behind; priority 1. It kept 2,064 B never used (`[MEAS]` 2026-12-31, a V1.0) |
-| `arc_move` | 6,144 (`kRefreshTaskStack`) | PSRAM | Archive's moves: the SD card only, never the flash; priority 2 |
-| `arc_scan` | 6,144 (`kRefreshTaskStack`) | PSRAM | Scan files' reads: the SD card only, never the flash; it also fills Home under the LVGL lock when the event handler is told (§12, Scan files); priority 2. It kept 2,628 B never used over a scan of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
+| `arc_move` | 6,144 (`kCardTaskStack`) | PSRAM | Archive's moves: the SD card only, never the flash; priority 2 |
+| `arc_scan` | 6,144 (`kCardTaskStack`) | PSRAM | Scan files' reads: the SD card only, never the flash; it also fills Home under the LVGL lock when the event handler is told (§12, Scan files); priority 2. It kept 2,628 B never used over a scan of 209 recordings (`[MEAS]` 2026-12-31, a V1.0) |
 | `record_capture`, `mic_record` | 4,096 each | PSRAM | I2S into PSRAM |
 | `epaper_scan` | 4,096 | PSRAM | The panel bus, through its DMA chunks |
 | `eink_input` | 3,072 | PSRAM | GPIO and the GT911 over I2C |
@@ -754,7 +758,7 @@ fonts, is an ordinary cache read and is safe.
   `idf_additions.c`). The stress walk's low shows whether that moment ever comes near the floor.
 
 - **A driver's interrupt must not be IRAM-flagged while a PSRAM-stack task keeps that driver's transactions on its
-  stack.** The shared SPI bus is the case: `epaper_scan`, `storage`, `arc_refresh`, `arc_move` and `arc_scan` hold
+  stack.** The shared SPI bus is the case: `epaper_scan`, `storage`, `live_status`, `summary`, `arc_move` and `arc_scan` hold
   `spi_transaction_t`s on PSRAM stacks, and the SPI master's interrupt reads them. With no `ESP_INTR_FLAG_IRAM` it is
   masked during a flash write, so `InitSharedSpi` never sets the flag.
 
@@ -803,14 +807,12 @@ walk on both builds, shipping configuration, 10 loops).
 
 ## 12. Recordings at scale
 
-**The boot stands Home and the lists up from a copy of the index in the flash, and reads the card behind them; the
-card keeps every recording until the person archives the older ones.** Notes, To-dos and Follow-ups are each built
-in under 0.9 s at every count measured, and a save takes at most 1.2 s. The card's read still grows with the card,
-about as n². Every read of the recordings made while the glass draws runs in holds, and a screen waits at most for
-the hold under way (Reads in holds, below). Only a boot with no
-copy scans the card in one hold, before any screen. The Sticky never moves a recording by itself: Archive in Settings
-moves those older than the newest 100, the open ones apart, to a folder on the card that nothing on the Sticky reads
-(Archive, below). Each cost comes from the code's shape.
+**The Sticky lists the recordings from an index it keeps, checks the card against it with one listing of the folders,
+and reads a recording's own files only when they are asked for.** Nothing reads the whole card but Scan files, which
+the person starts. Notes, To-dos and Follow-ups are each built in under 0.9 s at every count measured, and a save
+takes at most 1.2 s. The Sticky never moves a recording by itself: Archive in Settings moves those older than the
+newest 100, the open ones apart, to a folder on the card that nothing on the Sticky reads (Archive, below). Each cost
+comes from the code's shape.
 
 - **A list builds only the rows near the page shown.** `widgets::SetTimeline` keeps a copy of every recording, its
   words in LVGL's heap (§11), with no bound on their number. 999 rows cost 145 KB of that heap, against 5.2 MB with
@@ -819,12 +821,11 @@ moves those older than the newest 100, the open ones apart, to a folder on the c
   A page turn builds what comes into that window and deletes what leaves it. A row costs about 30 to 60 ms to
   build: with a row for every recording, Notes at 67 rows took 3.7 s, and at 71 held LVGL's task past the 5 s task
   watchdog (the first walk, below).
-- **The boot reads the flash's copy, and the card only when there is no copy for it.** With a copy, Home and the
-  lists stand from it and the card is read behind them; with none, the boot scans the card before any screen
-  (`StartCard` in `live_model.cpp`; The index in the flash, below).
+- **The boot takes the index from the flash and checks the card against it before any screen** (`StartCard` in
+  `live_model.cpp`; The check of the card, below). Nothing is read behind Home.
 - **A recording shown whole reads its own words from the card as it is shown**, one file in one hold of the bus,
   never a listing (`archive::ReadTranscript`; FOLLOUP_UI_PORT §19, Whole words, has who reads, when, and the
-  measured times). The read is never retried after a remount, so a bad file never sets the index aside. The index
+  measured times). The read is never retried after a remount, so a bad file never costs a check of the card. The index
   holds a snippet of each transcript, more than a row shows and never the whole (`archive::SnippetOf`).
 
 A list keeps up with the card: the listing that holds a new clip comes a median of 0.97 s after its save, over 75
@@ -835,76 +836,85 @@ PSRAM about 1.2 KB, both measured with whole transcripts in the index. Each boot
 card (What is open). Nothing on the glass overlaps or is cut:
 every list pages its rows, and only its counter grows ("1 of 40").
 
-### The index across a mount and a wake
+### The check of the card
 
-**The index stands for one mount of the card; after a wake, the first write, Archive press or listing has the card
-read again, in holds.**
+**One listing of the card's folders, with no file opened, tells whether the card is as the index says**
+(`archive::CheckCard`; `[P]` 2026-12-30, "A quick check at boot is ok if it's quick").
 
-- **The archive keeps an index of the card, and a write updates it in place.** The index is the last whole listing,
-  in PSRAM: each recording's metadata, its transcript's snippet, and the size and date of its `.json` and `.txt`,
-  taken from the folder's own entries. Each write brings it in step and takes the counts from it, and a listing after the first reads it, not
-  the card (`recording_archive_service.h`; FOLLOUP_UI_PORT §19, Rules, rule 3). A scan is itself a whole listing,
-  kept as the index.
-- **What sends the next listing to the card again:** a format, or a write that failed or that the index could not
-  follow. A listing that could not read a transcript on the card is kept as the index only when the index set aside
-  holds that recording's snippet, under the same file name on the same card.
-- **A write the index cannot follow needs a scan, on the archive's refresh worker**, never on the writer's task,
-  which is LVGL's: one read of a full card outlasts the task watchdog.
-- **A mount sets the index aside.** `storage_service::MountGeneration()` counts every mount and unmount, and the
-  index is served and followed only under the mount that read it. A wake from the chip's light sleep sets it aside
-  too (`recording_archive_service::InvalidateIndex()`, from `live_sleep.cpp`), because a card swapped while the chip
-  sleeps reads in at both ends and is never remounted. A card swapped between two of the status task's 2 s card
-  polls (`kCardPollMs` in `live_model.cpp`, calling `storage_service::ReconcileCard()`), with no mount between, is
-  the one case the index cannot see. Read from the code and not tried on a board, the index then serves the old
-  card's rows until it is next set aside.
+The index holds, in PSRAM, each recording's metadata, its transcript's snippet, and the size and date of its `.json`
+and `.txt`. Every write brings it in step and takes the counts from it, so a listing after a write reads the index and
+not the card (`recording_archive_service.h`; FOLLOUP_UI_PORT §19, Rules, rule 3).
 
-### Reads in holds
+| On the card | What the check does |
+| --- | --- |
+| A recording as the index has it | Nothing: its files are not opened |
+| A recording whose files changed | Reads it again, in a second hold of the bus. It reads eight at most (`kMostChanged`), beside those a write left to it; the rest keep their old stamps, so the next check finds them |
+| A recording the index lists, gone from the card | Leaves the index |
+| A recording the index never had | Is left out, and only counted in the log: Scan files alone brings it in |
+| A file that is there and cannot be read | Keeps what the index has of it, or nothing, and is left to the next check (`kUnreadStamp`). Those the index has take only the places of the eight that other changes leave, first by name |
+| A `.json` that reads and holds no metadata | Its recording leaves the index, as in Scan files |
 
-**Every read of the recordings made while the glass draws takes the bus in short holds, a few recordings each or, for
-Scan files, about 0.9 s of them, so the glass and keys keep working and a screen waits at most for the hold under
-way.**
+- **It runs at the boot, as a card is put in, and after a failed format.** The boot's runs on the main task before any
+  screen; the others on the status task. One that is due can also run on `summary` or `arc_move`, as a summary lists
+  its sources or Archive starts.
+- **It is due after a wake and after a write the index could not follow.** `InvalidateIndex()`, from `live_sleep.cpp`,
+  asks for it after a light sleep: a card swapped while the chip sleeps reads in at both ends and is never remounted.
+  A write that fails, or lands with no index of the card, asks too, and its recording is then read whatever its stamps
+  say. The status task hears of it at its next 2 s poll (`TakeCheckAsked`) and lists the card, which runs the check.
+- **One check runs at a time**, never on LVGL's task, since it can wait for another. A recording written meanwhile
+  keeps what the write gave it.
+- **A check that fails leaves the index it has in use, still to be checked.** With no index of the card, Home shows no
+  counts and Archive answers "Couldn’t archive. Try again." and asks for the check.
+- **The index stands for one mount of one card.** `storage_service::MountGeneration()` counts every mount and unmount.
+  After another mount the check takes up the index in RAM when it is that card's, else the card's copy in the flash,
+  else an empty one. A card swapped between two of the status task's card polls, with no mount between, is the one
+  case it cannot see: the old card's rows stay until the next check. Read from the code.
 
-- **The worker reads the card in holds** (`ListEntriesInHolds`, on `arc_refresh`): the names in one hold, then
-  `kCheckPerHold` (8) recordings a hold, with a rest of `kCheckRestMs` (50 ms) before each. The glass and keys keep
-  working between holds, and a write waits for the bus no longer than the hold under way. A remount between holds
-  drops the read. The listing becomes the index, so the listing that follows it reads no card, unless a write
-  overtook the read.
-- **Every other read while the glass draws takes the same holds.** A listing can find the index set aside before
-  the worker's read has made it: the lists due from a new day, a saved zone or a write that adds a row, a summary
-  asked for, or a write that overtook the held read. It reads the card in holds on its caller's task, the status task
-  or the summary task (`ListRecordings`). So does `archive::Refresh(true)`, for a card put in and after a failed
-  format; the boot's `archive::Refresh()` with no flash copy reads in one hold, faster, before the panel draws.
-- **`archive::Reading()` is true through any read in holds**, on any task, so an Archive press meanwhile answers
-  "Still reading" and starts no second read.
-- **A card put in is drawn before its scan:** Home with the card in and no counts, and Settings with its space; the
-  counts land when the scan ends. The lists are built again after the scan, so a list opened during it still says
-  "No SD card" (What is open).
-- **Why holds** (`[P]` 2026-12-30, "Read in holds (Recommended)"): one hold for the whole read kept the glass still
-  15.2 to 15.7 s at 206 recordings (`[MEAS]` 2026-12-30, the V1.0, after `index forget`, §4).
-- **What holds cost after a wake:** at 208 recordings, the index it makes is in the flash 21.3 s after it starts. It
-  takes 31.9 s, in holds of up to 2.27 s, when the lists are due as it begins: their own listing then reads the card
-  beside it (What is open). Holds are longer the further into a folder. The ring moves at a press during the read
-  (`[MEAS]` 2026-12-31, the V1.0, after `index forget` and a follow-up mark, the bench build, one read each). A
-  second Archive press during a read answers "Still reading" and starts no second read (`[MEAS]` 2026-12-30).
+What it costs, on a V1.0 at 209 recordings, with the bench build (`[MEAS]` 2026-12-31):
+
+| What | Time | Runs |
+| --- | --- | --- |
+| The index read from the flash | 11 ms | 7 boots |
+| The boot's check, nothing changed on the card | 137 ms | 7 boots |
+| A check while the Sticky is in use, after `index forget` | 179 and 181 ms | 2 |
+| The boot's check of a card not seen before | 133 ms | 2 boots |
+| From the reset to Home's first frame whole on the glass, 1.58 s of it the refresh | 4.75 s; 4.72 s with a card not seen before | 7 and 2 boots |
+
+### A card not seen before
+
+**A card the Sticky has no index of is treated as empty until the person scans it** (`[P]` 2026-12-30: "A card the
+sticky has never seen should be treated like an empty card"). Its recordings stay on it untouched, and new ones are
+saved beside them and listed. A restart after such a save is the exception (What is open).
+
+- **One toast says so, once a card:** "Recordings on the card." then "Scan files in Settings." (`[P]` 2026-12-30, "One
+  toast per card"; FOLLOUP_UI_PORT §15, Archive recordings, has when it waits). An empty card says nothing.
+- **The cards told are kept through restarts** in NVS `app_state/scan_told`: the identities of the last eight, the
+  newest first (`unseen_card.h`). A card whose serial does not read is told once a boot and not kept.
+- **A card is unseen** when it holds recordings and neither RAM nor the flash has its index: one filled elsewhere, one
+  whose copy lost its slot to eight others, or one formatted elsewhere since. A copy in the flash that is damaged
+  counts as none. When the task that reads the flash cannot start, the check fails instead, and says nothing of the
+  card.
+- **Its old summaries are not shown either** (`summary_service::RefreshCachedSummaries`), as they are of recordings the
+  lists do not hold. The status task reads them within 2 s of a Scan files that lists the card. One summarized
+  meanwhile takes the place of that kind's old one on the card, and shows until the card is taken out; put back, it
+  shows again once scanned.
+- **Recordings copied onto a known card** on a computer are not listed and not told, only counted in the log. Scan
+  files brings them in.
 
 ### The index in the flash
 
-**The flash's `idxcache` partition keeps a copy of the index for each of the eight cards used last, so a boot shows
-Home from its card's copy and reads the card behind it** (`index_cache.h`; `partitions.csv`, 8 MB at `0x1800000`). The person's direction of 2026-12-30: "treating
-the 32mb flash as a fast load drive while SD for storage … SD will load the rest in the background" (`[P]`). The card
-stays the record; the copy only saves the boot its wait.
+**The flash's `idxcache` partition keeps a copy of the index for each of the eight cards used last, so a boot has its
+card's index with no file read** (`index_cache.h`; `partitions.csv`, 8 MB at `0x1800000`). The person's direction of
+2026-12-30: "treating the 32mb flash as a fast load drive while SD for storage" (`[P]`). The card stays the record.
 
 | What | The rule |
 | --- | --- |
-| A boot with a copy | `archive::LoadCache()` makes the copy for the card mounted the index, with its counts, and tells the handler, so Home and the lists stand from it with no read of the card: 10 ms at 208 recordings (`[MEAS]` 2026-12-31, the V1.0). `StartStatus`, at kReady once Home's first frame is under way, starts `archive::RefreshAsync()`, which reads the card against it on the worker. Home's first frame comes at 4.6 s from reset, on every boot read, against 16.4 s with no copy (`[MEAS]` 2026-12-31, the V1.0, 208 recordings). Started at kBoardUp, with no rest between holds, that read held the card's lock under the main task until it ended, and Home came at 23.6 s. |
-| A boot with none | The first boot of a card, or a copy that does not check: the boot scans on the main task before any screen, a whole listing kept as the index, and the copy is written from it. That scan reads each recording once: two reads, a count and then a listing, took 5.5 s and 10.9 s at 203 recordings (`[MEAS]`, after_fixes/walk.json's `card_after`), against 1.9 s and 3.8 s at 114 (walk.json's), and the one read 11.4 s at 208, with Home at 16.4 s from reset (`[MEAS]` 2026-12-31, the V1.0). |
+| How it is read | By the check, when RAM holds no index of the card mounted, on a task made for the read, `arc_load`: a flash read turns off the cache PSRAM sits behind, and checks run on tasks whose stacks are there. |
 | What it holds | The index as it stands — each recording's folder, id, metadata, snippet and its two files' sizes and dates, encoded by `recording_archive_service.cpp` with no counts, which a load derives from the index (`CountIndex`), and checked by a CRC over the whole: 27,798 B at 208 recordings, about 134 B a recording (`[MEAS]` 2026-12-31). A half holds 508 KB: with every snippet full, about 3,000 recordings in one-byte characters and 1,500 in four-byte ones `[D]`. |
-| Whose it is | One card's: `storage_service::CardIdentity()`, a hash of the card's CID, its capacity and its volume's serial number, read at mount. A format makes a new serial from the date and time, so a card formatted elsewhere is a card not seen, and its boot scans. With the clock not set, two formats can make the same one. A serial that does not read gives identity 0, for which no copy is loaded or kept. A copy for another card is never loaded. |
+| Whose it is | One card's: `storage_service::CardIdentity()`, a hash of the card's CID, its capacity and its volume's serial number, read at mount. A format makes a new serial from the date and time, so a card formatted elsewhere is a card not seen. With the clock not set, two formats can make the same one. A serial that does not read gives identity 0, for which no copy is loaded or kept. A copy for another card is never loaded. |
 | Which cards | Eight, 1 MB each (`kCards`; `[P]` 2026-12-30, "8 cards (Recommended)"). A card with no copy takes an empty slot, else that of the card used longest ago, told by one sequence over all the slots. A card put back in and loaded is saved again when another was used since, so it is not the next to lose its slot. |
-| How it is written | Into the half of the card's slot not holding its newest copy: erased a sector at a time, then the copy written, then its header last, with the sequence, length, card and both CRCs. A power cut part way leaves the other half whole, and the next boot loads it. When the slot was just taken from another card, that half is the other card's, so the boot reads the card. |
+| How it is written | Into the half of the card's slot not holding its newest copy: erased a sector at a time, then the copy written, then its header last, with the sequence, length, card and both CRCs. A power cut part way leaves the other half whole, and the next boot loads it. When the slot was just taken from another card, that half is the other card's, so the card is one not seen before. |
 | When it is written | Each change to the index marks the copy due; the `arc_cache` task writes it once no change has come for 3 s (`kCacheQuietUs`), so a run of saves writes once. A write the flash refuses stays due for the next change. Power-off writes a change still due before the chip can lose its rail (`archive::FlushCache`, on LVGL's task). Both stacks are in internal RAM, and the copy goes to the flash through a 4 KB internal buffer: a flash write turns off the cache PSRAM sits behind. A write of 208 recordings took 379 to 399 ms; the `arc_cache` task's 4,096-byte stack kept 2,064 B never used (`[MEAS]` 2026-12-31, the V1.0). Format SD clears the formatted card's copies and no other card's: under the identity it had before, when the index was that card's, and under its new one. |
-| The read behind it | `RefreshAsync`'s worker reads the folders' names, sizes and dates in one hold of the bus, opening no file, then the recordings in holds of eight (`kCheckPerHold`), resting 50 ms after each hold (`kCheckRestMs`) so a lower task waiting on the card's lock takes it: the worker outranks the main task and the status task. A hold takes at most 1.26 s at 208 recordings, longer the further into a folder, and the whole read 17.7 to 18.3 s in 27 holds from about 4.6 s, as Home and the status task share the bus with it, against one listing's 11.4 s (`[MEAS]` 2026-12-31, the V1.0). The dates come from the one pass of the folder, as finding each `.json` again by name adds about 7 s (`[D]`: a read that does takes 24.6 to 24.9 s, `[MEAS]` 2026-12-30, 206 recordings). Follow-ups opened during the read shows at once from the copy, its 49 rows' frame 2.4 s after the press, with two of the read's holds between them. What it read becomes the index; a recording written during the read keeps what the write gave it. The handler hears it once, at the end. |
-| While the card is unread | Home, the lists and every write work from the copy, and a write follows it as it does any index. Archive answers that the card is not yet read, and its count is not known (`CardRead()`, `CountArchivable()` returning -1). |
 
 ### Archive
 
@@ -916,27 +926,25 @@ person reads it on a computer.
 
 | What | The rule |
 | --- | --- |
-| Why it helps | Each file is opened by name, and FAT searches a folder from its start. One folder holds every recording's three files, so reading n recordings costs about n². The boot's count of the card took 66 ms at 10 recordings, 1.7 s at 106 and 5.5 s at 203 (`[MEAS]`, the walks' `card_after`). Archive bounds n for the read behind the boot and for a scan a write needs. |
+| Why it helps | Each file is opened by name, and FAT searches a folder from its start. One folder holds every recording's three files, so reading n recordings costs about n². A count that opened every `.json` took 66 ms at 10 recordings, 1.7 s at 106 and 5.5 s at 203 (`[MEAS]` 2026-12-29, the walks' `card_after`). Archive bounds n for Scan files and for each write, which finds its files by name. |
 | What stays | The newest 100 in the lists' own order (`recording_archive_service::Newer`), and every older open to-do and open follow-up (`Archivable`). A follow-up marked done may go, as a done to-do may: Mark complete keeps `follow_up` set and sets `follow_up_completed`, and `Archivable` keeps only an open one. So what goes is what the lists show last: recordings saved with no clock, then the oldest with one. |
 | How | On its own task, `arc_move`, five recordings a hold of the bus (`kArchivePerHold`), oldest first, telling its handler before each hold after the first, then how it ended. 55 recordings moved in 42.1 s, in 11 holds that grew from 3.0 to 4.6 s as the target folder filled; holds of ten had grown from 3.3 s to 12.2 s (`[MEAS]` 2026-12-30, the V1.0's bench words, at 206 recordings and in the restore of 106). |
 | Where | `archive/<YYYY-MM>/` from the recording's local date, or `archive/undated/`, so no folder holds more than a month. |
-| A power cut part way | Each hold writes its moves to `archive/moving` first and removes it once every move moved or was refused; a failed move keeps it. The next listing of the card finishes the moves it names (`FinishMoves`), refusing one whose file is already in the archive, and removes the journal only when none failed. |
+| A power cut part way | Each hold writes its moves to `archive/moving` first and removes it once every move moved or was refused; a failed move keeps it. The next check of the card finishes the moves it names (`FinishMoves`), refusing one whose file is already in the archive, and removes the journal only when none failed. |
 | A move refused | A file of that name is already in the archive, as one copied back on a computer can be. The recording stays in the lists with no message, the rest still move, and it is not picked again this boot (`s_refused`). Archive ends as done with what moved, "Archived N recordings", or as nothing to archive when every pick was refused (`[P]` 2026-12-30, "Report what moved"): after "Try again for the rest." the retry would find nothing to move. |
-| A move that fails | The files moved are put back, Archive stops, and the index is set aside, so the card is read again. It ends as stopped part way when some had moved, else as failed. |
-| No card | A card pulled after the press ends the Archive as no card, not as still reading: `kNoCard` is answered before `kUnread`. The handler is called with `s_mutex` let go. |
-| The read it waits for | The read behind the flash's copy ends in spite of one bad file, so Archive and its count are not held for good. It skips a name whose `.json` is gone since the names were listed, as after a delete from a list between holds. A transcript on the card that does not read takes the copy's snippet; when the copy has none for it, the card is listed whole instead (`Checked::kScan`). A whole listing, as after a wake, takes the snippet the index set aside held for such a transcript on the same card, and stands; with none to take it is not kept, and the next listing reads the card again. |
-| The bench | `index count`, `index archive` and `index restore` in the bench build count, run and undo Archive with no Settings button (`index_bench.h`); restore moves every archived recording back, never the product's way. `index scan` lists the recordings and todos folders with FatFS's own `f_readdir` (`storage_service::ListFolder`), one hold of the bus each and no file opened, and says how long each took and how many entries gave a size and a modified date. In the same hold it finds the folder's first and last file again by name with `f_stat` (`storage_service::StampOnMounted`), as opening a file would, and says how long each find took; it changes nothing on the card. FatFS searches a folder from its start, so a file found by name costs more the later it sits. At 208 recordings, the `recordings` folder listed 429 files in 86.3 to 88.0 ms, its first file found in 1.7 to 2.2 ms and its last in 67.3 to 72.4 ms. Todos listed 195 in 38.9 to 42.7 ms, its first found in 1.6 to 2.0 ms and its last in 31.4 to 31.6 ms. Every entry gave a size and a modified date; the first file's date read 2026-12-30 in recordings and 2026-12-29 in todos. The recordings folder's hold of the bus logged 156 to 162 ms; the todos hold stayed under the 100 ms the card logs from (`[MEAS]` 2026-12-30, the V1.0, the bench build of df11276 with this change, three runs). |
+| A move that fails | The files moved are put back, Archive stops, and a check of the card is due. It ends as stopped part way when some had moved, else as failed. |
+| No card | A card pulled after the press ends the Archive as no card, never as failed. The handler is called with `s_mutex` let go. |
+| The check before it | Archive checks the card first when a check is due, and ends as failed when that fails. A file that does not read never holds it. |
+| The bench | `index count`, `index archive` and `index restore` in the bench build count, run and undo Archive with no Settings button (`index_bench.h`); restore, the bench's alone, moves every archived recording back and, when any moved, starts a Scan files, which lists them. `index forget` asks for a check as a wake does, and `index forget told` erases `app_state/scan_told`, so the next boot tells again of a card not seen before. `index scan` lists the recordings and todos folders with FatFS's own `f_readdir` (`storage_service::ListFolder`), one hold of the bus each and no file opened, and says how long each took and how many entries gave a size and a modified date. In the same hold it finds the folder's first and last file again by name with `f_stat` (`storage_service::StampOnMounted`), as opening a file would, and says how long each find took; it changes nothing on the card. FatFS searches a folder from its start, so a file found by name costs more the later it sits. At 208 recordings, the `recordings` folder listed 429 files in 86.3 to 88.0 ms, its first file found in 1.7 to 2.2 ms and its last in 67.3 to 72.4 ms. Todos listed 195 in 38.9 to 42.7 ms, its first found in 1.6 to 2.0 ms and its last in 31.4 to 31.6 ms. Every entry gave a size and a modified date; the first file's date read 2026-12-30 in recordings and 2026-12-29 in todos. The recordings folder's hold of the bus logged 156 to 162 ms; the todos hold stayed under the 100 ms the card logs from (`[MEAS]` 2026-12-30, the V1.0, the bench build of df11276 with this change, three runs). |
 
 **The reads and tasks behind Settings' Archive recordings** (`live_model.cpp`; what the screen shows and says, and
 when the news is told: [FOLLOUP_UI_PORT §15](FOLLOUP_UI_PORT.md#15-how-settings-is-built)):
 
 - **Opening Settings reads no card.**
-- **A press with the count unknown and no read running asks for one** (`ArchivableNow`, `archive::Reading()`). After a
-  wake, or a failed read behind the copy, nothing else reads the card until the next write.
-- **The read is asked once the "Still reading" toast's frame is whole** (`lvgl_display::AfterNextFrame`), since the
-  read's first hold would hold that frame back.
-- **A press asks for no read while a recording waits to be saved** (`s_record_save_due`): that save waits in the same
-  one-slot `AfterNextFrame`, and its write has the card read.
+- **The count comes from the index**, a check due or not, so a press after a wake or a boot has it at once. It is
+  unknown only with no index of the card: a card whose first check failed or still runs. The press then says
+  "Couldn’t archive. Try again." and asks for a check (`ArchivableNow`), which the status task runs within its 2 s
+  poll.
 - **The yes holds input** (`lvgl_display::HoldInput`) and calls `archive::StartArchive` once the wait's frame is
   whole. A recording waiting to be saved fails it at once.
 - **The status task lands each count and the outcome** under the display's lock.
@@ -954,12 +962,13 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 | What | The rule |
 | --- | --- |
 | How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0's panel, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
-| What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next listing to finish. |
-| What becomes the index | What it read, built aside and swapped in at the end. A recording written meanwhile keeps what the write gave it (`s_touched`). The flash's copy is written only when something changed or no index stood. The archive's event handler, which redraws Home and the lists, is told when something changed, no index stood, or the index was still the flash's copy. |
-| What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: the index set aside, another read adopted, or a write with no index to follow it (`s_scan_stands`). A remount also sets the index aside, as any mount does. |
+| What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next check to finish. |
+| Why in holds | One hold for a whole read kept the glass still 15.2 to 15.7 s at 206 recordings (`[MEAS]` 2026-12-30, the V1.0). In holds the glass and keys work between them (`[P]` 2026-12-30, "Read in holds (Recommended)"). |
+| What becomes the index | What it read, built aside and swapped in at the end. A recording written meanwhile keeps what the write gave it (`s_touched`). The flash's copy is written, and the archive's event handler, which redraws Home and the lists, is told, only when something changed, no index stood or the card was one not seen before. |
+| What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: a check asked for while it read, as by a write the index could not follow (`s_scan_stands`). |
 | Stop | Read between two recordings, inside a hold too, so it waits for one recording at most. |
 | A file that does not read | A `.json` on the card that will not read, or holds no metadata, is counted and skipped. When not one recording reads, the scan failed, and is never told as an empty card. A transcript that will not read costs the recording its words alone: it takes the snippet the index held for it on this card, or none. |
-| With other work | It waits for any other read of the card to end first. A scan and an Archive each refuse to start beside the other, and `archive::Reading()` is true throughout. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_UI_PORT §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
+| With other work | It waits for a check that is running to end first. A scan and an Archive each refuse to start beside the other. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_UI_PORT §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
 | A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
 
 **From Settings, a scan of 209 recordings takes 19.4 to 19.9 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and
@@ -1025,9 +1034,8 @@ clips in 69.5 minutes, then 4 and 4 more by `--resume` on that tree as it stood 
 left at 114 recordings. It kept 85, 31 Notes, 27 To-dos and 27 Ideas, with 21 follow-ups; 14 too quiet to be
 speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone checks saved, the card held 203.
 
-- **The builds:** clips 1–21 ran on image a84f5d3cd455, and clips 22–100 on b5552f567f4f. Neither has the worker's
-  scan for a write with no standing index, the index set aside on a sleep given up, or the index in the recording
-  service's PSRAM allocator. None of the three changes a write whose index stands, and the walk never slept the chip.
+- **The builds:** clips 1–21 ran on image a84f5d3cd455, and clips 22–100 on b5552f567f4f. Both already followed
+  each write in the index; they kept whole transcripts in it and no copy in the flash.
 - **The runs:** eleven, by `--resume`, each ended by a reset of the board that reads its boot. Two stopped on three
   quiet clips in a row, one on an interruption, and none on a refused hold. At the Mac's volume of 44, only the Samantha
   voice reached the board loud enough, so clips 25–100 used it alone.
@@ -1071,14 +1079,10 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 
 | Item | Status | Unblocked by |
 | --- | --- | --- |
-| Why the read behind the copy takes longer than one listing (The index in the flash, The read behind it), its holds lengthening the further into a folder: likely each hold searching the folder from its start for each name. One more search a recording adds about 7 s (The index in the flash, The read behind it) | Open | A trace of one hold's opens, by name and by position in the folder |
-| A list opened while a card put in is scanned says "No SD card" until the scan ends, about 20 to 30 s at 208 recordings: the status task builds the lists again only after the scan. Read from the code | Open | The person's word on a state that says the card is still being read, drafted first; or the lists drawn from the flash's copy of the card put back, as the boot does |
+| How long a whole Scan files must take: finding each file by name in a full folder is likely most of it (Scan files) | Open | A trace of one hold's opens, by name and by position in the folder |
+| Recordings on a known card that the index lacks, with no toast to say so: copied there on a computer, or saved less than 3 s before the power was cut, when the flash's copy lacks them too. The log alone counts them (The check of the card). A card not seen before counts as known after a restart once anything is saved on it, so one restarted before its toast showed is never told of, and its old summaries show again | Open | The person's word on bringing in a recording saved just before a power cut, and on telling of the rest |
 | A recording Archive moves while a list built before it is still on the stack: that list's next write to it fails, as for a recording gone, until the lists rebuild from the index Archive leaves. Read from the code | Open | A walk that archives with a list open beneath Settings |
 | The internal RAM a boot's first listing after a write takes, about 104 B a recording: read from the code, likely each list's second buffer (`s_lists[].buffers` in `live_model.cpp`), whose words are snippets under 512 B, which land in internal RAM. Measured with whole transcripts in the lists | Open | A heap trace across a boot's first and second listing after a write, on the bench build |
-| A write whose scan on the worker fails or cannot start: the lists hold the write, and Home's counts lack it until the next write or scan | Open, by choice: an event after a failed scan would mark the card read | A scan that tells the handler of its failure apart from its counts |
-| Two reads of the whole card at once after a wake: a write whose scan starts on the worker can leave the lists due, and the status task then lists the card itself while the scan runs, so the read took 31.9 s (`[MEAS]` 2026-12-31, the V1.0, one read) | Open | The planned check after a wake, not built: one listing of the card's folders held against the index, in place of the whole read. Then `index forget` and a follow-up mark, with one read of the card in the log |
-| Scan files pressed while the read after a boot, or of a card just put in, still runs: the scan waits for that read, which rests 50 ms between its holds and never waits for the panel, so "Stop" may open only as that read ends. Read from the code; two walks reached Settings only after the read | Open | The quick check at boot, not built, which takes that read away; or a walk that starts a scan within 15 s of a boot |
-| A press during the read after a wake: how long its frame and a second write wait for the bus. Read from the code, no longer than the hold under way, up to 2.27 s; a partial frame logs no time at the default level | Open | A walk that times a press's frame and a second write during that read, with the refresh's debug log on the bench build |
-| A transcript on the card that will not read, with no words to take for it (a card just put in, or a boot with no flash copy): the listing is not kept, and Archive answers "Still reading the SD card. Try again soon." for as long as the file stays unreadable. Read from the code | Open | A walk with a damaged transcript file, and the person's word if Archive should do otherwise |
+| A card pulled and put back, another card put in, and a card swapped while the chip sleeps: each check is seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card |
 | Scan files with a card pulled part way or as its last hold ends, a file that will not read, and a hold of OK or the power-off chord during it: each seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card and the keys during `index scan files` |
 | What a refused hold says: the error sound alone, while the card is busy | Open | The `ux-designer`'s pass, if the person wants words for it |

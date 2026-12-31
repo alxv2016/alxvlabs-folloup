@@ -35,9 +35,10 @@ a paid account lifts them.
 ### Everything on your SD card
 
 Recordings, transcripts and summaries are stored on the Sticky's microSD card. Your thoughts stay with you, on your
-own storage. Home opens in seconds, even with hundreds of recordings, from a copy of your lists the Sticky keeps in its
-own flash while it reads the card behind it. When the lists grow long, Archive recordings in Settings moves the older
-ones to an archive folder on the card, keeping the newest 100 and every open to-do and follow-up in view.
+own storage. Home opens in seconds, even with hundreds of recordings, because the Sticky keeps your lists in its own
+flash and opens a recording only when you do. Moving to a card that already holds recordings? Scan files in Settings
+brings them in. When the lists grow long, Archive recordings moves the older ones to an archive folder on the card,
+keeping the newest 100 and every open to-do and follow-up in view.
 
 ### Vibe-check your ideas
 

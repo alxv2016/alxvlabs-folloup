@@ -41,9 +41,10 @@ STACK = re.compile(r"@stack (.+?) free=(\d+) where=(\w+) priority=(\d+)")
 REFRESH = re.compile(r"(partial|full|gray4|clean-up) refresh: (\d+) ms")  # lvgl_display's LogRefresh and clean-up
 # Where APP_ARCHITECTURE §11's Task stacks table puts each stack; a task not running at `stacks` is not judged.
 PLACEMENT = {
-    "internal": ("taskLVGL", "bench_console", "wifi_transition", "wifi_callbacks", "time_sync", "auto_sleep", "main"),
-    "psram": ("live_status", "gemini_auth", "transcription", "summary", "storage", "arc_refresh", "record_capture",
-              "mic_record", "epaper_scan", "eink_input", "buzzer", "httpd", "portal_dns", "hw_test_pages"),
+    "internal": ("taskLVGL", "bench_console", "wifi_transition", "wifi_callbacks", "time_sync", "auto_sleep", "main",
+                 "arc_cache", "arc_load"),
+    "psram": ("live_status", "gemini_auth", "transcription", "summary", "storage", "record_capture", "mic_record",
+              "arc_move", "arc_scan", "epaper_scan", "eink_input", "buzzer", "httpd", "portal_dns", "hw_test_pages"),
 }
 
 

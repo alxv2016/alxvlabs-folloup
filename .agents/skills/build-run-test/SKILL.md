@@ -118,7 +118,7 @@ the person: the guard logs each flash, erase and reset to `.agents/evals/actions
 ```sh
 python tests/bench/flash.py                         # the build in build/, as idf.py flash writes it; logged, no yes
 python tests/bench/boot_check.py --log <SP>/boot.log  # resets, reads 12 s: exit 0 clean, 1 a fault, 2 no boot
-python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget, page and index forget|count|archive|restore|scan
+python tests/bench/console_word.py help             # bench_console's: key up|down|ok|hold [n], key chord, key double, sound, shot, heap [mark], stacks; then the folloup feature's words — route, sleep, clock, welcome, gemini, wifi, mic and wake; the bench build adds bench, anim, pages, stop, speed, wifi ap on|off, gemini key|forget, page and index forget [told]|count|archive|restore|scan [files|stop]
 #   key: a press lasts 80 ms and never repeats; key hold presses nothing (holding OK records, and never closes or goes back:
 #   a screen is left by Back, Cancel or Skip, which a press of `ok` reaches);
 #   with no ring on the glass (a screen just opened, or after a touch)
@@ -233,14 +233,21 @@ the log's `live: page cue: success|error|silent (recording)` line; `clock` reads
 a join, a disconnect, a forget, a scan or the key: those touch the live network or a secret, and stay walked through a
 phone.
 
-`index forget`, behind its own switch too, sets the archive's index aside as a wake from light sleep does, and answers
-`@index forgotten`. On USB auto-sleep never sleeps the chip, so this is how the bench reaches the write after a wake: the next
-write scans the card on the `arc_refresh` worker, which logs `arc_refresh: N B of stack never used` at its end
-(APP_ARCHITECTURE §12). `index count` answers `@index archivable <n>`, how many Archive would move (-1 until the card
-is read against the flash's copy); `index archive` runs Archive with no Settings button, `@index archive started`
-then a line `@index archive <outcome> <moved> of <total>` before each hold after the first and at its end; and
-`index restore` moves every archived recording back, `@index restored <n>`. Archive and restore move a person's
-recordings on the card: run them only when the task asks. `index scan` changes nothing: it lists the recordings and
+`index forget`, behind its own switch too, asks for a check of the card as a wake from light sleep does, and answers
+`@index forgotten`. On USB auto-sleep never sleeps the chip, so this is how the bench reaches it: the status task runs
+the check within its 2 s poll and logs `Card checked: …` (APP_ARCHITECTURE §12). `index forget told` erases which
+cards were told of as not seen before (NVS `app_state/scan_told`, and nothing else), so the next boot with one in
+tells it again; it answers `@index told forgotten`. The toast is then walked with the three commands below: the word,
+an erase of the flash's index with no reset after it, and `boot_check.py`, whose own reset is the first boot. The
+erase takes the whole `idxcache` partition, so every card used before shows empty until Scan files lists it again.
+
+`index count` answers `@index archivable <n>`, how many Archive would move (-1 with no index of the card).
+`index archive` runs Archive with no Settings button: `@index archive started`, then a line `@index archive <outcome>
+<moved> of <total>` before each hold after the first and at its end. `index restore` moves every archived recording
+back and answers `@index restored <n>`; when any moved it then starts a Scan files, which lists them. Archive and
+restore move a person's recordings on the card: run them only when the task asks.
+
+`index scan` changes nothing: it lists the recordings and
 todos folders with FatFS, one hold of the bus each, and answers `@index scan <folder> <files> files in <ms> ms,
 <sized> sized, <dated> dated, first <name> <bytes> B <date> <time>; found first in <ms> ms, last in <ms> ms` for each
 (the first and the last file found by name, what opening one costs; `-` when not timed), `@index scan <folder> 0 files
@@ -254,8 +261,12 @@ running it answers `@index error no scan to stop`.
 
 ```sh
 python tests/bench/console_word.py --listen 40 index scan files
-python tests/bench/console_word.py --listen 3 index forget   # then a write: a mark, a save
+python tests/bench/console_word.py --listen 3 index forget   # one `Card checked` line follows
 python tests/bench/console_word.py --listen 120 index archive
+# The toast of a card not seen before: `idxcache` alone goes, never NVS, and the first boot is the boot check's.
+python tests/bench/console_word.py index forget told
+esptool -p <port> --after no-reset erase-region 0x1800000 0x800000
+python tests/bench/boot_check.py
 ```
 
 Flash the shipping build back from `build/` before the hand-over.

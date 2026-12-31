@@ -807,6 +807,10 @@ bool RefreshCachedSummaries()
 {
     LoadCacheContext context;
     (void)storage_service::RunWithMountedFilesystem(LoadCacheOnMountedFilesystem, &context);
+    if (uint64_t card = 0; archive::UnseenCard(&card)) {  // its lists are empty, so its old summaries are of nothing
+        context.notes = {};
+        context.todos = {};
+    }
     ESP_LOGI(kTag, "read from the card: notes %s, todos %s", context.notes.available ? "kept" : "none",
              context.todos.available ? "kept" : "none");
     {

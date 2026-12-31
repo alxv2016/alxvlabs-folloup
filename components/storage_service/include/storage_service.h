@@ -145,7 +145,7 @@ struct FolderListing {
 };
 // ESP_ERR_NOT_FOUND when the folder is missing or no card is in, ESP_FAIL when FatFS fails mid-pass. It runs through
 // RunWithMountedFilesystem, so a failed pass is tried once more after a remount, which moves MountGeneration() and so
-// sets the archive's index aside.
+// has the archive check the card.
 esp_err_t ListFolder(const char *folder, FolderListing *listing);
 const char *ModeName(Mode mode);
 const char *OperationName(Operation operation);

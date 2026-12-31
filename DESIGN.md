@@ -2562,7 +2562,7 @@ A recording's toast over Summary, Details or Vibe check, and any toast over Time
   edge showing round the card. The news is transient and goes after 5 s or at the next press.
 - **Where it stops:**
   - The news a recording tells (its saved, discarded, failed and transcribed words) while Summary, Details or Vibe check is on top.
-  - "Archive older recordings in Settings." over those three, at that screen's own toast spot, as the approved mock's spec states.
+  - "Archive older recordings in Settings.", and "Recordings on the card." with "Scan files in Settings." under it, over those three. Each stands at that screen's own toast spot, as the approved Archive mock's spec states for the first.
   - Every toast Time and Wi-Fi tell.
 
   Summary's, Details' and Vibe check's own toasts stand as their sections say.

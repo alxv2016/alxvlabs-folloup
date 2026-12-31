@@ -8,6 +8,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 
 #include "app_hooks.h"
 #include "board.h"
@@ -24,7 +25,7 @@
 
 namespace world {
 
-bool mounted, card_changed, refresh_ok, write_ok, write_busy, formatting, stats_ok;
+bool mounted, card_changed, write_ok, write_busy, formatting, stats_ok;
 std::vector<archive::RecordingEntry> listing;
 std::map<std::string, std::string> card_words;
 bool words_read_ok;
@@ -41,8 +42,9 @@ uint8_t onboarded_value;
 bool arch_mark_stored;
 uint8_t arch_mark_value;
 int voice_reads;
-bool card_read, index_stands, archive_starts;
-int archive_started, refresh_asyncs;
+bool index_stands, archive_starts;
+int archive_started, checks_asked;
+uint64_t unseen_card;
 bool scan_starts;
 int scans_started, scan_stops;
 recording_session_service::Snapshot session;
@@ -83,6 +85,8 @@ void *s_move_context = nullptr;
 int s_moved = 0, s_to_move = 0;
 archive::ScanHandler s_scan_handler = nullptr;  // the scan under way: whom it tells
 void *s_scan_context = nullptr;
+bool s_check_untold = false;           // a check asked for that TakeCheckAsked has not yet told
+std::vector<uint8_t> s_cards_told;     // NVS's app_state/scan_told; empty with none kept
 
 // The movable recordings' ids, oldest first: those past the newest kKeptRecordings that Archive lets go.
 std::vector<std::string> Movable()
@@ -159,7 +163,7 @@ void Count()
 {
     counts = {};
     counts.initialized = true;
-    counts.available = mounted && refresh_ok;
+    counts.available = mounted;
     if (!counts.available) {
         return;
     }
@@ -293,7 +297,6 @@ void ResetCard()
 {
     mounted = true;
     card_changed = false;
-    refresh_ok = true;
     listing.clear();
     card_words.clear();
     words_read_ok = true;
@@ -332,11 +335,13 @@ void ResetMarksAndArchive()
     onboarded_value = 1;
     arch_mark_stored = false;
     arch_mark_value = 0;
-    card_read = true;
+    s_cards_told.clear();
     index_stands = true;
+    checks_asked = 0;
+    s_check_untold = false;
+    unseen_card = 0;
     archive_starts = true;
     archive_started = 0;
-    refresh_asyncs = 0;
     s_move_handler = nullptr;
     scan_starts = true;
     scans_started = scan_stops = 0;
@@ -579,20 +584,22 @@ esp_err_t RequestFormatSdCard()
 // --- The archive --------------------------------------------------------------------------------------------------------
 namespace recording_archive_service {
 void Init() {}
-void InvalidateIndex() {}  // the stand-in lists its world's card every time: it keeps no index to set aside
-bool IndexStands() { return index_stands; }  // true unless set aside: its writes tell the handler before they return
-bool CardRead() { return card_read; }
-bool Reading() { return false; }     // RefreshAsync reads the world's card before it returns
-bool LoadCache() { return false; }   // no flash here: every boot reads the world's card, as one with no copy does
-bool FlushCache() { return true; }   // nor a copy due
-void RefreshAsync()
+void InvalidateIndex()
 {
-    ++refresh_asyncs;
-    (void)Refresh();
+    ++checks_asked;
+    world::s_check_untold = true;
 }
+bool TakeCheckAsked() { return std::exchange(world::s_check_untold, false); }
+bool IndexStands() { return index_stands; }  // true unless set aside: its writes tell the handler before they return
+bool UnseenCard(uint64_t *card)
+{
+    *card = unseen_card;
+    return mounted && unseen_card != 0;
+}
+bool FlushCache() { return true; }  // no flash here, so no copy due
 int CountArchivable()
 {
-    return mounted && card_read && index_stands ? static_cast<int>(world::Movable().size()) : -1;
+    return mounted && index_stands ? static_cast<int>(world::Movable().size()) : -1;
 }
 bool StartArchive(ArchiveHandler handler, void *context)
 {
@@ -630,13 +637,11 @@ void SetEventHandler(EventHandler handler, void *context)
     world::s_archive_context = context;
 }
 Snapshot GetSnapshot() { return counts; }
-// As the archive's own: a scan that reads the card tells the handler, one that fails does not.
-bool Refresh(bool)
+// The world's card as it now is, the handler told.
+bool CheckCard()
 {
-    if (refresh_ok) {
-        world::Rescan();
-    }
-    return refresh_ok;
+    world::Rescan();
+    return true;
 }
 SaveResult SaveClip(const recording_service::RecordedClip &, const SaveOptions &options)
 {
@@ -784,7 +789,7 @@ esp_err_t PowerOff() { return ESP_OK; }  // the rail never falls here: PowerOff 
 esp_err_t EnterDeepSleep(bool) { return ESP_OK; }
 }  // namespace board
 
-// --- NVS: only app_state's onboarded and arch_told are kept; a read of the voice namespace is counted ----------------
+// --- NVS: only app_state's onboarded, arch_told and scan_told are kept; a read of the voice namespace is counted -----
 esp_err_t nvs_open(const char *name_space, nvs_open_mode_t mode, nvs_handle_t *out_handle)
 {
     *out_handle = 7;
@@ -813,6 +818,25 @@ esp_err_t nvs_set_u8(nvs_handle_t, const char *key, uint8_t value)
     } else if (std::string(key) == "arch_told") {
         arch_mark_stored = true;
         arch_mark_value = value;
+    }
+    return ESP_OK;
+}
+// The one blob is scan_told, the cards told of (unseen_card.cpp).
+esp_err_t nvs_get_blob(nvs_handle_t, const char *key, void *out_value, size_t *length)
+{
+    const std::vector<uint8_t> &told = world::s_cards_told;
+    if (std::string(key) != "scan_told" || told.empty() || told.size() > *length) {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    std::memcpy(out_value, told.data(), told.size());
+    *length = told.size();
+    return ESP_OK;
+}
+esp_err_t nvs_set_blob(nvs_handle_t, const char *key, const void *value, size_t length)
+{
+    if (std::string(key) == "scan_told") {
+        const auto *bytes = static_cast<const uint8_t *>(value);
+        world::s_cards_told.assign(bytes, bytes + length);
     }
     return ESP_OK;
 }

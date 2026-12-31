@@ -1,6 +1,6 @@
 // Host test of the archive's flash store on a partition table with no `idxcache` partition
-// (components/recording_archive_service/index_cache_flash.cpp): the store is null, so the boot reads the card
-// (APP_ARCHITECTURE §12). The store with the partition is index_cache_flash_test's.
+// (components/recording_archive_service/index_cache_flash.cpp): the store is null, so every card is
+// one not seen before (APP_ARCHITECTURE §12). The store with the partition is index_cache_flash_test's.
 // host-sources: components/recording_archive_service/index_cache_flash.cpp
 // Build and run: bash tests/host/run.sh index_cache_none
 
