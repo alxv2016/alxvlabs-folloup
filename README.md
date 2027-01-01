@@ -137,7 +137,22 @@ is on its bottom edge ([where it is](docs/images/sticky_appearance.png)). How it
 
 [//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
-No release is packaged yet.
+Version 1.0.0 (b0f815a), in Chrome or Edge on a desktop computer. Checksums:
+[dist/manifest.json](dist/manifest.json).
+
+Open [esptool-js](https://espressif.github.io/esptool-js/), click **Connect** and pick "USB Single Serial". Add these three files at
+their addresses, the first row changed from `0x1000` to `0x0`. Leave Flash Mode, Frequency and Size at
+**keep** and **Erase all** unticked, and click
+**Program**. Nothing is erased, so the reTerminal Sticky keeps what it holds in NVS. The app goes
+at **`0x10000`**, never `0x1000`. When the log stops at "Hard resetting via RTS pin...", click
+**Disconnect** and unplug and replug the reTerminal Sticky to start it —
+[the steps](dist/README.md#flash-with-esptool-js).
+
+| Flash Address | File | Download | Size |
+| --- | --- | --- | --- |
+| `0x0` | [dist/sticky/bootloader.bin](dist/sticky/bootloader.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/bootloader.bin) | 22,096 B |
+| `0x8000` | [dist/sticky/partition-table.bin](dist/sticky/partition-table.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/partition-table.bin) | 3,072 B |
+| `0x10000` | [dist/sticky/folloup.bin](dist/sticky/folloup.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin) | 2,415,776 B |
 
 [//]: # (launchpad-dist: end)
 
